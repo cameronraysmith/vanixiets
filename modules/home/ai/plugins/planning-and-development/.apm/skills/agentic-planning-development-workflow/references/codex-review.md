@@ -30,7 +30,7 @@ BASE=$(jj log --ignore-working-copy --no-graph -r 'parents(roots(::BOOKMARK ~ ::
 
 The robust revset is required because the naive merge-base or fork-point base is wrong under diamond stacking.
 `roots(::BOOKMARK ~ ::(parents(@-) ~ BOOKMARK) ~ ::main)` takes the bookmark's ancestry, subtracts every sibling join-parent's ancestry and main's ancestry, and takes the roots of what remains, leaving only the chain's own first commit; BASE is that commit's parent.
-A merge-base against main instead leaks the sibling chains that share the working copy: on a live diamond the merge-base base produced a 44-file diff (sibling chains pulled in) where the robust revset produced the clean 7-file chain scope.
+A merge-base against main instead leaks the sibling chains that share the working copy into the diff, where the robust revset keeps it to the chain's own files.
 A two-SHA `git diff BASE TIP` is independent of the working copy, the index, and HEAD (verified stable while `@` was dirty), which is what makes the review diamond-safe even though sibling chains coexist in the one working copy.
 
 Validate each SHA separately before running codex; each must resolve to a commit object:
@@ -204,7 +204,7 @@ codex plugs in strictly upstream of the existing In Progress to In Review to Don
 
 A re-queue decision routes through the shared re-queue node into In Progress above the mode fork (In Review to In Progress), carrying the chosen findings as fix tasks, exactly as board-and-gates.md describes for a sub-gate rejection.
 A re-queue increments `review_round` in the change's proposal.md frontmatter; the ceiling is linear.yaml `defaults.max_review_rounds` (default 3, overridable per change in frontmatter).
-This verify.md-checkbox recording plus the review_round increment is the HIL realization of the re-queue; the codex advisory verdict is generated identically in all three modes, but in AFK the re-queue is recorded against the plan completion record and in Manual via the human-rejection re-queue path at a session-checkpoint, neither of which carries a verify.md or a review_round counter.
+This verify.md-checkbox recording plus the review_round increment is the HIL realization of the re-queue; the codex advisory verdict is generated identically in all three modes, but in AFK the re-queue is recorded against the plan completion record, with the round counter in the plan file where that file backs one, and in Manual via the human-rejection re-queue path at a session-checkpoint; neither mode carries a verify.md, and Manual carries no review-round counter.
 On exhaustion, escalate to the human PM layer and stop auto-re-queue, parking the unit, per the bounded-retries policy.
 
 To drive the existing machine-detected re-queue rather than inventing a new artifact or board state, a re-queue decision checks the existing verify.md decision checkbox.
@@ -222,4 +222,4 @@ codex needs network egress to OpenAI to run.
 This works on the host, where the user is already OAuth'd into codex locally, so no extra credential is needed for local runs; it fails inside a network-restricted nested sandbox.
 `-s read-only` is sufficient because codex runs `git diff` itself and performs no writes.
 
-A live smoke test this session is the evidence the mechanism works end to end: the `codex exec --output-schema` invocation returned valid schema-matching JSON, with `overall_correctness` of `incorrect`, three findings at priorities [1, 2, 2], and every `code_location` in scope (only files under the reviewed chain), which demonstrates both the schema coercion and the diamond-safe diff isolation that the robust BASE revset provides.
+Check the mechanism end to end before relying on it in a new setup: the `codex exec --output-schema` invocation must return JSON that matches the schema, and every `code_location` must name a file under the reviewed chain, which shows that both the schema coercion and the diff isolation of the robust BASE revset work.

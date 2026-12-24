@@ -11,13 +11,13 @@ Maintain this structure consistently across all ADRs to enable comparison and re
 
 1. *Title* — a sequential number and short descriptive phrase that removes ambiguity about the nature and context of the decision. Use YAML frontmatter `title: "ADR-NNNN: Descriptive Phrase"` per the markdown formatting conventions in SKILL.md. Example: `ADR-0042: Use of Asynchronous Messaging Between Order and Payment Services`.
 
-2. *Status* — one of: Proposed, Accepted, or Superseded. Include the date. Optionally include Scope and Related fields as structured metadata following the repo's established pattern (see existing ADRs for format).
+2. *Status* — one of: Proposed, Accepted, or Superseded. Include the date. Optionally include Scope (the area the decision covers) and Related (links to the ADRs it builds on or affects) as list fields beside the status, for example `- **Scope**: Data storage`.
 
 3. *Context* — the forces and constraints driving the decision. Describe the situation creating the decision pressure, the area of architecture being decided upon, and the alternatives under consideration. Concise but sufficient for a reader encountering this decision for the first time.
 
 4. *Decision* — the decision itself, stated in affirmative commanding voice ("We will use..." not "I think..."). Include both technical and business justification. Understanding *why* the decision was made matters more than describing *how* to implement it. Business justifications typically fall into four categories: cost, time to market, user satisfaction, and strategic positioning. If a business justification cannot be articulated, reconsider whether the decision should be made.
 
-5. *Consequences* — trade-off analysis covering positive, negative, and neutral impacts. Organize using labeled subsections (Positive, Negative, Neutral) as established in the repo's existing ADRs. This section forces evaluation of whether negative impacts outweigh benefits.
+5. *Consequences* — trade-off analysis covering positive, negative, and neutral impacts. Organize using labeled subsections (Positive, Negative, Neutral). This section forces evaluation of whether negative impacts outweigh benefits.
 
 6. *Compliance* — how the decision will be measured and governed. Specify whether compliance is verified through manual review or automated checks. In a Nix infrastructure context, automated compliance maps to `nix flake check`, NixOS module system assertions, CI workflow validations, or property-based tests rather than traditional software fitness functions like ArchUnit.
 
@@ -83,9 +83,9 @@ Notify only directly impacted stakeholders.
 
 ## Reconciling existing ADR collections
 
-The repository currently contains two ADR collections with divergent conventions: 17 formal ADRs in `docs/development/architecture/adrs/` (conforming to these conventions) and 6 working-note ADRs in `docs/notes/development/kubernetes/decisions/` (simpler structure, different naming).
+A repository can hold ADR collections with divergent conventions, for example formal ADRs in `docs/development/architecture/adrs/` and working-note ADRs with a simpler structure and different naming under `docs/notes/`.
 These conventions prescribe the formal structure.
-The working-note ADRs follow the `docs/notes/` lifecycle described in SKILL.md: they should eventually be migrated to the formal structure or discarded when no longer relevant.
+Working-note ADRs follow the `docs/notes/` lifecycle described in SKILL.md: they should eventually be migrated to the formal structure or discarded when no longer relevant.
 
 ## Relationship to architecture diagrams
 

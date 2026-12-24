@@ -110,7 +110,7 @@ When a stream reaches integration-readiness:
 
 1. WO completes its chain; verification passes; commits are clean atomic units
 2. AC runs `session-review` (System 3-star convergence audit)
-3. AC compiles evidence against the six-point evidence rubric (D2 match / no orphans / reader path coherent / risk flags closed / AC concurrence / tier-1 chain intact for elevation)
+3. AC compiles evidence against the six-point evidence rubric (implementation matches proposal / no orphans / reader path coherent / risk flags closed / AC concurrence / tier-1 chain intact for elevation)
 4. AC surfaces tier-2 elevation proposal to master under condition 3 of the five-condition protocol
 5. Master surfaces to user with: validation evidence, proposed PR title, bookmark name, body protocol variant (title-plus-comment default or title-only opt-out)
 6. On user authorization: WO bookmarks the chain, pushes, creates draft PR, monitors the Nix CI, transitions to ready, executes Mergify FF auto-merge per repo conventions
@@ -126,7 +126,7 @@ When all N streams have integrated, master invokes `meta-orchestrator-checkpoint
 Closure summary (subset of handoff schema; see the `meta-orchestrator-checkpoint` skill's `01-handoff-payload-schema.md`):
 
 - Per-stream merged PR with URL
-- Accumulated goal-2 design notes (insights this mission surfaced about the orchestration pattern itself)
+- Accumulated design notes (insights this mission surfaced about the orchestration pattern itself)
 - Parameterization-calibration data (which heuristics needed tuning; which thresholds proved correct)
 - Deferred follow-up items with rationale for deferral
 

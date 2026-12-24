@@ -3,7 +3,7 @@
 The board is forge-agnostic in concept but re-cast onto Linear's canonical states so every board state maps one-to-one onto a Linear state with none skipped.
 The board is a per-change spine projected onto the change's own `linear_team` board, so state names resolve against `linear_team` and the one-to-one mapping holds within that team's state set (state names are team-scoped).
 This one-to-one mapping is what makes the whole binding automatable.
-The unit of work is the forge-agnostic board unit and the terminal artifact is the archived OpenSpec change; a pull request into the monorepo, including documentation, is one realization of that terminal artifact, consistent with the repo's fast-forward-merge-by-default, PR-when-warranted policy.
+The unit of work is the forge-agnostic board unit and the terminal artifact is the archived OpenSpec change; a pull request, documentation included, is one realization of that terminal artifact where the repository's merge policy calls for one.
 
 This file owns the state machine, its gates, the In-Review sub-gates, the shared re-queue, the bounded-retries policy, and a concrete router walkthrough.
 The per-mode ledger rules live in references/execution-modes.md; the abstract sub-gates and delegation contract live in references/delegation.md.

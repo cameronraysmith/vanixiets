@@ -15,9 +15,9 @@ For `label list`, the label filter that shows only workspace-level labels is `--
 Omitting the selector can resolve through environment or config credentials before reaching the credentials default, so do not rely on an ambient workspace.
 
 Never run mutating `linear auth` commands (`linear auth login`, `linear auth logout`, `linear auth default`, `linear auth migrate`, or any auth subcommand that writes credentials).
-Credentials are nix-managed and immutable here, rendered from sops into a read-only (0400) inline `credentials.toml` (flat `<workspace> = "<api-key>"` keys plus a top-level `default = "<workspace>"`), so a mutating `linear auth` would fail against the read-only file and is in any case ineffective and dangerous.
-linear-cli also supports an OS-keyring credential mode (macOS Keychain via `/usr/bin/security`; Linux secret-tool/libsecret; Windows CredentialManager), but that is not the mode in use; this operator's credentials live in the inline file.
-The auth surface is read-only here: `linear auth whoami` confirms identity, nothing more.
+Where credentials are managed declaratively, they can be a read-only (0400) inline `credentials.toml` rendered from an encrypted source (flat `<workspace> = "<api-key>"` keys plus a top-level `default = "<workspace>"`), and a mutating `linear auth` fails against that file; where the store is writable, it can change which workspace every later command reaches.
+linear-cli also supports an OS-keyring credential mode (macOS Keychain via `/usr/bin/security`; Linux secret-tool/libsecret; Windows CredentialManager), so find out which mode is in use before concluding anything from an inline file that is present or missing.
+Treat the auth surface as read-only: `linear auth whoami` confirms identity, nothing more.
 The `whoami`, `default`, and `migrate` verbs are documented in `linear auth --help` and `linear skill show auth`, and the keyring-versus-plaintext credential modes in `linear auth login --help` (`--plaintext`) and `linear auth migrate --help`; the `credentials.toml` flat-key-plus-`default` format is parsed by `parse_credentials` in upstream `crates/linear-cli/src/auth/format.rs`, which at 4.0.0 also treats the only stored workspace as the default when `default` is absent; the separate `linear.toml`/`.linear.toml` project config is covered by `linear config --help` and checked offline by `linear config check`.
 
 ## Why the gate keys on confirmed credentials, not LINEAR_WORKSPACE
@@ -34,7 +34,7 @@ The credential precedence has five tiers, highest first:
 2. A nonempty `api_key` from the project config, then the global config; it wins over `--workspace` without any error (verified in source only).
 3. The `--workspace <slug>` flag, resolved in the credentials store; an unknown explicit workspace fails with exit status 4 (`Workspace "<slug>" not found in credentials`) rather than falling back (verified in source and by a `whoami` run).
 4. The `workspace` option: `LINEAR_WORKSPACE` from the process environment, then from a `.env` file, then project config, then global config; a nonempty result resolves in the credentials store and an unknown one fails the same way as tier 3 (verified in source and by `whoami` runs with `LINEAR_WORKSPACE` in the environment and in a `.env` file).
-5. The `credentials.toml` `default` key, or the only stored workspace when the file stores exactly one (verified by a `whoami` run against this inline file with no selector, and in source for the single-workspace case).
+5. The `credentials.toml` `default` key, or the only stored workspace when the file stores exactly one (verified by a `whoami` run against an inline file with no selector, and in source for the single-workspace case).
 
 `LINEAR_WORKSPACE` resolves at tier 4 — above the `credentials.toml` default but below `--workspace` and below the API-key tiers; a `whoami` run with a bogus `LINEAR_WORKSPACE` plus a valid `--workspace` reports the flag's workspace.
 Because tier 4 sits under tier 3 and tiers 1-2, a `--workspace` flag or an `api_key` silently outranks whatever `LINEAR_WORKSPACE` names, and because it is an environment variable it can be set out from under you.

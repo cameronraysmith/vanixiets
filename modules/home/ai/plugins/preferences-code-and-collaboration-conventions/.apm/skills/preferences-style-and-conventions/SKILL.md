@@ -29,6 +29,15 @@ Describe the upstream issue in words instead, by its title or what it says, or n
 The repository's own issues and pull requests (`#123`) may be cited in pull-request and issue bodies and comments.
 Files committed to a repository are not mentions, because GitHub creates no autolinked references from file contents, so docs, code comments and READMEs are outside this rule.
 
+## Terms the reader can resolve
+
+Before sending text to a person or another agent, check each term against what that reader can look up: in the repository, in a system they can open, or in a definition given in the same text or exchange.
+Replace any other term by what it stands for.
+
+Commit messages, pull requests, issues, code comments, documentation and messages shown to users are read later by someone who was not there, so labels invented to coordinate the work stay out of them: stage, wave or task numbers, codes such as Q1 or D3, agent and session names, "the operator", "the plan", and jj change ids of unpublished work.
+State what holds now and the reason, not who decided it or when.
+An OpenSpec change's own files, ADRs and other decision records may keep both the labels and the record of the decision.
+
 ## Naming and case conventions
 
 - Prefer lowercase except when replicating code conventions like PascalCase or camelCase, in acronyms, or in proper nouns.
@@ -50,7 +59,8 @@ State what code does, not speculative narratives about why.
 
 ## Code comments
 
-Write code that explains itself through naming, structure, and types; this extends the "Factual commentary" stance above, and the code-comments rule in `agent-context-core` states the part a comment gate enforces, where a repository has one, on each commit it publishes.
+Write code that explains itself through naming, structure, and types; this extends the "Factual commentary" stance above.
+Keep history, dates, measurements, task or ticket ids, `logs/` paths and section banners out of comments; where a repository has a comment gate, it judges the comments of each published commit for these.
 Doc comments are API-contract documentation and flow into generated `docs/reference/` material, so the language skills' requirements for them (Rust `///` and `//!`, Haskell Haddock, Python and TypeScript docstrings, nix module option descriptions) remain in force; what they may say is limited as for any comment.
 
 A comment is read by whoever next edits the lines beneath it, holding the repository and nothing else, and it qualifies only as a constraint on that edit which the code cannot show: an invariant another file depends on; an external constraint such as an API quirk, hardware limit, or protocol-mandated ordering, with its link; a workaround for an external bug, with the upstream issue or pull request; a correctness, security, concurrency, or numerical-stability footgun the next editor would plausibly reintroduce.
@@ -176,5 +186,5 @@ When validating changes for merge, retrieve and analyze complete workflow logs a
   - Content search (within files): use `rg` (ripgrep) instead of `grep`
   - Disk usage (directory sizes): use `diskus` instead of `du -sh`
   - Clipboard (copy to system clipboard): use `cb copy` (`clipboard-jh`) instead of platform-specific `pbcopy` (macOS) or `xclip`/`xsel` (Linux); an agent in a herdr pane on a remote Linux host (`HERDR_ENV=1` with `SSH_CONNECTION` set) pipes to `osc52-pane` instead, because `cb` writes its OSC 52 sequence to stdout, which the agent's tool call captures before it reaches the pane
-  - Notification (push alert to user): use `ntfy-send "<message>"` where `<message>` includes the repo name and summarizes the completed task (default topic is the local hostname; override with `ntfy-send "<message>" <topic>`; `fleet-*` topics need the `alerter` token through `NTFY_TOKEN_FILE`, host topics stay anonymous)
+  - Notification (push alert to user): where `ntfy-send` is installed, use `ntfy-send "<message>"` where `<message>` includes the repo name and summarizes the completed task (default topic is the local hostname; override with `ntfy-send "<message>" <topic>`)
 - When a repository is named, or a substantive technical claim is about to rest on a project's source, options, defaults, API, or upstream documentation, resolve it to a local copy before reasoning about it; see `dependency-source-acquisition` for both lookup kinds, the `(see local)` marker directive, and GitHub file, issue, and PR URL handling.

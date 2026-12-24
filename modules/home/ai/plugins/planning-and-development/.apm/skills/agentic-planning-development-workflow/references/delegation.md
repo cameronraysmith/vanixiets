@@ -22,8 +22,7 @@ The router invokes /session-orient and steps aside; the session-* skills are an 
 ## The AFK dispatch target is a bounded open point
 
 The router's AFK behavior is to hand off to the Claude Code Workflows feature and track via its plan checkboxes.
-Whether the concrete dispatch target is the Claude Code Workflows feature directly or a named cc-dynamic-workflow is a bounded open point left for confirmation at the apply gate.
-The candidate surfaces are the Claude Code Workflows feature itself and a named cc-dynamic-workflow, cross-referencing the ouroboros-loop cc-dynamic-workflow skill as the prior art for a dynamic-workflow dispatch target.
+Whether the concrete dispatch target is the Claude Code Workflows feature directly or a named dynamic workflow is a bounded open point left for confirmation at the apply gate.
 
 ## roborev and documenter are mode-agnostic abstract gates
 

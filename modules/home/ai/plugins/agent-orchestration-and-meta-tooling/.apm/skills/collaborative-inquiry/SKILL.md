@@ -52,7 +52,7 @@ Write for a senior colleague arriving cold.
 - Name the hard part, so effort goes there and not to the easy parts.
 - Leave method open, and give every constraint its reason, so a constraint can be applied to a case its author did not imagine; cut a constraint whose reason you cannot state.
 - Say what the recipient cannot do, such as a tool it lacks, because it can discover only what it can reach.
-- Stop the recipient only where the subagent dispatch contract's clause does.
+- Ask the recipient to stop and return with questions when the purpose, the scope or a term is unclear, when two readings differ in what gets committed, published or reported as fact, when a choice would change what others rely on or would touch work another session or agent owns, or when an action cannot be undone or is destructive or security-sensitive; for a choice it can undo, it proceeds on a default it states.
 - Invite challenge to the premise.
 
 Before sending, ask whether the draft could be read as a checklist with a rules block; if so, the reasons are missing or the method is closed.

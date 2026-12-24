@@ -1,6 +1,6 @@
 # linear-cli mapping: verbs, document UPSERT, and a worked example
 
-This reference maps every Linear operation the overlay needs onto linear-cli verbs, replacing the disabled Linear MCP entirely.
+This reference maps every Linear operation the overlay needs onto linear-cli verbs, replacing the Linear MCP entirely.
 Verbs are at linear-cli 4.0.0.
 The bundled linear-cli skill is a stub that sends agents to `linear skill show`, the guide the installed binary prints for its own version; that guide and per-command help are the authoritative home for every flag spelling and JSON shape below: `linear skill show issue <verb>` and `linear issue <verb> --help` for issue verbs, `linear skill show document <verb>` and `linear document <verb> --help` for document verbs, `linear auth whoami --help` and `linear --help` (where `--workspace` is a global option) for the workspace gate, `linear skill show api` and `linear api --help` for the GraphQL fallback, and `linear schema --help` for JSON-shape introspection.
 This file maps operations to verbs and carries the policy; it is not the source of truth for flag spellings or JSON shapes, which live in that guide and help.
@@ -14,7 +14,7 @@ A command that omits `--workspace` can resolve through environment or config cre
 
 ## Setup and selection populate the registry
 
-Setup confirms the workspace via `linear auth whoami` and records `workspace.slug` in openspec/linear.yaml, then registers at least one team and one project: `linear team list` and `linear project list` enumerate candidates, and the human-confirmed choice is written as a `teams.<TEAM-KEY>` entry and a `projects.<project-slug>` entry (the project carrying `teams: [<TEAM-KEY>]`).
+Setup confirms the workspace via `linear auth whoami` and records `workspace.slug` in openspec/linear.yaml, then registers at least one team and, when the human chooses one, a project: `linear team list` and `linear project list` enumerate candidates, and the human-confirmed choice is written as a `teams.<TEAM-KEY>` entry and, for a chosen project, a `projects.<project-slug>` entry (the project carrying `teams: [<TEAM-KEY>]`).
 The registry grows over time: a later change may bind to a different team or project, in which case its Backlog candidate scan targets and selects among the registered teams and projects, registering a new entry if the chosen team or project is not yet present.
 Selection is always human-gated and never auto-inferred from names, ordering, or seemingly obvious matches, and every read in the scan still passes `--workspace <slug>` so the workspace safety gate holds across all registered teams and projects.
 
@@ -55,7 +55,7 @@ The state transition always passes the team's Linear state NAME via `--state`, n
 The archive-time document UPSERT runs entirely via the CLI so the document is always created already-parented.
 The entire UPSERT is gated on `linear_project` presence: when the change has no `linear_project` there is no project to parent documents to, so the whole per-capability loop is skipped and the skip is recorded in the attempt log (`{ outcome: "dropped", note: "no linear_project bound; spec mirror skipped" }`); the change still archives cleanly.
 Otherwise, first resolve the target project from the change's `linear_project` (proposal.md frontmatter), which keys the `projects.<project-slug>` registry entry in openspec/linear.yaml; its `id` is the project the documents are parented to.
-A single change routinely produces multiple capability specs (this very change produced three: agentic-workflow-routing, project-management-hub, openspec-linear-sync), so the UPSERT iterates over every capability the change touches, each getting its own document titled `OpenSpec: <capability>`, all parented to that project and keyed by a per-capability entry under that project's `archive_documents` map.
+A single change routinely produces multiple capability specs, so the UPSERT iterates over every capability the change touches, each getting its own document titled `OpenSpec: <capability>`, all parented to that project and keyed by a per-capability entry under that project's `archive_documents` map.
 
 The `<spec-file>` in the commands below is the CLI-resolved canonical main-spec path, not an assumed repo-relative one: OpenSpec 1.4.1 no longer guarantees an `openspec/specs/` layout, so the planning root is resolved from `openspec status --change <change> --json` and the main spec is `<root>/openspec/specs/<capability>/spec.md`.
 The `planningHome`/`artifactPaths` status-JSON shape is verified against openspec 1.4.1; re-verify it on an openspec bump, since it is an internal status shape with no stability guarantee.
@@ -89,7 +89,7 @@ The corresponding CLI guidance is `linear skill show api` (its `## GraphQL fallb
 
 This traces a single HIL issue through all five Linear states with literal commands.
 `<slug>` is the confirmed workspace slug from `workspace.slug` in openspec/linear.yaml, `<id>` the issue identifier (for example ENG-123), `<pslug>` the change's `linear_project` (the registry key under `projects`), `<p>` the resolved Linear project id `projects."<pslug>".id`, and `<caps>` the list of capabilities the change touched (a change routinely touches more than one).
-Every step is guarded by the strictly-behind rule (see references/lifecycle.md): a transition fires only when the resolved Linear state is strictly behind the local milestone, where the state name is resolved in the context of the change's `linear_team`.
+Every step is guarded by the strictly-behind rule (see references/lifecycle.md): a transition fires only when the resolved Linear state is strictly behind the local milestone and is still the ledger's `last_synced_state`, where the state name is resolved in the context of the change's `linear_team`.
 The ledger updates that accompany each transition (`last_synced_state`, `last_synced_at`, `review_round`, `attempt_log`) are written to this change's proposal.md frontmatter, not to openspec/linear.yaml.
 
 This trace is a policy-level walkthrough: the ordering, the guards, the archive sequence, and the per-crossing comment discipline are the load-bearing parts.
@@ -166,7 +166,7 @@ caps=$(openspec status --change "<change>" --json \
 
 # Mirror: UPSERT every capability spec the change produced, each already-parented to the project.
 # <pslug> is the change's linear_project; <p> is projects."<pslug>".id (the Linear project id).
-# <caps> is the list of capabilities this change touched (here: agentic-workflow-routing project-management-hub openspec-linear-sync),
+# <caps> is the list of capabilities this change touched,
 # captured pre-archive into $caps above.
 # Gate the whole mirror on linear_project presence: with no project there is nothing to parent documents to.
 if [ -z "<pslug>" ]; then
@@ -203,8 +203,9 @@ for cap in $caps; do
     linear document create --project <p> --title "OpenSpec: $cap" --content-file "$planning_root/openspec/specs/$cap/spec.md" --workspace <slug>
     NEW_ID=$(linear document list --project <p> --json --workspace <slug> \
       | jq -r --arg t "OpenSpec: $cap" '.[] | select(.title == $t) | .id')
-    # This deployment's PATH yq is kislyuk/yq (a jq wrapper), for which -i requires a YAML output flag,
-    # so -y is mandatory with -i; the read form above (yq -r ... // "") needs no -y. (mikefarah/yq -i needs no companion flag.)
+    # The yq commands here are written for kislyuk/yq (a jq wrapper), for which -i requires a YAML output flag,
+    # so -y is mandatory with -i; the read form above (yq -r ... // "") needs no -y.
+    # Check which yq is on PATH with `yq --version` first: mikefarah/yq takes other flags, and its -i needs no companion flag.
     yq -y -i ".projects.\"<pslug>\".archive_documents.\"$cap\".id = \"$NEW_ID\"" openspec/linear.yaml
   fi
 done
@@ -220,7 +221,7 @@ Each comment stays at most two sentences, each write is best-effort and non-bloc
 ## Worked catch-up reconciliation across a multi-state gap
 
 Linear can fall behind when several earlier writes were dropped, so the local phase and the Linear state disagree by more than one step.
-Here the local milestone files show the change at In Review (proposal.md, a first `- [x]` in tasks.md, and verify.md all exist, but the change is not yet archived) while the Linear state reads Todo: Linear is strictly behind across the Todo-to-In-Progress and In-Progress-to-In-Review gaps at once.
+Here the local milestone files show the change at In Review (proposal.md, a first `- [x]` in tasks.md, and verify.md all exist, but the change is not yet archived) while the Linear state and the ledger's `last_synced_state` both read Todo: Linear is strictly behind across the Todo-to-In-Progress and In-Progress-to-In-Review gaps at once.
 
 ```bash
 # 1. Resolve the local phase from milestone-file existence (the authoritative current-phase signal).
@@ -230,7 +231,8 @@ Here the local milestone files show the change at In Review (proposal.md, a firs
 #    payload shape is checked against 4.0.0 with a live `issue view --json` read and is authoritative in the schema
 #    (introspect via `linear schema -o <file>` if the shape is in doubt at the pinned version).
 CUR=$(linear issue view <id> --json --workspace <slug> | jq -r '.state.name')   # => "Todo"
-# 3. Compute strictly-behind: "Todo" is two states behind "In Review".
+# 3. Compare CUR with the ledger's last_synced_state. If they differ, a person moved the issue: change nothing and report it.
+#    Then compute strictly-behind: "Todo" is two states behind "In Review".
 #    The catch-up fires a SINGLE transition straight to the local phase; it does not walk intermediate states.
 linear issue update <id> --state "In Review" --workspace <slug>
 # 4. Per-crossing comments: only the comment for the crossing actually realized posts, and at most once.
@@ -240,4 +242,4 @@ printf 'Catch-up: Linear was behind and is now reconciled to In Review to match 
 linear issue comment add <id> --body-file /tmp/c.md --workspace <slug>
 ```
 
-The catch-up reads the local phase, resolves the target state name, fires exactly one transition to close the whole gap, and posts a single reconciliation comment rather than one comment per skipped crossing.
+The catch-up reads the local phase, checks that Linear is still at the ledger's `last_synced_state`, resolves the target state name, fires exactly one transition to close the whole gap, and posts a single reconciliation comment rather than one comment per skipped crossing.

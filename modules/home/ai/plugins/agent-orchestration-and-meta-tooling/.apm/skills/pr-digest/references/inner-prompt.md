@@ -18,7 +18,7 @@ If REPO is still a placeholder, use the current repository
 2. Summarize from the titles, adding `gh pr view <N> --repo REPO` only where a title is ambiguous:
    - Group by theme (one bold heading per theme, numbered), not by PR order.
    - Under each theme, put terse bullets that cite PR numbers inline; merge related PRs into one bullet.
-   - Call out completed or archived OpenSpec changes and Linear IDs (CAM-*) when titles name them.
+   - Call out completed or archived OpenSpec changes and Linear IDs (a team key and a number, such as `ENG-123`) when titles name them.
    - Keep renovate/dependency bumps on one line under Misc.
    - State the count and how many merged, open, or closed; list any not merged by name.
    - End with one line saying the summary comes from titles alone, or what was read beyond them.

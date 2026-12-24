@@ -16,9 +16,9 @@ Parse `$ARGUMENTS` for:
 
 - **Reference**: citation text, DOI, or arXiv identifier
 - **PDF paths**: one or more local PDF files (main document, supplement)
-- **Workspace**: target subdirectory name under `~/projects/` (e.g. `modeling-workspace`)
-- **Aggregate**: path to a subtree aggregate repository (e.g. `~/projects/modeling-workspace/modeling-references`).
-  When provided, the completed repo is added as a subtree to the aggregate after GitHub publish.
+- **Workspace**: target subdirectory name under `~/projects/` (`~/projects/<workspace>/`)
+- **Aggregate**: path to a subtree aggregate repository (e.g. `~/projects/<workspace>/<aggregate-repo-name>`).
+  When provided, the completed repo is added as a subtree to the aggregate from its local path in Phase 5, before Phase 6 publishes both to GitHub.
 - **Converter**: `datalab` (the default) or `marker`, the tool that converts PDFs in Path B.
   `marker` runs only when the invocation passes `--converter marker`; nothing else selects it.
 - **Confirmed**: `--confirmed`, which doc-to-md-cmd passes after the user confirmed the citation, PDF paths, workspace and aggregate.
@@ -449,8 +449,9 @@ git add README.md && git commit -m "docs: add <repo-name> to README"
 
 ## Phase 6: publish, transfer, and notify
 
-All commands in this phase interact with GitHub and will be intercepted by Claude Code hooks requesting permission.
-The ntfy notification fires first so the user sees a summary of completed local work before the approval prompts arrive.
+Every command in this phase except the notification changes GitHub or prepares a push to it.
+Show the user the repository to be created, with its owner and visibility, and each push, those to a default branch included, and wait for explicit confirmation before running any of them; `--confirmed` does not cover them, and a permission prompt of the harness does not replace asking.
+The ntfy notification fires first so the user sees a summary of completed local work before the question arrives.
 
 ```bash
 ntfy-send "doc-to-md: <repo-name> complete"
@@ -459,10 +460,11 @@ ntfy-send "doc-to-md: <repo-name> complete"
 ### Create GitHub repository
 
 ```bash
-cd ~/projects/<workspace>/<repo-name> && gh repo create cameronraysmith/<repo-name> --private --push -r github -s .
+cd ~/projects/<workspace>/<repo-name> && gh repo create <owner>/<repo-name> --private --push -r github -s .
 ```
 
-The remote name `-r github` matches the convention used across existing doc-to-md repos.
+`<owner>` is the GitHub account or organization the user names; ask when it is not known.
+`-r github` names the remote `github`, the name the push of the aggregate below also uses.
 
 ### Update subtree remote and transfer LFS
 
@@ -473,10 +475,10 @@ LFS objects must be transferred before pushing the aggregate's refs.
 
 ```bash
 cd <aggregate-path>
-git remote set-url <repo-name> "https://github.com/cameronraysmith/<repo-name>.git"
+git remote set-url <repo-name> "https://github.com/<owner>/<repo-name>.git"
 
 cd ~/projects/<workspace>/<repo-name>
-git remote add aggregate "https://github.com/cameronraysmith/<aggregate-repo-name>.git" 2>/dev/null || true
+git remote add aggregate "https://github.com/<owner>/<aggregate-repo-name>.git" 2>/dev/null || true
 git lfs push aggregate --all
 
 cd <aggregate-path>

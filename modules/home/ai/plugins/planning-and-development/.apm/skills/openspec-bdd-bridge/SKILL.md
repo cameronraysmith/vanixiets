@@ -32,7 +32,7 @@ It is non-total because only behavioral requirements are witnessed by feature fi
 ## Modality routing through Gate 1
 
 Not every OpenSpec requirement is behavior-driven, so this skill routes each requirement's scenarios through the existing Gate 1 before any of them becomes a committed `.feature` scenario.
-Gate 1 is the modality decision table in the atdd-outer-loop skill at ../../../../testing-and-quality/.apm/skills/atdd-outer-loop/references/is-bdd-the-right-tool.md; consult it for the row-by-row routing and do not restate its table here.
+Gate 1 is the modality decision table in the `references/is-bdd-the-right-tool.md` file of the `atdd-outer-loop` skill; consult it for the row-by-row routing and do not restate its table here.
 
 Only the behavioral rows produce committed feature scenarios: domain lifecycle behavior, invariant rejection, observable effect or coeffect, and observable runtime computation.
 The remaining rows route elsewhere and never enter the feature files: an algebraic-law requirement becomes a property test, a proof obligation routes to refinement-driven-development, a static exhaustiveness requirement is discharged by the type checker, a symbolic-edge requirement routes to CrossHair, and a dependency or import requirement becomes a smoke test.
@@ -74,7 +74,7 @@ Because the guard checks in-scope behavioral requirements only, the per-requirem
 There is no single canonical `.feature` path, so the layout is per-runner rather than fixed.
 Under pytest-bdd the features live as importable package resources, for example src/<pkg>/tests/features/; under cucumber-rs they live under tests/features/; under cucumber-js they live under features/**.
 Organize step definitions by domain concept rather than one module per feature.
-Authoring the Gherkin itself is owned by the bdd-gherkin-formulation skill at ../../../../testing-and-quality/.apm/skills/bdd-gherkin-formulation, and binding the scenarios to native step definitions is owned by the bdd-step-definitions skill at ../../../../testing-and-quality/.apm/skills/bdd-step-definitions and its per-runner references.
+Authoring the Gherkin itself is owned by the `bdd-gherkin-formulation` skill, and binding the scenarios to native step definitions is owned by the `bdd-step-definitions` skill and its per-runner references.
 
 ## Maintained correspondence and before-archive reconciliation
 
@@ -89,5 +89,5 @@ When the design.md verdict table carries no EST-routed row this check is N/A and
 ## Cross-references
 
 This skill points upward and sideways to the artifacts it coordinates and never installs a downward pointer from the BDD skills back to itself.
-It defers to the carrier gate at ../agentic-planning-development-workflow/references/board-and-gates.md#spec-and-feature-alignment-pre-apply for board placement, to Gate 1 at ../../../../testing-and-quality/.apm/skills/atdd-outer-loop/references/is-bdd-the-right-tool.md for modality routing, to bdd-gherkin-formulation for authoring the Gherkin, and to bdd-step-definitions for binding scenarios to a runner.
+It defers to the carrier gate at ../agentic-planning-development-workflow/references/board-and-gates.md#spec-and-feature-alignment-pre-apply for board placement, to Gate 1 in the `references/is-bdd-the-right-tool.md` file of the `atdd-outer-loop` skill for modality routing, to bdd-gherkin-formulation for authoring the Gherkin, and to bdd-step-definitions for binding scenarios to a runner.
 It also points to `preferences-requirements-engineering` for the world/specification distinction the verdict table's stratum column operationalizes.

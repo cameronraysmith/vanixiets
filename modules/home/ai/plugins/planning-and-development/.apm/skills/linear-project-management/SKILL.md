@@ -7,7 +7,7 @@ description: Linear project management hub for the Linear Method ontology, conve
 
 This is the human-facing hub for how work is structured across the layers in this workspace.
 It documents the project-management model, conventions, and constraints; it does not itself mutate any tracker.
-Three other skills do the mechanical work and this hub routes to them by name rather than re-implementing them: the bundled linear-cli skill for raw Linear verbs, issues-beads for the local issue graph, and openspec-linear-sync for binding a Linear story to an OpenSpec change.
+Two other skills do the mechanical work and this hub routes to them by name rather than re-implementing them: the bundled linear-cli skill for raw Linear verbs, and openspec-linear-sync for binding a Linear story to an OpenSpec change.
 
 The spine of the model is the Linear Method ontology.
 Work decomposes as Initiative greater than Project greater than Milestone greater than Issue, and Cycles sit orthogonally as a time-boxed scheduling overlay rather than as a decomposition layer.
@@ -50,7 +50,7 @@ Read the workspace safety gate before proposing any Linear mutation.
 
 | File | Description |
 |------|-------------|
-| [references/beads-overview.md](references/beads-overview.md) | beads as the optional local fine-grained drill-down sublayer; load-bearing in Manual mode; the beads-epic↔Linear-parent mapping and the branch-name-as-binding convention; routes to issues-beads |
+| [references/beads-overview.md](references/beads-overview.md) | beads as the optional local fine-grained drill-down sublayer; load-bearing in Manual mode; the beads-epic↔Linear-parent mapping and the branch-name-as-binding convention; routes to `bd --help` |
 
 ### Method
 
@@ -62,6 +62,6 @@ Read the workspace safety gate before proposing any Linear mutation.
 
 This hub composes existing surfaces and never re-implements them.
 For raw Linear command verbs invoke the bundled linear-cli skill.
-For the local issue graph and the bd CLI consult issues-beads.
+For the local issue graph and the bd CLI consult `bd --help`.
 For binding a Linear story to an OpenSpec change and mirroring lifecycle phase to Linear state, use openspec-linear-sync.
 For selecting an execution mode and driving the board between states, use the agentic-planning-development-workflow router.

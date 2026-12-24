@@ -86,7 +86,7 @@ Do not diagram an inventory.
 A graph of a directory's children duplicates the filesystem, and the filesystem cannot drift from itself while the diagram can, so such a diagram is a second copy of the one self-maintaining thing in the repository.
 A branch index is an inventory and stays a list.
 
-`preferences-architecture-diagramming` owns format selection and the C4 zoom hierarchy; reach for Mermaid in Markdown when a forge or documentation site should render the diagram without a build step.
+`preferences-architecture-diagramming` owns format selection and the C4 zoom hierarchy; an architecture diagram is a view of one model, and Mermaid in Markdown suits a small flow that a forge or documentation site should render without a build step.
 
 ## Structure
 
@@ -250,8 +250,9 @@ Use `- **Term**: description` bullet format for 2+ definitions.
   machine, a data flow. A reader should be able to take the shape in at a glance
   rather than reconstruct it from paragraphs. Do not diagram an inventory, and do
   not diagram something a short list states exactly. `preferences-architecture-diagramming`
-  owns format selection and the C4 zoom hierarchy; Mermaid in Markdown is the
-  default where a forge or documentation site should render it without a build step.
+  owns format selection and the C4 zoom hierarchy: an architecture diagram is a view
+  of one model, and Mermaid in Markdown suits a small flow that a forge or
+  documentation site should render without a build step.
 
 ### Architecture decision records
 
@@ -274,7 +275,7 @@ It is regenerated wholesale at archive time and never patched — a patched disc
 It lives in the documentation tree rather than in the corpus because the corpus has no lifecycle to host it: the OpenSpec CLI confines a change's generated artifacts to that change's own directory, and the only writers that touch `openspec/specs/` outside a change directory are the archive merge and the sync-specs mechanism, both delta-mediated and both scoped to the corpus.
 A file with no change directory and no delta behind it has nothing in OpenSpec that would ever write or validate it.
 
-Everything else this skill's tree prescribes is honestly what remains once the normative content is subtracted out: narrative context (`context/`), architecture narrative and its decision records (`architecture/`, `adrs/`), and pre-transaction backlog intent in working notes (`notes/`) before it becomes a change.
+Everything else this skill's tree prescribes is honestly what remains once the normative content is subtracted out: narrative context (`context/`), architecture narrative and its decision records (`architecture/`, `adrs/`), and exploratory thinking in working notes (`notes/`) before it becomes an issue or a change.
 All of it is human-authored, none of it normative, and none of it should be read as an alternate record of what the corpus already states.
 
 Where a repository does not use OpenSpec, none of this section applies, and the tree above stands as originally prescribed.
@@ -322,9 +323,9 @@ The citation still resolves, so it goes on reading as authoritative while pointi
 A symbol name survives most refactors, and a symbol that has moved or been renamed fails loudly: a search for it returns nothing, which is unmistakable.
 
 The silent failure is worse than a small offset.
-An audit of the jj skill corpus found the anchor `lib/src/git.rs:1127-1148`, cited for the claim that import reads only git's HEAD, resting inside `remotely_pinned_commit_ids` — a different function that reads no HEAD at all.
-The function the claim was actually about, `import_head`, had moved elsewhere in the file.
-A reader who followed that citation would find plausible-looking code rather than an obvious miss, and that is what makes this class of rot expensive to detect.
+Suppose `src/store.rs:1127-1148` is cited for what `load_index` does, and later edits move `load_index` elsewhere in the file.
+The anchor then rests inside a different function, which does something else.
+A reader who follows that citation finds plausible-looking code rather than an obvious miss, and that is what makes this class of rot expensive to detect.
 
 Where no symbol encloses the material — a bare match arm, a comment, a stretch of prose — name the nearest enclosing symbol and say what within it the citation refers to.
 Drop the citation instead if it carries no weight.
@@ -355,7 +356,8 @@ And a search that does not follow symlinks reports nothing at all for a symlinke
 - When making code changes, immediately identify all affected documentation artifacts
   with surgical precision:
   - `docs/development/context/` if problem domain or stakeholders change
-  - `docs/development/requirements/` if functional/non-functional requirements change
+  - `docs/development/requirements/` if functional/non-functional requirements change;
+    in a repository that uses OpenSpec, change them through a change's delta specs instead
   - `docs/development/architecture/` if design decisions, components, or technology change
   - `docs/development/traceability/` if test strategy or validation approach changes
   - Implementation status tracking is not a `docs/` artifact — see "Relationship to the OpenSpec corpus"

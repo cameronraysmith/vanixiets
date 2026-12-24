@@ -20,7 +20,7 @@ At most, map the beads issue id to the superpowers plan path for traceability; t
 
 Entry criteria: the unit of work is well-scoped enough to run unattended, the human accepts that step-by-step intervention is deferred to the In-Review gates, and a workflow or plan with checkboxes exists or will be produced by the handoff.
 
-The concrete AFK dispatch target is a bounded open point recorded in references/delegation.md: whether the router hands off to the Claude Code Workflows feature directly or to a named cc-dynamic-workflow (cross-referencing the ouroboros-loop cc-dynamic-workflow skill) is left for confirmation at the apply gate.
+The concrete AFK dispatch target is a bounded open point recorded in references/delegation.md: whether the router hands off to the Claude Code Workflows feature directly or to a named dynamic workflow is left for confirmation at the apply gate.
 AFK is therefore not yet end-to-end drivable: both the dispatch target and the verify-equivalent firing signal that fires the In-Review gate are confirmed at the apply gate, so an operator selecting AFK confirms those at the gate rather than expecting a turnkey runnable path.
 
 ## HIL
