@@ -399,7 +399,7 @@ git rebase -i --autosquash <base>
 jj edit <commit-to-fix>
 # Make changes
 # Changes automatically amend the commit
-jj new @-  # Return to where you were
+jj new <chain-tip>  # Return to the top of the chain
 
 # Approach 2: From working copy
 # Make changes in working copy

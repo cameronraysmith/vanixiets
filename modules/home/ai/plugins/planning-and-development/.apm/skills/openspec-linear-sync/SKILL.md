@@ -31,7 +31,7 @@ The overlay never auto-selects a Backlog candidate: a candidate that could be in
 Spec content is mirrored to Linear only at archive time; no design.md or tasks.md content is ever copied to Linear.
 A capability listed in openspec/linear.yaml's `defaults.archive_documents.unmirrored` is never mirrored, because its spec exceeds Linear's document size limit: the repository file is its only current copy, and the archive records the skip in the attempt log.
 
-The Linear workspace safety gate is the hardest constraint and is owned by the linear-project-management hub's `linear-workspace-safety-gate.md`: never propose a mutation until `linear auth whoami` confirms the correct personal-versus-work workspace, key the gate on confirmed credentials rather than on LINEAR_WORKSPACE, pass an explicit `--workspace <slug>` on every linear-cli command, reads included, and never run a mutating `linear auth` command.
+The Linear workspace safety gate is the hardest constraint and is owned by the linear-project-management hub's `linear-workspace-safety-gate.md`: never propose a mutation until `linear auth whoami --workspace <slug>` confirms the correct personal-versus-work workspace, key the gate on confirmed credentials rather than on LINEAR_WORKSPACE, pass an explicit `--workspace <slug>` on every linear-cli command, reads included, and never run a mutating `linear auth` command.
 
 ## Contents
 
@@ -39,7 +39,7 @@ The Linear workspace safety gate is the hardest constraint and is owned by the l
 |---|---|
 | references/lifecycle.md | The four forward transitions, the In Review re-queue, the Canceled/Duplicate terminals, the invariants, the per-change sync ledger in proposal.md frontmatter (idempotency, the strictly-behind rule, team-scoped state-by-name resolution, graceful degradation, the bounded-retries counter, the attempt log), and the re-queue resume reconciliation. |
 | references/linear-cli-mapping.md | The per-operation linear-cli verb mapping that replaces every MCP call, registry-populating setup and multi-team/multi-project selection, the archive-time document UPSERT recipe resolved against the change's project, the narrow `linear api` GraphQL fallback, and a full end-to-end worked example tracing one HIL issue Backlog to Done with literal commands. |
-| references/config-and-frontmatter.md | The two-location story-to-change binding (the openspec/linear.yaml monorepo registry of workspace, teams, projects, and per-project documents plus the per-change proposal.md frontmatter binding and sync ledger) with write-before-read ordering, the registry schema, a legacy-to-registry migration note, the Manual-mode beads-field binding, the optional beads-id traceability map, and the ownership-boundary doctrine. |
+| references/config-and-frontmatter.md | The two-location story-to-change binding (the openspec/linear.yaml monorepo registry of workspace, teams, projects, and per-project documents plus the per-change proposal.md frontmatter binding and sync ledger) with write-before-read ordering, the registry schema, the Manual-mode beads-field binding, the optional beads-id traceability map, and the ownership-boundary doctrine. |
 
 ## Phase summary
 

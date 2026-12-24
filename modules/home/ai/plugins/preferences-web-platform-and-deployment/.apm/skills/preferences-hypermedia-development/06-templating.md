@@ -307,13 +307,13 @@ Dynamic content (user-specific, real-time updates) should not be cached—render
 
 ### Partial rendering
 
-Only render the parts of the page that changed.
-Send targeted SSE events to update specific elements rather than re-rendering entire sections.
+Render the region of the page that the change belongs to, not the whole page, and send it as one fragment.
+Do not work out what changed inside the region: morphing finds the minimal update (`03-datastar.md`).
 This is the core advantage of hypermedia over full-page reloads.
 
 Example:
-- User updates profile → render only `user-card-{id}` template → send PatchElements for that card
-- New comment posted → render only `comment-{id}` template → send PatchElements to append to list
+- User updates profile → render the `user-card-{id}` template → send PatchElements for that card
+- New comment posted → render the comment list template → send PatchElements for the list
 
 ## Cross-references
 

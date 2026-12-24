@@ -1069,6 +1069,6 @@ Keep integration tests focused on critical paths—unit tests cover edge cases.
 - `preferences-distributed-systems` (universal decision framework and theory)
 - `./11-concurrency.md` (local concurrency patterns, actors, workers)
 - `./01-functional-domain-modeling.md` (aggregates, state machines, domain events)
-- `./04-api-design.md` (command/event patterns, API versioning)
+- `./04-api-design.md` (command/event patterns)
 - `./05-testing.md` (sans-IO testing, property testing, integration tests)
 - `./02-error-handling.md` (Result types, error design for distributed contexts)

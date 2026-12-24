@@ -9,7 +9,7 @@ Source material: Richards/Ford, *Fundamentals of Software Architecture* ch 21.
 Every ADR contains seven sections in this order.
 Maintain this structure consistently across all ADRs to enable comparison and review.
 
-1. *Title* — a sequential number and short descriptive phrase that removes ambiguity about the nature and context of the decision. Use YAML frontmatter `title: "ADR-NNNN: Descriptive Phrase"` per the markdown formatting conventions in SKILL.md. Example: `ADR-0042: Use of Asynchronous Messaging Between Order and Payment Services`.
+1. *Title* — a sequential number and short descriptive phrase that removes ambiguity about the nature and context of the decision. Write `ADR-NNNN: Descriptive Phrase` in the form the documentation system uses for titles, a first-level heading or a frontmatter `title:` (markdown formatting conventions in SKILL.md). Example: `ADR-0042: Use of Asynchronous Messaging Between Order and Payment Services`.
 
 2. *Status* — one of: Proposed, Accepted, or Superseded. Include the date. Optionally include Scope (the area the decision covers) and Related (links to the ADRs it builds on or affects) as list fields beside the status, for example `- **Scope**: Data storage`.
 

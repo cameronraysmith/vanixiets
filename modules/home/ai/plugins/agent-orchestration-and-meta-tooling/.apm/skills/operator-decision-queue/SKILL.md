@@ -18,7 +18,7 @@ OpenSpec changes and Linear issues stay the work items, routed as `agentic-plann
 ## Why
 
 When agents implement cheaply, the human's attention and the shared verification capacity (builds, CI, deploys) are the constraints, so that is where work-in-progress limits belong.
-Everything the human must decide or do sits in one place, ordered by cost of delay.
+Everything the human must decide or do sits in one place, ranked by one rule: first what settles or unblocks the most other items, then cost of delay.
 An item's age predicts trouble: an item sitting for days is blocked, misunderstood or unwanted, so every item carries the date it entered the list.
 Items differ in class of service: stale state that already costs now (Expedite) jumps the queue; dated work (Scheduled) waits for its date.
 Two sessions writing one file overwrite each other's edits, so every session writes only its own queue.
@@ -32,8 +32,8 @@ The file has these sections, in this order, and keeps every heading even when a 
 | Section | What goes in it |
 |---|---|
 | Expedite | Stale state already on `main` or a host that is costing now: a fix merged but not deployed, a failing job, a host behind. |
-| Decisions for you | One-line decisions, ordered by cost of delay, each ending with `Recommended: <choice>.` |
-| Actions for you | Things the human does at a machine: what, on which machine, roughly how long. |
+| Decisions for you | One-line decisions, the one whose answer settles the most others first and then by cost of delay, each ending with `Recommended: <choice>.` |
+| Actions for you | Things the human does at a machine, ordered by the same rule: what, on which machine, roughly how long. |
 | In flight | Stage (building, verifying, publishing, deploying), owner, and change id or PR. |
 | Blocked | Each item with what unblocks it. |
 | Scheduled | Each item with its date. |
@@ -41,6 +41,7 @@ The file has these sections, in this order, and keeps every heading even when a 
 | Decided | The human's marks, each with the date decided. |
 | Done | What landed, with PR numbers. |
 
+Actions rank with the decisions, although they stand in a section of their own: an action that should come before a decision says so in its item (`before D12`).
 Every item carries the date it entered the list (`Since MM-DD`) and its owner (a session or agent name, or "you").
 Once a PR exists, its number goes into the item text (`#1234`), and the item keeps it when it moves to Done.
 Before a decision enters the list, search the past sessions for what the human has already said or been advised on it (`meta-search-sessions`), and say the result in one line of the item, or of its page: what was said, where and on which date, and whether the recommendation agrees with it, or why it differs now.
@@ -324,7 +325,7 @@ If your editor shows a conflict after you mark, your mark is not saved: reload a
 
 - [ ] D7 Deploy alpha: the hourly backup fix is on main, alpha still runs yesterday's generation and the job fails every hour. Recommended: deploy now. Since 12-01, owner north
 
-# Decisions for you (ordered by cost of delay)
+# Decisions for you (the one that settles the most others first)
 
 - [?] D12 Parser library for the import change: X or Y. Recommended: X. On 11-20 you were advised Y in session north, for its smaller size; X now, because the files have outgrown memory. Since 12-01, owner BuildB
   - NORTH: X streams the input; Y loads it whole.
@@ -390,4 +391,4 @@ Every item, thread entry and reply about an item follows `preferences-style-and-
 - `session-checkpoint` writes the handoff narrative a session ends with, which the next session's `session-orient` reads; its template has no place for the queue, so name `logs/todo/<session>.md` in its next-session entry, and the next session resumes from that file.
 - `stigmergic-convention` defines the shared signals agents coordinate through; the queue is the human's view, not a signal table.
 - `agentic-planning-development-workflow` owns the work items the queue lists.
-- `preferences-adaptive-planning` holds the queue economics behind ordering by cost of delay: work in progress as inventory, Little's law, utilization kept at 70–85%, and Weighted Shortest Job First; it does not cover classes of service or Kanban flow metrics.
+- `preferences-adaptive-planning` holds the queue economics behind cost of delay, the second criterion of the ranking: work in progress as inventory, Little's law, utilization kept at 70–85%, and Weighted Shortest Job First; it does not cover classes of service or Kanban flow metrics.

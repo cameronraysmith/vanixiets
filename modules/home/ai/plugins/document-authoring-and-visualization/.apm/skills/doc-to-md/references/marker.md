@@ -30,14 +30,14 @@ git add .gitignore pyproject.toml uv.lock && git commit -m "chore: add uv projec
 ## Convert PDFs with marker
 
 Marker conversion can be slow, especially on CPU fallback (potentially hours for long documents).
-Run marker in the background using the Bash tool's `run_in_background: true` parameter to avoid the 10-minute timeout limit, then poll for completion.
+Run marker as a background job, so that no time limit on a foreground command stops it, and wait for it to finish.
 
 ```bash
 # run in background:
 cd <repo-dir> && uv run marker_single pdfs/<main>.pdf --output_dir ./ --output_format markdown
 ```
 
-Check progress by reading the background task output.
+Check progress in the job's output.
 Once complete:
 
 ```bash
@@ -59,7 +59,7 @@ These errors typically manifest as `IndexError` or `RuntimeError` inside `torch/
 If `marker_single` crashes, apply these fallbacks in order, stopping at the first one that succeeds.
 Both `PYTORCH_MPS_DISABLE=1` and `TORCH_DEVICE=cpu` are needed — torch 2.10+ may ignore `PYTORCH_MPS_DISABLE` alone.
 CPU fallbacks are significantly slower (potentially hours for long documents).
-Always run these in the background using `run_in_background: true` and poll for completion.
+Always run these as background jobs too.
 
 **Fallback 1** — force CPU backend (slower but avoids MPS bugs):
 

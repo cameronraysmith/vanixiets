@@ -37,7 +37,7 @@ Do not rely on automatic snapshotting if:
 
 Note: Unlike git, there's no equivalent to `git add` to stage files before snapshot.
 All tracked files are always snapshotted.
-Use `.jjignore` or `.gitignore` to prevent tracking unwanted files.
+Use `.gitignore` to prevent tracking unwanted files; jj reads no `.jjignore`.
 
 ## Working copy commit behavior
 
@@ -85,14 +85,14 @@ Bookmark management:
 - Bookmarks stay on their target when you create new commits (unlike git branches)
 - Update bookmarks explicitly: `jj bookmark set <name> -r <commit>`
 - Always work in "detached HEAD" state — this is normal in jj
-- Create bookmarks for important points: `jj bookmark create <name>`
+- Create a bookmark when §"Bookmark creation threshold" calls for one: `jj bookmark create <name>`
 
 Integration with issue tracking:
 - Use bookmark names like `issue-N-descriptor` for clarity
 - When work diverges from current bookmark's purpose, create new bookmark at current `@`
 - Example: bookmark is "issue-42-auth" but fixing unrelated bug → `jj bookmark create issue-58-logging`
 
-Default bias: bookmarks are cheap, use them liberally to mark important commits.
+Default bias: do not bookmark a commit only because it is important; the threshold below says when a bookmark is needed.
 
 ### Bookmark creation threshold
 
@@ -220,7 +220,7 @@ Batch operations via revsets:
 Description timing:
 - Set descriptions on significant commits when their purpose is clear
 - Leave WIP commits with empty or placeholder descriptions
-- Batch update descriptions before pushing: `jj describe -r <commit>` opens editor
+- Update descriptions before pushing, one commit at a time: `jj describe -r <commit> -m "message"`
 
 ## History investigation
 
@@ -313,7 +313,7 @@ Dependent issues (blocking relations) produce chain stacking where one bookmark 
 
 The diamond pattern has four phases: diverge (decompose epic into chains from `bd epic status`), develop (work in the development join), converge (validate the integrated development join), and serialize (dissolve the development join and rebase chains sequentially onto main as a linear extension of the dependency partial order).
 The development join is the working-copy entity used in the develop and converge phases — see the "Development join" section below for the entity definition.
-Integration to main always uses sequential rebase linearization, never merge commits.
+Local serialization always uses sequential rebase linearization, never merge commits; a merge queue may still land tested batch merge commits on main.
 
 For the full theoretical foundations (lattice theory, event structures, VSM mapping), beads-to-jj mapping table, and four-phase mechanical recipe, see `diamond-workflow.md` in this directory.
 
@@ -591,7 +591,7 @@ Output interpretation:
 
 The reconnaissance has constant cost (one `jj log` invocation) regardless of diamond size, and prevents structural conflicts at `[merge]` that would otherwise surface during Phase 4 serialize and require post-hoc resolution.
 
-The same query applies at chain creation: before issuing the chain-creation-mid-diamond recipe (`diamond-workflow.md:161-190`) to introduce a new chain into an active diamond, run the reconnaissance against the new chain's planned file scope.
+The same query applies at chain creation: before issuing the recipe in `diamond-workflow.md` §"Chain creation mid-diamond" to introduce a new chain into an active diamond, run the reconnaissance against the new chain's planned file scope.
 If a collision exists, either route the planned work into the existing chain that already owns those touchpoints (no new chain needed) or resolve the collision by route-and-extend, new-chain creation, or defer to Phase 4 serialize before proceeding with chain creation.
 
 The same file-collision check appears as a precondition of the splice-below-join by-relocation arm — see §"Splice-below-join" → Precondition: relocation file-disjointness — where the check is applied to a *relocation set* rather than a *forthcoming edit*.
@@ -642,7 +642,7 @@ The bookmark-move is a separate explicit step: jj does not auto-advance a bookma
 Use the change ID surfaced in the `Created new commit <id>` line that `jj squash --insert-after` prints, not `@-`, as the bookmark-move target.
 In a multi-parent development join, `@-` resolves to `[merge]` after the squash because the new commit becomes one of `[merge]`'s parents (and `[wip]` is rebased onto the rebuilt `[merge]`), not a direct ancestor of `@`.
 Aiming the bookmark-move at `@-` therefore advances `<chain>` onto `[merge]`, requiring a corrective `jj bookmark move <chain> --to <correct-id> --allow-backwards`.
-Revset-based capture also returns the wrong target: `heads(::<chain>)` and `parents(<merge>)` both resolve to the chain's prior tip (the bookmark's previous target), not the newly inserted commit, because the new commit is structurally a sibling-then-rebased-parent of `[merge]` rather than a descendant of the bookmark's prior position. Always parse the stdout line.
+Revset-based capture also returns the wrong target: `heads(::<chain>)` and `parents(<merge>)` both resolve to the chain's prior tip (the bookmark's previous target), not the newly inserted commit, because the new commit is structurally a sibling-then-rebased-parent of `[merge]` rather than a descendant of the bookmark's prior position. Always parse the `Created new commit` line, which jj prints on stderr.
 
 Amend-route (fixups only):
 
@@ -843,20 +843,20 @@ This is the intended model.
 All agents see the integrated state of all antichain elements, reducing conflict risk.
 Conflicts between concurrent edits are detected immediately as first-class jj conflicts.
 
-All agents route via `jj squash --from @ --into <chain-tip> --keep-emptied -- <path>` (or the route-and-extend recipe to extend a chain).
+All agents route new work with the append-route (§"Routing to a chain: append vs amend") or the route-and-extend recipe, and use `jj squash --from @ --into <chain-tip> --keep-emptied -- <path>` only for a fixup of the chain's tip commit.
 `--keep-emptied` preserves `[wip]` after the squash, maintaining the canonical two-commit structure across concurrent routing operations.
 Because `@`=`[wip]` is the shared coordination point, NO agent may `jj describe @`, positionally `jj rebase -r @`/`jj rebase --revisions @`, or otherwise relocate `@` below the join: doing so deletes the surface every other agent is concurrently writing.
 Content only ever leaves `@` by downward routing with `--keep-emptied` (see invariant (iii-b)).
 
 Coordination protocol for parallel agents:
-- One file per commit, routed via `jj squash --from @ --into <chain-tip> --keep-emptied -- <path>`
+- One file per commit, each added with the append-route (§"Routing to a chain: append vs amend"); `--into <chain-tip>` amends the tip, so use it only for a fixup of that commit
 - Periodic `jj log` review to verify routing correctness
 - `jj absorb` as a fallback for batch routing when blame ancestry is clear (auto-preserves `[wip]`)
 - If two agents edit different hunks in the same file, `jj absorb <path>` can separate them by blame ancestry after the fact
 
-The orchestrator routes changes to the correct chain via `jj squash --from @ --into ... --keep-emptied` or `jj absorb` after each subagent that only edits files completes.
+The orchestrator routes changes to the correct chain with the same append-route, the amend-route for a fixup, or `jj absorb` after each subagent that only edits files completes.
 A prompt for a subagent that only edits files specifies which files to edit and the target chain context and includes no jj routing commands.
-A prompt for a subagent that routes its own work also carries the chain, the squash form `jj squash --into <chain> --use-destination-message --keep-emptied <paths>`, and the lock file path with the `flock <lock> jj …` form.
+A prompt for a subagent that routes its own work also carries the chain, the append-route with its bookmark move for new work, the squash form `jj squash --into <chain> --use-destination-message --keep-emptied <paths>` for a fixup of the chain's tip, and the lock file path with the `flock <lock> jj …` form.
 
 One file per agent is not sufficient isolation.
 Each concurrent editor triggers its own `snapshot working copy` operation, and jj snapshots the whole working copy rather than the file that agent touched, so the editors race the snapshot even with no content overlap; the resulting divergence and its mechanical recovery are covered in §"Pre-dispatch concurrent-agent coordination", and `jj status` showing `(divergent)` or a conflicted `wip??` bookmark is the signal to triage before any squash.

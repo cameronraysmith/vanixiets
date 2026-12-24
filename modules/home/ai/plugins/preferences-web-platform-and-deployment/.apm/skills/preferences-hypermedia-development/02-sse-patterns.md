@@ -95,10 +95,11 @@ Signals represent application state that may influence multiple UI regions.
 Event structure:
 ```
 event: patch-signal
-data: {"signal": "cart.items", "value": [{"id": 1, "quantity": 2}]}
+data: {"cart": {"items": [{"id": 1, "quantity": 2}]}}
 
 ```
 
+The payload is the signal object itself, merged into the existing signals as a JSON Merge Patch; an array replaces the old one whole.
 Signal updates trigger reactive re-rendering in signal-aware frameworks.
 This pattern allows server-side state changes to propagate to client UI without sending full HTML fragments for every affected region.
 

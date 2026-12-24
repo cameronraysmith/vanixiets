@@ -110,7 +110,7 @@ Without correlation, debugging requires manual timeline reconstruction across se
 
 Field naming must be consistent across services.
 Established conventions like the OpenTelemetry semantic conventions provide a shared vocabulary that makes cross-service queries possible.
-When service A calls `http.status_code` and service B calls `response.status`, correlating their behavior requires a translation layer that should not exist.
+When service A calls `http.response.status_code` and service B calls `response.status`, correlating their behavior requires a translation layer that should not exist.
 Agree on naming conventions early and enforce them through shared libraries or linters.
 
 Log levels deserve careful calibration.

@@ -38,4 +38,5 @@ Fetch or scrape, using firecrawl if available, the latest version of the Claude 
 - `https://www.anthropic.com/engineering/claude-code-best-practices` - Claude Code best practices
 - `https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents` - Long-running agent harness patterns
 
-Use this information to optimally prime this Claude Code agent's context to ensure it is up-to-date on the latest Claude Code documentation and associated best practices.
+Use this information when working on Claude Code itself, or on the settings, skills, hooks and instruction files it reads, to be up to date on its documentation and best practices.
+It describes Claude Code and not necessarily the program you are running in: take that program's tools, settings and commands from its own documentation.

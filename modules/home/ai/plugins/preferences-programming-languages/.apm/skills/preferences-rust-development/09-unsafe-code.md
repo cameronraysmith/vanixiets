@@ -207,7 +207,7 @@ Using unsafe for performance requires same rigor as novel abstractions plus benc
 Prove unsafe optimization provides meaningful benefit.
 
 Only proceed if:
-- Unsafe version shows significant improvement (>20% faster)
+- The benchmark shows an improvement that matters to the program's users, and by more than its noise
 - Operation is in a verified hot path (profiling data)
 - Safe alternatives have been exhausted
 
@@ -297,9 +297,8 @@ While most guidelines permit exceptions with sufficient justification, unsoundne
 Unsound code is never acceptable under any circumstances.
 
 If you discover unsound code:
-1. File a critical bug immediately
-2. Mark affected code `unsafe` if temporary fix is needed
-3. Redesign the abstraction to be sound or remove it
+1. Redesign the abstraction now so that it is sound, or remove it
+2. Mark the affected code `unsafe` only as a stopgap while that work is under way
 
 Zero-tolerance policy exists because unsound abstractions create undefined behavior without warning, making debugging nearly impossible and creating severe security vulnerabilities.
 

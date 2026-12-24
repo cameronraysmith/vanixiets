@@ -5,7 +5,7 @@ This page explains why the lift is set up as it is; comparing code with its spec
 The whole method is organized around one idealization: the round trip from a specification down to an implementation and back up to a model should land you, up to equivalence, on the specification you started with.
 Written as a composite, the lift of the lowering of a spec S should satisfy Φ(S) ≈ S, where Φ is the round-trip endomorphism on the world of specifications.
 This is an approximate identity map from spec back to spec, and it is the guiding star of refinement-driven development rather than a theorem you get for free.
-The portmanteau TD³ (type-driven development fused with domain-driven design) is the working alias for this discipline; the academic anchor is refinement calculus (Back & von Wright; Morgan), and the categorical reading below makes the "approximate identity" precise.
+The academic anchor of the method is refinement calculus (Back & von Wright; Morgan), and the categorical reading below makes the "approximate identity" precise.
 
 This page sets up the categories, the two functors realizing lowering and lifting, the adjunction between them, the round-trip composite, and the dual closure on the implementation side.
 It closes with three honesty notes that keep the framing load-bearing rather than decorative.

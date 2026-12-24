@@ -16,19 +16,20 @@ gh run watch <run_id>
 # or poll with: gh run list --branch <branch> --status completed
 ```
 
-Download the complete logs archive:
+Download the complete logs archive into `logs/<category>/`; the `preferences-style-and-conventions` skill's "Log capture and scratch output" section says how `<category>` is chosen:
 
 ```bash
 run_id=<run_id>
-mkdir -p logs
-gh api "repos/<owner>/<repo>/actions/runs/${run_id}/logs" > "logs/gha-${run_id}.zip"
-unzip -d "logs/gha-${run_id}" "logs/gha-${run_id}.zip"
+log_dir=logs/<category>
+mkdir -p "$log_dir"
+gh api "repos/<owner>/<repo>/actions/runs/${run_id}/logs" > "$log_dir/gha-${run_id}.zip"
+unzip -d "$log_dir/gha-${run_id}" "$log_dir/gha-${run_id}.zip"
 ```
 
 Survey available jobs and steps:
 
 ```bash
-tree --du -ah "logs/gha-${run_id}"
+tree --du -ah "$log_dir/gha-${run_id}"
 ```
 
 ## Unified PR check log retrieval
@@ -48,20 +49,21 @@ gh pr checks <N> --json name,link \
   | jq -r '.[] | select(.link | test("/actions/runs/")) | .link'
 ```
 
-Route each link to its backend-specific log-download recipe, writing artifacts under a single `logs/` directory (already gitignored):
+Route each link to its backend-specific log-download recipe, writing artifacts under one `logs/<category>/` directory (`logs/` is gitignored):
 
 ```bash
-mkdir -p logs
+log_dir=logs/<category>
+mkdir -p "$log_dir"
 
 # GitHub Actions — extract <run_id> from the /runs/<run_id>/job/... URL path
 run_id=<run_id>
-gh api "repos/<owner>/<repo>/actions/runs/${run_id}/logs" > "logs/gha-${run_id}.zip"
-unzip -d "logs/gha-${run_id}" "logs/gha-${run_id}.zip"
+gh api "repos/<owner>/<repo>/actions/runs/${run_id}/logs" > "$log_dir/gha-${run_id}.zip"
+unzip -d "$log_dir/gha-${run_id}" "$log_dir/gha-${run_id}.zip"
 
 # Nix CI — take the arguments that name the build from the <ci-host> link,
 # and a build identifier to label the log file
 build_id=<build_id>
-<ci-log-fetch> <build-args> > "logs/nix-ci-${build_id}.log"
+<ci-log-fetch> <build-args> > "$log_dir/nix-ci-${build_id}.log"
 ```
 
 `<ci-log-fetch> <build-args>` stands for the command the repository supplies to fetch a Nix CI build log, with the arguments that name the build; take the command and its arguments from the repository's documentation.
@@ -71,8 +73,8 @@ build_id=<build_id>
 After download, survey each artifact before dispatching subagents for targeted analysis:
 
 ```bash
-tree --du -ah "logs/gha-${run_id}"
-rg "error:" "logs/nix-ci-${build_id}.log"
+tree --du -ah "$log_dir/gha-${run_id}"
+rg "error:" "$log_dir/nix-ci-${build_id}.log"
 ```
 
 Dispatch subagent Tasks to analyze specific log files for the problem at hand rather than manually reading large logs inline.

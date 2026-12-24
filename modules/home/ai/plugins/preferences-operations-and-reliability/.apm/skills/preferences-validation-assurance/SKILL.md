@@ -304,7 +304,7 @@ The reflexive severity principle extends the Peircean self-correcting inquiry st
 |---|---|---|
 | Engineering | Plan/implement/validate/replan | Question whether the planning methodology is fit for the problem |
 | Scientific inquiry | Hypothesize/predict/test/revise | Question whether the experimental methodology is severe |
-| Bayesian modeling | Prior/simulate/posterior-check/expand | Question whether the model class is adequate for the phenomenon |
+| Bayesian modeling | Prior/simulate/posterior-check/expand, replacing the model class included | Question whether the way models are checked and compared would show that a model is wrong |
 
 The Peircean fixation of belief applies at every level: the method by which we fix belief must itself be subject to scrutiny, or it becomes dogma.
 This holds for individual tests, test suites, validation strategies, planning methodologies, and the overall process.

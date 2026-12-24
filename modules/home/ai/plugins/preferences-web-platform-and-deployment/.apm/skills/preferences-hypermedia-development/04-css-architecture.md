@@ -857,7 +857,7 @@ Light DOM trade-offs:
 - Requires unique class names or scoping strategy
 - `<slot>` does not project content, because slots work only in a shadow tree
 
-See `05-web-components.md` for Light DOM patterns and scoping strategies.
+See `05-web-components.md` for when to use Light DOM and how to enable it.
 
 ## File organization
 
