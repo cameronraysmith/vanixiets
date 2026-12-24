@@ -210,7 +210,7 @@ On every converging host, an activation that changes the content of comin's allo
 
 On each converging host, comin SHALL have exactly one remote, the one `flake.lib.fleetConvergence.source` gives, with that setting's credential and no other; `branches.main.name` SHALL be `deploy` in the first wave and `deploy-wave-<k>` in wave *k*; `deployConfirmer.mode` SHALL be `manual`; `exporter.listen_address` SHALL be `127.0.0.1` and `exporter.port` 4243; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
 
-**Commentary**: today the setting gives the public repository, `https://github.com/cameronraysmith/vanixiets.git`, with no credential, where releases are signed and which every host can reach without one. The operator confirmed that repository on 2026-12-23 and added that the setup must also work with one that refuses an anonymous read (`Every reader takes the source from one setting`). A credential here is a token, a deploy key or an SSH agent socket, which comin can take as one since v0.15.0. As built the address is written in the obligation and any credential is refused; task 2.11.
+**Commentary**: today the setting gives the public repository, `https://github.com/cameronraysmith/vanixiets.git`, with no credential, where releases are signed and which every host can reach without one. The operator confirmed that repository on 2026-12-23 and added that the setup must also work with one that refuses an anonymous read (`Every reader takes the source from one setting`). A credential here is a token or a deploy key. As built on 2026-12-23 the obligation holds comin's remote, its credential and its directory to the setting (task 2.11).
 
 #### Scenario: a second remote is declared
 - **WHEN** the obligations check judges a fixture host with a second comin remote, with the confirmer not manual, or with the exporter listening on every interface
@@ -218,17 +218,23 @@ On each converging host, comin SHALL have exactly one remote, the one `flake.lib
 
 ### Requirement: Every reader takes the source from one setting
 
-`flake.lib.fleetConvergence.source` SHALL hold the repository's address, the directory in it that holds the flake, and the host path of a read credential or none. comin, the gate, the health check's probe, the deployer, the hand deploy, the advance effects, the release command and the release collection SHALL take these from it, and nothing else under `modules` or `pkgs` SHALL name them. Each path a reader takes from the repository SHALL be relative to that directory.
+`flake.lib.fleetConvergence.source` SHALL hold the repository's address, the directory in it that holds the flake, and the host path of a read credential or none. Every program that reads the releases or a commit to deploy SHALL take these from it: comin, the gate, the health check's probe, the deployer, the hand deploy, the advance effects, the release command and the release collection. Each path such a reader takes from the repository SHALL be relative to that directory.
 
 **Reason**: the operator's requirement of 2026-12-23, that the setup also work with a repository that refuses an anonymous read and holds this flake in a subdirectory. The setting is not the whole of a switch of repository, which is not part of this change (design D4).
 
-**Not built**: task 2.11. The setting's name is provisional. Today its values are the public repository, its top, and no credential.
+**Built**: task 2.11. The values stand in `modules/lib/_fleet-source.nix`, and the setting must equal that file, since the hand deploy imports it. A credential is offered to the source's host alone, and a credential with a plain-http address fails evaluation. Today the values are the public repository, its top, and no credential.
+
+**Outside it**: names of this repository for another purpose, which are the package and documentation releases, the build service's and the merge queue's own registration, and the telemetry views' static queries. Each has to be looked at when the source ever changes (task 2.12). Until 2026-12-23 this requirement said that nothing else under `modules` or `pkgs` names the repository.
 
 **The deployer's side**: `delegate-fleet-deploys`, `The deployer takes the source from the convergence setting`.
 
 #### Scenario: one value moves every reader
 - **WHEN** a mutant changes the setting's address
-- **THEN** comin's remote, the deployer's forge and the effects' repository change together, and `rg` finds the address in one place under `modules` and `pkgs`
+- **THEN** comin's remote, the deployer's source and the effects' repository change together, and no reader named here holds the address apart from the setting
+
+#### Scenario: a credential that would travel in the clear
+- **WHEN** the setting names a credential and a plain-http address, or differs from `modules/lib/_fleet-source.nix`
+- **THEN** evaluation fails in the first case, and the plan's judge names the difference in the second
 
 #### Scenario: a repository that refuses an anonymous read, with the flake in a subdirectory, over fixtures
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` and `checks.x86_64-linux.fleet-converge-health` run against a fixture repository that refuses an anonymous read and holds the flake in a subdirectory
@@ -958,11 +964,19 @@ On every converging host, the fleet collector SHALL scrape job `comin` at `127.0
 
 ### Requirement: The fleet-convergence dashboard shows each host's convergence
 
-A Perses dashboard `fleet-convergence` SHALL be provisioned from `modules/nixos/perses/resources/` with a per-host table of the running system, the `main` commit it matches, its generation, the time since that activation, `main` pushes behind, the hold state, any wait and what the host waits for, and comin's last fetch, evaluation, build and deployment results, beside hosts behind over time and rejections. The Dev loop dashboard's Deploys panel SHALL link to it.
+A Perses dashboard `fleet-convergence` SHALL be provisioned from `modules/nixos/perses/resources/` with one row per server: the release it runs, the release it should run and why they differ, the first `main` commit built to its system, builds behind, running since and generation. It SHALL also show the newest release with the merges it lacks, comin's last steps, and rejected releases. The change-flow view's deploys panel SHALL link to it.
+
+**Built**: task 6.5, in the commit `feat(perses): show which release each server runs and why`. "Why" is a hold, a wait and what the server waits for, a rejection, or a turn that has not come. A Mac has a row once it is enrolled. It has not yet been seen in a browser.
+
+**Left out on purpose**: hosts behind over time, which this requirement named until 2026-12-23; `ConvergenceBehind` posts a late server.
 
 #### Scenario: the dashboard is served
-- **WHEN** `vmTests.x86_64-linux.perses-greptimedb` provisions the resources and queries each panel of `fleet-convergence` against fixture rows
-- **THEN** every panel answers without error, and the Deploys panel of Dev loop carries the link
+- **WHEN** `vmTests.x86_64-linux.perses-greptimedb` provisions the resources and queries the servers table of `fleet-convergence` against fixture rows for fourteen servers, one per case
+- **THEN** each server's row reads as expected, each of thirteen mutants of the query changes a row, and the deploys panel of the change-flow view carries the link
+
+#### Scenario: the plan changes without the view
+- **WHEN** `checks.x86_64-linux.perses-config` judges the view's list of servers against a plan with another enrolled host, another observe-only host, a moved wave or a dropped host
+- **THEN** each is refused, and the check prints the text to put in the view
 
 ### Requirement: The darwin collector records memory pressure, swap-outs, compressed memory and swap used
 
@@ -975,6 +989,8 @@ On every nix-darwin converging host, the host probe SHALL write `vanixiets_memor
 ### Requirement: The fleet-convergence dashboard shows the nix-darwin hosts' memory and disk
 
 For each nix-darwin converging host, the `fleet-convergence` dashboard SHALL show its memory pressure level, swap-out rate, compressed memory, swap used and free space on `/System/Volumes/Data`.
+
+**Not built**: left until the first Mac is enrolled (task 6.5's open step, with task 9.1). No Mac converges today, so the view has no such panels and the scenario below has not run.
 
 #### Scenario: argentum's panels are served
 - **WHEN** `vmTests.x86_64-linux.perses-greptimedb` queries those panels against fixture series for argentum

@@ -355,11 +355,11 @@ No other machine SHALL declare the `fleet-deployer` account or its key service.
 
 While `flake.lib.fleetDeployer.requestConfig.requireRelease` is true, `fleet-deploy-request` SHALL fetch `refs/heads/deploy` with `main` and verify its head against the allowed signers of cinnabar's running configuration. It SHALL refuse with status 3 a commit that is neither the head's `Main:` commit nor its ancestor, and every deploy when the head is missing or unverified. A request naming no commit SHALL deploy the head's `Main:` commit. While it is false it SHALL read no release.
 
-**Not built**: decided on 2026-12-23 (design D16); task 8.3. The setting's name is provisional.
+**Built, switched off**: design D16; task 8.3. A commit older than the release's `Main:` commit may be deployed. A source that cannot be read ends the request as failed (6), not refused. The runtime tests on `main` run with the setting false; the change that switches it on was tested with it true (task 8.4).
 
 **Switched on by**: a commit that sets `requireRelease`, made after the operator's first release and on his word at that time (task 8.4). The check is never inferred from whether `deploy` exists: once the setting is true, a missing branch refuses.
 
-**Signers**: the operator's steering keys, as `converge-fleet-to-main-by-pull` renders them for comin (`comin accepts only heads signed by the operator's steering keys`), read from the configuration cinnabar runs and never from the commit being deployed.
+**Signers**: the operator's steering keys, as `converge-fleet-to-main-by-pull` renders them for comin (`comin accepts only heads signed by the operator's steering keys`), rendered into the deployer host's own configuration and never read from the commit being deployed.
 
 #### Scenario: a merged commit that was not released
 - **WHEN** `checks.x86_64-linux.fleet-deploy-request`, with `requireRelease` true, requests a commit on `main` that is newer than the `Main:` commit of the fixture's newest release
@@ -385,7 +385,7 @@ While `flake.lib.fleetDeployer.requestConfig.requireRelease` is true, `fleet-dep
 
 `fleet-deploy-request` SHALL fetch from the address that `flake.lib.fleetConvergence.source` gives, with that setting's read credential when it names one, SHALL evaluate the flake in the setting's directory of the fetched tree, and SHALL read `sops/machines/<machine>/key.json` under that directory.
 
-**Not built**: task 8.8; design D18. As built the deployer has a `forge` of its own, fetches without a credential, evaluates the tree's top and reads the key file there. Today the setting gives the public repository, its top, and no credential.
+**Built**: task 8.8; design D18. Before it the deployer had a `forge` of its own, fetched without a credential, evaluated the tree's top and read the key file there. Today the setting gives the public repository, its top, and no credential.
 
 #### Scenario: a repository that refuses an anonymous read, with the flake in a subdirectory
 - **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys from a fixture forge that refuses an anonymous fetch and holds the flake in a subdirectory, with the credential at the path the setting names
