@@ -114,18 +114,42 @@ let
           service = hostConfig.systemd.services.harmonia-gc.serviceConfig;
         };
   };
+
+  # The module builds harmonia with the host's pkgs, so the patch goes on that
+  # package.
+  patched =
+    options:
+    options.services.harmonia-dev.package.default.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ config.flake.lib.harmoniaPatches;
+    });
 in
 {
   flake.lib = {
     inherit harmoniaGcObligations;
+
+    # delete_store_path answers a failed deletion by setting the failed
+    # path's parent to 0755. For a store path that parent is the store
+    # directory, which then refuses build users until nix-daemon next opens
+    # the store. The patch keeps that chmod inside the path being deleted;
+    # checks.x86_64-linux.harmonia-gc-store-mode holds it. Drop both once the
+    # locked harmonia's delete_store_path (harmonia-store-gc/src/gc.rs) limits
+    # both its set_permissions calls to directories inside real_path.
+    harmoniaPatches = [ ./harmonia-gc-keep-store-mode.patch ];
   };
 
   fleetObligations.harmoniaGcObligations.failures = harmoniaGcObligations.failures;
 
   flake.modules.darwin.base-harmonia-gc =
-    { config, pkgs, ... }:
+    {
+      config,
+      options,
+      pkgs,
+      ...
+    }:
     {
       imports = [ inputs.harmonia.darwinModules.harmonia ];
+
+      services.harmonia-dev.package = patched options;
 
       # launchd runs a missed calendar interval on the next wake, so a sleeping laptop still collects once per day.
       # Laptops keep 7 days of generations, servers 10 (D4), magnetite 3.
@@ -153,26 +177,30 @@ in
       };
     };
 
-  flake.modules.nixos.base-harmonia-gc = {
-    imports = [ inputs.harmonia.nixosModules.harmonia ];
+  flake.modules.nixos.base-harmonia-gc =
+    { options, ... }:
+    {
+      imports = [ inputs.harmonia.nixosModules.harmonia ];
 
-    # Jitter keeps fleet hosts from collecting in lockstep. A host may set
-    # its own schedule and retention; magnetite does.
-    services.harmonia-dev.gc = gcSettings // {
-      deleteOlderThan = lib.mkDefault "10d";
-      dates = lib.mkDefault "*-*-* 04:00:00 America/New_York";
-      randomizedDelaySec = "5min";
-    };
+      services.harmonia-dev.package = patched options;
 
-    # The unit is Type=oneshot, so the start timeout bounds the whole run.
-    # Batch CPU and idle I/O scheduling, as srvos gives nix-gc.service, so a
-    # collection yields to builds and services.
-    systemd.services.harmonia-gc.serviceConfig = {
-      TimeoutStartSec = bound;
-      LimitNOFILE = openFiles;
-      CPUSchedulingPolicy = "batch";
-      IOSchedulingClass = "idle";
-      IOSchedulingPriority = 7;
+      # Jitter keeps fleet hosts from collecting in lockstep. A host may set
+      # its own schedule and retention; magnetite does.
+      services.harmonia-dev.gc = gcSettings // {
+        deleteOlderThan = lib.mkDefault "10d";
+        dates = lib.mkDefault "*-*-* 04:00:00 America/New_York";
+        randomizedDelaySec = "5min";
+      };
+
+      # The unit is Type=oneshot, so the start timeout bounds the whole run.
+      # Batch CPU and idle I/O scheduling, as srvos gives nix-gc.service, so a
+      # collection yields to builds and services.
+      systemd.services.harmonia-gc.serviceConfig = {
+        TimeoutStartSec = bound;
+        LimitNOFILE = openFiles;
+        CPUSchedulingPolicy = "batch";
+        IOSchedulingClass = "idle";
+        IOSchedulingPriority = 7;
+      };
     };
-  };
 }
