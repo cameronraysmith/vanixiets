@@ -53,7 +53,7 @@ The capability `sandbox-closure-pointer-interface` of the unarchived change `pub
 ## Impact
 
 - `modules/home/modules/agents-md.nix`, `modules/home/tools/agents-md.nix`, `modules/home/ai/pi/default.nix`: per-surface text and its budget warning; the selections and budgets as `flake.lib.agentContext`.
-- `modules/home/ai/plugins/agent-context-core/.apm/instructions/060-communication.instructions.md`: split into a head and a tail, sentences unchanged; then this fragment and eight others of the core and vcs tiers lose sentences that explain, or that a skill or README holds, and keep their rules.
+- `modules/home/ai/plugins/agent-context-core/.apm/instructions/060-communication.instructions.md`: split into a head and a tail, sentences unchanged; then this fragment and nine others of the core and vcs tiers lose sentences that explain, or that a skill or README holds, and keep their rules.
 - `modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/`: rewritten and reordered.
 - Destinations of moved text: `modules/README.md`, `modules/checks/README.md`, `modules/home/ai/README.md`, `modules/home/ai/plugins/README.md`, `pkgs/by-name/vanixiets-publish/README.md`, `pkgs/disabled/README.md`, `packages/docs/README.md`, two pages under `packages/docs/src/content/docs/`, a new `terraform/README.md` and `pkgs/by-name/comment-gate/README.md`, and a comment in `modules/home/development/jujutsu.nix`; the skills that already hold some of it do not change.
 - `checks.x86_64-linux.agent-context-budgets`, new, with its size class; `apm-context-compile` checks the size it wrote; `justfiles/agents.just` gains `context-sizes`.

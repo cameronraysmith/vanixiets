@@ -52,19 +52,19 @@ let
   # The user-level files programs.agents-md writes, and pi's `context`.
   surfaces = {
     claude = {
-      budget = 37000;
+      budget = 36000;
       inherit fragments;
     };
     codex = {
-      budget = 37000;
+      budget = 36000;
       inherit fragments;
     };
     crush = {
-      budget = 37000;
+      budget = 36000;
       inherit fragments;
     };
     droid = {
-      budget = 37000;
+      budget = 36000;
       inherit fragments;
     };
     gemini = {
@@ -77,19 +77,19 @@ let
       fragments = geminiFragments jjFragments;
     };
     hermes = {
-      budget = 37000;
+      budget = 36000;
       inherit fragments;
     };
     omp = {
-      budget = 37000;
+      budget = 36000;
       inherit fragments;
     };
     opencode = {
-      budget = 37000;
+      budget = 36000;
       inherit fragments;
     };
     pi = {
-      budget = 37000;
+      budget = 36000;
       inherit fragments;
     };
   };
