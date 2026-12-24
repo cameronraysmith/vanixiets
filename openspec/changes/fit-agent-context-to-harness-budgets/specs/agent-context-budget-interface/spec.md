@@ -24,16 +24,29 @@
 - **WHEN** the `antigravity` home is activated
 - **THEN** its `~/.gemini/GEMINI.md` holds the fragments of `flake.lib.agentContext.profiles.antigravity.gemini`, not those of the `gemini` surface's default list
 
-### Requirement: Composition fails when a surface exceeds its budget
+### Requirement: A surface over its budget fails the check and warns at evaluation
 
-(R2) Evaluating a home configuration SHALL fail when the text composed for any of its surfaces is longer, in bytes, than that surface's budget, with a message naming the surface, the text's length and the budget.
+(R2) When a surface's text, from its own list or a profile's, is longer in bytes than its budget, `agent-context-budgets` SHALL fail, and evaluating a home that has it SHALL warn and SHALL NOT fail; the warning SHALL name the surface, the length, the budget, and any harness whose known cap below that length cuts the text.
 
-**Discharged by**: the assertion in `programs.agents-md`; the home configuration checks, which evaluate every home.
+**Discharged by**: `agent-context-budgets`, which reads the same `surfaces` and `profiles` the homes do; the `warnings` of `programs.agents-md`.
+
+**Commentary**: length only warns at evaluation because every deploy evaluates a home, and a text a few bytes long must not keep a host from being deployed.
 
 #### Scenario: A fragment grows past a budget
 
 - **WHEN** an edit makes the `gemini` surface's text 21,601 bytes long
-- **THEN** evaluation of every home configuration fails, naming `gemini`, 21,601 and 21,600
+- **THEN** `agent-context-budgets` fails, and evaluating a home prints a warning, both naming `gemini`, 21,601 and 21,600
+
+### Requirement: A surface without a budget or a fragment fails evaluation
+
+(R2a) Evaluating a home configuration SHALL fail when one of its surfaces lists a fragment that does not exist or has no budget, as SHALL `agent-context-budgets`.
+
+**Discharged by**: the options of `programs.agents-md`; `agent-context-budgets`.
+
+#### Scenario: A profile lists fragments for a surface that does not exist
+
+- **WHEN** `flake.lib.agentContext.profiles.<profile>` names a surface that `surfaces` does not declare, and that therefore has no budget
+- **THEN** `agent-context-budgets` fails, naming the profile and the surface, and evaluating a home of that profile fails
 
 ### Requirement: A split fragment's halves are its sentences unchanged
 
@@ -82,6 +95,7 @@
 ### Requirement: The composer checks the size it wrote
 
 (R7) `apm-context-compile` SHALL compare the byte count of the `AGENTS.md` it wrote with `flake.lib.agentContext.repository.budget` and, when the file is larger, SHALL print a warning naming both numbers and exit non-zero, leaving the file written.
+A `--full` composition has no budget, and SHALL print its size.
 
 **Discharged by**: `apm-context-compile`; the dev shell's hook, which reports a non-zero exit as a warning; `sandbox-setup`'s marker line.
 

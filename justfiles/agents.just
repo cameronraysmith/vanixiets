@@ -56,3 +56,8 @@ context:
 # Compose every agent-context-* tier (core + vcs + vcs-jj + vanixiets) into the repo-root AGENTS.md.
 context-full:
     {{ nix_cmd }} run .#apm-context-compile -- --full
+
+# modules/apps/agent-context-sizes.nix holds the program; the budgets and lists are modules/lib/agent-context.nix.
+[doc("Print every fragment's bytes, the total and the budget of each user-level agent context file and of this repository's AGENTS.md; fails when one is over its budget")]
+context-sizes:
+    @{{ nix_cmd }} run --no-warn-dirty .#agent-context-sizes

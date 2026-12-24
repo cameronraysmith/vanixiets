@@ -71,7 +71,7 @@ put_profiles_on_paths() {
 # After an activation whose result is $1, composes AGENTS.md and CLAUDE.md in
 # the checkout holding directory $2 with the activated home's composer, and
 # appends one line to setup.log with the composer's status and seconds and
-# AGENTS.md's bytes; or with why it did not run. Returns 0
+# AGENTS.md's bytes against its budget, $3; or with why it did not run. Returns 0
 # whatever the composer did.
 #
 # It runs as the account that runs the install step. On Antigravity that is
@@ -102,7 +102,7 @@ compose_repository_context() {
   rc=$?
   t=$(($(date +%s) - t))
   [ ! -e "$clone/AGENTS.md" ] || size=$(wc -c <"$clone/AGENTS.md")
-  echo "$(date -u +%FT%TZ) repository-context=$rc/${t}s agents-md=$size clone=$clone" >>"$L/setup.log"
+  echo "$(date -u +%FT%TZ) repository-context=$rc/${t}s agents-md=$size/$3 clone=$clone" >>"$L/setup.log"
   return 0
 }
 

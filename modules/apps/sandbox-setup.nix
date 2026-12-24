@@ -59,7 +59,7 @@ let
   # Runs before the marker, which must stay the last line a run appends to
   # setup.log, and before the warm-up, whose hook run then finds the files.
   composeRepositoryContext = ''
-    [ "$repository_context" = false ] || compose_repository_context "$ar" "''${SANDBOX_CLONE:-.}"
+    [ "$repository_context" = false ] || compose_repository_context "$ar" "''${SANDBOX_CLONE:-.}" ${toString config.flake.lib.agentContext.repository.budget}
   '';
 in
 {

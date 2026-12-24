@@ -130,7 +130,7 @@ let
   contextStep = ''
 
     t3=$(date +%s)
-    [ "$repository_context" = false ] || compose_repository_context "$ar" "''${SANDBOX_CLONE:-.}"
+    [ "$repository_context" = false ] || compose_repository_context "$ar" "''${SANDBOX_CLONE:-.}" ${toString repositoryBudget}
     marker='';
 
   sidecar = "modules/apps/sandbox-setup-finish.sh";
@@ -146,6 +146,7 @@ let
   ];
 
   profiles = config.flake.lib.sandboxSetupProfiles;
+  repositoryBudget = config.flake.lib.agentContext.repository.budget;
   mismatched = lib.filter (profile: profile != null) (
     lib.mapAttrsToList (
       profile: p:
@@ -569,7 +570,7 @@ in
               }
                 . ${selectScript}
                 [ -z "$foreign" ] || export GIT_TEST_ASSUME_DIFFERENT_OWNER=1
-                compose_repository_context "$2" "''${5:-$X/clone/sub}") >"$X/out" 2>&1 || fail "$row: the step returned non-zero" "$X/out"
+                compose_repository_context "$2" "''${5:-$X/clone/sub}" ${toString repositoryBudget}) >"$X/out" 2>&1 || fail "$row: the step returned non-zero" "$X/out"
               [ -z "$("$git" -C "$X"/clone status --porcelain)" ] || fail "$row: git sees a change in the clone" "$X"/state/run.log
               (cd "$X"/clone && find .git -type f ! -name index -exec cksum {} + | sort) >"$X"/git.after
               same "$X"/git.after "$X"/git.before
@@ -577,7 +578,7 @@ in
             written() { "$git" -C "$X"/clone status --porcelain --ignored --untracked-files=all | sort; }
             logged() {
               [ "$(wc -l <"$X"/state/setup.log)" = 1 ] &&
-                grep -qE "^[0-9TZ:-]+ repository-context=$1/[0-9]+s agents-md=$2 clone=$X/clone$" "$X"/state/setup.log ||
+                grep -qE "^[0-9TZ:-]+ repository-context=$1/[0-9]+s agents-md=$2/${toString repositoryBudget} clone=$X/clone$" "$X"/state/setup.log ||
                 fail "$row: unexpected line in setup.log" "$X"/state/setup.log
             }
             skipped() {

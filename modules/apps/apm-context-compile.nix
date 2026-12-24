@@ -1,7 +1,10 @@
 # Composes this repo's agent-context-* apm packages into the repo-root
 # AGENTS.md (+ a CLAUDE.md pointer). Mirrors the apm-skills-install +
 # co-located .sh sidecar convention.
-{ ... }:
+{ config, ... }:
+let
+  inherit (config.flake.lib.agentContext) repository;
+in
 {
   perSystem =
     {
@@ -21,7 +24,10 @@
           pkgs.findutils
           pkgs.gnugrep
         ];
-        text = builtins.readFile ./apm-context-compile.sh;
+        text = ''
+          repository_budget=${toString repository.budget}
+        ''
+        + builtins.readFile ./apm-context-compile.sh;
 
         # Build locally; never ask a remote cache for this path.
         #

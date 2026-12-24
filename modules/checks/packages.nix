@@ -52,6 +52,10 @@
             apm-deps.class = "small";
             package-advance-deploy.class = "small";
             package-advance-waves.class = "small";
+            package-agent-context-sizes = {
+              class = "medium";
+              measured = false;
+            };
             package-agent-plugins-cloudflare.class = "small";
             package-agent-plugins-dagster-skills.class = "small";
             package-agent-plugins-duckdb-skills.class = "small";
@@ -208,6 +212,10 @@
           aarch64-darwin = {
             package-advance-deploy.class = "small";
             package-advance-waves.class = "small";
+            package-agent-context-sizes = {
+              class = "medium";
+              measured = false;
+            };
             package-agent-plugins-cloudflare.class = "small";
             package-agent-plugins-dagster-skills.class = "small";
             package-agent-plugins-duckdb-skills.class = "small";

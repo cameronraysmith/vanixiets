@@ -67,6 +67,7 @@ let
       # ghq puts acquired repositories beside the cloned ones.
       programs.git.settings.ghq.root = "${config.vanixiets.sandbox.workspaceDirectory}/ghq";
 
+      programs.agents-md.profile = "antigravity";
       programs.openspec.enable = true;
       programs.uv.enable = true;
 

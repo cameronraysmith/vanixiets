@@ -15,7 +15,7 @@ Hermes and Codex cut too, and nothing in the tree bounds these texts, so each ad
 
 **Each user-level surface declares a byte budget and a selection of whole fragments**
 - From: one text for all eight surfaces and pi, 37,790 bytes, with no limit.
-- To: each surface names a budget and an ordered list of whole fragments, filled with what protects shared state first; composition fails when a surface's text exceeds its budget. `~/.gemini/GEMINI.md` gets 21,600 bytes and holds 20,159: the stop list, every version-control fragment, the subagent contract, scope discipline and the head of `060-communication`, which is split into a head carrying its safety rule and a tail. The others keep every fragment under a 38,000-byte budget that stops growth. There are no short forms.
+- To: each surface names a budget and an ordered list of whole fragments, filled with what protects shared state first; a check fails when a surface's text exceeds its budget, and evaluating a home warns. `~/.gemini/GEMINI.md` gets 21,600 bytes and holds 20,159: the stop list, every version-control fragment, the subagent contract, scope discipline and the head of `060-communication`, which is split into a head carrying its safety rule and a tail. The others keep every fragment under a 38,000-byte budget that stops growth. There are no short forms.
 - Impact: non-breaking for every surface except `GEMINI.md`, which loses text it already loses today.
 
 **A repository `AGENTS.md` that fits the smallest cap that reads it**
@@ -37,8 +37,8 @@ Hermes and Codex cut too, and nothing in the tree bounds these texts, so each ad
 
 ### New Capabilities
 
-- `agent-context-budget-interface` (interface): the surface declarations, their budgets and fragment selections, the head-and-tail split, the check that holds the repository tier and every selection to its budget, the composer's own size assertion, and the size report.
-  Trust boundary: it guarantees that a delivered user-level file and a composed repository `AGENTS.md` are no larger than the budgets declared for them; it does not guarantee that a harness reads them, how it counts or tokenizes them, that a harness's cap stays where its documentation or source put it, or that the selected text is what an agent needs.
+- `agent-context-budget-interface` (interface): the surface declarations, their budgets and fragment selections, the head-and-tail split, the check that holds the repository tier and every selection to its budget, the composer's own check of the size it wrote, and the size report.
+  Trust boundary: it guarantees that a user-level file and a composed repository `AGENTS.md` built from a commit whose checks passed are no larger than the budgets declared for them; it does not guarantee that a harness reads them, how it counts or tokenizes them, that a harness's cap stays where its documentation or source put it, or that the selected text is what an agent needs.
 - `sandbox-repository-context-interface` (interface): what `sandbox-setup` composes in the checkout, with which program, as whom, within what time, and which files it may write there.
   Trust boundary: it guarantees that setup composes the files before it exits, writes nothing else into the checkout and never changes setup's exit status; it does not guarantee that the platform reads the files on the first turn (A682) or that the checkout is at the commit setup activated.
 
@@ -52,7 +52,7 @@ The capability `sandbox-closure-pointer-interface` of the unarchived change `pub
 
 ## Impact
 
-- `modules/home/modules/agents-md.nix`, `modules/home/tools/agents-md.nix`, `modules/home/ai/pi/default.nix`: per-surface text and its budget assertion; the selections and budgets as `flake.lib.agentContext`.
+- `modules/home/modules/agents-md.nix`, `modules/home/tools/agents-md.nix`, `modules/home/ai/pi/default.nix`: per-surface text and its budget warning; the selections and budgets as `flake.lib.agentContext`.
 - `modules/home/ai/plugins/agent-context-core/.apm/instructions/060-communication.instructions.md`: split into a head and a tail, sentences unchanged; no other fragment of the core, vcs or vcs-jj tiers changes.
 - `modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/`: rewritten and reordered.
 - Destinations of moved text: `modules/README.md`, `modules/checks/README.md`, `modules/home/ai/README.md`, `modules/home/ai/plugins/README.md`, `pkgs/by-name/vanixiets-publish/README.md`, `pkgs/disabled/README.md`, `packages/docs/README.md`, two pages under `packages/docs/src/content/docs/`, a new `terraform/README.md` and `pkgs/by-name/comment-gate/README.md`, and three skills.

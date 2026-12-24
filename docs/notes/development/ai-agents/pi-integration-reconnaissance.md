@@ -247,7 +247,7 @@ Settings delivery: nix-seeded-then-mutable, through `managedConfigs.pi-settings`
 Its `replacesHomeFile` disables the upstream `home.file` entry on the absolute `"${cfg.configDir}/settings.json"` key, and its activation step rewrites the file from `programs.pi-coding-agent.settings`, so the seeded keys — `theme`, `enableInstallTelemetry = false`, and the `packages` array — are refreshed on every activation.
 The fork is scoped to `settings.json`, since pi has no writer for `keybindings.json` or `models.json`.
 
-Instruction file: the upstream `programs.pi-coding-agent.context` option, fed from `config.programs.agents-md.settings.text`, which writes `AGENTS.md` into `configDir`.
+Instruction file: the upstream `programs.pi-coding-agent.context` option, fed from `config.programs.agents-md.surfaces.pi.text`, which writes `AGENTS.md` into `configDir`.
 `modules/home/modules/agents-md.nix` therefore gains no `.pi/agent/AGENTS.md` destination and its pinned nix-unit expectation is unchanged.
 
 Skills delivery: unchanged, as this note already concluded.

@@ -3,14 +3,17 @@
 # ~/.gemini/GEMINI.md, ~/.hermes/SOUL.md, ~/.omp/agent/AGENTS.md,
 # ~/.config/crush/CRUSH.md, and ~/.config/opencode/AGENTS.md (plus pi via
 # programs.pi-coding-agent.context)
-# from shared configuration with references to preference documents, and
+# from the fragments and budgets of flake.lib.agentContext, and
 # ~/.omp/agent/RULES.md from the lines of the same fragments that their
 # frontmatter lists under ompSubagentRules
 { config, ... }:
 let
+  inherit (config.flake.lib) agentContext;
   content =
-    { lib, ... }:
+    { lib, config, ... }:
     let
+      inherit (config.programs.agents-md) profile;
+
       # Strip an *.instructions.md fragment's leading YAML frontmatter block
       # (delimited by a "---" line immediately at the start of the file and
       # the next "---" line) before concatenation, since apm's own compiler
@@ -86,39 +89,16 @@ let
         else
           lib.concatStringsSep "\n\n" result.out;
 
-      instructionsOf = pkg: ../ai/plugins/${pkg}/.apm/instructions;
+      instructionsOf = name: ../ai/plugins/${agentContext.packages.${name}}/.apm/instructions;
 
-      # Explicit, reviewable order: tier (core, then vcs, then vcs-jj), then
-      # filename within each tier. Directory globbing would make composition
-      # order implicit and adding a fragment a silent accident rather than a
-      # deliberate, reviewable act.
-      fragments =
-        map (f: instructionsOf "agent-context-core" + "/${f}") [
-          "010-context-composition.instructions.md"
-          "020-session-protocol.instructions.md"
-          "030-development-guidelines.instructions.md"
-          "040-temporal-provenance-awareness.instructions.md"
-          "050-operating-principles.instructions.md"
-          "060-communication.instructions.md"
-          "070-compositional-architecture-and-type-discipline.instructions.md"
-          "080-code-comments.instructions.md"
-          "090-scope-discipline.instructions.md"
-          "100-orchestrator-mode.instructions.md"
-          "110-long-running-commands.instructions.md"
-          "120-subagent-dispatch-contract.instructions.md"
-          "140-agent-teams.instructions.md"
-        ]
-        ++ map (f: instructionsOf "agent-context-vcs" + "/${f}") [
-          "010-dispatch-unit-and-version-control-mode.instructions.md"
-          "020-commit-behavior-override.instructions.md"
-          "030-stacked-landing-protocol.instructions.md"
-        ]
-        ++ map (f: instructionsOf "agent-context-vcs-jj" + "/${f}") [
-          "010-dispatch-protocol-jj-mode.instructions.md"
-          "020-making-changes-in-jj-managed-or-colocated-repos.instructions.md"
-          "030-working-copy-hazards.instructions.md"
-          "040-worktree-interop-and-external-frameworks.instructions.md"
-        ];
+      fragmentPath =
+        fragment:
+        let
+          parts = lib.splitString "/" fragment;
+        in
+        instructionsOf (lib.head parts) + "/${lib.last parts}.instructions.md";
+
+      fragments = map fragmentPath agentContext.fragments;
     in
     {
       # Two omp hazards worth recording here rather than fixing: omp
@@ -131,7 +111,12 @@ let
       # so a project-level context file must never be a superset of this one.
       programs.agents-md = {
         enable = lib.mkDefault true;
-        settings.body = lib.concatMapStringsSep "\n" stripFrontmatter fragments;
+        fragments = lib.genAttrs agentContext.fragments (f: stripFrontmatter (fragmentPath f));
+        surfaces = lib.recursiveUpdate agentContext.surfaces (
+          lib.mapAttrs (_: fragments: { inherit fragments; }) (
+            lib.optionalAttrs (profile != null) agentContext.profiles.${profile}
+          )
+        );
 
         # A top-level session has these lines in AGENTS.md already. omp omits
         # an always-applied rule only when one context file holds all its
