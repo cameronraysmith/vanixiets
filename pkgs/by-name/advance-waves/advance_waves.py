@@ -6,7 +6,7 @@ Usage:
 
 The configuration lists the waves in order, each with its branch and hosts
 (the first wave's branch is `deploy`), the converging hosts, the laptops, and
-in seconds the soak, the silence, the observations' maximum age and the clock skew
+in seconds the silence, the observations' maximum age and the clock skew
 allowed. The observations are the deploy record's convergence and rejection
 lines of every host, each host's newest report to the telemetry store, and
 when they were taken:
@@ -20,7 +20,7 @@ Wave k's branch moves to the newest deploy commit D on wave k-1's branch,
 ahead of where it is, such that:
   - no host has a rejected line for D or for D's Main: commit;
   - every converging host of wave k-1 that is not skipped for D has a
-    convergence line for D at least the soak old;
+    convergence line for D;
   - every host that rejected a commit D descends from, ahead of wave k's
     branch, has such a line for D, however long it has been silent.
 A host is skipped for D, and reported, only when it is a laptop, has been
@@ -92,7 +92,7 @@ def read_observations(data):
         if kind == "converged":
             if not SHA.match(str(line.get("converged"))):
                 raise Refusal(f"{what} is a convergence line without its deploy commit")
-            converged.setdefault(line["host"], []).append((line["converged"], parse_ts(line.get("ts"), what)))
+            converged.setdefault(line["host"], set()).add(line["converged"])
         elif kind == "rejected":
             named = [line.get(k) if SHA.match(str(line.get(k))) else None for k in ("rejected", "commit")]
             if named == [None, None]:
@@ -169,8 +169,8 @@ def judge(wave, source_wave, source, target, config, observations, now):
     if not ahead:
         return None, [f"{branch} is at {source_wave['branch']}"]
 
-    def soaked(host, commit):
-        return any(c == commit and (now - ts).total_seconds() >= config["soakSeconds"] for c, ts in converged.get(host, []))
+    def took(host, commit):
+        return commit in converged.get(host, set())
 
     def silence(host):
         last = reporting.get(host)
@@ -178,7 +178,7 @@ def judge(wave, source_wave, source, target, config, observations, now):
 
     def missed(host, commit):
         """The release that lets the silent host be skipped for commit, or None."""
-        first = first_without_line(line, ahead, commit, {c for c, _ in converged.get(host, [])})
+        first = first_without_line(line, ahead, commit, converged.get(host, set()))
         if host not in config["laptops"] or first is None:
             return None
         last = reporting.get(host)
@@ -199,16 +199,16 @@ def judge(wave, source_wave, source, target, config, observations, now):
         required = sorted(set(needed) | set(rejecters))
         for host in sorted(set(skipped) - set(rejecters)):
             said.append(f"{branch}: skipping {host} for {commit[:12]}: it {silence(host)}, so not since {skipped[host][0][:12]}, the first release it has no line for")
-        unsoaked = [h for h in required if not soaked(h, commit)]
-        if not unsoaked:
-            if not any(c == commit for h in waited for c, _ in converged.get(h, [])):
+        lacking = [h for h in required if not took(h, commit)]
+        if not lacking:
+            if not any(took(h, commit) for h in waited):
                 said.append(f"{branch}: no host of the wave before has taken {commit[:12]}")
             return commit, said
-        for host in unsoaked:
+        for host in lacking:
             if host in silent:
                 said.append(f"{branch} halted at {commit[:12]} (main {main[:12]}): {host} {silence(host)}; a person must start it, deploy the release to it, or take it out of `enrolled`")
         why = f"; {', '.join(rejecters)} rejected a commit it descends from" if rejecters else ""
-        said.append(f"{branch}: {commit[:12]} waits for {', '.join(unsoaked)} to converge and soak {config['soakSeconds']} s{why}")
+        said.append(f"{branch}: {commit[:12]} waits for {', '.join(lacking)} to converge{why}")
     return None, said
 
 

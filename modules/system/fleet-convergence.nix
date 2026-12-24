@@ -85,8 +85,8 @@ let
                   operation = lib.mkIf pkgs.stdenv.hostPlatform.isLinux fleetConvergence.operation;
                 };
                 # comin prefers a signed testing head over the main branch,
-                # which would skip the wave's soak; an empty name turns
-                # testing off.
+                # which would skip the waves; an empty name turns testing
+                # off.
                 testing.name = "";
               };
             }

@@ -319,13 +319,19 @@ in
           transition = "fixed";
         };
         defaultWhen = { };
-        liveFinished = [ "browser-evidence" ];
+        liveFinished = [
+          "advance-deploy"
+          "browser-evidence"
+        ];
         livePullRequest = [
           "browser-evidence"
           "docs"
           "release-packages"
         ];
-        liveFinishedWhen.browser-evidence.status = [ "failed" ];
+        liveFinishedWhen = {
+          advance-deploy.branches = [ "deploy-signed" ];
+          browser-evidence.status = [ "failed" ];
+        };
         livePullRequestHasWhen = false;
         liveEvidenceLocks = {
           pullRequest = "browser-evidence";
@@ -361,7 +367,11 @@ in
         };
         scheduleLock = "scheduled";
         scheduleSecretsMap.CLOUDFLARE_API_TOKEN = "CLOUDFLARE_API_TOKEN";
-        liveSchedules = flakeUpdateNames;
+        liveSchedules = [
+          "advance-deploy"
+          "advance-waves"
+        ]
+        ++ flakeUpdateNames;
         # hercules-ci-effects' typed `when` option normalises the declared
         # schedules: hour becomes a list and an unset day field null. These
         # are the values nixbot reads, and it reads a null day field as every
@@ -401,6 +411,7 @@ in
         };
         flakeUpdateOutsideSchedule = false;
         liveMainNames = [
+          "advance-deploy"
           "browser-evidence"
           "docs"
           "pull-request-notes"
@@ -571,6 +582,21 @@ in
           "FLAKE_UPDATER_PRIVATE_KEY"
         ];
         flake-update-nixpkgs.schedule = [
+          "FLAKE_UPDATER_APP_ID"
+          "FLAKE_UPDATER_PRIVATE_KEY"
+        ];
+        advance-deploy =
+          lib.genAttrs
+            [
+              "main"
+              "buildFinished"
+              "schedule"
+            ]
+            (_: [
+              "FLAKE_UPDATER_APP_ID"
+              "FLAKE_UPDATER_PRIVATE_KEY"
+            ]);
+        advance-waves.schedule = [
           "FLAKE_UPDATER_APP_ID"
           "FLAKE_UPDATER_PRIVATE_KEY"
         ];

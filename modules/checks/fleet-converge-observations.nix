@@ -25,6 +25,7 @@ let
     };
   fixture = render observing;
   deployed = render advanceWavesConfig;
+  nobody = render (advanceWavesConfigOf [ ]);
   # What the judge expects of each rendering, written out rather than
   # rendered: the records' host clause and the hosts `reporting` lists.
   hostsWhere =
@@ -47,7 +48,17 @@ let
       "rosegold"
     ];
   };
-  deployedExpects = {
+  deployedExpects =
+    let
+      converging = lib.sort lib.lessThan (
+        lib.subtractLists fleetConvergence.observeOnly fleetConvergence.enrolled
+      );
+    in
+    {
+      records = hostsWhere converging;
+      reporting = lib.sort lib.lessThan (lib.unique (converging ++ [ "magnetite" ]));
+    };
+  nobodyExpects = {
     records = hostsWhere [ ];
     reporting = [ "magnetite" ];
   };
@@ -178,6 +189,7 @@ in
             ];
             fixture = builtins.toJSON fixture;
             deployed = builtins.toJSON deployed;
+            nobody = builtins.toJSON nobody;
             databases = builtins.toJSON databases;
             observing = builtins.toJSON observing;
             fleetWaves = builtins.toJSON advanceWavesConfig;
@@ -185,6 +197,7 @@ in
             passAsFile = [
               "fixture"
               "deployed"
+              "nobody"
               "databases"
               "observing"
               "fleetWaves"
@@ -227,6 +240,12 @@ in
               lib.escapeShellArgs [
                 deployedExpects.records
                 (builtins.toJSON deployedExpects.reporting)
+              ]
+            } || exit 1
+            judge "$nobodyPath" ${
+              lib.escapeShellArgs [
+                nobodyExpects.records
+                (builtins.toJSON nobodyExpects.reporting)
               ]
             } || exit 1
             ${lib.concatMapStrings (name: ''
@@ -363,13 +382,14 @@ in
               [ "$(ls -A out)" = observations.json ] || fail "$2: the output directory holds $(ls -A out)"
             }
 
-            # deployed WRITER: with no host enrolled the file is near empty, and
-            # the fleet's advance-waves configuration accepts it.
+            # deployed WRITER: before any host has converged the file holds no
+            # record, and the fleet's advance-waves configuration accepts it.
             deployed() {
               local said
               echo deployed >step
               "$1" deployed-writer.json || fail "the writer failed on the deployed rendering" || return 1
-              jq -e '.records == [] and (.reporting | keys) == ["magnetite"]' deployed-out/observations.json >/dev/null \
+              jq -e '.records == [] and (.reporting | keys) == $hosts' \
+                --argjson hosts ${lib.escapeShellArg (builtins.toJSON deployedExpects.reporting)} deployed-out/observations.json >/dev/null \
                 || fail "the deployed output is not near empty: $(cat deployed-out/observations.json)" || return 1
               said=$(waves "$fleetWavesPath" deployed-out/observations.json) \
                 || fail "advance-waves refused the deployed output: $said"

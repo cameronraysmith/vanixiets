@@ -3,14 +3,11 @@ title: Releasing to the servers
 description: "The operator's runbook for releases: how to release, deploy a release at once, answer each post, take a server or a release back, change keys, and start or stop a server following releases."
 ---
 
-<!-- not-yet-on: delete this block, down to the closing colons, once all four lines are false -->
+<!-- not-yet-on: delete this block, down to the closing colons, once requireRelease in modules/lib/fleet-deployer.nix is true -->
 :::caution[Not switched on yet]
-This page describes how releases work once they are on. Today:
-
-- **No server follows releases.** `enrolled` in `modules/lib/fleet-convergence.nix` is empty, so nothing deploys by itself and none of the posts below arrive. Servers are deployed with the fleet deployer or by hand.
-- **Nothing can be released.** The job that offers merged commits for release is not declared, so `just release` ends with `deploy-proposed does not exist: no main commit was proposed yet`.
-- **The jobs that move `deploy` and the waves are not declared either.**
-- **The fleet deployer takes any merged commit.** The check that it takes only commits the newest release contains is built and off. Any commit up to that release will do, also one you did not sign by itself. A request that names no commit will then deploy the newest release instead of the head of `main`.
+**The fleet deployer takes any merged commit.** The check that it takes only commits the newest release contains is built and off.
+Any commit up to that release will do, also one you did not sign by itself.
+A request that names no commit will then deploy the newest release instead of the head of `main`.
 :::
 
 A merge changes no server.
@@ -66,11 +63,12 @@ The `Main:` line names the released commit.
 | Server | Takes the release |
 |---|---|
 | pyrite | first, on mains power, once its screen is locked or nobody has used it for 30 minutes |
-| cinnabar | after pyrite has run it for 2 hours without trouble, at the next hourly step |
-| magnetite | after cinnabar has run it for 2 hours without trouble, at the next hourly step, and once no build is running or waiting |
+| cinnabar | after pyrite has taken it and passed its check, at the next hourly step |
+| magnetite | after cinnabar has taken it and passed its check, at the next hourly step, and once no build is running or waiting |
 
-The hourly step runs at five minutes past the hour, so a server follows the one before it by two to three hours.
+The hourly step runs at five minutes past the hour, so a server follows the one before it within about an hour.
 A pyrite that was switched off before the release holds up the others only until it has been silent for 24 hours.
+pyrite is alone in the first place, so cinnabar is then the first server to take the release, and nothing has tried it before.
 Any other silent server holds them up until you act: start it, deploy the release to it, or take it out of `enrolled`.
 The same goes for a pyrite that last reported after the release was signed: it may have hung on it, or merely gone to sleep before its turn.
 `ConvergenceBehind` then names the servers that wait, and the last `advance-waves` run on the build service's effects page names the silent one.
@@ -95,7 +93,7 @@ The Macs do not follow releases. Deploy them as before, with `just activate` or 
 
 ### A change two servers must agree on
 
-Servers take a release hours apart, so for that time they run different ones.
+Servers take a release up to an hour apart, or longer when one is away, so for that time they run different ones.
 If two servers must agree on a setting or a shared secret, do one of these:
 
 - Use two releases. The first makes both accept the old and the new value. The second drops the old one, once both run the first.
@@ -113,7 +111,7 @@ fleet-deploy <server> <commit> --session <id>
 `<commit>` is the one on the `Main:` line.
 The session gets the log and one result; [Deploy delegation](/development/operations/deploy-delegation/) lists them.
 
-- The server gets the release without waiting for the others to have run it for 2 hours. The deploy still checks its health afterwards.
+- The server gets the release without waiting for the others to take it first. The deploy still checks its health afterwards.
 - The server is held for 24 hours, so it takes no other release until then. End the hold with the same session once it is done:
 
   ```bash
@@ -306,21 +304,19 @@ A release signed with a key a server does not know yet is refused there and does
 
 ## Enrol a server
 
-Enrol one server at a time, in this order: pyrite, cinnabar, magnetite.
-There must be a first release before you start. Both lists are in `modules/lib/fleet-convergence.nix`.
+pyrite, cinnabar and magnetite follow releases.
+These steps bring back a server that was taken out.
 
-1. **Let it watch.** Add the server to `enrolled`, and leave `observeOnly` as it is. For magnetite, add comin's unit to `schema.memoryBudgetUnits` in the same change. Merge, release, and deploy the release to it with the fleet deployer.
-2. **Look.** `sudo comin status` on the server shows the release fetched and built. `/var/log/fleet-converge-gate.log` says `refused: observe-only`. The server changes nothing.
-3. **Let it follow.** Take the server out of `observeOnly`, for pyrite:
+1. **Add it.** Put the server in `enrolled` in `modules/lib/fleet-convergence.nix`.
+   The same change edits the servers' list in `modules/nixos/perses/resources/dashboard-fleet-convergence.json`; the check `perses-config` prints what to put there.
+   For magnetite, it also adds `comin.service` to `memoryBudgetUnits` in `modules/clan/services/otel-collector/schema.nix`.
+2. **Deploy it.** Merge, release, and deploy the release to the server with the fleet deployer. End the hold of that deploy.
+3. **Check.** The server takes the newest release by itself, also when it runs it already. `/var/log/deploy-record.jsonl` on the server then gets a line with `"kind":"converged"`.
 
-   ```nix
-   observeOnly = lib.subtractLists [ "pyrite" ] hosts;
-   ```
+To let a server only watch at first, give `observeOnly` its name too: `lib.subtractLists enrolled hosts ++ [ "<server>" ]`.
+It then fetches and builds each release and changes nothing, and `/var/log/fleet-converge-gate.log` says `refused: observe-only`.
 
-   Merge, release and deploy again, then end the hold of that deploy.
-4. **Check.** Release something. The server takes it by itself, and `/var/log/deploy-record.jsonl` gets a line with `"kind":"converged"`.
-
-**To undo it**, take the server out of `enrolled` and put it back in `observeOnly`.
+**To take a server out**, take it out of `enrolled`, with the same edits undone.
 Merge, release, and deploy the release to it with the fleet deployer. Until that deploy it goes on following releases.
 To stop every server at once, release nothing.
 

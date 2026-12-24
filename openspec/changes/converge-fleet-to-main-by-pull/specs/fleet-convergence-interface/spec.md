@@ -137,7 +137,7 @@ A person at a workstation SHALL start the release command. It SHALL create a rel
 - **THEN** each is refused, and nothing is pushed; a mutant that does not compare with `main` signs the second and fails the check
 
 #### Scenario: a later wave takes the same commit
-- **WHEN** `advance-waves` moves `deploy-wave-2` after the first wave's soak
+- **WHEN** `advance-waves` moves `deploy-wave-2` after the first wave converged
 - **THEN** the ref points at the release commit the first wave took, and no signature was made for it
 
 #### Scenario: the touch is withheld
@@ -804,9 +804,11 @@ When the gate armed a watcher for a release and comin's acceptance then failed, 
 
 ### Requirement: Waves are refs advanced by a scheduled effect
 
-`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every hour, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every converging wave *k*-1 host it does not skip has a convergence line for, older than the 2 h soak, with no rejected line for it from a converging host. It SHALL report skips and halts in its run output, push no new commit, and never move a wave ref backwards.
+`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every hour, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every converging wave *k*-1 host it does not skip has a convergence line for, with no rejected line for it from a converging host. It SHALL report skips and halts in its run output, push no new commit, and never move a wave ref backwards.
 
-**Cadence**: hourly, at minute 5, since 2026-12-23; every 15 minutes before. nixbot evaluates every schedule a commit declares on every build of it, about 450 MB each, so a wave follows two to three hours after the one before it.
+**Cadence**: hourly, at minute 5, since 2026-12-23; every 15 minutes before. nixbot evaluates every schedule a commit declares on every build of it, about 450 MB each, so a wave follows within about an hour of the one before it.
+
+**No soak**: a convergence line follows a passing health check, so it is enough whatever its age.
 
 #### Scenario: a rejection in the first wave
 - **WHEN** `checks.advance-waves-rehearsal` runs with a rejected line from pyrite for the `Main:` commit of `deploy`'s head

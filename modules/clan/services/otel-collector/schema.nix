@@ -175,6 +175,7 @@
       "restic-backups-*.service"
       "postgresqlBackup-*.service"
       "postgresql-dump-globals.service"
+      "comin.service"
     ];
 
     # The collector's own telemetry kept from 127.0.0.1:8888 (design D4;
