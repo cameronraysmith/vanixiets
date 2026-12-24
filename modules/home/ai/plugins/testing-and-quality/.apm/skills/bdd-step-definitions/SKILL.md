@@ -15,7 +15,7 @@ Everything here is one-directional: this skill points up to the concept layer an
 
 Reach for a step-definition runner only once the when-BDD gate has passed.
 The gate's litmus in one line: automate as a scenario when it names an observable business outcome a non-author stakeholder would recognize and that outcome survives an implementation change; if the behavior is an internal invariant, an algebraic law, or a single-function contract, it belongs in a unit, property, or law test instead.
-The full is-BDD-the-right-tool boundary — the routing table and the labeled anti-patterns it sorts away — lives canonically in `atdd-outer-loop` (Gate 1 and its `references/is-bdd-the-right-tool.md`); do not restate that boundary here, and do not write step definitions for a behavior the gate would have routed elsewhere.
+The full is-BDD-the-right-tool boundary, the routing table with the mistakes it sorts away, is Gate 1 of `atdd-outer-loop`; do not restate that boundary here, and do not write step definitions for a behavior the gate would have routed elsewhere.
 
 ## The universal shape
 
@@ -66,7 +66,7 @@ The three reference files each carry a minimal `.feature`, a step-definition fil
 | Runner | Bind features to glue | Run | Reference |
 |---|---|---|---|
 | pytest-bdd | `scenarios(files(...))` in the step module | `pytest` | [`references/pytest-bdd.md`](references/pytest-bdd.md) |
-| cucumber-rs | `World::run("tests/features/...")` in a `harness = false` `[[test]]` | `cargo test --test <name>` | [`references/cucumber-rs.md`](references/cucumber-rs.md) |
+| cucumber-rs | `World::cucumber().fail_on_skipped().run_and_exit("tests/features/...")` in a `harness = false` `[[test]]` | `cargo test --test <name>` | [`references/cucumber-rs.md`](references/cucumber-rs.md) |
 | cucumber-js | `paths` + `import` globs in the config | `npx cucumber-js` | [`references/cucumber-js.md`](references/cucumber-js.md) |
 
 The pytest-bdd reference is the fullest and serves as the positive model; the other two re-anchor the same ledger narrative in their language's idiom.
@@ -78,6 +78,7 @@ pytest-bdd applies each Gherkin tag as a pytest mark, so register the tags where
 cucumber-rs and cucumber-js expose the same tags as run-time filters (`--tags`).
 A guard test then resolves the shipped `.feature` files (in Python, for example, through `importlib.resources`) and asserts the trace is intact — every scenario carries its tags and every in-scope requirement is witnessed by at least one scenario.
 The unbound-step half of that guard is the runner's own scaffolding path (`pytest --generate-missing` for pytest-bdd) or its strict undefined-step exit code.
+cucumber-rs has no such exit code by default: a step without a definition is skipped and the run succeeds, unless the runner is built with `fail_on_skipped()`.
 
 ## Cross-references
 

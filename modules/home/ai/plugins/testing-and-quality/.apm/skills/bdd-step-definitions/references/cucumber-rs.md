@@ -61,9 +61,14 @@ fn rejected_overdraft(w: &mut LedgerWorld) {
 
 #[tokio::main]
 async fn main() {
-    LedgerWorld::run("tests/features/ledger").await;
+    LedgerWorld::cucumber()
+        .fail_on_skipped()
+        .run_and_exit("tests/features/ledger")
+        .await;
 }
 ```
+
+`fail_on_skipped()` is required: without it, and so with `LedgerWorld::run(...)`, a scenario whose step has no definition is reported as skipped and `cargo test` exits with 0.
 
 The runner is a normal integration test declared without the default harness so Cucumber prints its own output.
 
@@ -85,9 +90,9 @@ The World is a `#[derive(cucumber::World)]` struct, default-constructed fresh fo
 
 Match with `#[given(expr = "...")]` Cucumber Expressions (`{int}`, `{word}`, `{string}`) and drop to `#[when(regex = r"^...$")]` for precision, anchoring the regex with `^..$` so growing step sets do not interfere; capture typed values through any `FromStr` argument or a reusable `#[derive(Parameter)]` type instead of parsing strings by hand.
 
-The runner is your own binary: an async `main` (here `#[tokio::main]`) calling `World::run(<features-dir>)`, registered as a `[[test]]` with `harness = false`, and step functions may themselves be `async` and `.await`.
+The runner is your own binary: an async `main` (here `#[tokio::main]`) that builds the runner from `World::cucumber()`, registered as a `[[test]]` with `harness = false`, and step functions may themselves be `async` and `.await`.
 
-`World::cucumber().before(...).after(...).run_and_exit(...)` is the builder for scenario hooks and tag or name filters, but only one `before` and one `after` may be registered, and the book warns to prefer a Gherkin `Background` over a `Before` so setup stays visible in the `.feature` and low-level hooks are reserved for things like starting a browser.
+`World::cucumber().before(...).after(...).fail_on_skipped().run_and_exit(...)` is the builder for scenario hooks and tag or name filters, but only one `before` and one `after` may be registered, and the book warns to prefer a Gherkin `Background` over a `Before` so setup stays visible in the `.feature` and low-level hooks are reserved for things like starting a browser.
 
 Tags filter through the builder or the CLI `--tags`, and the `output-json`, `output-junit`, and `libtest` cargo features emit machine-readable reports for CI wiring.
 
