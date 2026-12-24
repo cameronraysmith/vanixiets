@@ -8,9 +8,25 @@ Implemented by stages S3, S4, S4b, and the deferred S5 of `openspec/changes/capi
 Every decision governs the sibling cluster `kubernetes/clusters/cryolite` (ADR-007 D7.15, named in D7.20); revision-1 decisions are retained with a bracketed revision-2 status, the three revision-2 decisions are D9.15–D9.17, and the charter-v1 fold of the same day adds D9.18–D9.21 (transport versus image, spend gate, GCP-only S5, fleet-level etcd-S3).
 The programme-level view is `../cryolite-charter.md`.
 
+### Superseded in part, 24 December 2026
+
+On 24 December 2026 the repository owner agreed that every new cluster starts from Git: its machines run NixOS and k3s, NixOS installs Flux at boot, Flux follows a Git branch, our programs run from fixed Nix store paths through nixkube, and we build no container images.
+He also agreed that commits are signed before the first real cluster.
+The repository owner names the keys that are listed then.
+The OpenSpec change `openspec/changes/k3s-nixos-vm-tests/` works this out and is the source of the replacements named below.
+Where the first real cluster runs, and whether it is the one on Hetzner planned here, is not decided.
+
+| Decided in September 2026 | Replaced by |
+|---|---|
+| the digest of an OCI artifact is delivered to each server, and a configuration change rolls nodes (D9.6, D9.7) | the node image names a branch, and a configuration change is a commit that rolls no node |
+| one hash chain from the cluster's configuration to the snapshot label (D9.16) | the snapshot label names the node's closure only |
+
+A decision or table row that this has overtaken carries a notice "Superseded (24 December 2026)" or "Superseded in part"; its text is kept as it was decided. A notice at the head of a section holds for the whole section. What carries no notice stands.
+
 ## Context
 
 ADR-007 regulates the k3s node OS and ADR-008 the reconciler and artifacts.
+Superseded in part (24 December 2026): ADR-008's artifact is now a Git branch.
 Neither says how nodes come to exist, how they join, or how they talk to each other and to their operators.
 The fleet's existing answer is Terranix for hosts and ZeroTier for the overlay; neither is a node lifecycle manager and neither knows what a `MachineDeployment` is.
 The proximal target is a two-node k3s cluster on Hetzner whose nodes are Cluster API objects, and whose declaration is cloud-invariant except for a typed platform submodule, so that a second cloud is a new submodule and not a fork.
@@ -105,12 +121,16 @@ With handler B first (D9.17), the Darwin side is Colima running k3d; the `packag
 
 ### D9.6: node OS is a Hetzner snapshot labelled by flake revision; a flake bump rolls nodes [kept; refined by D9.16]
 
+Superseded in part (24 December 2026): the last paragraph. A configuration change is a commit to the cluster branch and rolls no node; a changed node closure still does.
+
 The node image is built from the same NixOS k3s configuration the VM leaves import, uploaded as a Hetzner snapshot labelled `caph-image-name=<rev>` per role by the `apps.k8s.hetzner-snapshot-publish` effect (packer is not required; the upload path is the `hcloud-upload-image` pattern of D9.16, inferred from CAPH's label contract, F9.3).
 The easykubenix cluster module emits `HCloudMachineTemplate.spec.template.spec.imageName` from the same string.
 Changing the flake revision changes the template, which makes CAPI create replacement machines and delete the old ones; that is the only node-roll mechanism.
 Revision 1 added that configuration-only changes must not roll nodes; under the single hash chain of ADR-007 D7.17 a configuration change is a flake revision change and does roll nodes, which was accepted as ambiguity 1 of the first revision. The root `OCIRepository` digest still travels through `KThreesConfig.spec.files` (D9.7) because that is where per-cluster bootstrap data belongs, not because it avoids a roll.
 
 ### D9.7: the root `OCIRepository` digest is delivered through `KThreesConfig.spec.files` [kept; extended by ADR-010 D10.4]
+
+Superseded in part (24 December 2026): the `GitRepository`, the first `Kustomization` and the public keys for commits are in the node image, laid in by NixOS with Flux; they are not secret. Only secrets travel through `KThreesConfig.spec.files`, as the last paragraph says.
 
 The Flux install manifest is in the image (`services.k3s.manifests`, ADR-008 D8.3); the root `OCIRepository` and root `Kustomization` are rendered into `KThreesConfig.spec.files` as `/var/lib/rancher/k3s/server/manifests/flux-root.yaml`.
 The same `files` list carries the T0 secrets by reference: `KThreesConfig.spec.files[].contentFrom.secret{name,key}` names a Secret in the management cluster, and the server node drops the Flux age-key Secret manifest into the same directory (ADR-010 D10.4). The snapshot therefore contains no secret.
@@ -120,6 +140,7 @@ The same `files` list carries the T0 secrets by reference: `KThreesConfig.spec.f
 `flake.modules.nixos.k3s-server` gains a `bootstrap` option with two values, `clan-vars` (token and server address from Clan vars; the two-guest `vm-k3s-platform` leaf) and `cloud-init` (token, server address, and role config from the CAPI-generated `/etc/rancher/k3s/config.yaml`; the CAPH path and the NoCloud VM leaf).
 The option lives in `modules/nixos/k3s-server/capi-bootstrap.nix`; the `clan-vars` value does not make a k3s node a Clan machine (ADR-010 D10.1), it only names where the VM leaf's fixture token comes from.
 Everything else in the module — kernel, networking, packages, `snapshotter`, disabled components — is identical in both, which is the invariant the two VM leaves regulate together.
+Superseded in part (24 December 2026): there is no `snapshotter` option, and `vm-k3s-platform` is not built.
 
 ### D9.9: the NoCloud VM leaf regulates the CAPI path
 
@@ -171,6 +192,8 @@ The overlay is deferred past the first Hetzner deploy: S4 administers the cluste
 The dataplane (D9.12c) and cross-cloud rules (D9.12d, D9.13) are unchanged: ClusterMesh needs explicit reachability, disjoint PodCIDRs, and native-routing coverage, regulated at evaluation, and etcd is never stretched.
 
 ### D9.16: image path O1 — per-role NixOS snapshots from the fleet disko layout; the Hetzner upload is a provider quirk hidden in `platform.hetzner` [new, rev 2; D-f]
+
+Superseded in part (24 December 2026): the clause on the hash chain. The label names the node's closure; what the cluster runs is fixed by the branch.
 
 Because CAPI is pull (Context), the node image must be complete before the node exists.
 O1, chosen: one NixOS snapshot per role (`cryolite-server`, `cryolite-agent`), both built from the same disko layout the fleet uses for installs, so the image is the closure and the CR's `imageName` is the closure revision; the hash chain of ADR-007 D7.17 runs unbroken from `clusters/cryolite` to the snapshot label.
@@ -282,6 +305,7 @@ Only the bucket and its access key are Terranix's concern; Terranix still never 
 
 - ADR-007: VM regulators and stage plan; D7.11–D7.12 are constrained by D9.8; D7.15 fixes the scope and D7.17 the module tree this record's files live in.
 - ADR-008: the artifact the CAPI bootstrap delivers (D8.3, D8.4) and the Flux install it assumes in the image.
+  Superseded in part (24 December 2026): there is no artifact; the node image holds Flux and the name of the branch.
 - ADR-010: identity tiers (T0/T1/T2), bootstrap levels (L0–L3), machines M1–M6, T0 delivery through `contentFrom.secret`, and the node-identity-free regulator; D9.15–D9.17 depend on it.
 - `openspec/changes/capi-hetzner-cluster/`: S3, S4, S4b, deferred S5; its `specs/capi-cluster-rendering/spec.md`, `specs/capi-bootstrap-vm-regulator/spec.md`, and `specs/hetzner-cluster-deployment/spec.md` carry R9.1–R9.11.
 - `../cryolite-charter.md`: the programme charter that cites this record's decisions, lists the billing surface of D9.19, and carries the open questions forward.
