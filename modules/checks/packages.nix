@@ -87,6 +87,10 @@
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
             package-claude-sandbox-setup.class = "small";
+            package-cluster-from-git-files = {
+              class = "medium";
+              measured = false;
+            };
             package-comin.class = "small";
             package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";
@@ -112,6 +116,10 @@
             package-git-xet.class = "small";
             package-golem-binary.class = "small";
             package-greptimedb-bin.class = "small";
+            package-greptimedb-renumbered = {
+              class = "medium";
+              measured = false;
+            };
             package-herdr-path-picker.class = "small";
             package-hindsight.class = "small";
             package-home-package-names.class = "small";
@@ -167,6 +175,7 @@
             };
             package-realize-pin.class = "small";
             package-record-kernel-module-sources.class = "small";
+            package-regenerate-nixkube.class = "small";
             package-release-deploy = {
               class = "medium";
               measured = false;
@@ -340,6 +349,7 @@
             };
             package-realize-pin.class = "small";
             package-record-kernel-module-sources.class = "small";
+            package-regenerate-nixkube.class = "small";
             package-release-deploy = {
               class = "medium";
               measured = false;

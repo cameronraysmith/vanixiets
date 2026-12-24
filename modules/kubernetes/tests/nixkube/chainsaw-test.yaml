@@ -1,0 +1,35 @@
+# nixkube runs on every node, the server among them, and every node is ready.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: nixkube
+spec:
+  namespace: default
+  bindings:
+    - name: nodes
+      value: (x_k8s_list($client, 'v1', 'Node').items)
+  steps:
+    - name: nodes
+      try:
+        - assert:
+            resource:
+              (map(&metadata.name, $nodes[?!(status.conditions[?type == 'Ready' && status == 'True'])])): []
+    - name: every-node
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: DaemonSet
+              metadata:
+                name: nix-node
+                namespace: nixkube
+              status:
+                desiredNumberScheduled: (length($nodes))
+                updatedNumberScheduled: (length($nodes))
+                numberReady: (length($nodes))
+        - assert:
+            resource:
+              apiVersion: storage.k8s.io/v1
+              kind: CSIDriver
+              metadata:
+                name: nixkube

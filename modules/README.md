@@ -39,12 +39,14 @@ A value exported under several names through `flake.lib.exportAs` (`lib/export-a
 | Judges and obligations | beside the concern they judge, registered as `fleetObligations.<key>` | see `checks/README.md` |
 | Glue for clan, home-manager, sops and secrets | `clan/`, `system/home-manager-integration.nix`, `system/secrets.nix` | the only readers of the external system each wraps |
 | Checks | `checks/` | the check ladder in `checks/README.md` |
-| Runtime tests | `vm-tests/` | outside pull-request gating |
+| Runtime tests | `vm-tests/`; a cluster's in `clusters/<name>/tests/` | outside pull-request gating |
+| Clusters | `clusters/<name>/` | a list of parts, the machines, and the tests; the directory's name is the cluster's |
+| Parts of a cluster | `kubernetes/` | a named module of the class `kubernetes`, with the NixOS half its nodes need in the same file |
 
 ## The directory principle
 
 A module lives under the class directory of the classes it defines: `nixos/`, `darwin/`, `home/`, or `system/` when it defines more than one.
-The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), host composition (`machines/<class>/<host>/`), the package set (`nixpkgs/`) and flake outputs (`apps/`, `checks/`, `containers/`, `devshells/`, `effects/`, `terranix/`, `vm-tests/`).
+The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), host composition (`machines/<class>/<host>/`), clusters (`clusters/`, `kubernetes/`), the package set (`nixpkgs/`) and flake outputs (`apps/`, `checks/`, `containers/`, `devshells/`, `effects/`, `terranix/`, `vm-tests/`).
 
 - `apps/`: flake apps, invoked as `nix run .#<name>`.
 - `brand/`: shared brand assets and palette definitions.
@@ -61,6 +63,8 @@ The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), 
 - `nixpkgs/`: channel selection and the overlay stack.
 - `system/`: aspects defined for more than one class.
 - `terranix/`: cloud resource definitions rendered to OpenTofu.
+- `clusters/`: Kubernetes clusters, one directory each, and the module class `kubernetes` they are made of (`clusters/default.nix`).
+- `kubernetes/`: the parts clusters are made of; `kubernetes.nix` beside it belongs to the k3d cluster and shares nothing with them.
 - `vm-tests/`: on-demand runtime tests exported as `vmTests.<system>.<name>`, outside PR gating: QEMU VM tests needing `kvm`, and systemd-nspawn container tests needing `uid-range`.
 
 Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix`, `systems.nix`, `debug.nix`, `kubernetes.nix`, `nixidy.nix`, and `k3d-cluster-config.nix` (the ctlptl configuration of the local k3d cluster, whose node image follows nixpkgs' `k3s`).
@@ -69,6 +73,8 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 
 | Addition | Where | Example to follow |
 |---|---|---|
+| Cluster | `clusters/<name>/default.nix` naming its parts, `nodes.nix` with its machines; a host joins by importing `cluster-<name>-server` or `-agent` and setting `vanixiets.cluster.git.url` | `clusters/from-git/` |
+| Part of a cluster | `flake.modules.kubernetes.<part>` in `kubernetes/<part>.nix`; what its nodes need is `flake.modules.nixos.cluster-<part>` in the same file | `kubernetes/cilium/default.nix` |
 | Host | its record in `lib/hosts.nix`, its composition in `machines/<class>/<host>/default.nix`, and the generated steps of the host-onboarding guide (`packages/docs/src/content/docs/guides/host-onboarding.md`, "Adding a host to the fleet description") | `machines/nixos/magnetite/default.nix` and the `magnetite` record |
 | Person | `home/users/<account>/` (`meta.nix`, `default.nix`), an attachment `flake.fleet.hosts.<host>.users.<account>` in `lib/host-users.nix` per host, and a clan user instance in `clan/inventory/services/users/` when the account exists on NixOS hosts | `home/users/janettesmith/` and its attachment `rosegold.users.janettesmith`; for an account on NixOS hosts, `clan/inventory/services/users/cameron.nix` |
 | Test account on a Mac | a record `flake.fleet.hosts.<host>.testAccounts.<account>.uid` in `lib/test-accounts.nix`, a `flake.users` profile under `home/users/<account>/` whose `systems` holds the host's system, and an age key generated in the account, recorded in `flake.secretRotation.readerKeys` as `<account>-home-<host>`, with its anchor and rule in `.sops.yaml` | `runner` on stibnite: its record, `home/users/runner/`, the `runner-home-stibnite` anchor |
@@ -654,6 +660,9 @@ nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh-partition         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-deployer               # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.cluster-from-git             # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.cluster-from-git-cilium      # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.cluster-from-git-stream      # Pyrite, kvm
 ```
 
 NixOS advertises `kvm` in `nix.settings.system-features` unconditionally, and the claim is true only on Pyrite: Cinnabar, Electrum, Galena, Magnetite, and Scheelite are cloud VMs without nested virtualisation.
@@ -924,6 +933,18 @@ The VM has no swap, unlike Magnetite's zram.
 What it establishes: the header of `modules/vm-tests/tincr-mesh.nix`.
 Its script ran 47.85 s and 55.96 s on Pyrite on 2026-12-02, most of it the boot, and 267.74 and 269.94 s on 2026-11-18, before it asked tincd to retry once the gateways route.
 `checks.x86_64-linux.tincr-invitation-hooks` runs the invitation hooks cinnabar installs and compares the address each grants with `flake.lib.mesh.addressOf`.
+
+### `cluster-from-git`, `cluster-from-git-cilium` and `cluster-from-git-stream`
+
+`cluster-from-git`, a large test on Pyrite (`kvm`), boots three NixOS VMs with k3s, one server and two agents, 5 GB of memory together, and lets Flux take everything after itself from a Git branch.
+What it establishes, and what only stands in for a real cluster: the header of `modules/clusters/from-git/tests/default.nix`; what it is cited for: `openspec/changes/k3s-nixos-vm-tests`.
+Its script ran 536.70 s on Pyrite on 2026-12-24.
+`cluster-from-git-cilium`, also large, is the same cluster with Cilium in the place of k3s's own network and of kube-proxy; commits add and change a network policy that refuses one of two clients. It does not repeat the change of version or the missing path. Its server has 3 GB of memory instead of 2, so its VMs take 6 GB together. Its script ran 524.70 s and 524.39 s on Pyrite on 2026-12-24.
+`cluster-from-git-stream`, also large, is that cluster with a program that holds streams of server-sent events open; a commit replaces its pod, and a client that names the last event it saw when it connects again misses none, while one that does not loses some. The event log is a file on the server node, in the place of a database that both pods can read; its other limits: the header of `modules/clusters/from-git/tests/stream.nix`. Its script ran 529.98 s on Pyrite on 2026-12-24.
+`checks.x86_64-linux.package-cluster-<name>-files` renders every manifest of a cluster on the gate, those of its repository and those that k3s applies itself; it applies none, so whether Kubernetes accepts them only the runtime tests show.
+What healthy means for a part is written as a Chainsaw test in `modules/kubernetes/tests/<part>/`; the runtime tests run them, and `chainsaw test modules/kubernetes/tests` runs the same against the cluster of the current kubeconfig, which it only reads.
+The three also exist as `vmTests.aarch64-darwin.<name>`, whose machines are aarch64-linux and whose driver runs QEMU on the Mac; building one needs an aarch64-linux builder. None has run there, and no check on the gate evaluates them.
+To move nixkube, run `nix run .#regenerate-nixkube -- <commit>`, which writes `nixkube.yaml` and nixkube's entries in `modules/kubernetes/images.json`, each with one hash per processor; without a commit it writes them again from the one they came from. No check and no test compares them with nixkube's source: only a run of that command without a commit that changes neither file shows that they are what the commit gives. A pull request that moves nixkube names the log of such a run.
 
 ## On-demand darwin clone tests
 

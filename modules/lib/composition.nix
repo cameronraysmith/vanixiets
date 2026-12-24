@@ -3,7 +3,10 @@
 # (a `flake.modules.<class>.<name>` definition) with the route by which it
 # arrives. The route is the kind of its nearest named or host ancestor; a
 # named module reached by none of them is `unknown`, which the
-# compositionRoutes fleet obligation fails in every host's machine check.
+# compositionRoutes fleet obligation fails in every host's machine check. It
+# also fails a named module of the prefix `vm-test-`, whose route is `test`: such
+# a module stands in for a part of the world and is for the machines of runtime
+# tests only, whose compositions no obligation judges.
 # `just nix composition <host-or-home>` prints flake.lib.renderComposition.
 {
   self,
@@ -89,7 +92,13 @@ let
           entry = named != null && node.file != above;
           here = {
             inherit (named) name;
-            route = if route == null then rootRoute class named.name else route;
+            route =
+              if lib.hasPrefix "vm-test-" named.name then
+                "test"
+              else if route == null then
+                rootRoute class named.name
+              else
+                route;
             parentFile = if importer == null then "(configuration root)" else sourceFile importer;
             parentLabel = if importer == null then "(configuration root)" else importer;
           };
@@ -127,7 +136,10 @@ let
     ++ map (
       r:
       "${r.name} reaches ${host} from ${r.parentFile} by no known route; its nearest unnamed importer is labelled \"${r.parentLabel}\", and if that is a clan service, isClanService in modules/lib/composition.nix no longer matches clan-core's labels"
-    ) (lib.filter (r: r.route == "unknown") routes);
+    ) (lib.filter (r: r.route == "unknown") routes)
+    ++ map (
+      r: "${r.name} reaches ${host} from ${r.parentFile}; it is for the machines of runtime tests only"
+    ) (lib.filter (r: r.route == "test") routes);
 
   render =
     class: graph:
