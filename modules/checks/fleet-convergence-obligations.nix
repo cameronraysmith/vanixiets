@@ -592,7 +592,25 @@ in
           ++ lib.mapAttrsToList (case: c: {
             assertion = c.judge null == c.expected;
             message = "${case}: the judge gave ${builtins.toJSON (c.judge null)}, not ${builtins.toJSON c.expected}";
-          }) (lib.filterAttrs (_: c: c ? expected) cases);
+          }) (lib.filterAttrs (_: c: c ? expected) cases)
+          ++ [
+            {
+              assertion =
+                (builtins.fromJSON builtConfigs.pyrite.environment.etc.${d.gateConfigEtc}.text).keyFile
+                == "/fixture/key.txt";
+              message = "the gate's key file is not the one the host's configuration gives sops-nix";
+            }
+          ]
+          ++ map (
+            name:
+            let
+              inherit (d.gateConfigOf name "") keyJson;
+            in
+            {
+              assertion = builtins.pathExists (self + "/${keyJson}");
+              message = "the gate reads ${name}'s machine keys in ${keyJson}, which the repository lacks";
+            }
+          ) d.hosts;
       };
     };
 }

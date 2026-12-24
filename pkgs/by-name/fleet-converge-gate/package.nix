@@ -10,6 +10,7 @@
   deploy-record-append,
   fleet-converge-health,
   git,
+  age,
   coreutils,
 }:
 let
@@ -19,12 +20,16 @@ let
   # What the gate runs besides the host's own programs.
   tools = [
     git
+    age
     coreutils
     deploy-record-append.held
   ];
   # The `waiting` values the gate's judge of the deploy record accepts. It takes
   # them from here; flake.lib.fleetConvergence reads them during evaluation.
-  waitingValues = [ "needs-push" ];
+  waitingValues = [
+    "needs-push"
+    "machine-key"
+  ];
   # What finishes a confirmed release, shared with fleet-converge-health, and
   # the read of the running rollback watchers, shared with a deploy's wait.
   modules = runCommand "fleet-converge-gate-modules" { } ''

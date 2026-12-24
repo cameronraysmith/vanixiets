@@ -523,9 +523,13 @@ let
   };
 
   # What fleet-converge-gate reads on a host, installed under
-  # /etc/${gateConfigEtc} by the host's convergence module.
-  gateConfigOf = name: {
+  # /etc/${gateConfigEtc} by the host's convergence module. keyFile is the file
+  # its configuration gives sops-nix as sops.age.keyFile; keyJson is the file
+  # that names its machine keys at a commit, from the repository's top.
+  gateConfigOf = name: keyFile: {
     host = name;
+    inherit keyFile;
+    keyJson = "sops/machines/${name}/key.json";
     laptop = lib.elem name laptops;
     observeOnly = lib.elem name observeOnly;
     nixbotMetrics = if name == lastHost then nixbotMetrics else null;

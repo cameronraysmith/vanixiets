@@ -25,6 +25,13 @@ rec {
           system.stateVersion = "25.11";
           networking.hostName = "pyrite";
         }
+        # Stands in for sops-nix.
+        (
+          { lib, ... }:
+          {
+            options.sops.age.keyFile = lib.mkOption { default = "/fixture/key.txt"; };
+          }
+        )
       ];
     })
     config
