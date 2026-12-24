@@ -117,7 +117,7 @@ in
           default = evaluators.stockPackage;
           defaultText = lib.literalExpression "nix-eval-jobs-stock, the wrapped pkgs.nix-eval-jobs, where package is iets; null otherwise";
           readOnly = true;
-          description = "The wrapped stock evaluator installed as nix-eval-jobs-stock where package is iets, for what iets refuses (import-from-derivation, --override-input, --override-flake, --repair, --help).";
+          description = "The wrapped stock evaluator installed as nix-eval-jobs-stock where package is iets, for what iets refuses (--override-input, --override-flake, --repair, --help).";
         };
       };
 

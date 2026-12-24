@@ -282,10 +282,11 @@ Evaluation-cost measurements are not made on magnetite, which runs CI, the binar
 - `--help` ("error: unknown flag '--help'");
 - a root flake that is not local, such as `github:` or another fetched root;
 - `--override-input` and `--override-flake` ("… is not supported by iets: iets evaluates locked flakes only …");
-- `--repair`;
-- import-from-derivation ("import from derivation is not supported: … is not built").
+- `--repair`.
 
-This repository forbids IFD anyway (`preferences-nix-development` §No import-from-derivation), so the fix is to remove the IFD, never to switch evaluator.
+It builds import-from-derivation as stock does.
+The gate refuses it, because nixbot's unit sets `allow-import-from-derivation = false`, and `just check-ifd` refuses it locally in the same way.
+This repository forbids it anyway (`preferences-nix-development` §No import-from-derivation), so remove it rather than switch evaluator.
 When one of its workers is killed, by the OOM killer for instance, the whole evaluation fails rather than that worker being replaced.
 `--max-memory-size` restarts its workers on Linux and does nothing on macOS, and iets has no garbage collector, so a worker on a Mac grows with everything it evaluates and only the worker count bounds memory.
 
