@@ -4,11 +4,8 @@
 { config, lib, ... }:
 let
   inherit (lib) types;
-  attachLines =
-    let
-      inherit (config.flake.users.crs58.meta) attachKeys;
-    in
-    lib.optional (attachKeys.app != null) attachKeys.app ++ attachKeys.phones;
+  inherit (config.flake.users.crs58) meta;
+  inherit (config.flake.lib.tern) attachLinesOf keyBody;
 in
 {
   options.flake.fleet.tern.hosts = lib.mkOption {
@@ -35,6 +32,11 @@ in
                     type = types.bool;
                     description = "Whether a session, and so every key that may attach, reaches root on the host.";
                   };
+                  acceptsLoginKey = lib.mkOption {
+                    type = types.bool;
+                    default = false;
+                    description = "Whether the person's login key may attach beside their phones' attach keys. Only for a host whose sshd accepts that key for this account, so that attaching reaches nothing a login does not.";
+                  };
                 };
               }
             );
@@ -53,6 +55,7 @@ in
         fingerprint = "SHA256:S2R7SRZc0c7+cJZIWOjl/Yc1gb6xRszd/2qkEfxq80U";
         account = "cameron";
         reachesRoot = true;
+        acceptsLoginKey = true;
       };
     };
     # On a Mac nothing compares reachesRoot with the configuration; here it is
@@ -63,6 +66,7 @@ in
         fingerprint = "SHA256:pMBXSG0a2ZXlNfR/uEVsGwsANMJeO530vZ83wsJwrm0";
         account = "crs58";
         reachesRoot = true;
+        acceptsLoginKey = true;
       };
     };
   };
@@ -70,9 +74,21 @@ in
   config.flake.lib.tern = {
     inherit (config.flake.fleet.tern) hosts;
 
-    # The keys file of every session host: the person's attach keys.
+    # The keys that may attach to a host, from the person's meta and the
+    # host's sessionHost record. The login key comes from loginKeys, as sshd's
+    # does, so replacing it there replaces it here.
+    attachLinesOf =
+      meta: sessionHost:
+      lib.optional (sessionHost.acceptsLoginKey && meta.loginKeys.current != null) meta.loginKeys.current
+      ++ meta.attachKeys.phones;
+
     attachKeysFile =
-      pkgs: pkgs.writeText "tern-attach-keys" (lib.concatMapStrings (line: "${line}\n") attachLines);
+      pkgs: host:
+      pkgs.writeText "tern-attach-keys" (
+        lib.concatMapStrings (line: "${line}\n") (
+          attachLinesOf meta config.flake.fleet.tern.hosts.${host}.sessionHost
+        )
+      );
 
     # { host; account; line; } for each key declared to attach to a collecting
     # NixOS session host, the set TernAttachWithUndeclaredKey reads. A Mac's
@@ -89,23 +105,19 @@ in
             map (line: {
               inherit host line;
               inherit (record.sessionHost) account;
-            }) attachLines
+            }) (attachLinesOf meta record.sessionHost)
           )
       ) config.flake.fleet.tern.hosts
     );
 
-    # The bodies of the keys a person's meta holds both to attach and to log
-    # in with. sshd's record and alert see only logins, so a shared key would
-    # hide which door it was used at.
+    # loginKeyLine (modules/home/users/lib.nix), the type of login and attach
+    # keys, starts at the key type and refuses a line with options.
+    keyBody = line: lib.elemAt (lib.splitString " " line) 1;
+
+    # The bodies of the keys a person's meta declares for attaching alone and
+    # also holds as login keys: such a key would open sshd, and root, from a
+    # phone's Tern app.
     sharedAttachKeys =
-      meta:
-      let
-        # The option type of both fields (loginKeyLine, modules/home/users/lib.nix)
-        # starts at the key type and refuses a line with options.
-        body = line: lib.elemAt (lib.splitString " " line) 1;
-      in
-      lib.intersectLists (map body meta.sshKeys) (
-        map body (lib.optional (meta.attachKeys.app != null) meta.attachKeys.app ++ meta.attachKeys.phones)
-      );
+      meta: lib.intersectLists (map keyBody meta.sshKeys) (map keyBody meta.attachKeys.phones);
   };
 }

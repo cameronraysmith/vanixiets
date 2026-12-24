@@ -20,7 +20,33 @@
         meshInterface
         rootRoutesOf
         ;
-      inherit (self.lib.tern) sharedAttachKeys;
+      inherit (self.lib.tern) attachLinesOf keyBody sharedAttachKeys;
+
+      # The hosts where a login key also attaches, named here so that a record
+      # setting acceptsLoginKey on another host fails. On these, sshd's record
+      # of logins no longer shows every use of that key: one through Tern is
+      # only in Tern's own log.
+      loginKeyHosts = [
+        "pyrite"
+        "stibnite"
+      ];
+      loginKeyAttaches =
+        record:
+        record.sessionHost != null
+        &&
+          lib.intersectLists (map keyBody (attachLinesOf self.users.crs58.meta record.sessionHost)) (
+            map keyBody self.users.crs58.meta.sshKeys
+          ) != [ ];
+
+      fixtureMeta = rec {
+        loginKeys = {
+          previous = "ssh-rsa AAAAprevious login";
+          current = "ssh-rsa AAAAcurrent login";
+          phones = [ "ssh-rsa AAAAphonelogin phone" ];
+        };
+        attachKeys.phones = [ "ssh-ed25519 AAAAphoneattach phone" ];
+        sshKeys = [ loginKeys.previous ] ++ loginKeys.phones ++ [ loginKeys.current ];
+      };
 
       hostWith =
         extra:
@@ -158,7 +184,22 @@
           }
           {
             assertion = lib.all (person: sharedAttachKeys person.meta == [ ]) (lib.attrValues self.users);
-            message = "a person's attach key is also a login key";
+            message = "a key declared for attaching alone is also a login key";
+          }
+          {
+            assertion =
+              lib.attrNames (lib.filterAttrs (_: loginKeyAttaches) self.lib.tern.hosts) == loginKeyHosts;
+            message = "the hosts where a login key attaches are not exactly ${lib.concatStringsSep ", " loginKeyHosts}";
+          }
+          {
+            assertion =
+              attachLinesOf fixtureMeta { acceptsLoginKey = true; }
+              == [ fixtureMeta.loginKeys.current ] ++ fixtureMeta.attachKeys.phones;
+            message = "a host accepting the login key does not list exactly the current one and the phones' attach keys";
+          }
+          {
+            assertion = attachLinesOf fixtureMeta { acceptsLoginKey = false; } == fixtureMeta.attachKeys.phones;
+            message = "a host not accepting the login key lists more than the phones' attach keys";
           }
           {
             assertion = routes { extraRules = [ (ruleFor { groups = [ "wheel" ]; }) ]; } == [ ];
@@ -170,13 +211,8 @@
           }
           {
             assertion =
-              sharedAttachKeys {
-                sshKeys = [ "ssh-rsa AAAAfixture login" ];
-                attachKeys = {
-                  app = "ssh-rsa AAAAfixture attach";
-                  phones = [ ];
-                };
-              } == [ "AAAAfixture" ];
+              sharedAttachKeys (fixtureMeta // { attachKeys.phones = [ "ssh-rsa AAAAcurrent attach" ]; })
+              == [ "AAAAcurrent" ];
             message = "a key held to attach and to log in is not found";
           }
         ];

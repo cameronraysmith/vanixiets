@@ -1141,7 +1141,7 @@ A Tern session starts without sshd, so `login_event` also holds one row per view
 Its `method` is `tern`, `key_type` is null because Tern's line has none, `detail` is the comment the viewer sent with its key, and `pid` is the serving process.
 A line that ends `logged in` and that `flake.lib.ternAttachRecord` cannot take apart is stored with method `tern-unparsed`.
 `TernAttachWithUndeclaredKey` judges these rows against `flake.lib.tern.attachEnvelope`, the attach keys declared for each session host, which magnetite's build writes into the rule; so a key change deploys magnetite first, as for sshd.
-The two sets are separate: a login key does not make an attach declared, nor an attach key a login.
+The two sets are separate, though crs58's login key is in both on the hosts whose record in `flake.lib.tern.hosts` sets `acceptsLoginKey`: a key declared for logins alone does not make an attach declared, nor an attach key a login.
 `SshLoginWithUndeclaredKey` and `SshLoginRecordSilent` leave these rows out, and judge a row with no method as sshd's.
 
 When it fires and no attach key changed today, end the sessions on that host with `sudo systemctl stop tern-remote` and `sudo systemctl kill tern-remote`, then compare the unit's `--authorized-keys` file with the declared keys.

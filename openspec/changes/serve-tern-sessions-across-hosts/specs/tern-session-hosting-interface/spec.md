@@ -49,6 +49,23 @@ These properties SHALL be read as guaranteeing only what the repository evaluate
 - **THEN** it prints exactly two records, pyrite's and stibnite's, each with a `sessionHost`
 - Witness: `nix eval --json .#lib.tern.hosts`
 
+### Requirement: The login key attaches on pyrite and stibnite alone
+
+A `sessionHost` record SHALL hold `acceptsLoginKey : bool`, false unless set, and a host's keys file SHALL list exactly `loginKeys.current`, where that is true, and `attachKeys.phones`, both read from the person's `meta`.
+`acceptsLoginKey` SHALL be true on pyrite and stibnite and on no other host, and no key in `attachKeys.phones` SHALL be in `loginKeys`.
+
+#### Scenario: Another host's record accepts the login key
+
+- **WHEN** a record other than pyrite's or stibnite's sets `acceptsLoginKey`
+- **THEN** the check fails, naming the two hosts allowed
+- Witness: `checks.x86_64-linux.tern-remote`
+
+#### Scenario: The login key is replaced
+
+- **WHEN** `loginKeys.current` changes
+- **THEN** the keys files of pyrite and stibnite list the new key and not the old one
+- Witness: `checks.x86_64-linux.tern-remote`
+
 ### Requirement: A session host that reaches root says so
 
 A Linux session host whose record says `reachesRoot = false` SHALL fail evaluation while its account is in wheel or the docker group, is named by a sudo rule, itself or by a group, or is a trusted user of the Nix daemon.
