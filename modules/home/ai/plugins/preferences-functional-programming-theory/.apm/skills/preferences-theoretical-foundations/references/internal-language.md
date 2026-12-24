@@ -1,15 +1,4 @@
----
-title: The internal language of compositional software architecture
----
-
-## Contents
-
-- [The ideal this skill converges on](#the-ideal-this-skill-converges-on)
-- [Naming the conjectural calculus](#naming-the-conjectural-calculus)
-- [Initiality, not a limit point](#initiality-not-a-limit-point)
-- [Universal properties: the initial/final duality](#universal-properties-the-initialfinal-duality)
-- [The existential-grade frontier](#the-existential-grade-frontier)
-- [What we can do today](#what-we-can-do-today)
+# The internal language of compositional software architecture
 
 ## The ideal this skill converges on
 
@@ -33,7 +22,7 @@ The ideal is *a quantitative (graded) multimodal adjoint dependent type theory o
 
 Each adjective is a recognizable fragment of the contemporary type-theory literature, and each maps to exactly one citable axis.
 
-The *graded / quantitative* adjective is resource grading carried in the type, so that a grade is a static index rather than a runtime fact: over a semiring for usage (Atkey 2018, on the polynomial semantics of quantitative type theory; Moon, Eades, and Orchard 2021, on graded modal types), and over an ordered monoid for effects (Katsumata 2014, on parametric effect monads).
+The *graded / quantitative* adjective is resource grading carried in the type, so that a grade is a static index rather than a runtime fact: over a semiring for usage (Atkey 2018, on the syntax and semantics of quantitative type theory; Moon, Eades, and Orchard 2021, on graded modal types), and over an ordered monoid for effects (Katsumata 2014, on parametric effect monads).
 The *multimodal* adjective is a host mode theory that lets several modalities coexist in one calculus, parameterized by a 2-category of modes (Gratzer, Kavvos, Nuyts, and Birkedal 2021, multimodal dependent type theory, MTT).
 The *adjoint* adjective is the value/computation split as an `F ⊣ U` adjunction between a category of values and a category of computations (Levy 2004, call-by-push-value, together with the broader tradition of adjoint logic).
 The *higher-order algebraic effects* adjective is scoped and higher-order operations with their handlers, where an operation may take a computation as an argument rather than only first-order parameters (Wu, Schrijvers, and Hinze 2014, on scoped effect handlers; Bach Poulsen and van der Rest 2023, on hefty algebras for higher-order effects).
@@ -47,82 +36,38 @@ The discipline is therefore strict: cite a fragment paper only for its own axis,
 
 ## Initiality, not a limit point
 
-It is tempting to describe the unifying calculus as a *limit point* of the fragments, as though it were where they accumulate.
-That is the wrong categorical vocabulary, and the error is worth stating precisely because it inverts the intended object.
+The property the calculus would have is *initiality*: its syntax would be the initial object among the models of its doctrine, so that a model is the same thing as a structure-preserving map out of the syntax, unique up to isomorphism (Lawvere's functorial semantics, 1963).
 
-The genuinely precise universal property on offer is *initiality*.
-The syntactic, or classifying, category of a type theory is the initial object presenting its doctrine, and its initiality is exactly the internal-language property: a model in any suitable category is the same thing as a structure-preserving functor out of the syntax, uniquely (Lawvere 1963, on functorial semantics and algebraic theories as the source of this framing).
+It is not a limit of the fragments.
+A limit of the fragment theories would be what they have in common, which is less than each of them; the calculus would contain each of them, so it is an amalgamation from above, a colimit.
 
-An initial object is an empty colimit.
-A limit of the fragment theories, by contrast, would be their common sub-fragment — the weakest theory that all of them extend, the intersection of their expressive power.
-That is the opposite of what we want.
-The unifying calculus, if it is ever built, is a colimit-style amalgamation sitting *above* the fragments, presenting a doctrine that each fragment is a special case of; it is not the meet that sits below them.
+This is a property the calculus would have once somebody writes down its syntax, not one that has been shown.
 
-State the property as conjectural and contingent.
-The classifying-category / initiality property is the property the calculus *would* possess once a syntax for it is actually presented.
-It is a conjectured universal property of a not-yet-built object, not an established theorem.
-Lawvere 1963 grounds the initiality-of-syntax framing in general; it does not certify that this particular union has an initial presentation, and it must not be cited as if it did.
+## Initial and final encodings
 
-## Universal properties: the initial/final duality
+The same duality is in daily use.
+A data type such as a list or an expression tree is an initial algebra: there is exactly one fold out of it for each way of interpreting its constructors.
+A program held as such a tree can be inspected before it runs; a program written against an abstract interface is the final counterpart, which can only be run.
+`effects-handlers.md` says when to choose which.
 
-The initiality lens is not only an aspiration for the unbuilt calculus; it is the everyday tool that makes today's algebraic data types correct-by-construction, and that continuity is why this file is the foundations keystone.
+## Where static grading stops
 
-A recursive data type is the *initial algebra* for a functor.
-For lists, the functor is `ListF a r = NilF | ConsF a r`, and `List a` together with its constructor map `in : ListF a (List a) → List a` is the initial `F`-algebra.
-Initiality means there is a *unique* algebra homomorphism from this initial algebra to any other `F`-algebra, and that unique homomorphism is the catamorphism — the fold.
+Where the control flow is fixed, the grade stands in the type.
+In the worked example, one step has type `Prog draws ⟨2,0⟩ Command`: two random draws, whichever handler runs it.
 
-```haskell
-data List a = Nil | Cons a (List a)
+Where the number of operations depends on the answers, no single grade is right.
+`worked-example/Limit.lean`, section 6, proves this for a program that tosses a coin once and once more only after heads.
+Nor does the type `Σ g, Prog draws g α` describe such a program, because it fixes one `g` before the first answer; the grade exists for each run, and differs between runs.
 
--- the shape functor
-data ListF a r = NilF | ConsF a r
+What can be done:
 
--- List a is the initial ListF a-algebra; cata is the unique homomorphism out of it
-cata :: (ListF a b -> b) -> List a -> b
-```
+- **Grade the step, and count the run.** The type of one step says its cost, and the handler adds it up.
+- **Cap the run.** With a limit of `n` steps, `n` times the cost of a step is an upper bound that can be stated and checked.
+- **Say which of the two it is**, and do not write a static bound that nothing enforces.
 
-The practical consequence is that every recursive data type carries a canonical fold expressing all of its structural recursion, and that fold is unique because initiality guarantees uniqueness.
-This is the universal-property reading; the cross-language mechanics of declaring the underlying sum and product types belong to preferences-algebraic-data-types.
-The mechanics of an `F`-algebra and its catamorphism as they appear in event-sourcing state reconstruction — `evolve` as the algebra, the fold as replay — are developed in decide-evolve-lens.md.
-
-Products and coproducts are the dual universal properties one altitude down.
-A product type `A × B` is the categorical product: it has projections `fst` and `snd`, and for any `C` with `f : C → A` and `g : C → B` there is a unique `h : C → A × B` factoring both.
-A sum type `A + B` is the categorical coproduct, the exact dual: it has injections `inl` and `inr`, and for any `C` with `f : A → C` and `g : B → C` there is a unique `h : A + B → C`.
-Because these are universal, products and coproducts are unique up to isomorphism, associative, commutative, and unital, and they satisfy distributivity `A × (B + C) ≅ (A × B) + (A × C)` — the algebra of types that mirrors the algebra of polynomials.
-
-The same initial/final duality organizes how a program itself is encoded, and that is where this file hands off to its siblings.
-A program built as a free / coproduct-of-functors term is the *initial* presentation: the program is inspectable data, an initial algebra you can fold over.
-A program built tagless-final is the *final* presentation: the program is an opaque, directly-interpretable term, a Church-style encoding.
-Neither presentation dominates; they are dual, and the trade between introspectability and interpretation efficiency is decided per use site.
-That duality, with its handler/interpreter consequences, is owned by effects-handlers.md (initial = free versus final = tagless).
-
-## The existential-grade frontier
-
-The frontier is the open edge of the convergence, and it is *not* a fifth gap to be closed by ordinary expressivity — it is where a single calculus is presently unable to stay precise.
-
-Where control flow is statically bounded, the grade pins in the type.
-A single proposal step has a known, finite resource cost, so its type can name it exactly: in the worked example, `propose` has type `Prog draws ⟨2,0⟩ Command`, the `⟨2,0⟩` being the static grade.
-
-Under unbounded, data-dependent recursion the grade stops pinning.
-A full simulation runs an unbounded, data-dependent number of steps, so the strongest type any system can give it is an *existential* grade — the grade is real but unknown until runtime, so it is hidden behind a Σ.
-The worked example records exactly this symptom at references/worked-example/Limit.lean line 261:
-
-```lean
-abbrev Trajectory := Σ g : Grade, Prog draws g (List Event)
-```
-
-This Σ is where static grading stops.
-Graded modalities pin the grade only where control flow is statically bounded; unbounded recursion hands back an existential `∃ g`, unclosed by any type system available today.
-
-Closing that existential in a single calculus is precisely the conjectural synthesis named above, viewed from its hardest instance.
-The four research lines — quantitative / graded type theory, multimodal type theory, higher-order (scoped / hefty) algebraic effects, and call-by-push-value / adjoint logic — are each a recognizable fragment of the calculus that would subsume them, but their integration has not been built or proven.
-The pieces are in hand; the unification is anticipated, not done.
-This frontier framing, and not a grading citation, is what the existential `Trajectory` justifies, so reserve the grading citations for the statically-pinned grade and for the frontier statement itself rather than spreading them across the ordinary expressivity a total dependent type theory already provides.
+A type that follows a run whose length depends on its data, together with usage, modalities and higher-order effects in one judgement, is the hardest instance of the unbuilt calculus.
 
 ## What we can do today
 
-The ideal is conjectural, but the discipline it implies is available now, even when the implementation runs in an untyped or dynamically-typed runtime.
-
-We partially realize the internal language by keeping a type-checkable Lean specification beside the implementation.
-The specification carries, statically, as many of the axes as the present fragments allow — graded resources where control flow is bounded, dependent event families, total exhaustive evolution — and the existential grade marks honestly where a single calculus cannot yet keep its promise.
-Writing an implementation from such a specification and checking that the two agree — by default with tests that run both on the same cases, and by lifting the implementation back into Lean only for a promise that earns a proof — is the subject of refinement-driven-development, which owns the entire verification process; this file owns only the claim that such a specification is the partial, present-day realization of a calculus that does not yet exist as one object.
+A type-checked Lean specification beside the implementation carries as many of these axes as the present parts allow: data types that depend on values, total functions over all events, and grades where control flow is bounded.
+`spec-anchored-architecture` says how to keep it, and `refinement-driven-development` how to compare the implementation with it.

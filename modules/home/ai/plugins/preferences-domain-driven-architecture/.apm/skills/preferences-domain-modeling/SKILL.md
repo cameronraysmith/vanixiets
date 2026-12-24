@@ -87,7 +87,7 @@ initial : State
   Otherwise load again and decide again; saving anyway breaks the invariant that `decide` has just checked.
 
 In Lean and in every language the same three parts keep these names, so that the specification and the code can be run on the same cases (`refinement-driven-development`).
-`preferences-theoretical-foundations`, `references/decide-evolve-lens.md`, has the algebraic reading and the optics for nested state.
+`preferences-theoretical-foundations`, `references/decide-evolve-lens.md`, says how to find the two in existing code, what follows from their shape, and when two Deciders may be combined.
 
 ### Pattern 6: Repositories as generic modules
 

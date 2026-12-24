@@ -10,20 +10,10 @@
     STATIC GAP 3  exhaustiveness     evolve is total; the impossible case CANNOT be written
     STATIC GAP 4  static effect row   programs are indexed by the signature S : Sig
 
-  What NO type system closes yet (a separate, field-level claim — do not
-  conflate it with the four local gaps above): the whole trajectory runs an
-  unbounded number of steps, so its grade is data-dependent, and the strongest
-  type available is an EXISTENTIAL grade (`Trajectory`, §6). Pinning that
-  statically would take a *conjectural synthesis* of four research lines that
-  remain unintegrated — quantitative/graded type theory, multimodal type
-  theory, higher-order (scoped/hefty) algebraic effects, and call-by-push-value
-  / adjoint logic. The fragments are in hand; the unifying calculus is
-  anticipated but unbuilt.
+  Where grading stops (not a fifth gap): a run whose number of operations depends
+  on the answers it gets has no grade that can stand in its type (§6).
 
-  NOTE: this file type-checks under `leanprover/lean4:v4.30.0-rc2` (Lean 4 core,
-  no Mathlib); `lake build` is clean. The toolchain pin mirrors the Aeneas Lean
-  backend's own pin, so the same spec can later feed a Rust -> Charon -> Aeneas
-  round trip without a version bump.
+  Lean 4 core, no Mathlib; `lake build` checks it.
 -/
 
 namespace Limit
@@ -66,26 +56,24 @@ def Sig.sum (A B : Sig) : Sig where
 
     `Prog S g α` is a program over signature `S`, of GRADE `g`, returning `α`.
     Each operation adds its cost to the index; `pure` adds nothing. This is the
-    free side of the adjunction F ⊣ U — the DSL — with the grade tracked
-    statically by construction. -/
+    free (inspectable) encoding, with the grade tracked statically by construction.
+    The continuation has ONE grade for every answer, so a program that does more
+    work for one answer than for another cannot be written here; see §6. -/
 
 inductive Prog (S : Sig) : Grade → Type → Type 1 where
   | pure {α} : α → Prog S 0 α
   | op   {α} {g : Grade} (o : S.Op) (k : S.Ret o → Prog S g α) :
         Prog S (S.cost o + g) α
 
-/-- A handler discharges the row (the forgetful direction, U). It is the
-    *capability interface* made concrete — NOT a monad-transformer stack. -/
+/-- A handler gives every operation its meaning. It is the *capability interface*
+    made concrete — NOT a monad-transformer stack. -/
 structure Handler (S : Sig) where
   answer : (o : S.Op) → S.Ret o
 
 /-- Running is parametric in the handler: the SAME `Prog` runs under ANY handler.
-    Because the grade is already in the type, the runtime need NOT accumulate it —
-    the exact grade that `limit.py` counts while running is here erased before run time.
-    `partial` only because a free-monad interpreter isn't structurally recursive;
-    totality of `Prog` itself is what carries the guarantees. -/
-partial def run {S : Sig} {α : Type} [Inhabited α] (h : Handler S) :
-    {g : Grade} → Prog S g α → α
+    Because the grade is already in the type, the runtime need NOT accumulate it.
+    Every program is a finite tree, so `run` is total by structural recursion. -/
+def run {S : Sig} {α : Type} (h : Handler S) : {g : Grade} → Prog S g α → α
   | _, .pure a => a
   | _, .op o k => run h (k (h.answer o))
 
@@ -124,7 +112,7 @@ def moveOf : (r : Reaction) → Moved r
 example : Moved .birth := .born      -- accepted
 -- example : Moved .birth := .died   -- REJECTED BY TYPING (the gap, closed)
 
-/-! ### State, parameters, command, and the effectful coalgebra `propose`. -/
+/-! ### State, parameters, command, and the effectful step `propose`. -/
 
 structure State where
   n    : Nat        -- STATIC-GAP-adjacent: counts are Nat, so n ≥ 0 holds BY TYPING
@@ -149,8 +137,8 @@ def mkCommand (s : State) (p : Params) (u1 u2 : Float) : Command :=
   let rxn   := if u2 * total < birth then Reaction.birth else Reaction.death
   ⟨dt, rxn⟩
 
-/-- The coalgebra: it unfolds the state into a command and, crucially, its TYPE
-    records that doing so costs exactly two draws — grade ⟨2,0⟩, statically. -/
+/-- One step proposes a command, and its TYPE records that doing so costs exactly
+    two draws — grade ⟨2,0⟩, statically. -/
 def propose (s : State) (p : Params) : Prog draws ⟨2, 0⟩ Command :=
   Prog.op DrawOp.unif fun u1 =>
     (Prog.op DrawOp.unif fun u2 => Prog.pure (mkCommand s p u1 u2)
@@ -163,15 +151,16 @@ inductive Event where
   | moved {r : Reaction} (m : Moved r)      -- carries the dependent move
   | halted
 
-/-- decide : the readout leg (command ↦ events). The move it emits is typed by
-    the command's reaction, so the produced event cannot contradict the command. -/
+/-- decide : the readout leg (command ↦ events). The move comes from `moveOf`, which is
+    typed by the command's reaction; the result type `List Event` alone would not reject
+    a wrong one. -/
 def decideBD (horizon : Float) (s : State) (c : Command) : List Event :=
   if s.t + c.dt ≥ horizon then
     [Event.dwelt (horizon - s.t) s.n, Event.halted]
   else
     [Event.dwelt c.dt s.n, Event.moved (moveOf c.rxn)]
 
-/-- evolve : the F-algebra structure map (fold). Exhaustive over `Event`. The `moved`
+/-- evolve : the update leg, folded over the log. Exhaustive over `Event`. The `moved`
     constructor only admits `born`/`died`, so every case is covered with NO
     catch-all and NO unreachable branch — the Python `raise AssertionError` of
     `limit.py` is, here, not a line you are permitted to write. -/
@@ -179,7 +168,7 @@ def evolveBD (s : State) (e : Event) : State :=
   match e with
   | .dwelt dt n => { s with t := s.t + dt, area := s.area + n.toFloat * dt }
   | .moved .born => { s with n := s.n + 1 }
-  | .moved .died => { s with n := s.n - 1 }   -- refinement: index `died` by 0<n to make pred total
+  | .moved .died => { s with n := s.n - 1 }   -- `Nat` stops at 0; to forbid a death at 0, index `died` by 0 < n
   | .halted => s
 
 /-- The Decider as an explicit pair: decide (readout leg) and evolve (update leg). -/
@@ -191,41 +180,37 @@ def bdDecider (horizon : Float) : Decider Command Event State where
   decide := decideBD horizon
   evolve := evolveBD
 
-/-! ## 5.  Observability as a THEOREM: projection is a monoid homomorphism.
+/-! ## 5.  A read model whose parts can be merged is a monoid homomorphism.
 
-    "Observability is a lax-monoidal projection 2-cell off the committed event
-    coalgebra" becomes, concretely: the read-model fold respects concatenation.
-    We prove it for ANY commutative monoid — the genuinely idealized statement,
-    independent of the numeric carrier. (The intended carrier is real-valued
-    time; we abstract to a Nat monoid here precisely BECAUSE IEEE Float addition
-    is not associative — the same reason real telemetry pipelines must pick an
-    exact aggregation monoid to make sharded rollups agree.) -/
+    The fold respects concatenation, for ANY monoid: associativity and a unit are
+    all the proof uses. (The model time is a Float; the summary counts in Nat,
+    because IEEE Float addition is not associative, and a rollup in Float gives
+    different results for different shards.) -/
 
-class CMonoid (M : Type) where
+class ExactMonoid (M : Type) where
   e        : M
   op       : M → M → M
   op_assoc : ∀ a b c, op (op a b) c = op a (op b c)
   e_op     : ∀ a, op e a = a
   op_e     : ∀ a, op a e = a
 
-def fmap {M} [CMonoid M] (f : Event → M) : List Event → M
-  | []      => CMonoid.e
-  | x :: xs => CMonoid.op (f x) (fmap f xs)
+def fmap {M} [ExactMonoid M] (f : Event → M) : List Event → M
+  | []      => ExactMonoid.e
+  | x :: xs => ExactMonoid.op (f x) (fmap f xs)
 
-/-- The homomorphism law. This is the load-bearing proof of the whole file:
-    observability recovered as a theorem, not a logging convention. -/
-theorem fmap_hom {M} [CMonoid M] (f : Event → M) (xs ys : List Event) :
-    fmap f (xs ++ ys) = CMonoid.op (fmap f xs) (fmap f ys) := by
+/-- The homomorphism law, by induction on the first log. -/
+theorem fmap_hom {M} [ExactMonoid M] (f : Event → M) (xs ys : List Event) :
+    fmap f (xs ++ ys) = ExactMonoid.op (fmap f xs) (fmap f ys) := by
   induction xs with
-  | nil => simp [fmap, CMonoid.e_op]
-  | cons x xs ih => simp [fmap, ih, CMonoid.op_assoc]
+  | nil => simp [fmap, ExactMonoid.e_op]
+  | cons x xs ih => simp [fmap, ih, ExactMonoid.op_assoc]
 
 structure Summary where
   ticks : Nat
   mass  : Nat
 deriving Repr
 
-instance : CMonoid Summary where
+instance : ExactMonoid Summary where
   e        := ⟨0, 0⟩
   op a b   := ⟨a.ticks + b.ticks, a.mass + b.mass⟩
   op_assoc a b c := by cases a; cases b; cases c; simp [Nat.add_assoc]
@@ -240,25 +225,60 @@ def project : List Event → Summary := fmap obs
 
 /-- The concrete corollary: the write-stream read model is a homomorphism. -/
 theorem project_hom (xs ys : List Event) :
-    project (xs ++ ys) = CMonoid.op (project xs) (project ys) :=
+    project (xs ++ ys) = ExactMonoid.op (project xs) (project ys) :=
   fmap_hom obs xs ys
 
-/-! ## 6.  The open frontier: the trajectory's grade is EXISTENTIAL.
+/-! ## 6.  Where grading stops.
 
-    A single step has static grade ⟨2,0⟩ (`propose`). The full simulation runs
-    an unbounded, data-dependent number of steps, so the strongest type any
-    system can give its program is `Σ g, Prog draws g _`. This Σ is where static
-    grading stops: graded modalities pin the grade only where control flow is
-    statically bounded; unbounded recursion hands back ∃ g.
+    A single step has the static grade ⟨2,0⟩ (`propose`). The full simulation
+    draws until the horizon is reached, so the number of draws depends on the
+    values drawn. Such a program has no grade that holds for every handler, and
+    `Σ g, Prog S g α` does not describe it either: that type fixes one `g` before
+    the first answer. What remains is an ungraded program, whose grade is known
+    only of a run under a handler. -/
 
-    Closing this in a single calculus is not a known result but a *conjectural
-    synthesis*: four research lines — quantitative/graded type theory, multimodal
-    type theory, higher-order (scoped/hefty) algebraic effects, and
-    call-by-push-value / adjoint logic — are each a recognizable fragment of the
-    calculus that would subsume them, but their integration has not been built or
-    proven. The pieces are in hand; the unification is anticipated, not done. -/
+/-- A program without a grade in its type. -/
+inductive Free (S : Sig) (α : Type) : Type where
+  | pure : α → Free S α
+  | op   : (o : S.Op) → (S.Ret o → Free S α) → Free S α
 
-abbrev Trajectory := Σ g : Grade, Prog draws g (List Event)
+/-- The grade of ONE run: it exists for each handler, and may differ between them. -/
+def Free.gradeOf {S : Sig} {α : Type} (h : Handler S) : Free S α → Grade
+  | .pure _ => 0
+  | .op o k => S.cost o + (k (h.answer o)).gradeOf h
+
+/-- Forget the grade in the type. -/
+def Prog.forget {S : Sig} {α : Type} : {g : Grade} → Prog S g α → Free S α
+  | _, .pure a => .pure a
+  | _, .op o k => .op o (fun r => (k r).forget)
+
+/-- A static grade is honest: every run, under every handler, costs exactly that. -/
+theorem forget_grade {S : Sig} {α : Type} (h : Handler S) :
+    {g : Grade} → (p : Prog S g α) → p.forget.gradeOf h = g
+  | _, .pure _ => rfl
+  | _, .op o k => by
+      simp only [Prog.forget, Free.gradeOf]
+      rw [forget_grade h (k (h.answer o))]
+
+/-- One operation, a coin, of grade ⟨1,0⟩. -/
+def coin : Sig where
+  Op   := Unit
+  Ret  := fun _ => Bool
+  cost := fun _ => ⟨1, 0⟩
+
+/-- Toss once, and once more only after heads. -/
+def tossAgain : Free coin Unit :=
+  .op () fun | true => .op () fun _ => .pure () | false => .pure ()
+
+/-- No graded program is this one, whatever grade is chosen. -/
+theorem tossAgain_has_no_static_grade :
+    ¬ ∃ (g : Grade) (p : Prog coin g Unit), p.forget = tossAgain := by
+  intro ⟨g, p, hp⟩
+  have heads := forget_grade ⟨fun _ => true⟩ p
+  have tails := forget_grade ⟨fun _ => false⟩ p
+  rw [hp] at heads tails
+  have h : (⟨2, 0⟩ : Grade) = ⟨1, 0⟩ := heads.trans tails.symm
+  exact absurd h (by decide)
 
 /-! ## 7.  It runs: a typed graded program, discharged by a handler. -/
 
