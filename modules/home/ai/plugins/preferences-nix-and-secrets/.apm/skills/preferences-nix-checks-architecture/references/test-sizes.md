@@ -87,23 +87,14 @@ Remove time the purpose does not need: replace a fixed sleep with polling for th
 A case whose time varies with its phase against its own timers is fixed this way before anything else; the timeout is not loosened and the class not raised to absorb the variation.
 Raising the class instead is a decision recorded beside the check's definition with its reason, the same record a large check on the pull-request gate needs.
 
-One measured instance is a container test of a telemetry ingestion pipeline.
-Its test script ran 2,115 to 2,200 s across 14 cases.
-Four cases that exercise outage and recovery took 1,360 to 1,390 s, most of it fixed sleeps and waits on the collectors' intervals.
-Its no-leak scans issued one SQL query per string or JSON column of every table, about 1,550 columns per scan and four scans per run, so about 6,200 queries, each two driver commands, took 280 to 320 s.
-Without those scans, the seven cases that assert filtering, routing, and refusal took 185 to 195 s, a medium run; the outage cases alone are an enormous one, and a case whose waits follow an exporter's retry and flush timers belongs with them.
-The test was split into two attributes built from one container definition.
-The first keeps the eight cases that assert filtering, routing, refusal, the absence of forbidden values, the hand-off cap and the budget.
-Each of its scans now runs as one command inside the container, four queries at a time, and the driver checks the scan's column count against its own.
-Its script measured 216.61 to 280.74 s in three runs, then reached its 300 s timeout in the first run under it.
-Its per-case times showed why: one case took 10 s or 66 s, by where its process landed against the collectors' 60 s process scrape.
-The case now starts its process before restarting the collectors, so their first scrape after the restart sees it; it took 5 s, and the script 189.37 s.
-The second attribute takes the outage, recovery and exporter-timer cases, an enormous run.
+For example, take a container test of a telemetry ingestion pipeline whose script runs for more than half an hour.
+The cases that exercise outage and recovery take most of that time, in fixed sleeps and waits on the collectors' intervals, and scans that issue one SQL query per column, each several driver commands, take minutes more.
+Split it into two attributes built from one container definition.
+The first keeps the cases that assert filtering, routing and refusal, a medium run, and runs each scan as one command inside the container; the driver checks the scan's column count against its own, so a scan that skips columns fails.
+The second takes the outage, recovery and exporter-timer cases, an enormous run.
+If the first still comes near its timeout in some runs, its per-case times show why: a case that takes 10 s or 66 s, by where its process lands against a 60 s process scrape, is fixed by starting the process before the collectors restart, so that their first scrape sees it.
 
-A second test of the same pipeline was split the same way, moving the slow part whole.
-Its reconciliation case took about 1,468 s of its 1,690 to 1,701 s, waiting out the receiver's 60 s polls, which is what it proves.
-The attribute that keeps the other eight cases measured 229.54 s of script, 246 s for the whole build, a medium run.
-The attribute that runs the reconciliation case's readiness precondition, then the case itself, measured 1,490.54 s of script, 1,506 s for the whole build, an enormous run.
+Where one case takes nearly all of a test's time and waiting is what it proves, such as a reconciliation that waits out a receiver's polls, move that case whole, with its readiness precondition, into its own attribute of the larger class.
 
 ## Enforcing a class
 

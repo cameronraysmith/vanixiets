@@ -116,23 +116,24 @@ Promote to an nspawn container test (`clan.test.useContainers = true`, which is 
 The service-on-NixOS envelope covers systemd unit ordering and dependencies, NixOS module behavior, and secrets activation under clan-vars or sops-nix.
 process-compose cannot cover this envelope because it operates outside the NixOS module system.
 
-The artifact requires multi-machine coordination, kernel features, secrets activation tied to NixOS boot, or boot-sequence behavior.
+The artifact requires kernel features or kernel modules, boot-sequence behavior, or another property that SKILL.md §Choosing among integration regulators reserves for full QEMU.
 Promote to a full QEMU NixOS test (`pkgs.testers.runNixOSTest` or clan's `useContainers = false`).
-The NixOS-module-plus-kernel-plus-multi-machine envelope is the only one that covers VLANs, kernel modules, namespace isolation beyond what nspawn provides, and the boot sequence.
+The NixOS-module-plus-kernel envelope is the only one that covers kernel modules, namespace isolation beyond what nspawn provides, and the boot sequence.
+Several machines, VLANs between them and secrets activation do not need it: nspawn container tests cover them.
 
 The artifact requires assertion on observability data flow end-to-end through a collector and a backend.
-The deployed system will be NixOS-shaped, so the regulator's runtime envelope should also be NixOS-shaped; nspawn is typically the right choice, and full QEMU is appropriate when the data flow crosses machines or depends on kernel-level capture.
+The deployed system will be NixOS-shaped, so the regulator's runtime envelope should also be NixOS-shaped; nspawn is typically the right choice, and full QEMU is appropriate when the data flow depends on kernel-level capture.
 See `preferences-observability-engineering` for the observability-contract regulator pattern that lives in this regulator kind.
 
 ## Regulator-kind comparison
 
 | Property | Pure derivation | Process-compose | Nspawn container test | Full QEMU NixOS test |
 |---|---|---|---|---|
-| Envelope | Function/CLI/transformation | Application-composition | Service-on-NixOS | NixOS + kernel + multi-machine |
+| Envelope | Function/CLI/transformation | Application-composition | Service-on-NixOS, on one or several machines | NixOS + kernel |
 | OS portability | Darwin + Linux | Darwin + Linux | Linux only | Linux only, with KVM |
 | Hermeticity | Native | Hard | Native (nspawn) | Native (QEMU sandbox) |
 | Cost | Seconds | Seconds to tens of seconds | Tens of seconds | Tens of seconds to minutes |
-| Sandbox features | None | None | None beyond nix default | `kvm`, `nixos-test` |
+| Sandbox features | None | None | `nixos-test`, `uid-range` | `kvm`, `nixos-test` |
 | Assertion ergonomics | Direct on output | Application-layer probes | systemd + driver API | Full driver API across machines |
 
 The table is descriptive rather than prescriptive: a project's actual regulator selection follows the escalation rules in the preceding sections, not the column with the lowest cost.

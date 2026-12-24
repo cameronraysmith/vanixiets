@@ -143,8 +143,8 @@ Changing the schedule in the flake and pushing to the default branch triggers a 
 
 ## Mergify gating
 
-For queue-managed GitHub repositories, external handoff follows `git-stacked-pr-integration` §Queue authorization, including its installation hold.
-This historical phase-2 buildbot migration example applies outside the adopted protocol:
+Where a merge queue lands pull requests, external handoff follows `git-stacked-pr-integration` §Queue authorization, including its installation hold.
+In a repository that lands through Mergify's pull-request rules instead, gate on the buildbot results, for example:
 
 ```yaml
 pull_request_rules:
@@ -159,11 +159,11 @@ pull_request_rules:
         method: merge
 ```
 
-In that historical configuration, `check-fast-forward` verifies that a PR can be fast-forwarded to main.
+In this example, `check-fast-forward` verifies that a PR can be fast-forwarded to main.
 This is separate from buildbot-nix and remains in GitHub Actions because it is a git operation.
 
-Repositories following that legacy phase-1-to-phase-2 migration may have both `check-fast-forward` and a GitHub Actions nix-check job listed alongside buildbot checks.
+During the migration from phase 1 to phase 2, both `check-fast-forward` and a GitHub Actions nix-check job may be listed alongside the buildbot checks.
 Once the nix-check job is removed in phase 2 cleanup, only the buildbot checks and fast-forward check remain.
 
-Additional conditions in that legacy configuration are repository-specific.
-They do not establish authorization or review enforcement for the adopted queue; consult the policy owner.
+Additional conditions, such as the required review above, are repository-specific.
+They authorize nothing in a repository whose merge queue lands pull requests.

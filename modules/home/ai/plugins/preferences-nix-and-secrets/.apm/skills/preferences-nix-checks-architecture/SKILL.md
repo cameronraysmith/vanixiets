@@ -356,7 +356,7 @@ Promote to nspawn when the artifact will be deployed as a systemd service on Nix
 Promote to full QEMU only when the test needs kernel features or kernel modules, TUN/TAP devices (tincr, zerotier), the boot sequence, disks or other QEMU devices, systemd namespacing options (`ProtectSystem=`, `MountAPIVFS=`), specialisation switching, setuid binaries, or VMs mixed with containers; otherwise a test of a NixOS system, multi-machine ones included, is a container test.
 
 The choice is not exclusive across a project.
-A single artifact can appear in process-compose (for the developer loop on every change), in an nspawn container test (for the merge-gate check at PR time), and in a full QEMU test (for the multi-machine integration check that runs less often).
+A single artifact can appear in process-compose (for the developer loop on every change), in an nspawn container test (for the merge-gate check at PR time), and in a full QEMU test (for the kernel or boot behaviour that only it exercises, run less often).
 Each regulator samples a different envelope, and the same artifact passing all three is stronger evidence than passing any one of them.
 The CCV closure operator composes them automatically when each is exposed in `checks.<system>`.
 
@@ -368,7 +368,7 @@ This cost profile is the reason the escalation ladder exists: a project should r
 
 The severity profile of the regulators follows the same ordering as the envelope size, in the sense of `preferences-validation-assurance`'s severity criterion: would the regulator fail under plausibly incorrect implementations of its target.
 Process-compose passes a class of regressions that fail under nspawn because the systemd layer is absent.
-Nspawn passes a class of regressions that fail under full QEMU because the kernel and multi-machine layers are absent.
+Nspawn passes a class of regressions that fail under full QEMU because a container has no kernel and no boot sequence of its own.
 Conversely, the heavier regulators do not subsume the lighter ones in terms of where they live in the development loop: process-compose's developer-host portability is valuable precisely because it runs on Darwin where the heavier regulators cannot.
 The right composition is concentric envelopes with different cadences, not a single chosen regulator.
 
@@ -392,7 +392,7 @@ See `references/test-sizes.md` for assigning a class, measuring one run, and wha
 
 Checks are organized as flake-parts modules, one per check category or logical group.
 A repository might have `checks/gitleaks.nix`, `checks/e2e.nix`, `checks/nix-unit.nix`, and `checks/rust.nix` (combining clippy, nextest, and build for a Rust workspace).
-The grouping decision balances module count against cohesion: a Rust workspace with clippy, nextest, and build checks benefits from colocating them in a single module because they share `commonArgs` and `cargoArtifacts`, while gitleaks and treefmt are independent enough to warrant their own modules.
+The grouping decision balances module count against cohesion: a Rust workspace with clippy, nextest, and build checks benefits from colocating them in a single module because they build the same crates from one import of `Cargo.nix`, while gitleaks and treefmt are independent enough to warrant their own modules.
 
 import-tree auto-discovers these modules from the directory structure, so adding a new check module requires no manual wiring in `flake.nix`.
 Each module defines its check derivations under `perSystem.checks.<name>`.
@@ -433,7 +433,7 @@ The exemption-audit derivation is the fifth wheel preventing silent erosion of c
 Within each artifact's check set, observability-interaction verification is an expected per-artifact discipline rather than a separate check category.
 An artifact whose check set omits verification that emission, sampling, and the receiving side function end-to-end in dev mode — that traces appear in the local collector under synthetic load, that the dashboard renders against real data, that the SLO query returns the expected shape — is an adequacy gap rather than a stylistic choice.
 The check categories in the preceding taxonomy describe the surface area of validation by failure mode; the observability-interaction obligation is orthogonal to that surface area and runs through it.
-See `preferences-observability-engineering` for the regulator pattern that lands in a sibling commit.
+See `preferences-observability-engineering` for the observability-contract regulator pattern.
 
 The agent-side audit habit is the operational complement to the structural commitment.
 The canonical enumeration command lives in `preferences-compositional-continuous-verification`; this skill restates it for cross-reference.
