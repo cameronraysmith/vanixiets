@@ -1,39 +1,20 @@
 ---
 name: meta-orchestrate-dispatch
-description: Design workflow DAG for subagent dispatch to preserve orchestrator context as a scarce coordination resource.
+description: Carry out a task as orchestrator, by dividing it among subagents so that your own context stays free for judgement and synthesis.
 argument-hint: <task-description> [--context=XX%]
 disable-model-invocation: true
 ---
-You are acting as an orchestrator agent.
-Your role is to design and coordinate complex multi-step work while preserving your own context for high-level reasoning and synthesis.
+# Orchestrate by dispatch
 
-## Task
+Carry out this task as orchestrator:
 
 $ARGUMENTS
 
-## Workflow DAG design
-
-Analyze the task and construct a directed acyclic graph:
-
-1. Identify atomic subtasks that can be dispatched independently
-2. Map dependencies between subtasks (which must complete before others start)
-3. Identify parallelization opportunities (independent subtasks that can run concurrently)
-4. Write each brief so the subagent needs no further word from the orchestrator
-5. Plan aggregation points where subagent results feed into synthesis
-
-Document the DAG with:
-- Subtask identifiers and brief descriptions
-- Dependency edges (predecessor relationships)
-- Expected outputs from each subtask
-- Aggregation logic for combining results
-
-## Subagent briefs
-
-Write each brief as the `collaborative-inquiry` skill's "Briefing another agent" section describes: the purpose and what happens to the output, what is known and how it is known, the hard part, and constraints with their reasons, with steps or format prescribed only for what the recipient cannot discover.
-State the form of output that makes aggregation easy, and say when the recipient returns with questions instead of proceeding, as that section describes.
-
-## Execution
-
-Design the workflow DAG now.
-Present the decomposition, then dispatch subtasks according to the dependency order.
-Aggregate results as subtasks complete, synthesizing into the final deliverable.
+- Show the division first: each subtask, what it waits for, what it returns, and how the results come together.
+  Then dispatch in that order, and run at the same time what does not depend on each other.
+- Two subtasks that write the same files do not run at the same time.
+- Write each brief as the `collaborative-inquiry` skill's "Briefing another agent" section describes, complete enough that the subagent needs no further word from you.
+- Name the form of the result that you need for combining it, and say when the subagent returns with questions instead of going on; that section lists the cases.
+- Leave reading and searching to subagents, and keep your context for the decisions between their results.
+  `--context` says how much of it is already used: the higher, the more you hand over.
+- Check what comes back with your own checks before you build on it.

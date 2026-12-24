@@ -221,7 +221,7 @@ bd lint          # check for missing template sections
 ---
 
 *Theoretical foundations:*
-- `preferences-adaptive-planning` for the stigmergy and Viable System Model theoretical foundations underlying the signal table design and the System 5 escalation interface
+- `preferences-adaptive-planning` for the planning rules that read these signals: depth by Cynefin domain, and replanning on accumulated surprise
 - `preferences-validation-assurance` for the evidence quality dimensions, confidence promotion chain, and regression harness design underlying the confidence, evidence-freshness, and regression-guard signals
 
 *Composed by:*

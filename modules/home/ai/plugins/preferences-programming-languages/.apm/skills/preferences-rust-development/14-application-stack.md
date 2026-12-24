@@ -43,16 +43,16 @@ The rule is the catalogue, not the library that derives the surfaces: writing th
 
 ## Libraries
 
-Read in the projects' own documentation and registries on 2026-12-23, not tested here.
-Check the state of a candidate again before depending on it.
+The states come from the projects' own documentation and registries, not from tests.
+Check a candidate again before depending on it.
 
 | Need | Library | State | If it does not hold up |
 |---|---|---|---|
-| Columnar data in memory | arrow-rs | Established | |
+| Columnar data in memory | arrow-rs | Established; use the major version that Lance uses, which is often not the newest | |
 | Versioned tables | Lance | Established, frequent breaking releases | Parquet files |
 | Queries over tables | DataFusion | Established; its version must match the one Lance uses | |
-| Decide and evolve | fmodel-rust | Small and stable; 0.9.1 released in 2025. Its handler for event-sourced aggregates does not check the version it read when it saves, so add that yourself (`12-distributed-systems.md`) | The pattern is a few functions; write them (`preferences-event-sourcing`) |
-| Embedded database | turso | Written in Rust, compatible with SQLite; 0.9 pre-releases | SQLite, which is a C library |
+| Decide and evolve | fmodel-rust | 0.9, small and rarely released. Its handler for event-sourced aggregates does not check the version it read when it saves, so add that yourself (`12-distributed-systems.md`) | The pattern is a few functions; write them (`preferences-event-sourcing`) |
+| Embedded database | turso | Written in Rust, compatible with SQLite; 0.8, with 0.9 in pre-release | SQLite, which is a C library |
 | Durable workflows | duroxide | Candidate only: 0.2, which its README calls a preview. Storage is a trait, with SQLite as an optional feature and PostgreSQL in its own crate; storage on turso is unproven, and no provider for it was found | An outbox table and a worker (`12-distributed-systems.md`) |
 | Server and command line | axum, clap | Established | |
 | Agent tools | rmcp | Active, frequent major versions | |

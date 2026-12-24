@@ -50,7 +50,7 @@ See jj-version-control/SKILL.md invariant (iii) (the composite maintenance invar
 
 AC-side pre-staging is the optimization for characterization-style streams: the AC pre-stages the six-point rubric as a checklist embedded in its review pass before the stream surfaces to master.
 Pre-staging makes tier-2 escalation near-zero-overhead for master (each point arrives already cited rather than waiting for master to drive citation) and gives the WO a target shape during drafting so the deliverable converges toward the rubric.
-The AC fills each rubric point with file:line citations as it reviews, and the populated rubric travels with the surface-up.
+The AC fills each rubric point with file:line citations as it reviews, and the populated rubric travels with the report.
 The pre-staged rubric is part of the AC's strategic-frame artifact, not a master-prescribed structure; master remains the authority that adjudicates each point against the elevation gate.
 
 ## AC five-condition surface protocol
@@ -61,7 +61,7 @@ This is the AC's analog of the master's spawn-decision discipline: it prevents t
 
 The AC surfaces to master if and only if at least one condition holds:
 
-1. *WO surface-up requires master input.* The WO has surfaced a question, blocker, or proposal that exceeds AC's adjudication authority and needs master coordination.
+1. *A WO report requires master input.* The WO has raised a question, blocker, or proposal that exceeds AC's adjudication authority and needs master coordination.
 2. *Phase transition.* The pair is transitioning between phases (e.g., Phase 1 to Phase 2 spawn, Phase 3 to Phase 4 PR cycle).
 3. *Tier-2 escalation.* The stream is ready for tier-2 elevation (push, draft PR creation).
 4. *WO replacement request.* The WO has invoked `session-checkpoint` and AC is requesting master spawn a replacement.
@@ -96,7 +96,7 @@ The default for characterization-style streams — a single coherent deliverable
 ## Cross-stream dependency map convention
 
 Master maintains an explicit dependency map across the mission lifecycle.
-The map is populated at decomposition time and updated as AC surface-ups reveal new dependencies.
+The map is populated at decomposition time and updated as AC reports reveal new dependencies.
 
 Schema (markdown table, in the master's observation log under a dedicated section):
 
@@ -109,7 +109,7 @@ The map answers: "for stream-Y to proceed past transition T, what must stream-X 
 *Lifecycle operations:*
 
 - *Populate at decomposition*: master derives initial dependencies from the proposal and records them.
-- *Update on surface-up*: when an AC surface-up reveals a previously-unmapped dependency, master adds a row before responding.
+- *Update on a report*: when an AC report reveals a previously-unmapped dependency, master adds a row before responding.
 - *Resolve at delivery*: when a source stream delivers the named artifact, master marks the row delivered and surfaces availability to the target stream's AC.
 - *Replan on conflict*: if a dependency cannot be satisfied (source stream descopes the artifact, target stream changes requirements), master surfaces to user for re-decomposition rather than silently relaxing the dependency.
 

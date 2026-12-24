@@ -77,5 +77,5 @@ Architecture diagrams are views of one typed model by default; the decision tree
 - `scientific-visualization` -- perceptual quality and colormap guidance for quantitative overlays
 - `preferences-event-modeling` -- event modeling color and swimlane conventions (domain-specific extensions of the general conventions here)
 - `preferences-documentation/references/adr-conventions.md` -- ADR authoring conventions that complement architecture diagrams (when available)
-- `preferences-domain-modeling` -- bounded context theory and functional domain patterns
+- `preferences-domain-modeling` -- functional domain patterns
 - `preferences-bounded-context-design` -- context mapping patterns and integration strategies

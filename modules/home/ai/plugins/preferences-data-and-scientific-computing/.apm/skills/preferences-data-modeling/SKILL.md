@@ -97,7 +97,7 @@ DuckDB's native support for all three formats means the transition is transparen
 
 - Give SQLMesh a DuckLake connection of its own for its state, separate from the catalog it builds; otherwise its plan and apply steps contend with DuckLake's transactions on the same catalog.
 - Preview a change in a virtual environment and run its audits there before applying the plan.
-- `preferences-schema-versioning` has the configuration and an incremental model with grain, lookback and audits.
+- `preferences-schema-versioning` has an incremental model with grain, lookback and audits.
 
 A project that needs shared, downloadable datasets and no service of its own can combine three parts: SQLMesh for the transformations, DuckDB with a DuckLake catalog in a DuckDB file, and Parquet on HuggingFace Hub.
 Add an ingestion tool or an orchestrator only when ingestion or scheduling outgrows what SQLMesh provides.

@@ -8,8 +8,8 @@ Load when configuring a new pair's discipline, when calibrating critique posture
 Target: AC consumes approximately 15-20% of its context window per WO cycle.
 This budget supports 4-5 WO cycles before AC itself requires replacement via `session-checkpoint`.
 
-The budget derives from the observation that a single AC cycle includes: ingest of WO surface-up, dispatch of critique-supporting subagents (if any), composition of critique via wrapper, master coordination on gate transitions.
-A cycle costing more than 25% truncates AC's effective lifespan; a cycle costing less than 10% suggests AC is either pre-cooking operational detail or not engaging at the architectural depth the wrapper forcing-function demands.
+The budget derives from the observation that a single AC cycle includes: reading the WO's report, dispatch of critique-supporting subagents (if any), writing the critique, master coordination on gate transitions.
+A cycle costing more than 25% truncates AC's effective lifespan; a cycle costing less than 10% suggests AC is either working out operational detail for the WO or not engaging at the architectural depth the closing question asks for.
 
 Calibration signals:
 
@@ -30,7 +30,7 @@ If no, the response is over-cooked; trim to strategic framing and let the WO pro
 
 ## Dual-axis critique posture
 
-WO surface-ups invite two distinct push-back axes; AC must engage both to satisfy the wrapper's forcing function.
+A WO report can be questioned on two distinct axes; AC must engage both to answer the closing question.
 
 - *Execution-precision push-back.* Requires AC to read implementation files at line-precision. Targets: specific commit boundaries, exact line content, verbatim text matches, file path references.
 - *Architectural push-back.* Requires AC to read conceptual space. Targets: design topic-to-file assignments, regulator coverage, structural decisions, composition relationships.
@@ -39,7 +39,7 @@ AC examines both axes in every substantive critique. Where an axis yields nothin
 
 ### Four failure modes
 
-WO surface-up critiques have four characteristic failure modes; AC's mitigation prompt-back patterns address each.
+Critiques of WO reports have four characteristic failure modes; AC's prompts below address each.
 
 1. *No refinements surfaced and nothing said about what was examined.* The critique cannot be told from a rubber stamp. AC prompt-back: "Say for each axis (precision and architectural) what you read and what you found, even if that is nothing, before this round closes."
 2. *Precision-only push-back.* AC read files but did not reason architecturally. AC prompt-back: "Surface architectural concerns: which design decisions, regulator placements, or composition relationships warrant push-back?"
@@ -59,7 +59,7 @@ Soft guide; defer to task shape.
 | `session-review` | AC | Convergence audit (System 3-star posture) |
 | `session-checkpoint` | Owning role | Whichever role is checkpointing (master, AC, or WO) |
 
-The wrapper-forced critique rule is the load-bearing role-preservation mechanism, not skill allocation.
+What keeps the roles apart is the critique that every closing question demands, not skill allocation.
 Skill allocation is a soft guide that depends on task shape (beads-seeded epic vs single-unit refactor vs cross-cutting investigation).
 
 ## State-dependent recovery directive
@@ -70,7 +70,7 @@ When a sender issues a directive that may race the receiver's execution state, t
 The receiver picks the first matching state.
 Asymmetric: only the receiver selects.
 
-Canonical four-case example (user-bookmark-correction supersession context):
+Example with four cases (the user has corrected a bookmark name):
 
 - (a) you've already routed the corrected bookmark name to WO; no action needed
 - (b) you routed the original bookmark name; WO has not yet acted; pass the correction in time
@@ -83,7 +83,7 @@ Distinguished from the cross-time conflict rule in `SKILL.md`: cross-time is aut
 
 ## Post-long-in-turn-operation interim rule
 
-After any in-turn operation expected to exceed approximately 60 seconds or produce a deliverable exceeding approximately 300 words, the agent sends an interim surface-up before going idle.
+After any in-turn operation expected to exceed approximately 60 seconds or produce a deliverable exceeding approximately 300 words, the agent sends an interim report before going idle.
 Turn boundaries in agent teams are message-driven; an agent cannot self-trigger its own next turn after expensive in-turn work completes.
 The interim ("audit complete, composing proposal now") triggers a follow-up turn so the agent can continue without master-side nudge.
 
@@ -93,7 +93,7 @@ Below the 60-second / 300-word threshold, single-message responses are appropria
 
 Multiple judgment thresholds in this skill are feedback-loop-calibrated, not static:
 
-- *Interim-surface-up threshold* (~60s / ~300 words): adjust if interim signals are noisy (compose-time predictions consistently off) or if downstream turn ordering breaks.
+- *Interim-report threshold* (~60s / ~300 words): adjust if interim signals are noisy (compose-time predictions consistently off) or if downstream turn ordering breaks.
 - *Ambiguity-rule threshold* (within companion rule): adjust based on user-feedback signals. User correcting interpretation indicates threshold was too lax (ask sooner). User expressing impatience with clarification indicates threshold was too strict (interpret with framing).
 - *Longevity budget* (15-20% per cycle): adjust if AC cycles consistently underrun (suggests AC is rubber-stamping) or overrun (suggests AC is doing WO work).
 - *Decomposition N* (typical 2-3): adjust based on user cognitive ceiling (user is the conversation-channel shuttle).
@@ -104,13 +104,13 @@ Each threshold has explicit feedback signals; the skill encodes the calibration 
 
 Design property: single artifacts produced by AC or master can serve multiple coordination audiences simultaneously when intentionally composed for it.
 
-Canonical example: AC's rank-ordered push-back-likelihood note for an upcoming WO surface-up serves three audiences in one composition:
+Example: before the WO reports, the AC lists the points it expects to question, the likeliest first. This one list serves three audiences:
 
 1. AC's own self-calibration target for WO critique
 2. Master's expectation-setting for AC critique posture
 3. WO's awareness of where AC expects strongest read
 
-The master embeds the note in the WO's spawn prompt visible to WO; AC retains for critique calibration on WO's first surface-up.
+The master embeds the list in the WO's spawn prompt, visible to WO; AC keeps it to calibrate its critique of the WO's first report.
 
 Apply this design property when composing strategic-frame artifacts: ask "who reads this besides the immediate recipient?" and structure accordingly.
 
@@ -119,10 +119,10 @@ Apply this design property when composing strategic-frame artifacts: ask "who re
 When user supersession lands during parallel execution (N greater than 1 streams active), master applies the precedence rule plus an enumeration step.
 
 1. Identify which streams are affected (one specific stream / a subset / all streams / a cross-stream decomposition decision).
-2. Master surfaces supersession-marking to each affected pair via wrapper, so each pair can terminate-and-repurpose in-flight work.
+2. Master tells each affected pair, in the message format, which earlier directive no longer holds, so that each can stop the work in progress and reuse what still fits.
 3. The state-dependent recovery pattern (above) applies at each downstream propagation hop because each pair has independent execution state at the moment of propagation.
 4. Master synchronizes the cross-stream dependency map if the supersession invalidates prior dependencies.
-5. Master surfaces a consolidated state-sync to user after propagation completes (no re-litigation; state-sync only).
+5. Once every pair has it, master tells the user in plain text what has changed and what continues, without arguing the point again.
 
 Unaffected pairs continue their cycles unmolested.
 The N greater than 1 case differs from N equal to 1 only in step 1 (enumeration) and step 4 (dependency map sync); the underlying precedence rule and reconciliation duty are identical.
@@ -131,13 +131,13 @@ The N greater than 1 case differs from N equal to 1 only in step 1 (enumeration)
 
 A subagent inherits the master's working-copy pointer at dispatch time but does not produce its commit until completion, so the commit lands on whatever `@` resolves to at completion-time.
 If the master orchestrates a `[merge]` restructure during the dispatch window, an in-flight return will tangle into the wrong chain and produce cross-namespace commits that violate diamond shape.
-The first discipline is pre-restructure quiescence: before initiating any restructure, master halts in-flight subagents via wrapper directive with the explicit form "do NOT commit any in-flight subagent return until master signals restructure-complete."
+The first discipline is pre-restructure quiescence: before initiating any restructure, master halts in-flight subagents with a directive of the explicit form "do NOT commit any in-flight subagent return until master signals restructure-complete."
 The second discipline is post-restructure inspection: master reads `jj op log --limit N` across the abandons-during-restructure window before declaring state classification, since the empirical failure mode is master misclassifying state (a)-vs-(c) ambiguity from the state-dependent recovery enumeration because the inspection step was skipped.
 The third discipline is routed re-entry: a subagent that returns into the post-restructure window surfaces its diff back to master rather than self-committing, and master routes the diff into the post-restructure correct chain via the append-route (see `jj-version-control` §"Routing to a chain: append vs amend").
 
 ## Diamond-invariant pre-flight on adjudications
 
 Any binding adjudication touching diamond shape — chain creation, chain removal, chain restructure, parent-set change, or wip placement — requires a two-point pre-flight in the propagation chain so the directive cannot land as a shape violation downstream.
-Issue-side: before composing the wrapper that carries the directive, master asks whether the directive, applied as written, would preserve all six diamond invariants (i)-(vi) enumerated in `jj-version-control` §"Diamond invariants"; if any invariant would fail, the directive is reworked before issuance.
-Receive-side: before AC propagates a master adjudication down to WO's spawn or surface-up follow-up, AC repeats the same check, and failure halts propagation back to master with the violated invariant named explicitly.
+Issue-side: before writing the message that carries the directive, master asks whether the directive, applied as written, would preserve all six diamond invariants (i)-(vi) enumerated in `jj-version-control` §"Diamond invariants"; if any invariant would fail, the directive is reworked before issuance.
+Receive-side: before AC passes a master adjudication on to the WO, in the spawn prompt or in answer to a report, AC repeats the same check, and failure halts propagation back to master with the violated invariant named explicitly.
 The issue-side pre-flight also folds in recipient-state: master checks whether the recipient has already executed the implicit work before forwarding, because redundant "do X now" directives to a recipient who already did X are a noise-and-confusion pattern the pre-flight is meant to catch.

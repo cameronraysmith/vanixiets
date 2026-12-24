@@ -90,7 +90,7 @@ It demonstrates the Go-style handler pattern `(Context, Writer) -> None`, declar
 - `preferences-architectural-patterns` - onion/hexagonal architecture, effect boundaries
 - `preferences-domain-modeling` - functional domain modeling, smart constructors
 - `preferences-railway-oriented-programming` - Result-based error handling
-- `preferences-distributed-systems` - event log authority, CQRS, idempotency patterns
+- `preferences-distributed-systems` - who has authority over data, the outbox, idempotency keys
 - `preferences-data-modeling` - table formats and query engines
-- `preferences-rust-development` - Rust-specific patterns (integrates with Datastar-Rust/hypertext)
+- `preferences-rust-development` - Rust conventions and the default application stack
 - `preferences-typescript-nodejs-development` - TypeScript patterns for Node.js backends

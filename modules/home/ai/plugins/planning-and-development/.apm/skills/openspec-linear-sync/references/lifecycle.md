@@ -81,6 +81,8 @@ apply and verify are routinely re-invoked, so this is what prevents re-runs from
 The review-round counter lives in the change's proposal.md frontmatter because Linear writes are best-effort and a counter stored in Linear could be dropped, which would make the termination guarantee unsound; persisting it locally per change keeps the termination guarantee sound under dropped writes and keeps each parallel change's counter independent.
 It defaults to a small max (`defaults.max_review_rounds` in openspec/linear.yaml, recommended default 3, overridable per change via the frontmatter `max_review_rounds`), increments once per re-queue (one per In Review to In Progress crossing), and resets when the change archives (forward progress past In Review).
 On exhaustion the mechanical escalation action is to post a single escalation comment to the human PM layer and stop firing automatic re-queues, leaving the issue parked for a human decision; this gives the board a documented termination guarantee that its structure alone does not provide.
+That comment can be understood and answered alone, by a person who has read neither the change nor the earlier rounds: it says what the change is meant to do, what was tried in each round and why it was rejected, which choice is now open and what each answer leads to, and which one is recommended and why.
+It is the exception to the rule that comments stay short: it is as long as those points need and no longer.
 
 ### Attempt log
 

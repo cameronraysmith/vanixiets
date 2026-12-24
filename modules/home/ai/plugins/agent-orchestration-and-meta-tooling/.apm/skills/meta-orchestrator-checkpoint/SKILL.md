@@ -32,7 +32,7 @@ The two compose: master's `meta-orchestrator-checkpoint` payload includes pointe
 Three triggers with response patterns:
 
 - *Master self-detection of context fill (~50%).* Master invokes `meta-orchestrator-checkpoint` immediately; does not spawn new pairs; completes the checkpoint and surfaces handoff narrative to user before context exhaustion.
-- *AC surfaces "we should checkpoint and hand off" via wrapper.* Master assesses: is the mission at a natural pause? Is master also near fill? If both yes, checkpoint. If only AC near fill (mission ongoing, master has budget), replace AC instead via the AC's `session-checkpoint` output as orient addendum for a new AC; do not invoke team-level checkpoint.
+- *AC tells master "we should checkpoint and hand off".* Master assesses: is the mission at a natural pause? Is master also near fill? If both yes, checkpoint. If only AC near fill (mission ongoing, master has budget), replace AC instead via the AC's `session-checkpoint` output as orient addendum for a new AC; do not invoke team-level checkpoint.
 - *User directive to wrap up* ("we need to circle back" / "checkpoint the mission state" / explicit `meta-orchestrator-checkpoint` invocation). Takes priority over any in-flight spawning; master halts new spawns and proceeds to checkpoint.
 
 In all three cases, the invocation can be either handoff variant (mid-mission, mission continues in a fresh master session) or closure variant (mission complete, no further master session needed). Master determines variant from the trigger and state.
@@ -57,7 +57,7 @@ For each pair, record:
 - Stream name and target repo
 - Current status: active / retired / completed
 - For retired pairs: pointer to the retiring AC's `session-checkpoint` output path
-- For active pairs: current phase and most-recent surface-up state
+- For active pairs: current phase and the state of the most recent report
 
 The enumeration is the scope for steps 2 and 3.
 
@@ -76,7 +76,7 @@ Per-pair synthesis is the input to step 3's cross-pair synthesis.
 
 Synthesize across all pairs to identify mission-level emergent patterns:
 
-- *Emergent friction patterns.* Friction that recurred across multiple pairs (e.g., a wrapper-protocol detail that needed clarification more than once; a recurring failure mode in cross-stream coordination).
+- *Emergent friction patterns.* Friction that recurred across multiple pairs (e.g., a detail of the message format that needed clarification more than once; a recurring failure mode in cross-stream coordination).
 - *Cross-stream coordination assessment.* How well the dependency map served the mission; what dependencies emerged that decomposition did not anticipate; what supersession events fired and how they were handled.
 - *Parameterization candidates.* Thresholds, defaults, or conventions in the orchestrator skills that the mission's experience suggests should be revised. Capture as candidates, not refinements — refinement is a separate workflow.
 
@@ -84,10 +84,10 @@ Synthesize across all pairs to identify mission-level emergent patterns:
 
 Capture the state of unfinished work:
 
-- *Active pairs at checkpoint time.* What each is currently doing, what surface-up is in flight, what their next action should be.
+- *Active pairs at checkpoint time.* What each is currently doing, which report is unanswered, what their next action should be.
 - *Cross-stream dependency map state.* Current rows with status (pending / in-flight / delivered); any rows added since decomposition.
 - *Outstanding gate evaluations.* Any tier-2 elevation candidates pending master review; any decomposition-ratification revisits pending.
-- *User-side open items.* Anything master is waiting for from the user (authorization, clarification, deferred decision).
+- *User-side open items.* Anything master is waiting for from the user (authorization, clarification, deferred decision), written so that the user can answer it from its own text.
 
 In the closure variant, this section is empty or near-empty by construction; in the handoff variant, this is the load-bearing section for the next master session's resumption.
 
@@ -96,7 +96,7 @@ In the closure variant, this section is empty or near-empty by construction; in 
 Record parameterization-calibration data from the mission's execution:
 
 - *Which mitigations fired.* Of the five turn-ordering crossing mitigations, which fired and how often; which were not exercised.
-- *Which heuristic thresholds proved correct vs needed adjustment.* Longevity budget actual usage; interim-surface-up threshold; ambiguity threshold calibration outcomes.
+- *Which heuristic thresholds proved correct vs needed adjustment.* Longevity budget actual usage; interim-report threshold; ambiguity threshold calibration outcomes.
 - *Stream-novelty assessments vs actuals.* For each pair: was the master's novelty self-assessment correct? Did AC have to push back on under-counted novelty?
 - *Six-point gate rubric fires.* How many gate evaluations halted on which criterion.
 - *AC five-condition surface protocol distribution.* Which conditions fired most often; which never fired.
@@ -130,7 +130,7 @@ For the handoff variant, draft the continuation prompt the user will send to the
 meta-orchestrator-initiate <payload-path>
 ```
 
-Plus a brief narrative wrapper for the user: what the mission is, where it stands, what the fresh master should expect to find in the payload, what the next action is.
+Plus a short text for the user, in plain words: what the mission is, where it stands, what the fresh master should expect to find in the payload, what the next action is.
 
 For the closure variant, this step is replaced by the closure summary surface to user: per-stream PRs merged, accumulated design notes, calibration data summary, deferred follow-ups. No continuation prompt; the mission is closed.
 
@@ -148,7 +148,7 @@ The user routes the payload path to the fresh master session (handoff) or files 
 This skill's output feeds the next `meta-orchestrator-initiate` invocation.
 The initiate skill's step 1 parses the payload and restores: mission frame, retired-AC enumeration with pointers, accumulated design decisions, parameterization-calibration data, master's observation log path, open threads, in-flight work, next-spawn recommendations.
 
-Canonical text in `meta-orchestrator-initiate` is the normative source for protocol items (wrapper canon, precedence rule, etc.); this skill does not redefine them. The handoff payload references but does not duplicate canonical text.
+Canonical text in `meta-orchestrator-initiate` is the normative source for protocol items (message format, precedence rule, etc.); this skill does not redefine them. The handoff payload references but does not duplicate canonical text.
 
 ## Variants: handoff vs closure
 
@@ -181,5 +181,5 @@ Determination of variant: closure if all streams have integrated to main and no 
 - `session-checkpoint` — session-level checkpoint each AC and WO runs at cycle end; this skill references their outputs
 
 *Theoretical anchors:*
-- `preferences-adaptive-planning` — surprise threshold derivation; replanning decision rule; the handoff narrative's load-bearing role in the receding-horizon cycle
+- `preferences-adaptive-planning` — when to replan, and how accumulated surprise is weighed
 - `preferences-validation-assurance` — confidence promotion rules; evidence quality dimensions applied to mission-level state capture

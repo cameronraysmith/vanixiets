@@ -56,5 +56,5 @@ The epistemological commitments carry over unchanged: every modeling choice is t
 ## See also
 
 - `preferences-scientific-inquiry-methodology` for the epistemological foundations, severity criterion, and the general iterative pipeline this skill operationalizes
-- `preferences-adaptive-planning` for how the same iterative self-correcting structure governs engineering workflow, and for the Cynefin-Bayesian workflow phase mapping
+- `preferences-adaptive-planning` for how far ahead to plan the engineering work around a model, and when to replan
 - `preferences-architectural-patterns` for analogous principles applied to software systems

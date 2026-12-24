@@ -30,7 +30,7 @@ The depth modulation directly operationalizes the MPC insight — invest analysi
 This skill operates under the reflexive severity mandate: when patterns suggest the framework itself is producing poor outcomes, the agent's obligation is to pause and surface the observation rather than pressing on.
 See the double-loop learning triggers in `preferences-validation-assurance` and the reflexive severity framework in `preferences-adaptive-planning`.
 
-For the full theoretical derivation including the R_plan(d) formulation, buffer sizing heuristic, and validation gate placement theory, see `preferences-adaptive-planning`.
+For the rules on planning depth, the size of the buffer and the placement of validation gates, see `preferences-adaptive-planning`.
 
 ## Composed skills
 

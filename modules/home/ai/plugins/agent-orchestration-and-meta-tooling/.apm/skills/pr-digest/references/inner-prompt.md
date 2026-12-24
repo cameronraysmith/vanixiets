@@ -17,7 +17,9 @@ If REPO is still a placeholder, use the current repository
    (same command with `--search "merged:START..END"`, minus the first set).
 2. Summarize from the titles, adding `gh pr view <N> --repo REPO` only where a title is ambiguous:
    - Group by theme (one bold heading per theme, numbered), not by PR order.
-   - Under each theme, put terse bullets that cite PR numbers inline; merge related PRs into one bullet.
+   - Under each theme, write one plain, full sentence per change that says what is different now, with the PR number after it: "The nightly backup now also covers the mail server (#123)."
+     "Now" is for merged PRs only. For an open or closed one, say what it would change and its state: "Would add a second mail server (#124, still open)."
+     Several PRs that make one change share a sentence and all their numbers stand after it.
    - Call out completed or archived OpenSpec changes and Linear IDs (a team key and a number, such as `ENG-123`) when titles name them.
    - Keep renovate/dependency bumps on one line under Misc.
    - State the count and how many merged, open, or closed; list any not merged by name.

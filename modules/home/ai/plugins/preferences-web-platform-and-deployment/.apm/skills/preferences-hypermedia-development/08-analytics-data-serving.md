@@ -224,5 +224,5 @@ Cross-reference section 07 for the event architecture foundation, including the 
 - `03-datastar.md` - signal system, ReadSignals pattern, PatchElements/PatchSignals
 - `07-event-architecture.md` - event sourcing, projection pipelines, CQRS
 - `preferences-data-modeling` - choice of engine and table format, scientific data contracts
-- `preferences-rust-development` - Rust-specific patterns for axum integration
+- `preferences-rust-development` - Rust conventions and the default application stack
 - `preferences-scalable-probabilistic-modeling-workflow` - section 06 defines the diagnostic artifacts (simulation ensembles, posterior samples, calibration tables) that this serving pipeline delivers to visualization tools

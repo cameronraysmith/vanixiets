@@ -1,6 +1,6 @@
 ---
 name: meta-orchestrator-initiate
-description: Team-level orchestrator initialization for missions requiring multi-pair coordination. Establishes the strategic frame, authority hierarchy, wrapper canon, and decomposition discipline for a planning master orchestrator spawning repo-coupled AC↔WO pairs across one or more target repositories.
+description: Team-level orchestrator initialization for missions requiring multi-pair coordination. Establishes the strategic frame, authority hierarchy, message format, and decomposition discipline for a planning master orchestrator spawning repo-coupled AC↔WO pairs across one or more target repositories.
 ---
 
 # Meta-orchestrator initiate
@@ -8,7 +8,7 @@ description: Team-level orchestrator initialization for missions requiring multi
 Invoke by name: `meta-orchestrator-initiate`
 
 Mission start protocol for a planning master orchestrator.
-Assembles the strategic frame from a user-supplied mission directive (or from a prior `meta-orchestrator-checkpoint` handoff payload), establishes the authority hierarchy and wrapper canon the team will operate under, and produces a self-directing briefing that enables the master to begin proposing the team decomposition.
+Assembles the strategic frame from a user-supplied mission directive (or from a prior `meta-orchestrator-checkpoint` handoff payload), establishes the authority hierarchy and the message format the team will use, and produces a self-directing briefing that enables the master to begin proposing the team decomposition.
 
 This skill is the team-level analog of `session-orient`.
 Where `session-orient` initializes one session, this initializes a team of sessions: a planning master orchestrator plus N repo-coupled AC↔WO pairs that execute parallel work streams in target repositories.
@@ -40,7 +40,7 @@ Do not duplicate their functionality; delegate to them.
 | Layer | Identity | Owns | Does not |
 |---|---|---|---|
 | Master orchestrator | Planning AC; this skill's invoker | Strategic routing; spawn primitive; gates; cross-stream coordination; team-level checkpoint | Direct execution; bypassing AC to steer WO; cross-stream comm at AC↔AC or WO↔WO level |
-| Repo-coupled AC | Spawned by master per stream | Strategic frame for stream; critique via wrapper; `session-review`; pair-internal lifecycle; surfacing to master under five-condition protocol | Pre-cooking operational detail; running audits inline; direct communication with other streams' ACs |
+| Repo-coupled AC | Spawned by master per stream | Strategic frame for stream; critique in the message format below; `session-review`; pair-internal lifecycle; reporting to master under the five conditions in `02-tier-and-gate.md` | Working out operational detail for the WO; running audits inline; direct communication with other streams' ACs |
 | Repo-coupled WO | Spawned by master per stream after AC | Operational execution on assigned jj chain; subagent dispatch; atomic commits; `session-checkpoint` at fill | Direct user comm; cross-WO comm; skipping first-cycle critique |
 | Ephemeral subagents | Dispatched per-task by AC or WO | Single bounded task; return on completion | Persisting across turns |
 
@@ -52,9 +52,9 @@ User > Master > AC > WO > Ephemeral subagents
 
 **Precedence rule.** User directives received in conversation channel ALWAYS supersede prior or in-flight authorizations from any agent layer. Even if master, AC, or WO has just approved or directed otherwise, user-supersedes wins.
 
-**Reconciliation duty.** An agent receiving a user supersession directive must immediately route the new state to affected peers/superiors using the supersession-marking pattern (mitigation #5) so they can terminate-and-repurpose in-flight work.
+**Reconciliation duty.** An agent that receives a user directive replacing an earlier one immediately tells the affected peers and superiors which earlier directive no longer holds (mitigation 5 below), so that they can stop the work in progress and reuse what still fits.
 
-**Master responsibility on receiving "user-superseded-my-directive" surface-up.** State-sync only; do NOT re-litigate; do NOT push back on the user via AC.
+**When a report says that the user has replaced one of the master's directives,** the master updates its own state and nothing more: it does NOT argue the point again and does NOT push back on the user via the AC.
 
 ### Three companion rules
 
@@ -67,16 +67,16 @@ User > Master > AC > WO > Ephemeral subagents
 All three companion rules share a meta-principle: when stakes are non-trivial, prefer asking user over silently interpreting.
 The cost of a clarifying turn is small; the cost of an incorrectly-interpreted authority directive can be large.
 
-## Wrapper protocol
+## Message format
 
-All cross-layer messages use a four-part wrapper with strict single-external-position discipline.
+Every message between master, AC and WO has the same four parts; text for the user does not (see "Text for the user").
 
 Structure, in order:
 
 1. Identification header — `Here's the response from the [role]:` (signals provenance)
 2. Body — wrapped in triple-quoted block (`"""..."""`)
-3. Closing forcing question — one line after closing `"""`, outside body (forces critical posture)
-4. Discipline-reassertion footer — blank line after closing question, outside body (forces context discipline)
+3. Closing question — one line after the closing `"""`, outside the body, which makes the receiver judge the message instead of accepting it
+4. Footer — after a blank line, outside the body, which reminds the receiver to spare its context
 
 **Direction-specific closing question text:**
 
@@ -90,9 +90,16 @@ Continue to adhere to all facets of the Session Protocol.
 Remember that most work needs to be dispatched to carefully prompted subagent tasks to conserve your context for our planning and orchestration discussion.
 ```
 
-**Single-external-position rule.** The closing forcing question and the discipline-reassertion footer MUST be outside the triple-quoted body block. Placing them inside makes them content of the wrapped message rather than protocol-level demands on the receiver, defeating their forcing function. Receiving agents flag and correct duplicated or internal placements.
+**Question and footer stand outside the body.** Inside the triple-quoted block they would be content of the quoted message and no longer a demand on the receiver. A receiver that finds them inside, or twice, says so and corrects it.
 
-**Ack-of-ack suppression.** Pure-acknowledgment responses that carry no new content suppress reflexive ack-of-ack; the wrapper protocol terminates cleanly when an acknowledgment carries no new state for the receiver to react to.
+**A bare acknowledgement gets no answer.** An exchange ends when a message brings nothing new that the receiver must act on.
+
+## Text for the user
+
+Whatever goes to the user (the decomposition, a question, a conflict, a pull request to authorize, a closing summary) is plain text that can be understood and answered alone, by someone who has not seen the messages between the agents.
+It uses none of this skill's own vocabulary: no AC, WO, tier, phase, stream letter, gate or condition number, and neither the four-part message format nor its footer.
+Say what each thing is instead: "the session that works on the parser", "before anything is pushed", "merging cannot be undone, only reverted by a new commit".
+A question gives the situation, the choice, what each answer changes, and a recommendation with its reason, as `preferences-prose-clarity` describes under "A text that asks for a decision or an action".
 
 ## Turn-ordering crossing mitigations
 
@@ -103,7 +110,7 @@ Five mitigations enumerated; apply situationally.
 2. Master pre-announces independent moves before taking them (AC stops and rechecks inbox)
 3. AC inbox-recheck-at-end-of-composition (AC adopted explicitly)
 4. Accept and absorb (fallback — in-flight work has reference value)
-5. *Master supersession-marking when acting on AC's in-flight topic* — AC can terminate-and-repurpose
+5. *Master says which earlier directive is replaced when it acts on a topic the AC is working on*, so that the AC can stop and reuse what still fits
 
 See `01-discipline-and-cycle-patterns.md` for application patterns including the state-dependent recovery directive pattern that handles latency windows between sender directive and receiver state.
 
@@ -114,7 +121,7 @@ Two hard architectural invariants preserve role-allocation and prevent implicit 
 - *AC↔AC invariant*: ACs of distinct streams do NOT communicate directly. All cross-stream coordination flows through master.
 - *WO↔WO invariant*: WOs of distinct streams do NOT communicate directly. Same rationale; same mechanism.
 
-Canonical alternatives for typical failure modes: master maintains a cross-stream dependency map (see `02-tier-and-gate.md`) for artifact-handoff cases; shared blockers surface independently to each AC and master synthesizes; resource contention is allocated through ACs.
+Instead of direct contact: master maintains a cross-stream dependency map (see `02-tier-and-gate.md`) for artifact handoffs; each AC reports a shared blocker independently and master puts the reports together; resource contention is allocated through ACs.
 
 ## Protocol
 
@@ -146,10 +153,10 @@ Both gates fire for valid decomposition.
 
 Compose the decomposition proposal with: stream enumeration (name, target repo, jj chain lineage, deliverable); file-set-per-stream inventory verifying disjointness; initial cross-stream dependency map (X depends on Y producing Z by transition T); proposed N with rationale (practical N likely 2-3 for typical missions; higher when streams are structurally trivial to track); stream-novelty assessment per stream (drives spawn-timing regime; see `04-spawn-prompt-template.md`).
 
-### Step 4: surface decomposition for user ratification
+### Step 4: put the decomposition to the user for ratification
 
 The decomposition-ratification gate is tier-2 reversibility (parallel spawn fan-out is consequential).
-Surface to user with the file-set inventory, dependency map, and N rationale.
+Put it to the user with the file-set inventory, dependency map, and N rationale, written as "Text for the user" says.
 Apply the gate evidence rubric in `02-tier-and-gate.md`.
 
 User confirms, revises, or rejects. Master applies any user revisions before proceeding.
@@ -162,9 +169,9 @@ See `04-spawn-prompt-template.md` for the full spawn-prompt template and the str
 
 ### Step 6: monitor cycle dynamics
 
-Each pair iterates independently using the wrapper protocol.
-Master holds gating altitude; surfaces to a pair only when its five-condition surface-up triggers master action (see `02-tier-and-gate.md`).
-Maintain the cross-stream dependency map as AC surface-ups reveal new dependencies.
+Each pair iterates independently, using the message format above.
+Master leaves the pairs alone and writes to a pair only when a report under the five conditions (see `02-tier-and-gate.md`) calls for master action.
+Maintain the cross-stream dependency map as AC reports reveal new dependencies.
 At each stream's completion, follow the stream-completion plus main-advance handling in `03-operational-patterns.md`.
 
 ### Step 7: monitor own context fill
@@ -178,7 +185,7 @@ The briefing this skill produces is for the master's own consumption:
 
 - Mission frame summary (durable across master replacements)
 - Team decomposition proposal (pre-ratification)
-- Authority hierarchy and wrapper canon internalized in working memory
+- Authority hierarchy and message format held in working memory
 - Observation log path established
 - Readiness to surface decomposition to user
 
@@ -186,7 +193,7 @@ The briefing this skill produces is for the master's own consumption:
 
 This skill's invocation accepts the checkpoint skill's output as input (step 1 path).
 The checkpoint skill produces a payload formatted such that this skill can resume from documented state without re-deriving from a fresh mission frame.
-Canonical text in this skill is normative source; downstream artifacts (spawn prompts, observation logs, future cross-references) quote verbatim rather than paraphrasing to prevent canon drift.
+This skill's text is the source for the message format and the authority rules; spawn prompts and other texts quote it verbatim, because paraphrases drift apart.
 
 ## Exemplar end-to-end invocation
 
@@ -211,6 +218,6 @@ An exemplar session covering user→master entry, N-stream decomposition with ra
 - `preferences-git-version-control` — jj-mode tiered-ceremony for tier transitions
 
 *Theoretical anchors:*
-- `preferences-adaptive-planning` — buffer sizing, planning horizon depth, longevity budget rationale
+- `preferences-adaptive-planning` — how far ahead to plan and how much ready work to keep
 - `preferences-validation-assurance` — severity criterion, evidence quality, regression protection
 - `preferences-compositional-continuous-verification` — closure operator, regulator pairs (relevant at PR-cycle entry)
