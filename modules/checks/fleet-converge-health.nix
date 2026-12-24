@@ -1,6 +1,7 @@
 # checks.x86_64-linux.fleet-converge-health: comin's post-deployment command
 # beside the real rollback watcher armed as fleet-converge-gate arms it, with
-# stand-ins for comin, systemctl and launchctl and file: URLs for the probes.
+# stand-ins for comin, systemctl and launchctl, a file: URL for the cache and a
+# local repository for the forge, in one case one that refuses an anonymous read.
 # A pass confirms the watcher and appends one convergence line; a wrong
 # closure, a deployment comin does not record as done, a record naming
 # another, a unit failed since the arm, an org.nixos.* job stopped with
@@ -15,7 +16,7 @@
 # nothing of, since it changes a switch inhibitor of the running system, is
 # rejected with the command that takes it. The mutants startUpFirst,
 # lineBeforeStartUp, refusalIgnored, lineAfterFailure, unbounded,
-# inhibitorsUnread, everyUnchanged and fromAnySystem each fail their case.
+# inhibitorsUnread, everyUnchanged, fromAnySystem and withoutCredential each fail their case.
 # It also builds ./_fleet-converge-signers.nix, the restart of comin for a
 # changed allowed-signers list.
 {
@@ -58,6 +59,12 @@ in
           '{message: $message, topic: $topic, token: $token, args: $ARGS.positional}' --args -- "''${@:3}" \
           >>"$FLEET_DEPLOY_WATCH_ROOT/posts"
       '';
+      token = "fixture-token";
+      privateForge = import ./_private-forge.nix { inherit pkgs; };
+      movedSource = import ./_moved-source.nix {
+        inherit config lib withSystem;
+        credential = "${pkgs.writeText "fixture-token" token}";
+      };
       # Each mutant is the program, or its module start_up.py, with one text
       # replaced.
       mutant =
@@ -67,7 +74,7 @@ in
           cp ${../../pkgs/by-name/fleet-converge-health}/{fleet_converge_health,start_up}.py "$out/bin/"
           chmod +w "$out/bin/"*
           substituteInPlace "$out/bin/${file}.py" --replace-fail ${lib.escapeShellArg from} ${lib.escapeShellArg to}
-          printf '#!%s\nexec ${lib.getExe pkgs.python3} %s/bin/fleet_converge_health.py\n' ${pkgs.runtimeShell} "$out" \
+          printf '#!%s\nPATH=$PATH:${lib.makeBinPath [ pkgs.git ]} exec ${lib.getExe pkgs.python3} %s/bin/fleet_converge_health.py\n' ${pkgs.runtimeShell} "$out" \
             >"$out/bin/fleet-converge-health"
           chmod +x "$out/bin/fleet-converge-health"
         '';
@@ -90,6 +97,9 @@ in
         lineAfterFailure = mutant "lineAfterFailure" "fleet_converge_health" stepFailed (
           lib.removeSuffix "            return 1\n" stepFailed
         );
+        withoutCredential =
+          mutant "withoutCredential" "fleet_converge_health" ", **probe[\"environment\"]}"
+            "}";
         unbounded =
           mutant "unbounded" "start_up" "timeout=max(0, deadline - time.monotonic())"
             "timeout=None";
@@ -122,6 +132,7 @@ in
               (self'.packages.fleet-deploy-watch.override { nix = nixEnv; })
               nixEnv
               self'.packages.deploy-record-append
+              pkgs.git
               pkgs.jq
             ];
             signersRestart = import ./_fleet-converge-signers.nix {
@@ -166,6 +177,22 @@ in
             rm "$TMPDIR/unit-without-nix-env/nix-env"
             unit=$TMPDIR/unit
 
+            mkdir "$TMPDIR/private"
+            git init -q --bare "$TMPDIR/private/forge.git"
+            ${lib.getExe privateForge} 8177 "$TMPDIR/private" ${token} 2>/dev/null &
+            forge=$!
+
+            # The token is for the source's origin alone.
+            (
+              ${lib.toShellVars movedSource.convergence.sourceEnvironment}
+              export ${toString (lib.attrNames movedSource.convergence.sourceEnvironment)} GIT_TERMINAL_PROMPT=0
+              printf 'protocol=http\nhost=127.0.0.1:8177\n\n' | git credential fill | grep -qx password=${token} \
+                && ! printf 'protocol=http\nhost=other.example\n\n' | git credential fill 2>/dev/null | grep password=
+            ) || {
+              echo "the source's credential is not offered to its origin alone"
+              exit 1
+            }
+
             # setup <case> <class>: a host running `old` whose watcher saw the
             # switch to `new`, healthy unless the case changes it.
             setup() {
@@ -174,7 +201,7 @@ in
               export FLEET_DEPLOY_WATCH_ROOT=$r FLEET_DEPLOY_WATCH_UID=0
               if [ "$class" = darwin ]; then export FLEET_DEPLOY_WATCH_OS=Darwin; else export FLEET_DEPLOY_WATCH_OS=Linux; fi
               mkdir -p "$r/run/fleet-deploy" "$r/var/run/fleet-deploy" "$r/var/log" "$r/etc/fleet-deploy-watch" \
-                "$r/sys/old/bin" "$r/sys/new/bin" "$r/nix/var/nix/profiles" "$r/forge/info" "$r/cache"
+                "$r/sys/old/bin" "$r/sys/new/bin" "$r/nix/var/nix/profiles" "$r/cache"
               for s in "$r/sys/old/activate" "$r/sys/old/bin/switch-to-configuration"; do
                 printf '#!${pkgs.runtimeShell}\necho rolled-back >>"%s/rollbacks"\nln -sfn "%s/sys/old" "%s/run/current-system"\n' "$r" "$r" "$r" >"$s"
                 chmod +x "$s"
@@ -200,7 +227,8 @@ in
               fi
               printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-converge"}\n' ${recorder} >"$r/post.json"
               echo "$r/sys/new" >"$r/out-path"
-              touch "$r/forge/info/refs" "$r/cache/nix-cache-info"
+              cp -r "$TMPDIR/private/forge.git" "$r/forge.git"
+              touch "$r/cache/nix-cache-info"
               printf 'PID\tStatus\tLabel\n412\t0\torg.nixos.otelcol\n-\t0\torg.nixos.activate-system\n' >"$r/launchctl-list"
               jq -n -c --arg c "$r/sys/new" '{host: "pyrite", kind: "activation", closure: $c, ts: "2026-12-01T00:00:00.000Z"}' \
                 >"$r/var/log/deploy-record.jsonl"
@@ -209,7 +237,7 @@ in
                 currentSystem: ($r + "/run/current-system"), profile: ($r + "/nix/var/nix/profiles/system"),
                 startUpTimeout: 5, startUpGrace: 5, startUpPosted: ($r + "/start-up-posted"), post: ($r + "/post.json"),
                 settle: 0, probeTimeout: 2, probeInterval: 1, cominTimeout: 1, failedAtArm: ($r + "/failed-at-arm.json"),
-                probes: {forge: ("file://" + $r + "/forge/info/refs"), cache: ("file://" + $r + "/cache/nix-cache-info")},
+                probes: {forge: {address: ($r + "/forge.git"), environment: {}}, cache: ("file://" + $r + "/cache/nix-cache-info")},
                 collector: (if $class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol" end)
               }' >"$r/health.json"
               export FLEET_CONVERGE_HEALTH_CONFIG=$r/health.json
@@ -409,9 +437,16 @@ in
 
             unreachableForge() {
               setup "unreachable forge" nixos
-              rm "$r/forge/info/refs"
+              rm -r "$r/forge.git"
               judge
-              fails "the forge"
+              fails "the forge ($r/forge.git) does not answer"
+            }
+
+            privateForge() {
+              setup "a forge that refuses an anonymous read" nixos
+              jq --argjson forge ${lib.escapeShellArg (builtins.toJSON (movedSource.convergence.healthConfigOf "pyrite" "nixos").probes.forge)} '.probes.forge = $forge' "$r/health.json" >"$r/h" && mv "$r/h" "$r/health.json"
+              judge
+              passes
             }
 
             collectorDown() {
@@ -551,13 +586,14 @@ in
               [[ $reason == "the running system is $r/sys/old, not the deployed $r/sys/new; "* ]] || fail "$case" "wrong reason: $reason"
             }
 
-            # apart <command>...: a case on its own, at most 8 at once,
+            # apart <command>...: a case on its own, at most 8 at once
+            # beside the forge,
             # since each spends its time waiting for the watcher's polls.
             # collect prints what they said and fails the check for a failed one.
             mkdir "$TMPDIR/apart"
             started=0
             apart() {
-              while [ "$(jobs -rp | wc -l)" -ge 8 ]; do wait -n || true; done
+              while [ "$(jobs -rp | wc -l)" -ge 9 ]; do wait -n || true; done
               started=$((started + 1))
               (
                 failed=0
@@ -566,6 +602,7 @@ in
               ) >"$TMPDIR/apart/$started.log" 2>&1 || touch "$TMPDIR/apart/$started.failed" &
             }
             collect() {
+              kill "$forge"
               wait
               cat "$TMPDIR/apart/"*.log
               [ -z "$(find "$TMPDIR/apart" -name '*.failed')" ] || failed=1
@@ -573,7 +610,7 @@ in
 
             for run in passing windowEnded failedUnit cominRecordsTheDeploymentAsFailed \
               darwinCominRecordsTheDeploymentAsFailed cominGivesNoStatus cominGivesAnotherStatus wrongClosure \
-              unreachableCache cacheBackWithinTheSettle unreachableForge collectorDown \
+              unreachableCache cacheBackWithinTheSettle unreachableForge privateForge collectorDown \
               recordNamesAnotherClosure holdForAnotherClosureAfterTheActivation cominStatusNeverAnswers failedBeforeTheArm \
               failedSinceTheArm darwinPass darwinFailedJobNoSnapshot darwinFailedBeforeTheArm \
               darwinFailedSinceTheArm darwinExitStatusChangedSinceTheArm darwinRunningJobFailedBefore \
@@ -587,6 +624,7 @@ in
             apart mutantFails lineBeforeStartUp ${mutants.lineBeforeStartUp} "the start-up step ran as: profile line boot" passing
             apart mutantFails lineAfterFailure ${mutants.lineAfterFailure} "a line was appended" startUpFails fails "no space"
             apart mutantFails unbounded ${mutants.unbounded} "the health check took" startUpFails hangs "did not end"
+            apart mutantFails withoutCredential ${mutants.withoutCredential} "the forge (${movedSource.source.address}) does not answer" privateForge
             withoutNixEnv() { unit=$TMPDIR/unit-without-nix-env passing; }
             apart mutantFails unitWithoutNixEnv ${self'.packages.fleet-converge-health} "nix-env could not run" withoutNixEnv
             apart mutantFails inhibitorsUnread ${mutants.inhibitorsUnread} "wrong reason: the running system is" needsRestart

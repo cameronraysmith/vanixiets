@@ -73,10 +73,12 @@ let
         services.comin = {
           enable = true;
           package = pkgs.comin;
+          repositorySubdir = fleetConvergence.source.directory;
           remotes = [
             {
               name = "origin";
-              url = fleetConvergence.remote;
+              url = fleetConvergence.source.address;
+              auth = fleetConvergence.cominAuth;
               branches = {
                 main = {
                   name = fleetConvergence.branchOf (fleetConvergence.waveOf fleetConvergence.waves name);

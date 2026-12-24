@@ -33,7 +33,7 @@ upgrade-cask cask:
 # is logged in at its desktop, so update-ask refuses one whose user is not.
 # origin/main here selects only the program that fetches main; --from-main runs
 # the fetched commit's program, and refuses when the fetch fails.
-[doc('Build a clan machine from the main of origin as fetched when the command runs, with the program of that commit, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask')]
+[doc('Build a clan machine from the main of the source setting as fetched when the command runs, with the program of that commit, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask')]
 [positional-arguments]
 update-ask host:
     @echo "update-ask: starting the program of this checkout's origin/main $(git rev-parse origin/main), which fetches main. If it refuses with 'takes the host alone', that origin/main is older than --from-main: fetch and run again"

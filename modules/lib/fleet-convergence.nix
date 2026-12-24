@@ -47,7 +47,45 @@ let
   laptops = lib.filter (name: lib.elem "laptop" config.flake.lib.hosts.${name}.tags) hosts;
   lastHost = "magnetite";
 
-  remote = "https://github.com/cameronraysmith/vanixiets.git";
+  # Read back through the flake, so a check can render every reader below with
+  # another source.
+  inherit (config.flake.lib.fleetConvergence) source;
+  # How the source's credential is presented: `cominAuth` to comin's remote,
+  # `sourceEnvironment` to every git command of this repository's programs.
+  # git runs a helper given as `!<command>` in a shell, with the operation as
+  # its argument, and asks this one for the source's own origin alone.
+  byToken = lib.hasPrefix "http" source.address;
+  cominAuth = lib.optionalAttrs (source.credential != null) (
+    if byToken then
+      { access_token_path = source.credential; }
+    else
+      { ssh_deploy_key_path = source.credential; }
+  );
+  sourceEnvironment = lib.optionalAttrs (source.credential != null) (
+    if byToken then
+      {
+        GIT_CONFIG_COUNT = "1";
+        GIT_CONFIG_KEY_0 = "credential.${lib.head (builtins.match "(https?://[^/]+).*" source.address)}.helper";
+        GIT_CONFIG_VALUE_0 = "!f() { echo username=x-access-token; echo \"password=$(cat ${lib.escapeShellArg source.credential})\"; }; f";
+      }
+    else
+      {
+        GIT_SSH_COMMAND = "ssh -i ${lib.escapeShellArg source.credential} -o IdentitiesOnly=yes -o BatchMode=yes";
+      }
+  );
+  # `<owner>/<repository>`, as the forge and the build service name it.
+  sourceSlug = lib.head (
+    builtins.match ".*[/:]([^/:]+/[^/]+)" (lib.removeSuffix ".git" source.address)
+  );
+  # A path of the flake, from the repository's top.
+  inSource =
+    path:
+    lib.removePrefix "./" (
+      lib.path.subpath.join [
+        source.directory
+        path
+      ]
+    );
   principal = "release@vanixiets";
   allowedSignersEtc = "comin/allowed-signers";
   allowedSignersLine = key: ''${principal} namespaces="git" ${key}'';
@@ -110,7 +148,9 @@ let
   # - the first wave with a converging host (enrolled, not observe-only) is
   #   the first wave, since a wave with none passes deploy's head to the next
   #   at once and that wave would converge without any soak;
-  # - `signers` exactly `steeringKeys`, so a signer is declared nowhere else.
+  # - `signers` exactly `steeringKeys`, so a signer is declared nowhere else;
+  # - `source` exactly `sourceFile`, so the hand deploy reads the repository the
+  #   hosts read, and its credential presented to https:// or SSH alone.
   planProblems =
     {
       hosts,
@@ -121,6 +161,8 @@ let
       observeOnly,
       signers,
       steeringKeys,
+      source,
+      sourceFile,
     }:
     let
       counts = name: lib.length (lib.filter (lib.elem name) waves);
@@ -173,7 +215,14 @@ let
     ++ outside "observe-only" observeOnly
     ++
       lib.optional (signers != steeringKeys)
-        "flake.lib.fleetConvergence.signers is not ${operator}'s meta.steeringKeys, the one place a release signer is declared";
+        "flake.lib.fleetConvergence.signers is not ${operator}'s meta.steeringKeys, the one place a release signer is declared"
+    ++
+      lib.optional (source != sourceFile)
+        "flake.lib.fleetConvergence.source is not what modules/lib/_fleet-source.nix says, which the hand deploy imports"
+    ++ lib.optional (
+      source.credential != null
+      && builtins.match "https://.+|ssh://.+|[^/:]+@[^/:]+:.+" source.address == null
+    ) "the source's credential would go to ${source.address}, which is neither https:// nor SSH";
 
   # `key = value` lines of a NIX_CONFIG, as an attribute set of strings.
   parseNixConfig =
@@ -194,7 +243,8 @@ let
   #   class                 "nixos" or "darwin"
   #   configurationRevision system.configurationRevision
   #   comin                 null when comin is not enabled, else
-  #     remotes             [ { url; credential; branch; operation; testing; } ]
+  #     remotes             [ { url; credentials; branch; operation; testing; } ], credentials the paths its `auth` names
+  #     directory           repositorySubdir
   #     confirmer           deployConfirmer.mode
   #     exporter            { address; port; }
   #     grpcSocket          { mode; group; } of comin's gRPC socket
@@ -249,8 +299,13 @@ let
             let
               r = lib.head c.remotes;
             in
-            lib.optional (r.url != remote) "${name}'s comin remote is ${r.url}, not ${remote}"
-            ++ lib.optional r.credential "${name}'s comin remote carries a credential"
+            lib.optional (r.url != source.address) "${name}'s comin remote is ${r.url}, not ${source.address}"
+            ++ map (path: "${name}'s comin remote carries the credential ${path}, which is not the source's") (
+              lib.remove source.credential r.credentials
+            )
+            ++ lib.optional (
+              source.credential != null && !lib.elem source.credential r.credentials
+            ) "${name}'s comin remote lacks the source's credential ${source.credential}"
             ++ lib.optional (
               wave != null && r.branch != branchOf wave
             ) "${name}'s comin follows ${r.branch}, not ${branchOf wave} (wave ${toString wave})"
@@ -261,6 +316,9 @@ let
               lib.optional (r.testing != "")
                 "${name}'s comin follows the testing branch ${r.testing}, whose signed head it would deploy ahead of its wave's branch"
         )
+        ++ lib.optional (
+          c.directory != source.directory
+        ) "${name}'s comin evaluates the repository's directory ${c.directory}, not ${source.directory}"
         ++ lib.optional (
           c.confirmer != "manual"
         ) "${name}'s comin deploy confirmer is ${c.confirmer}, not manual"
@@ -398,14 +456,16 @@ let
           {
             remotes = map (r: {
               inherit (r) url;
-              credential =
-                (r.auth.access_token_path or "") != ""
-                || (r.auth.ssh_deploy_key_path or "") != ""
-                || (r.auth.ssh_agent_sock_path or null) != null;
+              credentials = lib.filter (path: path != null && path != "") [
+                (r.auth.access_token_path or null)
+                (r.auth.ssh_deploy_key_path or null)
+                (r.auth.ssh_agent_sock_path or null)
+              ];
               branch = r.branches.main.name;
               inherit (r.branches.main) operation;
               testing = r.branches.testing.name;
             }) cfg.remotes;
+            directory = cfg.repositorySubdir;
             confirmer = cfg.deployConfirmer.mode;
             exporter = {
               address = cfg.exporter.listen_address;
@@ -501,7 +561,7 @@ let
   gateConfigOf = name: keyFile: {
     host = name;
     inherit keyFile;
-    keyJson = "sops/machines/${name}/key.json";
+    keyJson = inSource "sops/machines/${name}/key.json";
     laptop = lib.elem name laptops;
     observeOnly = lib.elem name observeOnly;
     nixbotMetrics = if name == lastHost then nixbotMetrics else null;
@@ -529,8 +589,8 @@ let
 
   # What fleet-converge-health reads on a host of `class` ("nixos" or
   # "darwin"), installed under /etc/${healthConfigEtc} by the host's
-  # convergence module. The probes are the forge's smart-HTTP endpoint and
-  # the cache's info file; the collector is the otel-collector agent's unit
+  # convergence module. The probes are the source repository, asked for its refs
+  # through git, and the cache's info file; the collector is the otel-collector agent's unit
   # or launchd job.
   healthConfigOf = name: class: {
     host = name;
@@ -544,7 +604,10 @@ let
     cominTimeout = 10;
     inherit failedAtArm;
     probes = {
-      forge = "${remote}/info/refs?service=git-upload-pack";
+      forge = {
+        inherit (source) address;
+        environment = sourceEnvironment;
+      };
       cache = "${config.flake.lib.fleetDeployer.requestConfig.cacheStore}/nix-cache-info";
     };
     collector = if class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol";
@@ -571,7 +634,10 @@ in
       signers
       laptops
       lastHost
-      remote
+      cominAuth
+      sourceEnvironment
+      sourceSlug
+      inSource
       principal
       allowedSignersEtc
       allowedSignersLine
@@ -596,6 +662,7 @@ in
       gateConfigOf
       healthConfigOf
       ;
+    source = import ./_fleet-source.nix;
     problems = planProblems {
       inherit
         hosts
@@ -607,6 +674,8 @@ in
         steeringKeys
         ;
       inherit (config.flake.lib.fleetConvergence) signers;
+      inherit (config.flake.lib.fleetConvergence) source;
+      sourceFile = import ./_fleet-source.nix;
     };
   };
 }

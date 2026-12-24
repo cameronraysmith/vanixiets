@@ -72,11 +72,20 @@ def newest_closure(path):
     return found
 
 
-def answers(url, timeout):
+def answers(probe, timeout):
+    """Whether a URL answers, or a repository gives its refs to git, asked as
+    comin's fetch asks, with the credential the probe's environment presents."""
     try:
-        with urllib.request.urlopen(url, timeout=timeout):
+        if isinstance(probe, dict):
+            asked = subprocess.run(
+                ["git", "ls-remote", "--quiet", "--heads", probe["address"]],
+                env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **probe["environment"]},
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout,
+            )
+            return asked.returncode == 0
+        with urllib.request.urlopen(probe, timeout=timeout):
             return True
-    except (OSError, ValueError):
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
 
 
@@ -86,7 +95,7 @@ def settle(config):
     deadline = time.monotonic() + config["settle"]
     silent = dict(config["probes"])
     while True:
-        silent = {name: url for name, url in silent.items() if not answers(url, config["probeTimeout"])}
+        silent = {name: probe for name, probe in silent.items() if not answers(probe, config["probeTimeout"])}
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return silent
@@ -187,7 +196,8 @@ def problems(config, closure, silent, before, unanswered=None, done=True):
                 found.append(f"launchd job {label} last exited {last}")
         if jobs.get(config["collector"], ["-"])[0] == "-":
             found.append(f"the collector {config['collector']} is not running")
-    found += [f"the {name} ({url}) does not answer" for name, url in sorted(silent.items())]
+    for name, probe in sorted(silent.items()):
+        found.append(f"the {name} ({probe['address'] if isinstance(probe, dict) else probe}) does not answer")
     return found
 
 
