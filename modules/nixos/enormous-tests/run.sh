@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 # Body of enormous-tests.service (declare-test-size-classes design D11). The
-# Nix side (modules/nixos/enormous-tests.nix) prepends `host`; the unit sets
+# Nix side (modules/nixos/enormous-tests.nix) prepends `host`, `proc`,
+# `tries`, `pause` and `max_waits`; the unit sets
 # ENORMOUS_TESTS_FLAKE, ENORMOUS_TESTS_RECORD and ENORMOUS_TESTS_ROOTS and puts
-# `nix` and the host's lock-wrapped `nix-eval-jobs` on PATH, which
+# `nix`, `nix-build-locked` and the host's lock-wrapped `nix-eval-jobs` on PATH, which
 # checks.x86_64-linux.enormous-tests replaces with stubs.
 #
 # One run: fetch the flake reference once into the store; read that
@@ -16,9 +17,12 @@
 #   passed     the build ran the script to its end: its script time;
 #   timed_out  the driver's timer fired: the class limit as its script time,
 #              since the script ran at least that long;
+#   not_run    the test waited in vain for the memory its guestMemoryMiB asks,
+#              for the host's build lock or for memory pressure to fall, or the
+#              run had no waiting left: `reason` says which;
 #   failed     any other failed build, or a test that did not evaluate.
-# Exit 1 when a test failed, timed out or did not evaluate; exit 2 when the
-# reference, its sizes or its tests cannot be read.
+# Exit 1 when a test failed, timed out, did not evaluate or was not run; exit 2
+# when the reference, its sizes or its tests cannot be read.
 
 flake=${ENORMOUS_TESTS_FLAKE:?ENORMOUS_TESTS_FLAKE is not set}
 record=${ENORMOUS_TESTS_RECORD:?ENORMOUS_TESTS_RECORD is not set}
@@ -58,6 +62,36 @@ if [ ! -e "$record" ]; then
 fi
 mkdir -p "$roots"
 
+# Memory a test needs beyond its guests'. available_mib, zfs_cache_mib and
+# needed_mib of the records show whether it is too much or too little.
+margin_mib=3840
+
+# Sets what is usable, in its two terms: MemAvailable, and the ZFS cache above
+# its minimum, which the kernel does not count although it gives way.
+# shellcheck disable=SC2329
+measure() {
+  available=$(awk '$1 == "MemAvailable:" { printf "%d", $2 / 1024 }' "$proc/meminfo")
+  cache=0
+  if [ -r "$proc/spl/kstat/zfs/arcstats" ]; then
+    cache=$(awk '$1 == "size" { s = $3 } $1 == "c_min" { m = $3 }
+      END { printf "%d", (s > m ? s - m : 0) / 1048576 }' "$proc/spl/kstat/zfs/arcstats")
+  fi
+}
+# build_if_enough DRV NEEDED: build, or return 75 with less than NEEDED MiB
+# usable (0 asks for nothing). Run under the build lock, so that no other build
+# of the host starts between the look and the build.
+# shellcheck disable=SC2329
+build_if_enough() {
+  measure
+  echo "$available $cache $(date +%s%3N)" >"$work/measured"
+  if [ "$((available + cache))" -lt "$2" ]; then
+    return 75
+  fi
+  nix build --no-link --builders '' --print-build-logs "$1^*"
+}
+export proc work
+export -f measure build_if_enough
+
 # emit OUTCOME SCRIPT_MS BUILD_MS DRV: the test's one record, the columns of
 # devloop.runtime_test_result; a null or empty argument is a null column.
 emit() {
@@ -71,11 +105,17 @@ emit() {
     --arg outcome "$1" \
     --argjson script "$2" \
     --argjson build "$3" \
+    --argjson available "${available:-null}" \
+    --argjson cache "${cache:-null}" \
+    --argjson needed "${needed:-null}" \
+    --arg reason "$reason" \
     --arg finished "$(date -u +%Y-%m-%dT%H:%M:%S.%6NZ)" \
     '{host: $host, test: $test, revision: $revision,
       drv_path: (if $drv == "" then null else $drv end),
       class: (if $class == "" then null else $class end), limit_s: $limit,
-      outcome: $outcome, script_ms: $script, build_ms: $build, finished_at: $finished}' >>"$record"
+      outcome: $outcome, script_ms: $script, build_ms: $build,
+      available_mib: $available, zfs_cache_mib: $cache, needed_mib: $needed,
+      reason: (if $reason == "" then null else $reason end), finished_at: $finished}' >>"$record"
   say "$name: $1"
 }
 # keep_root: one direct GC root per test on the output it last saw pass, so
@@ -85,16 +125,21 @@ keep_root() {
 }
 
 failed=0
+not_run=0
+waited=0
 for name in "${names[@]}"; do
   job=$(jq -c --arg n "$name" 'select(.attr == $n)' "$work/jobs.jsonl" | head -n 1)
   class=$(jq -r --arg n "$name" '.[$n].class // ""' "$work/sizes.json")
   limit=$(jq -r --arg n "$name" '.[$n].limit // ""' "$work/sizes.json")
+  guests=$(jq -r --arg n "$name" '.[$n].guestMemoryMiB // ""' "$work/sizes.json")
+  needed=${guests:+$((guests + margin_mib))}
+  available="" cache="" reason=""
   drv=$(jq -r '.drvPath // ""' <<<"$job")
   out=$(jq -r '.outputs.out // ""' <<<"$job")
   if [ -z "$drv" ] || [ -z "$out" ]; then
     say "$name did not evaluate: $(jq -r '.error // "no derivation"' <<<"$job" | head -c 4000)"
     emit failed null null ""
-    failed=1
+    failed=$((failed + 1))
     continue
   fi
   if nix path-info "$out" >/dev/null 2>&1; then
@@ -103,15 +148,49 @@ for name in "${names[@]}"; do
     continue
   fi
 
+  if [ "$waited" -ge "$max_waits" ]; then
+    reason="the run had already waited ${waited}s"
+    emit not_run null null "$drv"
+    not_run=$((not_run + 1))
+    continue
+  fi
   derivation=$(jq -r '.name' <<<"$job")
   say "$name ($class, limit ${limit:-unknown} s): building $drv"
+  asked=$SECONDS
+  for ((try = 1; ; try++)); do
+    rm -f "$work/measured"
+    status=0
+    # shellcheck disable=SC2016
+    nix-build-locked "$BASH" -euo pipefail -c 'build_if_enough "$@"' _ "$drv" "${needed:-0}" >"$work/build.log" 2>&1 || status=$?
+    # Only a look that found too little memory is worth another.
+    if [ "$status" -ne 75 ] || [ ! -s "$work/measured" ] ||
+      [ "$try" -ge "$tries" ] || [ "$((waited + SECONDS - asked))" -ge "$max_waits" ]; then
+      break
+    fi
+    sleep "$pause"
+  done
   start=$(date +%s%3N)
-  status=0
-  nix build --no-link --builders '' --print-build-logs "$drv^*" >"$work/build.log" 2>&1 || status=$?
+  if [ -s "$work/measured" ]; then
+    read -r available cache start <"$work/measured"
+  fi
   build_ms=$(($(date +%s%3N) - start))
   # The journal gets the test's own lines and nix's, not every dependency's
   # build log.
   awk -v p="$derivation> " 'index($0, p) == 1 || $0 !~ /^[^ ]+> /' "$work/build.log"
+  if [ "$status" -eq 75 ]; then
+    waited=$((waited + SECONDS - asked))
+    if [ -n "$available" ]; then
+      reason="$((available + cache)) MiB usable of $needed MiB needed"
+    else
+      # What nix-build-locked waited for: its lock, or memory pressure to fall.
+      reason=$(sed -n 's/^nix-build-locked: gave up after \([0-9]*s waiting .*\); the build did not run$/\1/p' "$work/build.log")
+    fi
+    say "$name: not run: $reason"
+    emit not_run null null "$drv"
+    not_run=$((not_run + 1))
+    continue
+  fi
+  waited=$((waited + SECONDS - asked - build_ms / 1000))
   # Only the test derivation's own lines count; the driver prints the line
   # after the script ran to its end.
   grep -F -- "$derivation> " "$work/build.log" >"$work/own.log" || true
@@ -131,10 +210,10 @@ for name in "${names[@]}"; do
     fi
   elif grep -qF 'timeout reached; test terminating' "$work/own.log"; then
     emit timed_out "$((${limit:-0} * 1000))" "$build_ms" "$drv"
-    failed=1
+    failed=$((failed + 1))
   else
     emit failed "$script_ms" "$build_ms" "$drv"
-    failed=1
+    failed=$((failed + 1))
   fi
 done
 
@@ -152,4 +231,5 @@ for link in "$roots"/*; do
   fi
 done
 
-exit "$failed"
+say "$failed failed, $not_run not run"
+exit "$((failed + not_run > 0))"

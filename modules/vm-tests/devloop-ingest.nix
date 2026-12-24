@@ -1459,6 +1459,10 @@
                     "outcome": outcome,
                     "script_ms": None if seconds is None else int(round(seconds * 1000)),
                     "build_ms": None,
+                    "available_mib": 9088,
+                    "zfs_cache_mib": 1636,
+                    "needed_mib": 10240,
+                    "reason": "fixture" if outcome == "not_run" else None,
                     "finished_at": datetime.datetime.fromtimestamp(finished, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
                 }
                 assert list(line) == COLUMNS, (list(line), COLUMNS)
@@ -1509,6 +1513,15 @@
             record("fx-failing", "failed", None, 1, klass="enormous", limit=3600)
             record("fx-failing", "passed", 1000, 9, klass="enormous", limit=3600)
             record("fx-not-enormous", "passed", 30, 30, klass="small", limit=60)
+            record("fx-skipped", "not_run", None, 1, klass="large", limit=900)
+            record("fx-skipped", "not_run", None, 8, klass="large", limit=900)
+            record("fx-skipped", "passed", 500, 16, klass="large", limit=900)
+            record("fx-skipped-twice", "not_run", None, 1, klass="large", limit=900)
+            record("fx-skipped-twice", "passed", 500, 14, klass="large", limit=900)
+            record("fx-new", "failed", None, 1, klass="large", limit=900)
+            record("fx-new-saturday", "failed", None, 6.5, klass="large", limit=900)
+            record("fx-new-second", "failed", None, 1, klass="large", limit=900)
+            record("fx-new-second", "failed", None, 8, klass="large", limit=900)
 
             # The empty table first: the drift rule returns no row.
             collector_restart()
@@ -1540,7 +1553,7 @@
             assert rows[0] == ["fleet-ingress", "medium", "median 266.7 s of 4 runs, spread 83.4 s, newest three 252.6 s against 300.0 s, limit 300 s"], rows[0]
             assert rows[2][1] == "small", rows[2]
 
-            STALE = ["fx-failing", "fx-never", "fx-stale"]
+            STALE = ["fx-failing", "fx-never", "fx-new-second", "fx-skipped", "fx-stale"]
             got = fired(STALE_EXPR)
             print(f"EnormousTestStale fires for {got}", flush=True)
             assert got == STALE, (got, STALE)
@@ -1558,6 +1571,10 @@
                 "noPresent": (STALE_EXPR, STALE, "outcome IN ('passed', 'present')", "outcome = 'passed'"),
                 "noAbsentArm": (STALE_EXPR, STALE, "LEFT JOIN", "JOIN"),
                 "anyOutcome": (STALE_EXPR, STALE, " WHERE outcome IN ('passed', 'present')", ""),
+                "newTestAtOnce": (STALE_EXPR, STALE, " AND r.first_seen < now() - INTERVAL '7 days'", ""),
+                "newTestADayEarly": (STALE_EXPR, STALE, "INTERVAL '7 days'", "INTERVAL '6 days'"),
+                "missedRunNamesAll": (STALE_EXPR, STALE, "r.last_seen >= now() - INTERVAL '8 days' AND ", ""),
+                "oneSkipFires": (STALE_EXPR, STALE, "INTERVAL '15 days'", "INTERVAL '8 days'"),
             }
             for name, (expr, expected, old, new) in MUTANTS.items():
                 got = fired(mutant(expr, name, old, new))
@@ -2494,6 +2511,10 @@
                               outcome = "present";
                               script_ms = null;
                               build_ms = null;
+                              available_mib = null;
+                              zfs_cache_mib = null;
+                              needed_mib = null;
+                              reason = null;
                               finished_at = "2026-11-24T00:00:00.000000Z";
                             }
                             + "\n"
