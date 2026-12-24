@@ -42,7 +42,7 @@ The rest of the facts this design uses come from the two changes it builds on: t
 
 **Non-Goals:**
 - A per-harness project file: Antigravity reads `AGENTS.md` and `GEMINI.md` alike (A680), so a second file would spend the same token budget twice.
-- Changing the text of the core, vcs and vcs-jj fragments; the one division this change makes, `060` into a head and a tail (D3), moves sentences unchanged, and the fragments' owner makes the cut.
+- Changing a rule of the core, vcs and vcs-jj fragments. Sentences that explain, or that a skill already holds, leave them, because the test of task 1.5 was run with both texts shortened; the rules stay in their own words, and the inventory lists what leaves. The one division, `060` into a head and a tail (D3), moves sentences unchanged.
 - Keeping `--full` composition, for a clone without a home profile, under any cap; D3 fixes only its order.
 - Changing what Claude Code's cloud sessions compose; their SessionStart hook already composes the repository file.
 
@@ -59,9 +59,9 @@ The rest of the facts this design uses come from the two changes it builds on: t
 
 | surface | cap that binds it | budget | margin under the cap | text under this design |
 |---|---|---|---|---|
-| `gemini` | Antigravity, 24,000 bytes per file | 21,600 | 2,400 (10%) | 21,124 (workstations), 11,570 (the `antigravity` profile) |
-| `claude`, `codex`, `droid`, `omp`, `crush`, `opencode`, `pi` | none found | 38,000 | — | 40,567 |
-| `hermes` | 20,000 characters, or 6% of the window (A687) | 38,000 | 10,000 under the 48,000 a 200,000-token window gives | 40,567 |
+| `gemini` | Antigravity, 24,000 bytes per file | 21,600 | 2,400 (10%) | 20,244 (workstations), 10,690 (the `antigravity` profile) |
+| `claude`, `codex`, `droid`, `omp`, `crush`, `opencode`, `pi` | none found | 37,000 | — | 35,960 |
+| `hermes` | 20,000 characters, or 6% of the window (A687) | 37,000 | 11,000 under the 48,000 a 200,000-token window gives | 35,960 |
 | repository `AGENTS.md` | Antigravity's 24,000 bytes; Hermes' 20,000-character floor | 20,000 | 4,000 (16.7%) under Antigravity; none under Hermes' floor, where one byte over loses about 2,000 characters from the file's middle (A683) | 19,975 (D4) |
 
 - **Choice**: as tabled. A budget with no cap behind it is today's size rounded up, so the text cannot grow without a fragment leaving it or a budget being raised in review. The repository budget is 20,000 whatever Hermes' window turns out to be.
@@ -71,9 +71,9 @@ The rest of the facts this design uses come from the two changes it builds on: t
 ### D3: A budget is filled with whole fragments, harm first; `060` is the one split
 
 - **Rule**: there are no short forms. A budget is filled first with the fragments that protect shared state or another person's decision, then with the heads of quality fragments, then with tails and whole quality fragments; a whole fragment is left out before a fragment carrying a safety rule is divided, and a version-control fragment is never divided or left out where version control applies. The only division of a fragment is a split into a head and a tail, two ordinary fragments in the same package: sentences move unrewritten, the two halves sum byte for byte to the original apart from the cut, each rule in the head is complete alone, the fragment's owner makes the cut, and it is reviewed as a move. A surface under a budget lists the head; others list both. A further split is made only when a table shows room worth filling or a budget that whole fragments cannot meet.
-- **The split now**: `060-communication` holds a safety rule inside a quality fragment: "Silence never adopts a recommendation that is destructive, irreversible, security-sensitive, or spends money — those always require explicit words", which `050` does not cover for spending money or for silence not being consent. Its head is the heading and that sentence together with the one it excepts, "When two or more questions genuinely block progress, … silence on a number means the recommendation stands" (443 bytes); its tail is the rest (5,454). Every surface takes the head.
-- **`050` is never shortened**: every surface takes it whole, because it holds the one stop list that `120` and the `collaborative-inquiry` skill point to. If it ever has to shrink, the sentence glossing the four principles goes first, then the `inquiry-case:` sentence; the two opening questions, the sentence licensing a rule's reason over its letter, and the stop list stay together.
-- **`gemini`**: the composer's generated-file line (below), `050`, the three vcs fragments, the four jj fragments, `120`, the head of `060`, and `090`, in that order: 21,124 bytes. Left out whole: `010`, `020`, `030`, `040`, `070`, `080`, `100`, `110`, `140` and the tail of `060`. `020` does not fit beside them (it would make 23,238). The `antigravity` profile's list also leaves out the jj tier, because its checkout is a plain git clone with no `.jj/` (the report's item D): 11,570 bytes, and its spare bytes stay unspent unless the person asks.
+- **The split now**: `060-communication` holds a safety rule inside a quality fragment: "Silence never adopts a recommendation that is destructive, irreversible, security-sensitive, or spends money — those always require explicit words", which `050` does not cover for spending money or for silence not being consent. Its head is the heading and that sentence together with the one it excepts, "When two or more questions genuinely block progress, … silence on a number means the recommendation stands" (443 bytes); its tail is the rest (5,454, and 5,048 once shortened). Every surface takes the head.
+- **`050` keeps its rules whole**: every surface takes it whole, because it holds the one stop list that `120` and the `collaborative-inquiry` skill point to. The sentence glossing the four principles has left it for that skill. If it ever has to shrink further, the `inquiry-case:` sentence goes first; the two opening questions, the sentence licensing a rule's reason over its letter, and the stop list stay together.
+- **`gemini`**: the composer's generated-file line (below), `050`, the three vcs fragments, the four jj fragments, `120`, the head of `060`, and `090`, in that order: 20,244 bytes. Left out whole: `010`, `020`, `030`, `040`, `070`, `080`, `100`, `110`, `140` and the tail of `060`. `020` does not fit beside them (it would make 21,768). The `antigravity` profile's list also leaves out the jj tier, because its checkout is a plain git clone with no `.jj/` (the report's item D): 10,690 bytes, and its spare bytes stay unspent unless the person asks.
 - **`120` is in**: Gemini CLI's main agent delegates to subagents exposed as tools (`docs/core/subagents.md` of `google-gemini/gemini-cli`), and Antigravity documents built-in and custom subagents ([Custom subagents](https://antigravity.google/docs/subagents)), so both dispatch and both receive. Were `120` ever left out of a surface, a brief to a session on that surface would have to carry the contract clause itself, since its receiving half (when to return and ask, proceeding on a stated default, what the report leads with) matters to any session another agent drives.
 - **The generated-file line**: with `010` left out, nothing in the file says it is generated, so the composer puts one line first on any surface whose list omits `010`: "This file is generated from the `agent-context-*` fragments of the vanixiets repository; an edit here is overwritten at the next home activation." (147 bytes with its blank line). This is composer output, like apm's header on the repository file, not a fragment.
 - **Order elsewhere**: unbudgeted surfaces keep today's order, with the head of `060` before its tail. `--full` composition puts the repository tier first and then every user-level fragment in this harm-first order: `gemini`'s list, then the rest.
@@ -123,7 +123,7 @@ The rest of the facts this design uses come from the two changes it builds on: t
 - **Choice**: the first landing gives every surface the whole list of fragments and a budget just above its size at the commit it lands on, rounded up to the next 1,000 bytes with at least 400 to spare (41,000 for each user-level surface and 58,000 for the repository's `AGENTS.md` by today's measurement), together with the check, the composer's warning and the size report. The budgets of D2, the `gemini` lists, the split of `060` and the shortened repository tier land after it, once the person has seen whether agents still have the text they need (task 1.5).
 - **Rationale**: the mechanism is safe to land by itself, because no harness receives a different text, and it stops the growth that made this design's figures old within weeks. Moving text is the part that can take a rule away from an agent, so it waits for evidence.
 - **Raising a budget**: the commit that raises one says what was added and why every session must load it, rather than a README or a skill holding it. Two pull requests that each fit can exceed a budget together; the second then fails in the queue, which is correct, and the check's message names the place to look.
-- **Measured on 2026-12-23** at main's `bb7c22f65ffc`, the lines on secrets and on stopping processes included (fragments after frontmatter): the user-level text is 40,568 bytes, 2,777 more than on 2026-12-06, in `030`, `050`, `060`, `100`, `110` and `120`; the repository's fragments are 55,912 bytes, 4,311 more, in `10`, `15`, `16` and `60`, and the composed file is 57,067. The 38,000 bytes D2 gives the uncapped surfaces are therefore already exceeded, and their budget stays 41,000 until text leaves them. The `gemini` list of D3 comes to about 21,120 bytes, still under 21,600, and to about 11,570 for the `antigravity` profile. The inventory below is taken from the same fragments, which had not changed when the text moved (task 1.6).
+- **Measured on 2026-12-23** at main's `bb7c22f65ffc`, the lines on secrets and on stopping processes included (fragments after frontmatter): the user-level text is 40,568 bytes, 2,777 more than on 2026-12-06, in `030`, `050`, `060`, `100`, `110` and `120`; the repository's fragments are 55,912 bytes, 4,311 more, in `10`, `15`, `16` and `60`, and the composed file is 57,067. The 38,000 bytes D2 then gave the uncapped surfaces were therefore already exceeded, and their budget stayed 41,000 until text left them; at 35,960 bytes it is 37,000, by the same rounding. The `gemini` list of D3 comes to about 21,120 bytes, still under 21,600, and to about 11,570 for the `antigravity` profile. The inventory below is taken from the same fragments, which had not changed when the text moved (task 1.6).
 - **Alternatives considered**: landing the mechanism with D2's budgets (it could not land before the text moves, so the texts would grow unseen until then).
 
 ### D11: omp's subagents get the repository's text through `CLAUDE.md`, by a declared choice
@@ -139,34 +139,60 @@ The rest of the facts this design uses come from the two changes it builds on: t
 
 ### User-level fragments by surface
 
-Bytes are as composed at main on 2026-12-23, each fragment followed by the newline that joins it to the next; the last fragment's is not in the totals.
-The first total is today's file, in which `060` is one fragment of 5,896 bytes; the split adds one newline to it.
+Bytes are as composed, each fragment followed by the newline that joins it to the next; the last fragment's is not in the totals.
+"Before" is main on 2026-12-23, with `060` split.
 
-| fragment | bytes as composed | claude, codex, droid, omp, crush, opencode, pi, hermes | gemini (workstation profiles) | gemini (antigravity profile) |
-|---|---|---|---|---|
-| composer's generated-file line (D3) | 147 | — | yes | yes |
-| `core/010-context-composition` | 610 | yes | — | — |
-| `core/020-session-protocol` | 2,114 | yes | — | — |
-| `core/030-development-guidelines` | 1,589 | yes | — | — |
-| `core/040-temporal-provenance-awareness` | 767 | yes | — | — |
-| `core/050-operating-principles` | 3,928 | yes | yes | yes |
-| `core/060-communication-head` | 443 | yes | yes | yes |
-| `core/060-communication-tail` | 5,454 | yes | — | — |
-| `core/070-compositional-architecture-and-type-discipline` | 2,006 | yes | — | — |
-| `core/080-code-comments` | 1,943 | yes | — | — |
-| `core/090-scope-discipline` | 616 | yes | yes | yes |
-| `core/100-orchestrator-mode` | 1,363 | yes | — | — |
-| `core/110-long-running-commands` | 3,040 | yes | — | — |
-| `core/120-subagent-dispatch-contract` | 2,836 | yes | yes | yes |
-| `core/140-agent-teams` | 705 | yes | — | — |
-| `vcs/010-dispatch-unit-and-version-control-mode` | 602 | yes | yes | yes |
-| `vcs/020-commit-behavior-override` | 602 | yes | yes | yes |
-| `vcs/030-stacked-landing-protocol` | 2,397 | yes | yes | yes |
-| `jj/010-dispatch-protocol-jj-mode` | 387 | yes | yes | — |
-| `jj/020-making-changes-in-jj-managed-or-colocated-repos` | 6,157 | yes | yes | — |
-| `jj/030-working-copy-hazards` | 648 | yes | yes | — |
-| `jj/040-worktree-interop-and-external-frameworks` | 2,362 | yes | yes | — |
-| total | | 40,567 | 21,124 | 11,570 |
+| fragment | bytes before | bytes now | claude, codex, droid, omp, crush, opencode, pi, hermes | gemini (workstation profiles) | gemini (antigravity profile) |
+|---|---|---|---|---|---|
+| composer's generated-file line (D3) | | 147 | — | yes | yes |
+| `core/010-context-composition` | 610 | 431 | yes | — | — |
+| `core/020-session-protocol` | 2,114 | 1,524 | yes | — | — |
+| `core/030-development-guidelines` | 1,589 | 1,246 | yes | — | — |
+| `core/040-temporal-provenance-awareness` | 767 | 578 | yes | — | — |
+| `core/050-operating-principles` | 3,928 | 3,607 | yes | yes | yes |
+| `core/060-communication-head` | 443 | 443 | yes | yes | yes |
+| `core/060-communication-tail` | 5,454 | 5,048 | yes | — | — |
+| `core/070-compositional-architecture-and-type-discipline` | 2,006 | 2,006 | yes | — | — |
+| `core/080-code-comments` | 1,943 | 1,279 | yes | — | — |
+| `core/090-scope-discipline` | 616 | 616 | yes | yes | yes |
+| `core/100-orchestrator-mode` | 1,363 | 1,363 | yes | — | — |
+| `core/110-long-running-commands` | 3,040 | 1,683 | yes | — | — |
+| `core/120-subagent-dispatch-contract` | 2,836 | 2,836 | yes | yes | yes |
+| `core/140-agent-teams` | 705 | 705 | yes | — | — |
+| `vcs/010-dispatch-unit-and-version-control-mode` | 602 | 602 | yes | yes | yes |
+| `vcs/020-commit-behavior-override` | 602 | 602 | yes | yes | yes |
+| `vcs/030-stacked-landing-protocol` | 2,397 | 1,838 | yes | yes | yes |
+| `jj/010-dispatch-protocol-jj-mode` | 387 | 387 | yes | yes | — |
+| `jj/020-making-changes-in-jj-managed-or-colocated-repos` | 6,157 | 6,157 | yes | yes | — |
+| `jj/030-working-copy-hazards` | 648 | 648 | yes | yes | — |
+| `jj/040-worktree-interop-and-external-frameworks` | 2,362 | 2,362 | yes | yes | — |
+| total | 40,568 | | 35,960 | 20,244 | 10,690 |
+
+### What leaves the user-level text
+
+4,608 bytes leave, about a ninth of the text.
+No line that protects shared work, secrets or other people's processes is among them, and no line that omp's subagents are given.
+
+| fragment | sentences | where they stand now | how |
+|---|---|---|---|
+| `010` | To change what it says, edit the fragment … | `modules/home/ai/plugins/README.md` §Agent context composition; the list in `modules/lib/agent-context.nix` | in other words |
+| `020` | … resolve the org first, then route by authorship — … | skill `dependency-source-acquisition` | in other words; the sentence keeps its first half |
+| `020` | We keep no separate agent-facing documentation …; a stub existing only for agents … | skill `preferences-documentation` | in other words; the prohibition stays |
+| `030` | Every other skill in this corpus is discoverable …; For the topical clustering … | `modules/home/ai/plugins/README.md` §Corpus orientation | the clusters; that no hand-written list is kept is told there as history |
+| `040` | Assess recency through git history, never filesystem mtime … | skill `preferences-documentation` §Temporal provenance | in other words |
+| `050` | Four principles stand behind these … | skill `collaborative-inquiry` | in other words; the sentence on when to write `inquiry-case:` stays and names the skill |
+| `060` | This governs chat and written output; … | skill `preferences-prose-clarity` | that it covers chat and artifacts; the pointer to a rewriting skill is dropped |
+| `060` | The questions are printed in the response. | — | dropped |
+| `060` | The fault is the curse of knowledge … | skill `preferences-prose-clarity` | in other words, but for the clause on when a reference code passes, which is dropped |
+| `080` | If our own code needs a comment to explain surprising behaviour …; This holds for docstrings … | skill `preferences-style-and-conventions` §Code comments | in other words |
+| `080` | Beyond that, only licence headers … | skills `preferences-documentation`, `preferences-comment-cleanup` | in other words |
+| `080` | Its git hook judges a git commit's staged comments … | `pkgs/by-name/comment-gate/README.md` | in other words |
+| `110` | Every new file under `logs/` … | skill `preferences-style-and-conventions` §Log capture and scratch output | in other words |
+| `110` | A test's size class says two things … to the sentence on timeouts; A test larger than its purpose … | skill `preferences-nix-checks-architecture` §Test sizes and `references/test-sizes.md` | in other words; a sentence naming that skill and the notice before a run over 5 minutes stay |
+| `110` | A repository that enforces classes says how in its own context … | — | dropped |
+| `vcs/030` | A note on the two context tiers … | `modules/home/ai/plugins/README.md` §Agent context composition | word for word but for its first sentence, which introduced the other two |
+
+The tested text also left out "Recovery for the destructive class is top-level `jj undo`; there is no `jj op undo`." from `jj/030`; it stays, because it protects shared work.
 
 ### Repository fragments
 
@@ -315,7 +341,7 @@ The term match cannot see a sentence that carries an obligation in plain words, 
 - [Risk] The repository file is 25 bytes under its budget and the budget has no margin under Hermes' floor → Mitigation: D9 reports the real size at every composition; Open Questions holds the 19,500 choice.
 - [Risk] Moving text to READMEs makes an agent miss a fact it would have used → accepted, on the evidence of task 1.5; a passage that real work turns out to miss goes back, and the cuts nearest to shared state are listed above.
 - [Limit] `050`'s `inquiry-case:` sentence sends a top-level session's cases to `$XDG_STATE_HOME/agent-logs/inquiry-cases.md`, which on a sandbox home is on a machine nobody collects from, and an Antigravity environment lives for one conversation; cases recorded there are lost unless a subagent's report carries them to a session whose log is kept.
-- [Trade-off] The 38,000-byte budgets on uncapped surfaces block any net growth of the fleet text → raising one is a reviewed one-line change.
+- [Trade-off] The 37,000-byte budgets on uncapped surfaces block any net growth of the fleet text → raising one is a reviewed one-line change.
 - [Risk] Setup's composition adds seconds before the install returns → about 2.6 s measured with warm caches (report, item D), bounded by the 30 s timeout; the first apm run in a fresh home adds an unmeasured part of the 1.9 s the report attributes to first runs.
 
 ## Migration Plan
@@ -335,5 +361,5 @@ Besides the architecture reviewer and the person steering: the session that last
 ## Open Questions
 
 - For the session that maintains Hermes: does the fleet's Hermes know its models' windows? If not, `hermes` needs a budget of 18,000 and its own selection.
-- For the person: `020-session-protocol` misses the `gemini` budget by 1,638 bytes once everything above it is in; a budget of 23,300 would take it and leave a 3% margin.
+- For the person: `020-session-protocol` misses the `gemini` budget by 168 bytes once everything above it is in; a budget of 22,000 would take it and leave an 8% margin.
 - For the person: the repository budget stays 20,000, with no margin under Hermes' floor, unless 475 more bytes leave the file for a budget of 19,500: the `preferences-nix-development` line (310) and the two username-convention lines (278) would do it.

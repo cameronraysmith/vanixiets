@@ -1,4 +1,4 @@
-Order of landing (design D10): group 2 alone; then the mechanism, which moves no sentence (4.2, 4.2a, 5.1, 5.3 to 5.5); then, once the person has seen the result of 1.5, what moves or selects text (1.6, group 3, 4.1, 4.3, 5.2 and 5.6); then group 6.
+Order of landing (design D10): group 2 alone; then the mechanism, which moves no sentence (4.2, 4.2a, 5.1, 5.3 to 5.5); then, once the person has seen the result of 1.5, what moves or selects text (1.6, group 3, 4.1, 4.3, 5.2, 5.6 and 5.7); then group 6.
 
 ## 1. Observations that settle the design before code
 
@@ -55,6 +55,8 @@ Order of landing (design D10): group 2 alone; then the mechanism, which moves no
 - [x] 5.5 Add `.omp/config.yml` to the repository with `disabledExtensions: [context-file:project:AGENTS.md]` (D11) — verify: in a checkout, `omp render-system` names the repository's `CLAUDE.md` and not its `AGENTS.md`, and the prompt recorded for a subagent of a fresh `omp` session holds the text of `10-repository-overview`; the proof is repeated when omp is bumped, and the README beside omp's module says so
   Verified on 2026-12-23 with omp 19.8.7, in a scratch repository with and without the file and in the main checkout.
 - [ ] 5.6 Give `gemini` D3's lists, for workstations and for the `antigravity` profile, and D2's budget — verify: each `~/.gemini/GEMINI.md` text holds the listed fragments and is at most 21,600 bytes; the other surfaces differ from before only by the head of `060` preceding its tail
+- [x] 5.7 Shorten the user-level text as tested, keeping every line that protects shared work, secrets or other people's processes — verify: the design lists each sentence that leaves with where it stands; `~/.omp/agent/RULES.md` is byte-identical; every surface's budget is its size rounded up by D10's rule
+  35,960 bytes against 40,568, budget 37,000. One sentence that the tested text left out stays, the one on recovering with `jj undo`.
 
 ## 6. Integration Verification
 
