@@ -59,10 +59,10 @@ The rest of the facts this design uses come from the two changes it builds on: t
 
 | surface | cap that binds it | budget | margin under the cap | text under this design |
 |---|---|---|---|---|
-| `gemini` | Antigravity, 24,000 bytes per file | 21,600 | 2,400 (10%) | 20,159 (workstations), 10,605 (the `antigravity` profile) |
-| `claude`, `codex`, `droid`, `omp`, `crush`, `opencode`, `pi` | none found | 38,000 | — | 37,790 |
-| `hermes` | 20,000 characters, or 6% of the window (A687) | 38,000 | 10,000 under the 48,000 a 200,000-token window gives | 37,790 |
-| repository `AGENTS.md` | Antigravity's 24,000 bytes; Hermes' 20,000-character floor | 20,000 | 4,000 (16.7%) under Antigravity; none under Hermes' floor, where one byte over loses about 2,000 characters from the file's middle (A683) | 19,797 projected (D4) |
+| `gemini` | Antigravity, 24,000 bytes per file | 21,600 | 2,400 (10%) | 21,124 (workstations), 11,570 (the `antigravity` profile) |
+| `claude`, `codex`, `droid`, `omp`, `crush`, `opencode`, `pi` | none found | 38,000 | — | 40,567 |
+| `hermes` | 20,000 characters, or 6% of the window (A687) | 38,000 | 10,000 under the 48,000 a 200,000-token window gives | 40,567 |
+| repository `AGENTS.md` | Antigravity's 24,000 bytes; Hermes' 20,000-character floor | 20,000 | 4,000 (16.7%) under Antigravity; none under Hermes' floor, where one byte over loses about 2,000 characters from the file's middle (A683) | 19,975 (D4) |
 
 - **Choice**: as tabled. A budget with no cap behind it is today's size rounded up, so the text cannot grow without a fragment leaving it or a budget being raised in review. The repository budget is 20,000 whatever Hermes' window turns out to be.
 - **Rationale**: the 10% margin on `gemini` absorbs a fragment edit without a second round. The repository budget meets Hermes' floor, since a byte count is never smaller than the character count of the same UTF-8 text, and leaves a sixth of Antigravity's cap for growth that has to be argued for.
@@ -71,9 +71,9 @@ The rest of the facts this design uses come from the two changes it builds on: t
 ### D3: A budget is filled with whole fragments, harm first; `060` is the one split
 
 - **Rule**: there are no short forms. A budget is filled first with the fragments that protect shared state or another person's decision, then with the heads of quality fragments, then with tails and whole quality fragments; a whole fragment is left out before a fragment carrying a safety rule is divided, and a version-control fragment is never divided or left out where version control applies. The only division of a fragment is a split into a head and a tail, two ordinary fragments in the same package: sentences move unrewritten, the two halves sum byte for byte to the original apart from the cut, each rule in the head is complete alone, the fragment's owner makes the cut, and it is reviewed as a move. A surface under a budget lists the head; others list both. A further split is made only when a table shows room worth filling or a budget that whole fragments cannot meet.
-- **The split now**: `060-communication` holds a safety rule inside a quality fragment: "Silence never adopts a recommendation that is destructive, irreversible, security-sensitive, or spends money — those always require explicit words", which `050` does not cover for spending money or for silence not being consent. Its head is the heading and that sentence together with the one it excepts, "When two or more questions genuinely block progress, … silence on a number means the recommendation stands" (442 bytes); its tail is the rest (4,546). Every surface takes the head.
+- **The split now**: `060-communication` holds a safety rule inside a quality fragment: "Silence never adopts a recommendation that is destructive, irreversible, security-sensitive, or spends money — those always require explicit words", which `050` does not cover for spending money or for silence not being consent. Its head is the heading and that sentence together with the one it excepts, "When two or more questions genuinely block progress, … silence on a number means the recommendation stands" (443 bytes); its tail is the rest (5,454). Every surface takes the head.
 - **`050` is never shortened**: every surface takes it whole, because it holds the one stop list that `120` and the `collaborative-inquiry` skill point to. If it ever has to shrink, the sentence glossing the four principles goes first, then the `inquiry-case:` sentence; the two opening questions, the sentence licensing a rule's reason over its letter, and the stop list stay together.
-- **`gemini`**: the composer's generated-file line (below), `050`, the three vcs fragments, the four jj fragments, `120`, the head of `060`, and `090`, in that order: 20,159 bytes. Left out whole: `010`, `020`, `030`, `040`, `070`, `080`, `100`, `110`, `140` and the tail of `060`. `020` does not fit beside them (it would make 22,273). The `antigravity` profile's list also leaves out the jj tier, because its checkout is a plain git clone with no `.jj/` (the report's item D): 10,605 bytes, and its spare bytes stay unspent unless the person asks.
+- **`gemini`**: the composer's generated-file line (below), `050`, the three vcs fragments, the four jj fragments, `120`, the head of `060`, and `090`, in that order: 21,124 bytes. Left out whole: `010`, `020`, `030`, `040`, `070`, `080`, `100`, `110`, `140` and the tail of `060`. `020` does not fit beside them (it would make 23,238). The `antigravity` profile's list also leaves out the jj tier, because its checkout is a plain git clone with no `.jj/` (the report's item D): 11,570 bytes, and its spare bytes stay unspent unless the person asks.
 - **`120` is in**: Gemini CLI's main agent delegates to subagents exposed as tools (`docs/core/subagents.md` of `google-gemini/gemini-cli`), and Antigravity documents built-in and custom subagents ([Custom subagents](https://antigravity.google/docs/subagents)), so both dispatch and both receive. Were `120` ever left out of a surface, a brief to a session on that surface would have to carry the contract clause itself, since its receiving half (when to return and ask, proceeding on a stated default, what the report leads with) matters to any session another agent drives.
 - **The generated-file line**: with `010` left out, nothing in the file says it is generated, so the composer puts one line first on any surface whose list omits `010`: "This file is generated from the `agent-context-*` fragments of the vanixiets repository; an edit here is overwritten at the next home activation." (147 bytes with its blank line). This is composer output, like apm's header on the repository file, not a fragment.
 - **Order elsewhere**: unbudgeted surfaces keep today's order, with the head of `060` before its tail. `--full` composition puts the repository tier first and then every user-level fragment in this harm-first order: `gemini`'s list, then the rest.
@@ -82,8 +82,8 @@ The rest of the facts this design uses come from the two changes it builds on: t
 
 ### D4: The repository file keeps what an agent needs before it knows to look
 
-- **Choice**: the repository tier keeps what the repository is, its layout and where the rest lives; the commands; the rules whose breach harms others (the queue and `just publish`, the jj join, the lock and `CLAN_NO_COMMIT`, running hooks on one's own paths, live steps on a person's Mac, where runtime tests and many-attribute evaluations and builds may run, the Mac evaluation rule); and the conventions an edit in `modules/` needs first. The rest moves as the inventory below lists, and six pointers are added, P1 opening the file. The fragments are reordered so that what is cut first matters least: the README-first rule and the pointer index (P1), then overview and layout; then the shared-state rules (version control, jj, Mac live steps, runtime-test hosts, evaluation and build locks, the iets classic pointer); then building and checking; then fleet conventions; then skills and issue tracking; then composition and tracked exceptions; and the reference-repository lookup last.
-- **Rationale**: an agent that knows to look can open `modules/README.md`; what it cannot open is a rule it does not know exists. The rule that sends it there, read the nearest `README.md` before working in a directory, is in `core/020-session-protocol`, which `gemini` leaves out, so P1 states it as the repository file's first sentence and every harness that reads the file gets it. Most of what moves is already in its destination: `modules/README.md` §Evaluators, its subsection §iets as `nix` for an opted-in user, and §Size classes hold most of the moved terms, so much of the move is deletion from the fragments; §Size classes and the iets subsection are split into subsections (declaring and measuring a class, the gate, the weekly run, the alert rules; detection, what evaluates in iets, the traps, the switches) so each pointer names the part an agent needs.
+- **Choice**: the repository tier keeps what the repository is, its layout and where the rest lives; the commands; the rules whose breach harms others (the queue and `just publish`, the jj join, the lock and `CLAN_NO_COMMIT`, running hooks on one's own paths, live steps on a person's Mac, where runtime tests and many-attribute evaluations and builds may run, the Mac evaluation rule); and the conventions an edit in `modules/` needs first. The rest moves as the inventory below lists, and the pointers listed after it are added, the README-first rule opening the file. The fragments are reordered so that what is cut first matters least: the README-first rule, then overview and layout; then the shared-state rules (version control, jj, Mac live steps, runtime-test hosts, evaluation and build locks, the iets classic pointer); then building and checking; then fleet conventions; then skills and issue tracking; then composition and tracked exceptions; and the reference-repository lookup last.
+- **Rationale**: an agent that knows to look can open `modules/README.md`; what it cannot open is a rule it does not know exists. The rule that sends it there, read the nearest `README.md` before working in a directory, is in `core/020-session-protocol`, which `gemini` leaves out, so the file states it as the repository file's first sentence and every harness that reads the file gets it. Most of what moves is already in its destination: `modules/README.md` §Evaluators, its subsection §iets as `nix` for an opted-in user, and §Size classes hold most of the moved terms, so much of the move is deletion from the fragments; §Size classes and the iets subsection are split into subsections (declaring and measuring a class, the gate, the weekly run, the alert rules; detection, what evaluates in iets, the traps, the switches) so each pointer names the part an agent needs.
 - **Alternatives considered**: a second, smaller repository tier selected for Antigravity (the repository file is one file for every harness, so a per-harness variant would be a per-harness project file); keeping the size-class table in the repository file (the user-level fragment `110` already carries the classes, and the gate names a missing one).
 
 ### D5: The check reads files and evaluates nothing
@@ -104,18 +104,18 @@ The rest of the facts this design uses come from the two changes it builds on: t
 
 ### D7: The inventory is recomputed, never maintained
 
-- **Choice**: `just agents context-sizes` evaluates `flake.lib.agentContext` and prints, for each surface and profile variant and for the repository tier, each fragment's bytes after frontmatter, the total and the budget; the check's log prints the same table. The paragraph-level inventory below is this design's snapshot at `8f0f9e9794df`, computed by splitting each fragment into lines and matching each moved line's code spans and figures against its destination's text, and is not kept current.
+- **Choice**: `just agents context-sizes` evaluates `flake.lib.agentContext` and prints, for each surface and profile variant and for the repository tier, each fragment's bytes after frontmatter, the total and the budget; the check's log prints the same table. The inventory below is a snapshot of the commit the text moves from, computed by looking up each sentence that leaves in the new text and in every README, page and module, and by reading the destination of each one not found word for word; it is not kept current.
 - **Rationale**: hand-written counts of this content have drifted before (`50-ai-agent-and-skills-architecture` says so of the skill count).
 
 ### D8: Tokens are estimated with an OpenAI tokenizer, and the sum stays near a third of the budget
 
 - **Choice**: tokens were counted with `tiktoken` (`o200k_base`, with `cl100k_base` within 0.2%); Gemini's tokenizer was not available, so these counts stand in for it and the margin below is meant to cover the difference.
-- **Figures**: today the whole files are 7,882 (user-level, 4.79 bytes per token) and 12,912 tokens (repository, 4.09), 20,794 together, over the 20,000-token budget of A681; what Antigravity keeps after its cut, 23,946 and 23,960 bytes, is about 5,000 and 5,860 tokens. Under this design the `antigravity` profile's `GEMINI.md` (10,605 bytes) and `AGENTS.md` (19,797 projected) come to about 2,214 and 4,840 tokens, 7,054 together; at a pessimistic 3 bytes per token they would be 10,134.
+- **Figures**: today the whole files are 7,882 (user-level, 4.79 bytes per token) and 12,912 tokens (repository, 4.09), 20,794 together, over the 20,000-token budget of A681; what Antigravity keeps after its cut, 23,946 and 23,960 bytes, is about 5,000 and 5,860 tokens. As projected that day, the `antigravity` profile's `GEMINI.md` (10,605 bytes) and `AGENTS.md` (19,797 projected) come to about 2,214 and 4,840 tokens, 7,054 together; at a pessimistic 3 bytes per token they would be 10,134.
 
 ### D9: The composer checks the size it wrote
 
 - **Choice**: `apm-context-compile` compares the byte count of the `AGENTS.md` it wrote with `flake.lib.agentContext.repository.budget`, built into its script, and when it is larger prints a warning naming both numbers and exits non-zero after writing; the dev shell's hook reports that as it reports the composer's other failures, and setup's marker line records the size and the budget. A `--full` composition has no budget and prints its size.
-- **Rationale**: the check of D5 guards landing on the sources, but its overhead model has only 203 bytes of margin under the projection; the composer is the one place that sees the real file, so a change of apm's header or footer shows there first.
+- **Rationale**: the check of D5 guards landing on the sources, but its overhead model has only 25 bytes of margin; the composer is the one place that sees the real file, so a change of apm's header or footer shows there first.
 - **Alternatives considered**: the check alone (an apm update that lengthens the overhead lands unseen); failing composition without writing (an agent would lose the whole file over a few bytes).
 
 ### D10: The mechanism lands before any text moves
@@ -123,7 +123,7 @@ The rest of the facts this design uses come from the two changes it builds on: t
 - **Choice**: the first landing gives every surface the whole list of fragments and a budget just above its size at the commit it lands on, rounded up to the next 1,000 bytes with at least 400 to spare (41,000 for each user-level surface and 58,000 for the repository's `AGENTS.md` by today's measurement), together with the check, the composer's warning and the size report. The budgets of D2, the `gemini` lists, the split of `060` and the shortened repository tier land after it, once the person has seen whether agents still have the text they need (task 1.5).
 - **Rationale**: the mechanism is safe to land by itself, because no harness receives a different text, and it stops the growth that made this design's figures old within weeks. Moving text is the part that can take a rule away from an agent, so it waits for evidence.
 - **Raising a budget**: the commit that raises one says what was added and why every session must load it, rather than a README or a skill holding it. Two pull requests that each fit can exceed a budget together; the second then fails in the queue, which is correct, and the check's message names the place to look.
-- **Measured on 2026-12-23** at main's `bb7c22f65ffc`, the lines on secrets and on stopping processes included (fragments after frontmatter): the user-level text is 40,568 bytes, 2,777 more than on 2026-12-06, in `030`, `050`, `060`, `100`, `110` and `120`; the repository's fragments are 55,912 bytes, 4,311 more, in `10`, `15`, `16` and `60`, and the composed file is 57,067. The 38,000 bytes D2 gives the uncapped surfaces are therefore already exceeded, and their budget stays 41,000 until text leaves them. The `gemini` list of D3 comes to about 21,120 bytes, still under 21,600, and to about 11,570 for the `antigravity` profile. The inventory below is the snapshot of 2026-12-06 and is recomputed before the text moves (task 1.6).
+- **Measured on 2026-12-23** at main's `bb7c22f65ffc`, the lines on secrets and on stopping processes included (fragments after frontmatter): the user-level text is 40,568 bytes, 2,777 more than on 2026-12-06, in `030`, `050`, `060`, `100`, `110` and `120`; the repository's fragments are 55,912 bytes, 4,311 more, in `10`, `15`, `16` and `60`, and the composed file is 57,067. The 38,000 bytes D2 gives the uncapped surfaces are therefore already exceeded, and their budget stays 41,000 until text leaves them. The `gemini` list of D3 comes to about 21,120 bytes, still under 21,600, and to about 11,570 for the `antigravity` profile. The inventory below is taken from the same fragments, which had not changed when the text moved (task 1.6).
 - **Alternatives considered**: landing the mechanism with D2's budgets (it could not land before the text moves, so the texts would grow unseen until then).
 
 ### D11: omp's subagents get the repository's text through `CLAUDE.md`, by a declared choice
@@ -139,24 +139,25 @@ The rest of the facts this design uses come from the two changes it builds on: t
 
 ### User-level fragments by surface
 
-Bytes are as composed, each fragment followed by the newline that joins it to the next; the last fragment's is not in the 37,790 total. `060` appears as the head and tail of D3; on the unbudgeted surfaces the two sum to today's `060` apart from the cut.
+Bytes are as composed at main on 2026-12-23, each fragment followed by the newline that joins it to the next; the last fragment's is not in the totals.
+The first total is today's file, in which `060` is one fragment of 5,896 bytes; the split adds one newline to it.
 
 | fragment | bytes as composed | claude, codex, droid, omp, crush, opencode, pi, hermes | gemini (workstation profiles) | gemini (antigravity profile) |
 |---|---|---|---|---|
 | composer's generated-file line (D3) | 147 | — | yes | yes |
 | `core/010-context-composition` | 610 | yes | — | — |
 | `core/020-session-protocol` | 2,114 | yes | — | — |
-| `core/030-development-guidelines` | 1,330 | yes | — | — |
+| `core/030-development-guidelines` | 1,589 | yes | — | — |
 | `core/040-temporal-provenance-awareness` | 767 | yes | — | — |
-| `core/050-operating-principles` | 3,036 | yes | yes | yes |
-| `core/060-communication-head` | 442 | yes | yes | yes |
-| `core/060-communication-tail` | 4,546 | yes | — | — |
+| `core/050-operating-principles` | 3,928 | yes | yes | yes |
+| `core/060-communication-head` | 443 | yes | yes | yes |
+| `core/060-communication-tail` | 5,454 | yes | — | — |
 | `core/070-compositional-architecture-and-type-discipline` | 2,006 | yes | — | — |
 | `core/080-code-comments` | 1,943 | yes | — | — |
 | `core/090-scope-discipline` | 616 | yes | yes | yes |
-| `core/100-orchestrator-mode` | 978 | yes | — | — |
-| `core/110-long-running-commands` | 2,780 | yes | — | — |
-| `core/120-subagent-dispatch-contract` | 2,763 | yes | yes | yes |
+| `core/100-orchestrator-mode` | 1,363 | yes | — | — |
+| `core/110-long-running-commands` | 3,040 | yes | — | — |
+| `core/120-subagent-dispatch-contract` | 2,836 | yes | yes | yes |
 | `core/140-agent-teams` | 705 | yes | — | — |
 | `vcs/010-dispatch-unit-and-version-control-mode` | 602 | yes | yes | yes |
 | `vcs/020-commit-behavior-override` | 602 | yes | yes | yes |
@@ -165,102 +166,143 @@ Bytes are as composed, each fragment followed by the newline that joins it to th
 | `jj/020-making-changes-in-jj-managed-or-colocated-repos` | 6,157 | yes | yes | — |
 | `jj/030-working-copy-hazards` | 648 | yes | yes | — |
 | `jj/040-worktree-interop-and-external-frameworks` | 2,362 | yes | yes | — |
-| total | | 37,790 | 20,159 | 10,605 |
-
-The session that last changed `050-operating-principles` and `120-subagent-dispatch-contract` (main at `1ee22b48`) reports that it took the text from 35,992 to 37,790 bytes; with `050` and `120` taken whole by every surface, nothing here depends on those additions.
+| total | | 40,567 | 21,124 | 11,570 |
 
 ### Repository fragments
 
-The projection keeps every line not listed below word for word and adds the six pointers. It also keeps the line on Mac builders (`They build only on Stibnite: with no Mac builder reachable they fail, and nothing lands.`), `A difference is a finding: report the attribute and both drvPaths …`, and the Mergify line (`Mergify no longer lands anything`, the only always-loaded statement of it, while this repository's `Change-Id` trailers trigger the `mergify-stack` skill); adds to the kept line on the host evaluation lock the clause "and a second evaluation started beside it only queues too"; keeps the `--store` trap as one sentence without its date and log, "`nix build --store ssh-ng://pyrite… --builders ''` from another host does not keep a build on Pyrite: the flag does not reach Pyrite's daemon." (145 bytes); and shortens the `just check-fast` line to "… and is the normal local loop; `just help` gives its parameters." (131 bytes of 295).
+Every sentence not listed below is kept word for word, or shortened where the table's last column quotes it.
+The text is the one the test of task 1.5 used, with two differences: seven rules that it left out are back, because their breach does harm nobody sees, and eight lines that only describe the tree left to make room, because the test showed that agents find those by looking.
+The seven: `IETS_CACHE` is not set in a profile, recipe or environment file; neither `.claude/` nor `.factory/` is ignored; which runtime test is for which change; the evaluator oracle is run on any change to how a host chooses its evaluator; the activation recipes are not bypassed by hand; `nix-build-locked` may give up with status 75; and an unexpected rebuild of something CI built is reported.
 
-| fragment today | bytes today | moved or dropped | pointers added | projected kept |
-|---|---|---|---|---|
-| `10-repository-overview.instructions.md` | 22,758 | 13,114 | 1,219 | 10,918 |
-| `15-nix-evaluators.instructions.md` | 7,115 | 5,624 | 813 | 2,300 |
-| `16-nix-classic.instructions.md` | 4,974 | 4,966 | 0 | 0 |
-| `20-file-provenance.instructions.md` | 2,577 | 1,930 | 0 | 643 |
-| `30-reference-repositories.instructions.md` | 5,182 | 4,264 | 223 | 1,132 |
-| `40-fleet-and-user-conventions.instructions.md` | 2,810 | 659 | 0 | 2,150 |
-| `50-ai-agent-and-skills-architecture.instructions.md` | 3,815 | 3,284 | 0 | 528 |
-| `60-agent-context-composition.instructions.md` | 2,362 | 1,297 | 0 | 1,064 |
-| composer overhead (header, source comments, footer) | 1,164 | | | 1,062 |
-| composed `AGENTS.md` | 52,757 | | | 19,797 |
+| fragment before | bytes | leaving |
+|---|---|---|
+| `10-repository-overview.instructions.md` | 24,964 | 17,255 |
+| `15-nix-evaluators.instructions.md` | 8,919 | 7,266 |
+| `16-nix-classic.instructions.md` | 5,047 | 5,040 |
+| `20-file-provenance.instructions.md` | 2,576 | 2,443 |
+| `30-reference-repositories.instructions.md` | 5,181 | 4,325 |
+| `40-fleet-and-user-conventions.instructions.md` | 2,809 | 1,238 |
+| `50-ai-agent-and-skills-architecture.instructions.md` | 3,814 | 3,360 |
+| `60-agent-context-composition.instructions.md` | 2,586 | 2,046 |
+| composer's header, source comments and footer | 1,171 | |
+| composed `AGENTS.md` | 57,067 | 42,973 |
 
-A budget of 19,500 would leave room under Hermes' floor, but the kept text does not fit it: 297 more bytes would have to go, and the candidates are the `preferences-nix-development` line (310 bytes, which states the rule against redirecting an input's nixpkgs with `follows`) or the two username-convention lines (278, which matter when editing a module that hardcodes a user). Open Questions holds the choice.
+| fragment after | bytes | from |
+|---|---|---|
+| `10-repository-overview.instructions.md` | 1,999 | 10, 20 |
+| `20-shared-state.instructions.md` | 9,552 | 10, 15, 16 |
+| `30-building-and-checking.instructions.md` | 2,486 | 10, 15 |
+| `40-fleet-and-user-conventions.instructions.md` | 1,942 | 40 |
+| `50-skills-and-issue-tracking.instructions.md` | 547 | 50 |
+| `60-agent-context-composition.instructions.md` | 1,381 | 60, 20 |
+| `70-reference-repositories.instructions.md` | 1,002 | 30 |
+| composer's header, source comments and footer | 1,066 | |
+| composed `AGENTS.md` | 19,975 | |
+
+A sentence that is shortened counts whole among the bytes leaving, and its short form among the bytes after.
+The file is 25 bytes under its budget, so an added sentence needs one to leave.
+Open Questions holds the choice of a smaller budget.
 
 ### What leaves the repository file
 
-The outcome column says what happens to each piece: `present` when every code span and figure of the piece is already in its destination; `to add` when some are not, with the count found, and the missing text is added in the pull request that removes it; `dropped` when the destination already states the rule and the piece is history or restatement, with the reason; and, for one row, `kept` in a shorter sentence. Of 35,138 bytes leaving, 1,987 are dropped.
+Every sentence of the eight fragments that is not in the seven new ones word for word, grouped by where it stands now: 42,973 bytes at main on 2026-12-23.
+"Already there" means the destination said it before this change.
 
-| piece (opening words) | from | bytes | destination | outcome | why an agent does not need it before knowing to look | left behind | risk |
-|---|---|---|---|---|---|---|---|
-| Hosts are composed from named aspects … | 10 | 275 | `modules/README.md` §The unit / §Kinds of thing | to add (0/1 terms present) | Vocabulary for how hosts are composed; needed only when editing `modules/`, where the README is read first by rule. | none; line 4's README pointer stays | none |
-| `pkgs/disabled/` holds derivations parked out of … | 10 | 140 | `pkgs/disabled/README.md` (exists) | present | Says why `pkgs/disabled/` exists; matters only to someone opening that directory. | none | none |
-| Many, particularly those built through `mkStructuralCheck` … | 10 | 358 | `modules/checks/README.md` §What every check here carries | to add (2/6 terms present) | Which checks carry `passthru.meta.description`; matters only when reading or writing a check. | none; `Check definitions live under modules/checks/` stays | none |
-| Two invariants carry most of that … | 10 | 270 | skill `preferences-nix-checks-architecture` §Key-set strictness, §System gating | present | Restates the two invariants the kept sentence after it sends the reader to the skill for. | the kept sentence naming the skill | none |
-| Every pull request still evaluates each … | 10 | 315 | `modules/README.md` §Where a runtime test runs | to add (1/2 terms present) | How runtime tests are evaluation-gated; matters only when adding a runtime test. | P2 | none |
-| `nix build --store ssh-ng://pyrite… --builders ''` … | 10 | 270 | — | kept as one 145-byte sentence without its date and log; `modules/README.md` cites the evidence from `openspec/changes/declare-test-size-classes/tasks.md` (task 1.6) | The date and the log are history; the prohibition is not, because the flag silently sends the build to Magnetite. | the kept sentence | none |
-| The clones are darwin clone tests, … | 10 | 315 | `modules/README.md` §On-demand darwin clone tests | to add (3/5 terms present) | How to run a darwin clone test; the kept rule says one is required first. | P4 | none |
-| The test size classes of the … | 10 | 2,322 | `modules/README.md` §Size classes; skill `preferences-nix-checks-architecture` `references/test-sizes.md` | to add (10/11 terms present) | How classes map onto this repository's runners and what a class may touch; the user-level `110` carries the classes and the gate names a missing one. | P2 | low; the gate names a missing class |
-| `fleet-ingress` is medium (its script measured … | 10 | 1,789 | — | dropped, but for one rule: the figures are in `modules/README.md`'s per-test sections and in `openspec/changes/declare-test-size-classes` and the `test-sizes.md` reference, not all in commit messages or the telemetry store, which holds no on-demand run; no size class rests on them. The sentence that `fleet-ingress` is the test to run for a change to what the collectors filter, route or store is carried to `modules/README.md` §`fleet-ingress`, as §`devloop-ingest` already has its own | Dated run times of four runtime tests. | none | none |
-| Pyrite's `enormous-tests.timer` starts `enormous-tests.service` on Sundays … | 10 | 4,519 | `modules/README.md` §Size classes; skill `preferences-nix-checks-architecture` `references/test-sizes.md` | to add (43/59 terms present) | The weekly enormous run, the declarations, the gate's mechanics and the alert rules; an agent needs only that a class must be declared, which the gate enforces by name. | P2 | low; the gate names a missing class |
-| Documentation has its own lane under … | 10 | 194 | `packages/docs/README.md` | to add (4/8 terms present) | The docs module's recipes; matters only when working under `packages/docs`. | none | none |
-| Two active default-branch rulesets gate it: … | 10 | 185 | `packages/docs/src/content/docs/about/contributing/ci-cd-setup.md` | present | Which statuses the rulesets require; the kept line on the aarch64-darwin checks says what a green build means. | none | none |
-| The generated body reflows each commit … | 10 | 176 | `pkgs/by-name/vanixiets-publish/README.md` | to add | How the publish app formats a PR body; owned by the app. | `just publish` sentence stays | none |
-| `gh-queue-open-prs` evaluates every open PR against … | 10 | 169 | `packages/docs/src/content/docs/about/contributing/ci-cd-setup.md` | to add (1/2 terms present) | A bulk-enqueue tool for people triaging the queue. | none | none |
-| The emergency switch is `attribute = … | 10 | 296 | `modules/README.md` §Gated checks that need no runtime host | to add (2/4 terms present) | The emergency switch is the person's to throw, not an agent's. | none | none |
-| `nixbot-logs` (`modules/home/tools/commands/dev/nixbot-logs.nix`, in the `tools` home … | 10 | 304 | `packages/docs/src/content/docs/development/operations/fleet-observability.md` | to add (1/4 terms present) | Reading nixbot's logs; needed once a build fails, when the observability page is the place to look. | P1 | none |
-| The home-manager jj configuration (`modules/home/development/jujutsu.nix`) defines … | 10 | 297 | `modules/home/development/jujutsu.nix` option description (the alias is defined there) | to add (8/10 terms present) | Why `trunk()` resolves as it does; the kept next sentence gives the fix. | the kept pin sentence | low |
-| In a jj checkout with nothing … | 10 | 572 | new `pkgs/by-name/comment-gate/README.md` | to add (0/5 terms present) | How the comment gate's hook chooses what to judge in a jj checkout; the user-level code-comments fragment states the rule for every repository. | `prek run --files` sentence stays | none |
-| A host with a known memory … | 15 | 549 | `modules/README.md` §Evaluators and its subsections | to add (7/8 terms present) | How a host's evaluator and worker bound are chosen, how to tell which one runs, and what iets refuses: met only when running or debugging an evaluation, and `modules/README.md` §Evaluators carries the same facts. | the kept pointer to `modules/README.md` §Evaluators | low |
-| nixbot on magnetite evaluates pull requests … | 15 | 2,083 | `modules/README.md` §Evaluators and its subsections | to add (18/25 terms present) | nixbot's own evaluator, PATH lag and the iets differences; same destination, already present there. | as above | contestable (lock behaviour) |
-| It runs one build at a … | 15 | 816 | `modules/README.md` §Evaluators and its subsections | to add (10/14 terms present) | How the build lock waits, the old magnetite lock, and the dated memory peaks. | the kept build-lock rule | low |
-| `just nix eval-identity [systems] [rev] [workers] … | 15 | 1,312 | `modules/README.md` §Evaluators and its subsections | to add (10/11 terms present) | The eval-identity oracle and the `update-iets` procedure; needed only for an evaluator change, which the README routes. | P5; the kept sentence on reporting a difference | low; P5 keeps the queue rule |
-| An evaluation-cost number is evidence only … | 15 | 864 | `modules/README.md` §Evaluators and its subsections | to add (2/4 terms present) | The rules for evaluation-cost numbers; needed only when measuring, which the skill's `evaluation-cost.md` governs. | none | low |
-| `nix` as iets classic mode … | 16 | 4,966 | `modules/README.md` §iets as `nix` for an opted-in user | to add (38/71 terms present) | iets classic mode is on for one user on one host; its traps cost time, and the two rules that reach other agents or hosts stay as a pointer. | P3, with the drvPath trap, the detection test and `IETS_CACHE` | contestable (shared host artifacts) |
-| Generated agent context files … | 20 | 1,238 | `modules/home/ai/plugins/README.md`, new §Agent context composition | to add (7/14 terms present) | Says the generated files are generated and ignored, which the composition section keeps saying; and which per-checkout directories are not ignored. | the kept composition sentences | none |
-| `terraform/.terraform/`, `terraform/.terraform.lock.hcl`, `terraform/config.tf.json`, `terraform/tfplan`, and the … | 20 | 465 | new `terraform/README.md`; `manifests/` names its generator in the CUE source | to add (0/8 terms present) | Which terraform and manifest files are generated; matters only inside those directories. | none | none |
-| `.agents/` holds generated state: the composition … | 20 | 227 | `modules/home/ai/plugins/README.md`, new §Agent context composition | to add (3/6 terms present) | What `.agents/` holds; the kept lines on `environment.json` and on `.agents/skills/` carry the parts an agent acts on. | kept lines 219-220 | none |
-| Magnetite, pyrite and stibnite do: their … | 30 | 273 | skill `dependency-source-acquisition` (shared-tree reference) | present | How the shared ghq tree is written and hydrated; a read that needs absent content fails with a message naming the fix, and the skill owns the procedure. | kept lookup rules | low; the refusal names the fix |
-| In the shared tree the writer … | 30 | 1,228 | skill `dependency-source-acquisition` (shared-tree reference) | to add (14/15 terms present) | How the shared ghq tree is written and hydrated; a read that needs absent content fails with a message naming the fix, and the skill owns the procedure. | kept lookup rules | low; the refusal names the fix |
-| For clan orchestration, secrets, and networking: … | 30 | 1,926 | new `modules/README.md` §Reference repositories | to add (0/34 terms present) | Lists of upstream repositories worth reading, by topic. | P6 | none |
-| Domain modeling sources … | 30 | 837 | `modules/home/ai/plugins/README.md` §Corpus orientation / §Delivery pipeline | present | Which books the domain-modeling skills synthesize. | P6 | none |
-| Every account on every host has … | 40 | 417 | `modules/README.md` §Shared CLI capabilities | to add (5/11 terms present) | Host inspection tools. | none | none |
-| The `structure-aspect-parts` check fails a class-wide … | 40 | 242 | `modules/README.md` §Where an addition goes | to add (2/4 terms present) | A check that fails by name when its rule is broken. | kept `§Where an addition goes` sentence | none |
-| The corpus size is computed, not … | 50 | 1,392 | `modules/home/ai/plugins/README.md` §Corpus orientation / §Delivery pipeline | to add (14/15 terms present) | How the skill corpus is counted, published and composed; matters only when editing a skill package, where the plugins README is read first. | kept skills-source sentences | none |
-| `modules/home/ai/` also holds per-harness home-manager modules … | 50 | 939 | `modules/home/ai/README.md` §AI agent configuration | to add (2/11 terms present) | Per-harness modules, diff review, cloud sessions and session queries. | P1 | none |
-| Instructions packages are a separate primitive … | 50 | 464 | `modules/home/ai/plugins/README.md`, new §Agent context composition | to add (4/5 terms present) | That instruction packages are a separate apm primitive; part of how this file is made. | kept composition sentences | none |
-| The `beads-issue-tracking-and-session-workflow` apm package still exists … | 50 | 284 | `modules/home/ai/plugins/README.md` §Corpus orientation / §Delivery pipeline | to add (1/6 terms present) | The beads package's remaining skills. | none | none |
-| The generated file carries a source … | 60 | 198 | — | dropped: the source comments it describes say the same thing where they appear | The source comments explain themselves. | none | none |
-| The inputs are this tier's fragments, … | 60 | 1,099 | `modules/home/ai/plugins/README.md`, new §Agent context composition | to add (4/11 terms present) | The composer's inputs, `just agents install` and its refusal; matters only to whoever changes composition. | P1 | none |
-| `just check-fast` … its positional parameters … | 10 | 164 | `just help`; `packages/docs/src/content/docs/reference/justfile-recipes.md` | to add | A recipe's parameters are what `just help` prints. | the shortened line | none |
-| The repository also publishes an apm marketplace … | 10 | 184 | `modules/home/ai/plugins/README.md` §First-party agent skill corpus | to add | The marketplace is independent of the Nix configurations; it matters only when working on the plugins. | P1 | none |
-| Issue tracking … | 50 | 205 | `modules/home/ai/plugins/README.md` §Corpus orientation | to add | That there is no beads database matters only to someone reaching for `bd`, which then finds nothing. | none | none |
+| from the line opening | fragment | bytes | where it stands now | how | left behind |
+|---|---|---|---|---|---|
+| Hosts are composed from named aspects over … | 10 | 275 | `modules/README.md` §The unit | in other words | the README pointer that opens the file |
+| The repository also publishes an [apm](https://github.com/microsoft/apm) … | 10 | 184 | `modules/home/ai/plugins/README.md` §First-party agent skill corpus | in other words | none |
+| `pkgs/disabled/` holds derivations parked … | 10 | 140 | `pkgs/disabled/README.md` | in other words, already there | none |
+| `just check-fast` runs the same check set … | 10 | 295 | `just help`; the docs page `reference/justfile-recipes.md` | the parameters in other words, already there | "`just help` gives its parameters" |
+| Either way it evaluates with the evaluating … | 10 | 387 | `modules/README.md` §Evaluators | word for word and in other words | the line that a waiting evaluation is queueing |
+| Many, particularly those built through `mkStructuralCheck` … | 10 | 358 | `modules/checks/README.md` §What every check here carries | word for word | "Check definitions live under `modules/checks/`" |
+| Two invariants carry most of that cost, … | 10 | 270 | skill `preferences-nix-checks-architecture` §Key-set strictness, §System gating | in other words, already there | the sentence naming the skill |
+| A lock bump, of `iets`, `nixpkgs` or any … | 10 | 1,317 | `modules/README.md` §Validating a lock bump | word for word but for section references | two sentences: a bump built green may be enqueued unread, and an expensive run needs a reason found in the diff |
+| §Evaluators names the parts of an `iets` … | 10 | 87 | — | dropped: a pointer inside the old file | none |
+| Every pull request still evaluates each … | 10 | 315 | `modules/README.md` §On-demand VM tests | in other words; that the gate's failure names the error is added | the size-class sentence |
+| `nix build --store ssh-ng://pyrite… --builders ''` … | 10 | 270 | `modules/README.md` §On-demand VM tests | the evidence is cited from `openspec/changes/declare-test-size-classes/tasks.md` task 1.6; the log's name and quoted line are dropped | the prohibition with its cause |
+| A passing darwin clone test may stand in … | 10 | 117 | — | kept, ending in a pointer to the README section | the whole rule |
+| The clone-test framework exists (`modules/README.md` … | 10 | 553 | `modules/README.md` §On-demand darwin clone tests | in other words, already there | the pointer in the rule on people's Macs |
+| The test size classes of the fleet-wide … | 10 | 2,322 | `modules/README.md` §Size classes, Declaring and measuring a class | word for word; the first sentence loses its reference to the user-level text | the size-class sentence |
+| `fleet-ingress` is medium (its script measured … | 10 | 451 | `modules/README.md` §`fleet-ingress` | the rule on when to run it is carried; the run times of 2026-11-24 and before (189.37 s, 216.61 to 280.74 s, one 300 s timeout) are dropped, as no class rests on them; the later ones are there | which change the test is for |
+| `devloop-ingest` is medium (247.33 s of … | 10 | 803 | `modules/README.md` §`devloop-ingest`, §`greptimedb-pipeline` | in other words, already there | which change `devloop-ingest` is for |
+| An enormous test never gates a pull request: … | 10 | 1,179 | `modules/README.md` §Size classes, The weekly run | word for word | that the two enormous tests run weekly on Pyrite and any other run is announced |
+| Each runtime test declares its class in … | 10 | 1,208 | `modules/README.md` §Size classes, Declaring and measuring a class | word for word and in other words | the size-class sentence |
+| `checks.x86_64-linux.test-size-classes` … | 10 | 938 | `modules/README.md` §Size classes, The gate | word for word | that a new check is not mergeable until its class is declared |
+| Two fleet-alert rules of severity `info` … | 10 | 1,151 | `modules/README.md` §Size classes, The alert rules | in other words, already there but for the first sentence | none |
+| A runtime test's cost drift and an enormous … | 10 | 851 | `modules/README.md` §Size classes, The weekly run | word for word | none |
+| The `preferences-nix-checks-architecture` … | 10 | 170 | `modules/README.md` §Size classes, Declaring and measuring a class | word for word | none |
+| Documentation has its own lane under `packages/docs`, … | 10 | 194 | `packages/docs/README.md` §Code quality | in other words | none |
+| Landing runs through gitea-mq at https://mq.scientistexperience.net, … | 10 | 385 | docs page `about/contributing/ci-cd-setup.md` | word for word | the address of the queue |
+| Agents publish a jj change as a trunk-based … | 10 | 800 | `pkgs/by-name/vanixiets-publish/README.md` | in other words, already there; that commit bodies stay wrapped is added | the `just publish` sentence, shorter |
+| `gh-queue-open-prs` evaluates every open … | 10 | 169 | docs page `about/contributing/ci-cd-setup.md` §Landing | word for word | none |
+| The emergency switch is `attribute = "checks.x86_64-linux"` … | 10 | 176 | `nixbot.toml`, beside the setting | in other words, already there | none |
+| `checks.x86_64-linux.nixbot-wiring` keeps … | 10 | 120 | docs page `about/contributing/ci-cd-setup.md` | word for word | none |
+| `nixbot-logs` (`modules/home/tools/commands/dev/nixbot-logs.nix`, … | 10 | 304 | docs page `development/operations/fleet-observability.md` §Reading nixbot's logs | word for word | none |
+| The home-manager jj configuration (`modules/home/development/jujutsu.nix`) … | 10 | 297 | `modules/home/development/jujutsu.nix`, a comment on `trunk` | in other words | the sentence with the fix |
+| In a jj checkout with nothing staged in … | 10 | 392 | new `pkgs/by-name/comment-gate/README.md` | word for word | the sentences on `prek run --files` and `just comment-gate` |
+| Two evaluators answer to `nix-eval-jobs` … | 15 | 1,481 | `modules/README.md` §Evaluators | in other words but for the two sentences on which evaluator a host has | the sentence that names the section |
+| iets differs from stock in ways an agent … | 15 | 1,008 | `modules/README.md` §What iets refuses, and where it differs from stock | word for word and in other words | the pointer to §Evaluators |
+| On magnetite a many-attribute evaluation … | 15 | 192 | `modules/README.md` §Evaluators | word for word | the figures, without the incident of 2026-11-27 |
+| It runs one build at a time and starts none … | 15 | 407 | `modules/README.md` §The build lock | in other words, already there | the rule to build through `nix-build-locked`, and that it may wait and exit 75 |
+| Plan memory from these peaks, measured on … | 15 | 409 | `modules/README.md` §Planning and recording an evaluation | word for word | none |
+| The pattern is anchored to the program name … | 15 | 230 | `modules/README.md` §Evaluators | word for word | the anchored pattern itself |
+| `just nix eval-identity [systems] [rev] [workers] [evaluators]` … | 15 | 816 | `modules/README.md` §Recipes, and checking that iets agrees with stock | word for word and in other words | the rule on a difference between evaluators, and to run it on a change to how a host chooses its evaluator |
+| A bump of the `iets` flake input is merged … | 15 | 1,787 | `modules/README.md` §Validating a lock bump | word for word but for one section reference | that the diff is read, and the oracle passes, before the first deploy or activation |
+| An evaluation-cost number is evidence only … | 15 | 864 | `modules/README.md` §Planning and recording an evaluation | word for word | that evaluation cost is not measured on magnetite |
+| `nix` as iets classic mode … | 16 | 813 | `modules/README.md` §iets as `nix`, Detecting it | word for word and in other words | the test for whether classic mode is in effect |
+| `nix eval`, `nix build`, `nix develop` and … | 16 | 861 | `modules/README.md` §iets as `nix`, What evaluates in iets | word for word | that the fallback line is not an error |
+| `nix eval` and `nix derivation show` in … | 16 | 2,030 | `modules/README.md` §iets as `nix`, The traps | word for word | the drvPath trap; `nix-stock` for what a host, cluster or release consumes; no hand-made activation; an unexpected rebuild is reported |
+| `rm ~/.config/nix-classic/enabled` turns … | 16 | 801 | `modules/README.md` §iets as `nix`, The switches | word for word | that no switch is changed without saying so, and that `IETS_CACHE` is not set |
+| `just nix eval-identity` also runs `apps/nix-classic-identity`, … | 16 | 535 | `modules/README.md` §iets as `nix` | in other words | none |
+| Generated agent context files … | 20 | 1,238 | `modules/home/ai/plugins/README.md` §Agent context composition | word for word; "never hand-edit" in other words | that the two files are generated, ignored and overwritten, and that `.claude/` and `.factory/` are not ignored |
+| Deliberately tracked exceptions … | 20 | 270 | — | kept in the layout section in other words | that the archive is tracked, and why the ignore rule is anchored |
+| `terraform/.terraform/`, `terraform/.terraform.lock.hcl`, … | 20 | 465 | new `terraform/README.md` | word for word | none |
+| `.agents/` holds generated state: the composition … | 20 | 470 | `modules/home/ai/plugins/README.md` §Agent context composition | word for word; the other two sentences are kept, reworded | `environment.json`, and why `.agents/skills/` should not exist |
+| Magnetite, pyrite and stibnite do: their … | 30 | 1,562 | skill `dependency-source-acquisition`; `ghq-sync --help`; `modules/README.md` §Reference repositories | in other words; the last has which hosts share a tree and where `ghq-sync` is built | the lookup and hydration rules |
+| For clan orchestration, secrets, and networking: … | 30 | 1,926 | `modules/README.md` §Reference repositories | word for word | a pointer to the section |
+| Domain modeling sources … | 30 | 837 | `modules/README.md` §Reference repositories, Domain modeling sources | word for word | the same pointer |
+| Every account on every host has `fastfetch` … | 40 | 417 | `modules/README.md` §Shared CLI capabilities | in other words and word for word | none |
+| This file intentionally does not reproduce … | 40 | 144 | — | dropped: it explained an absence in the old file | the sentences naming the inventory's sources |
+| The `structure-aspect-parts` check fails … | 40 | 242 | `modules/README.md` §Where an addition goes | word for word | the sentence naming that section |
+| Skills architecture … | 50 | 1,415 | `modules/home/ai/plugins/README.md` §First-party agent skill corpus, §Delivery pipeline | in other words, mostly there; the apm version floor word for word | where a skill is edited, and that the delivered copy is read-only |
+| `modules/home/ai/` also holds per-harness … | 50 | 939 | `modules/home/ai/README.md` §Review, cloud sessions and past sessions | word for word; the first sentence was already there | none |
+| Instructions packages are a separate primitive … | 50 | 464 | `modules/home/ai/plugins/README.md` §Agent context composition | in other words | none |
+| Issue tracking … | 50 | 488 | `modules/home/ai/plugins/README.md`, beside the retired `issues-beads-*` family | word for word | "Issue tracking for this repository runs through Linear and OpenSpec" |
+| The generated file carries a source comment … | 60 | 2,046 | `modules/home/ai/plugins/README.md` §Agent context composition | word for word | where the text is edited and when it is recomposed |
+| Documentation lives in two places … | 10 | 396 | `packages/docs/README.md` §Documentation structure | in other words | none |
+| Clan handles multi-machine provisioning … | 10 | 183 | the root `README.md` | in part; the names of the tools are also in `modules/README.md` | none |
+| `machines/` holds one directory … | 10 | 51 | — | dropped: the tree shows it | none |
+| `checks.gitleaks` scans the whole flake source tree … | 10 | 147 | `modules/checks/README.md` | in other words | none |
+| Builds have their own lock … | 15 | 72 | — | kept; a clause on waiting and exit status 75 is added | the whole rule |
+| Cloud machines are declared through terranix … | 40 | 92 | `modules/README.md`, the list of directories | in other words | `modules/terranix/` is named in the next sentence |
+| Each machine carries an `enabled` boolean … | 40 | 343 | — | kept, naming cloud machines | the whole sentence |
+| Agent skills are packaged as apm marketplace plugins. | 50 | 54 | `modules/home/ai/plugins/README.md` §First-party agent skill corpus | in other words | none |
 
-The six pointers added, with their bytes:
+Lost altogether are only what the column "how" calls dropped: two pointers between sections of the old file, the name and one line of a log, the `fleet-ingress` run times of 2026-11-24, a sentence on why the file held no host table, the line that `machines/` holds one directory per machine, and the old headings.
 
-- P1 (524 bytes, opening the file, replacing text in today's `10-repository-overview`): Before working in a directory, read its nearest `README.md`; detail this file leaves out lives there: `modules/README.md` for the module tree, evaluators and their measurements, runtime and darwin clone tests, size classes and remote builders; `modules/checks/README.md` for check definitions; `modules/home/ai/README.md` and `modules/home/ai/plugins/README.md` for agent harnesses, skills and the composition of this file; `pkgs/by-name/vanixiets-publish/README.md` for publishing; and the skills each section below names.
-- P2 (454 bytes, replacing text in today's `10-repository-overview`): Every check on the gated systems and every runtime test declares a size class beside its definition (`testSizes.checks`, `testSizes.vmTests`), and `checks.<system>.test-size-classes` fails the gate on a missing or misnamed entry, so a new check is not mergeable until its class is declared; how a class is measured, the limits, the weekly run of the enormous tests on Pyrite and the alert rules that watch them are in `modules/README.md` §Size classes.
-- P3 (631 bytes, replacing text in today's `15-nix-evaluators`): Where `command -v nix-stock` succeeds and `~/.config/nix-classic/enabled` exists, `nix` is iets' classic mode and `nix-stock` the real Nix: an `iets: falling back to nix` line is not an error; a drvPath from `nix eval` is not written to the store, so take one for a store operation from `nix-stock eval`; anything a host, cluster or release consumes outside the `just` recipes is produced with `nix-stock`; and none of `~/.config/nix-classic/enabled`, `IETS_NIX_FALLBACK` and `IETS_CACHE` is changed without saying so, because that changes what every other agent on the host runs; `modules/README.md` §iets as `nix` has the rest.
-- P4 (93 bytes, replacing text in today's `10-repository-overview`): The clone tests and their records are in `modules/README.md` §On-demand darwin clone tests.
-- P5 (180 bytes, replacing text in today's `15-nix-evaluators`): A pull request bumping the `iets` input is never enqueued before `just nix eval-identity` has passed at its head and the result is posted on it (`modules/README.md` §Evaluators).
-- P6 (222 bytes, replacing text in today's `30-reference-repositories`): Which upstream repositories to read for clan, flake-parts and the dendritic pattern, the CI and Kubernetes layers, and the books behind the domain-modeling skills is listed in `modules/README.md` §Reference repositories.
+### The pointers and short forms in the repository file
 
-The five largest pieces leaving: the size-class mechanics, the weekly run and the alert rules (6,841 bytes over two pieces, to `modules/README.md` §Size classes and the `test-sizes.md` reference); iets classic mode (4,966, to `modules/README.md` §iets as `nix`); the evaluator selection, lock mechanics and iets differences (2,083, to `modules/README.md` §Evaluators); the reference-repository lists (1,926, to a new `modules/README.md` §Reference repositories); and the dated run history of four runtime tests (1,789, dropped).
+- The file opens: "Before working in a directory, read its nearest `README.md`; detail this file leaves out lives there", followed by which README holds what.
+- On size classes: that every check on the gated systems and every runtime test declares one beside its definition, that the gate fails without it, and that limits, measuring, the weekly run and the alert rules are in `modules/README.md` §Size classes.
+- On evaluators: that a host's memory decides which it has, and that `modules/README.md` §Evaluators has the table, the test for which one runs and what iets refuses.
+- On classic mode: when `nix` is iets, that the fallback line is not an error, the drvPath trap, that what a host, cluster or release consumes is produced with `nix-stock`, that no switch is changed without saying so, and that `modules/README.md` §iets as `nix` for an opted-in user has the rest.
+- On lock bumps: that a green bump may be enqueued unread, that an expensive run needs a reason found in the diff, and that a new `iets` is read, and where its diff touches what decides a derivation passes `just nix eval-identity`, before the first deploy or activation that carries it (`modules/README.md` §Validating a lock bump).
+- On clone tests and on reference repositories: the section of `modules/README.md` that has them.
 
 ### Rule sentences carried by reading
 
-The term match cannot see a sentence that carries an obligation in plain words, so each moved sentence with one (never, only, do not, must, before merging, run … on or before, is the test to run) is carried by reading it against its destination. Those the destination lacks today:
+The term match cannot see a sentence that carries an obligation in plain words, so each moved sentence with one (never, only, do not, must, before merging, run … on or before, is the test to run) is carried by reading it against its destination. Those the destination lacked before this change, each now there:
 
 - "Run it on any change to how a host chooses, bounds, locks or wraps its evaluator, and name the result in the change description." (the evaluator-identity oracle) → `modules/README.md` §Recipes, and checking that iets agrees with stock.
-- "`nix-eval-jobs-stock` is the escape hatch for these, and for nothing else." → `modules/README.md` §What iets refuses, which lacks "and for nothing else".
+- "`nix-eval-jobs-stock` is the escape hatch for these, and for nothing else." → `modules/README.md` §What iets refuses, which lacked "and for nothing else".
 - "A case whose time varies with its own timers is fixed in the test, not given a looser timeout or a larger class." → the declaring-and-measuring subsection of `modules/README.md` §Size classes.
 - "`fleet-ingress` … is the test to run for a change to what the collectors filter, route or store." → `modules/README.md` §`fleet-ingress`.
 
 ### Cuts that could harm shared state, and their alternatives
 
 - The jj rules stay in the repository file (from `Checkouts of this repository are commonly colocated …` to the lock sentence, less the explanation of `trunk()` and the comment gate's jj detail), and whole in every user-level surface but the `antigravity` profile's `gemini`, whose checkout has no `.jj/`.
-- iets classic mode leaves the repository file but for P3, which keeps the rules that reach other agents or hosts (produce what a host consumes with `nix-stock`; never change the classic switches or `IETS_CACHE` silently), the drvPath trap, whose error messages do not name their cause, and the test for whether classic mode is in effect. What leaves is the fallback list and the entry points that already evaluate with stock Nix.
+- iets classic mode leaves the repository file but for one paragraph, which keeps the rules that reach other agents or hosts (produce what a host consumes with `nix-stock`; never change the classic switches silently; never set `IETS_CACHE` in a shared file; never activate a hand-made build), the drvPath trap, whose error messages do not name their cause, and the test for whether classic mode is in effect. What leaves is the fallback list and the entry points that already evaluate with stock Nix.
 - The evaluator section keeps where many-attribute evaluations and builds may run, magnetite's memory, the Mac rule, that a waiting evaluation is queueing and a second only queues too, and that a difference between evaluators is reported rather than reconciled.
 - The `mxptywwq` divergence note stays (481 bytes): without it an agent may try to repair a commit on a parked branch that was kept on purpose.
 - `.agents/skills/` shadowing and the tracked `.agents/environment.json` stay; the rest of `.agents/` moves.
@@ -270,8 +312,8 @@ The term match cannot see a sentence that carries an obligation in plain words, 
 - [Risk] A split head and tail drift apart → Mitigation: there is one split, the halves are reviewed as a move, and the check fails when a listed fragment is missing.
 - [Risk] Antigravity's or Hermes' cap changes (A680, A683, A687) → Mitigation: the budgets name the cap they rest on in D2, and A680's violation condition is a conversation whose `RULE[...]` label reports truncation.
 - [Risk] The 20,000-token budget counts tokens Gemini's way (A681) → Mitigation: the design's sum is about 7,054 by an OpenAI tokenizer and 10,134 at 3 bytes per token.
-- [Risk] The repository projection is 203 bytes under its budget and the budget has no margin under Hermes' floor → Mitigation: D9 reports the real size at every composition; Open Questions holds the 19,500 choice.
-- [Risk] Moving text to READMEs makes an agent miss a fact it would have used → accepted for the pieces marked `none` or `low`; the contestable ones are listed above with alternatives.
+- [Risk] The repository file is 25 bytes under its budget and the budget has no margin under Hermes' floor → Mitigation: D9 reports the real size at every composition; Open Questions holds the 19,500 choice.
+- [Risk] Moving text to READMEs makes an agent miss a fact it would have used → accepted, on the evidence of task 1.5; a passage that real work turns out to miss goes back, and the cuts nearest to shared state are listed above.
 - [Limit] `050`'s `inquiry-case:` sentence sends a top-level session's cases to `$XDG_STATE_HOME/agent-logs/inquiry-cases.md`, which on a sandbox home is on a machine nobody collects from, and an Antigravity environment lives for one conversation; cases recorded there are lost unless a subagent's report carries them to a session whose log is kept.
 - [Trade-off] The 38,000-byte budgets on uncapped surfaces block any net growth of the fleet text → raising one is a reviewed one-line change.
 - [Risk] Setup's composition adds seconds before the install returns → about 2.6 s measured with warm caches (report, item D), bounded by the 30 s timeout; the first apm run in a fresh home adds an unmeasured part of the 1.9 s the report attributes to first runs.
@@ -280,7 +322,7 @@ The term match cannot see a sentence that carries an obligation in plain words, 
 
 1. Setup composes the repository file (D6). It lands alone: the file it composes is today's, so the first turn gets its first 23,960 bytes, which already hold the queue, publishing and jj rules.
 2. The mechanism lands at present sizes (D10): the surfaces, the module's warning, `agent-context-budgets`, D9's check of the written file, `just agents context-sizes` and `.omp/config.yml` (D11). No harness receives a different text.
-3. After the test of task 1.5, moved text reaches its destinations (the `to add` rows of the recomputed inventory), with no fragment changed.
+3. After the test of task 1.5, moved text reaches its destinations (the recomputed inventory), with no fragment changed.
 4. The repository tier is rewritten and reordered, and its budget falls to 20,000 bytes in the same pull request.
 5. The split of `060`, the `gemini` lists and their budget land together; `gemini`'s text changes at the next activation of each home.
 
@@ -293,5 +335,5 @@ Besides the architecture reviewer and the person steering: the session that last
 ## Open Questions
 
 - For the session that maintains Hermes: does the fleet's Hermes know its models' windows? If not, `hermes` needs a budget of 18,000 and its own selection.
-- For the person: `020-session-protocol` misses the `gemini` budget by 673 bytes once everything above it is in; raising that budget to 22,300 (a 7% margin) would take it.
-- For the person: the repository budget stays 20,000, with no margin under Hermes' floor, unless 297 more bytes leave the file for a budget of 19,500: the `preferences-nix-development` line (310) or the two username-convention lines (278).
+- For the person: `020-session-protocol` misses the `gemini` budget by 1,638 bytes once everything above it is in; a budget of 23,300 would take it and leave a 3% margin.
+- For the person: the repository budget stays 20,000, with no margin under Hermes' floor, unless 475 more bytes leave the file for a budget of 19,500: the `preferences-nix-development` line (310) and the two username-convention lines (278) would do it.
