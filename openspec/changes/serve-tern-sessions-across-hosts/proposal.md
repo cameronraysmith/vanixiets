@@ -54,7 +54,7 @@ Part 2, the session services on stibnite and pyrite:
 
 Part 3 enables magnetite once pyrite's service has been observed on the host: an attach by a listed key, a refusal of an unlisted one, a restart under a running session, a stop at the memory limit and one revocation. No trial period lies between them. The conditions are in the design's migration plan.
 
-Two keys used for Tern alone may attach, listed on all three hosts: one in the person's Bitwarden vault for the windows on stibnite and pyrite, and the key the phone's Tern app made.
+Two keys may attach: the person's login key, for the windows on stibnite and pyrite and accepted on those two hosts alone, and the key the phone's Tern app made, used for Tern alone and listed on all three hosts.
 Not decided: whether magnetite's sessions run as `cameron` or as an account without administrator rights. The design's open questions give what each means.
 
 What a session host gives an attached viewer: a shell, and any program that shell runs, as the account the session host serves as (on pyrite and stibnite the person's own account); on pyrite that shell can write the account's home and run `sudo` without a password, so whoever holds a listed key is root there, and until attaches are recorded off the host (design D12) such an attach leaves a record only on pyrite itself, where root can change it. A session is not sandboxed. All Tern sessions on a Linux session host share one memory limit, and reaching it ends every one of them, not only the program that grew.

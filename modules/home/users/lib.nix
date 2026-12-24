@@ -252,24 +252,17 @@ in
                   '';
                 };
               };
-              attachKeys = {
-                app = lib.mkOption {
-                  type = lib.types.nullOr loginKeyLine;
-                  default = null;
-                  description = ''
-                    The key the person's Tern windows attach to session hosts
-                    with. Never a login key: those are authorized for ssh and
-                    for root.
-                  '';
-                };
-                phones = lib.mkOption {
-                  type = lib.types.listOf loginKeyLine;
-                  default = [ ];
-                  description = ''
-                    The keys the Tern app on the person's phones attaches
-                    with, each naming its phone in its comment.
-                  '';
-                };
+              attachKeys.phones = lib.mkOption {
+                type = lib.types.listOf loginKeyLine;
+                default = [ ];
+                description = ''
+                  The keys the Tern app on the person's phones attaches to
+                  session hosts with, each naming its phone in its comment.
+                  Never a login key: those are authorized for ssh and for
+                  root. A Tern window attaches with `loginKeys.current`, on
+                  the hosts whose record in `flake.fleet.tern.hosts` sets
+                  `acceptsLoginKey`.
+                '';
               };
               sshKeys = lib.mkOption {
                 type = lib.types.listOf loginKeyLine;

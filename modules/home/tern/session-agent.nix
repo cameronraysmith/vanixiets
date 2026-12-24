@@ -104,7 +104,7 @@ in
                 "--relay"
                 "none"
                 "--authorized-keys"
-                "${tern.attachKeysFile pkgs}"
+                "${tern.attachKeysFile pkgs record.sessionHost}"
               ];
               RunAtLoad = true;
               KeepAlive = true;

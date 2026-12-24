@@ -167,7 +167,7 @@ in
       vanixiets.ternRemote = {
         enable = true;
         uid = 1000;
-        authorizedKeysFile = tern.attachKeysFile pkgs;
+        authorizedKeysFile = tern.attachKeysFile pkgs tern.hosts.pyrite.sessionHost;
         memoryMax = "8G";
       };
 

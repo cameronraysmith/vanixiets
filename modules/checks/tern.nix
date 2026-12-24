@@ -21,7 +21,10 @@
         "file_tree.width"
         "git.inspector_width"
       ];
-      sessionHost.fingerprint = null;
+      sessionHost = {
+        fingerprint = null;
+        acceptsLoginKey = false;
+      };
       records = {
         session-viewer = {
           viewer = true;
