@@ -2,11 +2,14 @@
 with a steering key.
 
 Usage:
-  release-deploy --remote URL --allowed-signers FILE [--key HANDLE] [COMMIT]
+  release-deploy --remote URL --allowed-signers FILE [--updates-by EMAIL]...
+                 [--key HANDLE] [COMMIT]
 
 Run by a person at a workstation. It takes COMMIT, or the newest main commit
 `deploy-proposed` names, prints it with what it adds to the current release,
-and asks for `yes`. It then makes the release commit (that commit's tree and,
+and asks for `yes`. What it adds is listed by commit, newest landing first,
+without the merge commits, whose number it gives; commits whose author has an
+--updates-by address come last and are cut short. It then makes the release commit (that commit's tree and,
 as parents, the `deploy` head and the commit, or the commit alone for the
 first release), signs it, verifies it against FILE, and pushes it to
 `deploy-signed`. advance-deploy's scheduled run moves `deploy` there.
@@ -29,6 +32,7 @@ Stopping the program before the push leaves nothing behind.
 import argparse
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -54,6 +58,9 @@ from deploy_branch import (
 )
 
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+UPDATES_SHOWN = 15
+# What holds the hosts' keys, and what decides whose release they take.
+KEYS = ("sops/", "vars/", "modules/lib/fleet-convergence.nix", "modules/lib/_fleet-source.nix", "modules/home/users/*/meta.nix")
 WHY = """ssh-keygen's line above gives the reason:
   incorrect passphrase   a wrong PIN; it used up one of the security key's tries
   device not found       no security key, or not the one that holds this key
@@ -75,14 +82,49 @@ def ssh_keygen(*args, **options):
     return subprocess.run(["ssh-keygen", *args], env=env, text=True, **options)
 
 
-def listed(commits):
-    """One line per commit; a control character in a subject prints as `?`."""
-    lines = out("log", "--first-parent", "--format=%h %cs %s", commits).splitlines()
-    return ["    " + "".join(c if c.isprintable() else "?" for c in line) for line in lines]
-
-
 def commits(count):
     return f"{count} commit{'' if count == 1 else 's'}"
+
+
+def changes(revisions, *limits):
+    """(author address, line) of each commit that is no merge, the newest
+    landing on main first, and the number of merges; a control character in a
+    subject prints as `?`."""
+    found, merges = [], 0
+    for entry in filter(None, git("log", "-z", "--topo-order", "--format=%P%x09%ae%x09%h %cs %s", *limits, revisions).stdout.split("\0")):
+        parents, email, text = entry.split("\t", 2)
+        if " " in parents:
+            merges += 1
+        else:
+            found.append((email, "    " + "".join(c if c.isprintable() else "?" for c in text)))
+    return found, merges
+
+
+def key_paths(revisions):
+    """Which of KEYS the landings on main changed, compared as wholes so that
+    what a merge commit itself holds counts."""
+    touched = out("log", "-z", "--first-parent", "--diff-merges=first-parent", "--format=", "--name-only", "--no-renames", revisions, "--", *KEYS)
+    paths = {path.strip("\n") for path in touched.split("\0")} - {""}
+    return sorted({next((k for k in KEYS if k.endswith("/") and path.startswith(k)), path) for path in paths})
+
+
+def say_added(revisions, machines):
+    found, merges = changes(revisions)
+    say(f"  adds {commits(len(found))}{f' in {merges} merge' + 's' * (merges > 1) if merges else ''}, newest first:")
+    for email, text in found:
+        if email not in machines:
+            say(text)
+    updates = [text for email, text in found if email in machines]
+    if updates:
+        say(f"    updates, merged by machine: {len(updates)}")
+        for text in updates[:UPDATES_SHOWN]:
+            say(f"  {text}")
+        if len(updates) > UPDATES_SHOWN:
+            by = shlex.join(f"--author={email}" for email in machines)
+            say(f"      and {len(updates) - UPDATES_SHOWN} more; all {len(updates)}: git log --oneline --no-merges -F {by} {revisions}")
+    keys = key_paths(revisions)
+    if keys:
+        say(f"  CHANGES KEYS OR WHO MAY RELEASE: {', '.join(keys)}")
 
 
 def choose(asked, proposed):
@@ -175,7 +217,7 @@ def hand_in(new, signed, head):
     raise Refusal(f"the push to {SIGNED} failed: {pushed.stderr.strip()}")
 
 
-def release(remote, allowed_signers, given, asked, private):
+def release(remote, allowed_signers, machines, given, asked, private):
     require_signer(allowed_signers)
     clone(remote, private)
     head, signed, line = fetch_branch(DEPLOY), fetch_branch(SIGNED), fetch_branch(PROPOSED)
@@ -199,16 +241,13 @@ def release(remote, allowed_signers, given, asked, private):
     if newer:
         say(f"  not the newest: {newer} newer proposed commit{'s stay' if newer > 1 else ' stays'} unreleased")
     if current is None:
-        say(f"  the first release: it covers everything on main up to this commit, {commits(int(out('rev-list', '--count', '--first-parent', main)))}, the newest being")
-        say(listed(f"{main}^!")[0])
+        say(f"  the first release: it covers everything on main up to this commit, {commits(int(out('rev-list', '--count', '--no-merges', main)))} since the repository's first, the newest being")
+        say(changes(main, "--no-merges", "-1")[0][0][1])
     else:
-        added = listed(f"{current}..{main}")
         say(f"  on the current release, main {current[:12]} (deploy {head[:12]})")
         if not verifies(head, allowed_signers):
             say(f"  WARNING: the {DEPLOY} head is signed by none of the steering keys, so no host took it")
-        say(f"  adds {commits(len(added))}, newest first:")
-        for text in added:
-            say(text)
+        say_added(f"{current[:12]}..{main[:12]}", machines)
     say(f"  {SIGNED} holds {holds}")
     try:
         answer = input("Every converging host takes this commit once released. Type yes to sign it: ")
@@ -232,6 +271,7 @@ def main():
     parser = argparse.ArgumentParser(prog="release-deploy", description="Sign a proposed main commit with a steering key and hand it in as a release.")
     parser.add_argument("--remote", required=True, help="repository to release in")
     parser.add_argument("--allowed-signers", required=True, help="allowed-signers file of the steering keys")
+    parser.add_argument("--updates-by", action="append", default=[], metavar="EMAIL", help="author address of a program that merges updates; its commits are listed last")
     parser.add_argument("--key", help="handle file of the steering key; read from the security key when not given")
     parser.add_argument("commit", nargs="?", help="proposed main commit; the newest when not given")
     args = parser.parse_args()
@@ -240,7 +280,7 @@ def main():
         signal.signal(number, signal.default_int_handler)
     with tempfile.TemporaryDirectory(prefix="release-deploy.") as private:
         try:
-            return release(args.remote, args.allowed_signers, key, args.commit, private)
+            return release(args.remote, args.allowed_signers, args.updates_by, key, args.commit, private)
         except Refusal as e:
             print(f"release-deploy: {e}; nothing was handed in", file=sys.stderr)
             return 1

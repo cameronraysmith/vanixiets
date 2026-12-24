@@ -1,9 +1,15 @@
 # nix run .#release-deploy -- [--key HANDLE] [COMMIT]
 # Usage: pkgs/by-name/release-deploy/release_deploy.py. The repository and the
-# signers are the ones the converging hosts follow and accept.
+# signers are the ones the converging hosts follow and accept. The commits of
+# the two Apps that merge updates, flake-updater and Renovate, are listed last;
+# Renovate's address is the one GitHub gives the App vanixiets-renovate.
 { config, lib, ... }:
 let
   inherit (config.flake.lib.fleetConvergence) source signers allowedSignersText;
+  updatesBy = [
+    config.flake.lib.flakeUpdaterIdentity.email
+    "357675885+vanixiets-renovate[bot]@users.noreply.github.com"
+  ];
 in
 {
   perSystem =
@@ -17,7 +23,8 @@ in
             text = ''
               exec ${lib.getExe config.packages.release-deploy} \
                 --remote ${lib.escapeShellArg source.address} \
-                --allowed-signers ${pkgs.writeText "release-signers" (allowedSignersText signers)} "$@"
+                --allowed-signers ${pkgs.writeText "release-signers" (allowedSignersText signers)} \
+                ${lib.concatMapStringsSep " " (email: "--updates-by ${lib.escapeShellArg email}") updatesBy} "$@"
             '';
           }
         );

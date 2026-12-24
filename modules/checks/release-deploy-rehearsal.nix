@@ -68,6 +68,50 @@ let
         "no-answer"
       ];
     };
+    # A person's commit that landed through a batch goes unlisted.
+    batched-commits-dropped = {
+      program = [
+        ''"log", "-z", "--topo-order"''
+        ''"log", "-z", "--first-parent", "--topo-order"''
+      ];
+      fails = [
+        "batch"
+        "batch-first"
+        "batch-people"
+        "batch-updates"
+      ];
+    };
+    updates-among-people = {
+      program = [
+        "if email not in machines:"
+        "if True:"
+      ];
+      fails = [ "batch-people" ];
+    };
+    listed-by-date = {
+      program = [
+        ''"--topo-order", ''
+        ""
+      ];
+      fails = [
+        "batch-first"
+        "batch-people"
+      ];
+    };
+    cut-unsaid = {
+      program = [
+        "if len(updates) > UPDATES_SHOWN:"
+        "if False:"
+      ];
+      fails = [ "batch-updates" ];
+    };
+    keys-unsaid = {
+      program = [
+        "    if keys:\n"
+        "    if False:\n"
+      ];
+      fails = [ "batch-keys" ];
+    };
     failed-signature-ignored = {
       program = [
         ''"-f", key, path).returncode != 0:''
@@ -132,6 +176,8 @@ let
         "unsigned-deploy"
         "interrupted-push"
         "proposed-while-reading"
+        "batch"
+        "batch-first"
       ];
     };
   };
@@ -278,6 +324,38 @@ in
             pside=$(commit origin.git "$side" "$side" none "$p5" "$side")
             nameless=$(git -C origin.git commit-tree "$c1^{tree}" -p "$r1" -m "names no main commit")
 
+            # batch.git: on c1, a merge-queue batch of three pull requests: a
+            # person's commit, 17 updates by a machine, and a person's commit
+            # under vars/ that is dated first but lands last.
+            machine='7+updates[bot]@example.invalid'
+            cp -r origin.git batch.git
+            pull() { git -C work checkout -qB "$1" "$c1"; }
+            pull person
+            echo x >work/person.txt
+            git -C work add -A
+            git -C work commit -qm "fix: batched"
+            pull updates
+            for i in $(seq 17); do
+              git -C work commit -q --allow-empty --author="updates[bot] <$machine>" -m "chore(deps): update $i"
+            done
+            pull keyed
+            mkdir work/vars
+            echo x >work/vars/key
+            git -C work add -A
+            GIT_COMMITTER_DATE="2001-01-01T00:00:00Z" git -C work commit -qm "feat: keyed"
+            pull batch
+            for branch in person updates keyed; do
+              git -C work merge -q --no-ff -m "Merge $(git -C work rev-parse "$branch") into gitea-mq/batch/7" "$branch"
+            done
+            b=$(git -C work rev-parse HEAD)
+            line() { git -C work log -1 --format="    %h %cs %s" "$1" --; }
+            people="$(line keyed)
+            $(line person)"
+            git -C work push -qf "file://$TMPDIR/batch.git" batch:main
+            git -C batch.git update-ref refs/heads/deploy-proposed "$p1"
+            advance-deploy propose --remote "file://$TMPDIR/batch.git" --rev "$b" >/dev/null
+            pb=$(git -C batch.git rev-parse refs/heads/deploy-proposed)
+
             # The variables below belong to one program's run in its own
             # directory: origin.git, tmp for what the program leaves behind,
             # and device.
@@ -362,7 +440,7 @@ in
               refused declined "not confirmed, so nothing was signed" "no\n"
               refused no-answer "not confirmed, so nothing was signed" ""
               state "$p1" - -
-              released first "$c1" "$c1" "covers everything on main up to this commit, 1 commit, the newest being" --key keys/steering
+              released first "$c1" "$c1" "covers everything on main up to this commit, 1 commit since the repository's first, the newest being" --key keys/steering
 
               state "$p5" "$r1" "$r1"
               refused unproposed "main ''${c2:0:12} was not proposed" "yes\n" "$c2"
@@ -460,6 +538,28 @@ in
                 || [ "$(head_of deploy-signed)" != "$r5" ]; then
                 fail "$case" "status $status, deploy-signed $(head_of deploy-signed): $said"
               fi
+
+              rm -rf "$dir/origin.git"
+              cp -r batch.git "$dir/origin.git"
+              state "$pb" "$r1" "$r1"
+              released batch "$b" "$r1 $b" "adds 19 commits in 3 merges, newest first:" --updates-by "$machine"
+              batch_transcript=$said
+              if [ "$(sed -n '/^  adds /,/^    updates/{//!p}' <<<"$said")" != "$people" ]; then
+                fail batch-people "$said"
+              fi
+              # The command printed for the updates left out lists them all.
+              updates=$(sed -n '/^    updates, merged by machine: 17$/,/^  [^ ]/{//!p}' <<<"$said")
+              command=$(sed -n 's/^      and 2 more; all 17: git //p' <<<"$updates")
+              if [ "$(grep -c '^      [0-9a-f]* .* chore(deps): update ' <<<"$updates")" != 15 ] \
+                || [ "$(eval "git -C $dir/origin.git ''${command:-version}" | grep -c 'chore(deps): update ')" != 17 ]; then
+                fail batch-updates "$said"
+              fi
+              [[ $said = *$'\n'"  CHANGES KEYS OR WHO MAY RELEASE: vars/"$'\n'* ]] || fail batch-keys "$said"
+
+              state "$pb" - -
+              released batch-first "$b" "$b" "20 commits since the repository's first, the newest being
+            $(line keyed)
+              deploy-signed holds nothing" --updates-by "$machine"
             }
             # against NAME PROGRAM: every case in a directory of its own, the
             # failed ones listed in NAME/failed.
@@ -470,12 +570,15 @@ in
               : >"$dir/failed"
               cases
               printf '%s\n' "$transcript" >"$dir/transcript"
+              printf '%s\n' "$batch_transcript" >"$dir/batch-transcript"
             }
 
             against real ${lib.getExe (releaseDeploy "real" { })} | tee real.log
             [ ! -s run/real/failed ] || exit 1
             echo "--- one release, as the terminal shows it"
             sed 's/^/| /' run/real/transcript
+            echo "--- one of a batch"
+            sed 's/^/| /' run/real/batch-transcript
             echo "---"
             ${lib.concatStrings (
               lib.mapAttrsToList (name: change: ''

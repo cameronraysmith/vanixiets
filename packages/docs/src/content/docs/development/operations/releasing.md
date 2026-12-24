@@ -38,7 +38,10 @@ You can also deploy a release at once with the [fleet deployer](/development/ope
    just release <commit>     # that commit instead
    ```
 
-3. Read the list. It shows every merge the release adds to the current one.
+3. Read the list. It shows every commit the release adds to the current one, the newest first.
+   Updates made by Renovate and the flake updater come last, and only the newest 15 of them are shown.
+   If a line starts with `CHANGES KEYS OR WHO MAY RELEASE`, look at the changes to the files it names before you go on.
+   The first release has nothing to compare with, so it shows only the number of commits and the newest one.
 4. Type `yes`. Anything else stops, with nothing signed.
 5. Enter the key's PIN when asked, and touch the key when it blinks. The PIN is asked for once more at the start, to read the key.
 
