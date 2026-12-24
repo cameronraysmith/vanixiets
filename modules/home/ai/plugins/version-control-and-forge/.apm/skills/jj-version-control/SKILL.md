@@ -243,6 +243,8 @@ jjr log -r 'divergent()'
 It keeps what others did since.
 If somebody edited files in between, `@` is now divergent, and `wip??` with it: the copy that is `@` is right on disk, the other one may still hold what your operation had moved out of `@`.
 Bring back what is missing and drop the copy, as in [conflicts-and-repairs.md](conflicts-and-repairs.md) §"Two copies of `@`".
+`jj op revert` does not take back a change to `@` itself, such as `jj describe`, once a later edit has been recorded: it reports success and the change stays.
+Check with `jjl log -r @` afterwards, and set it back by hand.
 
 `jj undo` and `jj op restore <id>` are only for a repository nobody else uses. From a workspace of your own `jj op restore` sets the others back too.
 
