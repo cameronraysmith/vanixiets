@@ -16,7 +16,7 @@ attempt_log:
 
 ## Why
 
-The repository has no place for working diagrams of what is being built and in what order, and no tool to check, view or render such diagrams.
+The devshell has no tool to check, view or render architecture models kept as text.
 LikeC4 describes a model and its views as text, checks the model, serves it as live diagrams and exports views as images, d2 and mermaid, but it is published only to npm, so nixpkgs has no package for it and its `export` command downloads its own Playwright browsers at run time.
 Building it from its tagged source with pnpm, as the repository's other source-built packages are built from their lockfiles, gives a `likec4` whose version Renovate proposes and `realize-pin` realizes, and whose exports use the browsers of the `playwright-web-flake` input that the documentation tests already use.
 
@@ -34,21 +34,20 @@ Building it from its tagged source with pnpm, as the repository's other source-b
 - Reason: a source build is the only way to a package that does not download browsers, and the Playwright version selects which browser builds Playwright looks for.
 - Impact: a LikeC4 release that pins another Playwright fails to build, so the fork is rebased onto that Playwright and tagged, or the catalog and lockfile are patched to the fork's version, before likec4 is bumped.
 
-**Planning diagrams and their recipes**
+**LikeC4 in the devshell**
 - From: nothing.
-- To: `docs/notes/planning/` holds one LikeC4 workspace of two projects, `plan` (repositories, runtime, servers and services, order of work) and `stack` (continuous mechanistic compilation), and a README saying they are planning material rather than a source of truth. `pkgs/by-name/planning-diagrams`, run as the `planning-diagrams` app and by `just planning validate|serve|pdf|gen`, validates and serves both projects, renders the `plan` views into a titled six-page PDF, and writes d2 and mermaid copies under the ignored `docs/notes/planning/build/`. The default devshell carries `likec4`, and the recipe reference page lists the four recipes.
-- Reason: one command per action, whose dependencies the package declares, as the justfile's entry-point rule requires.
-- Impact: new checks `package-likec4` and `package-planning-diagrams` on x86_64-linux and aarch64-darwin, each with a test size class.
+- To: the default devshell carries `likec4`. The repository itself holds no LikeC4 model: its own map of the fleet is generated from the inventory (`diagram-fleet-topology`).
+- Reason: the models it is used on belong to other repositories, and a hand-drawn model of the fleet would repeat the generated map.
+- Impact: a new check `package-likec4` on x86_64-linux and aarch64-darwin, with a test size class.
 
 ## Capabilities
 
 ### New Capabilities
-- `planning-diagrams` (stratum: behavioral): a person in the repository can check, view and render the planning diagrams with one command each, from source the repository builds, with no browser downloaded at run time.
-- `planning-diagrams-interface` (stratum: interface): the `likec4` and `planning-diagrams` packages, the `planning-diagrams` app and the `planning` recipe module, the `pnpm` dependency-hash tag, the Playwright version check, and the size classes of the two package checks. Trust boundary: evaluated attributes, builds, and the commands' output on a fleet Mac; not that the diagrams are correct.
+- `likec4-package` (stratum: behavioral): a person in the repository's devshell has a `likec4` that the repository builds from source and that downloads no browser at run time, and a new release arrives through its pin.
+- `likec4-package-interface` (stratum: interface): the `likec4` package, the `pnpm` dependency-hash tag, the Playwright version check, and the size class of the package check. Trust boundary: evaluated attributes and builds; not that every view renders.
 
 ## Impact
 
-- Code: `lib/pins.nix`, `pkgs/by-name/realize-pin`, `pkgs/by-name/likec4` (new), `pkgs/by-name/planning-diagrams` (new), `modules/apps/planning-diagrams.nix` (new), `justfiles/planning.just` (new) and its `mod` line in `justfile`, `modules/devshells/default.nix`, `modules/checks/packages.nix`, `.gitignore`.
-- Docs: `docs/notes/planning/` (new), `packages/docs/src/content/docs/reference/justfile-recipes.md`.
-- Hosts and homes: none; no host or home configuration takes either package.
+- Code: `lib/pins.nix`, `pkgs/by-name/realize-pin`, `pkgs/by-name/likec4` (new), `modules/devshells/default.nix`, `modules/checks/packages.nix`.
+- Hosts and homes: none; no host or home configuration takes the package.
 - Specs: `automate-package-version-bumps`, still open, lists the `depsHash` tags in its `package-version-refresh-interface` delta without `pnpm`; that list gains `pnpm` when the change archives.

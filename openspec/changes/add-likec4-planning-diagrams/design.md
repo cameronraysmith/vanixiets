@@ -27,24 +27,18 @@ The repository pins source-built packages in `pkgs/by-name/<name>/pin.json`, rea
 - **Choice**: `vite-cache-dir.patch` moves Vite's dependency cache to `$LIKEC4_CACHE_DIR`, else `$XDG_CACHE_HOME/likec4`, else `~/.cache/likec4`, per version, because the package is read-only; it sets `cacheDir` in the Vite configuration the CLI's app source shares with every build, the dev server and the preview. Upstream emits TypeScript declarations with tsrs, a prebuilt executable that on Linux is patched for the Nix dynamic linker and `libgcc_s` before the build. `dontStrip` and `dontPatchShebangs` are set.
 - **Why**: with tsrs the turbo build of likec4 1.62.0 took 41 s on stibnite, declarations included, so they are no longer suppressed; stripping and shebang patching over `node_modules` made most of a 394 s fixup in a 753 s build. Nothing under `node_modules` runs through its shebang, since the wrapper runs `node` on the entry point.
 
-### D5. One package for the planning commands, and recipes that only call it
+### D5. The package only, and no model in this repository
 
-- **Choice**: `pkgs/by-name/planning-diagrams` is a `writeShellApplication` with `likec4`, `coreutils`, `git`, ImageMagick and qpdf in `runtimeInputs` and `inheritPath = false`, finding the workspace from `git rev-parse --show-toplevel`. `validate` and `serve` (port 5173, `BROWSER=none`) act on the whole workspace; `pdf` exports the `plan` project's views to PNG, titles six of them in a fixed order with Liberation Sans, joins them with qpdf into `docs/notes/planning/build/big-picture.pdf`, assembled in a temporary directory and moved into place so an open viewer reloads it whole; `gen` writes d2 and mermaid per project, because `likec4 gen` refuses a workspace of several projects. `modules/apps/planning-diagrams.nix` exposes it as an app, and `justfiles/planning.just` holds four one-line recipes that run the app.
-- **Boundary**: the justfile's entry-point rule (`repository-shape-interface`, "Recipe bodies are entry points"; "Recipe logic is a package that declares its commands").
+- **Choice**: the default devshell carries `likec4`, and the repository holds no LikeC4 model, recipe or wrapper.
+- **Why**: the fleet map is generated from the inventory and checked for freshness (`diagram-fleet-topology`), so a LikeC4 model of the fleet would state the same facts a second time by hand; plans for other repositories are kept with those. The `docs/notes/planning/` directory, its commands and its recipes were removed for that reason, and `drv-delta.txt` describes the change as it first landed, with them.
 
-### D6. Two LikeC4 projects in one workspace
+### D6. Size class
 
-- **Choice**: `docs/notes/planning/diagrams/` holds `plan` and `stack`, each with its own `likec4.config.json`; the README states that the diagrams are planning material, how to validate, serve and render them, which names are written as placeholders because the repository is public, and how a private repository binds the real names in a third project.
-- **Why**: LikeC4 finds every config under the workspace, so one command covers both while each project keeps its own names.
-
-### D7. Size classes
-
-- **Choice**: `package-likec4` is `medium` on both systems, from one uncached build each (237 s on stibnite; a 37 s turbo build with every other phase under 30 s on magnetite); `package-planning-diagrams` is `medium` with `measured = false`, having no nixbot runs.
+- **Choice**: `package-likec4` is `medium` on both systems, from one uncached build each (237 s on stibnite; a 37 s turbo build with every other phase under 30 s on magnetite).
 - **Why**: `declare-test-size-classes` requires every gated check to carry a class, and classes from fewer than three runs are revisited once nixbot has three.
 
 ## Risks / Trade-offs
 
-- On x86_64-linux the package has only run `likec4 --version` in its install check; `planning-diagrams validate`, `pdf` and `gen` were run on aarch64-darwin only, and `serve` was not run here.
-- Each size class rests on one build.
-- The PDF's six pages are named in `planning-diagrams.sh`; a view renamed in the `plan` project fails `pdf` until the list is updated.
+- On x86_64-linux the package has only run `likec4 --version` in its install check; validating, exporting and generating were run on aarch64-darwin only.
+- The size class rests on one build per system.
 - A LikeC4 release that pins another Playwright, or whose changes break `vite-cache-dir.patch`, needs the fork or the patch updated by hand before Renovate's pull request can be realized.

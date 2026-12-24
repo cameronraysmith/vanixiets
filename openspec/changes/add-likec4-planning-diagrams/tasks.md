@@ -12,6 +12,7 @@
 
 - [x] 3.1 Add the `plan` and `stack` LikeC4 projects under `docs/notes/planning/diagrams/` and the README — verify: `likec4 validate` passes on the workspace
 - [x] 3.2 Add `pkgs/by-name/planning-diagrams`, the `planning-diagrams` app, `justfiles/planning.just` and its `mod` line, `likec4` in the default devshell, `/docs/notes/planning/build/` in `.gitignore`, the `planning` section of the recipe reference page, and `package-planning-diagrams` `medium`, `measured = false` — verify: `checks.<system>.package-planning-diagrams` builds and `planning-diagrams validate`, `pdf` and `gen` run on aarch64-darwin
+- [x] 3.3 Remove `docs/notes/planning/`, `pkgs/by-name/planning-diagrams` with its app and size classes, and the `planning` recipes, keeping `likec4` in the default devshell — verify: the recipe reference page equals its generator's output, and `checks.aarch64-darwin.test-size-classes` builds
 
 ## 4. Checks
 
