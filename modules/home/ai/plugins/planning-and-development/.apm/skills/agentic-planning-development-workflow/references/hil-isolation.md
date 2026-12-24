@@ -25,7 +25,7 @@ For a sequential, orchestrator-routed apply this is the right tool and no separa
 
 Answer the worktree ask affirmatively when a separate filesystem tree is itself the requirement rather than a convenience.
 The qualifying cases are an external agent framework driving its own process against the repository, a long-running build that must not observe ongoing edits, and a side-by-side comparison of two states.
-Multiple writers concurrently touching the shared working copy is not one of them by default: the preventive mechanic (pre-dispatch concurrent-agent coordination, orchestrator-routed `jj squash --from @`, scoped `jj absorb`) is the parallel-agent coordination protocol in the jj-version-control skill, and it applies whenever the writers can be serialized through the orchestrator.
+Multiple writers concurrently touching the shared working copy is not one of them by default: the way to coordinate them is in `jj-version-control` §"Coordinating concurrent sessions on one join", and it applies whenever the writers can be serialized through the orchestrator.
 
 In a flake repository the separate tree must be a git worktree, because a jj workspace has no `.git` and flake evaluation there degrades to a `path:` source with no revision.
 CLAUDE_JJ_WORKSPACE_ISOLATION=1 therefore selects the jj-workspace form only for non-flake repositories.
@@ -47,8 +47,8 @@ The orchestrator routes each commit as a new commit onto the unit's chain inside
 
 Routing is always downward from the shared empty `[wip]` at `@`, never by mutating `@` itself.
 In development-join mode `@` is the empty `[wip]` commit atop the frozen multi-parent merge, and that `[wip]` is the shared coordination surface every editor writes; content leaves it by routing DOWN into the owning chain with `@` left in place and empty.
-Do not consume the wip with `jj describe @`, and do not relocate `@` below the join with a positional `jj rebase -r @ --insert-before/--insert-after`; either drift removes the surface other actors are concurrently writing.
-For the canonical invariant and the editor-safe routing-down command templates (`jj absorb`, `jj squash --from @ … --keep-emptied`, `jj split --insert-after <chain-tip>`), see the development-join invariant (iii-b) in `jj-version-control`.
+Never describe or move `@` itself.
+The invariant is (iii-b) in `jj-version-control` §"Diamond invariants", the commands are in its §"Routing to a chain: append vs amend".
 
 Integration is jj-native and user-gated.
 The bridge's finishing-a-development-branch step would open a PR; under jj the chain is instead linearized onto main by sequential rebase at completion, and that integration is a user-gated decision.

@@ -15,7 +15,8 @@ The commands and their traps (editors, splitting without a terminal, rebase form
 - Record both starting points: `jj op log -n 1` for going back, and the tip's commit id, `jj log --no-graph -r <tip> -T commit_id`, for comparing afterwards. No backup bookmark is needed.
 - Under a development join, clean the chain by naming its commits; `@` and the join are rebased along. Never use `@` as a source, a target or the end of a range there: write `main..<chain>`.
   Before abandoning a whole chain, take it out of the join (`jj-version-control` §"Adding and removing chains").
-- In a checkout that others share, keep the operation id for reading only: going back with `jj op restore` would undo their work too. Revert your own operations with `jj op revert`.
+- In a checkout that others share, run every command under the checkout's lock (`jj-version-control` §"Two shell functions") and tidy only your own chain.
+  Keep the operation id for reading only: `jj op restore` and `jj undo` can take back the others' work. Go back with `jj op revert`, newest operation first (`jj-version-control` §"Taking an operation back").
 
 ## Steps
 
@@ -51,4 +52,4 @@ The old commit id stays usable although the commit is hidden.
 Comparing `jj diff -r 'main..<tip>'` by eye with a memory of the earlier diff is not a check.
 Then see that the bookmark is on the new tip before pushing.
 
-`jj tidy`, where that alias exists, abandons every mutable change outside `main` and `@`, other sessions' chains included; read `jj-version-control` §"`jj tidy` safety" before using it.
+Do not finish with `jj tidy` under a join: it abandons the join and every chain (`jj-version-control` §"`jj tidy` safety").

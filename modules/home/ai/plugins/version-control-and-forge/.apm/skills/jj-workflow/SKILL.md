@@ -103,16 +103,18 @@ It checks each commit out in its own directory, oldest first, and leaves `@` whe
 - Without `--ignore-changes` it amends every commit with whatever the command wrote.
 - It stops at the first failure. With `--ignore-errors` it goes on but exits 0 and reports nothing, so let the command record its own result.
 - The directory lies inside the main checkout's `.jj`, so a command that asks git sees the main checkout: a flake reference `.#x` fails as "not tracked by Git". Use `path:.#x`, or a separate workspace when the revision or the git metadata matters.
-- `jj bisect run --range 'good..bad' -- <command>` does move `@`; run it in a separate workspace under a join, and finish with the `jj op restore` it prints.
+- `jj bisect run --range 'good..bad' -- <command>` does move `@`; in a repository only you use, finish with the `jj op restore` it prints. In a shared one that would take back the others' work: run it in a separate workspace and forget that workspace afterwards instead.
 - `jj run` needs jj 0.43, `--ignore-changes` 0.44. Before that, loop with `jj new <commit>` in a workspace of its own.
 
 ## Operation log and undo
 
+- `jj undo` is for a repository only you use. In a shared checkout it can take back a neighbour's newest edits and leave your own operation in place; use `jj op revert <id>` there.
 - `jj undo` goes one operation further back each time; `jj redo` goes forward. Both `jj op undo` and the older toggling behaviour are gone.
 - A command that failed or said "Nothing changed" recorded no operation, so `jj undo` after it undoes the one before.
   That can be the snapshot of your edits, whose files then vanish from disk; `jj redo` brings them back.
   Look at `jj op log -n 3` before undoing.
 - `jj op revert <id>` undoes one older operation and keeps the later ones.
+  When files were edited and snapshotted since, it can leave two divergent copies of `@`; the repair is in `jj-version-control` `conflicts-and-repairs.md` §"Two copies of `@`".
 - `jj op restore <id>` sets the whole repository back, including what other workspaces and sessions did since. Where others work in it, revert your own operations instead.
 - Undoing a push does not change the remote and leaves the bookmark conflicted later; `jj redo` at once.
 - A file as it was at an earlier moment: `jj --at-op <id> file show <path>`. All versions of one change: `jj evolog -p -r X`.
@@ -137,7 +139,7 @@ Under a development join that hint, which jj also prints, is wrong; use `jj-vers
 - A new bookmark is pushed by name, `jj git push -b <name>`; plain `jj git push` skips untracked ones, and `--allow-new` no longer exists.
 - A push is refused when any commit in it has no description, has a conflict or matches `git.private-commits`. Fix the commit rather than override the check.
 - A rewritten bookmark is force-pushed without a flag, but refused as "stale info" when the remote moved since the last fetch. Fetch and look at what came in before pushing again.
-- `jj git fetch` can abandon your local commits when their remote bookmark was deleted; `jj undo` brings them back.
+- `jj git fetch` can abandon your local commits when their remote bookmark was deleted; `jj op revert <id of the fetch>` brings them back.
 - When a forge rebase-merged a single chain, `jj rebase -b @ -o 'trunk()' --skip-emptied` drops the copies that landed. Under a join follow `jj-version-control` §"Diamond integration on remote advance".
 
 **Pushing the default branch:** only in a repository that permits it, and only with the person's explicit confirmation or a standing one that the repository's README states with its conditions.
@@ -148,7 +150,7 @@ Where a merge queue, a required check or review guards the branch, push a task b
 
 - A text pattern in a revset is a glob over the whole string: `description("fix")` matches nothing, `description("fix*")` or `description(substring:"fix")` does. `subject("exact title")` compares the first line.
 - The names are `files("path")`, `merges()`, `bookmarks()`, `conflicts()`, `working_copies()`; the singular forms do not exist, and neither does `~/path`.
-- Bound every bulk rewrite with `main..@`: `jj abandon 'empty()'` alone reaches into every other branch.
+- Bound every bulk rewrite with `main..<tip of your chain>`: `jj abandon 'empty()'` alone reaches into every other branch, and under a join `main..@` is everybody's chains.
 - Path arguments are expressions, relative to the current directory. Write a path with brackets, parentheses or `*` as `'file:"app/[id]/page.tsx"'`: parentheses are a syntax error, but `[id]` is read as a glob, matches nothing and makes `jj split` cut off an empty commit. `root-file:"…"` is relative to the repository.
 - The default `jj log` hides most pushed commits; `jj log -r '::@'` shows them.
 
@@ -163,6 +165,6 @@ jj workspace forget <name>      # then delete the directory, whose files stay on
 ```
 
 - In a flake repository the workspace must be colocated, which `jj workspace add` does by itself since jj 0.46.0 from a colocated checkout with `git.colocate = true`. Without `.git`, flake evaluation falls back to a `path:` source with no revision. Check with `jj git colocation status` inside it.
-- Do not pass `--ignore-working-copy` to `jj workspace add`; it leaves the workspace empty on the root commit.
+- Do not pass `--ignore-working-copy` to `jj workspace add`: jj 0.48 refuses it.
 - `<name>@` is the other workspace's `@`. Rewriting it from here makes that workspace stale; `jj workspace update-stale` there refreshes the files.
 - For the choice between a workspace and a git worktree, and for removal hazards, see `jj-version-control` §"Worktree interop".
