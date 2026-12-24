@@ -414,7 +414,7 @@ After a change to the reconcile job, run it first: it takes seconds, while `devl
 The receivers, the store's pipelines and `devloop-reconcile` against the real store are verified by `devloop-ingest` and at deployment, not by these checks.
 
 The change-flow view classifies a build's lane from `ci_build` alone: `pr_number` or `merged_pr_number` on any of the build's rows, or `commit_sha` equal to an `enqueued PR` head in `mq_event`, joined when the panel runs, so a queue entry stored after the build still counts.
-No panel query reads `ci_attribute` except `failing-checks`, within the panel's range; `perses-greptimedb` asserts that bound over the view file.
+No query of that view reads `ci_attribute` except `failing-checks`, within the panel's range; `perses-greptimedb` asserts that bound over the view file.
 `devloop-classify-builds` runs once after each deploy that changes the `ci_build` export query, with the view closed: from a build's attribute rows it writes the repository and the commit onto `ci_build` rows stored without them, and the pull-request number into `merged_pr_number` on rows with neither number, leaving `pr_number` nixbot's.
 
 ### Releases
@@ -769,7 +769,7 @@ Its script ran 11.64 s on Pyrite on 2026-12-02, and 23.81 s in a QEMU VM on 2026
 
 ### `perses-greptimedb`
 
-`perses-greptimedb`, a small test, runs in one systemd-nspawn container, with native login in place of Kanidm (22.17 s of script on Pyrite on 2026-12-02, with the change-flow expectation case and its mutants; 24.38 s the same day with the write refusals held to 405 after a 200 read of the same path, against 26.92 s for the run before).
+`perses-greptimedb`, a small test, runs in one systemd-nspawn container, with native login in place of Kanidm (22.17 s of script on Pyrite on 2026-12-02, with the change-flow expectation case and its mutants; 24.38 s the same day with the write refusals held to 405 after a 200 read of the same path, against 26.92 s for the run before; 23.96 s on 2026-12-23 with the fleet-convergence case and its mutants).
 It holds the telemetry store with Magnetite's databases, devloop tables and store accounts, Perses from `flake.modules.nixos.perses`, and nginx with the module's vhost on plain HTTP.
 What it establishes: the header of `modules/vm-tests/perses-greptimedb.nix`; the refusal of a request without a session is a 401.
 It establishes nothing about Kanidm's refusal or admission, TLS and ACME, R2 storage, OOM behaviour, or what a chart renders.

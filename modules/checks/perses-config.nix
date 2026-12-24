@@ -8,6 +8,10 @@
 # clause number it targets, and the check requires the first failure it
 # reports to be that clause's, so a mutant rejected for another reason does
 # not count for its clause.
+#
+# It also holds the fleet-convergence view's servers query, a committed text,
+# to flake.lib.fleetConvergence: the hosts, their waves and which of them
+# follow releases. Each mutant plan must be refused.
 { config, lib, ... }:
 let
   credsDir = "/run/credentials/perses.service";
@@ -314,6 +318,23 @@ let
     in
     fs == [ ] || !(lib.any (f: lib.hasPrefix "${clauseOf n}: " f) fs)
   ) mutants;
+  convergencePlan = config.flake.lib.fleetConvergence // {
+    inherit (config.flake.lib) machineSystems;
+  };
+  convergenceView = lib.importJSON ../nixos/perses/resources/dashboard-fleet-convergence.json;
+  convergenceFailures =
+    plan: config.flake.lib.persesConvergenceFailures (convergencePlan // plan) convergenceView;
+  convergenceAccepted = lib.filterAttrs (_: plan: convergenceFailures plan == [ ]) {
+    enrolledChanged.enrolled = if convergencePlan.enrolled == [ ] then [ "pyrite" ] else [ ];
+    observeOnlyChanged = {
+      enrolled = [ "pyrite" ];
+      observeOnly = [ "pyrite" ];
+    };
+    waveMoved.waves = [ [ ] ] ++ convergencePlan.waves;
+    hostDropped.waves = lib.init convergencePlan.waves;
+    macEnrolled.enrolled = convergencePlan.enrolled ++ [ "argentum" ];
+    laptopChanged.laptops = [ ];
+  };
   clausesCovered = lib.unique (map clauseOf (lib.attrNames mutants));
 in
 {
@@ -339,6 +360,12 @@ in
             "perses-config: accepted a serving mutant, or rejected it for another clause: ${
               builtins.toJSON (lib.mapAttrs (_: failures) misjudged)
             }";
+          assert lib.assertMsg (convergenceFailures { } == [ ])
+            "perses-config: the servers query of dashboard-fleet-convergence.json does not hold flake.lib.fleetConvergence's hosts; put these in place of its VALUES list and its list of checks: ${
+              lib.concatStringsSep " and " (convergenceFailures { })
+            }";
+          assert lib.assertMsg (convergenceAccepted == { })
+            "perses-config: the servers query is accepted for another convergence plan: ${builtins.toJSON (lib.attrNames convergenceAccepted)}";
           pkgs.runCommand "perses-config" { passthru = { inherit failures valid mutants; }; } ''
             ${lib.concatStrings (
               lib.mapAttrsToList (

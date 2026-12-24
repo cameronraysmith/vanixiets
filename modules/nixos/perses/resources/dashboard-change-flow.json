@@ -118,6 +118,13 @@
       "deploys": {
         "kind": "Panel",
         "spec": {
+          "links": [
+            {
+              "name": "Fleet convergence",
+              "url": "/projects/fleet/dashboards/fleet-convergence",
+              "tooltip": "Which release each server runs, which it should run, and why they differ"
+            }
+          ],
           "display": {
             "name": "Deploys",
             "description": "Per 24 h from the range start, by host: activations that changed the host's closure, and those of them with no attribution entry (no hold of that closure on the host still valid and unreleased, and no convergence line with a commit naming that closure before the host's next activation), which no change is counted as having reached."
