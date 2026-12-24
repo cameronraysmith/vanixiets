@@ -1,59 +1,102 @@
 ---
 name: preferences-prose-clarity
-description: Sentence-level prose discipline grounded in reader-expectations research (Gopen & Swan, Pinker, Williams, Thomas & Turner, McEnerney). Use when writing or editing any prose — documentation, code comments and docstrings, commit messages, working notes, published AGENTS.md or CLAUDE.md files, reports, PR descriptions — when reviewing text for clarity or AI-writing patterns, when calibrating certainty of claims, or when making the smallest safe repair to someone else's text.
+description: The one standard for prose, for a reader who knows only the text in front of them. Use when writing or editing any prose, such as documentation, code comments, commit messages, reports, PR descriptions or AGENTS.md files; when putting a question, a decision or an action to a person; when reviewing text for clarity or AI-writing patterns; when calibrating the certainty of claims; or when making the smallest safe repair to someone else's text.
 ---
 
 # Prose clarity
 
-Every rule below serves one criterion: minimize reader processing cost.
-The grounding is Williams, Gopen & Swan, Pinker, Thomas & Turner, and McEnerney; reason from those frameworks, not Strunk & White folklore.
+One criterion decides: the intended reader understands the text at the first reading, without asking and without guessing.
+Where rules conflict, the one that saves this reader more work wins, and any of them is broken sooner than writing something awkward.
 
-## The rules
+## Before writing: what the reader knows
 
-1. Curse of knowledge: before writing, name the intended reader, for every message, chat and briefs included.
-    Define any term that reader would pause on.
-    Give a one-sentence map before a multi-paragraph argument.
-    A frequent case is an undefined internal reference: a stage, wave or task number, a conversational code such as Q3, an agent name, "the operator", or "the plan", which the reader has no way to look up.
-    Repair it by stating what the label stood for, and a cited decision by stating its reason; keep a pointer only if the reader can follow it (`preferences-style-and-conventions` §Terms the reader can resolve), and in a code comment keep none except a link that its §Code comments allows.
-2. Old before new: open sentences with information the reader already has (topic position); land the key new information at the end (stress position).
-    Reorder before you cut.
-3. Characters as subjects, actions as verbs: repair nominalizations ("the failure of X to act" becomes "X failed to act"), except technical terms and nouns serving as the established topic.
-4. Locality: keep subject, verb, and object close; avoid center-embedding; split sentences over ~30 words; vary sentence length and structure.
-5. Cohesion and coherence: within a paragraph, keep a consistent topic thread across sentence subjects, and make exactly one stated point.
-    For multi-paragraph text, fix the point and structure first, sentences second.
-6. Concreteness: prefer specific words over abstractions; replace vague evaluation with a mechanism, action, or measure.
-7. Calibrated claims: match certainty to evidence.
-    Keep hedges that carry information ("suggests", "n=3", "consistent with", confidence intervals); cut hedges that carry none ("it's worth noting", "arguably", throat-clearing openers).
-    Never strip epistemic qualifiers from scientific or technical claims.
-8. Passive voice is correct when the agent is unknown or irrelevant, or when it serves rules 2 or 5; otherwise prefer active.
-9. No slop: no formulaic scaffolding ("In today's …", "Here's the thing", "Let's dive in"); no "it's not X, it's Y" tics; no stock phrases or dead metaphors ("game-changer", "leverage", "delve", "landscape"); no transition chains ("Additionally… Furthermore… Moreover"); no paragraph-closing recaps or moralizing codas; no converting prose to bullets unless the content is a genuine list; one consistent term per concept; never fabricate citations, numbers, or support.
-10. Stance: default to classic style — direct, confident, prose as a transparent window, reader as an intellectual equal.
-    Frame the text inside the reader's problem, not the writer's process.
-11. Editing others' text: make the smallest repair that fixes a confirmed defect; preserve facts, quantities, names, dates, quotes, code, units, scope, attribution, register, voice, and epistemic qualifiers; add no claims; prefer a no-op over an uncertain edit.
-12. Escape hatch: break any rule here sooner than write something awkward or ambiguous.
-    When rules conflict, minimize reader processing cost.
+- **Name the reader and what they have seen.**
+  Someone who comes back after hours, or reads twenty such texts in a row, does not remember the last one, and has not seen the writer's files, plans or other conversations.
+  This reader lacks the writer's context, not the writer's wits: supply what they have not seen, and do not explain what they know.
+- **Go through every thing, place, number and name in the text.**
+  At its first mention each is either known to this reader for certain, or introduced by its full name and what it is.
+  "The page", "the old one", "your private repository" and "the release path" are names only the writer can resolve: say which page and which repository, and what the path does.
+- **List instead of counting, quote instead of dating.**
+  "These five limits" sends the reader looking for them; "your answer of 22:17" asks for a memory nobody has. Give the limits, and the words that were said.
+- **A code, a coined word or a label of the work** (a stage, a task number, an agent's name) is replaced by what it stands for, or follows it in brackets.
+  An established technical term stays; never trade a precise term for a vaguer everyday word.
+- **If a fact is missing, find it.**
+  Better sentences do not repair a text that lacks its facts; they hide the gap.
+  An editor who can verify a name or a definition adds it, which is not a new claim; one who cannot says what is missing.
+- **Leave out what the reader said or already accepted**, and the story of how the text or the work came about.
+  Write about the subject, not about the document, the page or the system that shows it.
 
-## Conversational register
+## A text that asks for a decision or an action
 
-The rules above govern prose on the page; they govern a chat-style answer the same way, where the closing line is what the reader acts on.
+It is read alone, so it stands alone.
+It answers these, in the order that suits the case, and none is left to be inferred:
 
-A factual investigation, asked as a yes-or-no question.
-Do: "No: `fetch_with_backoff` only retries on 5xx, a timeout raises immediately, and the caller in `sync.rs:112` doesn't catch it, so a slow network drops the sync silently."
-Do not: "I traced through `fetch_with_backoff`'s retry logic; there's handling for several error categories, and timeouts might fall into one that isn't fully covered, though it's hard to say without digging further."
-The do-not side never answers the question asked; the hedge substitutes for a decision the evidence already supports.
+1. What is the situation now, in a sentence that would make sense to someone who has forgotten it?
+2. What exactly is asked: which act, on which thing, where?
+3. What changes with a yes, including an earlier answer it takes back?
+4. What stays or follows with a no?
+5. What does the reader have to do, with what, and for how long? "Nothing" is an answer too.
+6. What is recommended, and the one reason that carries it?
+7. What can go wrong, and how is it undone, where that matters?
 
-An engineering recommendation.
-Do: "No. The handler is idempotent and the caller already retries with backoff; a second retry layer would double-process events on partial failure. Leave it as-is."
-Do not: "That's a good question — there are real tradeoffs either way, since a retry queue adds resilience but also complexity. It depends on your priorities."
-The do-not side opens with unearned agreement and closes by summarizing the tradeoff instead of choosing one.
+One text asks one thing, and the recommendation answers the question as asked.
+Say what the act changes for the reader, not what it unblocks for the writer.
 
-## Highest-blast-radius prose
+Then cut everything on which neither the answer nor the act depends: history, inventories, how it works inside, risks nobody would weigh.
+Aim for 80 to 180 words, and exceed them rather than leave one of the answers out; if it takes far more, the question is too big.
+Further detail is offered behind a link, and the text can be answered without it.
 
-Published, binding, or long-lived prose — repo-level AGENTS.md and CLAUDE.md files, specs, API-adjacent docs — gets strong care under this skill, not fast decisions.
-For such files, name the cold reader explicitly: an agent or human with no ambient context about the machines, conventions, or history the author takes for granted.
+Inside a running exchange, where the reader has the situation in front of them, a question may leave out what was just said; what a yes and a no change is still named.
 
-## Related skills
+## Sentences
 
-For bulk de-slopping of AI-generated text, use the `unslop` skill's audit and two-pass rewrite flow; this skill supplies the standing criteria it operates under.
-For document structure, frontmatter, and provenance conventions, see `preferences-documentation`.
-For file-level markdown formatting and naming, see `preferences-style-and-conventions`.
+- **Lead with the answer**, then the evidence. In a chat the closing line is what the reader acts on.
+- **Old before new**: begin a sentence with what the reader already has, and put the new and important part at its end.
+- **Actors as subjects, actions as verbs**: "X failed to act", not "the failure of X to act". The passive is right where the actor is unknown or does not matter.
+- **Keep subject, verb and object close**, and split a sentence that holds more than one thought.
+  Do not go the other way into clipped fragments: an article, a verb or a "because" left out is work for the reader.
+- **One point to a paragraph, one term for one thing.**
+- **Say how the parts relate and what is done with them**: "X measures what Y proposes, and Y changes after each measurement", not "one system for one purpose: X, and Y".
+- **Concrete over abstract**: the mechanism, the act or the measure instead of an evaluation. Do the arithmetic for the reader.
+- **A figure, a quotation or a source stands in the text only as it was found**, never invented or filled in from memory.
+- **The text agrees with itself**: no recommendation goes past a limit it states.
+- **Certainty matches the evidence.** Keep a hedge that carries information ("n = 3", "not checked"), cut one that carries none, and never pile them up.
+
+## What to take out
+
+Repair what is there, not what a list of words flags; a single match proves nothing.
+
+- **Staging**: an announcement of the next sentence, a question the writer answers himself, a one-line verdict that repeats the paragraph, a closing summary or moral.
+- **Not X but Y** where nobody claimed X, and objections nobody raised.
+- **Groups of three** filled up for the sound, and paragraphs that all make the same move.
+- **Inflation**: significance, sales words, borrowed authority ("experts say"), stock words such as "crucial", "robust", "landscape", and "serves as" for "is".
+- **Metaphor in place of the thing**, and tools or data that "want", "decide" or "tell": say what happens and who does it.
+- **Formatting as decoration**: bold on every noun, headings the first sentence repeats, bullets for what is not a list, dashes as the only connector.
+- **Leftovers of a chat**: praise, offers, remarks about the model.
+
+## Editing someone's text
+
+Make the smallest repair of a defect you can name, and rather none than an uncertain one.
+Protect facts, numbers, dates, names, quotations, code, limits, exceptions, the strength of each claim, requests and deadlines, and the writer's voice; add no claim.
+Then compare with the original.
+
+## The check
+
+Before a text goes to a person who must act on it, read it as that person: no file open, nothing remembered.
+Better, give it to an agent that knows nothing else and ask it what is asked, what a yes and a no change, what the reader must do, and what it had to guess.
+Every guess is a defect of the text.
+
+## Two examples
+
+A question.
+Do not: "May the release path be switched on?"
+Do: "The servers take their configuration from the branch `release` of `example/infra`, but nothing fills that branch yet. May we switch on the job that proposes each merged change for it? No server changes by this; you approve each release yourself afterwards."
+
+An answer.
+Do not: "I traced through the retry logic; timeouts might fall into a category that isn't fully covered, though it's hard to say."
+Do: "No: `fetch_with_backoff` retries only on 5xx, a timeout raises at once, and the caller in `sync.rs:112` does not catch it, so a slow network drops the sync silently."
+
+## Neighbours
+
+`preferences-documentation` has the structure of documents, `preferences-style-and-conventions` formatting, names and code comments.
+Long-lived and binding texts, such as specifications and AGENTS.md files, get the check above from a reader without any context.

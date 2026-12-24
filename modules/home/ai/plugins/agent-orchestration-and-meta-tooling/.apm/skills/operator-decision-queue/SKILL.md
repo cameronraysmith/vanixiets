@@ -32,7 +32,7 @@ The file has these sections, in this order, and keeps every heading even when a 
 | Section | What goes in it |
 |---|---|
 | Expedite | Stale state already on `main` or a host that is costing now: a fix merged but not deployed, a failing job, a host behind. |
-| Decisions for you | One-line decisions, the one whose answer settles the most others first and then by cost of delay, each ending with `Recommended: <choice>.` |
+| Decisions for you | Decisions, the one whose answer settles the most others first and then by cost of delay. Each is one list item that can be answered from its own text (see "Who reads the queue") and names its recommendation with `Recommended: <choice>.` |
 | Actions for you | Things the human does at a machine, ordered by the same rule: what, on which machine, roughly how long. |
 | In flight | Stage (building, verifying, publishing, deploying), owner, and change id or PR. |
 | Blocked | Each item with what unblocks it. |
@@ -44,7 +44,7 @@ The file has these sections, in this order, and keeps every heading even when a 
 Actions rank with the decisions, although they stand in a section of their own: an action that should come before a decision says so in its item (`before D12`).
 Every item carries the date it entered the list (`Since MM-DD`) and its owner (a session or agent name, or "you").
 Once a PR exists, its number goes into the item text (`#1234`), and the item keeps it when it moves to Done.
-Before a decision enters the list, search the past sessions for what the human has already said or been advised on it (`meta-search-sessions`), and say the result in one line of the item, or of its page: what was said, where and on which date, and whether the recommendation agrees with it, or why it differs now.
+Before a decision enters the list, search the past sessions for what the human has already said or been advised on it (`meta-search-sessions`), and say the result in a sentence of the item, or of its page, that quotes the human's words: what was said, where and on which date, and whether the recommendation agrees with it, or why it differs now.
 A search that found nothing is said as well.
 What the human has already decided is not asked again; it is raised only when a fact the decision rested on has changed, and the item names that fact.
 
@@ -56,6 +56,7 @@ Every item carries a code for life, a letter followed by a number:
 - `A` an action for the human;
 - `W` work an agent owns.
 
+The text must read correctly with the code removed: a code finds an item and never explains it.
 The code stays with the item as it moves between sections, into Decided and Done included, and is never reused.
 When a decision leads to work, the work enters as a new `W` item, and the decided `D` item names it.
 
@@ -135,6 +136,7 @@ Each session keeps its queue under `logs/todo/` and writes only its own:
 - roster: `logs/todo/sessions.md`, kept by a workspace's orchestrator and written by it alone (see Sessions).
 
 A session name is one short word, lower case in paths (`logs/todo/north.md`) and upper case in threads and the inbox (`NORTH`).
+Text for the human says what a session does; its name alone means nothing to them.
 
 The human reads and marks `logs/todo/<session>.md` in an editor open beside the session, so that path is the one file both of them change, and it never stops being the queue.
 This relies on two properties of that editor, which Tern has: it reloads an unmodified view when the file changes on disk, and it does not save an unsaved change over a version it has not loaded, offering a comparison instead; an editor without both needs the human to reload before marking.
@@ -295,15 +297,15 @@ Reply by code in any session, or mark the item in its own queue (`logs/todo/<ses
 - [ ] D7 Deploy alpha: the hourly backup fix is on main, alpha still runs yesterday's generation and the job fails every hour. Recommended: deploy now. Since 12-01, owner north
 
 ## NORTH: Decisions for you
-- [?] D12 Parser library for the import change: X or Y. Recommended: X. On 11-20 you were advised Y in session north, for its smaller size; X now, because the files have outgrown memory. Since 12-01, owner BuildB
-  - NORTH: X streams the input; Y loads it whole.
+- [?] D12 The nightly import into `example/shop` stops when a supplier's file is larger than the server's memory, because its parser Y loads the file whole. Shall we replace Y by the parser X, which reads the file piece by piece? Yes: imports of any size run, and one day of work by an agent. No: files above 4 GB go on failing and are split by hand. You do nothing in either case. On 11-20 you were advised Y in session north, because it is smaller; the files have grown since. Recommended: yes. Since 12-01, owner BuildB
   - Does X build on darwin?
+  - NORTH: Yes. We built X on your Mac today and imported last week's largest file, 6 GB, with it.
 
 ## NORTH: Actions for you
-- [ ] A11 Plug the YubiKey into beta and touch it to re-enroll: at beta, about 2 minutes. Since 12-01, owner you
+- [ ] A11 Plug your YubiKey into beta, run `enroll-key` there and touch the key when it blinks: about 2 minutes. Until then beta accepts only your password, because its new disk does not know the key yet. Since 12-01, owner you
 
 ## SOUTH: Decisions for you
-- [ ] D13 Dashboard colours: the fleet palette or the default. Recommended: the fleet palette. Since 12-01, owner south
+- [ ] D13 May the dashboard at `status.example.net` use the colours of your other pages instead of Grafana's own? Yes: the colours change at the next deploy, and nothing else. No: it stays as it is. Recommended: yes, because red then means the same on every page. Since 12-01, owner south
 ```
 
 ## Example queue
@@ -327,14 +329,14 @@ If your editor shows a conflict after you mark, your mark is not saved: reload a
 
 # Decisions for you (the one that settles the most others first)
 
-- [?] D12 Parser library for the import change: X or Y. Recommended: X. On 11-20 you were advised Y in session north, for its smaller size; X now, because the files have outgrown memory. Since 12-01, owner BuildB
-  - NORTH: X streams the input; Y loads it whole.
+- [?] D12 The nightly import into `example/shop` stops when a supplier's file is larger than the server's memory, because its parser Y loads the file whole. Shall we replace Y by the parser X, which reads the file piece by piece? Yes: imports of any size run, and one day of work by an agent. No: files above 4 GB go on failing and are split by hand. You do nothing in either case. On 11-20 you were advised Y in session north, because it is smaller; the files have grown since. Recommended: yes. Since 12-01, owner BuildB
   - Does X build on darwin?
-- [ ] D9 Old browser profiles: archive (2 GB), then delete the 40 GB originals irreversibly. Recommended: yes. Searched past sessions: nothing earlier. Since 11-30, owner north
+  - NORTH: Yes. We built X on your Mac today and imported last week's largest file, 6 GB, with it.
+- [ ] D9 May we delete the 40 GB of old browser profiles in `~/old-profiles` on alpha, once an archive of 2 GB with their bookmarks and passwords has been checked? Yes: the originals are gone for good, and alpha has room for a month of backups. No: the backups stop in about a week, when the disk is full. Recommended: yes. Searched past sessions: nothing earlier. Since 11-30, owner north
 
 # Actions for you
 
-- [ ] A11 Plug the YubiKey into beta and touch it to re-enroll: at beta, about 2 minutes. Since 12-01, owner you
+- [ ] A11 Plug your YubiKey into beta, run `enroll-key` there and touch the key when it blinks: about 2 minutes. Until then beta accepts only your password, because its new disk does not know the key yet. Since 12-01, owner you
 
 # In flight
 
@@ -355,7 +357,7 @@ If your editor shows a conflict after you mark, your mark is not saved: reload a
 
 # Decided
 
-- [x] D5 Build the darwin test account (12-01; W10)
+- [x] D5 Yes: agents get a test account of their own on the Mac, apart from yours (12-01; W10)
 
 # Done
 
@@ -365,12 +367,16 @@ If your editor shows a conflict after you mark, your mark is not saved: reload a
 ## Who reads the queue
 
 The queue's one reader is the person steering, who reads it cold, often hours after it was written and on a phone.
-Every item, thread entry and reply about an item follows `preferences-style-and-conventions` §Terms the reader can resolve: a word that reader cannot look up is replaced by what it stands for.
+Every item, thread entry and reply about an item follows `preferences-prose-clarity`, and a decision or an action follows its section on texts that ask for one: how things stand now, what exactly is asked, what a yes and what a no changes, what the human has to do, and the recommendation with its reason.
+Write it from the facts, not from the notes of another agent, which are shorthand.
+Before an item enters the list, an agent that knows nothing else reads it and says what is asked, what a yes and a no change and what it had to guess; repair what it guessed.
+A long list stays readable by its order and by one question to an item; an item that needs more than about 150 words to be answerable gets a page (see [references/pages.md](references/pages.md)).
 
 ## Common mistakes
 
 - Folding Expedite into Decisions: stale state already costing now goes first, with the action that clears it.
 - An item without its date or owner: its age is the signal that it is stuck.
+- A decision that does not say what a no means, or that names "the page", "the plan" or "these limits" without saying which: the human asks back, and the item has cost two readings.
 - A decision without a recommendation: the human has to work out the answer instead of marking it.
 - Copying work-item detail (acceptance criteria, task lists) into the queue instead of naming the OpenSpec change, Linear issue or PR.
 - Writing another session's queue, or one shared file, instead of only the session's own `logs/todo/<session>.md`.
