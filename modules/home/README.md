@@ -150,7 +150,7 @@ The fifth builds the `claude-sandbox` profile, which runs in a hosted agent sand
 
 ## Children
 
-- `agents/` — agent CLIs (apm, cursor-agent, droid, gemini-cli, claudebox, claude-monitor, golem, hindsight, ouroboros); secret-free like `herdr/`, because the harness supplies credentials at run time, whereas `ai/` reads sops secrets.
+- `agents/` — agent CLIs (apm, droid, gemini-cli, claudebox, claude-monitor, golem, hindsight, ouroboros); secret-free like `herdr/`, because the harness supplies credentials at run time, whereas `ai/` reads sops secrets.
   Distinct from the `agents-md` module under `modules/`, which generates the per-harness context files (`AGENTS.md`, `CLAUDE.md`, and others).
 - `ai/` — agent tooling that needs sops secrets (opencode, moshi); indexed by its own README.
 - `base/` — sops-nix wiring, including activation without systemd.
