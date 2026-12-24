@@ -10,8 +10,8 @@
     # sops-install-secrets, python3.14-onnxruntime, nix-index-database and
     # markdown-preview.nvim.
     "https://nix-community.cachix.org"
-    # numtide serves the llm-agents packages (codex, omp, cursor-agent, droid
-    # and more, several releases a week) and iets; clan serves nix-grpc-store
+    # numtide serves the llm-agents packages (codex, omp, droid and more,
+    # several releases a week) and iets; clan serves nix-grpc-store
     # and its plugin, zerotierone for darwin and niks3. Both advertise priority
     # 30, ahead of cache.nixos.org, which would send every nixpkgs lookup to
     # them first.
