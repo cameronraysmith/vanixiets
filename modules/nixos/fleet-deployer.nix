@@ -33,7 +33,7 @@
 let
   d = config.flake.lib.fleetDeployer;
   secretsModule = config.flake.modules.nixos.secrets;
-  inherit (config.flake.lib.fleetConvergence) startUpConfig;
+  inherit (config.flake.lib.fleetConvergence) startUpConfig allowedSignersText signers;
 in
 {
   flake.modules.nixos.fleet-deployer =
@@ -54,6 +54,9 @@ in
           {
             # The bounds a converging host's own start-up step has.
             inherit (startUpConfig) startUpTimeout startUpGrace;
+            # Who may sign a release, as this host's configuration says and
+            # never as the commit to deploy does.
+            allowedSigners = "${pkgs.writeText "release-signers" (allowedSignersText signers)}";
           }
           // cfg.requestConfig
           // {

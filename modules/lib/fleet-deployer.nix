@@ -481,6 +481,13 @@ in
       machines = lib.attrNames inventory;
       requesters = lib.mapAttrs (_: r: r.machines) requesters;
       cacheStore = "https://cache.scientistexperience.net";
+      # False: a request may name any built commit on main, and one that names
+      # none deploys main's head. True: a commit the newest release, the signed
+      # head of the source's branch `deploy`, does not contain is refused, with
+      # that release named; `just release` makes one that contains it. A request
+      # that names none then deploys the release, and a missing or unverified
+      # head of `deploy` refuses every deploy.
+      requireRelease = false;
       # The repository a commit is taken from, the directory in it that holds
       # the flake, and what git needs in its environment to read it.
       source = {

@@ -10,7 +10,7 @@ This page describes how releases work once they are on. Today:
 - **No server follows releases.** `enrolled` in `modules/lib/fleet-convergence.nix` is empty, so nothing deploys by itself and none of the posts below arrive. Servers are deployed with the fleet deployer or by hand.
 - **Nothing can be released.** The job that offers merged commits for release is not declared, so `just release` ends with `deploy-proposed does not exist: no main commit was proposed yet`.
 - **The jobs that move `deploy` and the waves are not declared either.**
-- **The fleet deployer takes any merged commit.** Later it will take only released ones, and a request that names no commit will deploy the newest release instead of the head of `main`.
+- **The fleet deployer takes any merged commit.** The check that it takes only commits the newest release contains is built and off. Any commit up to that release will do, also one you did not sign by itself. A request that names no commit will then deploy the newest release instead of the head of `main`.
 :::
 
 A merge changes no server.

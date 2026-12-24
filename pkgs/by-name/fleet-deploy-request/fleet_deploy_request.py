@@ -84,6 +84,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from deploy_branch import DEPLOY, Refusal, released_main, require_verified
+
 STATUS = {
     "deployed": 0,
     "released": 0,
@@ -455,18 +457,44 @@ class Deployer:
         return command if self.config["targets"][machine]["deployUser"] == "root" else f"sudo {command}"
 
     # -- the commit gate ---------------------------------------------------
-    def fetch(self) -> str:
+    def fetch(self) -> tuple[str, str | None]:
+        """The heads of the source's main and, while a release is required,
+        of its deploy branch: None when it has none."""
         if not (self.mirror / "HEAD").exists():
             run(["git", "init", "--quiet", "--bare", str(self.mirror)], check=True)
-        run(["git", "-C", str(self.mirror), "fetch", "--quiet", "--no-tags", self.config["source"]["address"],
-             "+refs/heads/main:refs/heads/main"], check=True,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **self.config["source"]["environment"]})
-        return output(["git", "-C", str(self.mirror), "rev-parse", "refs/heads/main"])
+        address = self.config["source"]["address"]
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **self.config["source"]["environment"]}
+        branches = ["main"]
+        # A listing that fails ends the request; only an answer without the
+        # branch says that it is missing.
+        if self.config["requireRelease"] and output(["git", "ls-remote", "--heads", address, f"refs/heads/{DEPLOY}"], env=env):
+            branches.append(DEPLOY)
+        run(["git", "-C", str(self.mirror), "fetch", "--quiet", "--no-tags", address,
+             *(f"+refs/heads/{b}:refs/heads/{b}" for b in branches)], check=True, env=env)
+        heads = [output(["git", "-C", str(self.mirror), "rev-parse", f"refs/heads/{b}"]) for b in branches]
+        return heads[0], heads[1] if len(heads) == 2 else None
+
+    def released(self, head: str | None) -> str:
+        """The Main: commit of the newest release, the head of deploy signed
+        by a signer of the configuration this program runs under."""
+        if head is None:
+            raise Outcome("refused", f"there is no release to deploy from: the source has no branch {DEPLOY}")
+        # deploy_branch's git commands find their repository by GIT_DIR, which
+        # would misdirect every later git and nix command.
+        os.environ["GIT_DIR"] = str(self.mirror)
+        try:
+            require_verified(head, self.config["allowedSigners"], f"the head {head[:12]} of {DEPLOY} is not a signed release")
+            return released_main(head)
+        except Refusal as refusal:
+            raise Outcome("refused", str(refusal))
+        finally:
+            del os.environ["GIT_DIR"]
 
     def gate(self, commit: str | None) -> str:
-        head = self.fetch()
+        head, deploy = self.fetch()
+        release = self.released(deploy) if self.config["requireRelease"] else None
         if commit is None:
-            return head
+            commit = release or head
         try:
             full = output(["git", "-C", str(self.mirror), "rev-parse", "--verify", "--quiet",
                            f"{commit}^{{commit}}"])
@@ -474,6 +502,9 @@ class Deployer:
             raise Outcome("refused", f"{commit} is not a commit of main")
         if run(["git", "-C", str(self.mirror), "merge-base", "--is-ancestor", full, head]).returncode != 0:
             raise Outcome("refused", f"{commit} is not merged into main")
+        if release and run(["git", "-C", str(self.mirror), "merge-base", "--is-ancestor", full, release]).returncode != 0:
+            raise Outcome("refused", f"{commit} is not released: the newest release {deploy[:12]} carries main {release[:12]}. "
+                                     "`just release`, by a person with a steering key, releases a newer commit")
         return full
 
     # -- locks -------------------------------------------------------------

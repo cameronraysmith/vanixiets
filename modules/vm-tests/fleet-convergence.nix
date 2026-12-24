@@ -330,6 +330,7 @@ in
                 machines = [ "target" ];
                 requesters.op = [ "target" ];
                 cacheStore = "file:///var/lib/test-cache";
+                requireRelease = false;
                 source = {
                   address = "/srv/forge.git";
                   directory = ".";

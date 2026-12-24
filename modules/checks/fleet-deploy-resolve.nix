@@ -41,6 +41,7 @@
               pkgs.jq
               pkgs.python3
             ];
+            PYTHONPATH = self'.packages.advance-deploy.branchModule;
             source = ../../pkgs/by-name/fleet-deploy-request/fleet_deploy_request.py;
           }
           ''
