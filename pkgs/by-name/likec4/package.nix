@@ -1,6 +1,5 @@
 # LikeC4 built from its tagged source with pnpm and upstream's lockfile, for
-# the planning diagrams (pkgs/by-name/planning-diagrams) and the default
-# devshell. Why each patch exists is recorded in the openspec change
+# the default devshell. Why each patch exists is recorded in the openspec change
 # add-likec4-planning-diagrams. Upstream's pnpm catalog must pin the
 # playwright-web-flake driver's Playwright version, which postPatch checks:
 # when they differ, rebase and tag the fork for the Playwright likec4 needs,

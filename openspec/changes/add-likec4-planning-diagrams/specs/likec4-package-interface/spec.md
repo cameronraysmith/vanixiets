@@ -39,36 +39,24 @@ Trust boundary: the pin's type and the realizer's unit and scenario tests; not n
 - **WHEN** `realize-pin` realizes a pin whose `src` artifact carries `depsHash.pnpm`
 - **THEN** it asks the hasher for `Src` and then `PnpmDeps` and writes the new hash under `depsHash.pnpm.hash`, as `checks.x86_64-linux.realize-pin-tests` exercises
 
-### Requirement: The planning commands are one package and one app
+### Requirement: The default devshell carries likec4
 
-`pkgs/by-name/planning-diagrams` SHALL be a `writeShellApplication` declaring `likec4`, `coreutils`, `git`, ImageMagick and qpdf in `runtimeInputs` with `inheritPath = false`, accepting `validate`, `serve`, `pdf` and `gen` and exiting 2 with a usage line otherwise, and `apps.<system>.planning-diagrams` SHALL run it.
 The default devshell SHALL carry `packages.<system>.likec4`.
 
-Trust boundary: evaluated attributes and the commands' output; not the diagrams' content.
+Trust boundary: evaluated attributes; not that `likec4` runs in every shell.
 
-#### Scenario: An unknown subcommand
+#### Scenario: A person enters the devshell
 
-- **WHEN** `nix run .#planning-diagrams -- render` is run
-- **THEN** it prints `usage: planning-diagrams validate|serve|pdf|gen` and exits 2
+- **WHEN** a person enters the default devshell on aarch64-darwin or x86_64-linux
+- **THEN** `likec4 --version` prints the pin's version
 
-### Requirement: The planning recipes are entry points to the app
+### Requirement: The package check carries a size class
 
-`justfiles/planning.just`, the `planning` module of the `justfile`, SHALL hold one recipe per subcommand, each one line running the app, and `docs/notes/planning/build/` SHALL be ignored by git.
+`modules/checks/packages.nix` SHALL declare `package-likec4` as `medium` on x86_64-linux and aarch64-darwin, each with the uncached build it rests on.
 
-Trust boundary: the justfile's dump and `.gitignore`.
-
-#### Scenario: The recipes are listed
-
-- **WHEN** `packages/docs/src/content/docs/reference/justfile-recipes.md` is regenerated from the justfile
-- **THEN** it lists `just planning gen`, `pdf`, `serve` and `validate` with their descriptions, and the justfile entry-point checks pass
-
-### Requirement: The two package checks carry size classes
-
-`modules/checks/packages.nix` SHALL declare `package-likec4` as `medium` on x86_64-linux and aarch64-darwin, each with the uncached build it rests on, and `package-planning-diagrams` as `medium` with `measured = false` on both.
-
-Trust boundary: one uncached build per system for likec4, none for planning-diagrams.
+Trust boundary: one uncached build per system.
 
 #### Scenario: The size-class check is built
 
 - **WHEN** `checks.<system>.test-size-classes` is built on aarch64-darwin or x86_64-linux
-- **THEN** it passes with both checks declared
+- **THEN** it passes with the check declared

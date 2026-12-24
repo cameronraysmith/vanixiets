@@ -158,7 +158,6 @@
             package-pi-agent-extensions.class = "small";
             package-pi-openai-server-compaction.class = "small";
             package-pi-vim.class = "small";
-            package-planning-diagrams.class = "small";
             package-playwright-cli.class = "small";
             package-pull-request-notes.class = "small";
             package-quarto-bin.class = "small";
@@ -331,7 +330,6 @@
             package-pi-agent-extensions.class = "medium";
             package-pi-openai-server-compaction.class = "medium";
             package-pi-vim.class = "small";
-            package-planning-diagrams.class = "small";
             package-playwright-cli.class = "medium";
             package-pull-request-notes.class = "small";
             package-quarto-bin.class = "medium";
