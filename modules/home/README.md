@@ -176,6 +176,9 @@ The fifth builds the `claude-sandbox` profile, which runs in a hosted agent sand
 - `terminal/` — terminal utilities with `programs.*` modules (bat, btop, fzf, zoxide, and others) and the raw Unix, I/O, and compression tools.
 - `tern/` — Tern's viewer settings, read-only paths to Tern's directories, and on Linux viewers the launcher for the installed profile; its README covers restarting Tern's sessions after an update on a Mac.
 - `tern-carly/` — links Carly's memory (`vanixiets.tern.carlyDir`) into a clone's `carly/` and commits that `carly/` every 15 minutes, on viewer hosts where the directory is known.
+  With `vanixiets.ternCarly.copySessions`, off by default, a Mac also copies Carly's session files every hour to `~/.local/share/carly-sessions/`, masked by the telemetry collector's credential rules, so that agents can search them: `--harness omp --path ~/.local/share/carly-sessions` in the `meta-search-sessions` skill's keyword search.
+  agentsview does not read that folder, but it does read the sessions of agents that quote it.
+  Deleting a session at the source does not delete its copy, which then stays masked by the rules of its last run and is not masked again when they change.
 - `tools/` — operator tooling (nix helpers, gpg, awscli, k9s, texlive, typst, repository sync), and `ntfy-send`, which the agent hooks post through and which reaches ntfy as `ntfy.vanixiets.internal` on every platform (`pkgs/by-name/ntfy-send/package.nix`).
 - `users/` — identity, aggregate lists, and per-user overrides; `lib.nix` declares `flake.users`.
 

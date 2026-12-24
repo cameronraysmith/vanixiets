@@ -1,16 +1,18 @@
 """Send throwaway private keys through the agent-session collector.
 
-run.py MASKED MUTANT SOURCE: MASKED and MUTANT are collector configurations
+run.py MASKED MUTANT SOURCE RULES COPY: MASKED and MUTANT are collector configurations
 writing to files, SOURCE a source file that must pass unmasked. MASKED must
 hide every key case, keep every ordinary text and drop arrays, maps and
 bytes under keys of another type; MUTANT must leak the cases marked
-`needs_body_shape` and keep such values. No key text is printed.
+`needs_body_shape` and keep such values. COPY, carly-sessions-copy's program,
+must mask each case by RULES as the collector does. No key text is printed.
 """
 
 import base64
 import collections
 import dataclasses
 import hashlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -193,6 +195,32 @@ def key_cases(every_form, few_forms, age):
                         value,
                         secret.lower() if cut == "lower case" else secret,
                     )
+
+
+def shape_cases():
+    """An invented value of each other rule's shape, in pieces for gitleaks."""
+    word = "Xy9Qw8Er7Ty6" + "Ui5Op4As3Df2"
+    shapes = {
+        "anthropic": "sk-" + "ant-" + word * 4,
+        "openai": "sk-" + "proj-" + word * 6,
+        "langfuse": "sk-" + "lf-" + "c4a7e1f0-4b2d-" + "4e6f-8a9c-0d1e2f3a4b5c",
+        "github": "gh" + "p_" + word * 2,
+        "gitlab": "glp" + "at-" + word,
+        "npm": "np" + "m_" + (word * 2)[:36],
+        "pypi": "pypi-" + "AgEIcHlwaS5vcmc" + word * 3,
+        "linear": "lin_" + "api_" + (word * 2)[:40],
+        "aws-access-key-id": "AK" + "IA" + "C4N4RYAWSKEYID23".translate(str.maketrans("4", "5")),
+        "gcp-api-key": "AI" + "za" + (word * 2)[:35],
+        "digitalocean": "do" + "p_v1_" + "0123456789abcdef" * 4,
+        "slack": "xo" + "xb-" + word,
+        "stripe": "sk" + "_live_" + word * 2,
+        "jwt": "ey" + "J" + word + ".ey" + "J" + word + "." + word,
+        "bearer": "Bear" + "er " + word * 2,
+    }
+    for name, value in shapes.items():
+        # The prefix alone may stay; its last characters are the secret.
+        for escaping, text in escapings(f"{BEFORE}\n{value}\n{AFTER}").items():
+            yield Case(f"shape: {name}: / shape{escaping}", text, value[-24:])
 
 
 def ordinary_cases(directory, age, source):
@@ -414,12 +442,14 @@ def fault(case, value):
 
 
 def main():
-    masked, mutant, source = sys.argv[1:]
+    masked, mutant, source, rules, copy_module = sys.argv[1:]
     with tempfile.TemporaryDirectory() as name:
         directory = pathlib.Path(name)
         every_form, few_forms, age = generate(directory)
+        shapes = list(shape_cases())
         cases = [
             *key_cases(every_form, few_forms, age),
+            *shapes,
             *ordinary_cases(directory, age, pathlib.Path(source).read_text()),
         ]
 
@@ -436,6 +466,21 @@ def main():
         failures += [f"{case.name}: {place}: {why}" for place, why in found.items() if why]
     for cut, (passed, total) in table.items():
         print(f"  {cut}: {passed} of {total}")
+
+    spec = importlib.util.spec_from_file_location("carly_sessions_copy", copy_module)
+    copy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(copy)
+    names = json.loads(pathlib.Path(rules).read_text())["credentialPatterns"].keys()
+    tried = {case.name.split(": ")[1] for case in shapes} | {"private-key", "private-key-body", "age-secret-key"}
+    if tried != names:
+        failures.append(f"rules without a sample, or samples without a rule: {sorted(tried ^ names)}")
+    loaded = copy.load_rules(rules)
+    failures += [
+        f"carly-sessions-copy masks {case.name} otherwise than the collector"
+        for case, kept in zip(cases, masked_run.values)
+        if copy.mask_text(loaded, case.text) != kept["store attribute"]
+    ]
+    print(f"carly-sessions-copy compared with the collector over {len(cases)} cases and {len(names)} rules")
 
     mutant_run = run(mutant, cases)
     needing = [(case, found) for case, found in zip(cases, judge(mutant_run)) if case.needs_body_shape]

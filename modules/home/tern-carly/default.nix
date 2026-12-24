@@ -3,6 +3,7 @@
 # carlyDir is known. Activation makes both links itself and never fails or
 # moves anything: backupFileExtension would move a real directory aside while
 # Tern keeps writing into the moved copy, so it warns and leaves one in place.
+# copySessions, on its own, is a masked hourly copy of Carly's session files.
 { config, ... }:
 let
   ternCarlyModule = config.flake.modules.homeManager.tern-carly;
@@ -34,6 +35,13 @@ in
         repository
         host
       ];
+      cacheDir = config.vanixiets.tern.cacheDir;
+      # The telemetry collector's masks, as they are in schema.nix.
+      maskRules = pkgs.writeText "agent-session-mask-rules.json" (
+        builtins.toJSON {
+          inherit (flake.lib.otelCollectorSchema.agentSession) credentialPatterns encodedBlobPattern;
+        }
+      );
       insideHome = carlyDir != null && lib.hasPrefix "${home}/" carlyDir;
     in
     {
@@ -49,6 +57,11 @@ in
           example = "projects/notes";
           description = "The clone holding carly/, relative to the home directory; required when `enable` is true.";
         };
+        copySessions = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Whether a Mac copies Carly's session files every hour into ~/.local/share/carly-sessions. Every agent session of this account on this Mac can then search what its owner said to Carly and may quote it, and so it can reach the telemetry store and Langfuse. agentsview does not read the folder, but it reads agents' own sessions, so a quote in one can also go to its embedding service through OpenRouter. Tokens of a known form are masked; plain passwords are not. The copy is for searching, not for resuming: masking also replaces images and the signatures of thinking blocks.";
+        };
       };
 
       config = lib.mkMerge [
@@ -60,6 +73,33 @@ in
             }
           ];
         }
+        (lib.mkIf cfg.copySessions {
+          assertions = [
+            {
+              assertion = isDarwin && cacheDir != null;
+              message = "tern-carly: vanixiets.ternCarly.copySessions needs a Mac where Tern's cache directory is known.";
+            }
+          ];
+          launchd.agents.carly-sessions-copy = lib.mkIf (isDarwin && cacheDir != null) {
+            enable = true;
+            domain = "user";
+            config = {
+              ProgramArguments = [
+                (lib.getExe pkgs.carly-sessions-copy)
+                "${maskRules}"
+                "${cacheDir}/carly"
+                "${home}/.local/share/carly-sessions"
+              ];
+              StartInterval = 3600;
+              RunAtLoad = false;
+              ProcessType = "Background";
+              LowPriorityIO = true;
+              EnvironmentVariables.HOME = home;
+              StandardOutPath = "${home}/Library/Logs/carly-sessions-copy.log";
+              StandardErrorPath = "${home}/Library/Logs/carly-sessions-copy.log";
+            };
+          };
+        })
         (lib.mkIf active {
           assertions = [
             {

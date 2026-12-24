@@ -22,6 +22,7 @@
         apm-skills-compose = [ "lock-filter" ];
         atomic = [ "help" ];
         carly-memory-sync = [ "integration" ];
+        carly-sessions-copy = [ "integration" ];
         comment-gate = [ "self-test" ];
         find-reference-pdf = [
           "matching"
@@ -115,6 +116,10 @@
             };
             package-atomic-test-help.class = "small";
             package-carly-memory-sync-test-integration.class = "small";
+            package-carly-sessions-copy-test-integration = {
+              class = "medium";
+              measured = false;
+            };
             package-comment-gate-test-self-test.class = "small";
             package-find-reference-pdf-test-matching.class = "small";
             package-find-reference-pdf-test-skill.class = "small";
@@ -185,6 +190,10 @@
             };
             package-atomic-test-help.class = "small";
             package-carly-memory-sync-test-integration.class = "small";
+            package-carly-sessions-copy-test-integration = {
+              class = "medium";
+              measured = false;
+            };
             package-comment-gate-test-self-test.class = "small";
             package-find-reference-pdf-test-matching.class = "small";
             package-find-reference-pdf-test-skill.class = "small";

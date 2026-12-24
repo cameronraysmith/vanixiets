@@ -78,6 +78,10 @@
             package-buzz-git-sign-nostr.class = "medium";
             package-buzz-source.class = "small";
             package-carly-memory-sync.class = "small";
+            package-carly-sessions-copy = {
+              class = "medium";
+              measured = false;
+            };
             package-clan-cli.class = "small";
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
@@ -252,6 +256,10 @@
             };
             package-buzz-source.class = "small";
             package-carly-memory-sync.class = "small";
+            package-carly-sessions-copy = {
+              class = "medium";
+              measured = false;
+            };
             package-clan-cli.class = "small";
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
