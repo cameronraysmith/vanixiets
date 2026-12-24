@@ -20,7 +20,7 @@ Hermes and Codex cut too, and nothing in the tree bounds these texts, so each ad
 
 **A repository `AGENTS.md` that fits the smallest cap that reads it**
 - From: 52,757 bytes in the repository tier.
-- To: at most 20,000 bytes (projected 19,797), asserted on the fragment sources by a new check and on the written file by the composer; detail that already has a home elsewhere (the size-class mechanics, evaluator measurements, iets classic mode, reference lists) moves to `modules/README.md`, other READMEs and skills, dated run history is dropped, and a pointer stays.
+- To: at most 20,000 bytes (19,975), asserted on the fragment sources by a new check and on the written file by the composer; detail that already has a home elsewhere (the size-class mechanics, evaluator measurements, iets classic mode, reference lists) moves to `modules/README.md`, other READMEs and skills, dated run history is dropped, and a pointer stays.
 - Impact: every harness reading `AGENTS.md` gets less text; the rules whose breach harms other sessions or shared hosts stay.
 
 **A recomputable inventory**
@@ -55,7 +55,7 @@ The capability `sandbox-closure-pointer-interface` of the unarchived change `pub
 - `modules/home/modules/agents-md.nix`, `modules/home/tools/agents-md.nix`, `modules/home/ai/pi/default.nix`: per-surface text and its budget warning; the selections and budgets as `flake.lib.agentContext`.
 - `modules/home/ai/plugins/agent-context-core/.apm/instructions/060-communication.instructions.md`: split into a head and a tail, sentences unchanged; no other fragment of the core, vcs or vcs-jj tiers changes.
 - `modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/`: rewritten and reordered.
-- Destinations of moved text: `modules/README.md`, `modules/checks/README.md`, `modules/home/ai/README.md`, `modules/home/ai/plugins/README.md`, `pkgs/by-name/vanixiets-publish/README.md`, `pkgs/disabled/README.md`, `packages/docs/README.md`, two pages under `packages/docs/src/content/docs/`, a new `terraform/README.md` and `pkgs/by-name/comment-gate/README.md`, and three skills.
+- Destinations of moved text: `modules/README.md`, `modules/checks/README.md`, `modules/home/ai/README.md`, `modules/home/ai/plugins/README.md`, `pkgs/by-name/vanixiets-publish/README.md`, `pkgs/disabled/README.md`, `packages/docs/README.md`, two pages under `packages/docs/src/content/docs/`, a new `terraform/README.md` and `pkgs/by-name/comment-gate/README.md`, and a comment in `modules/home/development/jujutsu.nix`; the skills that already hold some of it do not change.
 - `checks.x86_64-linux.agent-context-budgets`, new, with its size class; `apm-context-compile` checks the size it wrote; `justfiles/agents.just` gains `context-sizes`.
 - `.omp/config.yml`, new and tracked.
 - `modules/apps/sandbox-setup{,-select}.sh`, `flake.lib.sandboxSetupProfiles`, `modules/home/users/antigravity/`, and the `claude-sandbox-setup-script` check's rows.
