@@ -31,6 +31,24 @@ let
     "jj/040-worktree-interop-and-external-frameworks"
   ];
 
+  jjFragments = lib.filter (lib.hasPrefix "jj/") fragments;
+
+  # Whole fragments that fit under Antigravity's cap: those that protect
+  # shared state, files or another person's decision, which come first, and the
+  # dispatch contract. The version-control ones are never left out where
+  # version control applies.
+  geminiFragments =
+    jj:
+    [ "core/050-operating-principles" ]
+    ++ lib.filter (lib.hasPrefix "vcs/") fragments
+    ++ jj
+    ++ [
+      "core/030-development-guidelines"
+      "core/120-subagent-dispatch-contract"
+      "core/060-communication-head"
+      "core/090-scope-discipline"
+    ];
+
   # The user-level files programs.agents-md writes, and pi's `context`.
   surfaces = {
     claude = {
@@ -50,13 +68,13 @@ let
       inherit fragments;
     };
     gemini = {
-      budget = 37000;
+      budget = 21600;
       # https://antigravity.google/docs/rules/
       cap = {
         harness = "Antigravity";
         bytes = 24000;
       };
-      inherit fragments;
+      fragments = geminiFragments jjFragments;
     };
     hermes = {
       budget = 37000;
@@ -105,7 +123,8 @@ in
     # <profile>.<surface>: the list that replaces the surface's `fragments` in
     # a home whose programs.agents-md.profile is <profile>.
     profiles = {
-      antigravity = { };
+      # Its checkout is a plain git clone, with no jj working copy to protect.
+      antigravity.gemini = geminiFragments [ ];
     };
     repository = withDeclaration repository;
     # Each { head; tail; } divides one former fragment; a list that names the
