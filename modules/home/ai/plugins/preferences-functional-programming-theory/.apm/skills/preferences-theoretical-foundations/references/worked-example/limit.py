@@ -1,9 +1,8 @@
 #!/usr/bin/env -S uv run --script
 """
-limit.py  —  one runnable artifact that instantiates the "limit object."
+limit.py  —  the program that Limit.lean specifies, with its guarantees checked at run time.
 
-CONCRETE OBJECTIVE
-------------------
+Concrete objective:
 Recover the posterior over the immigration rate lambda of a stochastic
 immigration-death process  (  * --lambda-->  X  ,  X --mu*n--> *  )
 from a single observed summary statistic, by Approximate Bayesian
@@ -13,8 +12,7 @@ With mu = 1 the process is Poisson-stationary with mean lambda, so the
 recovered posterior must concentrate near the truth — which lets the
 program CHECK that it actually did inference, not theatre.
 
-WHY THIS FILE
--------------
+Why this file:
 Every load-bearing construction appears once, doing real work, and is
 labelled with the abstraction it instantiates.  Where Python can enforce an
 invariant only at runtime that a richer type system would enforce statically,
@@ -22,13 +20,6 @@ the point is marked `# STATIC-GAP:` — read it as "checked dynamically here;
 static in Limit.lean."  These are four concrete expressiveness gaps (graded
 modalities, dependent contexts, exhaustiveness, static effect rows), not a
 defect of the program.
-
-Closing ALL of them at once in a single calculus is a separate, open matter:
-it would take a conjectural synthesis of four research lines that are not yet
-integrated — quantitative/graded type theory, multimodal type theory,
-higher-order (scoped/hefty) algebraic effects, and call-by-push-value /
-adjoint logic.  The fragments exist; the unifying calculus is anticipated but
-unbuilt.  That field-level claim is distinct from the four local gaps below.
 """
 # /// script
 # requires-python = ">=3.10"
@@ -60,24 +51,23 @@ UNIT = Grade()                                          # the monoid unit
 # ===========================================================================
 # 1.  EFFECT SIGNATURE  —  a capability interface, NOT a monad stack.
 #     A program is a generator that YIELDS requests; a *handler* discharges
-#     them.  Python generators are one-shot delimited continuations, so a
-#     handler-over-a-generator is literally the algebraic-effects runner
-#     (the effectful/Bluefin model) — the free side of  F -| U.
+#     them.  A generator can be resumed once per request, so this runs handlers
+#     that answer once; it cannot run one that resumes a program several times.
 #     `Draw` also DEMANDS a randomness capability of its context: a coeffect.  Its
 #     grade, over an ordered semiring, would be a second index; it is not tracked here.
 # ===========================================================================
 class Draw:  ...                       # request: a uniform in [0,1)
 Effect = Draw
 Eff = Iterator                         # an effectful program is Iterator[Effect] returning a value
+# STATIC-GAP: which effects a program uses is not in this type; in Limit.lean the signature is.
 
 class Handler(Protocol):               # the interface every interpreter satisfies
     grade: Grade
     def __call__(self, req: Effect) -> float: ...
 
 def run(prog: Eff, h: Handler):
-    """Discharge a free program against a handler (the forgetful direction).
-    The SAME `prog` runs under ANY handler — parametricity in the interpreter
-    is exactly 'the program is forall repr. Sym repr => repr a'."""
+    """Answer each request of the program with the handler.
+    The SAME program runs under ANY handler."""
     try:
         req = next(prog)
         while True:
@@ -100,13 +90,12 @@ class Replay:                          # interpreter 2: a pure mock; replays a t
     def __call__(self, _req: Effect) -> float:
         self.grade = self.grade + Grade(draws=1)
         return next(self.it)
-# The natural transformation Stochastic ⇒ Replay is the THEOREM checked in §6:
-# replaying a recorded tape reproduces the identical event stream.
+# §6 checks on one run that replaying a recorded tape gives the identical events.
 
 # ===========================================================================
 # 2.  DECIDER  —  decide (readout leg) and evolve (update leg).
 #     state ⊗ command --decide--> [event]     (readout leg)
-#     state ⊗ event   --evolve--> state       (F-algebra: the fold / structure map)
+#     state ⊗ event   --evolve--> state       (update leg: the fold)
 #     State is rebuilt only by folding evolve over the event log.
 #     `params` are the model's rates; ABC in §7 infers lambda from data.
 # ===========================================================================
@@ -132,8 +121,8 @@ class Halted: ...
 Event = Dwelt | Born | Died | Halted
 
 def decide(s: State, c: Command, horizon: float) -> list[Event]:
-    # STATIC-GAP: in Limit.lean a dependent type makes this RETURN TYPE depend
-    # on `c` (a birth-command cannot yield a Died).  Python erases that obligation.
+    # STATIC-GAP: in Limit.lean the move comes from `moveOf`, whose RETURN TYPE
+    # depends on the reaction (a birth cannot yield a Died).  Python erases that obligation.
     if s.t + c.dt >= horizon:
         return [Dwelt(horizon - s.t, s.n), Halted()]
     return [Dwelt(c.dt, s.n), Born() if c.reaction == "birth" else Died()]
@@ -146,8 +135,8 @@ def evolve(s: State, e: Event) -> State:                  # the fold over events
     raise AssertionError("non-exhaustive")               # STATIC-GAP: a runtime guard; unreachable BY TYPING in Limit.lean
 
 # ===========================================================================
-# 3.  THE COALGEBRA  —  unfold state into an effectful stream of commands.
-#     This is the effectful/coeffectful part: it DEMANDS randomness (Draw)
+# 3.  THE STEP  —  propose the next command from the state.
+#     This is the effectful part: it DEMANDS randomness (Draw)
 #     and PRODUCES the next command.  Rates are read from current state, so
 #     state feeds the proposal; the generator is just the wiring.
 # ===========================================================================
@@ -162,10 +151,10 @@ def propose(s: State, p: Params) -> Eff:
     return Command(dt, reaction)
 
 # ===========================================================================
-# 4.  THE DRIVER  —  compose coalgebra ∘ decide ∘ evolve into one trajectory,
+# 4.  THE DRIVER  —  repeat propose, decide, evolve into one trajectory,
 #     emitting an EVENT-SOURCED LOG, the single committed stream from which
 #     BOTH the write model (by fold, §2) and every read model (§5) are
-#     projections.  Gloss: annotated with state, the log reads as a cofree comonad.
+#     derived.
 # ===========================================================================
 def trajectory(p: Params, horizon: float, h: Handler) -> tuple[list[Event], State]:
     s, log = State(), []
@@ -179,17 +168,16 @@ def trajectory(p: Params, horizon: float, h: Handler) -> tuple[list[Event], Stat
     return log, s
 
 # ===========================================================================
-# 5.  READ MODEL  —  CQRS projection = a MONOID HOMOMORPHISM from the event
-#     stream into a commutative monoid of summaries.  "Observability is a
-#     lax-monoidal projection 2-cell off the committed coalgebra" is, in
-#     code, exactly: project(xs ++ ys) == project(xs) <> project(ys).
-#     That law is asserted in §6 — observability recovered as a THEOREM,
-#     not a logging convention.
+# 5.  READ MODEL  —  a fold into summaries that can be merged:
+#         project(xs ++ ys) == project(xs) + project(ys)
+#     Here it holds only up to rounding, because the summary adds floats, whose
+#     addition is not associative.  A rollup that must agree across shards counts
+#     in integers or fixed-point decimals instead; Limit.lean counts in Nat.
 # ===========================================================================
 @dataclass(frozen=True)
-class Summary:                                            # the commutative monoid
+class Summary:                                            # a monoid up to rounding
     time: float = 0.0; integral: float = 0.0             # ∫ over the trace
-    def __add__(self, o: "Summary") -> "Summary":        # ⊗ on summaries
+    def __add__(self, o: "Summary") -> "Summary":        # merge two summaries
         return Summary(self.time + o.time, self.integral + o.integral)
     @property
     def mean_count(self) -> float:                        # the observable we read out
@@ -204,26 +192,24 @@ def project(log: Iterable[Event]) -> Summary:            # a monoid homomorphism
     return acc
 
 # ===========================================================================
-# 6.  LAWS  —  the structure is only real if its laws hold.  These run at
-#     import as cheap property checks (the "CI-enforced admit ledger" in
-#     miniature: no law may be merely asserted in prose).
+# 6.  LAWS  —  checked at import, on one log and one split each.
 # ===========================================================================
 def _check_laws() -> None:
     rng = random.Random(1)
     p = Params(lam=3.0, mu=1.0)
     log, s = trajectory(p, horizon=20.0, h=Stochastic(rng))
 
-    # (a) projection is a monoid homomorphism  (observability-as-theorem)
+    # (a) projection is a monoid homomorphism, up to rounding
     k = len(log) // 2
     whole, parts = project(log), project(log[:k]) + project(log[k:])
     assert math.isclose(whole.time, parts.time) and \
            math.isclose(whole.integral, parts.integral), "projection not a monoid homomorphism"
 
-    # (b) the read model agrees with the write model — two projections of one
-    #     stream must reconcile:  ∫n dt from §2's fold == §5's projection
+    # (b) the read model agrees with the write model — two folds of one
+    #     stream must agree:  ∫n dt from §2's fold == §5's projection
     assert math.isclose(s.area, project(log).integral), "write/read divergence"
 
-    # (c) determinism under replay  (the natural transformation Stochastic⇒Replay)
+    # (c) determinism under replay  (Replay after Stochastic)
     h1 = Stochastic(random.Random(7)); log1, _ = trajectory(p, 20.0, h1)
     h2 = Replay(h1.tape);  log2, _ = trajectory(p, 20.0, h2)
     assert log1 == log2, "interpreter parametricity violated"
@@ -278,7 +264,7 @@ def main() -> None:
     print(f"recovered      : {'YES' if lo90 <= TRUE_LAM <= hi90 else 'no'}"
           f"  (truth inside 90% credible interval)")
     print(f"effect grade   : {budget.draws} uniforms over {budget.steps} reactions")
-    print(f"               : (runtime-tracked; STATIC-GAP — static in Limit.lean)")
+    print(f"               : (counted at run time; a whole run has no static grade, Limit.lean §6)")
 
 if __name__ == "__main__":
     main()
