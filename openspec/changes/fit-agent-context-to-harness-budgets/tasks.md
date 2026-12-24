@@ -58,6 +58,8 @@ Order of landing (design D10): group 2 alone; then the mechanism, which moves no
   21,517 bytes for workstations and 11,963 for the `antigravity` profile. That each delivered file equals its text is task 6.2's to show after activation.
 - [x] 5.7 Shorten the user-level text as tested, keeping every line that protects shared work, secrets or other people's processes — verify: the design lists each sentence that leaves with where it stands; `~/.omp/agent/RULES.md` is byte-identical; every surface's budget is its size rounded up by D10's rule
   35,960 bytes against 40,568, budget 37,000. One sentence that the tested text left out stays, the one on recovering with `jj undo`.
+- [x] 5.8 Say what a question to a person must tell, name the skill that states the ideal behind `070`, mark the sentence on terms a reader cannot look up for omp's subagents, and say at the two nearly full budgets what goes first — verify: `agent-context-budgets` and `omp-subagent-rules` build
+  34,885 bytes for the uncapped surfaces, 21,591 and 12,037 for `gemini`.
 
 ## 6. Integration Verification
 

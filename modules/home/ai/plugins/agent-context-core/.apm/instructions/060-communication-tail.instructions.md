@@ -1,5 +1,7 @@
 ---
 description: Reference-code convention for findings and decisions, the scr/foc/ref/eli aliases, copying to the clipboard with cb and writing the human's commands for fish, avoided phrases, writing every message for what its reader already knows, and the rule that keeps coordination labels out of commits, pull requests, issues, comments and docs.
+ompSubagentRules:
+  - "A term the reader cannot look up"
 ---
 
 When presenting three or more findings, decisions, options, risks, questions, or actions, assign each a short reference code and reuse the same codes for the rest of the conversation: D for decisions, O for options, F for findings, R for risks, Q for questions, A for actions.

@@ -19,6 +19,7 @@ The commit that raises a budget says what was added and why every session must l
 `just agents context-sizes` prints every fragment's bytes and each total against its budget.
 A list that omits `core/010-context-composition` gets one line at its head saying that the file is generated, and `flake.lib.agentContext.profiles.<profile>.<surface>` replaces a surface's list in the homes that set `programs.agents-md.profile`.
 On workstations the `gemini` list leaves out `core/110-long-running-commands` for lack of room, a known loss: a Gemini session there is not told to capture a long command's output or to announce a long run.
+That list is a few bytes under its budget, so `agent-context-budgets` also stops an ordinary edit that lengthens one of its fragments: shorten the same fragment by as much, and leave the removal of a rule to its owner.
 
 omp gives its subagents no `AGENTS.md`, only `~/.omp/agent/RULES.md` and a project's `CLAUDE.md`.
 The same generator writes that `RULES.md` from the fragment lines whose beginnings a fragment's frontmatter lists under `ompSubagentRules`; mark a rule there when a subagent breaking it would harm work others share, destroy something or reach outside the machine.
