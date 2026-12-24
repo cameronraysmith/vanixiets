@@ -1,12 +1,22 @@
 # nixbot configuration
 
-This reference documents the per-repo and server-side configuration of [nixbot](https://github.com/Mic92/nixbot): the `nixbot.toml` schema, the NixOS module's main options, GitHub App setup, builders, status checks, the effect pipeline, and merge gating.
 nixbot's own `docs/` directory, `examples/nixbot.toml` and `nixosModules/nixbot.nix` are the authority for the version you run.
 
+- [`nixbot.toml` schema](#nixbottoml-schema)
+- [Attribute scoping patterns](#attribute-scoping-patterns)
+- [Server-side options](#server-side-options)
+- [Enabling a repository](#enabling-a-repository)
+- [Private repositories and access](#private-repositories-and-access)
+- [GitHub App configuration](#github-app-configuration)
+- [Builders](#builders)
+- [Status checks](#status-checks)
+- [Effect pipeline configuration](#effect-pipeline-configuration)
+- [Merge gating](#merge-gating)
+- [An existing buildbot-nix installation](#an-existing-buildbot-nix-installation)
 
 ## `nixbot.toml` schema
 
-The per-repo configuration file lives at the repository root, and every key is optional.
+The file lies at the repository root, and every key is optional; a repository that is content with the defaults needs none.
 nixbot reads it from the tree it builds, so a pull request that changes `attribute` is built with its own value.
 It reads `build_branches`, `effects_branches`, `effects_on_pull_requests` and `require_approval` from the default branch instead, so a pull request cannot grant itself builds or effects.
 A file that is not valid TOML, or that has a value of the wrong type, is treated as absent and every key takes its default.
@@ -18,13 +28,6 @@ A file that is not valid TOML, or that has a value of the wrong type, is treated
 - `effects_branches` (list of globs, default empty): branches beyond the default branch whose pushes run effects, for example `["release/*", "staging"]`.
 - `effects_on_pull_requests` (boolean, default `false`): whether pull requests run their effects. Those effects receive the same secrets as the default branch's, so a pull request could change an effect to leak them; enable it only where every contributor is trusted or no secrets are configured.
 - `require_approval` (boolean, default `true`): `false` opts the repository out of the instance's approval of outside contributors (see "Server-side options").
-
-A minimal file is one line, or no file at all where the default suffices:
-
-```toml
-attribute = "checks"
-```
-
 
 ## Attribute scoping patterns
 
@@ -39,9 +42,7 @@ Use it where the other systems' checks must not gate, or as a temporary switch w
 
 `attribute` is one path, so it cannot name two systems.
 A repository with several systems leaves it at `checks` and lets the instance's system lists select.
-
 To build other outputs, such as packages or machine configurations, re-export them under `checks`.
-
 
 ## Server-side options
 
@@ -75,9 +76,9 @@ services.nixbot = {
 };
 ```
 
-The numbers above are placeholders to replace by your own measurement:
+The numbers above are placeholders to replace by a measurement on a comparable host, never on one that is running CI:
 
-- `evalWorkerCount` (default: the core count) and `evalMaxMemorySize` (MiB per worker, default 2048) are the evaluator's shared memory budget. Size them together, as SKILL.md describes under "nix-eval-jobs and nix-fast-build". `evalConcurrency` (default 1) is how many evaluations run at once, each with its own budget.
+- `evalWorkerCount` (default: the core count) and `evalMaxMemorySize` (MiB per worker, default 2048) are the evaluator's shared memory budget. Size them together, as `SKILL.md`, "Workers and memory", describes. `evalConcurrency` (default 1) is how many evaluations run at once, each with its own budget.
 - `buildConcurrency` (default: the CPU count) caps the attributes built at once. An attribute that waits for a remote builder holds a slot, so a cap sized only for local cores can leave local builds waiting while a remote builder is asleep.
 - `buildTimeout` (default 3 hours) and `buildMaxSilentTime` (default 20 minutes) end a stuck build. Keep `buildTimeout` below a merge queue's own check timeout, so that the stuck attribute is reported rather than the queue's timeout.
 
@@ -85,7 +86,6 @@ The numbers above are placeholders to replace by your own measurement:
 `prApproval.enable` holds GitHub pull requests from outside contributors until a maintainer approves them; `prApproval.trustedAssociations` lists the author associations that need no approval.
 `uploaders`, and the `niks3` and `cachix` options built on it, push what was built to a binary cache.
 An upload failure is logged and never fails a build, and with no uploader configured nothing is pushed and nothing says so.
-
 
 ## Enabling a repository
 
@@ -95,22 +95,20 @@ Set it to `null` to import nothing.
 
 nixbot can serve GitHub, Gitea and GitLab at the same time; each is enabled separately under `services.nixbot.github`, `.gitea` and `.gitlab`.
 
-
 ## Private repositories and access
 
 Anonymous visitors can read public projects.
 Private repositories and their builds are shown only to users who can access them on the forge, and `privateRepoViewers` extends that to users who log in through OIDC.
 Restarting or cancelling a build needs a login with write access to the repository, or being the author of the pull request.
 
-
 ## GitHub App configuration
 
 nixbot authenticates as a GitHub App, which needs these repository permissions:
 
 - Checks: read and write, to report results as check runs
-- Contents: read, to clone; read and write only where effects push to branches
+- Contents: read, to clone; write only where effects push to branches
 - Metadata: read
-- Pull requests: read, to receive the event; read and write only where effects open pull requests or comment
+- Pull requests: read, to receive the event; write only where effects open pull requests or comment
 - Issues: read, only for effects that a pull-request comment starts
 
 An App owned by an organization also needs the organization permission Members: read.
@@ -120,7 +118,6 @@ Events arrive through the App's own webhook at `https://<domain>/webhooks/github
 The login callback is `https://<domain>/auth/github/callback`.
 A permission added later takes effect only after each installation of the App has accepted it.
 
-
 ## Builders
 
 nixbot has no workers of its own.
@@ -128,7 +125,6 @@ It builds through the nix daemon of its host, and other systems or more capacity
 List a system in `buildSystems` only when a builder for it is configured.
 The number of parallel jobs on each remote builder is its `maxJobs`.
 A builder takes VM tests only when it lists `kvm` and `nixos-test` in its `supportedFeatures`, and container tests only when it lists `uid-range` and `nixos-test`.
-
 
 ## Status checks
 
@@ -146,7 +142,6 @@ To reproduce a `nixbot/nix-eval` failure, evaluate the same scope locally, for e
 To reproduce an attribute's failure, build it alone: `nix build .#checks.x86_64-linux.<name>`.
 
 Logs are on the build's page, through `nbo log <build> <attribute>`, and through the HTTP API, which the instance documents at `/api/openapi.json`.
-
 
 ## Effect pipeline configuration
 
@@ -170,7 +165,6 @@ The file is loaded as a systemd credential, and the effect reads its secrets fro
 Scheduled effects come from the `onSchedule` entries of the default branch and are refreshed when that branch is built.
 Their times are UTC.
 
-
 ## Merge gating
 
 Require `nixbot/nix-eval` and `nixbot/nix-build` in the default branch's ruleset, and `nixbot/effects` where the flake defines effects.
@@ -178,7 +172,7 @@ A build of a flake with no effects posts no `nixbot/effects` status, so requirin
 
 nixbot always builds the branches that merge queues create, `gh-readonly-queue/*` and `gitea-mq/*` among them, so a queue can wait for the same names.
 Where a merge queue lands pull requests, external handoff follows `git-stacked-pr-integration` §Queue authorization, including its installation hold.
-In a repository that lands through Mergify's pull-request rules instead, gate on the nixbot results, for example:
+In a repository that lands through Mergify's pull-request rules instead, list the same statuses, the remaining workflow checks and any required review:
 
 ```yaml
 pull_request_rules:
@@ -193,12 +187,8 @@ pull_request_rules:
         method: merge
 ```
 
-In this example, `check-fast-forward` verifies that a PR can be fast-forwarded to main.
-It is separate from nixbot and remains in GitHub Actions because it is a git operation.
-
-Additional conditions, such as the required review above, are repository-specific.
-They authorize nothing in a repository whose merge queue lands pull requests.
-
+Here `check-fast-forward` is a workflow job that verifies that the pull request can land without a merge commit.
+Where a merge queue lands pull requests, such rules authorize nothing.
 
 ## An existing buildbot-nix installation
 

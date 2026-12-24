@@ -1,81 +1,40 @@
-# Derivation patterns by category
+# Derivation patterns
 
-This reference provides nix expression skeletons for each check category, illustrating the structure, source filtering, and cacheability properties of each pattern.
+Each example is a flake-parts module or a part of one.
 
-## Formatting (treefmt-nix)
+- [Formatting](#formatting)
+- [Secrets scan](#secrets-scan)
+- [Rust (crate2nix)](#rust-crate2nix)
+- [Python (uv2nix)](#python-uv2nix)
+- [Rust/Python interop (PyO3 wheels)](#rustpython-interop-pyo3-wheels)
+- [JavaScript and TypeScript (bun2nix)](#javascript-and-typescript-bun2nix)
+- [`passthru.tests`](#passthrutests)
 
-treefmt-nix integrates with flake-parts to produce a check derivation that fails if any file would be reformatted.
-Formatters are declared in the treefmt module configuration.
+## Formatting
 
-```nix
-# checks/treefmt.nix (flake-parts module)
-{ inputs, ... }:
-{
-  imports = [ inputs.treefmt-nix.flakeModule ];
+Import `inputs.treefmt-nix.flakeModule` and declare the formatters under `perSystem.treefmt.programs`.
+It defines `checks.<system>.treefmt` and `formatter.<system>`.
+The check reads the whole tree and reruns on every change, which its speed allows.
 
-  perSystem = { pkgs, ... }: {
-    treefmt = {
-      projectRootFile = "flake.nix";
-      programs = {
-        nixfmt.enable = true;
-        rustfmt = {
-          enable = true;
-          # Use the project's rust toolchain for edition-aware formatting
-          package = pkgs.rust-bin.stable.latest.rustfmt;
-        };
-        ruff-format.enable = true;
-        ruff-check.enable = true;
-        biome.enable = true;
-        taplo.enable = true;
-      };
-    };
-  };
-}
-```
-
-treefmt-nix automatically produces a `checks.<system>.treefmt` derivation and sets `formatter.<system>` to the wrapped treefmt binary.
-The check derivation runs all configured formatters in check mode and fails if any file differs from the formatted output.
-
-Cacheability: the derivation depends on the full source tree, so it invalidates on any source change.
-However, treefmt is fast enough that this is acceptable for most repositories.
-
-
-## Security scanning (gitleaks)
-
-gitleaks runs as a `pkgs.runCommand` derivation wrapping the scanner over the source tree.
+## Secrets scan
 
 ```nix
-# checks/gitleaks.nix (flake-parts module)
-{ self, ... }:
-{
-  perSystem = { pkgs, ... }: {
-    checks.gitleaks = pkgs.runCommand "gitleaks-check" {
-      nativeBuildInputs = [ pkgs.gitleaks ];
-      src = builtins.path {
-        path = self;
-        name = "source";
-      };
-    } ''
-      gitleaks detect --no-git --source "$src" --verbose
-      touch $out
-    '';
-  };
-}
+checks.gitleaks = pkgs.runCommand "gitleaks-check" {
+  nativeBuildInputs = [ pkgs.gitleaks ];
+  src = builtins.path { path = self; name = "source"; };
+} ''
+  gitleaks detect --no-git --redact --source "$src" --verbose
+  touch $out
+'';
 ```
 
-The `--no-git` flag is necessary because the nix store copy has no `.git` directory.
-The `builtins.path` with a fixed `name` ensures the store path is content-addressed.
-
-Cacheability: depends on `self` (the entire repository source), so the derivation invalidates on any file change.
-This is inherent to the nature of secrets scanning, which must examine the full tree.
-The scan itself is fast, so cache invalidation is acceptable.
-
+`--no-git` is needed because the store copy has no `.git`; the scan then covers every file of the tree, not only a staged diff.
 
 ## Rust (crate2nix)
 
-crate2nix generates `Cargo.nix`, in which every crate is a derivation of its own.
-Commit the file and regenerate it with `crate2nix generate` whenever `Cargo.lock` or any `Cargo.toml` changes.
-The examples here were read against and built with crate2nix at commit `9dbade9` (2026-12-08); an older version may refuse `featureUnification` or other arguments.
+crate2nix generates `Cargo.nix`, in which every crate is a derivation of its own, so a member's build, tests and clippy check share their dependencies.
+Commit the file, and regenerate it with `crate2nix generate` whenever `Cargo.lock` or a `Cargo.toml` changes.
+The examples were built with crate2nix at commit `9dbade9`; an older version may refuse `featureUnification` or other arguments.
 
 ```nix
 # checks/rust.nix (flake-parts module)
@@ -121,109 +80,66 @@ The examples here were read against and built with crate2nix at commit `9dbade9`
 }
 ```
 
-Add a check that `Cargo.nix` is current: regenerate it inside a derivation, compare the result with the committed file, and fail with the regeneration command when they differ.
-`generatedCargoNix` in crate2nix's `tools.nix` runs `crate2nix generate` in the sandbox from the crates that `Cargo.lock` lists; it is import-from-derivation only when evaluation imports its output, which this check never does.
-Use the crate2nix version, options and formatter that generate the committed file, and leave the header comment out of the comparison, because it records the command line.
-Where regeneration cannot run in the sandbox, compare the package names and versions in `Cargo.lock` with those in `Cargo.nix` instead, and fail when the check parses no packages at all, or a change of format turns it into a check that always passes.
-That weaker check misses changes that leave names and versions alone, such as a dependency's features, a new binary or the edition.
-
-The clippy check covers each member's library and binaries, not its tests, and an error in one member also fails the check of every member that depends on it.
-A clippy check that stops linting still passes.
-Prove that it can fail, with a deliberate lint error in a library and one in a binary, when you write it and after each crate2nix update.
-The `[lints]` table of `Cargo.toml` is not copied into `Cargo.nix`; pass those settings through the builder's `lints` argument.
-
-A custom toolchain goes in through `buildRustCrateForPkgs`: override `rustc`, `cargo` and `clippy` together, because any one left out stays nixpkgs' own and does not match the others.
-
-Cacheability: a dependency's derivation reads nothing from the repository, so it changes only with its version, its features, the crates below it, the toolchain, nixpkgs or crate2nix's builder.
-An edit to a member rebuilds that member and the members above it.
+- **`Cargo.nix` is current.** Add a check that regenerates it inside a derivation, compares the result with the committed file, and fails with the regeneration command when they differ.
+  `generatedCargoNix` in crate2nix's `tools.nix` runs `crate2nix generate` in the sandbox from the crates that `Cargo.lock` lists; that is import-from-derivation only when evaluation imports its output, which this check never does.
+  Use the version, options and formatter that made the committed file, and leave out the header comment, which records the command line.
+- Where regeneration cannot run in the sandbox, compare the names and versions in `Cargo.lock` with those in `Cargo.nix`, and fail when the check parses no packages at all.
+  That misses a changed feature, binary or edition.
+- **Clippy can fail.** A clippy check that stops linting still passes, so prove it with a deliberate lint error in a library and one in a binary, when you write it and after each crate2nix update.
+  It covers libraries and binaries, not tests, and an error in one member also fails the members that depend on it.
+- The `[lints]` table of `Cargo.toml` is not copied into `Cargo.nix`; pass it through the builder's `lints` argument.
+- A custom toolchain goes in through `buildRustCrateForPkgs`: override `rustc`, `cargo` and `clippy` together, because one left out stays nixpkgs' own.
+- An edit rebuilds the member and the members above it.
+  Every file in a member's directory counts, its README included; `localCratesFileset` narrows that.
 
 
-## Python (uv2nix / pyproject-nix)
+## Python (uv2nix)
 
-uv2nix with pyproject-nix is the preferred Python packaging approach, not nixpkgs' `buildPythonPackage`.
-The workflow loads a workspace from a `uv.lock` file and produces a virtual environment.
+Package with uv2nix and pyproject-nix, not with nixpkgs' `buildPythonPackage`.
 
 ```nix
-# checks/python.nix (flake-parts module)
-{ inputs, ... }:
+{ inputs, lib, ... }:
+let
+  workspace = inputs.uv2nix.lib.workspace.loadWorkspace { workspaceRoot = ../.; };
+in
 {
-  perSystem = { pkgs, system, ... }:
+  perSystem = { pkgs, ... }:
     let
-      python = pkgs.python312;
-
-      workspace = inputs.uv2nix.lib.workspace.loadWorkspace {
-        workspaceRoot = ../.;
-      };
-
-      overlay = workspace.mkPyprojectOverlay {
-        sourcePreference = "wheel";
-      };
-
-      editableOverlay = workspace.mkEditablePyprojectOverlay {
-        root = "$REPO_ROOT";
-      };
-
       pythonSet = (pkgs.callPackage inputs.pyproject-nix.build.packages {
-        inherit python;
+        python = pkgs.python3;
       }).overrideScope (lib.composeManyExtensions [
-        inputs.pyproject-build-systems.overlays.default
-        overlay
+        inputs.pyproject-build-systems.overlays.wheel
+        (workspace.mkPyprojectOverlay { sourcePreference = "wheel"; })
       ]);
 
-      editablePythonSet = pythonSet.overrideScope editableOverlay;
+      # deps.all adds the optional dependencies and the groups, such as dev.
+      testEnv = pythonSet.mkVirtualEnv "myproject-test-env" workspace.deps.all;
 
-      virtualenv = pythonSet.mkVirtualEnv "myproject-env" workspace.deps.default;
-
-      testVirtualenv = pythonSet.mkVirtualEnv "myproject-test-env" (
-        workspace.deps.default // workspace.deps.groups.dev or {}
-      );
+      src = lib.fileset.toSource {
+        root = ../.;
+        fileset = lib.fileset.unions [ ../pyproject.toml ../src ../tests ];
+      };
+      check = name: tools: command: pkgs.runCommand name { nativeBuildInputs = [ testEnv ] ++ tools; } ''
+        cp -r ${src} source && chmod -R u+w source && cd source
+        ${command}
+        touch $out
+      '';
     in
     {
-      packages.default = virtualenv;
-
-      checks = {
-        python-typecheck = pkgs.runCommand "basedpyright-check" {
-          nativeBuildInputs = [ testVirtualenv pkgs.basedpyright ];
-          src = builtins.path {
-            path = ../.;
-            name = "python-source";
-          };
-        } ''
-          cd "$src"
-          basedpyright
-          touch $out
-        '';
-
-        python-test = pkgs.runCommand "pytest-check" {
-          nativeBuildInputs = [ testVirtualenv ];
-          src = builtins.path {
-            path = ../.;
-            name = "python-source";
-          };
-        } ''
-          cd "$src"
-          pytest --tb=short -q
-          touch $out
-        '';
-      };
+      packages.default = pythonSet.mkVirtualEnv "myproject-env" workspace.deps.default;
+      checks.python-typecheck = check "basedpyright-check" [ pkgs.basedpyright ] "basedpyright";
+      checks.python-test = check "pytest-check" [ ] "pytest --tb=short -q";
     };
 }
 ```
 
-The federated monorepo pattern uses independent `uv.lock` files per package, with overlays composed via `lib.composeManyExtensions` at the repository level.
-Each package maintains its own dependency resolution while sharing a common Python version and build system overlay.
-
-`mkPyprojectOverlay` produces the production overlay.
-`mkEditablePyprojectOverlay` produces an editable overlay for the devshell where source changes are reflected without rebuilding.
-`pyproject-build-systems.overlays.default` provides build system packages (setuptools, hatchling, maturin, etc.) that pyproject-nix needs.
-
-Reference repos: `pyproject-nix/pyproject.nix`, `pyproject-nix/uv2nix`.
-
+- In a repository of several packages, each keeps its own `uv.lock`, and their overlays are composed with `lib.composeManyExtensions`.
+- `mkEditablePyprojectOverlay` is for the dev shell only, where edits show without a rebuild.
 
 ## Rust/Python interop (PyO3 wheels)
 
 crate2nix builds the `cdylib` of a PyO3 crate but makes no wheel, so assemble the wheel around the built library.
-Every crate then stays its own derivation: in the workspace this was tried on, an edit to the bindings rebuilt that crate and the wheel, and none of the other 20 crates.
+Every crate then stays its own derivation, and an edit to the bindings rebuilds that crate and the wheel only.
 
 ```nix
 # The bindings are the workspace member `py`, with `[lib] name = "example"`,
@@ -271,115 +187,47 @@ pkgs.python3Packages.buildPythonPackage {
 }
 ```
 
-The metadata is written by hand, so Python dependencies, entry points and Python source files have to be added to it.
-This was tried with a small PyO3 module only, not with a large dependency graph or a crate that links C libraries.
+- The metadata is written by hand, so add Python dependencies, entry points and Python source files to it.
+- This was tried with a small PyO3 module, not with a large dependency graph or a crate that links C libraries.
+- The checks in "Rust (crate2nix)" need the same flags for this member, or they fail to link on macOS: pass `crate: { extraRustcOpts = pyo3Flags crate; }` where that example passes `{ }`, and append `pyo3Flags crate` to the `extraRustcOpts` of its clippy import.
+  The test check then runs Rust tests that do not call Python; test the Python side through the wheel.
+- This wheel is for use inside Nix.
+  For a release to PyPI use maturin, which writes the metadata and platform tags PyPI accepts.
+- For a small dependency graph, nixpkgs' `rustPlatform.maturinBuildHook` with `cargoSetupHook` in a `buildPythonPackage` is simpler.
+  It compiles the whole graph in one derivation, so any change under `src` compiles every dependency again, and it reuses nothing that crate2nix built.
+  With `cargoDeps = rustPlatform.importCargoLock { lockFile = ../Cargo.lock; }`, each git dependency also needs an `outputHashes` entry.
+- `nixpkgsPrebuilt` from pyproject-nix's hacks brings either package into a uv2nix package set without building it again.
 
-The checks in "Rust (crate2nix)" need the same flags for this member, or its build, clippy and test checks fail to link on macOS.
-Pass `crate: { extraRustcOpts = pyo3Flags crate; }` where that example passes `{ }`, and append `pyo3Flags crate` to the `extraRustcOpts` of its clippy import.
-The test check then runs Rust tests that do not call Python; test the Python side through the wheel.
+## JavaScript and TypeScript (bun2nix)
 
-This wheel is for use inside Nix.
-For a release to PyPI use maturin, which writes the metadata and the platform tags PyPI accepts.
-
-nixpkgs' `rustPlatform.maturinBuildHook`, with `rustPlatform.cargoSetupHook` in a `buildPythonPackage`, is the simpler way when the dependency graph is small.
-It caches less: the whole graph compiles in one derivation, so any change under `src` compiles every dependency again.
-It also reuses nothing that crate2nix built, so keeping the bindings crate thin does not shorten it.
-With `cargoDeps = rustPlatform.importCargoLock { lockFile = ../Cargo.lock; }`, git dependencies also need an `outputHashes` entry each.
-
-The `nixpkgsPrebuilt` function from pyproject-nix's hacks module brings either package into a uv2nix package set without building it again.
-
-
-## JavaScript/TypeScript (bun2nix)
-
-bun2nix fetches dependencies from a `bun.lock` file and produces a reproducible `node_modules` directory.
+The `bun2nix` command writes `bun.nix` from `bun.lock`; commit it.
+The hook installs `node_modules` from it before the build phase.
 
 ```nix
-# checks/js.nix (flake-parts module)
-{ inputs, ... }:
-{
-  perSystem = { pkgs, ... }:
-    let
-      src = lib.fileset.toSource {
-        root = ../.;
-        fileset = lib.fileset.unions [
-          ../src
-          ../package.json
-          ../bun.lock
-          ../tsconfig.json
-          ../biome.json
-        ];
-      };
-
-      bunDeps = inputs.bun2nix.fetchBunDeps {
-        inherit src;
-        hash = "sha256-AAAA..."; # update via bun2nix
-      };
-    in
-    {
-      checks = {
-        js-typecheck = pkgs.stdenv.mkDerivation {
-          name = "tsc-check";
-          inherit src;
-          nativeBuildInputs = [ pkgs.bun pkgs.typescript ];
-          configurePhase = ''
-            cp -r ${bunDeps} node_modules
-          '';
-          buildPhase = ''
-            tsc --noEmit
-          '';
-          installPhase = "touch $out";
-        };
-
-        js-test = pkgs.stdenv.mkDerivation {
-          name = "vitest-check";
-          inherit src;
-          nativeBuildInputs = [ pkgs.bun ];
-          configurePhase = ''
-            cp -r ${bunDeps} node_modules
-          '';
-          buildPhase = ''
-            bun run vitest run
-          '';
-          installPhase = "touch $out";
-        };
-      };
+let
+  bun2nix = inputs.bun2nix.packages.${system}.default;
+  check = name: command: pkgs.stdenv.mkDerivation {
+    inherit name;
+    src = lib.fileset.toSource {
+      root = ../.;
+      fileset = lib.fileset.unions [ ../src ../package.json ../bun.lock ../tsconfig.json ];
     };
+    nativeBuildInputs = [ bun2nix.hook ];
+    bunDeps = bun2nix.fetchBunDeps { bunNix = ../bun.nix; };
+    buildPhase = command;
+    dontUseBunCheck = true;
+    installPhase = "touch $out";
+  };
+in
+{
+  checks.js-typecheck = check "tsc-check" "bun run tsc --noEmit";
+  checks.js-test = check "vitest-check" "bun run vitest run";
 }
 ```
 
-`lib.fileset.toSource` with `lib.fileset.unions` precisely controls which files enter the derivation.
-Changes to README files, CI configuration, or other unrelated files do not invalidate the check.
+Playwright's browsers must match the version of its npm package; `preferences-typescript-nodejs-development` has that constraint.
 
-Playwright browser pinning uses the `playwright-web-flake` input to provide a browser binary whose version matches the npm package version.
-See `preferences-typescript-nodejs-development` for the version parity constraint.
+## `passthru.tests`
 
-
-## `passthru.tests` wiring
-
-Packages expose test derivations via `passthru.tests`, and the flake's `checks` output references them.
-
-```nix
-# In the package definition
-packages.mypackage = pkgs.buildPackage {
-  # ...
-  passthru.tests = {
-    unit = pkgs.runCommand "mypackage-unit-test" { /* ... */ } ''
-      # run unit tests
-      touch $out
-    '';
-    e2e = pkgs.runCommand "mypackage-e2e-test" { /* ... */ } ''
-      # run e2e tests
-      touch $out
-    '';
-  };
-};
-
-# In the checks module
-checks = {
-  mypackage-unit = config.packages.mypackage.passthru.tests.unit;
-  mypackage-e2e = config.packages.mypackage.passthru.tests.e2e;
-};
-```
-
-This pattern keeps the test definition co-located with the package it validates while making tests visible to `nix flake check` and CI fan-out.
-The `config.packages` reference uses flake-parts' module system to access the package from the checks module without circular imports.
+Keep a package's tests beside it in `passthru.tests`, and wire each into the checks, for example `checks.mypackage-unit = config.packages.mypackage.passthru.tests.unit;`.
+Write the check's name as a literal, because names read from `passthru` force the package set (`SKILL.md`, "Key-set strictness").

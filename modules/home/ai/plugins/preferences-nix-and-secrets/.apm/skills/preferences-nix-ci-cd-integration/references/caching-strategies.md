@@ -1,149 +1,51 @@
 # Caching strategies
 
-This reference documents the three tiers of caching in nix CI pipelines, the source filtering patterns that drive nix-layer cache efficiency, shared artifact patterns that avoid redundant computation, binary cache configuration, and the CI job-result cache that operates above the nix layer.
+Three caches can save work: the builder's own store, a binary cache, and a cache of whole CI jobs.
 
+## Sources and shared artifacts
 
-## Content-addressed source patterns
+A file in a derivation's source changes its hash, so a source holds only the files that decide the result.
+Use `lib.fileset.toSource`, or `builtins.path` with a `filter` and a fixed `name`; without the name the store path contains the checkout directory's name, and another checkout rebuilds everything.
 
-Derivation hashes determine cache identity.
-When a derivation's inputs change, it invalidates and must be rebuilt.
-Source filtering controls which file changes actually propagate to derivation inputs, making it the primary lever for cache efficiency.
-
-`builtins.path` with a fixed `name` parameter produces content-addressed store paths.
-The store path is derived from the content hash, not the filesystem path.
-Without a fixed name, the store path includes the checkout directory name, causing unnecessary rebuilds when the checkout location changes (different CI runner paths, different developer home directories).
-
-```nix
-src = builtins.path {
-  path = ./.;
-  name = "myproject-src";
-  filter = path: type:
-    # include only files relevant to this derivation
-    ...;
-};
-```
-
-For Rust, crate2nix copies each workspace member's own directory into the store separately, without build output and editor files.
-An edit in one member therefore leaves the others' sources unchanged, but editing any file in a member's directory, its README included, rebuilds that member.
-The `localCratesFileset` argument of `Cargo.nix` narrows the files further.
-
-`lib.fileset.toSource` combined with `lib.fileset.unions` provides precise file set composition for JavaScript, TypeScript, and other ecosystems.
-Rather than filtering out unwanted files, this approach declares exactly which files and directories constitute the source.
-The resulting store path reflects only the declared contents:
-
-```nix
-src = lib.fileset.toSource {
-  root = ./.;
-  fileset = lib.fileset.unions [
-    ./src
-    ./package.json
-    ./tsconfig.json
-    ./bun.lock
-  ];
-};
-```
-
-Lockfile-based dependency fetchers derive their store paths from lockfile contents.
-`bun2nix.fetchBunDeps` with a `bun.nix` lockfile, uv2nix workspace overlays resolving from `uv.lock`, and `npmDeps` from `package-lock.json` all produce dependency store paths that change only when the lockfile changes.
-Source code changes that do not modify the lockfile result in cache hits for the dependency fetch phase, which is typically the most expensive phase of a JavaScript or Python build.
-
-
-## Shared artifact patterns
-
-Several patterns allow expensive intermediate artifacts to be computed once and shared across multiple downstream derivations.
-
-crate2nix builds each crate of a Cargo workspace as its own derivation.
-The build, the tests and the clippy check of every member take their third-party crates from the same store paths, which avoids compiling the dependencies once per check.
-A changed version in `Cargo.lock` rebuilds that crate and the crates above it; every other crate stays cached.
-`preferences-nix-checks-architecture`'s `references/derivation-patterns.md` has the check definitions.
-
-`bun2nix.fetchBunDeps` produces a node_modules tree from `bun.nix` that is shared across build, lint, test, and typecheck derivations for JavaScript/TypeScript packages.
-The same pattern applies to `npmDeps` for npm-based projects and `yarnDeps` for yarn-based projects.
-
-uv2nix workspace overlays resolve the full Python dependency graph from `uv.lock` into a package set.
-Individual packages and their test derivations share this resolved dependency set, avoiding redundant resolution and download.
-
+Dependencies come from the lock file as derivations that every check shares: crate2nix builds one per crate, uv2nix one package set, `bun2nix.fetchBunDeps` one install cache.
+A change to the project's code then leaves them cached.
+`preferences-nix-checks-architecture`, `references/derivation-patterns.md`, has the definitions.
 
 ## Binary cache configuration
 
-Binary caches store pre-built derivations indexed by store path hash.
-When a derivation's store path matches an entry in a binary cache, the pre-built result is downloaded instead of building locally.
-
-niks3 (`Mic92/niks3`) provides a binary cache backed by S3-compatible storage; take it as a flake input and import the NixOS module it exports as `nixosModules.niks3`.
-Cloudflare R2 is the recommended backend for self-hosted deployments.
-niks3 handles signing (derivations are signed with the cache's private key before upload), garbage collection (removing derivations that are no longer referenced), and serving (HTTP endpoint that nix clients query for narinfo and nar files).
-
-Cachix provides a managed binary cache service.
-The `cachix/cachix-action` GitHub Action handles authentication and upload.
-The free tier has storage limits that cause eviction under sustained CI load.
-For CI-heavy projects with many derivations, the free tier's storage ceiling can result in cache misses for derivations that were recently pushed but have been evicted to make room for newer ones.
-
-Substituter ordering in `nix.conf` determines lookup priority:
-
-```
-substituters = https://niks3.example.com https://mycache.cachix.org https://cache.nixos.org
-```
-
-The order matters: nix tries each substituter in sequence and uses the first one that has the derivation.
-Placing the self-hosted cache first ensures that project-specific derivations are served from the fast, local cache rather than falling through to cache.nixos.org (which only has nixpkgs derivations).
-
-`nixConfig.extra-substituters` in `flake.nix` makes project-specific caches available to any user who builds the flake:
-
 ```nix
-nixConfig = {
-  extra-substituters = [ "https://niks3.example.com" ];
-  extra-trusted-public-keys = [ "niks3.example.com:AAAA..." ];
-};
+{
+  nixConfig = {
+    extra-substituters = [ "https://cache.example.com" ];
+    extra-trusted-public-keys = [ "cache.example.com:AAAA..." ];
+  };
+}
 ```
 
-This allows contributors to benefit from the project's binary cache without manually configuring their `nix.conf`.
-The `extra-` prefix appends to the user's existing configuration rather than overriding it.
+- The `extra-` prefix adds to the user's settings instead of replacing them.
+  Nix asks before it applies a flake's settings, and uses such a cache only for a trusted user or when the system configuration trusts it.
+- Nix asks substituters in order of their priority, lowest number first; the order in the list decides only between equal priorities.
+  A cache announces its priority in `nix-cache-info`, and `?priority=10` on its URL overrides that.
+- An upload that fails must be visible, because otherwise it shows only as a falling hit rate.
 
+## niks3 or Cachix
+
+| | [niks3](https://github.com/Mic92/niks3) on S3-compatible storage | Cachix |
+|---|---|---|
+| Run by | you: a NixOS module (`nixosModules.niks3`), a bucket, DNS, a signing key | the provider |
+| Retention | your garbage-collection settings | the plan's storage limit; under steady CI load the free plan evicts what is still used |
+| Cost | storage and operations; Cloudflare R2 charges nothing for egress | the plan |
+| Choose when | a CI host exists already, or many derivations are built | a small project should start quickly |
+
+A repository can use both.
 
 ## GitHub Actions job-result cache
 
-A composite action that the repository defines for itself, under `.github/actions/`, can provide a caching layer above the nix layer.
-It computes SHA256 hashes of glob-matched source files (e.g., `src/**/*.rs`, `Cargo.lock`, `Cargo.toml`) to produce a cache key.
-When the key matches a prior successful run, the entire GitHub Actions job exits early without invoking nix at all.
+On runners without a persistent store, checkout, Nix setup and cache lookups cost time even when every derivation is cached.
+A composite action in the repository can hash the relevant source files and skip the job when an earlier run with the same hash succeeded.
+The hashed files must be at least those the derivations read; for a crate2nix member that is its directory, those of the members below it, `Cargo.lock` and `Cargo.nix`.
+A file left out skips a job that should have run.
 
-This caching is orthogonal to nix store caching.
-Even if every nix derivation would be a cache hit, the CI job still spends time on checkout, nix setup, nix-fast-build invocation, and cache push.
-The job-result cache eliminates all of that overhead for unchanged source sets.
+## No separate cache-warming job
 
-The glob patterns for cache key computation should match the source filtering patterns used in the nix derivations.
-If a Rust check builds a workspace member with crate2nix, the job-result cache should hash that member's directory, the directories of the members below it, `Cargo.lock` and `Cargo.nix`.
-Misalignment between the two filtering layers (job-result cache key includes files the nix derivation ignores, or vice versa) reduces cache hit rates.
-
-
-## The `cache-overlay-packages` anti-pattern
-
-Some CI configurations include a dedicated `cache-overlay-packages` job that builds overlay packages before other jobs run.
-The intent is to warm the binary cache so that subsequent jobs hit the cache instead of building from source.
-
-Under nix-fast-build, this dedicated job is unnecessary.
-nix-fast-build's `--skip-cached` flag checks the binary cache before building each derivation.
-Derivations that exist in the cache are skipped; derivations that do not exist are built and (with `--niks3-server`) pushed to the cache.
-This cache-warming behavior is integrated into the normal build pipeline.
-
-The dedicated job adds wall time to CI runs (it must complete before dependent jobs start) without providing any benefit that nix-fast-build does not already provide.
-Removing it simplifies the workflow and reduces total CI execution time.
-
-
-## niks3 vs cachix tradeoff analysis
-
-niks3 on Cloudflare R2 provides self-sovereign storage.
-There is no free-tier storage ceiling, so derivations are never evicted due to usage limits.
-Retention is controlled by the operator (via niks3's garbage collection configuration), not by the service provider.
-Cost is proportional to usage: R2 charges for storage and egress, but there are no per-derivation or per-organization fees.
-The tradeoff is operational overhead: the operator must provision and maintain the niks3 NixOS module, R2 bucket, DNS records, and signing keys.
-
-Cachix provides a managed service.
-Setup is minimal: create an account, create a cache, add the `cachix/cachix-action` to GitHub Actions.
-The free tier provides a useful starting point for small projects.
-The tradeoff is that the free tier's storage limit (currently 5 GB) causes eviction under sustained CI load.
-Projects that build many derivations frequently (monorepos, projects with many check categories, projects with cross-compilation) can exceed the free tier and experience declining cache hit rates as older derivations are evicted.
-
-For projects that have already provisioned niks3 infrastructure (e.g., for a nixbot instance that uploads to it), using niks3 as the binary cache adds negligible operational overhead since the infrastructure already exists.
-For projects without existing infrastructure, cachix provides faster time-to-value at the cost of the storage ceiling.
-
-A hybrid approach is viable: use cachix for small projects and niks3 for CI-heavy projects, with both configured as substituters in the appropriate order.
+A `cache-overlay-packages` job that builds packages before the others repeats what nix-fast-build does with `--skip-cached` and an upload, and delays every job that waits for it.
