@@ -33,7 +33,12 @@ You can also deploy a release at once with the [fleet deployer](/development/ope
    ```bash
    just release              # the newest merged commit that was built
    just release <commit>     # that commit instead
+   just release --all        # to every server at once; also takes a commit
    ```
+
+   Without `--all` the servers take the release one after another, so a fault stops at the first one: use it whenever nothing presses.
+   With `--all` every server takes it as soon as it can and none has tried it first: use it for an urgent fix, or for a change the servers must agree on.
+   The choice is part of what you sign, so the text above the question says which of the two it is, and changing it means signing again.
 
 3. Read the list. It shows every commit the release adds to the current one, the newest first.
    Updates made by Renovate and the flake updater come last, and only the newest 15 of them are shown.
@@ -57,8 +62,11 @@ gh api repos/cameronraysmith/vanixiets/commits/deploy --jq .commit.message
 ```
 
 The `Main:` line names the released commit.
+A second line, `Servers: all at once`, marks a release made with `--all`.
 
 ### When each server takes it
+
+This is the order without `--all`.
 
 | Server | Takes the release |
 |---|---|
@@ -73,6 +81,11 @@ Any other silent server holds them up until you act: start it, deploy the releas
 The same goes for a pyrite that last reported after the release was signed: it may have hung on it, or merely gone to sleep before its turn.
 `ConvergenceBehind` then names the servers that wait, and the last `advance-waves` run on the build service's effects page names the silent one.
 A server that rejected a release stops the ones after it.
+
+With `--all` no server waits for another, not even for one that rejected this release or an earlier one.
+Each still keeps its own rules: pyrite waits until nobody uses it and it is on mains power, magnetite until no build is running or waiting.
+Posts from the other servers may be lost while cinnabar switches, because it runs ntfy.
+If the build service has already moved `deploy`, `--all` comes too late for that release: deploy it to the servers that wait, as [below](#deploy-a-release-now).
 
 After it takes a release, a server checks itself for about a minute: no newly failed unit, telemetry running, GitHub and the binary cache reachable.
 If the check fails, it goes back to the system it ran before.
@@ -89,13 +102,15 @@ Releases are a rule about servers. These still follow every merge to `main`:
 - the documentation site;
 - the package releases, with their version tags and notes.
 
-The Macs do not follow releases. Deploy them as before, with `just activate` or `just host update-ask <host>`.
+No Mac follows releases, so the servers that `just release` names are all the machines that take one.
+Deploy the Macs as before, with `just activate` or `just host update-ask <host>`.
 
 ### A change two servers must agree on
 
 Servers take a release up to an hour apart, or longer when one is away, so for that time they run different ones.
 If two servers must agree on a setting or a shared secret, do one of these:
 
+- Use one release with `--all`. A server that is away, in use or building disagrees with the others until it takes the release.
 - Use two releases. The first makes both accept the old and the new value. The second drops the old one, once both run the first.
 - Use one release, and deploy it to both at once, as below.
 

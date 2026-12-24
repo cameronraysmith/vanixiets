@@ -205,7 +205,11 @@ in
             unsigned=$(release none 6 "$m3" "$r2")
             other=$(release unlisted 6 "$m3" "$r2")
             nameless=$(commit steering "names no main commit" 5 "$r1" "$m2")
-            all=$(release steering 6 "$m4" "$r2")
+            # A release to all servers at once is recorded like any other.
+            all=$(commit steering "deploy: main $m4
+
+            Main: $m4
+            Servers: all at once" 6 "$r2" "$m4")
             steeringless=$(release unlisted 6 "$m1")
             r3=$(release steering 6 "$m3" "$nameless")
 
