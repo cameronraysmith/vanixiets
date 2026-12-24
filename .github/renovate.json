@@ -228,6 +228,13 @@
       "automerge": false
     },
     {
+      "description": "rauthy is held for operator approval: it releases about 21 times a year, and each release costs a build of about half an hour with 4 cores and 6 GB of memory. A person approves one at once when it closes a security fault or repairs something we need, otherwise once a month, and runs vmTests.x86_64-linux.rauthy before the deploy. The rule goes with the pin once nixpkgs has 0.38.5 or later (modules/README.md, section rauthy).",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["rauthy"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
       "description": "atomic is held for operator approval (openspec automate-package-version-bumps design D10): since 0.10.4 the @bastani/atomic npm tarball ships no npm-shrinkwrap.json, so realize-pin cannot pin its dependency tree and a realization fails at npm ci. The hold stays until upstream ships a lockfile again or atomic is built from the upstream monorepo at its release tag.",
       "matchManagers": ["custom.jsonata"],
       "matchDepNames": ["atomic"],

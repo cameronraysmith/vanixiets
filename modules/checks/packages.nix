@@ -161,6 +161,15 @@
             package-playwright-cli.class = "small";
             package-pull-request-notes.class = "small";
             package-quarto-bin.class = "small";
+            package-rauthy = {
+              class = "large";
+              reason = "${packageBuild}; 32 minutes and 6 GB on Pyrite with the 4 cores the package allows itself, not yet measured where the gate builds it; over 15 minutes there, its two unoptimised tools are built with the release settings (design D11 of add-rauthy-sign-in-server)";
+              measured = false;
+            };
+            package-rauthy-instance = {
+              class = "medium";
+              measured = false;
+            };
             package-reader-reencryption = {
               class = "medium";
               measured = false;

@@ -1,0 +1,42 @@
+{
+  "name": "rauthy",
+  "version": "0.38.5",
+  "realizedVersion": "0.38.5",
+  "source": {
+    "githubRelease": {
+      "owner": "sebadob",
+      "repo": "rauthy",
+      "tagTemplate": "v{version}"
+    }
+  },
+  "artifacts": {
+    "src": {
+      "sourceBuild": {
+        "fetcher": {
+          "fetchFromGitHub": {
+            "owner": "sebadob",
+            "repo": "rauthy"
+          }
+        },
+        "hash": "sha256-SW24UHGHTa77uS/t8tUR6QpCApGKY3bt1uQTrqYjpOQ=",
+        "depsHash": {
+          "cargo": {
+            "hash": "sha256-xITM6ISK17rVOCfW456ke71haR1F9kKjPfUo9EcX1sk="
+          }
+        }
+      }
+    },
+    "npmDeps": {
+      "sourceBuild": {
+        "fetcher": {
+          "derived": {}
+        },
+        "hash": "sha256-nZc0XFM5WCW12UhBiv+v8d6yoyEBkK2AhjvqJdRxBDQ=",
+        "depsHash": {
+          "none": {}
+        }
+      }
+    }
+  },
+  "companions": []
+}

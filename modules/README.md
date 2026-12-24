@@ -77,6 +77,7 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 | Set of aggregates several users take | a named list value in `home/users/lib.nix` beside `flake.lib.defaultAggregates`, which each user's `meta.nix` takes whole and appends only its own aggregates to; no profile restates a list's members | `flake.lib.agentSandboxAggregates`, which `home/users/claude-sandbox/meta.nix` takes followed by `claude-code-hooks`; `crs58` takes `flake.lib.defaultAggregates` followed by `ai` and `herdr`; `development-radicle` is in no list, and a home that runs a Radicle node appends it |
 | Feature for some hosts | a named module in the class directory, imported by each host that takes it | `nixos/greptimedb-server.nix` and `nixos/r2-usage.nix`, imported in `machines/nixos/magnetite/default.nix`; no module is a PostgreSQL host role: a service that needs PostgreSQL turns it on (`nixos/omnigent.nix`), and `nixos/postgresql-backup.nix` only backs up a PostgreSQL already running |
 | Mac application several hosts take | a named module in `darwin/` (or `system/` with a NixOS half), imported by each host or by `darwin-workstation`, using the nix-darwin service when one exists and a cask otherwise; a host file lists only values that differ by host | `darwin/zeditor.nix`, imported by `darwin/darwin-workstation.nix` |
+| Service described apart from the host that runs it | `services/<name>/`: a typed module that knows no host, and its rendering for NixOS ("A service described apart from its host" below) | `services/rauthy/` |
 | Server service with roles on several hosts | a clan service under `clan/services/<name>/` importing plain named modules, and its instance in `clan/inventory/services/<name>.nix` | `clan/services/otel-collector/`, `clan/inventory/services/otel-collector.nix` |
 | Make a host a remote builder | an entry in `roles.builder.machines` in `clan/inventory/services/nix-builders.nix`, with the settings the existing entries set (`systems`, `maxJobs`, `speedFactor`, `supportedFeatures`, `address`); that role is the only builder path, and it provides `nix-grpc-daemon` on port 50051, its client certificates and the dispatchers' trust, the mesh firewall rule, every dispatcher's `nix.buildMachines` entry, a NixOS builder's `nix-sandbox-reaper`, and the daemon's metrics scrape ("Remote builders" below) | magnetite's entry in `clan/inventory/services/nix-builders.nix` |
 | Hand-entered secret | a `vanixiets.secrets.<name>` entry with a hidden prompt, `files.<f>.deploy = false`, and a script rendering the file the service reads (`system/secrets.nix`, "Secrets" below) | the `greptimedb-r2` entry in `nixos/greptimedb-server.nix` |
@@ -86,6 +87,15 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 | Derivation used by an app, the devshell, a check or a host | a package in `pkgs/by-name/<name>/package.nix`, with any script beside it read by the package, consumed as `config.packages.<name>` in apps (`lib.getExe`) and `self'.packages.<name>` in the devshell; a new package generates the check `checks.<system>.package-<name>` (`checks/packages.nix`), which needs a size-class entry on both gated systems, `x86_64-linux` and `aarch64-darwin`, unless the package file yields null on the systems it does not support (`pkgs/by-name/greptimedb-bin`; `meta.platforms` alone leaves the package and its check on every system); it also enters every host's package set through the overlay (`nixpkgs/compose.nix`) and shadows an upstream package of the same name unless listed in `customPackageExcludes` | `pkgs/by-name/vanixiets-docs/`, consumed by `devshells/docs.nix` and `checks/docs-evidence-cache.nix`, with its size classes in `checks/packages.nix`; `nixos/renovate.nix` lists `renovate` in `customPackageExcludes` |
 
 The `structure-aspect-parts` check fails a class-wide part missing from its class's `base` list, and the `compositionRoutes` fleet obligation fails a named module that reaches a host by none of the routes `modules/lib/composition.nix` names.
+
+### A service described apart from its host
+
+`services/rauthy/` is cut in two:
+- `instance.nix`, `flake.modules.service.rauthy`: typed options that know no host, unit, user or proxy.
+  Settings that depend on each other are one option, so that an illegal combination has no spelling; what the program refuses itself at its start is not typed again.
+  What follows is read-only values: a function from the place (address, ports, directories) to configuration file and arguments, the environment, and the secrets with purpose, how a value is made, and whether it may be replaced.
+- `nixos.nix`, `flake.modules.nixos.rauthy`: imports the description into a submodule and adds the unit, user, directory, `vanixiets.secrets`, proxy and timers.
+  Steps around the start are a program in `pkgs/by-name/`, not text in a unit.
 
 ## Where order is written
 
@@ -640,6 +650,7 @@ nix build .#vmTests.x86_64-linux.omnigraph-state-directory-transitions  # Pyrite
 nix build .#vmTests.x86_64-linux.omnigraph-seed               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps  # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
@@ -786,6 +797,17 @@ What each establishes: the header of its module.
 `postgresql-backup-restore`, a small test on Pyrite or Magnetite (`uid-range`), backs up and restores PostgreSQL through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container (21.57 s of script on Pyrite on 2026-12-03).
 `postgresql-backup-restore-prepare-starts-no-dumps` runs the same script on the job with no prepare step and passes only when "sentinel missing" is the first failure, in the subtest "the restored data equals the recorded data" (20.71 s on Pyrite on 2026-12-03).
 What it establishes: the header of `modules/vm-tests/postgresql-backup-restore.nix`.
+
+### `rauthy`
+
+`rauthy`, a medium test on Pyrite or Magnetite (`uid-range`), runs one instance of `flake.modules.nixos.rauthy` with apps, an OpenID provider, a mail server and people who use a headless Chromium with virtual passkeys, in three systemd-nspawn containers.
+The package is pinned ahead of nixpkgs. Renovate opens no pull request for it until a person approves the update on its dashboard: at once when a release closes a security fault or repairs something we need, otherwise once a month, because each costs a long build. No update of it merges by itself. When nixpkgs has 0.38.5 or later, `pkgs/by-name/rauthy/` and its rule in `.github/renovate.json` go.
+Run the test on every new version before the deploy: it alone shows that Rauthy still refuses every password and that `rauthy-<name> link` still understands the database.
+Its script ran 183.13 s on Pyrite on 2026-12-24.
+What it does not show is listed in D13 of `openspec/changes/add-rauthy-sign-in-server/design.md`.
+What it establishes: the header of `modules/vm-tests/rauthy.nix`.
+`rauthy-<name> link`, `restore` and `forbid-passwords` each write a line under `rauthy_used_<name>` and send a mail to the account's owner or the administrators, after a restore to those from before it too. `link` for an account without a valid link leaves no line. The lines stay on the host; anybody there can add one under the tag, and only root can remove one. `link` refuses without a terminal, and the others then name accounts by number only, because an agent's commands and their output go into the telemetry. That guards against accident only: a pseudo-terminal gets past it.
+The unit reads the password policy only when it starts: a policy changed on a running server is found at the next start, which can be weeks away.
 
 ### `sshd-declared-keys`
 
