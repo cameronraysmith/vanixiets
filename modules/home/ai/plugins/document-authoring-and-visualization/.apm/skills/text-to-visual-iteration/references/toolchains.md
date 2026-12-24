@@ -1,198 +1,71 @@
-# Toolchain reference
+# Traps of the single tools
 
-Per-format compilation details, flags, and gotchas.
+Tried with Typst 0.15.1, D2 0.12.0, Graphviz 15.1.1, mermaid-cli 12.2.0, PlantUML 1.2026.10, LikeC4 1.62.0, svgo 4.1.0, resvg 0.51.0, librsvg 2.63.4, dvisvgm 3.6 and MuPDF 1.28.5.
 
-## Text as letters or as shapes
+## Labels as text or as shapes
 
-An SVG can hold a label as a `<text>` element, which a reader, a search or a screen reader can find, or as drawn shapes, which look the same and hold no words.
-Check which one you have before inspecting labels as text: `grep -c '<text' output.svg`.
+A label is either a `<text>` element, which search and screen readers can find, or a drawn shape that only looks like letters.
 
 | Route | Labels |
 |---|---|
 | `typst compile --format svg` | Shapes |
-| `pdf2svg`, `pdftocairo -svg` | Shapes |
-| `dvisvgm --no-fonts` | Shapes |
+| `pdf2svg`, `pdftocairo -svg`, `dvisvgm --no-fonts` | Shapes |
 | `mutool draw -F svg` | Shapes, unless `-O text=text` is given |
+| `dvisvgm --font-format=woff2` from a DVI file | Text, with embedded fonts |
+| D2, Graphviz, PlantUML | Text |
+| Mermaid | HTML inside `<foreignObject>` in flowcharts and in class, state, ER, mind-map and event-model diagrams; text in sequence, Gantt and pie diagrams |
 
-To keep the letters, for Typst and for TikZ, compile to PDF and convert it with MuPDF's `mutool`:
-
-```bash
-mutool draw -F svg -O text=text -o output%d.svg input.pdf
-```
-
-- The result names its fonts and does not embed them, so a viewer without them substitutes others at the same positions. Look at the rendered image as well.
-- In a PDF made by TeX the spaces between words are gaps and not characters, so search for single words.
-- Do not use `dvisvgm --pdf` for this: it can drop letters where the font joins two into one, turning "effective field" into "efective feld".
-
-## Typst / CeTZ
-
-Primary compiler: `typst compile`
+To keep text from Typst or TikZ, compile to PDF and convert that:
 
 ```bash
-# Single file to SVG
-typst compile input.typ --format svg output.svg
-
-# Single file to PDF (default)
-typst compile input.typ output.pdf
-
-# Watch mode for interactive development
-typst watch input.typ --format svg output.svg
+mutool draw -F svg -O text=text -o out%d.svg in.pdf
 ```
 
-CeTZ is a typst package for programmatic vector graphics (coordinate transforms, path construction, plots).
-Fletcher extends CeTZ with node-and-edge diagram support.
-Chronos provides sequence diagrams.
+- With several pages `-o` needs the `%d`, or all pages land in one broken file without an error; page 1 is `out1.svg`.
+- The result names its fonts and does not embed them, so a viewer without them substitutes others; look at it.
+- In a PDF made by TeX the spaces between words are gaps, so "effective field" becomes "effectivefield": search for single words.
+- Do not use `dvisvgm --pdf` for this: it loses letters where a font joins two into one, and "effective field office" became "efectiv e feld ofce".
 
-Gotchas:
-- For multi-page documents, `typst compile --format svg` produces one SVG per page as `output-1.svg`, `output-2.svg`, etc.
+## Typst
 
-## LaTeX / TikZ / PGF
+- A document with several pages needs a page number in the output name, `typst compile --format svg in.typ 'out-{p}.svg'`; without it Typst stops with an error.
+- For a figure, `#set page(width: auto, height: auto, margin: 4pt)` gives the page the figure's size.
 
-Primary workflow: compile to PDF, then convert.
+## LaTeX and TikZ
 
-```bash
-# Compile to PDF
-latexmk -pdf -interaction=nonstopmode input.tex
-
-# PDF to SVG (page-by-page)
-pdf2svg input.pdf output.svg
-
-# Alternative: DVI to SVG (bypasses PDF, higher fidelity for vector graphics)
-latex input.tex
-dvisvgm --no-fonts input.dvi -o output.svg
-```
-
-The `dvisvgm --no-fonts` path needs no fonts to display, but its labels are shapes and no longer text, and it requires the DVI workflow (`latex` not `pdflatex`).
-For documents using PDF-only features (transparency, embedded images), the `latexmk -pdf` then `pdf2svg` path is necessary.
-
-Gotchas:
-- TikZ `external` library pre-compiles individual figures via `\tikzexternalize`, caching each `tikzpicture` as a separate PDF.
-- `dvisvgm --font-format=woff2` embeds fonts as WOFF2 for web-compatible SVG output.
-- svgo default configuration may strip font data needed for text rendering. If text appears broken after optimizing an SVG with embedded fonts, use `svgo --config '{"plugins": [{"name": "preset-default", "params": {"overrides": {"removeUnknownsAndDefaults": false}}}]}'`.
-- `latexmk -pdf` handles multi-pass compilation (bibliography, cross-references) automatically.
-- For standalone TikZ figures, use `\documentclass[tikz]{standalone}` for tightly-cropped output without page margins.
+- `\documentclass[tikz]{standalone}` crops to the figure.
+- Two routes to SVG: `latexmk -pdf` and then one of the PDF converters above, needed for PNG, JPEG or PDF images; or `latex` and then `dvisvgm --font-format=woff2 in.dvi -o out.svg` (text) or `dvisvgm --no-fonts in.dvi -o out.svg` (shapes). Without either option browsers show the labels in another font.
 
 ## D2
 
-Primary compiler: `d2`
-
-```bash
-# Default SVG output
-d2 input.d2 output.svg
-
-# Specify layout engine
-d2 --layout elk input.d2 output.svg
-d2 --layout dagre input.d2 output.svg
-
-# Watch mode
-d2 --watch input.d2 output.svg
-```
-
-Layout engines: `dagre` (default, fast), `elk` (better for complex graphs, handles edge routing), `tala` (proprietary, highest quality, requires license).
-
-Gotchas:
-- D2 SVG output is clean and generally does not need aggressive svgo optimization.
-- `--theme` controls color scheme; `--dark-theme` provides dark mode variant.
-- D2 supports `near` keyword for label positioning and `grid-rows`/`grid-columns` for tabular layouts.
-
-## LikeC4
-
-Primary compiler: `likec4`, which reads all model files of a directory together
-
-```bash
-# Check syntax, semantics and outdated manual layouts; fail on any warning
-likec4 validate --max-warnings 0 src/
-
-# One PNG per view
-likec4 export png -o build/ src/
-
-# The model (elements, relationships, views) as JSON
-likec4 export json -o build/model.json src/
-
-# Sources for other tools, one file per view
-likec4 gen d2 -o build/ src/
-likec4 gen mermaid -o build/ src/
-```
-
-`likec4 export` writes `png`, `jpg`, `json`, `markdown` and `drawio`; `likec4 gen` writes `mermaid`, `dot`, `d2` and `plantuml`.
-Neither writes SVG or PDF directly; for vector output, generate D2 or Dot and compile that, accepting that its layout can differ from the view's.
-
-Gotchas:
-- PNG and JPEG export takes browser screenshots through Playwright, which must be installed.
-- `likec4 validate` prints warnings but exits successfully unless `--max-warnings` is given.
-- `likec4 gen` writes next to the sources unless `-o` names a directory.
-- The formats grow between releases; check `likec4 export --help` before relying on this list.
-
-## Mermaid
-
-Primary compiler: `mmdc` (mermaid-cli)
-
-```bash
-# SVG output
-mmdc -i input.mmd -o output.svg
-
-# PNG output (direct, without SVG intermediate)
-mmdc -i input.mmd -o output.png -w 1200
-
-# PDF output
-mmdc -i input.mmd -o output.pdf
-
-# With custom theme
-mmdc -i input.mmd -o output.svg --theme dark
-```
-
-Gotchas:
-- mmdc requires a browser engine (puppeteer/chromium) for rendering; first invocation may be slow.
-- Mermaid SVG output often contains inline styles that svgo can optimize significantly.
-- For CI/headless environments, configure puppeteer with `--no-sandbox` via puppeteer config JSON.
-- `.mmd` or `.mermaid` file extensions are both conventional.
-
-## PlantUML
-
-Primary compiler: `plantuml`
-
-```bash
-# SVG output
-plantuml -tsvg input.puml
-
-# PNG output (default)
-plantuml input.puml
-
-# PDF output
-plantuml -tpdf input.puml
-
-# Specify output directory
-plantuml -tsvg -o build/ input.puml
-```
-
-Gotchas:
-- PlantUML requires a JVM; the `plantuml-c4` package bundles C4 architecture diagram support.
-- SVG output includes embedded font metrics that may differ across JVM versions.
-- For large diagrams, increase memory: `JAVA_TOOL_OPTIONS=-Xmx1g plantuml -tsvg input.puml`.
-- `!include` directives resolve relative to the source file, not the working directory.
+- The default layout is `dagre`; `elk` is better for larger graphs and routes edges at right angles.
+  `tala` is built in as well.
+- `--dark-theme` adds a dark variant to the same SVG; colors set in the source stay as they are.
 
 ## Graphviz
 
-Primary compiler: `dot` (and other layout engines)
+- Set the font for all three kinds, or the labels of edges and of the graph stay in Times:
+  `graph [fontname="sans-serif"]; node [fontname="sans-serif"]; edge [fontname="sans-serif"];`
+- `dot` for hierarchies, `neato` or `fdp` for undirected graphs, `circo` for rings, `sfdp` for more than about 1,000 nodes.
+- With `neato`, `fdp` and `sfdp`, `overlap=false` keeps nodes apart and `splines=true` leads edges around them.
 
-```bash
-# SVG output with dot layout
-dot -Tsvg input.gv -o output.svg
+## Mermaid
 
-# Other layout engines
-neato -Tsvg input.gv -o output.svg    # spring model (undirected)
-fdp -Tsvg input.gv -o output.svg      # force-directed
-circo -Tsvg input.gv -o output.svg    # circular layout
-sfdp -Tsvg input.gv -o output.svg     # scalable force-directed
+- `mmdc` needs a browser.
+  When it reports `Could not find chrome-headless-shell`, set `PUPPETEER_EXECUTABLE_PATH` to an installed Chrome or headless shell.
+  In a container that runs as root, pass `-p` a file with `{"args": ["--no-sandbox"]}`, and only for diagrams you trust.
+- The size of a PNG is set with `-s <factor>` or `--size <pixels>`; the older `-w` is an unknown option in version 12.
+- When another program must read the SVG, a configuration with `{"htmlLabels": false, "flowchart": {"htmlLabels": false}}`, given with `-c`, writes the labels of a flowchart as text.
+  resvg then showed them, but the line ran through the edge labels, so look at the result.
 
-# PDF output
-dot -Tpdf input.gv -o output.pdf
-```
+## PlantUML
 
-Layout engine selection: `dot` for DAGs and hierarchies, `neato`/`fdp` for undirected graphs, `circo` for ring topologies, `sfdp` for large graphs (>1000 nodes).
+- `-o` is relative to the directory of the source file, not to the current one, and `!include` as well.
+- A large diagram needs more memory: `JAVA_TOOL_OPTIONS=-Xmx1g`.
 
-Gotchas:
-- Graphviz SVG output uses absolute coordinates extensively; svgo optimization is effective.
-- `dot -Tsvg` produces SVG with `<title>` elements containing node/edge IDs, useful for programmatic post-processing.
-- For consistent fonts across platforms, set `fontname="sans-serif"` or embed fonts.
-- `overlap=false` and `splines=true` prevent overlapping nodes and produce curved edges.
+## LikeC4
+
+- PNG and JPEG are screenshots taken through Playwright, which must have its browser.
+- `likec4 export` writes `png`, `jpg`, `json`, `markdown` and `drawio`; `likec4 gen` writes `mermaid`, `dot`, `d2` and `plantuml`, next to the sources unless `-o` names a directory.
+  There is no SVG or PDF; where a vector picture is required, compile a generated D2 or Dot file and accept its different layout.
+- A dynamic view is exported as a diagram; `likec4 export png --seq` draws dynamic views as sequences.

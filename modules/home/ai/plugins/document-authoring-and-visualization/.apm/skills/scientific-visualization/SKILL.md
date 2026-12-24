@@ -13,70 +13,107 @@ description: >
 
 # Scientific data visualization
 
-Advisory skill for designing and reviewing scientific visualizations, grounded in the perception and cognition research of Ware (2020) and Schloss (2025).
+What makes a figure, table or diagram readable and honest.
+Which tool draws it is decided in `preferences-architecture-diagramming`; how to compile it and look at the result is in `text-to-visual-iteration`.
 
-## Modes
+## Limits
 
-Determine the mode from context:
+| What | Limit |
+|---|---|
+| Colors that stand for categories | At most about 10, fewer on varied backgrounds |
+| Unfamiliar categories, colors or symbols to keep in mind at once | About 4; beyond that split into panels, separate in space or filter |
+| Distance between elements that belong together | At most 5 degrees of visual angle, about 4.4 cm at a reading distance of 50 cm |
+| Contrast of text with its background | At least 4.5:1, or 3:1 from 18 pt, or 14 pt bold (WCAG 2.2) |
+| Contrast of a line, symbol or area that carries meaning with what adjoins it | At least 3:1 (WCAG 2.2), except for the colors of a ramp that shows a measurement, such as in a heat map |
+| Readers who confuse red and green | About 8% of men and 0.4% of women of European descent |
+| Time in which an outsider states the main message | About 10 seconds |
 
-**Creating a new visualization?** Follow the design workflow below.
-**Evaluating an existing visualization?** Follow the review workflow below.
+## Designing
 
-## Design workflow
+1. Name the purpose (exploring, confirming, telling) and the one comparison the reader must make.
+2. Give that comparison the most precise channel: position on a common scale, then length, angle or slope, area, lightness, hue.
+3. Take a table where readers look up exact values or compare many dimensions, and a chart where they look for a pattern.
+4. Compare conditions, groups or times in **small multiples on shared scales** by default.
+   Another form, such as a few overlaid series for an exact comparison of pairs, has a stated reason.
+5. Place what the reader should compare within one visual group, not in two.
+6. Check against the rules below and the limits above.
 
-Given a dataset description, analytic task, and intended audience or medium, walk through these steps:
+## Rules
 
-1. Clarify the communicative purpose (exploratory, confirmatory, narrative) and identify the primary analytic task (compare, correlate, cluster, rank, distribute, show trend, part-to-whole).
-2. Select visualization type using the applicability map below. To compare conditions or groups, default to small multiples on shared scales (checklist item 7.7).
-3. Choose encoding channels by the precision hierarchy: position on common scale > length/height > angle/slope > area > color value > color hue. Use the highest-ranked channel for the most important comparison.
-4. Select color strategy based on data type:
-   - Nominal categories: <=10 nameable hues, maximize semantic discriminability, leverage meaningful associations. See checklist sections 4 and 6.
-   - Ordered/continuous: monotonic-luminance sequential colormap (never rainbow/jet). Respect dark-is-more bias. See checklist sections 5 and 6.
-   - Diverging: neutral midpoint (white/gray/black), symmetric luminance ramps. See checklist section 5.
-5. Apply layout and grouping: place elements so that the comparisons you want readers to make occur *within* perceptual groups, not between them. Proximity < 5 degrees visual angle for related elements. Default to a high data-ink ratio, and add embellishment only where it carries meaning (checklist section 11).
-6. Verify against applicable checklist sections (load [checklist.md](checklist.md)) for the chosen visualization type.
-7. Check final-review items: legibility at render size, grayscale survival, alt-text, and the 10-second squint test.
+### Quantity
 
-## Review workflow
+- Area only for rough comparisons; readers underestimate it, so say so or correct for it, for example with the value written beside it.
+- Two quantities in one symbol: channels that are read apart, such as size and color, where each value matters; channels that merge, such as width and height, only for an overall impression.
+- Never the volume of a 3-D shape for a quantity, and no 3-D effect that carries no information.
+- Do not cut off an axis or stretch the proportions so that an effect looks larger or smaller than it is.
+- More is darker, more opaque, larger, bolder or higher, unless a strong convention of the field says otherwise or the reader must find the low values; then the legend says so plainly.
+- Show uncertainty where the data have it, in a form that is not misread: the width of a forecast cone is taken for the size of the storm, and blur for depth.
 
-Given a visualization (screenshot, description, or plotting code), produce a structured audit:
+### Color
 
-1. Classify the visualization type (chart/graph, table, node-link diagram, map, composite).
-2. Determine applicable checklist sections using the applicability map below.
-3. Load [checklist.md](checklist.md) and evaluate each applicable item.
-4. For each finding, assign a severity:
-   - *Critical* — misrepresents data or actively misleads the reader (e.g., rainbow colormap on continuous data, truncated axes that exaggerate effect, encoding quantity as 3D volume).
-   - *Major* — significantly impairs comprehension or excludes readers (e.g., >10 categorical colors, no CVD accommodation, legend order mismatches data order, grouping opposes intended comparison).
-   - *Minor* — suboptimal but comprehensible (e.g., overly prominent gridlines, unnecessary embellishment, inconsistent encoding across figures in a series).
-   - *Advisory* — best practice where deliberate departure may be justified by domain convention or audience; note the tradeoff.
-5. For each finding, provide a specific remediation citing the relevant Ware guideline or Schloss principle.
-6. Summarize: count of findings by severity, top three highest-impact changes, and an overall assessment.
+- **Never color alone for categories:** each category also has a shape, pattern, line style or label.
+  A legend does not replace that, because it does not help a reader who cannot tell the colors apart.
+  A ramp for ordered values needs no second cue if it follows the ramp rules below.
+- **Categories:** hues that have a name, with their usual meaning where there is one (blue for water, red for heat).
+  Where the concepts suggest no colors, choose the set as a whole so that no color fits two of them.
+- **Ordered or continuous values:** one ramp whose lightness rises or falls steadily, never rainbow or jet, which invent edges and hide others.
+  Where shape and reading off values both matter, a ramp that also turns through hues while its lightness rises (the viridis family).
+- **Values around a midpoint:** white, gray or black at the midpoint, and equal steps of lightness on both sides.
+- A ramp varies in lightness or between yellow and blue, so that it survives red-green blindness.
+- Small symbols in vivid colors, large areas in pale ones, and a border where a symbol could match its background.
 
-## Applicability map
+### Emphasis and clutter
 
-Which checklist sections apply to which visualization type.
-Sections not listed are universal and always apply.
+- Data stand out; grid lines, frames and ticks are faint and only where they help to read or to group.
+- One element stands out only if it alone has that feature, such as the only red point among gray ones, so highlight with the feature the figure uses least.
+  Do not make the reader search for a combination, such as small and red among small blue and large red ones.
+- Keep decoration only where it carries meaning; add emphasis (a color, an arrow, a note) for the main message.
 
-| Section | Charts/graphs | Tables | Diagrams | Maps | Heatmaps |
-|---------|:---:|:---:|:---:|:---:|:---:|
-| 3 Encoding quantity | x | | | | |
-| 4 Color — categorical | x | | x | x | |
-| 5 Color — colormaps | x | | | x | x |
-| 10 Uncertainty | x | | | x | |
-| 12 Tables | | x | | | |
-| 13 Diagrams/node-link | | | x | | |
+### Labels
 
-Universal sections (always evaluate): 1, 2, 6, 7, 8, 9, 11, 14, 15, 16, 17.
+- Label directly where there is room; otherwise the legend has the order of the plot.
+- Name every variable with its unit on axes, color bars and legends.
+- A note stands beside what it describes, and a caption names things in the order in which they appear.
+- Do not steer readers to a conclusion that the data do not support, and remember that they lack your knowledge of the subject.
 
-## References
+### Tables
 
-The full evaluation checklist with item-level citations:
+- Sort by what matters, not by name out of habit.
+- Align numbers on the right or on the decimal point, text on the left; put units into the column header.
+- Shading and bold only to follow a row or to mark a key value.
 
-| File | Contents |
-|------|----------|
-| [checklist.md](checklist.md) | Complete 17-section checklist with Ware guideline numbers and Schloss section references |
+### Diagrams
 
-## See also
+- Position in a node-link diagram shows relations and not a quantity, except on a map.
+- Shape, size and color of a node describe the thing; width, color and style of a line describe the relation.
+- Direction is an arrow, or a line that tapers from the source; an undirected relation is an even line.
+- Few crossings, and space between groups.
 
-- `preferences-scientific-inquiry-methodology` for the epistemological framework these visualizations serve
-- `preferences-style-and-conventions` for general formatting and documentation standards
+### A series of figures
+
+- The same variable has the same color, shape and axis in the whole paper, talk or project.
+- From one panel to the next change as little as possible in type, scale and color.
+- An unusual encoding must be worth learning, and is explained.
+
+## Before it is finished
+
+- It is legible at the size at which it will be shown: column width, projector, poster, phone.
+- It still works in grayscale, except that a ramp around a midpoint need not show there on which side a value lies.
+- It has been checked with a simulator of color blindness, unless a ramp of the viridis family is its only color.
+- It has an alternative text or a caption that says what it shows.
+- Somebody who does not know the project can state its message within about 10 seconds; if not, change the emphasis.
+
+## Reviewing a figure
+
+Say what kind of figure it is, go through the limits and every rule that applies to that kind, and report each finding with its rule, a severity and a concrete repair.
+
+- **Critical:** misrepresents the data or misleads, such as a rainbow ramp for continuous values, a cut axis that exaggerates, or a quantity as a 3-D volume.
+- **Major:** hinders understanding or shuts readers out, such as more than 10 colors for categories, categories told apart by color alone, a ramp that color-blind readers cannot follow, a legend in another order than the plot, or grouping that works against the intended comparison.
+- **Minor:** not the best, but understood, such as strong grid lines, needless decoration, or one variable shown differently within a series.
+- **Advisory:** a departure that the field's convention or the audience may justify; name what it costs.
+
+End with the number of findings by severity, the three changes that would help most, and an overall judgment.
+
+---
+
+The rules follow C. Ware, *Information Visualization* (4th ed.), K. B. Schloss, "Perceptual and Cognitive Foundations of Information Visualization", and, for small multiples and data-ink, E. R. Tufte, *The Visual Display of Quantitative Information*; the figures on red-green blindness are from [Birch 2012](https://doi.org/10.1364/JOSAA.29.000313).
