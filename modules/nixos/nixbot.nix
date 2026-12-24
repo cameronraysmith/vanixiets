@@ -233,12 +233,13 @@ in
           # nixbot serves only the repositories named here. Entries are
           # forge-local names, without the "github:" prefix that
           # perRepoSecretFiles keys carry.
-          # Everything built for a repository on this list is uploaded to a
-          # cache that anyone can read, so only public repositories belong
-          # here.
+          # Everything built for a repository on this list, a private one
+          # included, is uploaded to a cache that anyone can read; nixbot
+          # hides only a private repository's pages and logs.
           repoAllowlist = [
             "cameronraysmith/vanixiets"
             "sciexp/ironstar"
+            "sciexp/orbifold"
           ];
         };
 
