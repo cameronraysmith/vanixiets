@@ -463,7 +463,7 @@ Commands represent intent to perform an action:
 **Derives**: Typical derives for commands
 ```rust
 #[derive(Debug, Clone)]
-pub struct ProcessObservationsCommand {
+pub struct ProcessObservations {
     pub request_id: RequestId,
     pub timestamp: DateTime<Utc>,
     pub observations: Vec<RawObservation>,
@@ -500,10 +500,6 @@ pub enum ProcessingEvent {
         model_version: String,
         timestamp: DateTime<Utc>,
     },
-    ProcessingFailed {
-        reason: String,
-        timestamp: DateTime<Utc>,
-    },
 }
 ```
 
@@ -514,7 +510,7 @@ use chrono::{DateTime, Utc};
 
 // Command: imperative naming, contains input data
 #[derive(Debug, Clone)]
-pub struct ProcessObservationsCommand {
+pub struct ProcessObservations {
     pub request_id: RequestId,
     pub timestamp: DateTime<Utc>,
     pub observations: Vec<RawObservation>,
@@ -531,15 +527,13 @@ pub enum ProcessingEvent {
     CalibrationCompleted {
         model_version: String,
     },
-    ProcessingFailed {
-        reason: String,
-    },
 }
 
 // Workflow signature: Command → Result<Vec<Event>, Error>
+// A refused or failed command returns the error and emits no event
 pub fn process_observations(
     calibration_model: &CalibrationModel,
-    command: ProcessObservationsCommand,
+    command: ProcessObservations,
 ) -> Result<Vec<ProcessingEvent>, ProcessingError> {
     let mut events = Vec::new();
 

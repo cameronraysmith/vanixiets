@@ -129,7 +129,7 @@ const useUIStore = create<UIState>((set) => ({
 
 ### Client-side analytics with DuckDB WASM
 
-For applications performing client-side data analysis with DuckDB WASM (e.g., using SQLRooms), **Zustand is acceptable** instead of TanStack Store when:
+For applications performing client-side data analysis with DuckDB WASM (e.g., using SQLRooms), **Zustand is also acceptable** for the analytics state itself, beyond the simple UI state above, when:
 - The application architecture follows vertical slices isolating analytics concerns
 - Type-safe data source configuration uses Zod schemas (ADT alignment maintained)
 - Query execution and state updates are confined to dedicated slices
@@ -433,7 +433,7 @@ Use SQLRooms with Zustand for:
 - **Local-first dashboards**: Real-time visualization of local/remote data
 
 Return to TanStack Store for:
-- **General application state**: Non-analytics UI state
+- **General application state**: Non-analytics UI state, except the simple needs that "Client state" above leaves to Zustand
 - **Server state management**: Use TanStack Query + tRPC instead
 - **Real-time collaboration**: Use TanStack DB for live queries
 
@@ -639,7 +639,6 @@ See `preferences-railway-oriented-programming` for Result types and error compos
 
 ```typescript
 import { useForm } from '@tanstack/react-form'
-import { zodValidator } from '@tanstack/zod-form-adapter'
 import { z } from 'zod'
 
 // Schema defines validation rules
@@ -664,20 +663,17 @@ function UserForm() {
       // Railway-oriented pipeline:
       // 1. Form validates (handled by TanStack Form + Zod)
       // 2. Submit to API (tRPC ensures type safety)
-      // 3. Handle result
-      const result = await createUser.mutateAsync(value)
-
-      // Success track
-      if (result.ok) {
+      // 3. Handle result: the mutation resolves to the user or throws
+      try {
+        // Success track
+        const user = await createUser.mutateAsync(value)
         toast.success('User created')
-        navigate({ to: '/users/$userId', params: { userId: result.data.id } })
-      }
-      // Failure track
-      else {
-        toast.error(result.error.message)
+        navigate({ to: '/users/$userId', params: { userId: user.id } })
+      } catch (error) {
+        // Failure track
+        toast.error(error instanceof Error ? error.message : String(error))
       }
     },
-    validatorAdapter: zodValidator(),
   })
 
   return (
@@ -697,7 +693,7 @@ function UserForm() {
               onChange={(e) => field.handleChange(e.target.value)}
             />
             {field.state.meta.errors && (
-              <span className="text-destructive">{field.state.meta.errors[0]}</span>
+              <span className="text-destructive">{field.state.meta.errors[0]?.message}</span>
             )}
           </div>
         )}
@@ -755,18 +751,25 @@ When using TanStack Start with SSR:
 
 ```typescript
 // Server function
-import { createServerFn } from '@tanstack/start'
+import { createServerFn, useServerFn } from '@tanstack/react-start'
+import { useQuery } from '@tanstack/react-query'
 
-export const getUser = createServerFn('GET', async (userId: string) => {
-  // Runs only on server
-  const user = await db.users.findById(userId)
-  return user
-})
+export const getUser = createServerFn({ method: 'GET' })
+  .validator((userId: string) => userId)
+  .handler(async ({ data: userId }) => {
+    // Runs only on server
+    const user = await db.users.findById(userId)
+    return user
+  })
 
-// Client component can call server function
+// Client component calls the server function through a query
 function UserProfile({ userId }: { userId: string }) {
-  const user = await getUser(userId) // Type-safe server call
-  return <div>{user.name}</div>
+  const fetchUser = useServerFn(getUser)
+  const { data: user } = useQuery({
+    queryKey: ['user', userId],
+    queryFn: () => fetchUser({ data: userId }), // Type-safe server call
+  })
+  return <div>{user?.name}</div>
 }
 ```
 
@@ -774,15 +777,12 @@ function UserProfile({ userId }: { userId: string }) {
 
 ### Vite with Rolldown
 
-Prefer Rolldown over traditional Vite for faster builds:
+Use Vite 8 or later, which bundles with Rolldown and needs no alias or override:
 
 ```json
 {
   "devDependencies": {
-    "vite": "npm:rolldown-vite@latest"
-  },
-  "overrides": {
-    "vite": "npm:rolldown-vite@latest"
+    "vite": "^8.0.0"
   }
 }
 ```
@@ -847,7 +847,7 @@ Use Biome instead of ESLint + Prettier for unified tooling.
 - Projects with complex peer dependencies
 
 **Lock file convention**:
-- Commit `bun.lockb` or `pnpm-lock.yaml`
+- Commit `bun.lock` or `pnpm-lock.yaml`
 - Never mix lock files in same project
 
 ## Styling
@@ -968,15 +968,14 @@ function Dashboard() {
 // vite.config.ts
 export default defineConfig({
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-tanstack': [
-            '@tanstack/react-router',
-            '@tanstack/react-query',
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom)[\\/]/ },
+            { name: 'vendor-tanstack', test: /node_modules[\\/]@tanstack[\\/](react-router|react-query)[\\/]/ },
+            { name: 'vendor-ui', test: /node_modules[\\/]@radix-ui[\\/](react-dialog|react-dropdown-menu)[\\/]/ },
           ],
-          'vendor-ui': ['@radix-ui/react-dialog', '@radix-ui/react-dropdown-menu'],
         },
       },
     },
@@ -998,7 +997,7 @@ export default defineConfig({
 ## Deployment
 
 See `preferences-web-application-deployment` for comprehensive deployment guidance including:
-- Cloudflare Workers/Pages deployment (preferred)
+- Cloudflare Workers/Pages deployment (preferred for stateless applications)
 - Database configuration (D1, PostgreSQL)
 - Wrangler configuration and platform bindings
 - Multi-environment strategies

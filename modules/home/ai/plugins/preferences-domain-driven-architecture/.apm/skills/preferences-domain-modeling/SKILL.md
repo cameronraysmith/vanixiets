@@ -1033,7 +1033,7 @@ Examples across domains:
 - Network timeouts calling remote services
 - Database connection failures
 - Authentication/authorization failures
-- Disk full, out of memory
+- Disk full
 
 Handling strategy:
 - May model as Result if need explicit handling
@@ -1505,15 +1505,13 @@ Test all transitions and verify impossible transitions prevented:
 def test_cannot_deploy_unvalidated_model():
     model = SpecifiedModel.create(architecture)
     # This should not compile / should return Error
-    result = deploy(model)
+    result = validate(model)
     assert result.is_error()
 
 def test_valid_transition_sequence():
     model = SpecifiedModel.create(architecture)
     training = initialize(model)
-    converged = train(training, data)
-    validated = validate(converged)
-    deployed = deploy(validated)
+    deployed = train(training, data).bind(validate)
     assert deployed.is_ok()
 ```
 

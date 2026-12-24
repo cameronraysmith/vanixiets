@@ -237,7 +237,7 @@ A reference table of modern CSS features relevant to architectural decisions, wi
 | `@starting-style` | Baseline | Entry animations from `display:none` |
 | Same-document view transitions | Baseline (Oct 2025) | Animated state changes within a page |
 | Popover API | Newly Available | Overlay content without JS positioning |
-| CSS anchor positioning | Near-baseline (Interop 2025) | Element-relative positioning |
+| CSS anchor positioning | Newly Available | Element-relative positioning |
 | `@container scroll-state()` | Chrome 133+ only | Active scroll-snap target detection without JS |
 | `::scroll-marker` / `::scroll-button` | Chrome 142+ only | Native carousel navigation |
 | Cross-document view transitions | Chrome/Edge/Safari, no Firefox | Animated MPA page navigation |

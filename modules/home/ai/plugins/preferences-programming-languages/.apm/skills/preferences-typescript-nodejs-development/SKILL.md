@@ -14,10 +14,13 @@ For React UI development with TanStack ecosystem, see preferences-react-tanstack
 TypeScript with Effect-TS provides excellent support for functional programming and effect management in the JavaScript ecosystem.
 
 ### Recommended libraries for functional programming
+
+The examples below are written for Effect 3 (`effect@3`); Effect 4 renames or removes several of the functions they use.
+
 - **Effect system**: Effect-TS for composable, type-safe effects via capability interfaces and handlers (its `Layer`/`Context` is exactly handler-style discharge)
 - **Error handling**: Use Effect-TS's `Either`, `Option`, and `Effect` types instead of try/catch
 - **Immutability**: Effect-TS's built-in immutable data structures or `immer` for updates
-- **Validation**: `@effect/schema` for runtime validation and type derivation
+- **Validation**: the `Schema` module of the `effect` package for runtime validation and type derivation
 - **Functional utilities**: Effect-TS provides comprehensive functional programming primitives
 
 ### Functional programming patterns
@@ -116,11 +119,10 @@ const measurementResult = createMeasurement(10.0, 0.5, 0.95);
 // Type: Either<Measurement, string>
 ```
 
-**Alternative: Using @effect/schema**
+**Alternative: Using Effect's `Schema` module**
 
 ```typescript
-import * as S from "@effect/schema/Schema";
-import * as ParseResult from "@effect/schema/ParseResult";
+import { Schema as S } from "effect";
 
 // Schema-based validation
 const MeasurementSchema = S.Struct({
@@ -226,7 +228,7 @@ const getDescription = matchDataState({
 **State transitions as functions with Effect**
 
 ```typescript
-import { Effect } from "effect";
+import { Effect, Either } from "effect";
 import * as E from "effect/Effect";
 
 // Error types for each transition
@@ -267,7 +269,7 @@ const calibrate = (
         }
 
         const measurementResult = createMeasurement(value, uncertainty, quality);
-        if (E.isLeft(measurementResult)) {
+        if (Either.isLeft(measurementResult)) {
           throw new CalibrationError(measurementResult.left);
         }
 
@@ -496,19 +498,19 @@ Group related entities that must change together atomically.
 **Example: Dataset aggregate with observations**
 
 ```typescript
-import * as S from "@effect/schema/Schema";
+import { Schema as S } from "effect";
 
 // Entities within aggregate
 const ObservationSchema = S.Struct({
   timestamp: S.Date,
   value: S.Number,
-  metadata: S.Record(S.String, S.String),
+  metadata: S.Record({ key: S.String, value: S.String }),
 });
 
 type Observation = S.Schema.Type<typeof ObservationSchema>;
 
 const DatasetIdSchema = S.Struct({
-  value: S.String.pipe(S.nonEmpty()),
+  value: S.NonEmptyString,
 });
 
 type DatasetId = S.Schema.Type<typeof DatasetIdSchema>;
@@ -781,49 +783,30 @@ interface DataProcessed {
   readonly timestamp: Date;
 }
 
-interface ProcessingFailedEvent {
-  readonly type: "ProcessingFailed";
-  readonly error: ProcessingError;
-  readonly timestamp: Date;
-}
+type ProcessingEvent = DataProcessed;
 
-type ProcessingEvent = DataProcessed | ProcessingFailedEvent;
-
-// Handle command and emit events
+// Handle command and emit events; a refused or failed command is an error and emits none
 const handleProcessDataCommand = (
   command: ProcessDataCommand
 ): Effect.Effect<
   ReadonlyArray<ProcessingEvent>,
-  never,
+  ProcessingError,
   CalibrationModel | QualityThreshold | InferenceAlgorithm | ValidationMetrics
 > =>
   E.gen(function* (_) {
     const startTime = Date.now();
 
     // Execute workflow (may fail)
-    const result = yield* _(
-      processObservations(command.rawData).pipe(E.either)
-    );
+    const model = yield* _(processObservations(command.rawData));
 
-    // Convert result to events
-    if (E.isRight(result)) {
-      return [
-        {
-          type: "DataProcessed" as const,
-          model: result.right,
-          processingTime: Date.now() - startTime,
-          timestamp: new Date(),
-        },
-      ];
-    } else {
-      return [
-        {
-          type: "ProcessingFailed" as const,
-          error: result.left,
-          timestamp: new Date(),
-        },
-      ];
-    }
+    return [
+      {
+        type: "DataProcessed" as const,
+        model,
+        processingTime: Date.now() - startTime,
+        timestamp: new Date(),
+      },
+    ];
   });
 
 // ============================================================================
@@ -851,16 +834,15 @@ const main = E.gen(function* (_) {
         console.log(`Parameters: ${JSON.stringify(event.model.parameters)}`);
         console.log(`Diagnostics: ${JSON.stringify(event.model.diagnostics)}`);
         break;
-
-      case "ProcessingFailed":
-        console.log(`Failed: ${event.error}`);
-        break;
     }
   }
 });
 
 // Run program with dependencies
-const runnable = main.pipe(E.provide(DefaultProcessingLive));
+const runnable = main.pipe(
+  E.catchAll((error) => E.sync(() => console.log(`Failed: ${error}`))),
+  E.provide(DefaultProcessingLive)
+);
 
 // Execute: Effect.runPromise(runnable)
 ```

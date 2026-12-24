@@ -6,7 +6,7 @@ disable-model-invocation: true
 ---
 Guide a greenfield Event Modeling session using the 7-step methodology with Qlerify.
 
-This command loads all relevant preferences for: Event Modeling (Qlerify 7-step methodology), functional domain modeling (DDD aggregates, Decider pattern), bounded context design (context mapping), event sourcing (CQRS, state reconstruction), EventCatalog transformation (schema documentation), railway-oriented programming (Result types, validation workflows), and algebraic laws (property-based testing).
+Before starting, load the skills for the parts the session needs: `preferences-event-modeling` (Qlerify 7-step methodology), `preferences-domain-modeling` (DDD aggregates, Decider pattern), `preferences-bounded-context-design` (context mapping), `preferences-event-sourcing` (CQRS, state reconstruction), `preferences-event-catalog-qlerify` (EventCatalog transformation), `preferences-railway-oriented-programming` (Result types, validation workflows), and `preferences-algebraic-laws` (property-based testing).
 
 ## Workflow
 

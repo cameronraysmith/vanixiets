@@ -218,7 +218,7 @@ Test it with two overlapping commands of which only one may succeed; a test that
 
 This architecture provides:
 - Pure business logic testable without infrastructure
-- Same `Decider` can be used with different repositories (SQL, EventStoreDB, Kafka)
+- Same `Decider` can be used with different repositories (SQL, EventStoreDB)
 - Clear separation between domain (decide/evolve) and effects (fetch/save)
 - Composability: deciders can be combined before wrapping in aggregate
 
@@ -882,7 +882,7 @@ Brief overview of relevant crates for distributed systems in Rust.
 ### Event sourcing
 
 Rust event sourcing ecosystem is immature compared to JVM (Akka, Axon).
-Most production systems build custom event stores on top of Postgres or Kafka.
+Most production systems build custom event stores on top of Postgres.
 
 **Pattern references for study** (not recommended as dependencies):
 
@@ -910,7 +910,7 @@ Prefer custom implementation when:
 - You need to integrate with existing persistence infrastructure
 
 Consider framework adoption when:
-- You're starting a greenfield project with standard patterns
+- You already run on the framework, or its patterns match yours closely enough to accept the dependency
 - Your team is new to event sourcing and needs structural guidance
 - The framework's supported persistence matches your infrastructure
 - You're building a prototype to validate ES for your domain
@@ -988,17 +988,16 @@ use proptest::prelude::*;
 
 proptest! {
     #[test]
-    fn saga_never_leaves_partial_state(events: Vec<SagaEvent>) {
+    fn finished_saga_issues_no_commands(events: Vec<SagaEvent>) {
         let mut saga = SagaCoordinator::new(saga_id, context);
 
         for event in events {
-            saga.handle_event(event);
-        }
+            let finished = matches!(saga.state, SagaState::Completed | SagaState::Failed);
+            let commands = saga.handle_event(event);
 
-        // Invariant: saga is either Completed or Failed, never stuck in ProcessingStep
-        assert!(
-            matches!(saga.state, SagaState::Completed | SagaState::Failed)
-        );
+            // Invariant: a saga that is Completed or Failed issues no further commands
+            assert!(!finished || commands.is_empty());
+        }
     }
 }
 ```

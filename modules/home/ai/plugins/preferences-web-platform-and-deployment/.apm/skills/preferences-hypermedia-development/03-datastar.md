@@ -463,12 +463,12 @@ Use signals to track form state across multiple steps without page navigation:
 <div data-signals='{"step": 1, "formData": {}}'>
   <div data-show="$step === 1">
     <input data-bind:formData.name type="text">
-    <button data-on:click="$$step = 2">Next</button>
+    <button data-on:click="$step = 2">Next</button>
   </div>
 
   <div data-show="$step === 2">
     <input data-bind:formData.email type="email">
-    <button data-on:click="$$step = 1">Back</button>
+    <button data-on:click="$step = 1">Back</button>
     <button data-on:click="@post('/api/submit')" data-indicator:submitting>
       Submit
     </button>
@@ -476,7 +476,7 @@ Use signals to track form state across multiple steps without page navigation:
 </div>
 ```
 
-`$$signalName = value` syntax updates signals client-side without server round-trip.
+`$signalName = value` syntax updates signals client-side without server round-trip.
 Use for pure UI state transitions where server input is unnecessary.
 
 Backend receives complete `formData` object when user submits:
@@ -543,7 +543,7 @@ Do not implement optimistic updates where UI changes before server confirms:
 
 ```html
 <!-- WRONG: Updates UI immediately then hopes server succeeds -->
-<button data-on:click="$$count = $count + 1; @post('/increment')">
+<button data-on:click="$count = $count + 1; @post('/increment')">
   Increment
 </button>
 ```

@@ -6,7 +6,7 @@ disable-model-invocation: true
 ---
 Guide an interactive Event Modeling session with Qlerify open in the browser.
 
-This command loads all relevant preferences for: Event Modeling (Qlerify 7-step methodology), functional domain modeling (DDD aggregates), bounded context design, event sourcing (CQRS), and EventCatalog transformation.
+Before starting, load the skills for the parts the session needs: `preferences-event-modeling` (Qlerify 7-step methodology), `preferences-domain-modeling` (DDD aggregates), `preferences-bounded-context-design`, `preferences-event-sourcing` (CQRS), and `preferences-event-catalog-qlerify` (EventCatalog transformation).
 
 This command assumes the user has Qlerify open in Chrome and claude-in-chrome MCP is available for browser interaction.
 

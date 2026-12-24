@@ -75,7 +75,7 @@ pub(crate) enum ErrorKind {
     Validation(String),
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub struct ConfigError {
     kind: ErrorKind,
     config_path: PathBuf,
@@ -98,6 +98,11 @@ impl ConfigError {
 
     pub fn config_path(&self) -> &Path {
         &self.config_path
+    }
+
+    // For operators' logs; the message itself never contains it
+    pub fn backtrace(&self) -> &Backtrace {
+        &self.backtrace
     }
 
     // Internal constructors
@@ -126,7 +131,7 @@ impl std::fmt::Display for ConfigError {
             ErrorKind::Parse(e) => write!(f, "parse error: {}", e)?,
             ErrorKind::Validation(msg) => write!(f, "validation failed: {}", msg)?,
         }
-        write!(f, "\n{}", self.backtrace)
+        Ok(())
     }
 }
 

@@ -225,7 +225,7 @@ See: https://developers.cloudflare.com/workers/runtime-apis/bindings/
       "binding": "DB", // Access via env.DB in worker code
       "database_id": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
       "database_name": "my-app-db",
-      "experimental_remote": true // Allow remote access during local dev
+      "remote": true // Allow remote access during local dev
     }
   ]
 }
@@ -254,7 +254,7 @@ wrangler d1 create my-app-db
     {
       "binding": "CACHE",
       "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-      "experimental_remote": true
+      "remote": true
     }
   ]
 }
@@ -335,7 +335,7 @@ wrangler r2 bucket create my-storage-bucket
     {
       "binding": "BACKEND_SERVICE",
       "service": "data-service-production",
-      "experimental_remote": true // Enable service-to-service calls in dev
+      "remote": true // Enable service-to-service calls in dev
     }
   ]
 }
@@ -631,7 +631,7 @@ Override any top-level setting per environment.
     {
       "binding": "DB",
       "database_id": "dev-database-id",
-      "experimental_remote": true
+      "remote": true
     }
   ],
 
@@ -652,7 +652,7 @@ Override any top-level setting per environment.
         {
           "binding": "DB",
           "database_id": "stage-database-id",
-          "experimental_remote": true
+          "remote": true
         }
       ],
       "kv_namespaces": [
@@ -671,7 +671,7 @@ Override any top-level setting per environment.
         {
           "binding": "BACKEND_SERVICE",
           "service": "data-service-stage",
-          "experimental_remote": true
+          "remote": true
         }
       ],
       "queues": {

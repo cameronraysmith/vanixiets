@@ -1300,7 +1300,7 @@ The `decide` function corresponds to the algebra's signature, `evolve` to the al
 - [12-distributed-systems.md](12-distributed-systems.md) for distributed aggregate coordination and saga patterns
 - `preferences-domain-modeling` §"Pattern 5: Aggregates as consistency boundaries" for general aggregate design
 
-## Complete example: Temporal data processing
+## Summary
 
 **Key takeaways**:
 

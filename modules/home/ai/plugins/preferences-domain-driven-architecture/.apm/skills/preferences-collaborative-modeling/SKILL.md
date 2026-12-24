@@ -16,7 +16,7 @@ While domain experts articulate business processes in natural language, facilita
 Facilitators should maintain awareness that these artifacts have algebraic structure even during discovery.
 Events form a free monoid under concatenation, commands are functions producing validated events, policies are Kleisli arrows composing effectful transformations, and aggregates are functors maintaining state.
 This mental model, drawn from Debasish Ghosh's algebraic approach to functional domain modeling, shapes how facilitators push for precision and completeness.
-The discovered artifacts ultimately feed into formal specification in Idris2 or similar dependently-typed languages, followed by systematic translation to implementation languages like Rust, Haskell, or TypeScript.
+The discovered artifacts ultimately feed into a type-checked specification, in Lean wherever feasible, and into an implementation in a language like Rust, Haskell, or TypeScript that is tested against it.
 Keeping this destination in mind during facilitation ensures artifacts capture the precision needed for type-level encoding without burdening domain experts with algebraic terminology.
 
 ## Relationship to other documents
@@ -119,7 +119,7 @@ Yellow sticky notes represent aggregates, the consistency boundaries that enforc
 Aggregates receive commands, validate business rules, and emit events if validation succeeds.
 In early sessions, aggregates might represent entities like "Order" or "Customer", but as understanding deepens they represent specific consistency boundaries like "Shopping Cart" separate from "Order Fulfillment".
 
-Purple sticky notes (or lilac) represent policies, which are automated reactions to events.
+Purple sticky notes represent policies, which are automated reactions to events.
 Policies have the form "Whenever [event] then [command]" like "Whenever Order Placed, then Reserve Inventory" or "Whenever Payment Failed, then Send Notification".
 Policies enable choreography where aggregates react to events without direct coupling to event sources.
 
@@ -820,7 +820,7 @@ As shown in the Example Mapping section, translate concrete examples to property
 
 Maintaining traceability from artifact to code enables impact analysis.
 When a domain expert explains that a business rule changed, traceability helps find which events, commands, types, and tests need updating.
-Comments or documentation linking code to specific EventStorming sessions or Domain Storytelling diagrams provide the connection.
+Commit messages or documentation linking code to specific EventStorming sessions or Domain Storytelling diagrams provide the connection; code comments do not carry workshop history.
 
 ## Anti-patterns
 

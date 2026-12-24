@@ -201,12 +201,14 @@ Three approaches, in order of preference.
 ### `@container scroll-state()` (Chrome 133+)
 
 ```css
-main { container-type: scroll-state; }
+/* The snap target is the container, and the query styles its descendants */
+.slide { container-type: scroll-state; }
+.slide > * { opacity: 0.3; transform: scale(0.95); transition: all 0.3s var(--ease-2); }
 
-@container scroll-state(snapped: inline) {
-  .slide { opacity: 1; transform: scale(1); }
+/* block matches scroll-snap-type: y; use inline with x */
+@container scroll-state(snapped: block) {
+  .slide > * { opacity: 1; transform: scale(1); }
 }
-.slide { opacity: 0.3; transform: scale(0.95); transition: all 0.3s var(--ease-2); }
 ```
 
 ### Intersection Observer fallback (all browsers)
