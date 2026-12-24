@@ -12,7 +12,7 @@ without the merge commits, whose number it gives; commits whose author has an
 --updates-by address come last and are cut short. It then makes the release commit (that commit's tree and,
 as parents, the `deploy` head and the commit, or the commit alone for the
 first release), signs it, verifies it against FILE, and pushes it to
-`deploy-signed`. advance-deploy's scheduled run moves `deploy` there.
+`deploy-signed`. advance-deploy starts on that push and moves `deploy` there.
 
 Refused, with nothing signed: a commit that was not proposed, one that is not
 on main, one that does not descend from the released main commit, and a key
@@ -263,7 +263,7 @@ def release(remote, allowed_signers, machines, given, asked, private):
     require_release(new, head, allowed_signers)
     say(f"The signature verifies. Handing in {new[:12]}.")
     hand_in(new, signed, head)
-    say(f"release-deploy: main {main[:12]} is released as {new[:12]} on {SIGNED}; advance-deploy's next scheduled run moves {DEPLOY} to it")
+    say(f"release-deploy: main {main[:12]} is released as {new[:12]} on {SIGNED}; advance-deploy starts on this push and moves {DEPLOY} to it")
     return 0
 
 

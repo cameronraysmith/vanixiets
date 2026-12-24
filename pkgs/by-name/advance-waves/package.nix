@@ -1,6 +1,5 @@
 # advance-waves: moves each `deploy-wave-<k>` branch forward behind `deploy`
-# once the wave before it converged and soaked. It imports advance-deploy's
-# git steps. checks.x86_64-linux.advance-waves-rehearsal runs it, and mutants
+# once the wave before it converged. It imports advance-deploy's git steps. checks.x86_64-linux.advance-waves-rehearsal runs it, and mutants
 # built from `programText`, against local bare repositories.
 {
   lib,

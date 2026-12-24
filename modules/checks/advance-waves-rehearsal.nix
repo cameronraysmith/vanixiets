@@ -11,9 +11,9 @@ let
   source = builtins.readFile ../../pkgs/by-name/advance-waves/advance_waves.py;
   # name -> [ from to ]: each removes the rule its name says.
   mutants = {
-    no-soak = [
-      ''>= config["soakSeconds"] for c, ts''
-      ">= 0 for c, ts"
+    no-wait = [
+      "for h in required if not took(h, commit)]"
+      "for h in required if False]"
     ];
     no-halt = [
       "if c == commit})"
@@ -56,8 +56,8 @@ let
       "            if False:"
     ];
     untaken-unsaid = [
-      "if not any(c == commit for h in waited"
-      "if False and not any(c == commit for h in waited"
+      "if not any(took(h, commit)"
+      "if False and not any(took(h, commit)"
     ];
     backwards = [
       "if release[0] == target:"
@@ -88,8 +88,8 @@ let
       "required = sorted(set(needed))"
     ];
     empty-wave-holds = [
-      "if not unsoaked:"
-      "if waited and not unsoaked:"
+      "if not lacking:"
+      "if waited and not lacking:"
     ];
     no-verify = [
       "require_verified(moved, "
@@ -414,13 +414,6 @@ in
               state "$d1" - - -
               expect observing-control 0 "- - -" "waits for argentum"
 
-              obs; conv pyrite "$d1" "$c1" $((3 * h - 7201)); conv argentum "$d1" "$c1" $((3 * h)); everyone_seen
-              state "$d1" - - -
-              expect soak-short 0 "- - -" "waits for pyrite"
-              obs; conv pyrite "$d1" "$c1" 7200; conv argentum "$d1" "$c1" $((3 * h)); everyone_seen
-              state "$d1" - - -
-              expect soak-reached 0 "$d1 - -" "moved"
-
               obs; everyone_seen
               for host in argentum pyrite; do conv "$host" "$d3" "$c3" $((3 * h)); done
               for host in cinnabar rosegold; do conv "$host" "$d2" "$c2" $((5 * h)); done
@@ -441,7 +434,8 @@ in
               expect fixed-after-halt 0 "$d4 $d2 $d2" "deploy-wave-2 moved to ''${d4:0:12}"
 
               obs; everyone_seen
-              for host in argentum pyrite; do conv "$host" "$d2" "$c2" $((4 * h)); conv "$host" "$d3" "$c3" $h; done
+              for host in argentum pyrite; do conv "$host" "$d2" "$c2" $((4 * h)); done
+              conv argentum "$d3" "$c3" $h
               state "$d3" "$d1" "$d1" "$d1"
               expect older-candidate 0 "$d2 $d1 $d1" "deploy-wave-2 moved to ''${d2:0:12}"
 
@@ -455,17 +449,15 @@ in
 
               # pyrite, cinnabar and magnetite converge; the Macs are not
               # enrolled and say nothing. Rosegold's wave has no converging
-              # host, so it and magnetite's follow cinnabar's soak together.
+              # host, so it and magnetite's follow cinnabar's together.
               servers_seen() { for host in pyrite cinnabar magnetite; do seen "$host" 60; done; }
-              obs; servers_seen; conv pyrite "$d2" "$c2" 7199
+              obs; servers_seen
               state "$d2" "$d1" "$d1" "$d1"
-              expect servers-pyrite-soaking 0 "$d1 $d1 $d1" "waits for pyrite to converge" servers.json
-              obs; servers_seen; conv pyrite "$d2" "$c2" 7200
-              expect servers-pyrite-soaked 0 "$d2 $d1 $d1" "deploy-wave-3: ''${d2:0:12} waits for cinnabar" servers.json
-              conv cinnabar "$d2" "$c2" 7199
-              expect servers-cinnabar-soaking 0 "$d2 $d1 $d1" "deploy-wave-3: ''${d2:0:12} waits for cinnabar" servers.json
-              conv cinnabar "$d2" "$c2" 7200
-              expect servers-cinnabar-soaked 0 "$d2 $d2 $d2" "deploy-wave-4 moved to ''${d2:0:12}" servers.json
+              expect servers-pyrite-converging 0 "$d1 $d1 $d1" "waits for pyrite to converge" servers.json
+              conv pyrite "$d2" "$c2" 0
+              expect servers-pyrite-converged 0 "$d2 $d1 $d1" "deploy-wave-3: ''${d2:0:12} waits for cinnabar" servers.json
+              conv cinnabar "$d2" "$c2" 0
+              expect servers-cinnabar-converged 0 "$d2 $d2 $d2" "deploy-wave-4 moved to ''${d2:0:12}" servers.json
 
               # Another run moves deploy-wave-3 further before this one pushes
               # all three: this one moves none.
@@ -513,7 +505,7 @@ in
               rej pyrite "$d2" "$c2" $((45 * h)); conv pyrite "$d3" "$c3" $((35 * h))
               conv argentum "$d4" "$c4" $((3 * h))
               state "$d4" "$d1" - -
-              expect rejecter-asleep 0 "$d1 - -" "waits for pyrite to converge and soak 7200 s; pyrite rejected a commit it descends from"
+              expect rejecter-asleep 0 "$d1 - -" "waits for pyrite to converge; pyrite rejected a commit it descends from"
               conv argentum "$d3" "$c3" $((4 * h))
               state "$d4" "$d1" - -
               expect rejecter-asleep-older 0 "$d3 - -" "deploy-wave-2 moved to ''${d3:0:12}"
@@ -529,7 +521,7 @@ in
               expect main-commit-ref 0 "$d2 - -" "deploy-wave-2 moved to ''${d2:0:12}"
 
               obs; conv pyrite "$d1" "$c1" $((3 * h)); conv argentum "$d1" "$c1" $((3 * h)); everyone_seen
-              jq '.soakSeconds = "7200"' all.json >bad.json
+              jq '.silentSeconds = "86400"' all.json >bad.json
               state "$d1" - - -
               expect bad-config 1 "- - -" "TypeError" bad.json
 

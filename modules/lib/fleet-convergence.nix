@@ -36,8 +36,12 @@ let
     [ "rosegold" ]
     [ "magnetite" ]
   ];
-  enrolled = [ ];
-  observeOnly = hosts;
+  enrolled = [
+    "pyrite"
+    "cinnabar"
+    "magnetite"
+  ];
+  observeOnly = lib.subtractLists enrolled hosts;
   # The account whose steering keys, each held by a security key, sign a
   # release.
   operator = "crs58";
@@ -147,7 +151,7 @@ let
   # - `enrolled` and `observeOnly` within `hosts`;
   # - the first wave with a converging host (enrolled, not observe-only) is
   #   the first wave, since a wave with none passes deploy's head to the next
-  #   at once and that wave would converge without any soak;
+  #   at once and that wave would converge without waiting for any host;
   # - `signers` exactly `steeringKeys`, so a signer is declared nowhere else;
   # - `source` exactly `sourceFile`, so the hand deploy reads the repository the
   #   hosts read, and its credential presented to https:// or SSH alone.
@@ -202,7 +206,7 @@ let
       leadProblems = lib.optionals (leading != null && leading > 0) (
         map (
           name:
-          "${name} converges in wave ${toString (leading + 1)} while no earlier wave has a converging host, so its wave would converge without a soak"
+          "${name} converges in wave ${toString (leading + 1)} while no earlier wave has a converging host, so its wave would converge without waiting for any host"
         ) (convergingIn (lib.elemAt waves leading))
       );
     in

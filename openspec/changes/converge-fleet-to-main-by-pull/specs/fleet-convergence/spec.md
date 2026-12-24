@@ -128,9 +128,9 @@ A converging laptop SHALL change configuration by convergence only after an inac
 
 ### Requirement: Convergence proceeds in waves and halts on a failure
 
-The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and stayed healthy for 2 hours, not counting an observing host or a host not yet enrolled. A laptop of an earlier wave that was switched off since before the release SHALL delay later waves only until it has been silent for 24 hours. Any other silent host of an earlier wave SHALL hold the later waves until a person acts, and `ConvergenceBehind` SHALL then name the servers that wait. A failed health check in any wave SHALL stop the commit reaching later waves.
+The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and passed its health check, not counting an observing host or a host not yet enrolled. A laptop of an earlier wave that was switched off since before the release SHALL delay later waves only until it has been silent for 24 hours. Any other silent host of an earlier wave SHALL hold the later waves until a person acts, and `ConvergenceBehind` SHALL then name the servers that wait. A failed health check in any wave SHALL stop the commit reaching later waves.
 
-**Commentary**: the waves order convergence only. A deploy through the deployer is not held by them, and after a release it is the normal route for a server that is awake; the waves then serve a release that nobody pushes. What that gives up is the soak: a pushed release reaches magnetite with no other host having run it for 2 hours first, protected by that deploy's own health check and rollback alone.
+**Commentary**: the waves order convergence only. A deploy through the deployer is not held by them, and after a release it is the normal route for a server that is awake; the waves then serve a release that nobody pushes. What that gives up is the order: a pushed release reaches magnetite with no other host having taken it first, protected by that deploy's own health check and rollback alone.
 
 **Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `Only a laptop that was off since before a release is skipped`, `The wave observations are written on magnetite from the store`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite`, `magnetite is alone in the last wave` and `An observe-only host neither holds its wave nor raises ConvergenceBehind`.
 
@@ -139,24 +139,24 @@ The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnab
 - **THEN** cinnabar, rosegold and magnetite do not converge to that commit, and pyrite's rejection is announced at high priority
 
 #### Scenario: cinnabar waits for both platforms
-- **WHEN** pyrite converged to a vetted commit an hour ago and argentum converged to it three hours ago
-- **THEN** cinnabar does not converge to it until pyrite has stayed healthy for 2 hours
+- **WHEN** argentum converged to a vetted commit and pyrite, reachable, has not
+- **THEN** cinnabar does not converge to it until pyrite converged and passed its health check
 
 #### Scenario: argentum sleeps through a merge
-- **WHEN** pyrite converged to a vetted commit and stayed healthy, and argentum has been suspended since before the commit appeared
-- **THEN** cinnabar converges to it no later than 24 hours after pyrite's soak ended, and argentum is reported as unreachable
+- **WHEN** pyrite converged to a vetted commit, and argentum has been suspended since before the commit appeared
+- **THEN** cinnabar converges to it no later than 25 hours after pyrite converged, and argentum is reported as unreachable
 
 #### Scenario: argentum is an observing host
-- **WHEN** pyrite converged to a vetted commit and stayed healthy for 2 hours, and argentum is an observing host
+- **WHEN** pyrite converged to a vetted commit and passed its health check, and argentum is an observing host
 - **THEN** cinnabar converges to it without waiting for argentum
 
 #### Scenario: magnetite comes last
-- **WHEN** a vetted commit appears and every other converging host converged to it and stayed healthy for 2 hours
+- **WHEN** a vetted commit appears and every other converging host converged to it and passed its health check
 - **THEN** only then may magnetite converge to it
 
 #### Scenario: the Macs are not enrolled
-- **WHEN** pyrite, cinnabar and magnetite converge and argentum and rosegold are not enrolled, and pyrite converged to a vetted commit and stayed healthy for 2 hours
-- **THEN** cinnabar converges to it without waiting for argentum, and magnetite converges to it once cinnabar has stayed healthy for 2 hours, without waiting for rosegold
+- **WHEN** pyrite, cinnabar and magnetite converge and argentum and rosegold are not enrolled, and pyrite converged to a vetted commit and passed its health check
+- **THEN** cinnabar converges to it without waiting for argentum, and magnetite converges to it once cinnabar has converged and passed its health check, without waiting for rosegold
 
 #### Scenario: a release is pushed to magnetite
 - **WHEN** the operator has released a merged commit and a requester has the deployer deploy it to magnetite before pyrite or cinnabar converged to it

@@ -24,7 +24,6 @@ let
       inherit hosts;
     }) waves;
     inherit converging laptops;
-    soakSeconds = 7200;
     silentSeconds = 86400;
     maxAgeSeconds = 1800;
     clockSkewSeconds = 60;
