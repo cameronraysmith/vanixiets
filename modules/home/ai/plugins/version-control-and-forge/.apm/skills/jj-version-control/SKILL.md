@@ -337,6 +337,8 @@ The active chain tips form an antichain (a set of mutually independent commits i
 
 Structure: `[merge]` is created by `jj new <bookmark-a> <bookmark-b> [...]` and described once with the state-based convention `join N=<cardinality>: <alphabetical, comma-separated parent chain bookmarks>` so it is never auto-abandoned and its description self-declares the current parent set.
 `[wip]` is created by `jj new @` on top of `[merge]`, and `@` always points at `[wip]` while routing operations preserve it via `--keep-emptied`.
+A local bookmark `wip` stays on `@` and is never pushed: it is the one name under which git and every graph viewer show the whole integrated tree.
+It goes stale or conflicted (`wip??`) when a squash exhausts `@` or `@` is replaced, and the graph then seems to have two trees; set it back with `jj bookmark set wip -r @ --allow-backwards`, under the lock where several sessions share the checkout.
 This structure provides continuous integration feedback (conflicts surface immediately as first-class conflicts in `@`), shared visibility, modular separation (each chain remains independently inspectable, pushable, and reviewable), and flexible integration (chains are linearized onto main via sequential rebase at completion).
 
 Conflict behavior: when antichain elements contain conflicting changes, `@` displays first-class jj conflicts as a continuous integration signal — informational, non-blocking.

@@ -42,6 +42,7 @@ When apply reads the frontmatter, the bind step has already written it.
 
 The `review_round` counter increments once per In Review to In Progress crossing, resets to zero on archive, and on exhaustion against `max_review_rounds` triggers the single escalation comment (see references/lifecycle.md); its default ceiling is `defaults.max_review_rounds` in openspec/linear.yaml, which a change may override via its own frontmatter `max_review_rounds`.
 The `attempt_log` records dropped best-effort writes so a never-attempted transition is distinguishable from a failed one, and it is per change in this frontmatter.
+The text of the last description sync is not in the frontmatter but in `linear-description.md` beside proposal.md, exactly as Linear returned it; commit it with the change, so that a sync from another checkout can compare too.
 
 ## openspec/linear.yaml schema: the monorepo registry
 
@@ -107,7 +108,7 @@ CCPM's branch-name-as-binding convention may key this drill-down case to beads i
 ## Ownership-boundary doctrine
 
 Linear owns the business "what" and the state of the work: the business goal, use cases, personas and workflows, scope and acceptance criteria, kept synchronized from the business-facing content in proposal.md, and the issue's state, assignee and blockers.
-This synchronization is operationalized at the Backlog to Todo bind, where the overlay seeds the Linear issue description with a stakeholder-facing TL;DR, deliverables, scope, and acceptance distilled from proposal.md's Why and What Changes, and is refreshed idempotently by the later sync and edit operations (see references/lifecycle.md and references/linear-cli-mapping.md).
+This synchronization is operationalized at the Backlog to Todo bind, where the overlay seeds the Linear issue description with a stakeholder-facing TL;DR, deliverables, scope, and acceptance distilled from proposal.md's Why and What Changes, and is refreshed by the later sync and edit operations as long as no person has changed the description in Linear (see references/lifecycle.md and references/linear-cli-mapping.md).
 The issue description therefore carries the business "what" only; the detailed technical design stays out of the issue body, per the keep-out boundary below.
 The repo owns the technical "how": OpenSpec design decisions, tasks, implementation detail, migrations, tests, and code.
 Canonical specs under `openspec/specs/` are the single source of truth for requirements; the Linear project documents written by the archive-time UPSERT are disposable mirrors, not the canonical source, and are fully replaced from repo canonical spec content at archive time.

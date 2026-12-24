@@ -463,7 +463,7 @@ ntfy-send "doc-to-md: <repo-name> complete"
 cd ~/projects/<workspace>/<repo-name> && gh repo create <owner>/<repo-name> --private --push -r github -s .
 ```
 
-`<owner>` is the GitHub account or organization the user names; ask when it is not known.
+`<owner>` is the account `gh` is signed in with, `gh api user --jq .login`, unless the user names another account or an organization.
 `-r github` names the remote `github`, the name the push of the aggregate below also uses.
 
 ### Update subtree remote and transfer LFS

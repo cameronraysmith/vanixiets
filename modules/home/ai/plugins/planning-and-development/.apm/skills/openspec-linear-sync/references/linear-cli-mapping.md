@@ -36,7 +36,7 @@ Every command, read or mutation, passes an explicit `--workspace <slug>` after t
 | Backlog candidate selection | `list_issues` | `linear issue query` (never before openspec/linear.yaml exists) |
 | Read story context | `list_comments` | `linear issue view`; `linear issue comment list` |
 | Transition state | `save_issue` (id + state) | `linear issue update` (by state name) |
-| Sync issue description | `save_issue` (id + description) | `linear issue update` (`--description-file`, preferred for markdown) |
+| Sync issue description | `save_issue` (id + description) | `linear issue view --json`, then `linear issue update --description-file` (see "Description sync recipe") |
 | Post a milestone comment | `save_comment` | `linear issue comment add` |
 | Post a codex roborev findings summary (optional, best-effort) | `save_comment` | `linear issue comment add` |
 | Document lookup | `list_documents` | `linear document list` |
@@ -49,6 +49,46 @@ At 4.0.0 `--workspace <slug>` is a global option that `label list` accepts like 
 Read backlog candidates with `issue query`: linear-cli 4.0.0 removed `issue list`, which now exits 2 naming `issue mine` and `issue query`, and `issue mine` shows only the caller's own issues, whereas `issue query` takes `--team`, a repeatable `--state` (a type, name, or ID), and `--json` (see `linear skill show issue query` and `linear issue query --help`).
 
 The state transition always passes the team's Linear state NAME via `--state`, not the workflow-state type, because the name disambiguates In Progress from In Review, which share the "started" type.
+
+## Description sync recipe
+
+`<change-dir>/linear-description.md` holds the description as Linear returned it after the last sync.
+Compare with that text and not with the one that was sent, because Linear may store Markdown in another form than it received.
+
+```bash
+last="<change-dir>/linear-description.md"
+tmp=$(mktemp -d)
+<distill proposal.md business sections into "$tmp/body.md">
+read_description() {
+  linear issue view <id> --json --no-comments --no-download --workspace <slug> > "$tmp/issue.json" \
+    && jq -er 'if has("description") then .description // "" else error("no description field") end' "$tmp/issue.json" > "$1"
+}
+if ! read_description "$tmp/now.md"; then
+  echo "not written: the present description could not be read" >&2
+elif cmp -s "$tmp/now.md" "$tmp/body.md"; then
+  echo "nothing to write: Linear already holds this text"
+  cp "$tmp/now.md" "$last"
+elif { [ -f "$last" ] && cmp -s "$tmp/now.md" "$last"; } \
+  || { [ ! -f "$last" ] && ! grep -q '[^[:space:]]' "$tmp/now.md"; }; then
+  if linear issue update <id> --description-file "$tmp/body.md" --workspace <slug> && read_description "$tmp/after.md"; then
+    diff -u "$tmp/body.md" "$tmp/after.md"
+    echo "read back: $tmp/after.md"
+  fi
+else
+  echo "not written: a person has changed the description" >&2
+  if [ -f "$last" ]; then diff -u "$last" "$tmp/now.md"; else cat "$tmp/now.md"; fi
+fi
+```
+
+This recipe has run only against a stand-in for `linear`, so watch its first real run and compare the issue afterwards.
+Where Linear stores the text in another form than it was sent, the second branch never applies and the same text is written again, which changes nothing.
+
+Look at the difference between the text sent and the text read back.
+If it is formatting only, copy the text read back to `linear-description.md`; if words differ, somebody edited in between: leave the file as it is and show the person the difference.
+When the person has decided that their text may be replaced, or it has been taken into proposal.md, copy the text they saw (`$tmp/now.md`) to `linear-description.md` and run the recipe again, so that a still newer edit stops it once more.
+
+A small window remains between reading and writing: an edit made in that moment is overwritten.
+linear-cli 4.3.0 offers no conditional update (`linear issue update --help`), and Linear's `issueUpdate` mutation takes no expected version either, so keep the two calls next to each other as above.
 
 ## Document UPSERT recipe
 
@@ -108,10 +148,8 @@ Backlog to Todo, fired when proposal.md is created (this step also writes the bi
 linear issue update <id> --state "Todo" --workspace <slug>
 # Seed the Linear issue description (the business "what") distilled from proposal.md Why / What Changes / Capabilities
 # into a stakeholder-facing TL;DR / deliverables / scope / acceptance; technical design stays in design.md.
-# Best-effort and non-blocking; --description-file is preferred for markdown (see `## Markdown bodies` in `linear skill show`). Record a dropped
-# attempt in the proposal.md attempt_log if Linear is unavailable.
-<distill proposal.md business sections into /tmp/body.md>
-linear issue update <id> --description-file /tmp/body.md --workspace <slug>
+# Never with a bare `issue update`: the issue may already hold a person's text. Run the "Description sync recipe" above.
+# Best-effort and non-blocking: record a dropped or skipped write in the proposal.md attempt_log.
 printf 'OpenSpec proposal created and the change is bound to this story. Discovery has started.\n' > /tmp/c.md
 linear issue comment add <id> --body-file /tmp/c.md --workspace <slug>
 ```

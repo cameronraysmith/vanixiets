@@ -17,7 +17,7 @@ Verify `jj diff --from <clan-commit> --to <wip>` is empty before folding.
 
 ## A bookmark on `@` slides when `@` is exhausted
 
-This applies where a repository keeps a bookmark on `@`, called `wip` here.
+The local bookmark `wip` on `@` is described in `SKILL.md`, "Development join".
 A `--from @` squash that empties `@` slides the `wip` bookmark down onto the join, and a path-scoped squash whose paths exhaust `@` does the same.
 Whatever reads that bookmark then sees the join instead of the working copy, so restore it with `jj bookmark set wip -r @`.
 The bookmark can instead be left conflicted: in a working copy shared by two sessions, a path-scoped `jj squash --from @ --into <change>` without `--keep-emptied` that exhausts `@` makes jj abandon it and create a new working-copy change, and `wip` can be left as `wip??` with several targets until `jj bookmark set wip -r @ --allow-backwards` sets it back onto `@`.

@@ -94,6 +94,18 @@ Treat them as interchangeable for the closure-operator semantics and choose betw
 Validation can run on the development join or on a sealed, linearized chain when their relevant inputs match.
 Recheck affected inputs after linearization rather than inferring queue eligibility from the position of `@`.
 
+### Choosing the derivation comparison
+
+Compare derivation paths between two revisions only as widely as the change reaches.
+CI shows that every check still evaluates and builds; only a comparison shows that nothing outside the expected set has moved.
+
+- Start from the change's own checks.
+  Then evaluate, with the stock evaluator, at the base and at the change, the derivation path of each configuration the diff reaches: a host's system, a home's activation package.
+  Say which configurations were compared and which were not.
+- Compare every configuration of the flake only when the diff does not show what it reaches, such as a library or module that many configurations import, a module moved between aggregates, or a change to how hosts and homes are composed; and when a refactor claims to change no derivation, because then this is the cheapest proof of the claim.
+- For a bump of a flake input or of nixpkgs, read the input's source diff first, and compare everything only when that diff gives a specific reason.
+- Such a comparison usually takes more than five minutes, so say before starting it what it proves that the narrower one cannot.
+
 ## Phase 3 — bookmark and push
 
 The following bookmark and draft-PR examples are for an ordinary PR authored in colocated jj.
@@ -223,4 +235,3 @@ Use the narrowest validation that can falsify the change: targeted Phase 1 probe
 - `preferences-git-version-control` — GitHub PR creation safety, branch workflow, working branch isolation
 - `jj-version-control/diamond-workflow.md` §Phase 4 — local chain linearization and return-by-ref
 - `git-stacked-pr-integration` §Queue authorization — CI warming, authorization, and asynchronous landing; §Fleet upstream overrides — stack publication constraints
-- `session-orient` — session entry; reference for procedural-skill tone

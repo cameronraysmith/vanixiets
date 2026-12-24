@@ -96,6 +96,7 @@ In one repository an earlier candidate reduced total allocation by 7% and reprod
 
 A refactor whose purpose is to make evaluation cheaper must not change what is built.
 The acceptance criterion is byte-identical derivation paths before and after.
+How many configurations another kind of change has to compare is in `nix-flake-pr-cycle`, "Choosing the derivation comparison".
 
 Record the check derivations for every system the flake declares.
 Ask the flake rather than hardcoding a list, because the set is a property of the `systems` input and changes when a platform is added or retired.

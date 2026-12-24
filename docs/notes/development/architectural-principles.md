@@ -577,7 +577,7 @@ Its finding on stale documents (ADR-0018/0019/0020, the READMEs and this documen
 ## Planned decomposition as OpenSpec changes
 
 The opportunities above are planned as the seven OpenSpec changes of the Linear project "Den-ready fleet architecture" (`den-ready-fleet`), each under `openspec/changes/<change>/` and bound to one Linear issue.
-They land, and archive, in this order; each rebases onto its predecessor and is accepted by `just drv-diff <base> <candidate> openspec/changes/<change>/drv-delta.txt`, and each cost claim by `just eval-cost` against `eval-cost-baselines.md`.
+They land, and archive, in this order; each of these is a refactor of the whole fleet, so it rebases onto its predecessor and is accepted by `just drv-diff <base> <candidate> openspec/changes/<change>/drv-delta.txt`, and each cost claim by `just eval-cost` against `eval-cost-baselines.md`.
 
 1. **establish-refactor-oracle** (CAM-131): `just drv-diff`, `just eval-cost`, the baselines note, and the corrections to this document, ADR-0018/0019/0020 and the READMEs. Closes no entry; every later change depends on it.
 2. **stop-reading-other-hosts-configs** (CAM-133): known hosts and stibnite's session key from committed vars, the committed-vars accessor, magnetite's test data as a pure value. Closes O18, O24, O46. Depends on 1.
