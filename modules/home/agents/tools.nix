@@ -7,7 +7,7 @@
     }:
     let
       antigravity-cli = pkgs.llm-agents.antigravity-cli;
-      cursor-agent = pkgs.llm-agents.cursor-agent;
+      cursor-agent = pkgs.cursor-cli;
       droid = pkgs.llm-agents.droid;
     in
     {
