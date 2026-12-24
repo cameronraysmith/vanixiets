@@ -36,7 +36,7 @@ Renovate already finds releases and manages update pull requests on magnetite, s
 - Impact: `package.nix` of a migrated package reads and validates `pin.json`, so a malformed pin fails evaluation before it can merge.
 
 **When per-package pull requests fire**
-- To: Monday and Thursday, 14:00 to 17:59 UTC; at most 2 per run, 4 per window and 8 per week in the expected case, and never more than 6 open. The window stays clear of the flake-update effect (08:00 UTC every day, 09:00 UTC on Saturday for nixpkgs) and of magnetite's store collection.
+- To: Monday and Thursday, 14:00 to 17:59 UTC; at most 2 per run, 4 per window and 8 per week in the expected case, and never more than 6 open. The window stays clear of the flake-update effect (Saturday at 08:00 UTC, and 09:00 UTC for nixpkgs) and of magnetite's store collection.
 - Reason: the flake-update burst already saturates nixbot on magnetite; per-package builds must not land on top of it.
 
 **Cutover, staged**
