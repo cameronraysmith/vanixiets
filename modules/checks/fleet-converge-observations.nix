@@ -108,6 +108,9 @@ let
     whole-plan =
       reword "whole-plan" "records" "WHERE host IN ('cinnabar', "
         "WHERE host IN ('argentum', 'cinnabar', ";
+    reports-of-a-day =
+      reword "reports-of-a-day" "reporting" "INTERVAL '30 days'"
+        "INTERVAL '86400 seconds'";
     reporting-unbounded-hosts =
       reword "reporting-unbounded-hosts" "reporting"
         "WHERE host_name IN ('cinnabar', 'magnetite', 'pyrite', 'rosegold') AND "
@@ -117,6 +120,7 @@ let
     converged-unbounded = "records: converged lines have no time bound";
     rejections-aged-out = "records: rejected lines are time-bounded";
     whole-plan = "records: scans hosts that do not converge";
+    reports-of-a-day = "reporting: does not read 30 days";
     reporting-unbounded-hosts = "reporting: no host IN list";
   };
 in
@@ -204,8 +208,8 @@ in
               grep -qF "(kind = 'converged' AND ts >= now() - INTERVAL '" <<<"$rec" \
                 || fail "records: converged lines have no time bound" || return 1
               grep -qF "$2 (kind" <<<"$rec" || fail "records: scans hosts that do not converge" || return 1
-              grep -Eq "greptime_timestamp >= now\(\) - INTERVAL '[0-9]+ seconds'" <<<"$rep" \
-                || fail "reporting: no time bound" || return 1
+              grep -Eq "greptime_timestamp >= now\(\) - INTERVAL '30 days'" <<<"$rep" \
+                || fail "reporting: does not read 30 days" || return 1
               grep -Eq "WHERE host_name IN \('[a-z0-9-]+'(, '[a-z0-9-]+')*\) AND" <<<"$rep" \
                 || fail "reporting: no host IN list" || return 1
               [ "$(jq -c .queries.reporting.hosts "$1")" = "$3" ] || fail "reporting: lists $(jq -c .queries.reporting.hosts "$1")" || return 1

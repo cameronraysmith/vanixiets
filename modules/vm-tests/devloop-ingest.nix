@@ -582,6 +582,7 @@
                 {"kind": "hold", "hold": "abc", "by": "op", "session": "s", "commit": "c1", "until": "2026-12-01T12:00:00.000Z"},
                 {"kind": "release", "release": "abc", "by": "op"},
                 {"kind": "converged", "converged": "d1", "commit": "c1", "closure": "/nix/store/a", "generation": "42"},
+                {"kind": "converged", "converged": "d3", "commit": "c4", "closure": "/nix/store/a", "generation": "42", "activated": False},
                 {"kind": "rejected", "rejected": "d2", "commit": "c2", "reason": "failed unit x"},
                 {"kind": "waiting", "waiting": "needs-push", "commit": "c3"},
             ]
@@ -589,19 +590,19 @@
                 f"deploy-record-append '{json.dumps({'host': 'store', **k})}'" for k in kinds
             ))
             lines = record_lines()
-            added = lines[-6:]
+            added = lines[-len(kinds):]
             assert [line["kind"] for line in added] == [k["kind"] for k in kinds], added
             stamps = [line["ts"] for line in added]
             assert stamps == sorted(set(stamps)), stamps
             wait_rows("deploy_record", len(lines))
-            fields = ["kind", "closure", "previous_closure", "generation", "commit", "hold", "release", "by", "session", "converged", "rejected", "reason", "waiting"]
+            fields = ["kind", "closure", "previous_closure", "generation", "commit", "hold", "release", "by", "session", "converged", "rejected", "reason", "waiting", "activated"]
             columns = ", ".join(f'"{f}"' for f in fields)
-            rows = gsql(f'SELECT {columns}, "until" IS NOT NULL FROM "deploy_record" WHERE "host" = \'store\' ORDER BY "ts" DESC LIMIT 6')[::-1]
+            rows = gsql(f'SELECT {columns}, "until" IS NOT NULL FROM "deploy_record" WHERE "host" = \'store\' ORDER BY "ts" DESC LIMIT {len(kinds)}')[::-1]
             expected = [[k.get(f) for f in fields] + ["until" in k] for k in kinds]
             assert rows == expected, (rows, expected)
             old = gsql('SELECT "kind", "closure" FROM "deploy_record" WHERE "closure" = \'/nix/store/old\' AND "host" = \'store\' ORDER BY "ts"')
             assert old == [["activation", "/nix/store/old"]], old
-            print("ok: switch: six line kinds in one second reached deploy_record field for field; a line without kind is an activation")
+            print("ok: switch: the lines of every kind in one second reached deploy_record field for field; a line without kind is an activation")
             print("ok: switch")
           '';
 

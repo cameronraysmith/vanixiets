@@ -11,6 +11,7 @@ let
     signers
     allowedSignersText
     waves
+    laptops
     branchOf
     enrolled
     observeOnly
@@ -22,7 +23,7 @@ let
       branch = branchOf k;
       inherit hosts;
     }) waves;
-    inherit converging;
+    inherit converging laptops;
     soakSeconds = 7200;
     silentSeconds = 86400;
     maxAgeSeconds = 1800;

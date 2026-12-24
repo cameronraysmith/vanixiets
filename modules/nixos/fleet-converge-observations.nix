@@ -3,7 +3,7 @@
 # `directory`, which nixbot binds read-only into every effect's sandbox
 # (modules/nixos/nixbot.nix). On exactly when vanixiets.effects declares
 # advance-waves; flake.lib.fleetConvergeObservationsConfigOf renders the
-# queries from the converging hosts and the silence, so
+# queries from the converging hosts, so
 # checks.x86_64-linux.fleet-converge-observations runs the same rendering.
 { config, lib, ... }:
 let
@@ -11,11 +11,13 @@ let
   effectDeclared = config.vanixiets.effects ? advance-waves;
   directory = "/var/lib/fleet-converge-observations";
   file = "${directory}/observations.json";
-  # Convergence lines older than this are not read; ConvergenceBehind reads
-  # the same 30 days. Rejections are read whatever their age, since one that
+  # Convergence lines and reports older than this are not read;
+  # ConvergenceBehind reads the same 30 days, which is all the store keeps of
+  # the reports. advance-waves must know when a silent host last reported,
+  # however long ago, to tell whether it was off before a release. Rejections are read whatever their age, since one that
   # dropped out would let a commit descending from it pass while its
   # rejecter is silent.
-  convergedWindowDays = 30;
+  windowDays = 30;
 
   configOf =
     {
@@ -38,6 +40,8 @@ let
     in
     assert lib.assertMsg (lib.all (n: builtins.match "[a-z0-9-]+" n != null) reportingHosts)
       "fleetConvergeObservationsConfigOf: host names must match [a-z0-9-]+, so the IN lists need no escape; got ${builtins.toJSON reportingHosts}";
+    assert lib.assertMsg (windowDays * 86400 > silentSeconds)
+      "fleetConvergeObservationsConfigOf: reports are read for ${toString windowDays} days, not longer than the silence of ${toString silentSeconds} s, so no silent host's last report would be known";
     {
       inherit storeUrl output;
       user = "regulator";
@@ -64,10 +68,10 @@ let
             "ts"
           ];
           timestamps = [ "ts" ];
-          sql = ''SELECT CAST(host AS STRING) AS host, kind, converged, rejected, "commit", ts FROM deploy_record WHERE ${inList "host" convergingHosts} AND (kind = 'rejected' OR (kind = 'converged' AND ts >= now() - INTERVAL '${toString convergedWindowDays} days')) ORDER BY host, ts'';
+          sql = ''SELECT CAST(host AS STRING) AS host, kind, converged, rejected, "commit", ts FROM deploy_record WHERE ${inList "host" convergingHosts} AND (kind = 'rejected' OR (kind = 'converged' AND ts >= now() - INTERVAL '${toString windowDays} days')) ORDER BY host, ts'';
         };
-        # A host with no report within the silence is listed as null, which
-        # advance-waves treats as silent, as it would the older report.
+        # A host with no report in the window is listed as null, which
+        # advance-waves takes as silent since ever.
         reporting = {
           database = "fleet";
           hosts = reportingHosts;
@@ -76,7 +80,7 @@ let
             "ts"
           ];
           timestamps = [ "ts" ];
-          sql = "SELECT host, max(ts) AS ts FROM (SELECT CAST(host_name AS STRING) AS host, greptime_timestamp AS ts FROM system_memory_usage_bytes WHERE ${inList "host_name" reportingHosts} AND greptime_timestamp >= now() - INTERVAL '${toString silentSeconds} seconds') AS r GROUP BY host ORDER BY host";
+          sql = "SELECT host, max(ts) AS ts FROM (SELECT CAST(host_name AS STRING) AS host, greptime_timestamp AS ts FROM system_memory_usage_bytes WHERE ${inList "host_name" reportingHosts} AND greptime_timestamp >= now() - INTERVAL '${toString windowDays} days') AS r GROUP BY host ORDER BY host";
         };
       };
     };

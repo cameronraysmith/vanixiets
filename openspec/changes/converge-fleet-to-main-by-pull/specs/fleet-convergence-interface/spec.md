@@ -436,11 +436,17 @@ The gate SHALL refuse a generation whose `Main:` commit a rejected line on the h
 
 ### Requirement: The gate accepts on a laptop only when idle on AC power
 
-On a host tagged `laptop`, the gate SHALL refuse unless the console has been idle for at least 1800 s and the host is on AC power.
+On a host tagged `laptop`, the gate SHALL refuse unless the host is on AC power and the console has been idle for at least 1800 s. A console SHALL count as idle at once while no session is active on it, while its active session is locked (logind's `LockedHint`), and while its active session is a login screen (`Class` `greeter`). Only the active session of the seat `seat0` SHALL be read, so a login over SSH neither keeps a locked desktop in use nor makes an unlocked one idle.
+
+**Reason**: a desktop need not set logind's idle hint, and pyrite's does not, so a host that only read the hint would take no release while anyone is logged in, and every later wave would wait for it.
 
 #### Scenario: laptop conditions over fixtures
 - **WHEN** the gate check judges a laptop active 60 s ago, and a laptop idle for 2000 s on battery
 - **THEN** it refuses both
+
+#### Scenario: a locked console and a login screen
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` reads a console whose session is unlocked and has no idle hint, one whose session is locked, and one that shows a login screen
+- **THEN** the first counts as in use and the other two as idle without bound, and a gate that ignores either of the two is rejected
 
 ### Requirement: The deploy record's line kinds
 
@@ -460,7 +466,7 @@ A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","u
 
 ### Requirement: Convergence and rejection lines name the deploy commit and its main commit
 
-A convergence line SHALL be `{"host","kind","converged","commit","closure","generation","ts"}` and a rejection line `{"host","kind","rejected","commit","reason","ts"}`, with `kind` `converged` and `rejected`; `converged` and `rejected` name the `deploy` commit and `commit` its `Main:` commit. `generation`, the N of the system profile link the health hook set for the release, SHALL be present only when that link's system is the deployed closure and the running system.
+A convergence line SHALL be `{"host","kind","converged","commit","closure","generation","ts"}` and a rejection line `{"host","kind","rejected","commit","reason","ts"}`, with `kind` `converged` and `rejected`; `converged` and `rejected` name the `deploy` commit and `commit` its `Main:` commit. `generation`, the N of the system profile link the health hook set for the release, SHALL be present only when that link's system is the deployed closure and the running system. `activated` SHALL be `false` on the line of a release that left the system as it was (`A release that leaves the system as it is gets a convergence line`) and absent on every other.
 
 **Commentary**: until 2026-12-23 `generation` was the number in comin's own profile. comin sets no profile under the operation `test`, so the number is now the system profile's (`A release becomes the system a host starts from only after it is confirmed`); the check and the runtime test named as witnesses were written for comin's profile until task 5.12 lands.
 
@@ -480,7 +486,7 @@ The activation line SHALL be `{"host","kind","closure","previous_closure","gener
 
 ### Requirement: The telemetry store keeps every field of the deploy record
 
-`devloop.deploy_record` SHALL keep `host` as its only primary key column and have the ordinary columns `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason`, `waiting` and the time index `ts`. Its ingest pipeline SHALL read `ts` with or without milliseconds and SHALL set `kind` to `activation` for a line without one.
+`devloop.deploy_record` SHALL keep `host` as its only primary key column and have the ordinary columns `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason`, `waiting`, `activated` and the time index `ts`. Its ingest pipeline SHALL read `ts` with or without milliseconds and SHALL set `kind` to `activation` for a line without one.
 
 #### Scenario: one line of each kind is shipped
 - **WHEN** `vmTests.x86_64-linux.devloop-ingest` appends one line of each kind to a host's deploy record within one second through the append helper
@@ -508,7 +514,7 @@ The deployer's health check and devloop-reconcile SHALL compare the running syst
 
 ### Requirement: A convergence line follows only a passing health check
 
-`fleet-converge-health` SHALL append a convergence line only after a passing health check and an accepted confirmation, and on NixOS only after the release was made the system the host starts from.
+`fleet-converge-health` SHALL append a convergence line only after a passing health check and an accepted confirmation, and on NixOS only after the release was made the system the host starts from. The one line without a health check of its own is that of a release for which nothing was activated.
 
 #### Scenario: a failed health check writes no convergence line
 - **WHEN** the on-demand VM test converges a host whose new generation contains a failing unit
@@ -730,9 +736,29 @@ On a NixOS converging host, comin's operation for its branch SHALL be `test`. Af
 - **WHEN** the obligations check judges a NixOS fixture host whose comin branch operation is `switch`
 - **THEN** it yields exactly one problem naming the host
 
+### Requirement: A release that leaves the system as it is gets a convergence line
+
+When no generation is pending, `fleet-converge-gate` SHALL append, once, a convergence line with `"activated": false` for the release of comin's newest built generation, exactly when all of the following hold under the deploy record's lock, held from the first read to the write: comin built that generation, and its system is the one of comin's last deployment; that deployment is recorded as done, comin has no generation to deploy and deploys nothing, and the record holds the deployment's own convergence line; the host runs that system and starts from it; no hold is active, and no rollback watcher and no activation runs; the record holds no convergence line for the release and no rejected line for its `Main:` commit; that commit descends from or equals the host's newest attributed commit; the host holds the machine key it names, or else it waits for that key as for a release that is pending; and the host is not observe-only. The rules that keep an activation away from a person at a laptop or from nixbot's builds SHALL NOT delay the line, and nothing SHALL be activated, confirmed or set to start. The running and the start-up system SHALL be read last, after the hold, the watcher and the activation and directly before the write: read first, they could be the ones from before an activation that then ended unseen.
+
+**Reason**: comin does not submit a generation whose system equals its last deployment. Without a line for the release every later wave would wait for this host until a release that changes its system.
+
+When only the running or the start-up system differs, because a push deploy or a rollback moved the host since, the gate SHALL log once per release that comin does not deploy it. `ConvergenceBehind` SHALL fire for a host that runs another system than its target release's, also when comin deployed that release's system before.
+
+#### Scenario: a release after which the host stays as it is
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs three passes over a fixture whose comin deployed one release and built the next one to the same system, and the VM test `fleet-convergence` releases a commit of main that leaves the target's system as it is
+- **THEN** one convergence line names the release and carries `"activated": false`, and no activation line is appended
+
+#### Scenario: a condition does not hold
+- **WHEN** the same check runs the pass under an active hold, beside a watcher, beside an activation, with a rejected line for the release, with the last deployment rejected, not done or failed, with a build that failed or gave another system, with another running or start-up system, without the machine key, and with a newer attributed commit
+- **THEN** no convergence line is appended, and for each of these a gate that leaves the condition out is rejected
+
+#### Scenario: a push deploy moved the host since
+- **WHEN** the same check runs two passes for each of two releases on a host that runs another system, and `vmTests.x86_64-linux.alert-rule-sql` runs `ConvergenceBehind` over a host that converged to one release, was moved by a push deploy whose hold is released, and whose target release has the first release's system
+- **THEN** the log names each release once, no line is appended, and the alert fires for the host
+
 ### Requirement: The gate's timer run finishes an interrupted confirmation
 
-At each timer run `fleet-converge-gate` SHALL finish an interrupted confirmation, only while no convergence line names the release. While an accepted verdict for the release is on disk and the host runs it, it SHALL repeat the start-up step and write the convergence line. After a restart it SHALL write that line when the running system, the start-up system and comin's last deployment, recorded as done, all name the release and no rejected line does. Otherwise it SHALL write nothing.
+At each timer run `fleet-converge-gate` SHALL finish an interrupted confirmation, only while no convergence line names the release. While an accepted verdict for the release is on disk and the host runs it, it SHALL repeat the start-up step and write the convergence line. After a restart it SHALL write that line when the running system, the start-up system and comin's last deployment, recorded as done, all name the release and no rejected line does. Otherwise it SHALL write nothing. The running and the start-up system SHALL be read last, after the hold, the watcher and the activation, and the running system again after the start-up step, directly before the line is written.
 
 **Reason**: a host that stops between the start-up step and the convergence line runs a confirmed release that is its start-up system, with no line to say so. Later waves would wait for it, and nothing would report it, since `ConvergenceBehind` reads the running system. The start-up step and the line are safe to repeat.
 
@@ -778,7 +804,7 @@ When the gate armed a watcher for a release and comin's acceptance then failed, 
 
 ### Requirement: Waves are refs advanced by a scheduled effect
 
-`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every hour, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every wave *k*-1 host reporting to the telemetry store has a convergence line for, older than the 2 h soak, with no rejected line for it from a converging host. It SHALL skip hosts silent for 24 h, report skips and halts in its run output, push no new commit, and never move a wave ref backwards.
+`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every hour, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every converging wave *k*-1 host it does not skip has a convergence line for, older than the 2 h soak, with no rejected line for it from a converging host. It SHALL report skips and halts in its run output, push no new commit, and never move a wave ref backwards.
 
 **Cadence**: hourly, at minute 5, since 2026-12-23; every 15 minutes before. nixbot evaluates every schedule a commit declares on every build of it, about 450 MB each, so a wave follows two to three hours after the one before it.
 
@@ -786,9 +812,33 @@ When the gate armed a watcher for a release and comin's acceptance then failed, 
 - **WHEN** `checks.advance-waves-rehearsal` runs with a rejected line from pyrite for the `Main:` commit of `deploy`'s head
 - **THEN** `advance-waves` leaves every later wave ref where it was, prints the halt in its run output and exits 0; the rejection itself is posted at high priority by pyrite's watcher
 
+### Requirement: Only a laptop that was off since before a release is skipped
+
+`advance-waves` SHALL skip a host for a commit only when it is tagged `laptop`, has been silent for 24 h, and its last report precedes, by more than the 60 s clock skew, the committer time of the first release it has no convergence line for. Every other silent host SHALL halt the waves after it. The run output SHALL name each halting host, since when it is silent and what a person can do, and SHALL say when a wave moves to a commit no host of the wave before has a line for.
+
+**Terms**: the first release a host has no line for is the oldest one, up to the commit, that is newer than its newest convergence line, or, with no line at all, the oldest one ahead of the later wave's ref. A host with no report in the 30 days the store keeps counts as silent since ever, so a laptop that hung on a release and that nobody touched for 30 days is skipped. What a person can do is start the host, deploy the release to it, or take it out of `enrolled`.
+
+**Reason**: a host that took a release, hung before its verdict and went silent looks like one that was away. Skipping it for silence alone would hand the release to the next server after a day, and a later release contains the earlier one's fault.
+
 #### Scenario: a first-wave laptop sleeps
-- **WHEN** `checks.advance-waves-rehearsal` runs with pyrite's convergence line 3 h old and argentum silent for 25 h
+- **WHEN** `checks.advance-waves-rehearsal` runs with pyrite's convergence line 3 h old and argentum, with no line, silent since an hour before the release
 - **THEN** `deploy-wave-2` advances to the commit and argentum is reported as skipped
+
+#### Scenario: a laptop hangs on a release and a later one contains it
+- **WHEN** the same check runs with pyrite silent for 25 h, its newest line for a release 50 h old, and releases made 40 h and 20 h ago, once with `deploy` at each of the two
+- **THEN** `deploy-wave-2` stays both times, and the run output names pyrite, its last report and what a person can do
+
+#### Scenario: a laptop was off before the release
+- **WHEN** the same check runs with pyrite last reporting after its line for the release made 40 h ago and before the one made 20 h ago, and again with it last reporting before both and no line for either
+- **THEN** pyrite is skipped for the newer release in the first case and for both in the second
+
+#### Scenario: a server goes silent
+- **WHEN** the same check runs with cinnabar, not tagged `laptop`, silent since after a release, since before it, or never seen
+- **THEN** `deploy-wave-3` stays in all three cases
+
+#### Scenario: two waves are silent at once
+- **WHEN** the same check runs with pyrite and cinnabar both silent since after a release, and again with pyrite silent since before it
+- **THEN** no wave ref moves in the first case, and in the second only `deploy-wave-2` moves, with the output saying that no host of the wave before has taken the release
 
 ### Requirement: The wave observations are written on magnetite from the store
 

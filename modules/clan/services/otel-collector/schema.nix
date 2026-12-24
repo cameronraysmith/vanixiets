@@ -533,6 +533,7 @@
             (column "rejected" "string")
             (column "reason" "string")
             (column "waiting" "string")
+            (column "activated" "boolean")
             (timeIndex "ts")
           ];
           primaryKey = [ "host" ];

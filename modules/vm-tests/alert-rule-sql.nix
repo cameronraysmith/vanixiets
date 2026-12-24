@@ -99,6 +99,7 @@ let
       "fb-earlier"
       "fb-waiting"
       "fb-held-under"
+      "fb-pushed"
     ];
     observeOnly = [ ];
   };
@@ -876,7 +877,7 @@ in
                 print(f"observations: {got}", flush=True)
                 assert got["records"] == [KEPT_REJECTION, CONVERGED], got["records"]
                 assert got["reporting"] == {
-                    "cinnabar": stamp(2 * HOUR), "magnetite": stamp(60), "pyrite": stamp(120), "rosegold": None,
+                    "cinnabar": stamp(2 * HOUR), "magnetite": stamp(60), "pyrite": stamp(120), "rosegold": stamp(25 * HOUR),
                 }, got["reporting"]
                 assert store.succeed(f"stat -c %a {OBS_OUT}").strip() == "640"
 
@@ -1262,6 +1263,13 @@ in
                 line("fb-held-under", 3, "hold", commit="8" * 40, hold="b-over", until=20, by="sess-n")
                 line("fb-held-under", 2, "release", release="b-over", by="sess-n")
                 line("fb-waiting", 40, "waiting", commit="9" * 40, waiting="needs-push")
+                # A push deploy, its hold released, moved it from the older
+                # release's system, which the newer release has too.
+                line("fb-pushed", 49.8, "converged", commit="8" * 40, closure="/nix/store/eight-fb-pushed")
+                line("fb-pushed", 49.6, "hold", commit="7" * 40, closure="/nix/store/pushed", hold="b-pushed", until=20, by="sess-p")
+                line("fb-pushed", 49.5, "activation", closure="/nix/store/pushed")
+                line("fb-pushed", 49.4, "release", release="b-pushed", by="sess-p")
+                behind_build(7100, "fb-pushed", "9", "eight-fb-pushed", 49)
                 sql(
                     "admin",
                     'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
@@ -1278,7 +1286,7 @@ in
                         "no build of that version for this server is on record, so it may run it already",
                     ]
                     for host in ("fb-earlier", "fb-left", "fb-old")
-                ]
+                ] + [["fb-pushed", f"it runs /nix/store/pushed; it should run main {'9' * 12} or newer, released 48.0 h ago"]]
                 got = sorted(rows(BEHIND))
                 print(f"ConvergenceBehind: {got}", flush=True)
                 assert got == behind, got
@@ -1289,6 +1297,7 @@ in
                         'FROM cutoff AS k JOIN releases AS r ON r.released <= k.cut JOIN builds AS b ON b.attr = k.attr AND b.commit_sha = r."commit"',
                     ),
                     ("behindNewestHoldOnly", *NEWEST_HOLD_ONLY),
+                    ("behindConvergedSystem", "d.kind IN ('activation', 'converged')", "d.kind = 'converged'"),
                     ("behindUnsaid", "WHEN tb.host IS NULL THEN", "WHEN false THEN"),
                     ("behindConvergedOnce", " AND c.closure = n.closure", ""),
                     ("behindAnyConverged", ' AND r.position >= t.position)', ")"),

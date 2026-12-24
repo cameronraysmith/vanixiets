@@ -81,7 +81,7 @@ KINDS = {
     "activation": ({"host", "closure", "ts"}, {"kind", "previous_closure", "generation"}),
     "hold": ({"host", "kind", "hold", "by", "commit", "until", "ts"}, {"session", "closure"}),
     "release": ({"host", "kind", "release", "by", "ts"}, {"steering"}),
-    "converged": ({"host", "kind", "converged", "commit", "closure", "ts"}, {"generation"}),
+    "converged": ({"host", "kind", "converged", "commit", "closure", "ts"}, {"generation", "activated"}),
     "rejected": ({"host", "kind", "rejected", "commit", "reason", "ts"}, set()),
     "waiting": ({"host", "kind", "waiting", "commit", "ts"}, set()),
 }
@@ -343,7 +343,9 @@ def read_metric(url, name):
 
 
 def idle_seconds(darwin):
-    """Seconds since the console was last used; None when unknown."""
+    """Seconds since the console was last used; None when unknown. Without
+    bound while nobody can be using it: no session on the seat, a locked one,
+    or the login screen, neither of which has to set logind's idle hint."""
     try:
         if darwin:
             out = run("ioreg", "-c", "IOHIDSystem", "-d", "4").stdout
@@ -354,9 +356,14 @@ def idle_seconds(darwin):
             return float("inf")
         props = dict(
             p.split("=", 1)
-            for p in run("loginctl", "show-session", session, "-p", "IdleHint", "-p", "IdleSinceHintMonotonic").stdout.split()
+            for p in run(
+                "loginctl", "show-session", session,
+                "-p", "IdleHint", "-p", "IdleSinceHintMonotonic", "-p", "LockedHint", "-p", "Class",
+            ).stdout.split()
             if "=" in p
         )
+        if props.get("LockedHint") == "yes" or props.get("Class") == "greeter":
+            return float("inf")
         if props.get("IdleHint") != "yes":
             return 0.0
         since = int(props["IdleSinceHintMonotonic"]) / 1e6
@@ -534,6 +541,17 @@ def log(config, lines):
                     f.write(f"{format_ts(datetime.now(timezone.utc))} {text}\n")
         except OSError as e:
             print(f"fleet-converge-gate: cannot write {path}: {e}", file=sys.stderr)
+
+
+def log_once(config, text):
+    """log, unless the log file already says it."""
+    try:
+        with open(config["log"]) as f:
+            if any(text in line for line in f):
+                return
+    except FileNotFoundError:
+        pass
+    log(config, [text])
 
 
 def read_lines(path):
@@ -753,22 +771,90 @@ def finish_confirmation(config, darwin=sys.platform == "darwin"):
             return
         if any(line.get(kind) == deploy for kind, line, _ in entries if kind in ("converged", "rejected")):
             return
-        if os.path.realpath(config["currentSystem"]) != closure:
-            return
         # The start-up step would find the activation's lock taken.
         if activation_runs(config):
             return
         main = main_of(git.get("selected_commit_msg"))
         verdict = verdict_of(config, uuid)
+        if verdict not in (None, "confirmed"):
+            return
         if verdict == "confirmed":
+            # Only a system that runs is set to start.
+            if os.path.realpath(config["currentSystem"]) != closure:
+                return
             why = None if darwin else set_start_up(config, closure)
             if why is not None:
                 log(config, [f"fleet-converge-gate: {report_start_up_failure(config, uuid, main, closure, why)}"])
                 return
-        elif verdict is not None or os.path.realpath(config["profile"]) != closure:
+        # Read last, directly before the write: an activation that ended before
+        # the watcher and the activation were read has changed them by now.
+        runs, starts = (os.path.realpath(config[path]) for path in ("currentSystem", "profile"))
+        if runs != closure or (verdict is None and starts != closure):
+            if verdict == "confirmed":
+                log(config, [f"fleet-converge-gate: {config['host']}: the start-up system is {closure}, but the host now runs {runs}; no convergence line written"])
             return
         append_held(config, convergence_line(config, deploy, main, closure))
         log(config, [f"fleet-converge-gate: {config['host']}: finished the interrupted confirmation of {closure} (main {(main or '?')[:12]})"])
+
+
+def record_unchanged(config):
+    """Record that the host has a release comin does not deploy, because the
+    release's system is the one comin deployed last. The line carries
+    `"activated": false`, since nothing was activated or checked for it.
+
+    comin submits no such generation, so without this line nothing on the host
+    would name the release, and the waves after this host would wait for it.
+    comin's last deployment must be done and have its own convergence line,
+    and the host must run its system and start from it. That it starts from it
+    rests on the system profile's link and on that earlier line, which is
+    written only after the start-up step; the boot entry itself is not read.
+
+    A host moved to another system since, by a push deploy or a rollback, does
+    not have the release, and comin does not bring it: the log says so once
+    per release, and the alert ConvergenceBehind fires for a host that runs
+    another system. Everything decide refuses for is refused here too, but
+    for the rules that keep an activation away from a person or a build: this
+    activates nothing. ConvergenceBehind reads systems, so for such a refusal
+    it does not name this host, which runs the release's system, but the
+    hosts of later waves that wait behind it."""
+    with open(config["record"] + ".lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            entries = read_record(read_lines(config["record"]))
+            state = comin_state(config)
+        except (Unreadable, *COMIN_FAILURES):
+            return
+        deployer = state.get("deployer") or {}
+        deployment = deployer.get("deployment") or {}
+        last = deployment.get("generation") or {}
+        built = (state.get("builder") or {}).get("generation") or {}
+        closure = last.get("out_path")
+        if deployment.get("status") != "done" or deployer.get("generation_to_deploy") or pending_generation(state):
+            return
+        if not closure or built.get("build_status") != "built" or built.get("out_path") != closure:
+            return
+        git, last_git = ((g.get("source") or {}).get("git") or {} for g in (built, last))
+        deploy, last_deploy = git.get("selected_commit_id"), last_git.get("selected_commit_id")
+        recorded = {line["converged"] for kind, line, _ in entries if kind == "converged"}
+        if not deploy or deploy in recorded or last_deploy not in recorded:
+            return
+        generation = {"uuid": built.get("uuid") or "", "deploy": deploy, "message": git.get("selected_commit_msg", "")}
+        still = {**config, "laptop": False, "nixbotMetrics": None}
+        facts = {**host_facts(still, state, generation, entries, {}), "activating": activation_runs(config)}
+        result = decide(still, facts, generation, entries, datetime.now(timezone.utc))
+        # Read last: an activation that ended before the watcher and the
+        # activation were read above has changed them by now.
+        runs, starts = (os.path.realpath(config[path]) for path in ("currentSystem", "profile"))
+        if runs != closure or starts != closure:
+            log_once(config, f"fleet-converge-gate: {config['host']}: comin does not deploy {deploy[:12]} (main {(main_of(git.get('selected_commit_msg')) or '?')[:12]}): it deployed that system last, {closure}, but the host runs {runs} and starts from {starts}")
+            return
+        log(config, result["log"])
+        for line in result["append"]:
+            append_held(config, line)
+        if result["accept"]:
+            main = main_of(generation["message"])
+            append_held(config, {**convergence_line(config, deploy, main, closure), "activated": False})
+            log(config, [f"fleet-converge-gate: {config['host']}: main {main[:12]} leaves the system as it is; nothing was activated"])
 
 
 def verdict_of(config, uuid):
@@ -790,6 +876,8 @@ def judge_once(config, handed):
         log(config, [f"fleet-converge-gate: {config['host']}: comin status failed ({type(e).__name__}); nothing judged"])
         return 1
     generation = pending_generation(state)
+    if generation is None:
+        record_unchanged(config)
     # deploy-record-append takes the same lock, so no hold is appended between
     # the read of the record and comin's acceptance.
     with open(config["record"] + ".lock", "a") as lock:
