@@ -77,7 +77,7 @@ abstract(e) ⊑_M m  ⟺  e ⊑_E concrete(m)
 
 Here `abstract` (the projection) is the left adjoint and `concrete` (the reconstruction) is the right adjoint.
 The abstraction-concretion pair preserves and reflects the ordering structure between event sequences and their derived views.
-For event sourcing, `abstract` collapses event sequences into aggregated views and `concrete` maps views back to the minimal event sequences that produce them.
+For event sourcing, `abstract` collapses event sequences into aggregated views and `concrete` maps a view back to the greatest event sequence, in the order `⊑_E`, whose view still refines it.
 
 The adjunction laws appear as the round-trip idempotents:
 

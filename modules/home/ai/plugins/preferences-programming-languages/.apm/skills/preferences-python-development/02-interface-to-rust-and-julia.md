@@ -10,7 +10,7 @@ In new work, Python has two jobs:
 - **The common interface for modelling.** JAX and BayesFlow live in Python; simulations that Julia does well are called from it. Python arranges the steps, and each language does its own part.
 
 In new work, put domain rules in Rust, and keep in Python what only its libraries offer.
-The codebase keeps a type-checked Lean specification of its types and architecture in either case (`preferences-theoretical-foundations`); where rules live in Python, the Python code is what mirrors it.
+The codebase keeps a type-checked Lean specification of its types and architecture in either case (`spec-anchored-architecture`); where rules live in Python, the Python code is what mirrors it.
 A project that is already Python by design stays Python, and the rest of this skill applies to it.
 
 ## Do not let data become Python objects

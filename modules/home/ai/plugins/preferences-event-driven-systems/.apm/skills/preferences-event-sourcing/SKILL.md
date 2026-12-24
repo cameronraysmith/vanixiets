@@ -133,7 +133,7 @@ evolve state _ = state  -- unknown events preserve state
 
 If `evolve` could return `Either Error State`, we would face an impossible situation: what do we do when reconstructing state from the event log if `evolve` fails on event 47 out of 1000?
 We cannot reject historical events.
-The solution is to ensure `evolve` is total: it handles all event cases, and failure events (if needed) explicitly preserve state.
+The solution is to ensure `evolve` is total: it handles all event cases, and an event that records a refusal (Law 6) explicitly preserves state.
 
 ### State reconstruction formula
 
@@ -224,8 +224,8 @@ Its handler for event-sourced aggregates, `EventSourcedAggregate::handle`, does 
 Key fmodel-rust idioms:
 
 1. **State as `Option<T>`**: `None` means the aggregate does not exist, `Some(T)` means it exists with state `T`
-2. **Failure events for domain rejection**: Events like `OrderNotCreated` or `PaymentNotProcessed` represent domain-level rejection, not errors
-3. **Error events preserve state**: When `evolve` handles a failure event, it returns `state.clone()` to preserve the previous state
+2. **Refusals as typed errors**: `decide` returns `Err` with a domain error such as `OrderAlreadyExists`, for which the library's `Decider` has a type parameter, and no event such as `OrderNotCreated`
+3. **Recorded refusals preserve state**: Where a refusal is worth an event of its own (Law 6), `evolve` returns `state.clone()` for it
 4. **Algebraic composition via `combine()`**: Two deciders `Decider<C1, E1, S1>` and `Decider<C2, E2, S2>` combine into `Decider<Sum<C1, C2>, Sum<E1, E2>, (S1, S2)>`
 
 ```rust
@@ -505,14 +505,25 @@ This law preserves the *independence* required for parallel projection processin
 If projector A depends on projector B's output, you cannot replay events through A without also keeping B's projection current.
 The dependency graph becomes a maintenance nightmare.
 
-### Law 6: Applying a failure event must return previous state
+### Law 6: A refused command saves nothing, and a recorded refusal returns previous state
 
-When an aggregate encounters a failure condition (invalid command, business rule violation), the failure must be represented as an event.
-Applying a failure event to state must return the state unchanged.
+When an aggregate refuses a command (invalid command, business rule violation), `decide` returns an error and no event is saved.
+Nothing happened in the domain, so the log has no fact to record; count and log refusals as "Event store operational observability" below describes.
 
-This law maintains the *state machine* interpretation of aggregates.
-A failure event captures that something was attempted and rejected, without altering the aggregate's state.
-It enables retry semantics and audit trails of failed operations.
+Record a refusal as an event only where the refusal itself is worth recording.
+Give it an event type of its own, and state beside that type why it is recorded.
+A declined payment is an example: the order process reacts to `PaymentDeclined` by releasing the stock, and the customer is told why.
+That event carries the reason for the refusal as well.
+
+Applying such an event must return the state unchanged.
+This maintains the *state machine* interpretation of aggregates: the event says that something was attempted and refused, and the aggregate stays where it was.
+
+**This is not the form of the law you may know.**
+These laws were taken from Kevin Hoffman's "Real World Event Sourcing", and the sixth is usually given as: a failure is recorded as an event, and applying it returns the previous state.
+This skill keeps the second half for every refusal that is recorded, and changes the first: a refusal is an error unless there is a stated reason to record it.
+The reason is that an event is a fact which every replay, projection and consumer has to handle for as long as the log exists, while a refused command has changed nothing.
+Recording every refusal would also let anyone who sends invalid commands fill the stream.
+The trail of failed attempts comes from logs and metrics instead.
 
 ### Law 7: Work is a side effect
 

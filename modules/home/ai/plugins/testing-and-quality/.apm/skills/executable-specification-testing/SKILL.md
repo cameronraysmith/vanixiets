@@ -8,7 +8,7 @@ description: Author one executable predicate and consume it three ways without r
 This skill owns the family of techniques that turn a specification into something a machine runs against real or symbolic inputs: property-based testing as a craft, design-by-contract as a runtime verification modality, and SMT/concolic checking as the rung above them.
 Its organizing payload is the single-contract thesis — one executable predicate authored once and consumed by three engines without redeclaration — and the craft absorbed underneath it: generator and strategy design, shrinking mechanics, stateful and metamorphic testing.
 It routes the pieces it deliberately does not restate.
-The algebraic law catalogue, the functor-applicative-monad hierarchy, and parametricity and free theorems belong to `preferences-algebraic-laws`; mechanical Lean-to-Rust proof, the Charon and Aeneas round trip, and translation validation belong to `refinement-driven-development`; severity, confidence, the validation ladder, and mutation analysis belong to `preferences-validation-assurance`; the closure-operator-and-regulators framing belongs to `preferences-compositional-continuous-verification`; the graded-dependent-type ideal and the capability-interface stance belong to `preferences-theoretical-foundations`; and the concrete monorepo instance belongs to `nucleus-platform`.
+The algebraic law catalogue, the functor-applicative-monad hierarchy, and parametricity and free theorems belong to `preferences-algebraic-laws`; mechanical Lean-to-Rust proof, the Charon and Aeneas round trip, and translation validation belong to `refinement-driven-development`; severity, confidence, the validation ladder, and mutation analysis belong to `preferences-validation-assurance`; the closure-operator-and-regulators framing belongs to `preferences-compositional-continuous-verification`; the graded-dependent-type ideal and the capability-interface stance belong to `preferences-theoretical-foundations`; and keeping a Lean specification as the map of a codebase belongs to `spec-anchored-architecture`.
 It points up to `atdd-outer-loop`, whose Gate 1 routes a universal, symbolic, or contract-shaped proposition here, and it is a peer of `bdd-gherkin-formulation`.
 
 ## The single-contract thesis
@@ -125,7 +125,7 @@ Grades and coeffects themselves stay orthogonal and unconnected to the three too
 
 The ladder raises Mayo-severity toward the machine-checked proof that `refinement-driven-development` names as the strongest result, not a requirement — and that skill makes differential and property-based testing against the Lean specification the default evidence, with proof for the promises that earn it, which is the standing sanction this skill relies on rather than re-teaching the round trip.
 Each technique here is expressible as a first-class regulator in the sense of `preferences-compositional-continuous-verification`, composing with the others into a single closure operator over the codebase.
-And each narrows the structural holonomy that `nucleus-platform` measures without paying for the full mechanical Lean-to-Rust round trip — a partial reduction bought cheaply.
+And each can show a difference between the code and the Lean map that `spec-anchored-architecture` keeps, without the full mechanical Lean-to-Rust round trip.
 
 An EST pass composes as one such first-class regulator *alongside* the baseline RED-GREEN-REFACTOR cycle that `atdd-outer-loop` delegates to `test-driven-development`; it is never a hard dependency or gate of that cycle.
 Because this skill owns no firing signal of its own and loads only when Gate 1 routes a universal, contract-shaped, or symbolic proposition here, a change carrying no property, contract, or SMT-shaped proposition matches zero EST rows and the baseline cycle runs exactly as it does today — the enrichment is strictly additive by construction, not by an added guard.
@@ -142,7 +142,7 @@ These pointers are one-directional: this skill points up to its orchestrator and
 - `preferences-validation-assurance` — severity, confidence, the freedom-ordered validation ladder, and mutation analysis; the ladder this skill re-reads and the home of the severity criterion.
 - `preferences-compositional-continuous-verification` — the closure operator, regulator pairs, and the operating-envelope sense of "contract".
 - `preferences-theoretical-foundations` — the graded-multimodal-adjoint-dependent-type ideal this triad approximates, and the capability-interface sense of "contract".
-- `nucleus-platform` — the concrete monorepo instance (conformance checks, holonomy) this skill's techniques narrow.
+- `spec-anchored-architecture` — the Lean map of a codebase, and the check that compares its names and dependencies with the code.
 
 Reference files:
 

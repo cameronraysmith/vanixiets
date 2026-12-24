@@ -1,5 +1,7 @@
 # The adjunction framing
 
+This page explains why the lift is set up as it is; comparing code with its specification, or changing either, needs nothing from it.
+
 The whole method is organized around one idealization: the round trip from a specification down to an implementation and back up to a model should land you, up to equivalence, on the specification you started with.
 Written as a composite, the lift of the lowering of a spec S should satisfy Φ(S) ≈ S, where Φ is the round-trip endomorphism on the world of specifications.
 This is an approximate identity map from spec back to spec, and it is the guiding star of refinement-driven development rather than a theorem you get for free.
@@ -48,7 +50,7 @@ The lowering and lifting functors sit as an adjunction, with abstraction left ad
 This is the categorical form of the abstract-interpretation Galois connection between the concrete domain Impl and the abstract domain Spec.
 Reading the connection in the standard Cousot direction, α as left adjoint is the best abstraction: it sends each implementation to the most precise specification that still soundly over-approximates it, and γ as right adjoint sends each spec to the largest set of implementations the spec admits.
 With α ⊣ γ the adjunction supplies a counit  ε : α∘γ ⟹ id_Spec  on the spec side and a unit  η : id_Impl ⟹ γ∘α  on the implementation side, and the round-trip behavior of the method is read off from these two natural transformations.
-The unit η is the reflection map: at an implementation it compares id to the closure γ∘α, witnessing γ∘α ⊑ id and so generally not an isomorphism, since it is the unit of the idempotent closure rather than an inverse.
+The unit η is the reflection map: at an implementation it compares id to the closure γ∘α, witnessing id ⊑ γ∘α and so generally not an isomorphism, since it is the unit of the idempotent closure rather than an inverse.
 The counit ε is the insertion witness on the spec side: at a spec S it compares (α∘γ)(S) to S, so checking Φ ≈ id amounts to showing that this counit component is an equivalence and not merely a one-way refinement; the dual implementation-side relation γ∘α versus id is the closure discussed below.
 
 ## The round-trip Φ = α ∘ γ and the goal Φ ≈ id
@@ -69,7 +71,7 @@ Categorified, this says Spec is reflective in Impl with reflector α: the unit �
 So Φ = α∘γ ≈ id_Spec means the counit ε is an equivalence at each object, and "approximate identity" at a given object means exactly that the counit at that object is an equivalence rather than only a one-way refinement step.
 Establishing Φ(S) ≈ S object by object is therefore the categorical content of checking the lift against the original spec.
 
-## The dual closure γ ∘ α ⊑ id
+## The dual closure id ⊑ γ ∘ α
 
 The dual composite on the implementation side,
 
@@ -78,11 +80,13 @@ The dual composite on the implementation side,
 is not the identity and is not expected to be.
 It is a closure operator, an idempotent comparable to the identity but distinct from it, and the right relation here is
 
-    γ ∘ α ⊑ id_Impl .
+    id_Impl ⊑ γ ∘ α .
+
+Read `x ⊑ y` as "x is at least as precise as y": lifting an implementation and lowering it again never makes it more precise, only equal or looser.
 
 The asymmetry is exactly right for the situation: many implementations share one specification, so lowering after lifting cannot recover the specific artifact you started from, only some canonical representative of its equivalence class under the spec.
 This is the formal content of the everyday statement that the implementation refines the spec and may resolve nondeterminism that the spec deliberately left open.
-A Galois connection that is an insertion on the abstract side (Φ ≈ id on Spec) is in general only a closure on the concrete side (γ∘α ⊑ id on Impl), and that one-sidedness is precisely the "one spec, many implementations" shape of the engineering problem.
+A Galois connection that is an insertion on the abstract side (Φ ≈ id on Spec) is in general only a closure on the concrete side (id ⊑ γ∘α on Impl), and that one-sidedness is precisely the "one spec, many implementations" shape of the engineering problem.
 
 ## Three honesty notes
 

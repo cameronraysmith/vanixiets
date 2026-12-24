@@ -8,10 +8,15 @@ description: Schema versioning strategies for evolving data schemas without brea
 ## Philosophy
 
 Database schemas are code and should be treated as such.
-With the toolchain described here, the migration files are the single source of truth for schema definitions.
-That is one choice among several, and each project makes it for its tables: a schema can also be written by hand in the language that owns the writes, or generated from a schema language such as LinkML.
-Where the project keeps a Lean specification, no schema is generated from it.
-This is the table side of the lowering-path bifurcation, which preferences-data-modeling defines in full and nucleus-platform shows in a repository built around a Lean specification.
+Two authorities stand side by side, for two different facts:
+
+- **What a table looks like:** its columns, their types and which may be empty. The authority is the table's one Arrow schema; `preferences-data-modeling`, "Schema-first binding generation", says how it comes about, also where the project keeps a Lean specification.
+- **How a stored table gets there:** the steps that change the tables of a running database, their order, and how existing rows are carried over. The authority is the migration files, and also for what exists only in the database, such as indexes.
+
+A migration is not the authority for a table's columns.
+Change the Arrow schema first, write the migration that brings the stored table to it, and let a check compare the table that results from all migrations with the Arrow schema.
+The tools below read the migrations because they need the database's own DDL; the types they generate are derived, and are checked against the Arrow schema like every other row type.
+
 Type-safe code generation enforces contracts between application and database.
 Cross-database compatibility is achieved through dialect-aware transpilation.
 Schema evolution must be explicit, versioned, and reversible.
@@ -52,7 +57,7 @@ Canonical layout for schema versioning with Atlas, sqlc, and SQLMesh:
 
 ```
 project/
-├── migrations/              # Single source of truth
+├── migrations/              # Authority for the steps that change the stored tables
 │   ├── 001_initial_schema.sql
 │   ├── 002_add_users.sql
 │   └── 003_add_indexes.sql
@@ -66,11 +71,13 @@ project/
 
 ## The happy path workflow
 
-Write PostgreSQL-compliant DDL in migration files.
+Change the table's Arrow schema.
+Write the migration that brings the stored table to it, as PostgreSQL-compliant DDL.
 Atlas validates and applies migrations to PostgreSQL.
 SQLMesh reads the same files and transpiles to DuckDB via sqlglot.
 sqlc generates type-safe code (Pydantic, TypeScript, Go) from migrations.
-All tools read from the same source of truth with no duplication.
+All three tools read the same migration files, so none of them needs a second copy of the DDL.
+A check compares the resulting table and the generated types with the Arrow schema.
 
 ```
 migrations/001_schema.sql (PostgreSQL DDL)
@@ -553,7 +560,7 @@ overrides:
 Development workflow integrating all tools:
 
 ```bash
-# 1. Write migration (PostgreSQL DDL)
+# 1. Change the table's Arrow schema, then write the migration to it (PostgreSQL DDL)
 vim migrations/006_add_feature.sql
 
 # 2. Validate and apply to PostgreSQL
@@ -569,10 +576,10 @@ sqlc generate
 # 5. Write queries using generated types
 vim queries/new_feature.sql
 
-# 6. Run tests
+# 6. Run tests, among them the comparison of the migrated table with its Arrow schema
 pytest tests/
 
-# 7. Commit the migration and query files atomically per preferences-git-version-control conventions
+# 7. Commit the Arrow schema, migration and query files atomically per preferences-git-version-control conventions
 ```
 
 ## Integration with existing preferences
@@ -602,7 +609,7 @@ This workflow aligns with principles from other preference skills:
 - Test before committing
 
 **From `preferences-architectural-patterns`:**
-- Single source of truth (migrations)
+- One authority per fact: the Arrow schema for a table's columns, the migrations for the steps that change the stored table
 - Separation of concerns (schema vs queries vs application)
 - Composability through generated interfaces
 

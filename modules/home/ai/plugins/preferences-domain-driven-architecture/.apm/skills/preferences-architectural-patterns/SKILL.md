@@ -754,9 +754,10 @@ Generate code:
 - TypeScript: type definitions
 - Rust: structs with serde
 
-Which schema mechanism fits depends on a lowering-path bifurcation.
-For product-oriented data like the `calibration.schema.json` above, each project chooses what owns the schema: it can be written by hand in the language that owns the writes, or generated from a schema language, LinkML being one option with pydantic, TypeScript, SQL DDL, JSON Schema, and protobuf bindings; sum-rich discriminated-union domain types take the other arm and are written directly in each target language.
-See preferences-data-modeling for the full statement of the lowering-path bifurcation, and nucleus-platform for an instance built around a Lean specification.
+Which schema mechanism fits depends on what the type is.
+Tables have one Arrow authority each, and each project chooses how that schema comes about: written by hand in the language that owns the writes, or generated from a schema language, LinkML being one option with pydantic, TypeScript, SQL DDL, JSON Schema, and protobuf bindings for product-oriented data like the `calibration.schema.json` above.
+Domain types with alternatives are written straight from the specification, directly in each target language.
+See preferences-data-modeling for both in full, and spec-anchored-architecture for keeping a Lean specification as the map of the codebase.
 
 ## Strategic architecture
 

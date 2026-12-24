@@ -78,6 +78,8 @@ The validation ladder orders testing approaches from least constraining to most 
 
 Lower rungs preserve more freedom.
 Prefer the lowest rung that provides sufficient severity for the claim being tested.
+The lowest rung is the first row: this table orders by the freedom it leaves the implementation, not by the strength of the guarantee.
+`executable-specification-testing` orders by strength, from one example to a proof; when the two orders point to different techniques, severity decides first and freedom chooses among those that are severe enough.
 "How far to verify a promise" below continues past this table, to solvers, model checkers and proofs.
 
 The ladder is not a maturity model where you ascend from top to bottom.
@@ -88,8 +90,16 @@ The claim determines the rung, not the project's maturity.
 
 ## How far to verify a promise
 
-A codebase keeps a type-checked Lean specification of its types and architecture by default, and nothing here decides whether it does (`preferences-theoretical-foundations`, Rule 7).
+A codebase keeps a type-checked Lean specification of its types and architecture by default, wherever feasible, and nothing here decides whether it does (`spec-anchored-architecture`).
 Tests are the usual evidence that the code realizes it.
+
+The work has four moments, in this order in time; most code needs only the first and the third:
+
+1. **First of all: draw the map,** the Lean specification, which needs no proof (`spec-anchored-architecture`).
+2. **Before the code, only where order, crashes or several processes matter: check the design,** by trying the orders of events in a model (`design-model-checking`).
+3. **From the first commit of code: compare code and map,** by names and structure and by running both on the same cases (`refinement-driven-development`).
+4. **Much later, often never: prove** a promise about the code itself (`refinement-driven-development`), or about a protocol without bounds (`design-model-checking`, "Tools").
+
 Whether to go further, to a solver, a model checker or a proof, is decided for each promise the code makes, and not for a component or a project as a whole:
 
 1. **Does running code depend on this promise?** If not, stop. A proof about a function that only tests call protects nothing.
@@ -100,7 +110,7 @@ Whether to go further, to a solver, a model checker or a proof, is decided for e
 | What tests cannot reach | Go to |
 |---|---|
 | An attacker, or a mistake nobody foresaw | Make it impossible by construction, or add a second, independent control. One planted fault caught proves little: an attacker picks another |
-| An order of events, a crash between steps, two machines | A model of the design in a tool that searches orders of events, such as Veil or TLA+, and tests that force the bad order in the code |
+| An order of events, a crash between steps, two machines | A model of the design in TLA+, or in Veil where the promise must hold without bounds (`design-model-checking`), and tests that force the bad order in the code |
 | Too many inputs to one pure function | A proof about the code itself, for Rust through Charon and Aeneas (`refinement-driven-development`), which cannot take concurrent or unsafe code |
 | Arithmetic limits, or unsafe Rust | A checker that reads the Rust directly, such as Kani, whose searches are usually bounded, or Verus |
 
@@ -204,7 +214,8 @@ Mutation analysis serves as meta-validation: inject known faults into the implem
 The mutation score (percentage of injected faults detected) quantifies test suite adequacy.
 A surviving mutant — a fault not detected — identifies a gap in the regression harness.
 Tools include `cargo-mutants` (Rust), `mutmut` (Python), and Stryker (TypeScript/JavaScript).
-These are advisory; the framework does not require mutation testing, but agents should be aware it exists as a meta-validation technique for assessing the severity of existing test suites.
+Such a campaign over a whole test suite is advisory; the framework does not require it, but agents should be aware it exists as a meta-validation technique for assessing the severity of existing test suites.
+The single planted fault that a check must be seen to catch is a different thing and is required: "How far to verify a promise" asks for it, and `preferences-compositional-continuous-verification` asks for it of every check.
 
 The three tiers are not exclusive.
 A well-defended property typically has `automated` guards in CI and may additionally have `runtime` monitors in production for environment-sensitive behavior.
@@ -326,5 +337,6 @@ See `preferences-compositional-continuous-verification` for the full hierarchy, 
 - `preferences-scientific-inquiry-methodology` for the epistemological foundations (Mayo's severity criterion, Peircean pragmatism) that this skill operationalizes for engineering
 - `preferences-algebraic-laws` for property-based testing as the primary mechanism for high-severity, freedom-preserving evidence
 - `preferences-domain-modeling` for type-level constraints as the first rung of the validation ladder
+- `design-model-checking` for how to write and check a model of a design, and what a pass does not say
 - `preferences-compositional-continuous-verification` for the systems-level four-property hierarchy (existence → traceability → adequacy → integrity) that operationalizes severity, refinement, and the confidence promotion chain at the regulator-suite scale
 - `preferences-nix-checks-architecture` §"Choosing among integration regulators" for the three-way regulator-kind decision (process-compose / nspawn / full VM) that fixes the severity sub-axis within `integration-verified`

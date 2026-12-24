@@ -1,7 +1,7 @@
 # Confirming the toolchain and standing up the Lean backend
 
-The refine → lift → check loop assumes that each leg's tool is present and that the lift and check tools are version-matched.
-This reference is where that assumption is made good before the first cycle runs on a machine.
+Read this before the first lift; comparing specification and code by running both (`references/run-both-sides.md`) needs only `elan`, the Lean toolchain and the project's own compiler.
+A lift assumes that each leg's tool is present and that the lift and check tools are version-matched, and this reference is where that assumption is made good before the first cycle runs on a machine.
 It covers confirming each tool, a tier-0 smoke test that the lift is wired end to end, and the one-time Lean backend setup the check leg presupposes.
 The methodology stays "one CLI call per step" only once this setup is in place; this file is the setup, not part of the steady-state loop.
 
@@ -29,7 +29,7 @@ The first Charon run performs a one-time `cargo miri setup` to provision its pin
 
 It is worth separating two layers of Lean setup that this file touches.
 The general substrate is `elan`, a `lean-toolchain` file, and `lake`: that triple is what any type-checkable Lean spec needs, including a standalone spec kept beside a non-Rust implementation.
-That general "keep a type-checkable Lean spec beside the implementation" stance, and the Lean-spec-beside-a-non-Rust-implementation case (for example a Lean spec beside a Python implementation), are owned by `preferences-theoretical-foundations`.
+Which specification a codebase keeps, and how to write it for code in any language, is in `spec-anchored-architecture`.
 This file specializes the substrate for the Rust round trip's check tier: on top of the general triple it adds the `require` on the Aeneas Lean library, pins the toolchain to the Aeneas backend's exact release-candidate string, and provisions the mathlib object cache that the lifted-model proofs pull in.
 A standalone Lean spec that is never lifted needs only the general substrate and core Lean, plus mathlib once a proof needs it; the additions below are specific to comparing a spec against an Aeneas-lifted model in Lean.
 

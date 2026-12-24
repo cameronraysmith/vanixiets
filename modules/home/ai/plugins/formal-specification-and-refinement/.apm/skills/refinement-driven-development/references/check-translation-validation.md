@@ -1,7 +1,9 @@
-# The check leg: translation validation in three tiers
+# The check leg: tests by default, translation validation where it is earned
 
-The check leg closes the loop.
-After the lift has produced a Lean model from the Rust artifact (Charon compiles Rust to LLBC, then Aeneas translates LLBC to Lean; lift = Aeneas ∘ Charon), check establishes a correspondence between that lifted model and the original hand-authored Lean spec.
+The check leg gathers evidence that the Rust agrees with the original hand-authored Lean spec.
+By default it runs both on the same cases, without a lift; `references/run-both-sides.md` has that recipe, and most work needs nothing more from this page than "Choosing a tier".
+The rest of this page is for a promise that earns a proof.
+There the lift produces a Lean model from the Rust artifact (Charon compiles Rust to LLBC, then Aeneas translates LLBC to Lean; lift = Aeneas ∘ Charon), and the proof establishes a correspondence between that lifted model and the spec.
 The recognized name for this discipline in the formal-methods literature is *translation validation*: rather than verifying a translator once and for all, you validate the output it produced on this particular run.
 The originating reference is Pnueli, Siegel, and Singerman, "Translation Validation," TACAS 1998 (LNCS 1384).
 This conceptual name is imported framing — it is not a term the Aeneas or hax tooling uses internally, and it is distinct from Aeneas' own one-time translator-soundness theorem (the symbolic-execution borrow-checking result, ICFP 2024, https://dl.acm.org/doi/10.1145/3674640).
@@ -14,7 +16,7 @@ That theorem makes the lift itself trustworthy; the per-program correspondence b
 | [The governing principle](#the-governing-principle-mechanization-when-available-never-required) | Mechanization is opportunistic, not mandatory |
 | [Three notions of agreement](#three-notions-of-agreement) | Definitional equality, equivalence, refinement (⊑) |
 | [Tier 1 — mechanical](#tier-1--mechanical-kernel-checked-refinement-proof) | Kernel-checked proof of refinement or equivalence |
-| [Tier 2 — differential testing](#tier-2--differential-testing-with-plausible) | Property-based testing spec against lifted model |
+| [Tier 2 — differential testing](#tier-2--differential-testing-with-plausible) | The default: running the spec against the Rust code, or against a lifted model |
 | [Tier 3 — LLM comparison](#tier-3--llm-comparison-and-triage) | Diff-and-triage as preliminary pass and fallback |
 | [Choosing a tier](#choosing-a-tier) | Finickiness and compute cost as the judgment criteria |
 
@@ -29,16 +31,16 @@ Mechanical on-the-nose proof — a machine-checked proof, re-validated by the Le
 It is not a requirement, and its absence is not a failure of the loop.
 An undischarged correspondence is an open obligation, not a defect: it is precisely the thing the next refine iteration can target, or that a lower tier can cover with empirical evidence in the meantime.
 
-The reference corpus, the public tutorial series `e6qu/rust-lean-aeneas`, treats unproven obligations exactly this way.
-Tutorial theorems ship as `axiom` declarations — honest, non-failing placeholders that Lean accepts while verifying nothing — with a documented roadmap to discharge them later with real Aeneas tactics (`rust-lean-aeneas`, `GAP_ANALYSIS.md`, `STATUS.md`).
-The trusted-kernel completion criterion is stated alongside this openly: if `lake build` succeeds on a real proof, the Lean kernel has verified it; if a theorem is still an `axiom`, that is simply recorded as an open item rather than masked.
+Write an unproved obligation as a statement, `def AddCommutes : Prop := ∀ a b : Nat, a + b = b + a`, and enter it in the list of open statements; `references/lean-spec-patterns.md`, "The decidability layer", says why never as an `axiom` or with `sorry`.
+The public tutorial series `e6qu/rust-lean-aeneas`, cited below for its proofs, ships many of its theorems as `axiom` declarations with a roadmap for proving them later (`GAP_ANALYSIS.md`, `STATUS.md`): read each of those as open, and do not copy the habit.
+A successful `lake build` does not show that a promise is proved, because a build passes with an `axiom` and, with only a warning, with `sorry`; `#print axioms` on the theorem shows it.
 
 The kernel-recheck guarantee is what makes the whole ladder safe, and especially what makes AI-assisted proof safe.
 An ordinary Lean proof term is re-checked by the small trusted kernel regardless of how it was produced.
 A human-written proof, an Aeneas-tactic-generated proof, and an LLM-generated proof are all just proof terms, and the kernel re-checks every one of them.
 Provenance is therefore irrelevant to soundness: a mis-generated proof simply fails to typecheck.
 The sharp in-corpus contrast is between `decide` and `native_decide`: `decide` (and any normal tactic-produced proof) yields a kernel-checked term that adds no axiom, whereas `native_decide` is documented as adding the entire Lean compiler to the trusted base and surfacing a new axiom in `#print axioms` for anything that transitively depends on it (`lean4`, `src/Init/Tactics.lean`).
-The corollary is that you may let automation, including an LLM, propose proofs aggressively at tier 1, because nothing it proposes can corrupt soundness — at worst it fails to compile.
+The corollary is that you may let automation, including an LLM, propose proofs aggressively at tier 1, because nothing it proposes can corrupt soundness as long as `#print axioms` shows no axiom that you did not expect — at worst it fails to compile.
 
 ## Three notions of agreement
 
@@ -133,7 +135,7 @@ A refinement obligation in this setting says: under the precondition, the functi
 Tier 2 is where an obligation starts, and most stay there.
 It has two forms:
 
-- **Against the Rust code, without a lift.** The executable Lean specification is the oracle. Generate inputs and sequences of commands, run both the specification and the Rust implementation on them, for example by passing the cases through a file or a pipe as JSON, and compare every result, the refusals included. Where the cases are few, run them all. This needs neither Charon nor Aeneas and puts no limit on the Rust that may be used, so it is the default.
+- **Against the Rust code, without a lift.** Run the executable Lean specification and the Rust implementation on the same cases and sequences of commands, and compare every result, the refusals included; `references/run-both-sides.md` has the recipe and a complete example. This needs neither Charon nor Aeneas and puts no limit on the Rust that may be used, so it is the default.
 - **Against the lifted model, in Lean.** Where a lift exists already, compare the two Lean artifacts directly, as the rest of this section describes. It shows whether a proof is likely to succeed before you attempt one.
 
 In both forms show once that the comparison can fail: put a mistake into the implementation and see it reported.

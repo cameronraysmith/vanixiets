@@ -1,7 +1,7 @@
 ---
 name: preferences-theoretical-foundations
-description: >
-  Keep a type-checked Lean specification, no proofs required, as the map of a codebase, and choose its architecture from type theory and category theory. Load when starting a new service or repository, or changing or reviewing how its types, modules and effects fit together, in any language, to write that map before the code; when reasoning about abstractions, functors, optics or type-level constructs; when choosing an effect system, or weighing a monad-transformer stack against a capability interface discharged by handlers; when drawing event-sourcing or CQRS boundaries, or making a read model a verifiable projection; when making a component's decide/evolve (Decider) structure explicit; when composing verified and unverified components via assume-guarantee contracts; or when stating a specification's obligations independent of the proving logic via institution theory. Pairs with refinement-driven-development, which owns comparing and proving Rust against its Lean specification.
+description: >-
+  Category-theory and type-theory foundations of software architecture: functors, optics, adjunctions, effect systems and capability interfaces, deciders and projections, assume-guarantee contracts and institutions. Use to understand, choose or justify an abstraction or an effect system, or to compose verified and unverified components. The Lean map of a codebase is spec-anchored-architecture.
 ---
 
 # Theoretical foundations
@@ -23,12 +23,11 @@ Critically, the ideal is *not* an indexed monad transformer stack.
 A transformer stack is merely one leaky interpreter of a capability interface, never the interface itself and never the theoretical ideal.
 The primary framing throughout this skill is a *capability interface discharged by handlers*; the stack appears only as one non-canonical interpreter among others (a handler-record carrier, an algebraic-effect runner), and its well-known defects are engineering experience about that one carrier family, not a theorem (see effects-handlers.md).
 
-We approach the ideal asymptotically and partially realize it today, even when the runtime is untyped, by keeping, wherever feasible, a type-checked Lean specification for every codebase.
-It is the map of the codebase's types and architecture, people and agents iterate on it by itself, and it need not prove anything.
+We approach the ideal asymptotically and partially realize it today, even when the runtime is untyped, by keeping a type-checked Lean specification as the map of the codebase; spec-anchored-architecture holds that rule and says how to follow it.
 The Lean file is where illegal states are made unrepresentable, where the projection homomorphism can be proved rather than merely tested, and where resource grades are pinned or shown existential; the implementation is then a mirror of that spec, and tests or proofs close the gap between them.
 
 That mirroring claim is a logic-independence claim, and institutions (Goguen and Burstall) are where it is stated precisely: a specification is a theory over a signature in some institution, satisfaction `M ⊨_Σ φ` is invariant under signature morphisms, and refinement between specifications is theory interpretation rather than a bespoke per-tool notion.
-Rule 7's "regardless of runtime language" is institutions stated without the name — Lean's dependent types, Dafny's Hoare logic, Verus's linear ghost state, and a row-typed language's record calculus are each a different institution, so an obligation stated at the institution level is parameterized over which one discharges it rather than tied to any single tool (see institution-theory.md).
+Rule 7's "regardless of the implementation language" is institutions stated without the name — Lean's dependent types, Dafny's Hoare logic, Verus's linear ghost state, and a row-typed language's record calculus are each a different institution, so an obligation stated at the institution level is parameterized over which one discharges it rather than tied to any single tool (see institution-theory.md).
 
 Composing several such mirrored components into one system is a separate claim, and the assume-guarantee contract algebra (Benveniste et al.) is where that composition is stated.
 A contract `C = (A, G)` pairs the assumptions a component makes about its environment with the guarantees it owes in return, defined semantically over any component model rather than any one proof tool; refinement `⪰` lets a component that assumes less and guarantees more stand in wherever a looser contract was assumed, parallel composition `⊗` derives the contract of two interacting components from their own, and conjunction `∧` merges several viewpoints stated on one component into one.
@@ -38,14 +37,15 @@ This is the capability-interface move — state the obligation at the boundary, 
 
 Reach for this skill when you are designing, refactoring, reviewing, or maintaining an architecture and want the design decisions grounded in the structure that makes them compose rather than in taste alone.
 Reach for it when reasoning about abstractions, functors, optics, or type-level constructs, and when you need the universal property a pattern is an instance of.
-Reach for it when choosing or justifying an effect system, when weighing a transformer stack against a capability interface, when drawing event-sourcing or CQRS boundaries, when making a read model a verifiable projection, when modeling a domain's effects and coeffects, when making a component's decide/evolve structure explicit, when deciding to keep a Lean spec beside a non-Rust implementation, when composing verified and unverified components into one product-level theorem, or when stating a specification's obligations independent of the proving logic.
+Reach for it when choosing or justifying an effect system, when weighing a transformer stack against a capability interface, when drawing event-sourcing or CQRS boundaries, when making a read model a verifiable projection, when modeling a domain's effects and coeffects, when making a component's decide/evolve structure explicit, when composing verified and unverified components into one product-level theorem, or when stating a specification's obligations independent of the proving logic.
 
+Do not reach for it to write or change the Lean map of a codebase, in any implementation language: that is spec-anchored-architecture.
 Do not reach for it for the operational mechanics a sibling owns: aggregate boundary sizing and smart constructors belong to preferences-domain-modeling, the laws-as-property-tests machinery to preferences-algebraic-laws, the snapshot/replay/upcasting details to preferences-event-sourcing, and the Lean-to-Rust verification round trip to refinement-driven-development.
 Do not reach for it to settle a question that is purely about style, tooling, or a single language's idioms; the language-specific preference skills own those.
 
 ## Practitioner rules
 
-These are the checkable design rules that fall out of the foundations, in compact form; each is developed in full, with its check and its grounding, in practitioner-rules.md, and tagged below with the reference file that justifies it.
+These are the checkable design rules that fall out of the foundations, in compact form; each but the seventh is developed in full, with its check and its grounding, in practitioner-rules.md, and tagged below with the reference file that justifies it.
 
 Rule 1 — model state as a Decider (`decide`, `evolve`) and make illegal states unrepresentable in the spec first; reconstructing state must be nothing but folding `evolve` over the event history (decide-evolve-lens.md; aggregate design in preferences-domain-modeling, type construction in preferences-algebraic-data-types).
 
@@ -59,7 +59,7 @@ Rule 5 — track two distinct grades and never call them adjoint: an ordered-mon
 
 Rule 6 — grade in the type when control flow is statically bounded; hand back an existential grade, deliberately, when it is not, because static pinning under unbounded data-dependent recursion is a conjectural synthesis, not a theorem (internal-language.md).
 
-Rule 7 — keep, wherever feasible, one type-checked Lean specification of every codebase's types and architecture, which the implementation mirrors, regardless of runtime language; it need not prove anything, and this is how the typed ideal is partially realized today (practitioner-rules.md; institution-theory.md formalizes the logic-independence this rule assumes; defer the Rust round trip to refinement-driven-development and the check-tier calibration for non-Rust implementations to preferences-validation-assurance).
+Rule 7 — keep, wherever feasible, one type-checked Lean specification as the map of every codebase, which need not prove anything; spec-anchored-architecture states this rule in full (institution-theory.md formalizes the logic-independence it assumes).
 
 ## References
 
@@ -77,13 +77,14 @@ The worked example is the Lean-to-Python proof that the theory pays rent.
 | [`references/institution-theory.md`](references/institution-theory.md) | foundations | Signatures, sentences, models, and the satisfaction condition that makes truth invariant under signature morphism; refinement as theory interpretation; and why Rule 7 is institutions stated without the name |
 | [`references/decide-evolve-lens.md`](references/decide-evolve-lens.md) | practitioner | The Decider, `evolve` as F-algebra, state reconstruction as catamorphism, and the Moore-machine/lens reading kept as a labelled gloss |
 | [`references/observability-as-theorem.md`](references/observability-as-theorem.md) | practitioner | The read-model projection as a strict monoid homomorphism, the CQRS algebra/coalgebra split, and the exact-monoid (no IEEE float) caveat |
-| [`references/practitioner-rules.md`](references/practitioner-rules.md) | practitioner | The seven design rules in full, each with its concrete check, its grounding reference, and how the rules compose |
+| [`references/practitioner-rules.md`](references/practitioner-rules.md) | practitioner | Rules 1 to 6 in full, each with its concrete check and its grounding reference, where to find Rule 7, and how the rules compose |
 | [`references/reading-map.md`](references/reading-map.md) | both | The tiered bibliography and the load-bearing scope notes recording exactly what each citation does and does not ground |
 | [`references/worked-example/`](references/worked-example/) | both | The Lean-and-Python proof the theory pays rent: `Limit.lean` discharges in the type what `limit.py` can only assert at runtime; see `correspondence.md` for the gap-by-gap mapping |
 
 ## See also
 
-Reach for refinement-driven-development for the verified Lean-to-Rust round trip — the refine/lower, lift via Charon and Aeneas, and check by translation validation — that turns the worked example's proofs into a development process; this skill is the foundations it leans on.
+Reach for spec-anchored-architecture for the Lean map of a codebase: how to write it, what is authoritative for what, and how to keep code in step with it.
+Reach for refinement-driven-development for making Rust and its Lean specification agree: by default by running both on the same cases, and by lifting the code via Charon and Aeneas and proving it for a promise that earns a proof; this skill is the foundations it leans on.
 Reach for preferences-domain-modeling for DDD aggregate design, smart constructors, and making illegal states unrepresentable, the source discipline for the Decider's spec.
 Reach for preferences-algebraic-data-types for the sum and product patterns that make the command, event, and state types exclude the bad cases by construction.
 Reach for preferences-algebraic-laws for the functor, monad, and monoid laws, and the property-based testing strategies, that turn these structures into checkable obligations.
@@ -111,7 +112,7 @@ For distributed systems, see preferences-distributed-systems: the event log as a
 For reactive and hypermedia read-side delivery, see preferences-functional-reactive-programming and preferences-hypermedia-development: an SSE projection channel is a functor from the event log to a stream, temporal consistency is an ordered monoid preserving causality, a signal system is comonadic context consumption, and a thin web-component wrapper is a coalgebra or Moore machine.
 
 For data modeling, see preferences-data-modeling: read models as derived views stand in a Galois connection with the event log, query caching is memoization with naturality-based invalidation, temporal versioning (time travel in a versioned table format) is indexing by version, and views as quotients are equivalent event sequences under projection.
-By the *lowering-path bifurcation*, table schemas are a separate choice from the domain types: each project decides whether a schema is written by hand in the language that owns the writes or generated from a schema language, LinkML being one option, and none is generated from the Lean spec; preferences-data-modeling owns the bifurcation in full, and nucleus-platform shows it in a repository built around a Lean spec.
+Domain types are written straight from the specification, and table schemas have one Arrow authority each; preferences-data-modeling has both rules in full.
 
 ## Further reading
 

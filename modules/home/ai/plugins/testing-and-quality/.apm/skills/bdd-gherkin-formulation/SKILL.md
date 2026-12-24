@@ -145,7 +145,7 @@ Each of these is documented with its exact assertion in [`references/observable-
 - `test-driven-development` — the inner unit loop that turns each formulated scenario green step by step; the acceptance scenario is its outer frame.
 - `subagent-driven-development` — fresh-agent dispatch for implementing against a formulated feature without contaminating the authoring context.
 - `preferences-validation-assurance` — severity and test adequacy; the calibration for how strong an outcome assertion must be, referenced rather than restated here.
-- `refinement-driven-development` — the formal-oracle route when the expected outcome is a verified Lean specification rather than a hand-written literal.
+- `refinement-driven-development` — running code and an executable Lean specification on the same cases, when the expected outcome comes from that specification rather than from a hand-written literal.
 
 ## Sources and attribution
 

@@ -37,6 +37,9 @@ Each step is a Skill-tool invocation, with the board transition it fires called 
 5. Invoke the `openspec-continue-change` skill for the retrospective artifact, inside the In Review window.
 6. Invoke the `openspec-archive-change` skill: readiness then sync then archive then mirror UPSERT => T4 In Review to Done; Done binds to archive.
 
+The design, tasks and verify steps of the schema `superpowers-bridge-wrspm` name the skills for drawing the map of a codebase, checking a design whose correctness depends on order, and keeping specification and code in agreement.
+Under another schema, ask at the design step whether `spec-anchored-architecture` or `design-model-checking` applies, and open `refinement-driven-development` when specification and code differ.
+
 The shared re-queue receives a verify.md checked-FAIL `(fail) FAIL` or a rejection at either In-Review sub-gate and routes In Review back to In Progress above the mode fork, under a bounded-retries default of 3; the re-queue and bounded-retries mechanics live in references/board-and-gates.md and the transition mechanics in the `openspec-linear-sync` skill's `references/lifecycle.md`.
 Catch-up reconciliation fires a single transition straight to the local phase when the local phase and the resolved Linear state disagree by more than one step, rather than walking the intermediate crossings; it is owned by the `openspec-linear-sync` skill's `references/lifecycle.md`, with the board side in references/board-and-gates.md.
 

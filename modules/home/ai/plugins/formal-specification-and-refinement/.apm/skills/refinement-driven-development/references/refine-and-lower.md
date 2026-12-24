@@ -2,8 +2,9 @@
 
 This file covers the forward step of the pipeline: refining a Lean 4 specification down to Rust source.
 In the pipeline Lean 4 ⟶ Rust ⟶ LLBC ⟶ Lean 4, this is the first arrow, written *refine/lower*.
-It is the one step with no command-line generator: a human authors the Rust, manually and with LLM assistance, choosing constructs from a deliberately narrow subset so that the later lift (Charon then Aeneas) reproduces a clean functional model in Lean.
-The discipline here is entirely about *staying inside that subset*, because the lift only succeeds for the safe Rust fragment Aeneas models.
+It is the one step with no command-line generator: a human authors the Rust, manually and with LLM assistance.
+Rust that is only tested against the specification may use the whole language and follows `preferences-rust-development`.
+The limits on this page apply to the parts that are to be lifted for a proof: there, choose constructs from a deliberately narrow subset, because the lift (Charon then Aeneas) only succeeds for the safe Rust fragment Aeneas models.
 
 ## Contents
 
@@ -16,12 +17,12 @@ The discipline here is entirely about *staying inside that subset*, because the 
 ## No generator: this is human authoring
 
 There is no `lean2rust` tool, and this skill never implies one exists.
-The forward arrow is hand-written Rust, produced by a person reading the Lean spec and translating its data shapes and operations into the safe subset described below.
-LLM assistance is appropriate and expected here — proposing the Rust shape of a Lean inductive, suggesting the ownership mode for a parameter, drafting the loop body — but the author owns the result and is responsible for keeping it inside the subset.
+The forward arrow is hand-written Rust, produced by a person reading the Lean spec and translating its data shapes and operations, into the safe subset described below where the code is to be lifted.
+LLM assistance is appropriate and expected here — proposing the Rust shape of a Lean inductive, suggesting the ownership mode for a parameter, drafting the loop body — but the author owns the result and, for code that is to be lifted, is responsible for keeping it inside the subset.
 
-The one-CLI-call-per-step framing of the methodology applies to the *later* steps (Charon, Aeneas, and the check), each of which is a single tool invocation.
-The forward step is the human-judgment boundary: write the Lean spec, `lake build` it to confirm it elaborates, then hand-author Rust under the constraints here.
-Errors caught at this stage — choosing a construct that does not lift — are cheaper than discovering the same problem after a failed Charon or Aeneas run, so the subset rules below are best treated as authoring-time constraints rather than post-hoc filters.
+The one-CLI-call-per-step framing of the methodology applies to the *later* steps (Charon, Aeneas, and the proof), each of which is a single tool invocation.
+The forward step is the human-judgment boundary: write the Lean spec, `lake build` it to confirm it elaborates, then hand-author the Rust.
+For code that is to be lifted, errors caught at this stage — choosing a construct that does not lift — are cheaper than discovering the same problem after a failed Charon or Aeneas run, so the subset rules below are best treated as authoring-time constraints rather than post-hoc filters.
 
 ## The Aeneas/Charon-safe Rust subset
 

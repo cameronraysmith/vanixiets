@@ -1116,7 +1116,8 @@ Commands are typically sum types (enums) representing possible operations: `Plac
 Each variant carries the data necessary to execute that specific command.
 
 Events are also sum types representing facts that occurred: `OrderPlaced | OrderCancelled | QuantityUpdated`.
-Event variants include all data necessary to apply the state change, including failure events like `PaymentFailed` or `InsufficientInventory`.
+Event variants include all data necessary to apply the state change, including failures that did happen in the domain, like `PaymentFailed`.
+A refused command is not one of them: insufficient inventory, for example, is an error that `decide` returns, and nothing is saved.
 
 State is typically a product type (struct) containing all aggregate fields together: `Order { id, customer, items, status, total }`.
 State fields are often monoidal (can be combined associatively), enabling efficient event replay and incremental updates.
@@ -1124,14 +1125,14 @@ State fields are often monoidal (can be combined associatively), enabling effici
 The Decider pattern composes these ADTs into a cohesive structure:
 
 ```rust
-struct Decider<Command, Event, State> {
-    decide: fn(&Command, &State) -> Vec<Event>,
+struct Decider<Command, Event, State, Refusal> {
+    decide: fn(&Command, &State) -> Result<Vec<Event>, Refusal>,
     evolve: fn(&State, &Event) -> State,
     initial_state: State,
 }
 ```
 
-The `decide` function validates commands against current state and produces events (possibly including rejection events).
+The `decide` function validates commands against current state and produces events, or refuses the command with a typed reason.
 The `evolve` function applies events to state, producing new state.
 Together they form an algebra where commands flow through validation to produce facts, and facts accumulate into state.
 
@@ -1145,9 +1146,9 @@ See `preferences-schema-versioning` for:
 - Migration patterns for evolving ADTs
 
 Beyond sqlc's SQL-as-source generation, a schema language can drive multi-target binding generation: LinkML, for example, generates SQL DDL alongside language bindings (pydantic, JSON Schema, protobuf, TypeScript) from one schema.
-Whether a project generates its table schemas that way or has them written by hand in the language that owns the writes is its own choice.
+Whether a project generates the Arrow schemas of its tables that way or has them written by hand in the language that owns the writes is its own choice.
 Sum-rich domain types are written directly in each language either way, because frame-based and relational schemas cannot natively carry exhaustiveness-checked discriminated sums (the ENUM and JSONB-plus-CHECK workarounds above are exactly that gap showing through).
-This split is the lowering-path bifurcation; see preferences-data-modeling for the full mechanism and nucleus-platform for an instance built around a Lean specification.
+So domain types are written straight from the specification, and table schemas have one Arrow authority each; see preferences-data-modeling for both, and spec-anchored-architecture for keeping that specification.
 
 See `preferences-railway-oriented-programming` for:
 - How to use ADTs with Result types for error handling

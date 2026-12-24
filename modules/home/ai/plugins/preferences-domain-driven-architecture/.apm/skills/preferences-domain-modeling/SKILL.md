@@ -25,7 +25,7 @@ Model problem domains using types that:
 - **Implementation techniques**: See `preferences-algebraic-data-types` for sum/product types and `preferences-railway-oriented-programming` for error handling
 - **Application structure**: See `preferences-architectural-patterns` for how to organize domain logic in a larger system
 - **Theoretical foundations**: See preferences-theoretical-foundations (and its references/) for the categorical and type-theoretic underpinnings, including why a capability interface discharged by handlers, not a transformer stack, is the primitive
-- **Persistent data schemas**: The patterns here model the in-memory domain algebra — the domain-direct leg of the *lowering-path bifurcation* — whereas persistent columnar, table, and record schemas are a separate concern owned by preferences-data-modeling, where the handle is defined in full; each project chooses whether those schemas are written by hand in the language that owns the writes or generated from a schema language, LinkML being one option, and none is generated from a Lean specification (nucleus-platform shows the split in a repository built around one)
+- **Persistent data schemas**: The patterns here model the domain in memory, with types written straight from the specification. Persistent columnar, table, and record schemas are a separate concern owned by preferences-data-modeling: each table has one Arrow schema as its authority, which a project writes by hand in the language that owns the writes or generates from a schema language, LinkML being one option, and none is generated from a Lean specification (`spec-anchored-architecture` says which source is authoritative in a repository built around one)
 - **Language-specific examples**: See `preferences-python-development`, `preferences-typescript-nodejs-development`, `preferences-rust-development` for concrete implementations
 
 ## Pre-implementation discovery
@@ -643,8 +643,8 @@ This separation is not merely a design preference but is mathematically forced b
 See `preferences-functional-reactive-programming` §"The Decider as forced structure" for the categorical derivation.
 
 ```rust
-pub struct Decider<'a, C, S, E> {
-    pub decide: Box<dyn Fn(&C, &S) -> Result<Vec<E>, Error> + 'a>,
+pub struct Decider<'a, C, S, E, Refusal> {
+    pub decide: Box<dyn Fn(&C, &S) -> Result<Vec<E>, Refusal> + 'a>,
     pub evolve: Box<dyn Fn(&S, &E) -> S + 'a>,
     pub initial_state: Box<dyn Fn() -> S + 'a>,
 }
@@ -652,13 +652,13 @@ pub struct Decider<'a, C, S, E> {
 
 The Decider has three components:
 
-1. **decide: Command → State → Result<NonEmpty<Event>, Error>**: Pure function that validates commands against current state and produces events.
-Commands that violate domain rules produce failure events (not exceptions), allowing the domain to explicitly model what went wrong.
+1. **decide: Command → State → Result<NonEmpty<Event>, Refusal>**: Pure function that validates commands against current state and produces events.
+A command that violates a domain rule is refused: `decide` returns a typed domain error that names the rule, and nothing is saved.
 The same command applied to the same state always produces the same events—no hidden state, no I/O, no side effects.
 
 2. **evolve: State → Event → State**: Pure, total function that applies events to state.
 This function cannot fail because events represent historical facts that already occurred.
-Failure events (like `OrderNotCreated`) are handled explicitly: they typically preserve the current state unchanged.
+An event that records a refusal, where one is justified (see below), leaves the state unchanged.
 
 3. **initial_state: () → State**: Deterministic initial state, often modeled as `Option<T>` or `None` to represent non-existent aggregates.
 
@@ -675,60 +675,60 @@ decide(cmd, state) == decide(cmd, state)  -- always
 -- Law 3: Evolve cannot fail (events are facts)
 evolve :: State -> Event -> State  -- no Result wrapper
 
--- Law 4: Failure events preserve state
-evolve(state, FailureEvent) == state  -- typically
+-- Law 4: A refused command saves nothing
+decide(cmd, state) == Error refusal  -- carries no events, so the stream stays as it is
 ```
 
-**Failure events vs exceptions**:
+**Refused commands**:
 
-Rather than returning errors from the decide function, domain-driven event sourcing models failures as explicit events.
-When a command cannot be executed, the Decider produces a failure event describing why:
+A refused command is an error, not an event: nothing happened in the domain, so there is no fact to save.
+Give each reason its own case in the error type, so that callers and tests can tell the reasons apart:
 
 ```rust
-pub type OrderDecider<'a> = Decider<'a, OrderCommand, Option<Order>, OrderEvent>;
+pub type OrderDecider<'a> =
+    Decider<'a, OrderCommand, Option<Order>, OrderEvent, OrderRefusal>;
+
+pub enum OrderRefusal {
+    AlreadyExists,
+}
 
 fn order_decider<'a>() -> OrderDecider<'a> {
     Decider {
         decide: Box::new(|command, state| match command {
             OrderCommand::Create(cmd) => {
                 if state.is_some() {
-                    // Failure: already exists
-                    Ok(vec![OrderEvent::NotCreated(OrderNotCreated {
-                        identifier: cmd.identifier,
-                        reason: Reason("Order already exists"),
-                    })])
+                    // Refused: an error, and nothing is saved
+                    Err(OrderRefusal::AlreadyExists)
                 } else {
                     // Success: create order
                     Ok(vec![OrderEvent::Created(OrderCreated {
-                        identifier: cmd.identifier,
+                        identifier: cmd.identifier.clone(),
                         status: OrderStatus::Created,
-                        line_items: cmd.line_items,
+                        line_items: cmd.line_items.clone(),
                     })])
                 }
             }
         }),
-        evolve: Box::new(|state, event| match event {
+        evolve: Box::new(|_state, event| match event {
             OrderEvent::Created(evt) => Some(Order {
-                identifier: evt.identifier,
-                status: evt.status,
-                line_items: evt.line_items,
+                identifier: evt.identifier.clone(),
+                status: evt.status.clone(),
+                line_items: evt.line_items.clone(),
             }),
-            // Failure events don't change state
-            OrderEvent::NotCreated(_) => state.clone(),
         }),
         initial_state: Box::new(|| None),
     }
 }
 ```
 
-Notice the `decide` function returns `Result<Vec<E>, Error>`, but the inner vector contains events representing both success and failure.
-The outer `Result` captures infrastructure errors (database failure, network timeout), while failure events model domain errors (business rule violations).
-This separation makes the domain model explicit: failure events appear in event stores and can trigger compensating workflows.
+The error of `decide` holds domain refusals only.
+Infrastructure errors (database failure, network timeout) cannot arise in it, because it performs no I/O; they come from the interpreter that loads and saves the events.
+Record a refusal as an event only where the refusal itself is worth recording, for example a declined payment, on which other workflows act; `preferences-event-sourcing`, "Law 6", has the rule.
 
 **Option<State> pattern**:
 
 Modeling aggregate state as `Option<T>` elegantly handles non-existent aggregates.
-Initial state is `None`, creation events produce `Some(Aggregate)`, and failure events preserve `None`.
+Initial state is `None`, creation events produce `Some(Aggregate)`, and a refused creation leaves it `None`, because no event is saved.
 This prevents the need for separate "empty" or "uninitialized" state variants.
 
 **State reconstruction via fold**:

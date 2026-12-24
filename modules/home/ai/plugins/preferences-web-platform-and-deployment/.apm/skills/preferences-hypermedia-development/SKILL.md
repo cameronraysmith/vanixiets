@@ -73,7 +73,7 @@ When the document is self-contained and does not need server state (experiments,
 **What a full integration looks like:**
 
 In Rust, a server that follows these patterns end to end has a Decider core of pure synchronous functions (fmodel-rust is one library for it) and an embedded event store as the authority.
-A type-checked Lean specification beside the code holds the map of its types and states (see `preferences-theoretical-foundations`).
+A type-checked Lean specification beside the code holds the map of its types and states (see `spec-anchored-architecture`).
 An in-process publish/subscribe signal tells each SSE connection that new events are committed, hypertext templates render lazily, and datastar-rust sends the fragments as SSE events.
 The CSS uses design tokens and the CUBE cascade layers.
 Caches come last, each one added only after measuring the server without it.

@@ -1,8 +1,8 @@
 # Lean 4 specification patterns
 
 The first leg of the pipeline writes the specification in Lean 4, before any Rust exists.
-This reference covers how to model a domain in Lean 4 so that illegal states cannot be constructed, so that the spec stays *runnable*, and so that it can be differentially tested against the lifted model later in the check leg.
-The throughline is a single discipline: keep the spec inside the executable, decidable, computable fragment of Lean, because a spec you cannot `#eval` is a spec you cannot differentially test against the Aeneas-produced model.
+This reference covers how to model a domain in Lean 4 so that illegal states cannot be constructed, so that the spec stays *runnable*, and so that the code can be compared with it later in the check leg.
+The throughline is a single discipline: keep the spec inside the executable, decidable, computable fragment of Lean, because a spec you cannot `#eval` is a spec you cannot run against the code on the same cases.
 Set `autoImplicit` to `false` for the whole specification: by default Lean takes an unknown or misspelled type name in a signature for a new variable, and the file still type-checks.
 Write the specification in core Lean, and add mathlib only when a proof needs it.
 
@@ -148,6 +148,16 @@ theorem add_swap (a b : Nat) : a + b = b + a := Nat.add_comm a b
 #guard_msgs in #print axioms add_swap
 ```
 
+Write a promise that is not proved yet as a statement, and enter its name in the project's list of open statements, one file kept beside the specification:
+
+```lean
+def AddCommutes : Prop := ∀ a b : Nat, a + b = b + a
+```
+
+Do not write it as an `axiom`, nor as a theorem closed with `sorry`: later theorems could then rest on it as if it were proved, and a false one would prove anything.
+When the proof exists, write `theorem addCommutes : AddCommutes := …` and take the name off the list.
+Until then no claim may call it proved; `satisfaction-argument-audit` reads the list, and shows how to find statements that are missing from it.
+
 The footgun that links decidability to computability: if a `Decidable` instance reduces to `Classical.choice` rather than to `isTrue`, `decide` fails with a diagnostic naming `Classical.choice`.
 A classical decidability instance silently destroys the runnable fragment, which is why the next section forbids `Classical` in the executable path.
 
@@ -177,8 +187,8 @@ Use `notation` and the `infix` family for operators that just need a precedence;
 
 ## The executable, decidable, computable fragment
 
-This is the load-bearing constraint of the whole specification leg: the spec must be runnable so that the check leg can differentially test it against the lifted model.
-A spec that depends on classical reasoning or non-terminating recursion cannot be `#eval`'d, and a model that cannot be evaluated cannot be compared against the Rust-derived one on concrete inputs.
+This is the load-bearing constraint of the whole specification leg: the spec must be runnable so that the check leg can run it on the same cases as the code, or as the lifted model where there is one.
+A spec that depends on classical reasoning or non-terminating recursion cannot be `#eval`'d, and so cannot be compared with anything on concrete inputs.
 
 `#eval` runs a term through the compiler and prints it via its `Repr` instance, which is why every domain type carries `deriving Repr`.
 It requires the term to be computable.
@@ -206,8 +216,8 @@ The practical checklist for a runnable spec:
 Plausible is the QuickCheck-style property-testing engine for Lean 4, the `leanprover-community/plausible` package and successor to mathlib3's `SlimCheck`.
 It is neither in lean4 core nor in batteries; mathlib4 pins it as a top-level dependency, and nixpkgs packages it independently, so it is a separate `require` in the spec's lakefile.
 Two lakefile facts attach here.
-The spec's lakefile must pin its `lean-toolchain` to the exact string in the Aeneas backend's `backends/lean/lean-toolchain`, because the check leg builds the spec and the lifted model under one toolchain; the full one-time setup — the toolchain pin, dependency resolution, and the mathlib object cache — lives in `references/toolchain-setup.md`.
-The Aeneas Lean library is itself a `require` only in the round-trip and differential-testing context, where you compare the spec against the lifted model inside Lean; a standalone Lean spec does not need it, and needs Plausible only where properties are tested inside Lean and mathlib only where a proof uses it, and that standalone case — a Lean spec kept beside a non-Rust implementation such as Python — is owned by `preferences-theoretical-foundations`.
+Where the code is lifted, the spec's lakefile must pin its `lean-toolchain` to the exact string in the Aeneas backend's `backends/lean/lean-toolchain`, because one build then holds the spec and the lifted model; the full one-time setup — the toolchain pin, dependency resolution, and the mathlib object cache — lives in `references/toolchain-setup.md`.
+The Aeneas Lean library is itself a `require` only there, where you compare the spec against the lifted model inside Lean; a spec without a lift, whatever language its code is in, does not need it, and needs Plausible only where properties are tested inside Lean and mathlib only where a proof uses it.
 Property testing is the fast-falsification half of the development loop: state the spec-versus-model correspondence as a `∀`-quantified decidable proposition, throw random inputs at it to find a counter-example quickly, then prove it (or `decide` / `native_decide` the finite instances) for the final check.
 
 The package is the standalone Lake package `plausible`, imported with `import Plausible`; mathlib4 re-exposes it transitively through `Mathlib.Tactic.Common` (`plausible`, `Mathlib/Tactic/Common.lean:12`).
