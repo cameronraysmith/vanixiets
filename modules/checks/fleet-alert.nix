@@ -23,9 +23,13 @@
 #   and 0.85, and must fail on the mutants zpoolWarnThreshold and
 #   zpoolCriticalThreshold; over its dataset series for
 #   ZfsDatasetQuotaFilling, which must fire 15 min after USED passes 0.85
-#   of the quota, and must fail on the mutant datasetQuotaThreshold; and
-#   over the probes' worker age for NixDaemonWorkerStuck, which must fire
-#   once it passes 4 h, and must fail on the mutant workerStuckThreshold.
+#   of the quota, and must fail on the mutant datasetQuotaThreshold; over
+#   the probes' worker age for NixDaemonWorkerStuck, which must fire
+#   once it passes 4 h, and must fail on the mutant workerStuckThreshold; and
+#   over planted end dates for SecretValueEndsSoon and SecretValueEnded,
+#   which must fire from 14 days before a date and from its first second,
+#   and must fail on the mutants endsSoonLater, endsSoonEarlier and
+#   endedDayLate.
 # - r2PromtoolRehearsal (track-r2-usage): `promtool test rules` cases for
 #   R2MultipartUploadPending, R2CostProjected, R2BucketGrowthAnomalous,
 #   R2BucketUndeclared (rendered with a fixture external bucket) and
@@ -220,6 +224,15 @@
         "fixture-enormous-a"
         "fixture-enormous-b"
       ];
+      # The names count from day20260101, the day secretEndsTest judges.
+      fixtureSecretEnds = {
+        "vars:fixture-passed" = "2025-12-19";
+        "vars:fixture-today" = "2026-01-01";
+        "sops:fixture-in-13-days" = "2026-01-14";
+        "legacy:secrets/fixture.yaml#in-14-days" = "2026-01-15";
+        "outside:fixture-in-15-days" = "2026-01-16";
+        "vars:fixture/leap-day" = "2028-02-29";
+      };
       tableOf =
         args:
         self.lib.fleetAlertRules (
@@ -227,6 +240,7 @@
             inherit lib hosts;
             checkSizes = fixtureCheckSizes;
             enormousTests = fixtureEnormousTests;
+            secretEnds = fixtureSecretEnds;
           }
           // args
         );
@@ -838,6 +852,88 @@
           .expr) (builtins.toJSON "nix_daemon_busy_worker_age_seconds > 14460") rules.yaml
       );
 
+      # The rules hold their dates as constants, so the test reads no series
+      # and moves the clock instead: day n is n days after 1970-01-01.
+      secretEndsRulesYaml = pkgs.writeText "fleet-alert-secret-ends-rules.yaml" secretEndsYaml;
+      secretEndsYaml = builtins.toJSON {
+        groups = map (
+          g:
+          g
+          // {
+            rules = lib.filter (r: lib.hasPrefix "SecretValue" r.alert) g.rules;
+          }
+        ) (builtins.fromJSON (tableOf { }).yaml).groups;
+      };
+      secretEndsTest =
+        rulesFile:
+        let
+          day20260101 = 20454;
+          day20280229 = 21243;
+          at = day: alertname: ids: {
+            eval_time = "${toString day}d";
+            inherit alertname;
+            exp_alerts = map (id: {
+              exp_labels = {
+                secret = id;
+                ends = fixtureSecretEnds.${id};
+                severity = "warning";
+              };
+              exp_annotations = (ruleNamed alertname).annotations;
+            }) ids;
+          };
+          passed = [
+            "vars:fixture-passed"
+            "vars:fixture-today"
+          ];
+          beforeLeapDay = lib.remove "vars:fixture/leap-day" (builtins.attrNames fixtureSecretEnds);
+        in
+        pkgs.writeText "fleet-alert-secret-ends-test.yaml" (
+          builtins.toJSON {
+            rule_files = [ "${rulesFile}" ];
+            evaluation_interval = "1d";
+            tests = [
+              {
+                interval = "1d";
+                input_series = [ ];
+                alert_rule_test = [
+                  (at day20260101 "SecretValueEndsSoon" (
+                    passed
+                    ++ [
+                      "sops:fixture-in-13-days"
+                      "legacy:secrets/fixture.yaml#in-14-days"
+                    ]
+                  ))
+                  (at day20260101 "SecretValueEnded" passed)
+                  (at (day20280229 - 15) "SecretValueEndsSoon" beforeLeapDay)
+                  (at (day20280229 - 14) "SecretValueEndsSoon" (builtins.attrNames fixtureSecretEnds))
+                  (at (day20280229 - 1) "SecretValueEnded" beforeLeapDay)
+                  (at day20280229 "SecretValueEnded" (builtins.attrNames fixtureSecretEnds))
+                ];
+              }
+            ];
+          }
+        );
+      secretEndsMutants =
+        lib.mapAttrs
+          (
+            name: change:
+            pkgs.writeText "fleet-alert-${name}.yaml" (mutateText name change.from change.to secretEndsYaml)
+          )
+          {
+            endsSoonLater = {
+              from = "/ 86400) <= 14";
+              to = "/ 86400) <= 12";
+            };
+            endsSoonEarlier = {
+              from = "/ 86400) <= 14";
+              to = "/ 86400) <= 15";
+            };
+            endedDayLate = {
+              from = "/ 86400) >= 0";
+              to = "/ 86400) >= 1";
+            };
+          };
+
       # --- R2 usage (track-r2-usage design D7, D8) ------------------------------
 
       r2Series =
@@ -1271,6 +1367,19 @@
                 }
               ]
             }
+            promtool check rules ${secretEndsRulesYaml}
+            promtool test rules ${secretEndsTest secretEndsRulesYaml}
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: mutant: ''
+                if promtool test rules ${secretEndsTest mutant} > ${name}.log 2>&1; then
+                  cat ${name}.log
+                  echo "FAIL: the secret end date test accepted the ${name} mutant" >&2
+                  exit 1
+                fi
+                cat ${name}.log
+                echo "mutant ${name} rejected"
+              '') secretEndsMutants
+            )}
             touch "$out"
           '';
 

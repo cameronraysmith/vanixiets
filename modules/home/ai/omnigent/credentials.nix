@@ -407,12 +407,14 @@ in
       place = "github-cameron";
       procedure = "reissue-prompt";
       class = "forge-token";
+      ends = "unknown";
     };
     "vars:omnigent-cameron-github-token-sciexp" = {
       origin = "issued";
       place = "github-cameron";
       procedure = "reissue-prompt";
       class = "forge-token";
+      ends = "unknown";
     };
     "vars:omnigent-cameron-linear-personal" = {
       origin = "issued";
@@ -445,6 +447,7 @@ in
       place = "github-janettesmith";
       procedure = "reissue-prompt";
       class = "forge-token";
+      ends = "unknown";
     };
     "vars:omnigent-janettesmith-linear-personal" = {
       origin = "issued";

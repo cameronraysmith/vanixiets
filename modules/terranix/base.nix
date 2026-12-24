@@ -37,6 +37,7 @@
     place = "hetzner";
     procedure = "reissue-clan-secret";
     class = "cloud-admin";
+    ends = "never";
     overlap = true;
   };
 }

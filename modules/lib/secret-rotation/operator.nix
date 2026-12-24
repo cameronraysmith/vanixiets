@@ -200,13 +200,17 @@ in
         mirrors = [ "outside:actions-CACHIX_AUTH_TOKEN" ];
       };
       "${shared}#CACHIX_CACHE_NAME" = identifier "cachix";
-      "${shared}#GITHUB_TOKEN" = issued "github-cameron" "forge-token";
+      "${shared}#GITHUB_TOKEN" = issued "github-cameron" "forge-token" // {
+        ends = "unknown";
+      };
       "${shared}#BITWARDEN_EMAIL" = identifier "keystore";
       "${shared}#CLOUDFLARE_API_TOKEN" = issued "cloudflare" "cloud-admin" // {
+        ends = "unknown";
         overlap = true;
       };
       "${shared}#CLOUDFLARE_ACCOUNT_ID" = identifier "cloudflare";
       "${shared}#FAST_FORWARD_PAT" = issued "github-cameron" "forge-token" // {
+        ends = "unknown";
         mirrors = [ "outside:actions-FAST_FORWARD_PAT" ];
       };
       "${shared}#FLAKE_UPDATER_APP_ID" = identifier "github-cameron";
@@ -230,7 +234,9 @@ in
       "${argocd}/stringData/type" = identifier "k3d";
       "${argocd}/stringData/url" = identifier "k3d";
       "${argocd}/stringData/username" = identifier "k3d";
-      "${argocd}/stringData/password" = issued "github-cameron" "forge-token";
+      "${argocd}/stringData/password" = issued "github-cameron" "forge-token" // {
+        ends = "unknown";
+      };
 
       "${stepCaKeys}#root_ca_key" = caKey "root_ca_key";
       "${stepCaKeys}#intermediate_ca_key" = caKey "intermediate_ca_key";
@@ -258,6 +264,7 @@ in
         place = "github-cameron";
         procedure = "reissue-actions";
         class = "forge-token";
+        ends = "unknown";
         mirrors = [ "${shared}#FAST_FORWARD_PAT" ];
       };
       "outside:actions-SOPS_AGE_KEY" = {

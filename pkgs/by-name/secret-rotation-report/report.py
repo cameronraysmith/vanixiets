@@ -645,6 +645,13 @@ def classify(value, entry, cls, destroyed, as_of):
             due = by_expiry
         if by_expiry <= as_of:
             reasons.append(value.get("ended") or f"expires {expires}, {lead} d lead")
+    ends = entry.get("ends")
+    if ends not in (None, "never", "unknown"):
+        by_end = parse_date(ends)
+        if due is None or by_end < due:
+            due = by_end
+        if by_end <= as_of:
+            reasons.append(f"its issuer ends it on {ends}")
     if due is not None and due <= as_of:
         if held_by_removed:
             reasons.insert(0, "held by a removed reader")
@@ -770,6 +777,8 @@ def steps(row):
         out.append(f"Set its expiry at the issuer to {interval + 30} days from issue.")
     if row["origin"] == "issued":
         out.append("If it is no longer used, revoke it at the issuer and delete it and its entry instead.")
+    if row.get("ends"):
+        out.append("Last, record the date the issuer ends the new value, or never, as `ends` of its entry and deploy magnetite, whose alerts keep the old date until then.")
     return out
 
 
@@ -997,6 +1006,8 @@ def build(registry, tree, as_of, place, github, with_custody=False, grants=None,
             problems.append(("procedure", entry_id, f"How is {entry_id} replaced?"))
         if entry.get("place") == "unrecorded":
             problems.append(("place", entry_id, f"Where is {entry_id} issued, and under which account?"))
+        if entry.get("ends") == "unknown":
+            problems.append(("ends", entry_id, f"On which date does its issuer end {entry_id}, or never?"))
         for value in values_of(tree, registry, entry_id, entry, github, grants):
             section, due, reasons = classify(value, entry, cls, destroyed, as_of)
             sections["uncertain"] += bool(value.get("uncertain"))
@@ -1012,6 +1023,7 @@ def build(registry, tree, as_of, place, github, with_custody=False, grants=None,
                 "procedure": entry.get("procedure"),
                 "overlap": entry.get("overlap", False),
                 "mirrors": entry.get("mirrors", []),
+                "ends": entry.get("ends"),
                 "hosts": value.get("hosts", []),
                 "last": iso(value.get("date")) if not isinstance(value.get("date"), str) else value["date"],
                 "commit": value.get("commit"),
@@ -1085,6 +1097,7 @@ PROBLEM_KINDS = {
     "place": "Place is unrecorded",
     "procedure": "Procedure is unrecorded",
     "date": "Date of the last replacement is not known",
+    "ends": "Date the issuer ends the value is not known",
 }
 
 

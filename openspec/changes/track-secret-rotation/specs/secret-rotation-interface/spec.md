@@ -17,13 +17,13 @@ It SHALL NOT claim any of the six non-guarantees below.
 `flake.secretRotation` SHALL declare:
 - `places.<place>` with a description, a URL and an account;
 - `classes.<class>` with `intervalDays` (null for event-only classes), `triggers`, `sources` and `risk`;
-- `secrets.<id>` with `store`, `select`, `origin`, `place`, `procedure`, `class`, `overlap`, `mirrors`, `retired`, `risk` and `unlocks`;
+- `secrets.<id>` with `store`, `select`, `origin`, `place`, `procedure`, `class`, `overlap`, `ends`, `mirrors`, `retired`, `risk` and `unlocks`;
 - `destroyedReaders`, the age public keys of former readers whose private halves the operator recorded as destroyed.
 
 #### Scenario: The registry is evaluated
 
 - **WHEN** `flake.secretRotation` is evaluated
-- **THEN** it has the attributes above, every `secrets` entry has the eleven fields, and `destroyedReaders` is `[ "age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy" ]`
+- **THEN** it has the attributes above, every `secrets` entry has the twelve fields, and `destroyedReaders` is `[ "age1js028xag70wpwpp47elpq50mjjv7zn7sxuwuhk8yltkjzqzdvq5qq8w8cy" ]`
 
 ### Requirement: The registry declares reader keys and dated batches
 
@@ -143,6 +143,34 @@ An entry whose class sets `neverReplaced` SHALL have `procedure = null` and ever
 
 - **WHEN** `secrets."sops:hetzner-api-token"` sets `procedure = null`
 - **THEN** evaluating the flake fails, naming `sops:hetzner-api-token`
+
+### Requirement: An issued value states when its issuer ends it
+
+An entry's `ends` SHALL be the UTC date on which the issuer ends the value, a day of the calendar written `YYYY-MM-DD`, or `never` for a value the issuer ends at no date, or `unknown` where the date has not been established; it SHALL default to null, which states nothing.
+Evaluating the flake SHALL fail, naming the entry, when an entry of origin `issued` whose class has the trigger `issuer-expiry` has neither `ends` nor a `probe`, which reads the end of a grant that each sign-in moves.
+The report SHALL list a value as due from the date in `ends`, and SHALL ask for each `unknown` one.
+
+#### Scenario: A token without an end
+
+- **WHEN** an entry of origin `issued` and class `forge-token` sets no `ends`
+- **THEN** evaluating the flake fails, naming the entry and what `ends` takes
+
+#### Scenario: A date the calendar does not have
+
+- **WHEN** an entry sets `ends = "2027-02-29"`
+- **THEN** evaluating the flake fails, naming the entry
+
+### Requirement: The end of an issued value reaches a person before it comes
+
+The fleet-alert rules `SecretValueEndsSoon` and `SecretValueEnded`, both at `warning` with a `for` of 0, SHALL each return one instance per entry that has a date in `ends` and is not `retired`, labelled `secret` and `ends`: the first from 14 days before the date on, the second from the start of the date on.
+They SHALL be rendered, as constants, from each entry's id, `retired` and `ends` and from nothing else of it, so that no host reads the registry at run time and no request carries a value; each SHALL return nothing while no entry has a date.
+
+**A date counts once deployed**: a date recorded in `ends` takes effect only when magnetite is deployed with it, so after a replacement `SecretValueEndsSoon`, and `SecretValueEnded` once the old date has come, go on until the new date is deployed.
+
+#### Scenario: Dates around the two weeks
+
+- **WHEN** the rules are evaluated over entries ending 13, 14 and 15 days ahead and one whose date has passed
+- **THEN** `SecretValueEndsSoon` returns all but the one 15 days ahead, and `SecretValueEnded` only the one whose date has passed
 
 ### Requirement: Reader-key and risk names are closed
 
@@ -471,7 +499,9 @@ Within a batch the report SHALL put `overlap = true` entries before `overlap = f
 
 ### Requirement: No scheduled effect reads the registry
 
-No systemd timer, launchd agent, nixbot effect or CI step SHALL run the report, and none other than a flake check SHALL read `flake.secretRotation`, until a change names the fact such a run establishes that the report run by the operator does not.
+No systemd timer, launchd agent, nixbot effect or CI step SHALL run the report, and nothing but a flake check SHALL read `flake.secretRotation`, until a change names the fact such a run establishes that the report run by the operator does not.
+
+**The fleet alert rules**: `SecretValueEndsSoon` and `SecretValueEnded` are rendered from each entry's id, `retired` and `ends` and from nothing else of it; the evaluator that runs them reads no registry. The fact they establish is that a value's issuer is about to end it, or has ended it, on a day when nobody runs the report.
 
 **Flake checks**: the registry check and the fleet obligation read the registry on every pull request the build service evaluates, including the `enforced` rule, but read neither the clock nor history, so they establish nothing about due-ness and are not scheduled effects.
 

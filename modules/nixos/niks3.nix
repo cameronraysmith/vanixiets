@@ -144,6 +144,7 @@ in
       place = "cloudflare";
       procedure = "reissue-set";
       class = "cloud-admin";
+      ends = "unknown";
       overlap = true;
     };
     "vars:niks3-api-token" = {

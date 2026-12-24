@@ -29,6 +29,7 @@
         place = "github-christophersmith";
         procedure = "reissue-legacy";
         class = "forge-token";
+        ends = "unknown";
       };
       "${file}#ssh-public-key" = {
         origin = "imported";
