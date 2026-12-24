@@ -28,6 +28,7 @@
       Dst = 30064771303;
     }
   ];
+  flake.users.crs58.macDefaults.raycastIgnore = true;
   flake.users.crs58.macDefaults.dockApps = [
     "neohtop"
     "wezterm"

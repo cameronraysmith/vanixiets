@@ -41,6 +41,11 @@ in
             example = lib.literalExpression "{ NSGlobalDomain.KeyRepeat = 6; }";
             description = "This person's values in the option space of home-manager's targets.darwin.defaults, written at mkOverride 900 over the mac-defaults baseline; a key defined as null is left unwritten.";
           };
+          raycastIgnore = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+            description = "Whether this person's homes on every Mac they are attached to keep build and log folders out of Raycast's file search; turns on the home option vanixiets.raycastIgnore.enable at mkOverride 900.";
+          };
           keyboardModifierMappings = lib.mkOption {
             type = lib.types.attrsOf (lib.types.listOf pair);
             default = { };
