@@ -126,7 +126,7 @@ export default config satisfies Config;
       "binding": "DB", // Access via env.DB in worker code
       "database_id": "your-database-id",
       "database_name": "my-app-db",
-      "experimental_remote": true // Enable remote D1 access during local dev
+      "remote": true // Enable remote D1 access during local dev
     }
   ]
 }
@@ -162,7 +162,7 @@ pnpm run generate-drizzle-sql-output
 wrangler d1 execute my-app-db --local --file=./packages/data-ops/src/drizzle/0001_migration.sql
 
 # Apply migrations to D1 (production)
-wrangler d1 execute my-app-db --file=./packages/data-ops/src/drizzle/0001_migration.sql
+wrangler d1 execute my-app-db --remote --file=./packages/data-ops/src/drizzle/0001_migration.sql
 
 # Or use Drizzle Kit's migration runner
 pnpm run drizzle:migrate
@@ -242,11 +242,12 @@ Workers create many short-lived connections - traditional connection pooling fai
 
 ### Schema management with Drizzle
 
-All database schemas managed via Drizzle ORM for type-safe database access.
+Drizzle ORM gives TypeScript type-safe access to the database.
+Each table's one Arrow schema stays the authority for its columns (see `preferences-data-modeling`), and a check compares the Drizzle schema with it.
 
 **Workflow**:
 
-1. **Define schemas** in TypeScript using Drizzle schema builders
+1. **Define schemas** in TypeScript using Drizzle schema builders, to match each table's Arrow schema
 2. **Generate migrations** from schema changes with `drizzle-kit generate`
 3. **Apply migrations** to database with `drizzle-kit migrate` or wrangler
 4. **Pull schema** from database to verify with `drizzle-kit pull`
@@ -277,8 +278,8 @@ Wrangler configures Cloudflare Workers deployment, local development, and platfo
   // Entry point - custom server or framework default
   "main": "src/server.ts",
 
-  // API compatibility date (use recent date for latest features)
-  "compatibility_date": "2025-04-10",
+  // API compatibility date (the day you create the Worker; raise it deliberately)
+  "compatibility_date": "YYYY-MM-DD",
 
   // Enable Node.js compatibility layer for npm packages
   "compatibility_flags": ["nodejs_compat"],
@@ -383,7 +384,7 @@ See `preferences-cloudflare-wrangler-reference` for comprehensive binding config
     {
       "binding": "DB",
       "database_id": "your-database-id",
-      "experimental_remote": true
+      "remote": true
     }
   ]
 }
@@ -406,7 +407,7 @@ const users = await db.select().from(usersTable);
     {
       "binding": "CACHE",
       "id": "your-kv-namespace-id",
-      "experimental_remote": true
+      "remote": true
     }
   ]
 }
@@ -460,7 +461,7 @@ Service bindings enable type-safe communication between multiple workers.
     {
       "binding": "BACKEND_SERVICE",
       "service": "data-service-production",
-      "experimental_remote": true
+      "remote": true
     }
   ]
 }
@@ -487,8 +488,6 @@ apps/
   user-application/     # Frontend worker (TanStack Start)
   data-service/         # Backend worker (Hono API)
 ```
-
-See backpine-saas-kit for reference implementation.
 
 ### Queues (async message processing)
 
@@ -767,7 +766,8 @@ export default {
 {
   "name": "my-app",
   "main": "src/server.ts",
-  "compatibility_date": "2025-04-10",
+  // The day you create the Worker; raise it deliberately
+  "compatibility_date": "YYYY-MM-DD",
   "compatibility_flags": ["nodejs_compat"],
 
   "assets": {
@@ -938,7 +938,7 @@ Separate development, staging, and production environments with wrangler.jsonc e
     {
       "binding": "DB",
       "database_id": "dev-database-id",
-      "experimental_remote": true
+      "remote": true
     }
   ],
 
@@ -1025,7 +1025,7 @@ wrangler secret put DATABASE_PASSWORD --env production
 ### Wrangler dev for local testing
 
 ```bash
-# Start local development server with remote bindings
+# Start local development server (bindings are simulated locally by default)
 wrangler dev
 
 # Custom port
@@ -1033,12 +1033,9 @@ wrangler dev --port 3000
 
 # With remote bindings (access production D1, KV)
 wrangler dev --remote
-
-# Enable experimental local mode
-wrangler dev --experimental-local
 ```
 
-**Note**: Use `experimental_remote: true` in bindings to access remote resources during local dev.
+**Note**: Use `remote: true` in bindings to access remote resources during local dev.
 
 ### Environment variables for local dev
 

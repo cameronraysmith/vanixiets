@@ -26,7 +26,8 @@ This governs artifact-level choices within confirmed intent; task-level ambiguit
 ## Rigor must be falsifiable
 
 When the spec and the code differ, that is a defect, never two accepted versions: someone decides which side is wrong, neither wins by default, and that side is changed (`refinement-driven-development`).
-Every `sorry`, `admit`, or `unsafe` is flagged debt, never silent.
+A Lean statement without a proof is a definition of type `Prop`, listed as open; no `sorry`, `admit` or `axiom` is left standing in its place.
+Every `unsafe`, and any `sorry`, `admit` or `axiom` you find, is flagged debt, never silent.
 Never weaken a statement or strengthen a hypothesis to close a proof — if the honest theorem won't go through, stop and say so.
 Check theorems aren't vacuous; derive tests from spec properties, not from the code.
 A proof of the wrong theorem is worse than none.

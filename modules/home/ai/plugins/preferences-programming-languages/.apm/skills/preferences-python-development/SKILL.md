@@ -870,8 +870,10 @@ Demonstrates:
 - Error handling (domain vs infrastructure)
 """
 
+import asyncio
+from functools import partial
 from typing import Protocol, Callable
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from expression import Result, Ok, Error
 from dataclasses import dataclass
 from datetime import datetime
@@ -956,20 +958,13 @@ class DataProcessed:
     timestamp: datetime
 
 
-@dataclass(frozen=True)
-class ProcessingFailedEvent:
-    """Event: processing failed."""
-    error: ProcessingError
-    timestamp: datetime
-
-
-ProcessingEvent = DataProcessed | ProcessingFailedEvent
+ProcessingEvent = DataProcessed
 
 
 async def handle_process_data_command(
     deps: ProcessingDependencies,
     command: ProcessDataCommand
-) -> list[ProcessingEvent]:
+) -> Result[list[ProcessingEvent], ProcessingError]:
     """
     Handle process data command.
 
@@ -978,7 +973,7 @@ async def handle_process_data_command(
         command: Command to execute
 
     Returns:
-        List of events emitted
+        Events emitted, or the error; a refused or failed command emits none
     """
     import time
     start = time.time()
@@ -990,17 +985,14 @@ async def handle_process_data_command(
     # Convert result to events
     match result:
         case Ok(validated_model):
-            return [DataProcessed(
+            return Ok([DataProcessed(
                 model=validated_model,
                 processing_time=time.time() - start,
                 timestamp=datetime.now()
-            )]
+            )])
 
         case Error(error):
-            return [ProcessingFailedEvent(
-                error=error,
-                timestamp=datetime.now()
-            )]
+            return Error(error)
 
 
 # ============================================================================
@@ -1031,18 +1023,17 @@ async def main():
     )
 
     # Handle command
-    events = await handle_process_data_command(deps, command)
+    result = await handle_process_data_command(deps, command)
 
-    # Process events
-    for event in events:
-        match event:
-            case DataProcessed(model=model, processing_time=pt):
-                print(f"Success! Processed in {pt:.3f}s")
-                print(f"Parameters: {model.parameters}")
-                print(f"Diagnostics: {model.diagnostics}")
+    match result:
+        case Ok(events):
+            for event in events:
+                print(f"Success! Processed in {event.processing_time:.3f}s")
+                print(f"Parameters: {event.model.parameters}")
+                print(f"Diagnostics: {event.model.diagnostics}")
 
-            case ProcessingFailedEvent(error=error):
-                print(f"Failed: {error}")
+        case Error(error):
+            print(f"Failed: {error}")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ title: Reading map
 
 This file is the bibliography for the foundations spine.
 It collects every source the rest of the skill leans on, sorts them into three tiers, and records exactly what each source does and does not ground.
-The scope annotations are load-bearing: several of these citations were demoted from stronger claims during review, and the demotions must survive future edits.
+The scope annotations are load-bearing: several of these sources are easily cited for stronger claims than they ground, and the annotations must survive future edits.
 Read the scope-notes section before attaching any citation here to a new normative assertion.
 
 The three tiers reflect how directly a source carries the skill's argument.
@@ -24,7 +24,7 @@ Tier 3 is the practitioner anchor: textbooks and longer-form treatments for buil
 ## How to read this map
 
 Each entry gives a full reference and one line on what it actually contributes, followed where needed by an explicit scope bound.
-A scope bound names the claim a source *does* ground and, when the source was found misattributed during review, the claim it must never again be cited for.
+A scope bound names the claim a source *does* ground and, when the source is easily misattributed, the claim it must never be cited for.
 Where a connection the skill draws is folklore or the author's own synthesis rather than a published theorem, it appears under grounded notes rather than being pinned to a fabricated citation.
 
 For the algebraic laws these sources underwrite as property tests, see preferences-algebraic-laws.
@@ -70,7 +70,7 @@ Scope: the exact set-theoretic formulas (the refinement inclusions; the `⊗` re
 
 Goguen and Burstall, *Institutions: Abstract Model Theory for Specification and Programming*, Journal of the ACM 39(1), 1992.
 Grounds institution theory: a category of signatures, a sentence functor `Sen`, a model functor `Mod`, and a satisfaction relation per signature obeying the satisfaction condition — satisfaction is invariant under translation along a signature morphism.
-Scope: this grounds the abstract framework and the satisfaction condition; it does not certify that any specific pairing among this repository's verification backends has been mechanically exhibited as an institution comorphism; see institution-theory.md for the full development.
+Scope: this grounds the abstract framework and the satisfaction condition; it does not certify that any specific pairing among verification backends has been mechanically exhibited as an institution comorphism; see institution-theory.md for the full development.
 
 ## Tier 2: supporting
 
@@ -167,8 +167,8 @@ The decide/evolve-as-Moore/lens reading is a precise-but-to-be-verified bridge: 
 
 ## Scope notes: do not re-introduce these misattributions
 
-The following demotions were established during adversarial review and must persist.
-A future author who wants to use one of these citations for the demoted claim must first re-open the verification, not silently re-attach it.
+The following limits on the citations above must persist.
+An author who wants to use one of these citations for a claim excluded here must first check the source, not silently attach it.
 
 CKS09 (Carette/Kiselyov/Shan 2009) grounds the finally-tagless pattern and the final pole; it does *not* ground the mtl-equals-tagless identity (its subject is embedding typed object languages, not Haskell's mtl) nor the transformer-stack defect list.
 

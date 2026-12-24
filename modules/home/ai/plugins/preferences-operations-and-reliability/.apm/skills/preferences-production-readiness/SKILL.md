@@ -34,7 +34,7 @@ Pre-production testing and production observability form a complementary pair: t
 The testing pyramid and the observability stack are not alternatives — they are two views of the same confidence-building enterprise, operating at different points in the system's lifecycle.
 The CI/CD/CV trichotomy captures this relationship: continuous integration validates correctness against a specification, continuous delivery validates deployment mechanics, and continuous validation ensures the system remains correct under production conditions indefinitely.
 
-The "continuous validation" term as used throughout this skill refers to the narrow Rosenthal–Jones runtime sense — chaos engineering, SLO erosion probing, adversarial production sampling against operational envelopes — and is the originating in-repo usage of the CI/CD/CV trichotomy framing.
+The "continuous validation" term as used throughout this skill refers to the narrow Rosenthal–Jones runtime sense — chaos engineering, SLO erosion probing, adversarial production sampling against operational envelopes.
 It is distinct from the broader Compositional Continuous Verification (CCV) discipline that spans construction-time, integration-time, and runtime regulators under one closure operator; see `preferences-compositional-continuous-verification` for the broader discipline that subsumes runtime continuous validation alongside earlier regulators.
 This skill's continuous validation framing remains correct in its scope (runtime); the disambiguation is provided so readers do not conflate it with CCV's broader compositional discipline, and the bare abbreviation "CV" should be avoided outside the established CI/CD/CV trichotomy shorthand.
 

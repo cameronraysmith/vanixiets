@@ -11,7 +11,7 @@ Use firecrawl to scrape the latest version of elite prompt engineering and conte
 
 ## Prompt engineering documentation
 - `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview` - Prompt engineering overview
-- `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-4-best-practices` - Claude 4.5 prompt engineering best practices
+- `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices` - Prompting best practices for current Claude models
 - `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/extended-thinking-tips` - Extended thinking strategies
 - `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/long-context-tips` - Long context window tips (200K+ tokens)
 - `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompt-improver` - Prompt improver tool documentation
@@ -31,4 +31,4 @@ Use this information to optimally understand and apply current best practices fo
 - Long-horizon reasoning and state tracking
 - Tool usage patterns and parallel execution
 - Minimizing hallucinations and maximizing instruction following
-- Optimizing for Claude Code 2.1.x and Claude 4.5 model family performance
+- Optimizing for the installed Claude Code version and the Claude model in use

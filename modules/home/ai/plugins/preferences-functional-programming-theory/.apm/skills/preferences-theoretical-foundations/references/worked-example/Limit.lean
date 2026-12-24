@@ -212,7 +212,7 @@ def fmap {M} [CMonoid M] (f : Event → M) : List Event → M
   | []      => CMonoid.e
   | x :: xs => CMonoid.op (f x) (fmap f xs)
 
-/-- The lax-monoidal law. This is the load-bearing proof of the whole file:
+/-- The homomorphism law. This is the load-bearing proof of the whole file:
     observability recovered as a theorem, not a logging convention. -/
 theorem fmap_hom {M} [CMonoid M] (f : Event → M) (xs ys : List Event) :
     fmap f (xs ++ ys) = CMonoid.op (fmap f xs) (fmap f ys) := by

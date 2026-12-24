@@ -38,9 +38,9 @@ Implementation approach:
 5. The `gh` CLI will automatically open the URL in the default browser
 
 Examples:
-- `/github:browse 8677` - Opens issue #8677 in the current/contextual repo
-- `/github:browse 8677 sub` - Opens issue #8677 and subscribes to notifications
-- `/github:browse 8677 un` - Opens issue #8677 and unsubscribes from notifications
-- `/github:browse` - Extracts and opens the most recently discussed issue/PR number
+- `/github-browse 8677` - Opens issue #8677 in the current/contextual repo
+- `/github-browse 8677 sub` - Opens issue #8677 and subscribes to notifications
+- `/github-browse 8677 un` - Opens issue #8677 and unsubscribes from notifications
+- `/github-browse` - Extracts and opens the most recently discussed issue/PR number
 
 Note: The `gh` CLI intelligently handles both issues and PRs with the same command when using `gh issue view`, so we can use that for both types.

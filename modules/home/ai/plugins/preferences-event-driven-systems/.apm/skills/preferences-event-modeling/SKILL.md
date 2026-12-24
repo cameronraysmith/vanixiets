@@ -186,7 +186,7 @@ For Manager Added Room, the read model displays room catalog and room type defin
 Traditional Event Modeling treats read models as outputs or views derived from events (CQRS projections), while Qlerify treats read models as inputs or context needed for commands.
 The Qlerify approach centers discussion around a single actor's decision-making flow: actor views read model (information gathering), actor fills out command form (decision implementation), event occurs (state change recorded).
 
-Events can have multiple associated read models (different information sources consulted before deciding) but must have exactly one command (the singular action that triggers the event).
+Events can have multiple associated read models (different information sources consulted before deciding) but must have exactly one command (the singular action that triggers the event), except external events, whose command is deleted (see "External event pattern" below).
 
 ### Applying Steps 3-5 to all events
 
@@ -243,7 +243,7 @@ The command represents action performed on each eligible item from the query.
 The GWT scenario describes eligibility criteria and processing logic.
 
 For example, Checked Out Guest uses a read model querying the Booking entity with fields Booking ID, Guest ID, Check-in Date, Check-out Date, Status where Check-out Date is marked as filter indicating query parameter.
-The query semantic is "find all bookings where check-out date equals today and status equals guest-left."
+The query semantic is "find all bookings where check-out date is today or earlier and status equals guest-left."
 The command Check Out has field Booking ID, updating booking status to "Checked Out."
 The GWT scenario specifies: "Given: Guest's scheduled check-out date has passed. And: Guest has left hotel. When: Automated check-out process runs. Then: Booking status updated to 'Checked Out'. Then: Payment processing enabled."
 
@@ -500,7 +500,7 @@ An automation for checking out guests becomes:
 pub async fn checkout_automation(booking_repo: &BookingRepository) {
     // GWT logic: "when scheduled check-out date has passed and guest left hotel"
     let eligible_bookings = booking_repo
-        .find_by_checkout_date(today())
+        .find_by_checkout_date_up_to(today())
         .await
         .into_iter()
         .filter(|b| b.guest_left);

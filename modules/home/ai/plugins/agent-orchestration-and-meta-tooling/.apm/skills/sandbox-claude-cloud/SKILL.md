@@ -14,7 +14,7 @@ Observe a session by teleporting it instead (see the traps).
 
 Core principle: drive the session with `claude --cloud` and `claude -p --cloud`; observe it with `claude --teleport`, which copies it rather than connecting to it.
 
-A repository may wrap these commands in an app of its own; the one this skill is published from does, as `nix run .#claude-cloud-session -- --help` in a checkout of it.
+A repository may wrap these commands in an app of its own.
 Where such a wrapper exists, prefer it for creating sessions and read its help; the steps below use only Claude Code's own commands.
 To start a local omp session for a person in a new herdr tab instead, use `new-session`.
 

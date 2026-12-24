@@ -75,7 +75,7 @@ This block is the spec-side adaptation: it uses unbounded `Int` plus a construct
 The structure-with-invariant pattern comes in two flavours.
 The invariant can live *inside* the structure as a proof field, as in `Subtype`, `Fin`, and `Vector`, so it travels with every value.
 Or the invariant can be a *separate* predicate over a plain structure, asserted at the boundaries that need it.
-The separate-predicate flavour dominates the lifted-model side of the pipeline, because Aeneas emits plain structures (see `references/lift-charon-aeneas.md`) and the human writes the invariant alongside; the gap-buffer example below is the canonical case.
+The separate-predicate flavour dominates the lifted-model side of the pipeline, because Aeneas emits plain structures (see `references/lift-charon-aeneas.md`) and the human writes the invariant alongside.
 
 ## Smart constructors
 
@@ -218,7 +218,9 @@ It is neither in lean4 core nor in batteries; mathlib4 pins it as a top-level de
 Two lakefile facts attach here.
 Where the code is lifted, the spec's lakefile must pin its `lean-toolchain` to the exact string in the Aeneas backend's `backends/lean/lean-toolchain`, because one build then holds the spec and the lifted model; the full one-time setup — the toolchain pin, dependency resolution, and the mathlib object cache — lives in `references/toolchain-setup.md`.
 The Aeneas Lean library is itself a `require` only there, where you compare the spec against the lifted model inside Lean; a spec without a lift, whatever language its code is in, does not need it, and needs Plausible only where properties are tested inside Lean and mathlib only where a proof uses it.
-Property testing is the fast-falsification half of the development loop: state the spec-versus-model correspondence as a `∀`-quantified decidable proposition, throw random inputs at it to find a counter-example quickly, then prove it (or `decide` / `native_decide` the finite instances) for the final check.
+Property testing is the fast-falsification step of the development loop: state the spec-versus-model correspondence as a `∀`-quantified decidable proposition and throw random inputs at it to find a counter-example quickly.
+Finite instances can be settled outright with `decide` or `native_decide`.
+Otherwise tested is a normal end state, and a general proof is for a promise that passes the rule in `preferences-validation-assurance`, "How far to verify a promise".
 
 The package is the standalone Lake package `plausible`, imported with `import Plausible`; mathlib4 re-exposes it transitively through `Mathlib.Tactic.Common` (`plausible`, `Mathlib/Tactic/Common.lean:12`).
 There are three equivalent ways to run a property, all of which synthesize a `Testable` instance and call the same `Testable.check`: the `#test <prop>` command, a direct `#eval Testable.check <prop>`, or the `plausible` tactic applied to a goal of that shape (`plausible`, `Plausible/Tactic.lean:158`).
@@ -236,7 +238,8 @@ def myReverse : List Nat → List Nat
 -- info: Unable to find a counter-example
 ```
 
-The `plausible` tactic discharges a `∀` goal in place by random testing, reporting a shrunk counter-example on failure, and accepts the same configuration record.
+The `plausible` tactic tests a `∀` goal in place on random inputs, and accepts the same configuration record.
+On failure it reports a shrunk counter-example; otherwise it admits the goal, as `sorry` does, so a theorem closed by it is tested and not proved.
 
 ```lean
 example : ∀ x : Nat, 2 ∣ x → x < 100 := by

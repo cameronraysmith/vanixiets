@@ -526,7 +526,7 @@ Example of over-engineering:
 <select-wrapper options='["a", "b", "c"]'></select-wrapper>
 
 <!-- Good: use native element -->
-<select data-model="$selection">
+<select data-bind:selection>
   <option>a</option>
   <option>b</option>
   <option>c</option>

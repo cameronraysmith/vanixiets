@@ -103,13 +103,15 @@ Container queries for responsive content:
 `@container scroll-state()` for active section detection (Chrome 133+):
 
 ```css
-main {
-  container-type: scroll-state;
+/* The snap target is the container, and the query styles its descendants */
+main > section.slide {
+  container-type: inline-size scroll-state; /* keeps the inline-size container from above */
 }
 
-@container scroll-state(snapped: inline) {
-  section {
-    /* Style the actively snapped section */
+/* block matches scroll-snap-type: y; use inline with x */
+@container scroll-state(snapped: block) {
+  section > * {
+    /* Style the content of the actively snapped section */
     opacity: 1;
   }
 }

@@ -116,7 +116,7 @@ A `ReaderT`-over-`IO` carrier holding a *handler record* discharges the same int
 An algebraic-effect runner built from delimited continuations (Plotkin and Pretnar's handlers of algebraic effects) discharges it by interpreting the operations of an effect set.
 The capability interface (the effect signature) is the stable design primitive; any of these carriers is one non-canonical interpreter, and the transformer stack holds no privileged status among them.
 
-The original framing called this an "indexed monad transformer stack."
+Such a stack is sometimes called an "indexed monad transformer stack."
 Drop the "indexed" qualifier: it carries no weight in this argument, the reasoning is identical for plain transformer stacks, and indexing is a separate concern treated below under typestate.
 
 ## The transformer-stack defect list is engineering experience, not a theorem
@@ -220,9 +220,9 @@ You can model effects as morphisms in a monoidal category and read effect compos
 
 ## Why you do not build the transformer tower
 
-The original skill framed a fully indexed monad transformer tower as the *theoretical ideal* that pragmatic code approximates.
-That framing is superseded.
-The tower is one interpreter of a capability interface, and a leaky one; the ideal it stood in for is the conjectural typed calculus of internal-language.md, approached asymptotically and partially realized today by keeping a type-checkable Lean specification beside the implementation.
+A fully indexed monad transformer tower is easily taken for the *theoretical ideal* that pragmatic code approximates.
+It is not that ideal.
+The tower is one interpreter of a capability interface, and a leaky one; the ideal is the conjectural typed calculus of internal-language.md, approached asymptotically and partially realized today by keeping a type-checkable Lean specification beside the implementation.
 The practical advice below therefore explains why you do *not* build the tower, not how to perfect it.
 
 The practical challenges with deep transformer stacks are the ones in the defect list: the compiler cannot infer complex stacked types, the annotations metastasize, most libraries do not support deep stacks, compilation slows, and the type errors become unreadable.

@@ -39,7 +39,7 @@ The main stylesheet uses `@import` with layer assignment to compose the cascade:
 
 ```css
 @layer openprops, normalize, theme, compositions, blocks, utilities, exceptions;
-@import "../../vendor/open-props.min.css" layer(openprops);
+@import "../vendor/open-props.min.css" layer(openprops);
 @import "theme.css" layer(theme);
 @import "compositions.css" layer(compositions);
 @import "blocks.css" layer(blocks);

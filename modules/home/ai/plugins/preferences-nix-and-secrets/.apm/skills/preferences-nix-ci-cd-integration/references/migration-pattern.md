@@ -1,14 +1,14 @@
 # Two-phase migration pattern
 
-This reference documents the migration recipe from hand-crafted CI workflows to nix-native CI, using one repository's completed migration as the canonical template.
+This reference documents the migration recipe from hand-crafted CI workflows to nix-native CI.
 The pattern is designed so that each phase independently delivers value and the repository remains fully functional between phases.
-The buildbot/Mergify landing examples describe that legacy migration, outside the adopted queue-managed GitHub protocol.
-For those managed repositories, external handoff follows `git-stacked-pr-integration` §Queue authorization, including its installation hold.
+The Mergify examples are for a repository that lands pull requests through Mergify's pull-request rules.
+Where a merge queue lands them instead, external handoff follows `git-stacked-pr-integration` §Queue authorization, including its installation hold.
 
 
 ## The four commits
 
-Four commits from that migration demonstrate the complete pattern, one for each transformation step.
+The complete pattern is four commits, one for each transformation step; `ci-build-category.sh` stands for whatever script builds the categorized CI matrix in your repository.
 
 The first is the phase 1 promotion commit.
 It replaces the categorized CI matrix dispatch with a single nix-fast-build invocation.
@@ -21,7 +21,7 @@ Deprecated CI artifacts (the old `ci-build-category.sh` script, the superseded w
 This preserves git history for reference while removing the dead code from the active workflow directory.
 
 The third is the phase 2 transition commit.
-In that historical migration, it adds `buildbot-nix.toml`, configures Mergify to gate on `buildbot/nix-eval` and `buildbot/nix-build`, and converts the GitHub Actions nix-check job to a buildbot-results passthrough.
+It adds `buildbot-nix.toml`, configures Mergify to gate on `buildbot/nix-eval` and `buildbot/nix-build`, and converts the GitHub Actions nix-check job to a buildbot-results passthrough.
 The `build-with-buildbot` topic is added to the repository's GitHub settings.
 
 The fourth is the final cleanup commit.
@@ -48,7 +48,8 @@ The replacement is a single GitHub Actions job:
       --flake ".#checks.$(nix eval --impure --raw --expr 'builtins.currentSystem')" \
       --skip-cached \
       --no-nom \
-      --eval-workers 4 \
+      --eval-workers "$EVAL_WORKERS" \
+      --eval-max-memory-size "$EVAL_MAX_MEMORY_MIB" \
       --result-format junit > results.xml
 - name: upload results
   uses: actions/upload-artifact@v4
@@ -57,7 +58,7 @@ The replacement is a single GitHub Actions job:
     path: results.xml
 ```
 
-The `--eval-workers 4` flag reduces SQLite eval-cache contention.
+Set `EVAL_WORKERS` and `EVAL_MAX_MEMORY_MIB` together from a measurement on the runner, as SKILL.md describes: memory and the cost of worker restarts decide the values, and SQLite eval-cache contention is only a secondary reason to bound the workers.
 The system expression `$(nix eval --impure --raw --expr 'builtins.currentSystem')` resolves to the runner's architecture, which matches what the categorized script did implicitly.
 
 
@@ -75,8 +76,8 @@ attribute = "checks.x86_64-linux"
 For repositories that target only one system, this prevents evaluation failures from cross-system attributes that the worker cannot build.
 Multi-system repositories may omit `attribute` or scope to multiple systems if workers for each system are available.
 
-The legacy migration used the following Mergify gate on buildbot results.
-It applies outside the adopted queue protocol; current authorization for queue-managed GitHub repositories follows `git-stacked-pr-integration` §Queue authorization.
+In a repository that lands through Mergify's pull-request rules, gate on the buildbot results as follows.
+Where a merge queue lands pull requests instead, authorization follows `git-stacked-pr-integration` §Queue authorization.
 
 ```yaml
 pull_request_rules:
@@ -90,7 +91,7 @@ pull_request_rules:
         method: merge
 ```
 
-In that legacy configuration, remaining GitHub Actions checks were listed alongside buildbot checks in the Mergify conditions.
+List the remaining GitHub Actions checks alongside the buildbot checks in the Mergify conditions.
 
 
 ## What stays in GitHub Actions
@@ -100,7 +101,7 @@ Certain workflows remain in GitHub Actions regardless of buildbot-nix delegation
 CD workflows (deploy, release, publish) use platform-native effects that interact with GitHub APIs, container registries, or external services.
 These are discussed in the SKILL.md effect execution strategies section.
 
-The historical fast-forward check verifies that a PR can land without a merge commit; it is not the adopted queue's landing gate.
+A fast-forward check verifies that a PR can land without a merge commit; a merge queue does not need it as its landing gate.
 This is a git operation, not a nix check.
 
 Flake.lock update automation (renovate, dependabot, or custom workflows) creates update PRs on a schedule.

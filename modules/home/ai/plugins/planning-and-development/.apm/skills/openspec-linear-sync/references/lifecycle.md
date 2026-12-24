@@ -53,7 +53,7 @@ The overlay degrades gracefully for a team that lacks an In Review state.
 The transition is attempted and its not-found failure is caught as a dropped best-effort write recorded in the attempt log, leaving the issue In Progress until Done; at 4.0.0 an unresolvable `--state` fails with exit status 3 (not found, as `linear --help` lists the exit statuses) and the message `Workflow state not found: '<state>' in team <KEY>` followed by the team's valid states, verified in `unknown_state` in upstream `crates/linear-cli/src/refs/workflow_states.rs` and by the same error from a read-only `linear issue query --state`, and the literal command appears once in references/linear-cli-mapping.md rather than being restated here.
 No Linear state is fabricated, and the dropped write is observable in the ledger rather than silently absorbed.
 
-## The local sync ledger (D10)
+## The local sync ledger
 
 The overlay maintains a minimal local sync ledger per change, persisted as fields in that change's proposal.md frontmatter (the schema is in references/config-and-frontmatter.md).
 The proposal.md-frontmatter ledger applies to HIL only, because only HIL authors a proposal.md to hold it; AFK tracks any bounded-retries counter and attempt-log equivalents in its plan file's metadata, and Manual mode carries no such ledger, because the human drives the transitions and the bounded-retries counter does not run there.
@@ -88,7 +88,7 @@ The ledger records dropped best-effort writes in the attempt log so the system c
 Nobody who reads Linear sees that log, so the session also says in its own report that a write failed, naming the issue and the state it should have.
 The Linear comment is the only other transition record, and it is exactly the surface that fails under the best-effort write model, so the attempt log is the observability backstop for dropped writes.
 
-## Re-queue resume and mid-lifecycle mode hand-off (D11)
+## Re-queue resume and mid-lifecycle mode hand-off
 
 A bounced issue is recognized as resuming, not starting fresh, by the combination of the In Progress state with a verify.md "(fail) FAIL" or a recorded sub-gate rejection in the ledger's attempt log.
 The rejection feedback is read from verify.md (machine-detected fail) or the ledger entry the router wrote at the human rejection.

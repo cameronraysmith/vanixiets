@@ -301,7 +301,7 @@ Line numbers refer to those revisions and drift as the repositories move.
     Assert outcomes (state, logs, records), not only that a command ran.
     Sources: [check-vacuity.md](check-vacuity.md).
 23. Write the test's comments as present-tense constraints only: no history, ids, or measurements.
-    Sources: the code-comments rule in `agent-context-core`.
+    Sources: `preferences-style-and-conventions` §Code comments.
 
 ### Reference tests by scenario
 
@@ -455,7 +455,7 @@ Promote to nspawn when the artifact will be deployed as a systemd service on Nix
 Promote to full QEMU only when the test needs kernel features or kernel modules, TUN/TAP devices (tincr, zerotier), the boot sequence, disks or other QEMU devices, systemd namespacing options (`ProtectSystem=`, `MountAPIVFS=`), specialisation switching, setuid binaries, or VMs mixed with containers; multi-machine topology alone stays in a container test.
 
 The choice is not exclusive across a project.
-A single artifact can appear in process-compose (for the developer loop), in an nspawn test (for the merge-gate check), and in a full QEMU test (for the multi-machine integration check that runs less often).
+A single artifact can appear in process-compose (for the developer loop), in an nspawn test (for the merge-gate check), and in a full QEMU test (for the kernel or boot behaviour that only it exercises, run less often).
 Each rung samples a different envelope, and passing all three is stronger evidence than passing any one of them.
 
 See `references/process-compose-checks.md` for the full treatment of the application-composition regulator, including the eval-gate pattern, the executed-test pattern, and the conditions under which a project should escalate to a heavier regulator.

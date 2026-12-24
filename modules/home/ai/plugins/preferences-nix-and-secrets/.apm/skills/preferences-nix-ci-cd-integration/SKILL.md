@@ -300,7 +300,7 @@ Placing the self-hosted cache first ensures project-specific derivations (which 
 `nixConfig.extra-substituters` in `flake.nix` makes project-specific caches available to anyone who builds the flake without requiring manual `nix.conf` configuration.
 
 The *CI job-result cache* is the third tier, operating above the nix layer entirely.
-The `cached-ci-job` composite action computes SHA256 hashes of glob-matched source files to produce a cache key.
+A composite action that the repository defines for itself, under `.github/actions/`, computes SHA256 hashes of glob-matched source files to produce a cache key.
 When the key matches a prior run, the entire GitHub Actions job skips without invoking nix at all.
 This is orthogonal to nix store caching: it prevents job *execution*, not just derivation *building*.
 Even if every nix derivation would be a cache hit, the CI job still spends time on checkout, nix daemon startup, nix-fast-build invocation, and cache synchronization.
@@ -328,7 +328,7 @@ The `check` recipe runs `nix flake check` with nom for interactive output.
 This is the developer's primary feedback loop during local development.
 It evaluates and builds all checks sequentially, providing clear per-check error output without interleaving.
 
-The `check-fast` recipe runs nix-fast-build with the flags appropriate for CI: `--skip-cached`, `--no-nom`, `--eval-workers 4`, and `--result-format junit`.
+The `check-fast` recipe runs nix-fast-build with the flags appropriate for CI: `--skip-cached`, `--no-nom`, `--result-format junit`, and `--eval-workers` with `--eval-max-memory-size`, both set to values measured on the host that runs them, as described for those flags above.
 CI workflows invoke `just check-fast` and upload the JUnit artifact.
 Developers can also run `just check-fast` locally to validate cache behavior or reproduce CI-specific issues.
 

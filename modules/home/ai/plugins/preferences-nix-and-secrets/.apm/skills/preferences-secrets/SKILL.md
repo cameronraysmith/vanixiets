@@ -29,7 +29,7 @@ Use platform-specific secret management when:
 **Examples**:
 - Cloudflare Workers secrets (via `wrangler secret put`)
 - GitHub Actions repository/environment secrets
-- Nix runtime secrets (via sops-nix at evaluation time)
+- Nix runtime secrets (via sops-nix, decrypted at activation, never during evaluation)
 
 ### Hybrid approach
 
@@ -646,7 +646,7 @@ Scope secrets to specific environments or jobs:
 jobs:
   deploy-production:
     runs-on: ubuntu-latest
-    environment: production  # Requires environment secret CI_AGE_KEY_PROD
+    environment: production  # Requires a CI_AGE_KEY secret in this environment
     steps:
       - name: Deploy
         env:
@@ -655,7 +655,7 @@ jobs:
 
   deploy-staging:
     runs-on: ubuntu-latest
-    environment: staging  # Requires environment secret CI_AGE_KEY_STAGE
+    environment: staging  # Requires a CI_AGE_KEY secret in this environment
     steps:
       - name: Deploy
         env:
@@ -882,7 +882,6 @@ sops exec-env vars/shared.yaml '\
 # CI key (GitHub Actions only)
 # Rotation schedule: Every 6 months
 # Storage: GitHub secret CI_AGE_KEY
-# Last rotated: 2025-10-01
 - &ci age1m9m8h5vqr7dqlmvnzcwshmm4uk8umcllazum6eaulkdp3qc88ugs22j3p8
 ```
 

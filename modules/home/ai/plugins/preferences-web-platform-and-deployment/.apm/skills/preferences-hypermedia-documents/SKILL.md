@@ -168,7 +168,8 @@ Open Props loads from a CDN `<link>` or an inline `<style>` block.
 
 A modular directory contains an `index.html` entry point alongside separate CSS files, JS modules, and SVG assets.
 This is the default for presentations, visualizations, and interactive demos.
-The directory is self-contained and can be served by any static file server or opened directly from the filesystem.
+The directory is self-contained and can be served by any static file server.
+It can be opened directly from the filesystem only when it loads no JS modules from its own files, because browsers do not load ES modules from `file://`.
 
 A multi-page structure uses multiple HTML files linked via `<a>` tags, optionally enhanced with the view transitions API (layer 3).
 Each page is independently functional.

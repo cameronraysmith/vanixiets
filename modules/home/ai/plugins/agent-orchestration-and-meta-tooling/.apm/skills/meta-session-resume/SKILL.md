@@ -28,8 +28,7 @@ Requirements for history addition:
 Session title requirements:
 
 - Create concise title (max 80 chars) summarizing the session's key topics and outcomes
-- Use current date in YYYYMMDD format (today's date)
-- Use 12-hour time format with 'a' or 'p' suffix (e.g., "09:37a", "02:15p")
+- Leave the date and time out of the title: the command appends today's date as YYYYMMDD and the 12-hour time with an 'a' or 'p' suffix (e.g., "09:37a", "02:15p")
 - Title should match the style of `claude -r` output: noun-focused, action-oriented, covering major topics
 - Include all significant topics discussed, prioritizing outcomes over process
 - If session covered multiple distinct areas, use "and" to join them concisely
@@ -55,7 +54,7 @@ case "$1 $2" in *nohist*) nohist=1 ;; *) nohist= ;; esac
 uuid="$1"; [ "$uuid" = nohist ] && uuid=
 [ -n "$uuid" ] || uuid=$(jaq -r '.sessionId' ~/.claude/sessions/$PPID.json 2>/dev/null)
 [ -n "$uuid" ] && [ "$uuid" != null ] || { echo "AUTODETECT_FAILED"; exit 1; }
-dt=$(date +"%Y%m%d %I:%M%p" | tr 'APM' 'apm')
+dt=$(date +"%Y%m%d %I:%M%p" | tr -d 'mM' | tr 'AP' 'ap')
 cmd="ccds -r $uuid # $title $dt"
 if [ -n "$nohist" ] || ! command -v atuin >/dev/null 2>&1; then
   echo "DISPLAY_ONLY: $cmd"
@@ -67,7 +66,6 @@ fi
 Quoting:
 
 Passing the command as a double-quoted variable `"$cmd"` keeps the `#` literal, because the shell does not re-scan the contents of an expanded variable for comments.
-This is why the old "wrap in single quotes" rule is no longer needed and has been removed.
 
 Output for user:
 

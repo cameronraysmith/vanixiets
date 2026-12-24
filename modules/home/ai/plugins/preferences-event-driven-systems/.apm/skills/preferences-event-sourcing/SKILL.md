@@ -226,7 +226,7 @@ Key fmodel-rust idioms:
 1. **State as `Option<T>`**: `None` means the aggregate does not exist, `Some(T)` means it exists with state `T`
 2. **Refusals as typed errors**: `decide` returns `Err` with a domain error such as `OrderAlreadyExists`, for which the library's `Decider` has a type parameter, and no event such as `OrderNotCreated`
 3. **Recorded refusals preserve state**: Where a refusal is worth an event of its own (Law 6), `evolve` returns `state.clone()` for it
-4. **Algebraic composition via `combine()`**: Two deciders `Decider<C1, E1, S1>` and `Decider<C2, E2, S2>` combine into `Decider<Sum<C1, C2>, Sum<E1, E2>, (S1, S2)>`
+4. **Algebraic composition via `combine()`**: Two deciders `Decider<C1, S1, E1>` and `Decider<C2, S2, E2>` combine into `Decider<Sum<C1, C2>, (S1, S2), Sum<E1, E2>>`
 
 ```rust
 // Example: composing Order and Inventory deciders
@@ -544,9 +544,9 @@ It also enables *horizontal scaling* where process manager instances are indepen
 ### Law 9: Process managers consume events and emit commands
 
 Process managers are the inverse of aggregates: they consume events and emit commands.
-This is the choreography mechanism that coordinates multi-aggregate workflows.
+This is the mechanism that coordinates multi-aggregate workflows.
 
-In categorical terms, if aggregates are coalgebras (command → events), process managers are algebras (events → commands).
+An aggregate's `decide` takes a command to events, and a process manager's `handleEvent` takes an event to commands.
 Together they form a closed loop where events trigger commands that produce more events.
 
 ### Law 10: Aggregates own event streams
@@ -791,7 +791,8 @@ The write model is optimized for:
 - Optimistic concurrency via version checks
 - Consistency within a single aggregate stream
 
-Event stores like EventStoreDB, Kafka with log compaction disabled, or append-only tables in SQL databases serve this purpose.
+Event stores like EventStoreDB, or append-only tables in SQL databases, serve this purpose.
+Kafka does not: it cannot make an append conditional on a stream's expected version, so use it to distribute events that such a store has saved.
 
 ### Read model optimization
 
@@ -844,7 +845,7 @@ Aggregate reconstruction time should be tracked as a histogram by aggregate type
 Long reconstruction times indicate the need for snapshotting.
 Monitor snapshot freshness measured as the number of events applied since last snapshot and snapshot creation rate.
 If load times grow monotonically for a given aggregate type, the event stream for that type is growing without snapshotting keeping pace.
-This metric directly connects to the snapshotting implementation discussed earlier in this document.
+This metric directly connects to the snapshotting implementation described under "Snapshotting" below.
 
 Projection lag, the time between event persistence and projection update, is the primary indicator of read-model freshness.
 Track lag as a gauge per projection.
@@ -1017,7 +1018,7 @@ This layering preserves the aggregate pattern (commands → validation → event
 ## Process managers and sagas
 
 Long-running processes that span multiple aggregates require coordination.
-Process managers (also called sagas) provide this coordination through event choreography.
+Process managers (also called sagas) provide this coordination by consuming events and emitting commands.
 
 ### Process manager structure
 
@@ -1210,16 +1211,17 @@ appendEventsWithSnapshot streamId expected newEvents = do
   return saved
 
 -- Load with snapshot optimization
-loadAggregate :: StreamId -> IO State
+-- Returns the version the state was read at, which the append must expect
+loadAggregate :: StreamId -> IO (Version, State)
 loadAggregate streamId = do
   maybeSnapshot <- loadLatestSnapshot streamId
   case maybeSnapshot of
     Nothing -> do
-      (_, events) <- loadEvents streamId
-      return (foldl' apply initialState events)
+      (version, events) <- loadEvents streamId
+      return (version, foldl' apply initialState events)
     Just snap -> do
-      (_, events) <- loadEventsSince streamId (snapshotVersion snap)
-      return (foldl' apply (snapshotState snap) events)
+      (version, events) <- loadEventsSince streamId (snapshotVersion snap)
+      return (version, foldl' apply (snapshotState snap) events)
 ```
 
 Key properties:

@@ -121,9 +121,11 @@ The examples here were read against and built with crate2nix at commit `9dbade9`
 }
 ```
 
-Add a check that `Cargo.nix` is current: compare the package names and versions in `Cargo.lock` with those in `Cargo.nix`, and fail with the regeneration command when they differ.
-Make it fail too when it parses no packages at all, or a change of format turns it into a check that always passes.
-It misses changes that leave names and versions alone, such as a dependency's features, a new binary or the edition.
+Add a check that `Cargo.nix` is current: regenerate it inside a derivation, compare the result with the committed file, and fail with the regeneration command when they differ.
+`generatedCargoNix` in crate2nix's `tools.nix` runs `crate2nix generate` in the sandbox from the crates that `Cargo.lock` lists; it is import-from-derivation only when evaluation imports its output, which this check never does.
+Use the crate2nix version, options and formatter that generate the committed file, and leave the header comment out of the comparison, because it records the command line.
+Where regeneration cannot run in the sandbox, compare the package names and versions in `Cargo.lock` with those in `Cargo.nix` instead, and fail when the check parses no packages at all, or a change of format turns it into a check that always passes.
+That weaker check misses changes that leave names and versions alone, such as a dependency's features, a new binary or the edition.
 
 The clippy check covers each member's library and binaries, not its tests, and an error in one member also fails the check of every member that depends on it.
 A clippy check that stops linting still passes.

@@ -10,11 +10,11 @@ Acceptance criteria are decisions about which behaviors must work, stated in dom
 Separating this divergent discovery from the convergent encoding in P2 is what keeps implementation language out of the specification, because the moment of deciding what must be true is kept distinct from the moment of fixing how it is worded.
 Facilitation defers to `preferences-collaborative-modeling`; the passes worth covering are the happy path, the edge and boundary and concurrency cases, the error and security cases, and the cross-cutting concerns of audit, idempotency, and data lifecycle.
 
-Gate: every acceptance criterion maps to at least one scenario slated for P2, and no criterion is left without a witness.
+Gate: every acceptance criterion maps to at least one scenario slated for P2, or to the modality that Gate 1 routes it to, and no criterion is left without a witness.
 
 ## P2 — formalize as scenarios
 
-Each criterion becomes a scenario in the ubiquitous language.
+Each criterion that Gate 1 routes to BDD becomes a scenario in the ubiquitous language.
 Authoring — the declarative-versus-imperative choice, one-thing-per-`Given`, the avoidance of conjunction steps, the shape of a Scenario Outline — defers to `bdd-gherkin-formulation`.
 The scenarios speak the domain's terms (for the ledger: open, deposit, withdraw, close, balance, overdraft) and never the machine's.
 

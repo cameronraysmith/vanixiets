@@ -15,7 +15,7 @@ To take in an outside source, first write the schema you expect of it, then rege
 ## Joining it to the tables
 
 - **For meaning only.** The Arrow schema is written elsewhere, and LinkML adds meaning to its columns. A check fails when it names a column the schema does not have.
-- **To generate the Arrow schema.** This needs a step of the project's own if the generators do not emit Arrow. The one Arrow schema is still the table's authority, against which every row type is checked. Where the project keeps a Lean specification, that stays the authority for structure, and the generated schema is checked against it.
+- **To generate the Arrow schema.** This needs a step of the project's own if the generators do not emit Arrow. The one Arrow schema is still the table's authority, against which every row type is checked. Where the project keeps a Lean specification, the generated schema is checked against it, and where they differ someone decides which of the two is wrong.
 
 In both cases a conformance test on generated cases shows that the published schema accepts exactly what the model writes, and reads it back unchanged.
 That test covers form, never whether a term was the right one for a column.

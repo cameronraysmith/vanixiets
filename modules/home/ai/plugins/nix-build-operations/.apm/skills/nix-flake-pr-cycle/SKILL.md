@@ -53,7 +53,8 @@ Per the no-leak principle in `preferences-compositional-continuous-verification`
 
 ## Phase 2 — full local validation
 
-`nix-fast-build` evaluates and builds `.#checks.<currentSystem>` in parallel and skips what the binary cache already holds; `--eval-workers 4` throttles SQLite eval-cache contention.
+`nix-fast-build` evaluates and builds `.#checks.<currentSystem>` in parallel and skips what the binary cache already holds.
+Set `EVAL_WORKERS` and `EVAL_MAX_MEMORY_MIB` together to values measured on the local machine, as `preferences-nix-ci-cd-integration` §"nix-eval-jobs and nix-fast-build" describes: memory and the cost of worker restarts decide them.
 Where the repository wraps this in a recipe of its own, use the recipe, because it carries the flags that repository settled on.
 A local pass establishes feedback for the tested inputs and system; a changed post-merge tree may require new CI builds.
 
@@ -62,7 +63,7 @@ Pipe through tee so subsequent failure investigation has structured evidence on 
 ```bash
 system=$(nix eval --impure --raw --expr 'builtins.currentSystem')
 mkdir -p logs/<category>
-nix-fast-build --skip-cached --no-nom --eval-workers 4 --flake ".#checks.$system" 2>&1 | tee logs/<category>/checks-$(date +%Y%m%d-%H%M%S).log
+nix-fast-build --skip-cached --no-nom --eval-workers "$EVAL_WORKERS" --eval-max-memory-size "$EVAL_MAX_MEMORY_MIB" --flake ".#checks.$system" 2>&1 | tee logs/<category>/checks-$(date +%Y%m%d-%H%M%S).log
 ```
 
 Before publication from a machine whose system differs from the one CI builds, follow the CI-warming command and store-reuse explanation in `git-stacked-pr-integration` §Queue authorization.
@@ -132,14 +133,14 @@ gh pr create -d -a "@me" -B main -H <bookmark-name> -t "<conventional-commits ti
 ```
 
 The flags are `-d` for draft, `-a "@me"` to self-assign, `-B main` for the base branch, `-H <bookmark>` for the head, and `-b ""` to leave the body empty.
-Per the user's PR creation protocol — referenced in full via the GitHub PR safety section of `preferences-git-version-control` — the immutable title and body fields stay generic at creation while richer description goes in as a post-creation comment.
+Per the user's PR creation protocol — referenced in full via the GitHub PR safety section of `preferences-git-version-control` — the body stays empty at creation while the description goes in as a post-creation comment.
 
 ```bash
 gh pr comment <N> --body "<markdown description>"
 ```
 
-Title and description in the immutable fields cannot be edited after creation, so the discipline is generic-at-creation, detailed-in-comment.
-Keep the PR title descriptive under the referenced creation protocol: title and description say what the PR changes, in the terms the outward-facing writing rule in `agent-context-core` allows, wrapped and referenced as `preferences-style-and-conventions` §Forge and tracker text sets.
+Title and body can be edited later, but an edit does not recall the notification already sent, and earlier versions of the body stay readable until someone deletes each revision from the edit history, so the description goes in a comment, which can be deleted as a whole.
+Keep the PR title descriptive under the referenced creation protocol: title and description say what the PR changes, in the terms `preferences-style-and-conventions` §Terms the reader can resolve allows, wrapped and referenced as its §Forge and tracker text sets.
 Before `gh pr create`, and again before posting the description comment, run the cold read in `git-stacked-pr-integration` §Cold read before publishing: a reader with none of the conversation lists every term it cannot resolve from the title, description, commit messages and diff, and every change justified by who decided it, and each is fixed before publishing.
 
 For multi-chain work, `jj-version-control/diamond-workflow.md` §Phase 4 preserves local linearization and returns a verified chain ref for stack publication.

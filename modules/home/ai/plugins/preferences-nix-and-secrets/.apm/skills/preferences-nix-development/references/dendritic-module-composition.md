@@ -50,7 +50,8 @@ API for distributing modules across roots:
 - Filename filter (keeps auto-discovery while letting modules live beside their components): `import-tree.filter (lib.hasSuffix "/flake-module.nix") [ ./modules ./models ./platform ]`.
 - Other fluent methods: `.filterNot`, `.match` / `.matchNot` (regex over the path), `.map`, `.addAPI`, `.withLib`, `.leafs`.
 
-The `/_` exclusion is also an escape hatch: park a helper under a `_`-prefixed directory inside the root and it is discovered-but-skipped, importable manually by the modules that need it.
+The `/_` exclusion is for parked code only: discovery skips a `_`-prefixed path inside the root, and nothing imports what is there.
+A helper that modules use goes outside the root, in `lib/`.
 
 ## What qualifies as a valid flake-parts module
 
@@ -97,13 +98,13 @@ Omit `_class` for portability; a file tagged `_class = "nixos"` or `"perSystem"`
 
 Before placing a file under the import-tree root, ask: imported, is it an attrset or function-to-attrset whose only top-level keys are structural keys or flake-parts-declared options (or options it declares itself), and — if a function — does it end in `...` requesting only flake-level args?
 If yes, it is safe.
-If no, it belongs outside the root (in `lib/`, `pkgs/by-name/`, or a `_`-prefixed directory).
+If no, it belongs outside the root (in `lib/` or `pkgs/by-name/`); a `_`-prefixed path is only for parked code that nothing imports.
 
 ## Common crash causes and fixes
 
 | File | Why it crashes | Fix |
 |---|---|---|
-| `{ stdenv, ... }: stdenv.mkDerivation { ... }` (a callPackage package) | `stdenv` is a perSystem / package-set arg, unresolvable at flake class, so resolution throws a missing module argument | Keep it in `pkgs/by-name/<name>/package.nix` outside the root; instantiate from a module: `perSystem = { pkgs, ... }: { packages.foo = pkgs.callPackage ../../pkgs/foo.nix { }; }` |
+| `{ stdenv, ... }: stdenv.mkDerivation { ... }` (a callPackage package) | `stdenv` is a perSystem / package-set arg, unresolvable at flake class, so resolution throws a missing module argument | Keep it in `pkgs/by-name/<name>/package.nix` outside the root, where `pkgs-by-name-for-flake-parts` finds it through `pkgsDirectory` and exposes it as `packages.<name>`; no module calls it by path |
 | `{ lib }: someFn` (a plain helper) | No `...`, so the full args set makes it "called with unexpected argument"; and a function returning a non-attrset is not a module | Keep it in `lib/` outside the root and `import` it; or expose it via `flake.lib.foo = ...` inside a module |
 | `{ foo = 1; }` (a bare data attrset) | Shorthand turns it into `config.foo = 1`; `foo` is no declared option, so the merge says "option does not exist" | Nest under a freeform/declared option: `{ flake.foo = 1; }`; or declare `options.foo` |
 
@@ -125,7 +126,7 @@ Dropping a NixOS module into the flake root fails the option-must-exist gate, be
 | `modules/` (import-tree root) | flake-parts modules only | auto-discovered by import-tree |
 | `lib/` | plain functions, data attrsets | `import ../lib/foo.nix` / `pkgs.callPackage` from a module |
 | `pkgs/by-name/<name>/package.nix` | package derivations | `pkgs-by-name-for-flake-parts` via `pkgsDirectory` |
-| `_`-prefixed paths, `*.nix.txt` | parked / helper code | discovered-but-excluded; manual `import` |
+| `_`-prefixed paths, `*.nix.txt` | parked code only | nothing: discovery skips it and no file imports it |
 
 Concrete example: a repository places its pure `lock-freshness.nix` in `nix/lib/` (not `nix/modules/`) precisely so import-tree does not load it as a module; `nix/modules/julia.nix` imports it explicitly.
 

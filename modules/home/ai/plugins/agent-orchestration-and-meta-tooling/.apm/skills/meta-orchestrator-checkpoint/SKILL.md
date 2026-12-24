@@ -101,7 +101,7 @@ Record parameterization-calibration data from the mission's execution:
 - *Six-point gate rubric fires.* How many gate evaluations halted on which criterion.
 - *AC five-condition surface protocol distribution.* Which conditions fired most often; which never fired.
 
-This data feeds future skill-codification cycles (the second-order goal-2 work).
+This data feeds future skill-codification cycles.
 
 ### Step 6: format the handoff payload
 

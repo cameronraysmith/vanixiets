@@ -128,7 +128,7 @@ Each technique here is expressible as a first-class regulator in the sense of `p
 And each can show a difference between the code and the Lean map that `spec-anchored-architecture` keeps, without the full mechanical Lean-to-Rust round trip.
 
 An EST pass composes as one such first-class regulator *alongside* the baseline RED-GREEN-REFACTOR cycle that `atdd-outer-loop` delegates to `test-driven-development`; it is never a hard dependency or gate of that cycle.
-Because this skill owns no firing signal of its own and loads only when Gate 1 routes a universal, contract-shaped, or symbolic proposition here, a change carrying no property, contract, or SMT-shaped proposition matches zero EST rows and the baseline cycle runs exactly as it does today — the enrichment is strictly additive by construction, not by an added guard.
+This skill can also be loaded directly for work on its own techniques, but within that cycle it acts only when Gate 1 routes a universal, contract-shaped, or symbolic proposition here, so a change carrying no property, contract, or SMT-shaped proposition matches zero EST rows and the baseline cycle runs exactly as it does without this skill — the enrichment is strictly additive by construction, not by an added guard.
 This holds *a fortiori* because that baseline cycle lives in the read-only upstream `test-driven-development` skill, which this skill cannot edit and therefore cannot gate.
 
 ## Cross-references

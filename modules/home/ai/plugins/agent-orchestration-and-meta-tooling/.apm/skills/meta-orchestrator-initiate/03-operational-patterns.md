@@ -9,11 +9,11 @@ The WO process is the orchestrator of its execution; it dispatches ephemeral sub
 Each subagent dispatch follows a seven-field priming template:
 
 1. *Absolute paths.* No working-directory drift assumption. Subagent confirms its working directory at start.
-2. *Exact content.* The actual file edit, not a description. Subagent writes byte-for-byte.
-3. *Commit message verbatim.* The commit message text is included in the brief, formatted as a heredoc the subagent passes to `jj describe`. Format is conventional commits (sentence case, no emojis, no `@`-mentions, no `#N` references unless explicitly authorized).
+2. *Content.* What the edit is for, what is known, and where the hard part is. The exact text only where its content is already decided; the subagent then writes it byte-for-byte.
+3. *Commit message verbatim.* The commit message text is included in the brief, and the subagent passes it as `-m` to the command that creates the commit. Format is conventional commits (sentence case, no emojis, no `@`-mentions, no `#N` references unless explicitly authorized).
 4. *Single logical change per dispatch.* One file, one purpose, one commit. No bundled multi-file edits.
-5. *jj-write-command envelope.* Subagent runs `jj describe + jj new` itself. WO process does not run jj write commands.
-6. *Return contract.* Subagent returns: working directory at start, file creation outcome, `wc -l` output, `change_id` from `jj log -r @-`, `jj st` after `jj new` (expected empty `@`), and any deviations or unexpected state.
+5. *jj-write-command envelope.* Subagent routes its own paths out of `@` itself: `jj squash --from @ --insert-after <chain-tip> -m "<message>" --keep-emptied -- <paths>`, then moves the chain's bookmark to the new commit where the chain has one. `@` stays the `[wip]` commit on the join. WO process does not run jj write commands.
+6. *Return contract.* Subagent returns: working directory at start, file creation outcome, `wc -l` output, the new commit's `change_id` from the `Created new commit` line, `jj st` after routing (expected: its own paths gone from `@`), and any deviations or unexpected state.
 7. *Escape-hatch instruction.* Subagent returns with questions on ambiguity rather than attempting recovery moves.
 
 The template encodes the orchestrator-mode discipline: WO process stays read-only (orchestrate, prime, dispatch, inspect via `jj log`, `jj diff`, `jj st`); subagents do the writes.
@@ -21,7 +21,7 @@ The template encodes the orchestrator-mode discipline: WO process stays read-onl
 ## Harness write-gate empirical scope
 
 The harness Write-gate gates `Write` and `Edit` tool calls from persistent teammate sessions targeting files inside the current working repo.
-Empirical scope from dog-food observation:
+Its scope, which an update of the harness can change:
 
 - *Repo-scoped*: gates writes to files inside the current working repo (e.g., when WO's `pwd` is in `<repo>`, writes to `<repo>` gate). Does NOT gate writes to files outside the working repo (e.g., observation logs under `~/.claude/jobs/`).
 - *Tool-specific*: gates `Write` and `Edit` from persistent sessions. Does NOT gate Bash-invoked subprocess writes (`jj describe` via Bash works; `echo > file` via Bash works; subagent `Write` works because subagent is a separate session).
@@ -42,10 +42,10 @@ The first-cycle critique is not optional. Skipping it loses the AC's adversarial
 
 ## PR safety variants
 
-GitHub's immutability of PR descriptions creates safety considerations.
+GitHub lets a PR description be edited but not deleted, and keeps its earlier versions readable until someone deletes each revision from the edit history, which creates safety considerations.
 Two variants of PR safety protocol are recognized; user-opt-out is supported.
 
-- *Default: title-plus-body-as-comment.* The PR title carries the change-summary load-bearing text (user-reviewed and locked). PR body is left empty at creation; the substantive description is posted as the first comment on the PR. Rationale: comment edit history is preserved and the comment is mutable; PR description edits silently overwrite history.
+- *Default: title-plus-body-as-comment.* The PR title carries the change-summary load-bearing text (user-reviewed and locked). PR body is left empty at creation; the substantive description is posted as the first comment on the PR. Rationale: a comment can be deleted as a whole, while a description's earlier versions have to be deleted from its edit history one by one.
 - *Opt-out: title-only-no-body.* User directs that no body or comment is to be applied. The title alone carries all change context. Title length may exceed the 70-char convention; user supersession applies.
 
 Both variants require human authorization at the Phase-4 gate (AC routes to user; user authorizes title text and bookmark name before push). The variant choice is recorded in the AC-to-master surface that authorizes the PR cycle.

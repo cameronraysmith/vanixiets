@@ -62,7 +62,7 @@ The check this consideration flags — specification-versus-intent by blind info
 
 A small event-sourced `ledger` package shows this boundary drawn cleanly.
 Into BDD go only the decider lifecycle and invariant rejections, the service and projection observable behavior, the observable effect and coeffect of a concrete operation, and the runtime behavior of its geometry module; static exhaustiveness, the Lean proofs, CrossHair symbolic checking, and the pure algebraic monoid, semiring, and homomorphism laws stay out, each left on its existing gate of basedpyright strict, `lake build`, the CrossHair backend, or a Hypothesis property test respectively.
-A scenario also has a place on a witnessing spectrum: a Lean proof witnesses more than a Hypothesis property, which witnesses more than a Gherkin scenario, so a scenario is a high-legibility, low-rigor example certificate that complements but never substitutes for a property or proof.
+A scenario also has a place among witnesses: a Hypothesis property runs the code on many more cases than a Gherkin scenario does, and a Lean proof covers every case of what it is about, which is the model and not the code unless the code itself was lifted, so a scenario is a high-legibility, low-rigor example certificate that complements but never substitutes for a property or proof.
 The full boundary table with this example worked through is `references/is-bdd-the-right-tool.md`, the canonical home for the routing boundary.
 
 ## The outer loop — eight gated phases
@@ -70,8 +70,8 @@ The full boundary table with this example worked through is `references/is-bdd-t
 Each phase defers its craft to an owner and then closes on a gate that the next phase's entry checks.
 The phases are elaborated in `references/outer-loop-workflow.md`; in brief:
 
-P1 discovers acceptance criteria as decisions in domain language, deferring facilitation to `preferences-collaborative-modeling`, and closes on the coverage gate that every criterion maps to at least one scenario.
-P2 formalizes each criterion as a scenario in the ubiquitous language, deferring authoring to `bdd-gherkin-formulation`, and closes on the observable-outcome gate below.
+P1 discovers acceptance criteria as decisions in domain language, deferring facilitation to `preferences-collaborative-modeling`, and closes on the coverage gate that every criterion maps to at least one scenario or to the modality Gate 1 routes it to.
+P2 formalizes each criterion that Gate 1 routes to BDD as a scenario in the ubiquitous language, deferring authoring to `bdd-gherkin-formulation`, and closes on the observable-outcome gate below.
 P3 runs an independent spec-leakage audit — a fresh agent, never the author — and closes on a clean audit.
 P4 binds the scenarios to the system through native step definitions, deferring to `bdd-step-definitions`, and closes on the RED gate: the acceptance suite runs and fails for the right reason, proving the behavior does not yet exist.
 P5 implements against the specs with the inner two-stream TDD loop, deferring the red-green-refactor to `test-driven-development`.

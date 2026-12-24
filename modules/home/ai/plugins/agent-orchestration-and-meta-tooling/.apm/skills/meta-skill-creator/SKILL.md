@@ -396,10 +396,11 @@ The packaging script will:
 
 1. **Validate** the skill automatically, checking:
 
-   - YAML frontmatter format and required fields
-   - Skill naming conventions and directory structure
-   - Description completeness and quality
-   - File organization and resource references
+   - `SKILL.md` exists, and its YAML frontmatter parses, has the required fields and has no unknown ones
+   - The skill name follows the naming conventions
+   - The description is at most 1024 characters and has no angle brackets
+
+   It does not judge the description's quality, and it does not check links or bundled resources; review those yourself.
 
 2. **Package** the skill if validation passes, creating a .skill file named after the skill (e.g., `my-skill.skill`) that includes all files and maintains the proper directory structure for distribution. The .skill file is a zip file with a .skill extension.
 

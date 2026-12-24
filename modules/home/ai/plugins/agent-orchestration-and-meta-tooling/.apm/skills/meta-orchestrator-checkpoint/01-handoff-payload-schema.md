@@ -170,7 +170,7 @@ When `meta-orchestrator-initiate` parses a payload at step 1:
 
 1. Read frontmatter; if `variant: closure`, the mission is complete and re-invocation is unexpected — surface to user for confirmation
 2. Restore mission frame summary, master observation log path, retired-AC enumeration with pointers
-3. Restore accumulated design decisions and goal-2 insights into master's working memory
+3. Restore accumulated design decisions and insights about the orchestration pattern into master's working memory
 4. Restore parameterization-calibration data (carry forward to inform calibration decisions in the resumed mission)
 5. Read open threads and in-flight work; identify the in-flight surface-up to respond to first
 6. Skip to step 4 of `meta-orchestrator-initiate` protocol (decomposition refinement, not fresh decomposition) unless the mission frame itself has shifted (user supersession during checkpoint window)

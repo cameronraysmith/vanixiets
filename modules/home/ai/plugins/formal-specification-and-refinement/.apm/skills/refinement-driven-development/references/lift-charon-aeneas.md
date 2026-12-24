@@ -247,7 +247,6 @@ The conservative input edit adds Aeneas alone:
 ```nix
 # the inputs block of flake.nix (modules cannot edit inputs)
 aeneas.url = "github:aeneasverif/aeneas";
-aeneas.inputs.nixpkgs.follows = "nixpkgs";
 ```
 
 A `perSystem` module under `modules/` (auto-discovered by import-tree) then exposes the binaries:
@@ -267,5 +266,6 @@ A `perSystem` module under `modules/` (auto-discovered by import-tree) then expo
 ```
 
 Because `${aeneas}/bin/` carries both `aeneas` and `charon`, that single package supplies the Charon and Aeneas steps, while `pkgs.elan` supplies the `lake`/`lean` of the spec and check steps; the four pipeline commands then run inside `nix develop .#refinement`.
-Two points are deliberately left as verification items rather than asserted: whether `aeneas.inputs.nixpkgs.follows = "nixpkgs"` is safe given that Charon and Aeneas build their own pinned Rust toolchain through their own `rust-overlay` and Aeneas applies a `pkgsStatic` overlay, and whether to add a dedicated devShell module or extend the existing default shell.
-Both are flagged because confirming them requires a build, and this skill's v1 scope is methodology and specification, not a runnable harness.
+Do not add `aeneas.inputs.nixpkgs.follows`: Aeneas pins the nixpkgs revision that its OCaml packages need, and its CI pushes what it builds against that pin to the `hacl` Cachix cache, so a redirect changes the store paths and forfeits those builds.
+Whether to add a dedicated devShell module or extend the existing default shell is left to the consuming flake.
+This skill's v1 scope is methodology and specification, not a runnable harness.

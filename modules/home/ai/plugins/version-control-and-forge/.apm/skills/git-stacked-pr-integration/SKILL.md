@@ -10,8 +10,8 @@ It owns queue authorization, fleet role contracts, VCS routing, and landing evid
 The upstream `mergify-stack` skill owns Git-native stack authoring and publication mechanics, subject to §Fleet upstream overrides below.
 Keep both skills separately visible; the upstream skill is third-party content and must remain unedited.
 
-The pattern has been observed landing by fast-forward, with the forge merging the pull requests by reachability.
-That observation does not establish Mergify publication, native registration, queue batching, or asynchronous queue completion.
+The queue lands a batch by fast-forward, and the forge then marks the pull requests merged by reachability.
+A landing of that kind does not by itself establish Mergify publication, native registration, queue batching, or asynchronous queue completion.
 
 ## Needs
 
@@ -24,7 +24,7 @@ The worker follows `mergify-stack` for Git-native stack identity, commit, and re
 Each stack delivery step remains one commit and one PR, with exactly one `Change-Id` matching `^I[0-9a-f]{40}$` and the Linear issue id in the commit body.
 Corrections update that delivery commit only; this does not permit rewriting unrelated history.
 `mergify stack` copies each delivery commit's subject and body into its pull request's title and body, so the commit message is the pull request's text.
-Title each member by what it changes, never by its place in the stack or the plan (`wave 3`, `part 2 of 4`), and write the body for a reader who has only that pull request and the repository; the outward-facing writing rule in `agent-context-core` says which terms that reader can resolve, and `preferences-style-and-conventions` §Forge and tracker text sets its line wrapping and references to other repositories.
+Title each member by what it changes, never by its place in the stack or the plan (`wave 3`, `part 2 of 4`), and write the body for a reader who has only that pull request and the repository; `preferences-style-and-conventions` §Terms the reader can resolve says which terms that reader can resolve, and its §Forge and tracker text sets line wrapping and references to other repositories.
 The same holds for an ordinary PR and for each of several PRs authorized together.
 
 For delegated work, the orchestrator alone orders returned refs and publishes their pull-request stack through `mergify-stack`, subject to §Fleet upstream overrides.
@@ -46,7 +46,7 @@ Independent authors use the same policy directly for their own PRs and stacks.
 
 Before a pull request is opened or a stack is pushed, the publisher (the orchestrator, or an author publishing their own work) has the titles, bodies and commit messages read by someone with none of the conversation: a fresh subagent given only that text and the diff, or, when no subagent is available, the publisher rereading them alone.
 The reader lists every term it cannot resolve from that text and the repository, and every sentence that justifies a change by who decided it rather than by a reason.
-The publisher replaces each listed term with what it refers to, or defines it where it stands, and each listed sentence with the reason, following the outward-facing writing rule in `agent-context-core`, and then publishes.
+The publisher replaces each listed term with what it refers to, or defines it where it stands, and each listed sentence with the reason, following `preferences-style-and-conventions` §Terms the reader can resolve, and then publishes.
 Nothing enforces this step; it is not a gate.
 Give the reader this prompt:
 
@@ -94,8 +94,8 @@ After warming and any required review, authorize according to shape:
 1. For an ordinary trunk-based PR, enable GitHub native auto-merge with the button or `gh pr merge <PR> --auto --rebase`.
    That act authorizes the queue to merge the PR; approving a review does not, because no ruleset requires review and the App bypasses rulesets.
    `--rebase` matters only on the single up-to-date entry path, where the forge performs the merge; a batch lands by fast-forward to the tested SHA regardless.
-   For a wave of PRs, `gh-queue-open-prs` derives the required set from the live rulesets, reports each PR's verdict, and enqueues the green ones.
-   It reports rather than enqueues any PR that is draft, conflicting, already queued, labelled `merge-queue`, or based on a branch other than the target, so the stack hazard below cannot be tripped by bulk authorization.
+   For a wave of PRs, a script can derive the required set from the live rulesets, report each PR's verdict, and enqueue the green ones.
+   Such a script must report rather than enqueue any PR that is draft, conflicting, already queued, labelled `merge-queue`, or based on a branch other than the target, so that bulk authorization cannot trip the stack hazard below.
 2. For a registered stack, publish with `mergify stack push --trunk origin/main -R` under §Fleet upstream overrides.
    Verify actual GitHub-native membership, that all intended lower-member heads are ancestors of the selected head, and that the selected head descends from the intended target.
    Command success or `Depends-On:` headers alone do not establish native registration; withhold authorization until missing membership or ancestry evidence is resolved.
@@ -130,11 +130,11 @@ A controlled test of how the client treats a landed stack is a verification acti
 
 ## Optional assertions
 
-`stack-land --dry-run --tip REV PR...` is available only as an optional diagnostic in this protocol, never as a landing mechanism or prerequisite for authorization.
+Where a `stack-land` tool is installed, `stack-land --dry-run --tip REV PR...` is only an optional diagnostic in this protocol, never a landing mechanism or prerequisite for authorization.
 It checks target ancestry, exactly one valid `Change-Id` per selected commit, and nonempty reported-check sets containing only `SUCCESS`, `NEUTRAL`, or `SKIPPED`.
 Pending, failing, empty, or other check sets fail that diagnostic.
 These all-member assertions differ from the queue's selected-head gate and establish neither review approval nor PR-set completeness.
-Do not invoke the tool's real mode, including during the transition while its package demotion is pending.
+Do not invoke the tool's real mode.
 
 ## VCS routing
 

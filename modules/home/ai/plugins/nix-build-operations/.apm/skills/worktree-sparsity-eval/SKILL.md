@@ -67,12 +67,13 @@ bash <skill-dir>/scripts/collect_metrics.sh | bash <skill-dir>/scripts/update_cl
 
 The update script handles:
 - Symlink resolution (CLAUDE.md is often a symlink into the configuration repository)
-- Existing metric comparison with 5% change threshold
+- Comparison of the existing file count and change locality, with a 5% change threshold
 - Sentinel-delimited section insertion or replacement
 - Reporting which repository the commit targets
 
-When existing metrics are found, the script compares and only rewrites if any value changed by more than 5% or the recommendation flipped.
-It reports deltas (e.g., "File count: 98,432 -> 102,891 (+4.5%)").
+When existing metrics are found, the script rewrites only if the file count or the change locality changed by more than 5% or the recommendation flipped.
+It does not compare the working tree size, so after a skipped update the recorded size can be out of date.
+It reports each delta above the threshold (e.g., "File count: 98432 -> 104500 (6.1600%)").
 
 ### 3. Commit
 

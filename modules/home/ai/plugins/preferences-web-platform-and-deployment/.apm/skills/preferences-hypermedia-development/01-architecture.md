@@ -195,7 +195,7 @@ If you find yourself needing React to manage client state, reconsider whether th
 Exceptions where limited client-side JavaScript is acceptable:
 
 - Progressive enhancement for accessibility (keyboard navigation, focus management)
-- Optimistic UI feedback that shows immediate response before server confirmation (with clear loading states)
+- Immediate feedback that a request was sent, such as a loading state, which does not show its result before the server confirms it
 - Client-only ephemeral state (dropdown menu open/closed, modal visibility) that never syncs to server
 
 ### WASM SPA frameworks in hypermedia contexts

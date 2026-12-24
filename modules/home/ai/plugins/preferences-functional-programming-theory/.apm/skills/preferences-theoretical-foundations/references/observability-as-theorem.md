@@ -14,7 +14,7 @@ CQRS is exactly that split between the algebra side (the fold that derives state
 This much is standard.
 
 A projection is best understood as a structure-preserving map out of the event stream rather than as ad-hoc query code.
-The earlier monolith framing called each projection a functor from event streams to read models, with natural transformations between projections expressing consistency; that framing is fine as an altitude-raising gloss, but the load-bearing structural claim it gestures at is sharper and lives one level down, in the monoid the fold lands in.
+Each projection can also be called a functor from event streams to read models, with natural transformations between projections expressing consistency; that framing is fine as an altitude-raising gloss, but the load-bearing structural claim it gestures at is sharper and lives one level down, in the monoid the fold lands in.
 The next section states it as a theorem.
 
 ## The theorem: a read model is a monoid homomorphism
@@ -27,10 +27,10 @@ project (xs ++ ys) = project xs <> project ys
 ```
 
 This is the universal property of the free monoid — the `foldMap` homomorphism law — not a logging convention.
-It is proven in the worked example: `references/worked-example/Limit.lean` proves the general law `fmap_hom` by list induction at lines 217-221 and instantiates it for the read model as `project_hom` at lines 242-244, and `references/worked-example/limit.py` exercises it as a runtime property check at lines 217-219.
+It is proven in the worked example: `references/worked-example/Limit.lean` proves the general law `fmap_hom` by list induction at lines 217-221 and instantiates it for the read model as `project_hom` at lines 242-244, and `references/worked-example/limit.py` checks it at run time at lines 217-220, up to rounding because it sums floats.
 In this precise sense observability for the read-model fold is recovered as a *theorem*: telemetry is not a side discipline bolted onto the system but a consequence of the projection's algebraic shape.
 
-This is the genuinely novel framing relative to the monolith, which states "projections as functors" but never states the homomorphism law as a checkable theorem.
+The phrase "projections as functors" alone does not give you this: it names no equation to check, whereas the homomorphism law is a checkable theorem.
 
 ## The proof needs only associativity and identity
 
@@ -63,12 +63,12 @@ This is the practitioner discharge of the theorem above; for how to site such a 
 
 ## On the "lax-monoidal 2-cell" slogan
 
-The source sometimes bills this result as "a lax-monoidal projection 2-cell off the committed event coalgebra."
+The comments of the worked example also bill this result as "a lax-monoidal projection 2-cell off the committed event coalgebra."
 Treat that phrasing as a decorative slogan, not a constructed result.
 The proven structure is a *strict* monoid homomorphism: `project (xs ++ ys) = project xs <> project ys` holds on the nose, with the unit preserved definitionally, equivalently a strict monoidal functor between one-object categories.
 No 2-category, no coalgebra of observations, and no actual 2-cell is constructed anywhere in the artifact.
 Calling it *lax* is doubly wrong, because the proven structure is strict rather than merely lax.
-Use "the read-model projection is a (strict) monoid homomorphism" as the claim; the slogan is something the source itself cashes out as exactly this homomorphism.
+Use "the read-model projection is a (strict) monoid homomorphism" as the claim; the slogan is something the worked example itself cashes out as exactly this homomorphism.
 
 ## A defensible cofree-comonad gloss
 

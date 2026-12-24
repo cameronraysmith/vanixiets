@@ -52,9 +52,11 @@ This is the depth property, meaningful only relative to a declared envelope: wit
 Observability-interaction checks are a kind of bin that artifact envelopes are expected to declare and cover — verifying that a service emits traces with the expected attributes, that an OTel collector pipeline preserves them, and that the deployed dashboard renders against real data are adequacy obligations like any other, and an envelope that omits observability-interaction verification is an adequacy gap rather than a stylistic choice.
 
 *Integrity* says the regulator would actually fail if its target were broken.
-This is the vacuity-detection property, operationally checked via mutation testing: deliberately broken versions of the artifact (mutants) must cause the regulator to fail.
+This is the vacuity-detection property, shown for each regulator by a fault planted on purpose: a deliberately broken version of the artifact must have made the regulator fail once.
 A regulator that passes regardless of what its target does — a unit test that asserts nothing, an integration test whose assertions have been silently weakened during flake debugging, an SLO check whose threshold has drifted to a value the system always satisfies — has zero regulatory power despite existing in the suite.
-The mutation-kill rate per regulator is a measurable property of the suite rather than a cultural one, and the integrity meta-check is what surfaces vacuity that traceability and adequacy alone cannot see.
+The integrity meta-check asks whether every regulator, as it stands now, has such a demonstration, so it is repeated when the regulator's assertions or thresholds change; where it can, the planted fault runs with the check.
+The meta-check surfaces vacuity that traceability and adequacy alone cannot see.
+A mutation campaign over the whole suite, which measures a kill rate per regulator, is an optional addition.
 
 > integrity is meaningless without adequacy; adequacy is meaningless without traceability; traceability is meaningless without existence
 
@@ -74,7 +76,7 @@ The deterministic pass-or-fail decision against pinned inputs is what operationa
 The meta-regulators for traceability, adequacy, integrity, and the exemption audit are themselves derivations in `checks.<system>` and participate in the same parallel evaluation as every other regulator; if any of them detects a gap, the closure operator fails with a concrete cause rather than passing while the apparatus silently degrades.
 Pinning matters because the closure operator's determinism depends on every input — source revision, dependency lock, system identifier — being content-addressed; "the checks passed" against a floating input is a claim about an unrepeatable evaluation, while "the checks passed against flake.lock at revision X for system Y" is a claim that any other party with the same inputs can reproduce bit-identically.
 
-> `nix flake check` succeeds against a pinned flake input ⟹ every artifact has at least one regulator (traceability), every regulator's declared coverage bins are saturated (adequacy), every regulator actually fails on a mutant (integrity), every exemption is current and owned (exemption audit), and every regulator individually passed (per-check correctness).
+> `nix flake check` succeeds against a pinned flake input ⟹ every artifact has at least one regulator (traceability), every regulator's declared coverage bins are saturated (adequacy), every regulator has been seen to fail on a planted fault (integrity), every exemption is current and owned (exemption audit), and every regulator individually passed (per-check correctness).
 
 ## Verification is not validation
 

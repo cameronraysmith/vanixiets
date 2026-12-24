@@ -51,9 +51,9 @@ The Selective rung sits strictly between applicative and monad: `select :: f (Ei
 This is the rung Dagster's conditional and gating surfaces inhabit when they keep the full candidate-dependency set extractable but execute only a taken branch.
 Three Dagster surfaces are Selective-flavored: `@multi_asset(can_subset=True)` (the framework may execute a statically-known subset), `AutomationCondition` gating (the dependency set is static; whether a partition is requested is decided per tick — see entry 8), and partition selection through a `PartitionMapping` (the candidate upstream partitions are statically described; which subset is pulled is decided per downstream key — see entry 4).
 
-A provenance caveat is mandatory here: the local 2018 ICFP markdown *predates Selective*.
-Selective functors were introduced in Mokhov et al., "Selective Applicative Functors" (2019) and folded into the JFP 2020 extended version of "Build Systems à la Carte"; the `select` signature and any Selective table row are absent from the 2018 copy.
-Invoke Selective for the over-approximated-dependency reading, but flag it as reconstructed from the follow-on work, not quoted from the local source.
+A provenance caveat is mandatory here: the ICFP 2018 paper cited here *predates Selective*.
+Selective functors were introduced in Mokhov et al., "Selective Applicative Functors" (2019) and folded into the JFP 2020 extended version of "Build Systems à la Carte"; the `select` signature and any Selective table row are absent from the 2018 version.
+Invoke Selective for the over-approximated-dependency reading, but flag it as reconstructed from the follow-on work, not quoted from the 2018 paper.
 
 This mapping is tight, and it is the most load-bearing one: applicative-versus-monad is exactly the static-versus-dynamic axis, and the discipline of keeping the asset graph applicative (no value-dependent asset edges) is what makes the topological scheduler and early cutoff available at all.
 

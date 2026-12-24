@@ -63,7 +63,7 @@ IFD-free patterns, in order of preference:
 - Interpolate store paths into strings (`"${pkg}/share/foo"`) instead of reading them; string context carries the dependency to build time without evaluating the contents.
 - Commit generated data (JSON indexes, rendered manifests, goldens) to the repository, regenerate it with a recipe, and add an in-build guard that fails, printing the corrected data, when the committed copy drifts from what the build produces.
 - Move the step into a build: do the conversion or comparison inside a derivation's builder rather than feeding its output back into Nix.
-- Write platform-independent checks for one system instead of every system when their evaluation cannot be made IFD-free elsewhere.
+- Define a platform-independent check on one system, as `preferences-nix-checks-architecture` §System gating asks, and choose a system on which its evaluation is free of IFD.
 
 Enforcement: CI evaluates with `allow-import-from-derivation = false` (in the CI service's `NIX_CONFIG`), and a recipe such as `just check-ifd` runs `nix-eval-jobs` over `checks.<system>` for every system with IFD disabled and lists each attribute that errors.
 Verify a single attribute with `nix eval --raw --option allow-import-from-derivation false '.#<attr>.drvPath'`.
@@ -118,7 +118,7 @@ Conflating the two causes silent failures in cross-compilation and missing runti
 Rust workspaces use crate2nix, not crane.
 crate2nix generates `Cargo.nix` from `Cargo.lock` with one derivation per crate, so a changed dependency rebuilds only that crate and the crates above it.
 crane compiles all dependencies into one artifact, which any change to `Cargo.lock` invalidates as a whole.
-Commit the generated `Cargo.nix`, so that evaluation needs no import-from-derivation, and add a check that fails when it no longer lists the packages of `Cargo.lock`.
+Commit the generated `Cargo.nix`, so that evaluation needs no import-from-derivation, and add a check that regenerates it and fails when the committed file differs.
 The Rust section of `preferences-nix-checks-architecture`'s `references/derivation-patterns.md` has a build, test and clippy check for each workspace member.
 Packaging someone else's released Rust program is a different case, for which nixpkgs' `rustPlatform.buildRustPackage` is enough.
 

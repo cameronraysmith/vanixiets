@@ -216,7 +216,7 @@ The harness's own todo list mirrors the same sections, one phase per section, so
 
 ### Converting a queue kept behind a link
 
-An older form of this skill kept the queue as dated snapshots, with `logs/todo/<session>.md` a symlink to the newest.
+A queue can be found kept as dated snapshots, with `logs/todo/<session>.md` a symlink to the newest.
 An editor that resolves the link when it opens the file keeps showing the snapshot it opened, so the human marks a file the session has already left behind.
 A session whose `logs/todo/<session>.md` is still a symlink converts it once, before its next change, and converts only its own queue.
 The conversion is one of the two permitted replacements of the queue file: it runs once, before the human reopens the file.
@@ -259,7 +259,7 @@ Run the loop again after the human says they have reopened it, to catch a mark s
 
 ## Inbox
 
-`logs/todo.md` shows the human everything waiting on them in one place: the Decisions for you and Actions for you items of every queue, under one heading per session and section.
+`logs/todo.md` shows the human everything waiting on them in one place: the Decisions for you and Actions for you items of every queue and the `D` and `A` items under its Expedite, under one heading per session and section.
 The inbox is read-only; the human marks items in the owning queue or replies by code.
 The coordinating session, the one the human names, regenerates it whole each time it updates its own queue, since nothing in it is written by hand:
 
@@ -272,8 +272,9 @@ The coordinating session, the one the human names, regenerates it whole each tim
     [ -f "$queue" ] && [ -d "${queue%.md}" ] || continue
     session=$(basename "$queue" .md | tr '[:lower:]' '[:upper:]')
     awk -v s="$session" '
-      /^# / { keep = /^# (Decisions|Actions) for you/; heading = $0; sub(/^# /, "", heading); sub(/ \(.*/, "", heading); next }
-      keep && /^(- \[| +[^ ])/ { if (heading != shown) { print "\n## " s ": " heading; shown = heading }; print }
+      /^# / { expedite = /^# Expedite/; keep = expedite || /^# (Decisions|Actions) for you/; item = 0; heading = $0; sub(/^# /, "", heading); sub(/ \(.*/, "", heading); next }
+      /^- \[/ { item = !expedite || /^- \[.\] [DA][0-9]/ }
+      keep && item && /^(- \[| +[^ ])/ { if (heading != shown) { print "\n## " s ": " heading; shown = heading }; print }
     ' "$queue"
   done
 } > logs/todo.md
@@ -288,6 +289,9 @@ The result has this shape:
 
 Generated 2026-12-01 14:05 EST from every queue under `logs/todo/`; read-only.
 Reply by code in any session, or mark the item in its own queue (`logs/todo/<session>.md`), save, and say "marked".
+
+## NORTH: Expedite
+- [ ] D7 Deploy alpha: the hourly backup fix is on main, alpha still runs yesterday's generation and the job fails every hour. Recommended: deploy now. Since 12-01, owner north
 
 ## NORTH: Decisions for you
 - [?] D12 Parser library for the import change: X or Y. Recommended: X. On 11-20 you were advised Y in session north, for its smaller size; X now, because the files have outgrown memory. Since 12-01, owner BuildB
@@ -360,7 +364,7 @@ If your editor shows a conflict after you mark, your mark is not saved: reload a
 ## Who reads the queue
 
 The queue's one reader is the person steering, who reads it cold, often hours after it was written and on a phone.
-Every item, thread entry and reply about an item passes `agent-context-core` §What the reader already knows: a word that reader cannot look up is replaced by what it stands for.
+Every item, thread entry and reply about an item follows `preferences-style-and-conventions` §Terms the reader can resolve: a word that reader cannot look up is replaced by what it stands for.
 
 ## Common mistakes
 

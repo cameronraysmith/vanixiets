@@ -30,12 +30,12 @@ Fetch or scrape, using firecrawl if available, the latest version of the Claude 
 - `https://code.claude.com/docs/en/cli-reference` - CLI reference (command-line flags and options)
 - `https://code.claude.com/docs/en/interactive-mode` - Interactive mode (keyboard shortcuts, input modes, Vim motions)
 
-## Claude 4.5 model guidance
-- `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-4-best-practices` - Claude 4.5 prompting best practices
-- `https://platform.claude.com/docs/en/about-claude/models/whats-new-claude-4-5` - What's new in Claude 4.5
+## Model guidance
+- `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices` - Prompting best practices for current Claude models
+- `https://platform.claude.com/docs/en/models/overview` - Models overview; also scrape the what's-new page of the model in use
 
 ## Engineering best practices
 - `https://www.anthropic.com/engineering/claude-code-best-practices` - Claude Code best practices
 - `https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents` - Long-running agent harness patterns
 
-Use this information to optimally prime this Claude Code agent's context to ensure it is up-to-date on the latest Claude Code 2.1.x documentation and associated best practices.
+Use this information to optimally prime this Claude Code agent's context to ensure it is up-to-date on the latest Claude Code documentation and associated best practices.

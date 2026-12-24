@@ -53,7 +53,7 @@ The constraint `c` on `f` is exactly what determines the dependency structure a 
 `Monad` means *dynamic dependencies*: with `>>=` a task extracts a fetched value and chooses the next dependency from it, so the graph is discoverable only by running against a concrete store — Excel, Shake, Bazel, Nix live here.
 `Selective` sits strictly between: all candidate dependencies are statically visible (an over-approximation across all branches), but only the taken branch's effects execute at run time.
 
-A provenance flag carried throughout this skill: the local copy of Mokhov, Mitchell and Peyton Jones, "Build Systems à la Carte" is the ICFP 2018 version, which *predates* Selective functors.
+A provenance flag carried throughout this skill: it cites Mokhov, Mitchell and Peyton Jones, "Build Systems à la Carte" in the ICFP 2018 version, which *predates* Selective functors.
 Selective was introduced in the authors' 2019 "Selective Applicative Functors" and folded into the JFP 2020 extended version.
 Wherever Selective is invoked — including the `Applicative ⊂ Selective ⊂ Monad` placement above — that material is reconstructed from the follow-on work, not the 2018 text, and is flagged as such at each use.
 

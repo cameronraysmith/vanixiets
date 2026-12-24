@@ -243,7 +243,7 @@ The F-algebra structure — the fold that makes replay deterministic — lives e
 
 `decide` is the *output / readout leg*.
 It is not the F-algebra, and it is not, on its own, a coalgebra: it is the map that, given the current (already-folded) state and a command, reads out the events to emit.
-Earlier informal presentations of this material called `(decide, evolve)` an *adjoint pair* — `decide` the left adjoint, `evolve` the right adjoint, with unit/counit equations.
+Informal presentations sometimes call `(decide, evolve)` an *adjoint pair* — `decide` the left adjoint, `evolve` the right adjoint, with unit/counit equations.
 That framing overstates the structure: no adjunction between a command category and an event category with state as pivot is established by any source consulted here, and the unit/counit story does not actually hold up.
 Do not call `(decide, evolve)` an adjoint pair.
 
@@ -477,4 +477,4 @@ For laws and property tests, see preferences-algebraic-laws.
 For aggregate and domain design, see preferences-domain-modeling.
 For operational event sourcing, see preferences-event-sourcing.
 For FRP and reactive streams, see preferences-functional-reactive-programming.
-For the Lean-to-Rust round trip that turns these specifications into checked implementations, see refinement-driven-development, which owns all verification process.
+For checking an implementation against these specifications, by default with tests that run both on the same cases and with a proof about lifted Rust only where a promise earns one, see refinement-driven-development, which owns all verification process.

@@ -308,9 +308,9 @@ Participants should include business leadership to identify strategic differenti
 Domain experts help validate whether proposed core domains actually contain sufficient complexity to warrant the classification.
 
 Outputs include a Core Domain Chart with sub-domains plotted and classified, documentation of why specific domains classified as core, and investment guidelines specifying appropriate modeling rigor per classification.
-For example, core domains might warrant Idris2 specifications with dependent types, supporting domains use Rust with newtype wrappers, and generic domains use TypeScript with runtime validation.
+For example, a core domain might hold promises that warrant a proof in its Lean specification, a supporting domain might need newtype wrappers with smart constructors, and a generic domain might need only a bought component behind a thin typed interface.
 
-Algebraic interpretation uses core domain classification to determine type sophistication.
+Algebraic interpretation uses core domain classification to guide where type sophistication is likely to pay off.
 Core domains benefit from the strongest invariants expressible in the type system, potentially including dependent types that prove properties like "invoice totals equal sum of line items" or "shipment addresses match validated addresses in customer system".
 Supporting domains use simpler refined types and smart constructors that enforce basic invariants without proof obligations.
 Generic domains may use commodity solutions with minimal custom types, relying on integration patterns rather than deep modeling.
@@ -523,7 +523,7 @@ This pattern acknowledges that team reorganization may be infeasible politically
 The risk is creating awkward domain boundaries that increase coordination overhead, so document the compromises and revisit when organizational flexibility increases.
 
 Blending definition and coding eliminates the hard boundary between discovery and implementation by specifying types in executable languages as discovery proceeds.
-After each EventStorming session, teams immediately encode discovered events as ADTs, commands as functions, and aggregates as modules.
+After each EventStorming session, teams encode discovered events as ADTs, commands as functions, and aggregates as modules, as provisional code that the next session may discard.
 This pattern provides rapid feedback on whether domain concepts compose well and surfaces modeling questions that guide next discovery sessions.
 The risk is premature commitment to structures before understanding stabilizes, so use languages with good refactoring support and expect significant churn.
 
@@ -556,8 +556,8 @@ Each sub-domain gets a top-level module directory containing its types, function
 Public APIs exported from subdomain modules use types and functions from the domain signature, while internal implementation uses concrete algebras.
 The module system enforces that cross-subdomain dependencies only occur through public APIs.
 
-Core domain classification from step 4 determines type sophistication.
-Core domains use dependent types or refinement types to encode complex invariants, supporting domains use smart constructors and runtime validation, generic domains use simple product and sum types with minimal custom validation.
+Core domain classification from step 4 shows where type sophistication is likely to pay off, and each promise is then decided on its own, by what tests cannot reach.
+Core domains usually hold more promises that earn dependent types or refinement types, supporting domains mostly need smart constructors and runtime validation, and generic domains mostly need simple product and sum types with minimal custom validation.
 For example, a core pricing domain might use dependent types proving that discounts never exceed 100% and total price equals base price minus discount, while a generic notification domain uses simple records with minimal validation.
 
 Message flows from step 5 become function compositions in Kleisli categories.
@@ -614,8 +614,8 @@ Taking photos of event storm boards without summarizing insights provides insuff
 Translate informal artifacts into documented architecture decision records, updated context maps, and annotated diagrams that persist beyond the workshop.
 
 Over-formalizing too early undermines the exploratory nature of discovery by committing to structures before understanding stabilizes.
-Encoding events as types immediately after the first EventStorming session discourages the refinement and reorganization natural to learning.
-Maintain informal artifacts through several iterations before formalizing to allow understanding to stabilize.
+Treating the types encoded after the first EventStorming session as settled discourages the refinement and reorganization natural to learning.
+Maintain informal artifacts through several iterations before formalizing to allow understanding to stabilize; types written earlier, as when blending definition and coding, stay provisional until then.
 Use spike implementations for validation without committing to production use.
 
 ## See also

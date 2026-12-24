@@ -33,9 +33,9 @@ This skill is the formulation half of the concept layer in a two-layer group.
 The concept layer pairs atdd-outer-loop (orchestration, routing gates, and the when-BDD boundary) with this skill (Gherkin authoring craft and the observable-outcome discipline).
 The runner layer is bdd-step-definitions, which binds a formulated feature to a native test runner.
 
-The pointers run one direction only.
-This skill points up and across to atdd-outer-loop and the fleet skills it depends on, and the runner points up to this skill and to atdd-outer-loop.
-Nothing points back down, so a change to a runner never forces a change to the craft, and the craft stays independent of any one language's binding mechanism.
+The dependencies run one direction only.
+This skill depends on atdd-outer-loop and the other concept skills it names, and the runner layer depends on this skill and on atdd-outer-loop.
+This skill names the runner layer only to send binding work there, and none of its rules rests on a runner, so a change to a runner never forces a change to the craft, and the craft stays independent of any one language's binding mechanism.
 
 ## BRIEF
 

@@ -9,8 +9,8 @@ description: Uncomment-driven workflow for auditing and removing noise comments 
 
 This skill is the operational enforcement arm of the code-comments policy defined in `preferences-style-and-conventions` §"Code comments"; it does not restate that policy but drives it over real trees.
 It is a workflow sibling to `preferences-git-history-cleanup`, and like it, a comment-only cleanup is a legitimate standalone change.
-The tool's own usage skill is `uncomment`, written by its upstream and pinned to the same release as `uncomment-bin`; load it for the commands, the scan record fields, `keep`, tag linting, configuration layering and the Rust library.
-This skill adds what that one leaves out: the policy's cautions about what uncomment removes by default and why it never runs unattended, the classification gate between census and apply, and this repository's configuration, the hardened `uncomment.toml` template beside this file.
+The tool's own usage skill is `uncomment`, written by its upstream; load it for the commands, the scan record fields, `keep`, tag linting, configuration layering and the Rust library.
+This skill adds what that one leaves out: the policy's cautions about what uncomment removes by default and why it never runs unattended, the classification gate between census and apply, and a hardened configuration, the `uncomment.toml` template beside this file.
 
 ## Needs
 
@@ -19,14 +19,14 @@ This skill adds what that one leaves out: the policy's cautions about what uncom
 
 ## The tool: uncomment
 
-The workflow is built on this repository's `uncomment-bin` package (`pkgs/by-name/uncomment-bin`), a tree-sitter comment remover whose bare invocation is allow-by-default, not deny-by-default: it preserves TODO, FIXME, HACK, XXX, NOSONAR (in any case), NOTE and WARNING (upper case only), the `~keep` marker, doc comments, and linting directives (eslint-disable, clippy::, noqa, and similar; these are case-sensitive, so `# NOQA` is removed) unless told otherwise, and removes everything else.
+The workflow is built on [uncomment](https://github.com/polylint/uncomment) (`cargo install uncomment`, or another of the packages its README lists), a tree-sitter comment remover whose bare invocation is allow-by-default, not deny-by-default: it preserves TODO, FIXME, HACK, XXX, NOSONAR (in any case), NOTE and WARNING (upper case only), the `~keep` marker, doc comments, and linting directives (eslint-disable, clippy::, noqa, and similar; these are case-sensitive, so `# NOQA` is removed) unless told otherwise, and removes everything else.
 `--remove-todo`, `--remove-fixme`, and `--remove-doc` opt back into removing those specific preserved categories one at a time, and `--no-default-ignores` drops the pattern-based preservation (directives, license words, HACK/XXX/NOSONAR/NOTE, header markers) but still keeps TODO, FIXME, and doc comments; only `--no-default-ignores -r -f -d` behaves deny-by-default, and even then a `~keep` comment survives.
 It offers `--dry-run` and `--dry-run --diff` (no writes; `--diff` without `--dry-run` writes), `--check` (a dry run that prints each removable comment as `path:line:col: text` and exits 1 if any would be removed, 0 if none, and 2 when the check cannot complete: a missing explicit path, even next to valid ones, a rejected config, or `--diff` passed alongside), a `scan` subcommand that reports every comment with its verdict and preservation reason without writing anything, a `~keep` always-preserve escape hatch, path exclusion via `--exclude <GLOB>` or the `exclude` config key, and case-sensitive substring `preserve_patterns` in a `.uncomment.toml` (global merges into per-language; `-i` on the command line is case-sensitive too).
 A glob argument that matches nothing makes `--check` inspect zero files and exit 0, so read the "N file(s) checked" count rather than trusting the exit code alone.
 A `~keep` on any line of a contiguous run of line comments keeps the whole run (scan reports the neighbours as `extended_by_neighbour_marker`), so one marker can shield prose you meant to cut.
 Unknown config keys are a load error that aborts the run (exit 1, or 2 under `--check`), and the legacy `.uncommentrc.toml` and bare `uncomment.toml` names are still read but print a deprecation warning, which is why a walk over this skill's own directory picks up the template beside it as config.
-Its "warning: removed N potentially important comment(s)" message is not a dependable signal: a small `--no-default-ignores` run that strips SPDX and `noqa` lines prints no warning at all, while a large, heterogeneous tree can trigger it under plain default flags (a default run over this repository's `modules/` printed it for 48 comments), and `-q/--quiet` suppresses it entirely, so its absence is not evidence the diff needs no review.
-The behavior this section and the rest of this skill describe was established against `uncomment-bin` 3.12.1.
+Its "warning: removed N potentially important comment(s)" message is not a dependable signal: a small `--no-default-ignores` run that strips SPDX and `noqa` lines prints no warning at all, while a large, heterogeneous tree can trigger it under plain default flags, and `-q/--quiet` suppresses it entirely, so its absence is not evidence the diff needs no review.
+The behavior this section and the rest of this skill describe was established against uncomment 3.12.1.
 
 ## Why uncomment is never run unattended
 
@@ -76,11 +76,11 @@ Exclude vendored, generated, and upstream-mirrored trees that are not already gi
 Watch for cross-branch file collisions with any active VCS chains, and keep dry-run-first discipline before every apply.
 A hardened starting config ships beside this skill at `uncomment.toml`.
 3.12.1 already preserves formatter and linting pragmas, XXX, `tflint-ignore`, and license/copyright word forms by default anywhere in a file, and preserves "DO NOT EDIT"/"Generated by" markers by default within the first 10 lines, so the config only needs to close what's still missing at any position: `SAFETY:`, the `-*- coding: -*-` declaration, `WORKAROUND`, bare copyright symbols, code-generation markers outside the header window or without the recognized phrasing, bare `rustfmt`, and managed-block sentinels.
-Its patterns are case-sensitive (3.10.2 behaved the same), so the generation-marker entries list each spelling, while `WORKAROUND`, `BEGIN `/`END `, and `SAFETY` deliberately match upper case only: a lowercase "end of loop" is prose, and judging it is the classify step's job.
+Its patterns are case-sensitive, so the generation-marker entries list each spelling, while `WORKAROUND`, `BEGIN `/`END `, and `SAFETY` deliberately match upper case only: a lowercase "end of loop" is prose, and judging it is the classify step's job.
 Copy it to the target repository root as `.uncomment.toml` and treat it as a targeted-assist config for a specific run, not a standing repo-wide policy; a pre-existing `.uncommentrc.toml` or `uncomment.toml` there still loads but should be renamed, and any key 3.12.1 does not recognize will abort the run.
 `uncomment init` in 3.12.1 starts the file it writes with a `#:schema` directive pointing at upstream's JSON Schema for editor completion; the template omits it and validates against that schema as is.
 
 ## Cross-links
 
 The owning policy this skill enforces is `preferences-style-and-conventions` §"Code comments".
-For the sibling cleanup workflow see `preferences-git-history-cleanup`; for severity grading and adversarial verification of proposed cuts see `preferences-validation-assurance`; for the classification fan-out see `dispatching-parallel-agents` and `preferences-workflow-orchestration-algebra`; and the tool itself is this repository's `uncomment-bin` package at `pkgs/by-name/uncomment-bin`.
+For the sibling cleanup workflow see `preferences-git-history-cleanup`; for severity grading and adversarial verification of proposed cuts see `preferences-validation-assurance`; for the classification fan-out see `dispatching-parallel-agents` and `preferences-workflow-orchestration-algebra`; and the tool itself is upstream's [uncomment](https://github.com/polylint/uncomment).

@@ -93,7 +93,7 @@ The framing is: ArviZ defines *what* to compute and visualize; our Arrow-native 
 ## Diagnostic threshold delineation
 
 Different inference paradigms require fundamentally different diagnostics.
-Applying chain-convergence diagnostics to amortized inference, or approximator-calibration diagnostics to MCMC, is a category error.
+Applying chain-convergence diagnostics to amortized inference, or diagnostics of a trained network to MCMC, is a category error.
 The following delineation clarifies which diagnostics belong to which paradigm and which are shared.
 
 ### Sampling-based inference (MCMC, HMC, VI)
@@ -108,8 +108,9 @@ They are irrelevant to amortized simulation-based inference because there are no
 
 ### Simulation-based inference (amortized NPE, NLE, NRE)
 
-These diagnostics assess approximator calibration and recovery quality.
-They are irrelevant to sampling-based inference because there is no trained approximator to calibrate.
+These diagnostics assess calibration and recovery quality.
+The first five, from SBC to NRMSE, need only posteriors fitted to a simulated ensemble, so they apply to sampling-based inference as well wherever Step 9 has fitted that ensemble.
+The last two examine a trained network, so they do not apply to sampling-based inference as they stand.
 
 - SBC rank uniformity via log-gamma statistic (Modrak et al. 2025, *Bayesian Analysis*): a quantitative test for rank uniformity that is more sensitive than visual ECDF inspection, providing a scalar test statistic with known null distribution
 - Calibration ECDFs with simultaneous confidence bands: continuous generalization of SBC rank histograms that reveal the pattern of miscalibration (over-concentration, under-concentration, bias) across the full probability range
@@ -123,7 +124,7 @@ They are irrelevant to sampling-based inference because there is no trained appr
 
 These diagnostics apply regardless of the inference method, addressing model adequacy rather than computational faithfulness.
 
-Prior predictive checks (Step 5) verify that the prior generates plausible observations according to domain expertise thresholds.
+Prior predictive checks (Step 7) verify that the prior generates plausible observations according to domain expertise thresholds.
 This is a property of the generative model, independent of how inference will be performed.
 
 Posterior retrodictive checks (Step 14) verify that posterior samples reproduce observed data patterns when fed back through the simulator.

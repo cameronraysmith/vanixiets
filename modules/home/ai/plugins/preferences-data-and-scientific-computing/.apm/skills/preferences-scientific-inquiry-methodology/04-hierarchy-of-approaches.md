@@ -71,8 +71,9 @@ They serve the abductive function — generating candidate hypotheses — but th
 ## The tier boundary that matters most
 
 The critical boundary in this hierarchy is between Tiers 1-4 and Tier 5.
-Tiers 1-4 all share a common structure: a mechanistic generative model defines the scientific hypothesis, and computational tools (analytical, sampling-based, or neural) serve that model.
-The interpretability of scientific claims is preserved because the claims are about the generative model's parameters and mechanisms, not about the computational tool's internal representations.
+Tiers 1-4 all share a common structure: an explicitly stated model carries the scientific claims, and computational tools (analytical, sampling-based, or neural) serve that model.
+In Tiers 1, 2 and 4 that model is a mechanistic generative model that defines the scientific hypothesis; in Tier 3 it is phenomenological, and its claims are not about mechanism.
+The interpretability of scientific claims is preserved because the claims are about the stated model's parameters and, outside Tier 3, its mechanisms, not about the computational tool's internal representations.
 
 Tier 5 inverts this relationship: the computational tool *is* the model, and scientific claims must be extracted from its internal representations — a process that lacks severity.
 

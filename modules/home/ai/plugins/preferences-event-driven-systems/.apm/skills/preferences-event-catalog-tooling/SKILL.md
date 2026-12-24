@@ -126,12 +126,11 @@ Commands should document their functional semantics, not just payload shape.
 id: place-order
 name: PlaceOrder
 version: 1.0.0
-summary: Request to create a new order
+summary: Place a new order
 owners:
   - order-service
 producesEvents:
   - order-placed
-  - order-validation-failed
 ---
 
 ## Functional signature
@@ -143,8 +142,7 @@ placeOrder :: PlaceOrderCommand -> OrderState -> Either OrderError [OrderEvent]
 ## Validation rules
 
 This command validates against current aggregate state per railway-oriented
-composition. Validation failures produce `OrderValidationFailed` events
-rather than exceptions.
+composition. Validation failures return an `OrderError` and produce no event.
 
 - Idempotency: Resubmitting with same key returns existing order
 - Inventory: Validates product availability before acceptance
@@ -206,7 +204,7 @@ Each distinct event identified during EventStorming gets a catalog entry documen
 The catalog entry should reference which aggregate's Decider produces the event.
 
 Blue sticky notes (commands) become command entries.
-Commands document the full functional signature including preconditions (state requirements), the events produced on success, and error events produced on validation failure.
+Commands document the full functional signature including preconditions (state requirements), the events produced on success, and the errors returned on validation failure; a refusal gets an event only where the refusal itself is worth recording, with the reason stated.
 The railway-oriented composition of validation rules appears in the command documentation.
 
 Yellow sticky notes (aggregates) inform service and Decider documentation.
@@ -321,10 +319,10 @@ The catalog provides the audit trail for schema governance decisions.
 ## Future considerations
 
 This document may evolve into an `event-driven-development/` subdirectory if additional topics warrant expanded coverage.
-Potential future documents include:
-
-*Event Modeling* (Greg Young, Adam Dymitruk) as a complementary technique to EventStorming focusing on swimlane visualization and specification by example.
+*Event Modeling*, a complementary technique to EventStorming focusing on swimlane visualization and specification by example, has a skill of its own, `preferences-event-modeling`.
 Event Modeling produces artifacts that translate directly to catalog entries with additional temporal structure.
+
+Potential future documents include:
 
 *AsyncAPI* for machine-readable event schema documentation that complements human-readable EventCatalog entries.
 

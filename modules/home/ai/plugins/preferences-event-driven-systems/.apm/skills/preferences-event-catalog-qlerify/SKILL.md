@@ -199,11 +199,11 @@ SELECT
     s.name::VARCHAR as schema_name,
     s.type::VARCHAR as schema_type
 FROM read_json_auto('export.json') AS root,
-    unnest(root.schemas) AS s
-WHERE s.entityId::VARCHAR NOT IN (
+    unnest(root.schemas) AS t(s)
+WHERE s.id::VARCHAR NOT IN (
     SELECT c.schemaId::VARCHAR
-    FROM unnest(root.domainEvents) AS e,
-        unnest(e.cards) AS c
+    FROM unnest(root.domainEvents) AS u(e),
+        unnest(e.cards) AS w(c)
     WHERE c.schemaId IS NOT NULL
 );
 
@@ -1025,7 +1025,7 @@ The parent-child chains in Qlerify exports encode this temporal ordering.
 Flow steps preserve sequential composition, and the flow visualization communicates that events are elements in a temporal sequence, not isolated messages.
 
 Commands are validated functions producing events.
-Command MDX should describe validation rules (preconditions) and the events produced on success versus failure.
+Command MDX should describe validation rules (preconditions) the events produced on success, and the errors returned on refusal; a refusal has an event only where the refusal itself is worth recording, with the reason stated.
 Use railway-oriented composition language: "validation rules enforced before command acceptance" rather than "command validation".
 
 Aggregates implement the Decider pattern.
@@ -1111,7 +1111,7 @@ This workflow can be extended to handle additional Qlerify features as they beco
 Bounded context support: When Qlerify exports include populated `boundedContexts` arrays, extend Phase 2 to generate multiple domains with context mapping documentation per `preferences-bounded-context-design`.
 
 Channel extraction: EventCatalog supports channels (message buses, topics, queues) as first-class entities.
-Currently we generate placeholder channels (command-bus-channel, event-bus-channel).
+This workflow generates no channels.
 Future versions could extract channel metadata from Qlerify if exports include infrastructure details.
 
 AsyncAPI integration: Generate AsyncAPI specifications alongside EventCatalog MDX for machine-readable event contracts that support runtime validation.

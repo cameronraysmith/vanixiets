@@ -184,5 +184,5 @@ See [`04-history-investigation.md`](04-history-investigation.md) for the full pi
 
 ## GitHub PR and Issue creation safety
 
-GitHub's immutability policies require careful workflow to avoid permanent unwanted records.
-For the full protocol covering placeholder content, draft-PR mode, cross-reference safety, and the uncertainty protocol, see [`06-github-pr-issue-safety.md`](06-github-pr-issue-safety.md).
+What a PR or issue publishes is hard to take back, so creating one requires a careful workflow to avoid unwanted records.
+For the full protocol covering title and description at creation, draft-PR mode, cross-reference safety, and the uncertainty protocol, see [`06-github-pr-issue-safety.md`](06-github-pr-issue-safety.md).

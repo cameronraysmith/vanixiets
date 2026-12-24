@@ -53,7 +53,7 @@ Orchestrates data pipelines across multiple databases.
 
 ## Directory structure
 
-Canonical layout for schema versioning with Atlas, sqlc, and SQLMesh:
+Layout for schema versioning with Atlas and sqlc, and with SQLMesh in a project that already uses it:
 
 ```
 project/
@@ -74,9 +74,9 @@ project/
 Change the table's Arrow schema.
 Write the migration that brings the stored table to it, as PostgreSQL-compliant DDL.
 Atlas validates and applies migrations to PostgreSQL.
-SQLMesh reads the same files and transpiles to DuckDB via sqlglot.
+In a project that uses SQLMesh, it reads the same files and transpiles to DuckDB via sqlglot.
 sqlc generates type-safe code (Pydantic, TypeScript, Go) from migrations.
-All three tools read the same migration files, so none of them needs a second copy of the DDL.
+The tools read the same migration files, so none of them needs a second copy of the DDL.
 A check compares the resulting table and the generated types with the Arrow schema.
 
 ```
@@ -261,9 +261,8 @@ SQLMesh automatically transpiles PostgreSQL to DuckDB via sqlglot.
 
 ## Migration patterns
 
-Write PostgreSQL-compliant DDL that works on both PostgreSQL and DuckDB.
-Avoid database-specific extensions and types.
-Test migrations on both databases before committing.
+Write PostgreSQL-compliant DDL.
+Where the same migrations must also run on DuckDB, avoid database-specific extensions and types, and test the migrations on both databases before committing.
 
 ### Safe patterns
 
@@ -323,13 +322,14 @@ For patterns on modeling domain types in schemas and generated code:
 
 Apply these patterns to:
 - Model order status as ENUM instead of VARCHAR
-- Use DOMAIN types for validated fields (email_address, positive_int)
+- Use DOMAIN types for validated fields (email_address, positive_int) where only PostgreSQL runs the migrations; DuckDB has no DOMAIN types, so use CHECK constraints where it runs them too
 - Generate discriminated unions from ENUMs (Python Union, TypeScript discriminated union, Go sealed interface)
 - Generate Result-returning query functions instead of exception-throwing
 - Enforce schema constraints so invalid states cannot exist
 
 ## Cross-database compatibility
 
+This section applies where the same migrations must also run on DuckDB.
 DuckDB's SQL dialect closely follows PostgreSQL conventions.
 Most PostgreSQL DDL works directly in DuckDB via transpilation.
 Key differences are documented and avoidable.
@@ -509,7 +509,7 @@ ALTER TABLE users ADD CONSTRAINT check_user_role
 
 ### Incremental models
 
-Use SQLMesh for incremental processing of versioned data:
+In a project that uses SQLMesh, use it for incremental processing of versioned data:
 
 ```sql
 -- models/analytics/daily_user_activity.sql
@@ -567,7 +567,7 @@ vim migrations/006_add_feature.sql
 atlas migrate diff --env dev
 atlas migrate apply --env dev
 
-# 3. Test on DuckDB via SQLMesh
+# 3. Where the project uses SQLMesh, test on DuckDB with it
 sqlmesh plan dev
 
 # 4. Regenerate type-safe code

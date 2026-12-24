@@ -12,6 +12,14 @@ In one breath: treat the capability interface as the stable primitive and any ca
 
 ## The thesis
 
+The direction of travel for every project; "the operating principles above" are those of `preferences-essential-complexity`:
+
+> Always remember to fallback to using practical features and architectural patterns that emphasize algebraic data types, type-safety, and functional programming as is feasible within a given programming language or framework's ecosystem (possibly with the addition of relevant libraries, e.g. basedpyright, beartype, dbrattli/Expression in python) without losing sight of the fact that the ideal toward which such integration converges is not any single monad-transformer stack but a conjectural internal language of compositional software architecture — a graded, multimodal, adjoint, dependent type theory of higher-order algebraic effects and coeffects — which we approach asymptotically, factoring each concern through an adjunction and discharging effects through capability interfaces implemented by handlers (a transformer stack being only one leaky interpreter of such an interface).
+> Succinctly, side effects should be explicit in type signatures and isolated at boundaries to preserve compositionality.
+> That ideal is approached asymptotically and partially realized today, even when the runtime is untyped, by keeping a type-checkable Lean specification beside the implementation and closing the spec-to-code gap through refinement and translation validation.
+>
+> That ideal governs direction of travel; the operating principles above govern what ships today — nothing lands that does not pay rent in enforced invariants or delivered value.
+
 The organizing claim of this skill is that good architecture *factors every concern through an adjunction* `F ⊣ U`.
 That is a routing heuristic, not a theorem: when a best abstraction exists it is the left adjoint of a Galois connection, but not every useful abstraction is a full Galois connection, so the slogan earns its keep only when you exhibit the specific defining law per concern (see abstraction-as-adjunction.md).
 

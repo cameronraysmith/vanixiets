@@ -487,14 +487,8 @@ class ObservationsProcessed:
     processing_time: timedelta
     timestamp: datetime
 
-@dataclass(frozen=True)
-class ProcessingFailed:
-    """Event: processing failed."""
-    error: ProcessingError
-    timestamp: datetime
-
-# Union of possible events
-ProcessingEvent = ObservationsProcessed | ProcessingFailed
+# Union of possible events; a refused or failed command returns an error instead
+ProcessingEvent = ObservationsProcessed
 
 @dataclass(frozen=True)
 class ModelTrained:
@@ -702,7 +696,7 @@ def calibrate_rust(
 
     Serialization:
     - params: JSON
-    - data: NumPy → zero-copy buffer
+    - data: NumPy → bytes (one copy)
     - result: JSON
     """
     try:
@@ -756,7 +750,7 @@ Generate code:
 
 Which schema mechanism fits depends on what the type is.
 Tables have one Arrow authority each, and each project chooses how that schema comes about: written by hand in the language that owns the writes, or generated from a schema language, LinkML being one option with pydantic, TypeScript, SQL DDL, JSON Schema, and protobuf bindings for product-oriented data like the `calibration.schema.json` above.
-Domain types with alternatives are written straight from the specification, directly in each target language.
+Domain types with alternatives are written straight from the specification, directly in each target language; a generated type with alternatives, such as `CalibrationError` above, only carries values across the boundary and is translated to and from the domain type there.
 See preferences-data-modeling for both in full, and spec-anchored-architecture for keeping a Lean specification as the map of the codebase.
 
 ## Strategic architecture

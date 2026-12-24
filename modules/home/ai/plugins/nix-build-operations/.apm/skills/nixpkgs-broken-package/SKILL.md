@@ -55,7 +55,7 @@ Present findings:
 - **Package(s)**: name and system(s) affected
 - **Root cause**: why it's broken (compiler issue, test failure, dependency)
 - **Upstream status**: links to hydra/issues/PRs
-- **Recommended strategy**: A/B/C/D with rationale
+- **Recommended strategy**: one of the strategies in the quick reference, with rationale
 - **Implementation**: exact code change with file path
 
 Wait for approval before implementing.

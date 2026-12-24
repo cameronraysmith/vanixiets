@@ -97,7 +97,8 @@ eventcatalog/
 │       └── schema.json
 ├── queries/
 │   └── [QueryName]/
-│       └── index.mdx
+│       ├── index.mdx
+│       └── schema.json
 ├── services/
 │   └── [ServiceName]/
 │       └── index.mdx

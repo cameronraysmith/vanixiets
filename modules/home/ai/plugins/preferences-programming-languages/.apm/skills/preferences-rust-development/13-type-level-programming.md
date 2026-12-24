@@ -307,7 +307,8 @@ fn validate_username(s: &str) -> Result<(), UsernameError> {
 pub struct Username(String);
 ```
 
-**Serde integration**: Validation runs automatically during deserialization, rejecting invalid payloads at the boundary.
+**Serde integration**: For a newtype outside the domain layer, such as a request parameter, validation runs automatically during deserialization, rejecting invalid payloads at the boundary.
+Domain types derive no Serde: a type at the boundary, such as the stored form of an event, carries the format; see "Serialization boundaries" in [04-api-design.md](04-api-design.md#serialization-boundaries).
 
 ```rust
 #[nutype(
@@ -324,7 +325,7 @@ pub struct PageSize(u32);
 | Scenario | Recommendation |
 |----------|----------------|
 | Simple range or string constraints | nutype |
-| Serde integration needed | nutype |
+| Serde integration needed, outside the domain layer | nutype |
 | Cross-field validation | Manual (nutype validates single fields) |
 | Maximum compile-time control | Manual |
 | Complex custom error types | Either (nutype supports `with = fn`) |

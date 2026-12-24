@@ -52,7 +52,7 @@ pub fn example_function() -> Result<(), Error> {
 - Descriptive and complete, not just repeat function name
 - Under 15 words for readability in listings
 - Avoid implementation details; focus on what, not how
-- Does not end with a period (by convention)
+- Ends with a period, like any full sentence
 
 **Examples section**:
 - Include runnable code demonstrating common use cases

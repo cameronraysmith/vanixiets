@@ -69,7 +69,7 @@ Individual packages and their test derivations share this resolved dependency se
 Binary caches store pre-built derivations indexed by store path hash.
 When a derivation's store path matches an entry in a binary cache, the pre-built result is downloaded instead of building locally.
 
-niks3 is a NixOS module (`nix/nixosModules/niks3.nix`) that provides a binary cache backed by S3-compatible storage.
+niks3 (`Mic92/niks3`) provides a binary cache backed by S3-compatible storage; take it as a flake input and import the NixOS module it exports as `nixosModules.niks3`.
 Cloudflare R2 is the recommended backend for self-hosted deployments.
 niks3 handles signing (derivations are signed with the cache's private key before upload), garbage collection (removing derivations that are no longer referenced), and serving (HTTP endpoint that nix clients query for narinfo and nar files).
 
@@ -102,7 +102,7 @@ The `extra-` prefix appends to the user's existing configuration rather than ove
 
 ## GitHub Actions job-result cache
 
-The `cached-ci-job` composite action provides a caching layer above the nix layer.
+A composite action that the repository defines for itself, under `.github/actions/`, can provide a caching layer above the nix layer.
 It computes SHA256 hashes of glob-matched source files (e.g., `src/**/*.rs`, `Cargo.lock`, `Cargo.toml`) to produce a cache key.
 When the key matches a prior successful run, the entire GitHub Actions job exits early without invoking nix at all.
 

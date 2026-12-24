@@ -17,7 +17,7 @@ If the proposition is instead quantified over all inputs or over all orders of e
 | Invariant rejection | The system refusing an illegal command at its surface, with the reason observable | BDD scenario | `bdd-gherkin-formulation` |
 | Observable effect / coeffect | That a concrete operation incurs a specific observable effect grade or demands a specific input | BDD scenario | `bdd-gherkin-formulation` |
 | Observable runtime computation | A computed observation (an area uses π; a runtime type is rejected at a boundary) | BDD scenario | `bdd-gherkin-formulation` |
-| Universal / algebraic law | A monoid, semiring, or homomorphism law, a functor or monad law — anything ∀-quantified | Property / law test | `preferences-algebraic-laws` |
+| Universal / algebraic law | A monoid, semiring, or homomorphism law, a functor or monad law | Property / law test | `preferences-algebraic-laws` |
 | General / metamorphic / model-based property | A ∀-quantified property, a metamorphic relation between two runs, or a stateful model-based invariant that is not a named algebraic law | Property test | `executable-specification-testing` |
 | Design-by-contract precondition / postcondition / invariant | That a concrete operation's checked pre/post-condition or a class/type invariant holds at runtime | Contract check (runtime assertion) | `executable-specification-testing` |
 | Symbolic edge exploration | Coverage of a symbolic input space beyond example rows | Symbolic (CrossHair/SMT) or property test | `executable-specification-testing` |
@@ -36,7 +36,7 @@ In scope for BDD are the decider lifecycle and its invariant rejections, the ser
 Out of scope, each left on its existing gate, are static exhaustiveness (the type checker, such as basedpyright in strict mode), the Lean proofs (`lake build`), symbolic checking (the CrossHair backend), the pure algebraic monoid, semiring, and homomorphism laws (Hypothesis property tests), and whether a dependency imports (a smoke test).
 None of these may be moved into the BDD suite; each must remain discharged by its own gate.
 
-The specification can also record where a scenario sits among witnesses: a Lean proof witnesses more than a Hypothesis property, which witnesses more than a Gherkin scenario, so a scenario is a high-legibility, low-rigor example certificate that complements but never substitutes for a property or a proof, and adding it does not reduce the rigor carried by the deeper witnesses.
+The specification can also record where a scenario sits among witnesses: a Hypothesis property runs the code on many more cases than a Gherkin scenario does, and a Lean proof covers every case of what it is about, which is the model and not the code unless the code itself was lifted, so a scenario is a high-legibility, low-rigor example certificate that complements but never substitutes for a property or a proof, and adding it does not reduce the rigor carried by the other witnesses.
 The practical reading is that routing a proposition out of BDD is not a demotion; it is placing the proposition on the gate that actually witnesses it, while BDD carries the legible behavioral shadow.
 
 ## The routing example that most often trips the gate

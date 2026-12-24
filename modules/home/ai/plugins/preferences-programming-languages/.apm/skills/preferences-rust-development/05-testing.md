@@ -328,7 +328,7 @@ mod tests {
         let err = result.unwrap_err();
 
         match err {
-            CalibrationError::QualityBelowThreshold { quality_score, threshold } => {
+            CalibrationError::QualityBelowThreshold(quality_score, threshold) => {
                 assert!(quality_score < threshold);
             }
             _ => panic!("Expected CalibrationError::QualityBelowThreshold"),

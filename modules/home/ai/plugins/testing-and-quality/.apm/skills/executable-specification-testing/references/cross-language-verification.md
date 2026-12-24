@@ -14,7 +14,7 @@ Cells resting on model knowledge are marked *(model knowledge)* explicitly, and 
 | Lean 4 | Plausible (`Testable`/`SampleableExt`/`Shrinkable`, the `plausible` tactic) | dependent/refinement types native to the type theory (subtypes `{x // p x}`, static — no runtime check) | SMT tactics via external solver *(model knowledge)* — the Charon/Aeneas path is **functional translation, not SMT** (a `refinement-driven-development` handoff) |
 | TypeScript | fast-check *(model knowledge)* | runtime validators / smart constructors, e.g. zod, io-ts *(model knowledge)* | research gap: ExpoSE, SymJS *(model knowledge)* |
 
-The DbC/refinement column reads along a verification tier: a contract is a proof obligation discharged as high on the ladder as the language allows, and its runtime check is enabled exactly when nothing higher subsumes it.
+The DbC/refinement column reads along a verification tier: a contract is a proof obligation discharged as high on the ladder as the promise earns, by the rule in `preferences-validation-assurance`, "How far to verify a promise", and as the language allows, and its runtime check is enabled exactly when nothing higher subsumes it.
 Python's icontract check stays enabled as the load-bearing net because the type system cannot discharge the predicate statically — the same rationale that keeps beartype's runtime enforcement on.
 Rust's `contracts` runtime `assert!` is the executable fallback: once Creusot, Kani, or Prusti (the SMT/concolic column) statically discharges the contract, the compile-time guarantee subsumes the assertion and the compiler may elide it.
 Haskell's LiquidHaskell and Lean's dependent/refinement types are discharged statically with no runtime check at all.

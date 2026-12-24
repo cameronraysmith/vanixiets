@@ -1,7 +1,7 @@
 # beads overview
 
 This reference places beads in the PM model as an optional local fine-grained drill-down sublayer.
-It documents where beads fits and how it maps to Linear; the bd CLI and the full beads workflow are the issues-beads skill, which this reference routes to rather than duplicating.
+It documents where beads fits and how it maps to Linear; the bd CLI documents itself in `bd --help`, which this reference routes to rather than duplicating.
 beads is not a second tracker competing with Linear or OpenSpec; it is a sublayer beneath the OpenSpec requirements document.
 
 ## The optional drill-down sublayer
@@ -31,5 +31,5 @@ It applies only when a beads drill-down is actually in use; the primary cross-re
 
 ## Routing
 
-For all bd commands, the epic and dependency conventions, status management, and the closure policy, use the issues-beads skill (quick reference: issues-beads-prime).
+For all bd commands, the epic and dependency conventions, status management, and the closure policy, read `bd --help` and the help of each command.
 This hub does not restate them.

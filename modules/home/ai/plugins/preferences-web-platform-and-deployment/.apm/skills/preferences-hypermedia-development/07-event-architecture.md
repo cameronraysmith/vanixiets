@@ -64,7 +64,7 @@ Reconsider event sourcing when:
 - Team lacks experience with event sourcing patterns and learning curve is prohibitive
 
 Hybrid approach for SSE-based hypermedia: use event log for writes and domain events, but build specialized read models optimized for SSE projection.
-Events flow into read models via projection services, and SSE endpoints query read models for initial state then subscribe to updates.
+Events flow into read models via projection services, and SSE endpoints subscribe to updates, then query read models for the initial state.
 
 This gives you auditability and temporal reasoning for writes while maintaining query performance for real-time updates.
 The read model becomes a cache of the event log, disposable and rebuildable.
@@ -112,7 +112,6 @@ func projectOrderPlaced(event OrderPlaced) datastar.PatchElements {
     return datastar.PatchElements{
         Selector: "#order-status",
         Fragment: fragment,
-        MergeMode: datastar.MergeModeUpsertAttributes,
     }
 }
 ```
@@ -205,7 +204,7 @@ Complete event flow from domain event to browser update:
 The projection service subscribes to the event store (or event bus/log) and maintains read models by applying events.
 As events arrive, the projection service updates its read model and may emit patch events (PatchElements or PatchSignals).
 
-SSE endpoints query the read model to send initial state on connection, then subscribe to projection updates.
+On connection, SSE endpoints subscribe to projection updates first, then query the read model and send the initial state, so no update between the two is lost (see `02-sse-patterns.md`, "Solution: subscribe before replay").
 When projection service emits patch events, SSE endpoint serializes them and sends over the HTTP stream.
 
 The browser receives SSE events and passes them to Datastar, which morphs the DOM or updates signals accordingly.
@@ -425,8 +424,8 @@ Command handlers validate commands against current state, then emit domain event
 
 ```go
 func (h *OrderHandler) PlaceOrder(cmd PlaceOrderCommand) error {
-    // Load current state from event log
-    order := h.eventStore.Rebuild(cmd.OrderID)
+    // Load current state from event log, with the version it was read at
+    order, version := h.eventStore.Rebuild(cmd.OrderID)
 
     // Validate command
     if err := order.CanPlaceOrder(cmd); err != nil {
@@ -439,7 +438,8 @@ func (h *OrderHandler) PlaceOrder(cmd PlaceOrderCommand) error {
         Items:   cmd.Items,
         Total:   calculateTotal(cmd.Items),
     }
-    return h.eventStore.Append(event)
+    // Fails if another command has saved to this stream since that version
+    return h.eventStore.Append(cmd.OrderID, version, event)
 }
 ```
 
@@ -516,7 +516,7 @@ Projection services can be scaled horizontally by partitioning events (e.g., by 
 
 ### SSE endpoint integration
 
-SSE endpoints query read model for initial state, then subscribe to patch broadcaster for updates.
+SSE endpoints subscribe to the patch broadcaster, then query the read model for initial state and send it before the buffered updates.
 
 ```go
 func sseOrderUpdates(w http.ResponseWriter, r *http.Request) {
@@ -531,6 +531,10 @@ func sseOrderUpdates(w http.ResponseWriter, r *http.Request) {
     w.Header().Set("Content-Type", "text/event-stream")
     w.Header().Set("Cache-Control", "no-cache")
 
+    // Subscribe before reading, so updates that arrive meanwhile are kept
+    patchChan := patchBroadcaster.Subscribe(orderID)
+    defer patchBroadcaster.Unsubscribe(orderID, patchChan)
+
     // Send initial state from read model
     initialState := readModel.GetOrder(orderID)
     sse.Event{
@@ -539,10 +543,7 @@ func sseOrderUpdates(w http.ResponseWriter, r *http.Request) {
     }.WriteTo(w)
     flusher.Flush()
 
-    // Subscribe to updates
-    patchChan := patchBroadcaster.Subscribe(orderID)
-    defer patchBroadcaster.Unsubscribe(orderID, patchChan)
-
+    // Then stream the updates
     for patch := range patchChan {
         sse.Event{
             Type: "patch",
@@ -584,13 +585,18 @@ func handleSubmitOrder(w http.ResponseWriter, r *http.Request) {
 func (s *OrderService) PlaceOrder(ctx context.Context, cmd PlaceOrderCommand) error {
     correlationID := ctx.Value("correlationID").(string)
 
+    order, version := s.eventStore.Rebuild(ctx, cmd.OrderID)
+    if err := order.CanPlaceOrder(cmd); err != nil {
+        return err
+    }
+
     event := OrderPlaced{
         OrderID:       cmd.OrderID,
         CorrelationID: correlationID,
         Items:         cmd.Items,
         Total:         calculateTotal(cmd.Items),
     }
-    return s.eventStore.Append(ctx, event)
+    return s.eventStore.Append(ctx, cmd.OrderID, version, event)
 }
 
 // 3. Projection service processes event

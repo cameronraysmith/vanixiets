@@ -59,7 +59,7 @@ Zave and Jackson's four dark corners become four things to check on any requirem
 Every term in *R* must be grounded in a designated world phenomenon.
 Ungrounded nouns are where requirements documents rot, because two readers resolve them differently and neither notices.
 
-*W* must be explicitly separated into indicative and optative.
+Statements in the vocabulary of the world must be explicitly separated into indicative ones, which belong to *W*, and optative ones, which belong to *R*.
 Indicative statements are true regardless of the machine; optative statements are what we want.
 Fusing them is the most consequential of the four failures and the hardest to see, because a justification clause inside an optative requirement reads as prose rather than as an assumption. When the assumption later becomes false, nothing notices.
 
