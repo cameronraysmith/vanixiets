@@ -8,9 +8,9 @@
 # with the gate refusing everything.
 #
 # The judge runs on every machine check: the comin settings only on enrolled
-# hosts, comin's absence on every other host, and the push-only path list on
-# every host in `hosts`, because advance-deploy reads that list before any
-# host is enrolled. `problems` judges the plan's own data and is asserted
+# hosts, comin's absence on every other host, and on every host in `hosts` that
+# no secret file is needed for activation, since neither a convergence nor the
+# fleet deployer sends one. `problems` judges the plan's own data and is asserted
 # empty by modules/checks/machines.nix.
 {
   config,
@@ -43,7 +43,6 @@ let
   operator = "crs58";
   inherit (config.flake.users.${operator}.meta) steeringKeys;
   signers = steeringKeys;
-  pushOnlyPaths = lib.importJSON ./fleet-convergence-push-paths.json;
 
   laptops = lib.filter (name: lib.elem "laptop" config.flake.lib.hosts.${name}.tags) hosts;
   lastHost = "magnetite";
@@ -107,7 +106,7 @@ let
   # - the last wave exactly [ lastHost ];
   # - the other hosts in the plan's order, blaming each host whose removal
   #   restores it; judged only when every host is in exactly one wave;
-  # - `enrolled`, `observeOnly` and the push-only list's hosts within `hosts`;
+  # - `enrolled` and `observeOnly` within `hosts`;
   # - the first wave with a converging host (enrolled, not observe-only) is
   #   the first wave, since a wave with none passes deploy's head to the next
   #   at once and that wave would converge without any soak;
@@ -120,7 +119,6 @@ let
       lastHost,
       enrolled,
       observeOnly,
-      pushOnlyHosts,
       signers,
       steeringKeys,
     }:
@@ -173,8 +171,6 @@ let
     ++ leadProblems
     ++ outside "enrolled" enrolled
     ++ outside "observe-only" observeOnly
-    ++ outside "listed in the push-only paths" pushOnlyHosts
-    ++ map (name: "${name} has no push-only path list") (lib.subtractLists pushOnlyHosts hosts)
     ++
       lib.optional (signers != steeringKeys)
         "flake.lib.fleetConvergence.signers is not ${operator}'s meta.steeringKeys, the one place a release signer is declared";
@@ -214,7 +210,7 @@ let
   #     memoryMax           MemoryMax of comin's unit, or null (NixOS)
   #     evalLock            whether the host evaluation lock is enabled (NixOS)
   #     gateScheduled       whether the gate's timer or launchd job is declared
-  #   pushOnly              { listed; declared; } for a host in `hosts`, else null
+  #   activationFiles       the committed paths of the secret files its generators need for activation, for a host in `hosts`, else [ ]
   #
   # `gateWaits` are the `waiting` values the host's gate accepts in the deploy
   # record. A gate that does not know one reads a record that holds it as
@@ -323,19 +319,9 @@ let
         ++
           lib.optional (!isObserveOnly && !lib.elem "machine-key" gateWaits)
             "${name} converges with a fleet-converge-gate that does not know the wait for a machine key, so it would read a deploy record that holds one as unreadable";
-      pushProblems = lib.optionals (facts.pushOnly != null) (
-        let
-          missing = lib.subtractLists facts.pushOnly.listed facts.pushOnly.declared;
-          extra = lib.subtractLists facts.pushOnly.declared facts.pushOnly.listed;
-        in
-        lib.optional (missing != [ ])
-          "${name}'s push-only path list lacks ${lib.concatStringsSep ", " missing}, which its generators upload only by push"
-        ++
-          lib.optional (extra != [ ])
-            "${name}'s push-only path list names ${lib.concatStringsSep ", " extra}, which no activation-phase generator declares"
-      );
     in
-    pushProblems
+    lib.optional (facts.activationFiles != [ ])
+      "${name} declares ${lib.concatStringsSep ", " facts.activationFiles}, needed for activation, which neither a convergence nor the fleet deployer sends: clan uploads such a file only at install, in a hand deploy or with `clan vars upload`"
     ++ (
       if isEnrolled then
         if c == null then [ "${name} is enrolled but does not enable comin" ] else cominProblems
@@ -343,35 +329,26 @@ let
         lib.optional (c != null) "${name} enables comin but is not enrolled"
     );
 
-  # The paths only a push deploy uploads for a host: its machine key and the
-  # secret files of its activation-phase generators. A partitioning-phase file
-  # is not among them: it is used once, at install, and clan refuses to upload
-  # it in an update (clan-core clan_lib/vars/secret_modules/sops.py).
-  pushOnlyPathsOf =
-    name: hostConfig: pushOnlyPathsFrom name (config.flake.lib.secretsBackend.generatorsOf hostConfig);
-  pushOnlyPathsFrom =
+  # The secret files a host's generators need for `activation`. One needed for
+  # `partitioning` is used once, at install, and clan refuses to upload it in an
+  # update (clan-core clan_lib/vars/secret_modules/sops.py).
+  activationFilesFrom =
     name: generators:
-    lib.sort lib.lessThan (
-      [
-        "sops/machines/${name}"
-        "sops/secrets/${name}-age.key"
-      ]
-      ++ lib.concatLists (
-        lib.mapAttrsToList (
-          generator: spec:
-          map
-            (
-              file:
-              vars.relPath {
-                inherit generator file;
-                machine = if spec.share then null else name;
-              }
-            )
-            (
-              lib.attrNames (lib.filterAttrs (_: file: file.secret && file.neededFor == "activation") spec.files)
-            )
-        ) generators
-      )
+    lib.concatLists (
+      lib.mapAttrsToList (
+        generator: spec:
+        map
+          (
+            file:
+            vars.relPath {
+              inherit generator file;
+              machine = if spec.share then null else name;
+            }
+          )
+          (
+            lib.attrNames (lib.filterAttrs (_: file: file.secret && file.neededFor == "activation") spec.files)
+          )
+      ) generators
     );
 
   packagesOf = name: withSystem machineSystems.${name} ({ config, ... }: config.packages);
@@ -467,14 +444,9 @@ let
               else
                 hostConfig.launchd.daemons ? fleet-converge-gate;
           };
-      pushOnly =
-        if lib.elem name hosts then
-          {
-            listed = pushOnlyPaths.${name} or [ ];
-            declared = pushOnlyPathsOf name hostConfig;
-          }
-        else
-          null;
+      activationFiles = lib.optionals (lib.elem name hosts) (
+        activationFilesFrom name (config.flake.lib.secretsBackend.generatorsOf hostConfig)
+      );
     };
 
   failures =
@@ -597,7 +569,6 @@ in
       observeOnly
       operator
       signers
-      pushOnlyPaths
       laptops
       lastHost
       remote
@@ -619,8 +590,7 @@ in
       planProblems
       parseNixConfig
       hostProblems
-      pushOnlyPathsOf
-      pushOnlyPathsFrom
+      activationFilesFrom
       factsOf
       failures
       gateConfigOf
@@ -637,7 +607,6 @@ in
         steeringKeys
         ;
       inherit (config.flake.lib.fleetConvergence) signers;
-      pushOnlyHosts = lib.attrNames pushOnlyPaths;
     };
   };
 }
