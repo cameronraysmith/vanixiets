@@ -24,7 +24,8 @@ Three gates chain to close the satisfaction argument, and each is discharged dif
 
 **Gate one, program satisfies specification (`P ⊨ S`), discharged per institution.**
 Gate one asks for the evidence the project chose for each obligation, and every obligation leaves it as proved, as tested, or as a finding.
-Proof discharges it: `lake build` for a theorem about a Lean model, `dafny verify` for Dafny, `verus` for Verus, and for Rust the Charon-and-Aeneas lift with a theorem over the lifted model.
+Proof discharges it where the theorem is about the program itself: `dafny verify` for Dafny, `verus` for Verus, `lake build` for a program written in Lean, and for Rust the Charon-and-Aeneas lift with a theorem over the lifted model.
+A theorem about a hand-written Lean model of a program in another language is a result about the design, and it leaves the obligation open.
 Tests are the default evidence for a Rust implementation: differential and property tests that compare it with the executable Lean specification.
 An obligation counts as tested only if the comparison was shown able to fail, by a planted fault that it caught, and if the inputs it generated are stated, because the evidence reaches no further; without both it is judged, which is a finding.
 Tested is never reported as proved, and a missing lift is a finding only where the project claims a proof or where the rule in `preferences-validation-assurance`, "How far to verify a promise", asks for one.

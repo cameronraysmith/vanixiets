@@ -148,7 +148,7 @@ This is why the path is normalized and recorded explicitly per node rather than 
 
 For v1 the operational deliverable is a hand-constructed Mermaid diagram of the type graph, authored from the schema (or from reading the types directly) rather than emitted by tooling.
 Mermaid is the v1 path because it renders in the documentation toolchain without a build step and reads as plain text in version control.
-D2 is retired and is not an option for this skill.
+D2 is not used for the type graph; `preferences-architecture-diagramming` says which format suits other diagrams.
 
 A type graph renders as a Mermaid `classDiagram` or a directed `graph`, with node shapes distinguishing kinds and edge labels carrying the `via` field.
 A small worked example, an `Account` structure with a `Balance` field and a two-constructor `Currency` enum:
@@ -191,5 +191,5 @@ All emitted artifacts belong in a gitignored output subdirectory of the working 
 This is described here conceptually only — v1 builds no output directory and no emitter.
 
 The eventual drift gate composes the differ into continuous verification: a check that regenerates the spec-side and impl-side graphs, diffs them, and fails when a disagreement appears that is not on an explicit allowlist.
-The allowlist is an *admit ledger* — a recorded, justified list of known, accepted divergences between the spec graph and the impl graph, analogous to the admit ledger a proof effort keeps for `sorry`-shaped gaps (see `references/check-translation-validation.md` for the refinement-vs-equivalence framing the gate would enforce).
+The allowlist is an *admit ledger* — a recorded, justified list of known, accepted divergences between the spec graph and the impl graph, analogous to the list of open statements that a Lean specification keeps as definitions of type `Prop` (see `references/check-translation-validation.md` for the refinement-vs-equivalence framing the gate would enforce).
 The drift gate and the admit ledger, like CI integration and `lean-lsp-mcp`, are out of scope for v1 and are recorded here only as clearly-marked future work; the v1 contribution is the schema and the emitter specifications, which are what make the gate buildable later.

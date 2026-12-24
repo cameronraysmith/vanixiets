@@ -46,10 +46,10 @@ ALTER TABLE orders ADD CONSTRAINT cancelled_has_reason CHECK (
 
 **DuckDB compatibility:**
 
-DuckDB doesn't support ENUM types - use VARCHAR with CHECK constraints:
+DuckDB supports `CREATE TYPE ... AS ENUM` too, but not `ALTER TYPE ... ADD VALUE`; VARCHAR with a CHECK constraint is the alternative without a named type:
 
 ```sql
--- DuckDB equivalent (SQLMesh transpiles automatically)
+-- DuckDB, without a named type
 CREATE TABLE orders (
   status VARCHAR NOT NULL,
   CHECK (status IN ('pending', 'confirmed', 'shipped', 'delivered', 'cancelled'))
@@ -443,7 +443,7 @@ CREATE TABLE users (
 **Python: Single-field Pydantic models**
 
 ```python
-from pydantic import BaseModel, validator
+from pydantic import BaseModel, field_validator
 from uuid import UUID
 
 # Prevent mixing up different ID types
@@ -460,7 +460,8 @@ class ProductId(BaseModel):
 class EmailAddress(BaseModel):
     value: str
 
-    @validator('value')
+    @field_validator('value')
+    @classmethod
     def must_be_valid(cls, v):
         if '@' not in v or '.' not in v.split('@')[1]:
             raise ValueError('invalid email format')
@@ -469,7 +470,8 @@ class EmailAddress(BaseModel):
 class PhoneNumber(BaseModel):
     value: str
 
-    @validator('value')
+    @field_validator('value')
+    @classmethod
     def must_be_valid(cls, v):
         # Remove formatting
         digits = ''.join(c for c in v if c.isdigit())
@@ -481,7 +483,8 @@ class PhoneNumber(BaseModel):
 class Dollars(BaseModel):
     value: Decimal
 
-    @validator('value')
+    @field_validator('value')
+    @classmethod
     def must_be_non_negative(cls, v):
         if v < 0:
             raise ValueError('cannot be negative')
@@ -653,7 +656,7 @@ ALTER TABLE reservations ADD CONSTRAINT cancelled_has_reason CHECK (
 -- Illegal states now impossible at schema level!
 ```
 
-**Generated code enforces at type level:**
+**Application types, written by hand, enforce it at type level:**
 
 ```python
 class Pending(BaseModel):
@@ -715,7 +718,7 @@ CREATE TABLE payments (
 );
 ```
 
-**Generated code:**
+**Application types, written by hand:**
 
 ```python
 class CreditCardPayment(BaseModel):
@@ -1082,7 +1085,7 @@ order_status_strategy = st.one_of(
 @given(order_status_strategy)
 def test_order_status_serialization(status: OrderStatus):
     """Property: status can roundtrip through JSON"""
-    json_data = status.json()
+    json_data = status.model_dump_json()
     parsed = parse_order_status(json_data)  # Your parser
     assert parsed == status
 ```
@@ -1141,8 +1144,8 @@ See `preferences-event-sourcing` §"The Decider pattern" for operational pattern
 ## Integration with schema versioning
 
 See `preferences-schema-versioning` for:
-- How to configure sqlc to generate ADT types
-- Cross-database compatibility (PostgreSQL ENUMs → DuckDB CHECK)
+- How to configure sqlc to generate table types from migrations
+- Cross-database compatibility between PostgreSQL and DuckDB
 - Migration patterns for evolving ADTs
 
 Beyond sqlc's SQL-as-source generation, a schema language can drive multi-target binding generation: LinkML, for example, generates SQL DDL alongside language bindings (pydantic, JSON Schema, protobuf, TypeScript) from one schema.

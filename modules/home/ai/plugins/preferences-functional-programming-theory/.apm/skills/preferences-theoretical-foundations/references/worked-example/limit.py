@@ -196,7 +196,7 @@ class Summary:                                            # the commutative mono
         return self.integral / self.time if self.time else 0.0
 S_UNIT = Summary()
 
-def project(log: Iterable[Event]) -> Summary:            # the lax-monoidal functor
+def project(log: Iterable[Event]) -> Summary:            # a monoid homomorphism, up to float rounding
     acc = S_UNIT
     for e in log:
         if isinstance(e, Dwelt):
@@ -217,7 +217,7 @@ def _check_laws() -> None:
     k = len(log) // 2
     whole, parts = project(log), project(log[:k]) + project(log[k:])
     assert math.isclose(whole.time, parts.time) and \
-           math.isclose(whole.integral, parts.integral), "projection not lax-monoidal"
+           math.isclose(whole.integral, parts.integral), "projection not a monoid homomorphism"
 
     # (b) the read model agrees with the write model — two projections of one
     #     stream must reconcile:  ∫n dt from §2's fold == §5's projection

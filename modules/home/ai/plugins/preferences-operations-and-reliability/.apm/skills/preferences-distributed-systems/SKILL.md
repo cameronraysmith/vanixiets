@@ -58,12 +58,12 @@ PACELC extends CAP by considering tradeoffs during normal operation (no partitio
 During normal operation, you still face consistency vs. latency tradeoffs:
 
 **PC/EL** (Partition-Consistency, Else-Latency):
-- Consistent during partitions, but sacrifice latency during normal operation for stronger consistency
-- Example: Traditional databases with strict serializable isolation
+- Keeps its consistency guarantee during partitions, but gives up stronger consistency for lower latency during normal operation
+- Example: PNUTS
 
 **PC/EC** (Partition-Consistency, Else-Consistency):
 - Consistent always, even during normal operation
-- Example: Spanner (uses synchronized clocks), VoltDB
+- Example: Spanner (uses synchronized clocks), VoltDB, traditional databases with strict serializable isolation
 
 **PA/EL** (Partition-Availability, Else-Latency):
 - Available during partitions, low latency during normal operation, eventual consistency
@@ -389,9 +389,9 @@ The log is the system of record.
 - CQRS architectures (command/query separation)
 
 **Implementation**:
-- Append-only event log (Kafka, EventStore, PostgreSQL append table)
+- Append-only event log that can make an append conditional on the stream's version (EventStore, PostgreSQL append table)
 - Projection services consume events and build queryable views
-- Commands validated against current state, emit events if valid
+- Commands validated against current state; the events of a valid command are appended against the version that state was read at
 - State rebuilt by replaying events from log
 
 **Example**: Banking system where account balance is derived from transaction events.
@@ -561,8 +561,8 @@ No dual-write because there's only one write.
 
 **Implementation**:
 ```
-1. Validate command against current state (derived view)
-2. If valid, append event to log
+1. Rebuild current state from the log, keep its version, and validate the command against it
+2. If valid, append event to log against that version; on a conflict, start again at 1
 3. Projection services consume events and update queryable views
 4. No direct state writes
 ```

@@ -137,7 +137,7 @@ The services that are investigated most often become the most richly instrumente
 Services that never cause problems remain lightly instrumented, which is appropriate because the investment in deeper telemetry would not pay for itself.
 
 This iterative approach also ensures that instrumentation reflects actual debugging needs rather than hypothetical ones.
-Engineers instrument what they actually needed to know during real incidents, not what they imagined they might need.
+New code paths still get their telemetry during development; what an incident adds is the depth that engineers found they needed.
 The result is a telemetry suite that is tuned to the system's actual failure modes.
 
 ## Instrumentation as code review concern

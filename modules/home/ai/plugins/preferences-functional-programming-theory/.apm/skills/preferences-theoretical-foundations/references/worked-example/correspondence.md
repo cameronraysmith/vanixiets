@@ -30,7 +30,7 @@ The `#check` lines at `Limit.lean:268-269` confirm the elaborator agrees: it pri
 
 In Python the same grade is a runtime dataclass.
 The `# STATIC-GAP:` marker at `limit.py:48-50` states it directly: the `Grade` class at `limit.py:53-58` tracks the effect as a value the handler accumulates, so the grade is observed at run time, not proven before it.
-The handler's `grade` field is updated by each interpreter (for example at `limit.py:88-90` and `limit.py:96-98`), which is exactly the accumulation that Lean erases because the index already carries it.
+The handler's `grade` field is updated by each interpreter (at `limit.py:93` and `limit.py:101`), which is exactly the accumulation that Lean erases because the index already carries it.
 
 ### Gap 2 — dependent decide: the event type depends on the command
 
@@ -41,7 +41,7 @@ The dependent decision function `moveOf : (r : Reaction) → Moved r` at `Limit.
 
 In Python the obligation is left as a comment.
 The `# STATIC-GAP:` marker at `limit.py:135-136` sits inside `decide` (`limit.py:134`) and says that in `Limit.lean` a dependent type makes the return type depend on the command, so a birth-command cannot yield a `Died`, whereas Python erases that obligation.
-The Python `decide` at `limit.py:138` selects `Born()` or `Died()` by an ordinary string test on `c.reaction`, with nothing stopping a mismatched pairing other than the programmer's care.
+The Python `decide` at `limit.py:139` selects `Born()` or `Died()` by an ordinary string test on `c.reaction`, with nothing stopping a mismatched pairing other than the programmer's care.
 
 ### Gap 3 — exhaustiveness: evolve is total and the impossible case is unwritable
 
@@ -77,11 +77,12 @@ The same field-level claim appears in the Python header at `limit.py:25-31`, kep
 
 The reading the example invites is that Python drives toward the same limit object, tracking at runtime what Lean checks statically.
 The grade that Lean carries as a type-level index, Python accumulates as the `Grade` value the handler updates, and the final `effect grade` line of the output reports it.
-The dependent pairing that Lean makes unrepresentable, Python preserves by discipline in `decide` and would only break with an `AssertionError`.
+The dependent pairing that Lean makes unrepresentable, Python preserves only by discipline in `decide`, and nothing would report a mismatched pairing.
 The exhaustiveness Lean proves, Python approximates with the runtime guard at `limit.py:146`.
 The effect row Lean indexes by `Sig`, Python keeps as a yielded-request convention.
-Observability is the one place where Python reaches the same standard as Lean: the projection law `project(xs ++ ys) == project(xs) + project(ys)` is asserted as a property check at `limit.py:217-219` and is proved as the monoid-homomorphism theorem `project_hom` at `Limit.lean:242-244`, itself a corollary of `fmap_hom` at `Limit.lean:217-221`.
-In both files this is observability recovered as a theorem rather than a logging convention; in Lean it is machine-checked, and it depends on no `sorry` and no added axiom.
+Observability is the place where Python comes closest to Lean, without reaching the same standard: the projection law `project(xs ++ ys) == project(xs) + project(ys)` is proved as the monoid-homomorphism theorem `project_hom` at `Limit.lean:242-244`, itself a corollary of `fmap_hom` at `Limit.lean:217-221`, and `limit.py:217-220` checks it on one split of one log.
+That check compares with `math.isclose`, because the Python `Summary` adds floats, whose addition is not associative, while the Lean `Summary` counts in `Nat`.
+In both files observability is a law that can be checked rather than a logging convention; in Lean the law is a machine-checked theorem, which depends on no `sorry` and no added axiom.
 
 ## Upgrade path: a Rust implementation
 

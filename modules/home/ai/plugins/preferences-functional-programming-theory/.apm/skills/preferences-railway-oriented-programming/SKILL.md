@@ -198,10 +198,10 @@ Use when operations don't depend on each other's results.
 
 ```rust
 // All three validations run; errors accumulate
-validate_name(name)
-    .and(validate_email(email))
-    .and(validate_age(age))
-    .map3(|n, e, a| User::new(n, e, a))
+// `map2` is defined under "Error accumulation with semigroups":
+// the standard `Result::and` keeps only the first error
+let name_and_email = map2(validate_name(name), validate_email(email), |n, e| (n, e));
+map2(name_and_email, validate_age(age), |(n, e), a| User::new(n, e, a))
 ```
 
 Applicative is more powerful than functor because it can combine multiple Results, but less powerful than monad because it cannot express sequential dependencies.
@@ -536,6 +536,23 @@ fn validate_age(age: i32) -> ValidationResult<i32> {
     }
 }
 
+// The standard `Result::and` keeps only the first error,
+// so accumulating them needs a combinator of its own
+fn map2<A, B, C, E>(
+    a: Result<A, NonEmpty<E>>,
+    b: Result<B, NonEmpty<E>>,
+    f: impl FnOnce(A, B) -> C
+) -> Result<C, NonEmpty<E>> {
+    match (a, b) {
+        (Ok(a), Ok(b)) => Ok(f(a, b)),
+        (Err(mut errors), Err(more)) => {
+            errors.extend(more);  // semigroup append
+            Err(errors)
+        }
+        (Err(errors), Ok(_)) | (Ok(_), Err(errors)) => Err(errors),
+    }
+}
+
 fn validate_user(
     name: &str,
     email: &str,
@@ -543,10 +560,12 @@ fn validate_user(
 ) -> ValidationResult<User> {
     // All three validations run even if some fail
     // Errors are combined using semigroup append
-    validate_name(name)
-        .and(validate_email(email))
-        .and(validate_age(age))
-        .map(|(n, e, a)| User::new(n, e, a))
+    let name_and_email = map2(
+        validate_name(name),
+        validate_email(email),
+        |n, e| (n, e)
+    );
+    map2(name_and_email, validate_age(age), |(n, e), a| User::new(n, e, a))
 }
 
 // Example: multiple validation failures
@@ -645,13 +664,19 @@ from typing import Awaitable
 # Type alias for common pattern
 AsyncResult = Awaitable[Result[T, E]]
 
+@dataclass
+class UserNotFound:
+    userId: UserId
+
 # Database operations have explicit effect signature
-async def fetchUser(userId: UserId) -> AsyncResult[User, DatabaseError]:
+async def fetchUser(
+    userId: UserId
+) -> AsyncResult[User, UserNotFound | DatabaseError]:
     """
     Effect signature says:
     - This is async (Awaitable)
     - Can fail (Result)
-    - Failure type is DatabaseError
+    - Failure type is UserNotFound (domain) or DatabaseError (infrastructure)
     """
     try:
         row = await db.fetchrow(
@@ -659,7 +684,7 @@ async def fetchUser(userId: UserId) -> AsyncResult[User, DatabaseError]:
             userId.value
         )
         if row is None:
-            return Failure(DatabaseError("user not found"))
+            return Failure(UserNotFound(userId))
         return Success(User(
             id=UserId(value=row['id']),
             email=EmailAddress(value=row['email']),
@@ -685,7 +710,7 @@ async def updateUser(user: User) -> AsyncResult[User, DatabaseError]:
 async def updateUserEmail(
     userId: UserId,
     newEmail: EmailAddress
-) -> AsyncResult[User, Error]:
+) -> AsyncResult[User, UserNotFound | DatabaseError]:
     """
     Railway-oriented pipeline:
     1. Fetch user (async, can fail: not found, db error)
@@ -712,17 +737,21 @@ async def updateUserEmail(
 // Type alias
 type AsyncResult<T, E> = Promise<Result<T, E>>;
 
+class UserNotFound {
+  constructor(readonly userId: UserId) {}
+}
+
 // Explicit effect signatures
 async function fetchUser(
   userId: UserId
-): AsyncResult<User, DatabaseError> {
+): AsyncResult<User, UserNotFound | DatabaseError> {
   try {
     const row = await db.query(
       "SELECT id, email, name FROM users WHERE id = $1",
       [userId]
     );
     if (row.rows.length === 0) {
-      return failure(new DatabaseError("not found"));
+      return failure(new UserNotFound(userId));
     }
     return success(parseUser(row.rows[0]));
   } catch (e) {
@@ -1057,7 +1086,7 @@ Examples:
 Examples:
 - Network timeouts
 - Database connection failures
-- Disk full, out of memory
+- Disk full
 - Authentication/authorization failures
 
 **3. Panics** - Unrecoverable system errors

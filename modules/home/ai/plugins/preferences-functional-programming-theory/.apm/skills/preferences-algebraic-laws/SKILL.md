@@ -80,11 +80,12 @@ You can apply transactions in any parenthesization, enabling incremental updates
 
 Event log concatenation forms a list monoid.
 The operation is list append, the identity is the empty list.
-Associativity ensures you can merge logs from different sources in any order without affecting the final sequence.
+Associativity ensures you can concatenate consecutive segments of a log in any grouping without affecting the final sequence.
+The segments must stay in order, because append is not commutative.
 
 Configuration merging often uses monoid structure.
 The operation might be "override" or "merge deeply", the identity is empty configuration.
-Laws ensure that the order of merging groups of configs doesn't affect the final result.
+Associativity ensures that how you group the merges doesn't affect the final result; the order of the configs still does.
 
 ### Property-based tests for monoid laws
 
@@ -699,7 +700,7 @@ You don't need to test it, the type guarantees it.
 For `filter[A]: (A => Bool) => List[A] => List[A]`, parametricity gives:
 
 ```haskell
-map(f) . filter(p) == filter(p . f) . map(f)
+filter(p) . map(f) == map(f) . filter(p . f)
 ```
 
 The function commutes with map in a specific way.

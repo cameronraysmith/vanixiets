@@ -156,7 +156,7 @@ Both route to `Plausible.Testable.check`, which runs `numInst` (default 100) ran
 Tier 2 establishes only empirical, approximate identity — not a proof — and that is its honest role: it is evidence that the spec and lifted model agree on the sampled inputs, strong enough to catch a divergence early and cheap enough to run constantly, but it never closes a refinement obligation on its own.
 The load-bearing reason is mechanical, not merely a matter of statistical coverage: the `plausible` tactic is a test aid, not a proof tactic, and when it finds no counterexample it *admits* the goal via `admitGoal` (`plausible`, `Plausible/Tactic.lean:206`) rather than discharging the theorem.
 A passing `plausible` or `#test` run therefore raises confidence that Φ(S) ≈ S but does not establish it — producing a machine-checked refinement or equivalence is exactly tier 1's job, and that is precisely why tier 2 yields ≈-evidence while tier 1 yields a kernel-checked ⊑ or equivalence.
-A passing tier-2 campaign over a function is a good reason to attempt tier 1 on it; a failing one is a counterexample that bounces straight back into the next refine iteration.
+A passing tier-2 campaign over a function found no counterexample, so a tier-1 proof is worth attempting where one is needed, which "Choosing a tier" below decides; a failing one is a counterexample that bounces straight back into the next refine iteration.
 Note that this Lean-side spec-versus-lifted-model testing is the *prescribed* design for the loop, not something already wired in the corpus — the existing tutorials run Rust-side `proptest` / `quickcheck` on the Rust core as a tier-2 analog rather than testing the two Lean artifacts against each other.
 
 ## Tier 3 — LLM comparison and triage

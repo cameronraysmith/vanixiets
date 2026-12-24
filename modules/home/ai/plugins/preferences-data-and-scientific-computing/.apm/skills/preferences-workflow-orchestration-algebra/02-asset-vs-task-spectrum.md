@@ -17,7 +17,7 @@ The spectrum is therefore ordered by *separation of term from interpreter*, with
 
 ## Point 1 — Airflow: fusion without types, no BSàlC reading
 
-Airflow is the negative pole worked in the seed discussion.
+Airflow is the negative pole of the spectrum.
 Its classic operator is an opaque side-effecting `execute()` method.
 The node identity is the operator instance itself: there is no value identity, because an operator does not denote a value, it *performs an effect*.
 The edges, declared via `>>` or `set_upstream`, are pure ordering constraints — "run B after A" — carrying no data and no typed contract; XCom is an untyped side channel bolted on, not a wire type.
@@ -57,7 +57,7 @@ Caching is per-task on code-version plus typed-input hashes (`Cache` with `"auto
 
 On the BSàlC constraint axis Flyte v2 is the *fully monadic extreme*: a later dependency's identity can depend in an unbounded way on a fetched value, because control flow is ordinary Python.
 But unlike Airflow it is *typed and lawful at the boundary*, so the monadic fusion is principled rather than opaque.
-The seed digest frames this as: Flyte v2 models orchestration as typed effectful functions composed by an async host program — *close to* an indexed-effect monad in Python, where awaited controller submission (the `__call__`/`aio` path) is the bind, the controller is the effect interpreter, and `LiteralType` is the index (Kleisli arrows over a typed action category).
+One way to read this is that Flyte v2 models orchestration as typed effectful functions composed by an async host program — *close to* an indexed-effect monad in Python, where awaited controller submission (the `__call__`/`aio` path) is the bind, the controller is the effect interpreter, and `LiteralType` is the index (Kleisli arrows over a typed action category).
 
 This reading is aspirational, not an asserted fact, and the honest qualification matters.
 Flyte v2 was not built as an indexed monad and proves no monad laws; the correspondence is a lens, not a theorem.
