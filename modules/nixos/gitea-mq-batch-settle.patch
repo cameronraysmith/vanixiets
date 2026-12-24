@@ -1,19 +1,19 @@
 diff --git a/cmd/gitea-mq/main.go b/cmd/gitea-mq/main.go
-index 3111188..47c7399 100644
+index b470f18..762be90 100644
 --- a/cmd/gitea-mq/main.go
 +++ b/cmd/gitea-mq/main.go
-@@ -65,6 +65,8 @@ func run() error {
- 		"idle_poll_interval", cfg.IdlePollInterval,
+@@ -66,6 +66,8 @@ func run() error {
  		"check_timeout", cfg.CheckTimeout,
  		"batch_max", cfg.BatchMax,
+ 		"batch_join_window", cfg.BatchJoinWindow,
 +		"batch_settle", cfg.BatchSettle,
 +		"batch_settle_max", cfg.BatchSettleMax,
  	)
  
  	// Graceful shutdown context.
-@@ -140,6 +142,8 @@ func run() error {
- 		SkipQueueIfUpToDate: cfg.SkipQueueIfUpToDate,
+@@ -142,6 +144,8 @@ func run() error {
  		BatchMax:            cfg.BatchMax,
+ 		BatchJoinWindow:     cfg.BatchJoinWindow,
  		BisectMaxSteps:      cfg.BisectMaxSteps,
 +		BatchSettle:         cfg.BatchSettle,
 +		BatchSettleMax:      cfg.BatchSettleMax,
@@ -21,10 +21,10 @@ index 3111188..47c7399 100644
  
  	discTrigger := make(chan struct{}, 1)
 diff --git a/internal/batch/batch.go b/internal/batch/batch.go
-index 6529328..9549357 100644
+index 65573f7..2e1074c 100644
 --- a/internal/batch/batch.go
 +++ b/internal/batch/batch.go
-@@ -73,6 +73,15 @@ type Engine struct {
+@@ -74,6 +74,15 @@ type Engine struct {
  	// SkipIfUpToDate lands a single up-to-date PR by fast-forwarding to its
  	// head instead of building a batch branch.
  	SkipIfUpToDate bool
@@ -40,7 +40,7 @@ index 6529328..9549357 100644
  
  	// MergedPoll controls ensureMergedOrClose. Defaults: 200ms × 50 = 10s.
  	MergedPollInterval time.Duration
-@@ -191,8 +200,9 @@ func (p pendingStack) drop(id int64) pendingStack {
+@@ -192,8 +201,9 @@ func (p pendingStack) drop(id int64) pendingStack {
  }
  
  // FormAndBuild forms a new root batch from the queued head and builds its
@@ -52,7 +52,7 @@ index 6529328..9549357 100644
  func (e *Engine) FormAndBuild(ctx context.Context, targetBranch string) (*pg.Batch, error) {
  	defer e.lock(targetBranch)()
  	live, err := e.Queue.GetLiveBatch(ctx, e.RepoID, targetBranch)
-@@ -207,6 +217,9 @@ func (e *Engine) FormAndBuild(ctx context.Context, targetBranch string) (*pg.Bat
+@@ -208,6 +218,9 @@ func (e *Engine) FormAndBuild(ctx context.Context, targetBranch string) (*pg.Bat
  		}
  		return nil, nil
  	}
@@ -62,8 +62,8 @@ index 6529328..9549357 100644
  	b, err := e.Queue.FormBatch(ctx, e.RepoID, targetBranch, e.BatchMax)
  	if err != nil || b == nil {
  		return nil, err
-@@ -215,6 +228,49 @@ func (e *Engine) FormAndBuild(ctx context.Context, targetBranch string) (*pg.Bat
- 	return b, e.Build(ctx, b)
+@@ -266,6 +279,49 @@ func (e *Engine) joiners(ctx context.Context, b *pg.Batch) ([]pg.QueueEntry, err
+ 	return queued[:max(cut-len(current), 0)], nil
  }
  
 +// settled reports whether the queued entries for targetBranch may form a new
@@ -113,19 +113,11 @@ index 6529328..9549357 100644
  // tip. Conflicting members are ejected and construction continues. On success
  // the batch transitions to testing and every current entry's merge_branch_*
 diff --git a/internal/batch/batch_test.go b/internal/batch/batch_test.go
-index dc807b7..ee0e586 100644
+index 410bd86..0649f69 100644
 --- a/internal/batch/batch_test.go
 +++ b/internal/batch/batch_test.go
-@@ -7,6 +7,7 @@ import (
- 	"slices"
- 	"strings"
- 	"testing"
-+	"time"
- 
- 	"github.com/Mic92/gitea-mq/internal/batch"
- 	"github.com/Mic92/gitea-mq/internal/forge"
-@@ -923,3 +924,128 @@ func TestRunRef_StartupDropsOnlyFinished(t *testing.T) {
- 		t.Fatalf("stale pin kept across restart: %v", refs)
+@@ -1052,3 +1052,128 @@ func TestJoinLate_StaysOut(t *testing.T) {
+ 		})
  	}
  }
 +
@@ -254,27 +246,27 @@ index dc807b7..ee0e586 100644
 +	s.wantBatch(0, 1)
 +}
 diff --git a/internal/config/config.go b/internal/config/config.go
-index 80af2ec..6c43210 100644
+index d5b1271..e4689b9 100644
 --- a/internal/config/config.go
 +++ b/internal/config/config.go
-@@ -33,6 +33,8 @@ type Config struct {
- 	SkipQueueIfUpToDate bool
+@@ -34,6 +34,8 @@ type Config struct {
  	BatchMax            int
+ 	BatchJoinWindow     time.Duration
  	BisectMaxSteps      int
 +	BatchSettle         time.Duration
 +	BatchSettleMax      time.Duration
  	RefreshInterval     time.Duration
  	DiscoveryInterval   time.Duration
  	LogLevel            string
-@@ -185,6 +187,14 @@ func Load() (*Config, error) {
+@@ -190,6 +192,14 @@ func Load() (*Config, error) {
  	if err != nil {
  		return nil, err
  	}
-+	cfg.BatchSettle, err = parseDurationOrDefault("GITEA_MQ_BATCH_SETTLE", 0)
++	cfg.BatchSettle, err = parseNonNegativeDuration("GITEA_MQ_BATCH_SETTLE", 0)
 +	if err != nil {
 +		return nil, err
 +	}
-+	cfg.BatchSettleMax, err = parseDurationOrDefault("GITEA_MQ_BATCH_SETTLE_MAX", 0)
++	cfg.BatchSettleMax, err = parseNonNegativeDuration("GITEA_MQ_BATCH_SETTLE_MAX", 0)
 +	if err != nil {
 +		return nil, err
 +	}
@@ -282,10 +274,10 @@ index 80af2ec..6c43210 100644
  	cfg.CacheDir = os.Getenv("GITEA_MQ_CACHE_DIR")
  	if cfg.CacheDir == "" {
 diff --git a/internal/config/config_test.go b/internal/config/config_test.go
-index 5772653..8d0148e 100644
+index 1759230..3c84695 100644
 --- a/internal/config/config_test.go
 +++ b/internal/config/config_test.go
-@@ -100,6 +100,32 @@ func TestLoad_BatchMax(t *testing.T) {
+@@ -101,6 +101,32 @@ func TestLoad_BatchMax(t *testing.T) {
  	}
  }
  
@@ -319,21 +311,21 @@ index 5772653..8d0148e 100644
  	setEnv(t, giteaEnv)
  	for _, tc := range []struct{ env, want string }{
 diff --git a/internal/registry/registry.go b/internal/registry/registry.go
-index fb78b22..a2e8050 100644
+index e58162c..9bfe2af 100644
 --- a/internal/registry/registry.go
 +++ b/internal/registry/registry.go
-@@ -45,6 +45,8 @@ type Deps struct {
- 	SkipQueueIfUpToDate bool
+@@ -46,6 +46,8 @@ type Deps struct {
  	BatchMax            int
+ 	BatchJoinWindow     time.Duration
  	BisectMaxSteps      int
 +	BatchSettle         time.Duration
 +	BatchSettleMax      time.Duration
  }
  
  // RepoRegistry manages the set of active repos. Thread-safe for concurrent
-@@ -120,6 +122,8 @@ func (r *RepoRegistry) Add(ctx context.Context, ref forge.RepoRef) error {
- 			ExternalURL:    r.deps.ExternalURL,
+@@ -122,6 +124,8 @@ func (r *RepoRegistry) Add(ctx context.Context, ref forge.RepoRef) error {
  			BatchMax:       r.deps.BatchMax,
+ 			JoinWindow:     r.deps.BatchJoinWindow,
  			BisectMaxSteps: r.deps.BisectMaxSteps,
 +			Settle:         r.deps.BatchSettle,
 +			SettleMax:      r.deps.BatchSettleMax,
