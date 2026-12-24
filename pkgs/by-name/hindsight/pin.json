@@ -1,7 +1,7 @@
 {
   "name": "hindsight",
-  "version": "1.4.0",
-  "realizedVersion": "1.4.0",
+  "version": "1.4.1",
+  "realizedVersion": "1.4.1",
   "source": {
     "githubRelease": {
       "owner": "vectorize-io",
@@ -23,10 +23,10 @@
           "prefetch": {}
         },
         "hashes": {
-          "x86_64-linux": "sha256-ML712UILg2Y862/4dixZleyUT4gpuQYaW9sVOT+GE1M=",
-          "aarch64-linux": "sha256-hV743eVJMmlemsYqum9Tfz4zb7tWXsKioaTlOEXOsTQ=",
-          "x86_64-darwin": "sha256-9Kw6mGAoGWacf7BOj+xDd14nW3bXFRi4vCWHzeQym6M=",
-          "aarch64-darwin": "sha256-haR9P+4mGNb37vsW658UhYloUoQ7qTin6NJ3JLoABDs="
+          "x86_64-linux": "sha256-6JdxsHhqii5sK3P8W81RcYonr5nG4UmMM3xgnJh/KZI=",
+          "aarch64-linux": "sha256-sj4c0GuJiS4O1FZdotKj2EpbLsiEkQdEEldDzOc7zeA=",
+          "x86_64-darwin": "sha256-GrrZKJyUfUHhpJeibktVgsJLpBHhrSz2XpmFSX+xNRI=",
+          "aarch64-darwin": "sha256-9+iHl0cFcVDZJUjS5tnXnx5Ncv77VWtLZIyYWmhd1Tw="
         }
       }
     }
