@@ -61,7 +61,7 @@ The job's `backupPrepareCommand` SHALL run `systemctl start --wait` on every `po
 
 ### Requirement: The backup job uploads exactly the dump files
 
-The job's `paths` SHALL equal `<location>/<db>.sql` for each database of the backup set plus `<location>/globals.sql`. For each service of the host that writes its own copy, which is every `vanixiets.rauthy.<name>`, its `dynamicFilesFrom` SHALL add `flake.lib.postgresqlBackup.versionFile <service>` and `flake.lib.postgresqlBackup.encryptedCopy <service>`, when the version file exists, and nothing otherwise.
+The job's `paths` SHALL equal `<location>/<db>.sql` for each database of the backup set plus `<location>/globals.sql`. For each service of the host that writes its own copy, which are a Kanidm server and every `vanixiets.rauthy.<name>`, its `dynamicFilesFrom` SHALL add `flake.lib.postgresqlBackup.versionFile <service>` and `flake.lib.postgresqlBackup.encryptedCopy <service>`, when the version file exists, and nothing otherwise.
 
 #### Scenario: paths are evaluated
 
@@ -70,7 +70,9 @@ The job's `paths` SHALL equal `<location>/<db>.sql` for each database of the bac
 
 ### Requirement: A service's own copy is checked before it is uploaded
 
-For each service that writes its own copy, `rauthy-<name>`, the backup job's prepare step SHALL remove `/var/lib/<service>-backup/version` and `copy.tar.age` beside it and start `<service>-backup-check.service`. The check SHALL fail unless the newest copy is at most 24 h old and complete, and SHALL otherwise write its version and the file's name to that file, on one line.
+For each service that writes its own copy, `kanidm` and `rauthy-<name>`, the backup job's prepare step SHALL remove `/var/lib/<service>-backup/version` and `copy.tar.age` beside it and start `<service>-backup-check.service`. The check SHALL fail unless the newest copy is at most 24 h old and complete, and SHALL otherwise write its version and the file's name to that file, on one line.
+
+Kanidm's `online_backup.schedule` SHALL be 02:00 UTC daily.
 
 #### Scenario: a file is cut short
 
@@ -83,7 +85,7 @@ The check SHALL write an accepted copy, with `deletions.txt` if there is one, as
 
 #### Scenario: the keys that open a copy
 
-- **WHEN** the test decrypts an uploaded copy, made for three throwaway keys, with each of them and with a machine's key
+- **WHEN** each service's restore test decrypts an uploaded copy, made for three throwaway keys, with each of them and with a machine's key
 - **THEN** each of the three opens it, two of the YubiKey root keys' kind in software and one of the recovery key's, and the machine's is refused
 
 ### Requirement: No plain copy leaves the service's own directory
@@ -92,7 +94,7 @@ The job SHALL upload no plain copy, and the check SHALL write none to the disk. 
 
 #### Scenario: a snapshot is searched for a name
 
-- **WHEN** all files of a snapshot are restored and searched for the administrator's address, which stands in the copy
+- **WHEN** all files of a snapshot are restored and searched, inside compressed ones too, for a name that stands in the copy
 - **THEN** it is found in none of them, and it is found in the encrypted file once that is decrypted
 
 #### Scenario: encrypting fails
@@ -102,7 +104,7 @@ The job SHALL upload no plain copy, and the check SHALL write none to the disk. 
 
 ### Requirement: A copy the host could not restore is refused
 
-`rauthy-<name>-backup-check` SHALL also fail, and write no version file, when the copy was written by a newer Rauthy than the host's.
+`rauthy-<name>-backup-check` SHALL also fail, and write no version file, when the copy was written by a newer Rauthy than the host's, and `kanidm-backup-check` when it is not of the release series of the host's Kanidm package.
 
 #### Scenario: a copy of a newer Rauthy
 
@@ -227,6 +229,15 @@ While its backup is on, magnetite's disko configuration SHALL declare `zroot/roo
 - **WHEN** the test runs a node whose `backupPrepareCommand` starts no dumps
 - **THEN** the test fails on the sentinel assertion
 
+### Requirement: A restore test restores Kanidm from the backup job's own copy
+
+`vmTests.x86_64-linux.kanidm-backup-restore` SHALL run `flake.modules.nixos.postgresql-backup` in a container with magnetite's Kanidm package, invented accounts and a local restic repository. It SHALL pass only when the newest snapshot holding the version file restores, with the line `Restore Success!`, into an empty directory from which a Kanidm server returns a person and a group membership added after an older backup existed, and an OAuth2 client with its secret.
+
+#### Scenario: faults are planted
+
+- **WHEN** the test runs the job with Kanidm's backup missing, stale, cut short or of another release series, or with an age that fails or writes nothing
+- **THEN** each run fails, leaves only Kanidm's recorded time unchanged and uploads `globals.sql`, and the restore from each run's snapshot lacks the line `Restore Success!`
+
 ### Requirement: A restore test restores Rauthy from the backup job's own copy
 
 `vmTests.x86_64-linux.rauthy-backup-restore` SHALL run `flake.modules.nixos.postgresql-backup` in a container with two Rauthy servers and a local restic repository. It SHALL pass only when, after one server's state directory was deleted and a new server had started there, the newest snapshot holding its version file restores through `rauthy-<name> restore` a server with the same administrator's link, on which a token signed before is valid and a deletion recorded before is listed.
@@ -243,13 +254,13 @@ While its backup is on, magnetite's disko configuration SHALL declare `zroot/roo
 - the backup being on while the host is still in that list;
 - the backup being on without both generators' deployed files in the repository;
 - each violation of this capability's dump, path, prepare-step and notified-unit requirements;
-- a Rauthy server's copy missing from the job's `dynamicFilesFrom`, or a plain copy among the job's files;
+- Kanidm's online backups being off, the copy of Kanidm or of a Rauthy server missing from the job's `dynamicFilesFrom`, or a plain copy among the job's files;
 - a root key or the recovery key missing from the recipients of the encrypted copies, another key among them, or a machine's key among them.
 
 #### Scenario: the fixture check runs
 
 - **WHEN** `checks.x86_64-linux.postgresql-backup-obligations` is built
-- **THEN** five fixtures give no problem: the accepted one, one whose parked database is left out, one awaiting its secrets with the backup off, one without PostgreSQL, and one with two services that write their own copies. Each of the mutants missingDatabase, dumpTimer, compressed, pathMissing, prepareMissing, unitNotNotified, notEnabled, awaitingButEnabled, secretsMissing, ownNotUploaded, ownPlainUploaded, ownRecipientMissing, ownRecipientStranger, ownRecipientMachine, ownCheckNotStarted, ownCheckNotNotified and ownWithoutPostgresql gives exactly one
+- **THEN** five fixtures give no problem: the accepted one, one whose parked database is left out, one awaiting its secrets with the backup off, one without PostgreSQL, and one with two services that write their own copies. Each of the mutants missingDatabase, dumpTimer, compressed, pathMissing, prepareMissing, unitNotNotified, notEnabled, awaitingButEnabled, secretsMissing, ownWritesNone, ownNotUploaded, ownPlainUploaded, ownRecipientMissing, ownRecipientStranger, ownRecipientMachine, ownCheckNotStarted, ownCheckNotNotified and ownWithoutPostgresql gives exactly one
 
 #### Scenario: a database is added without a backup
 

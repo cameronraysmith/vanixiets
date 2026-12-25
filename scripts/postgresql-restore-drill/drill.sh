@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # drill.sh [--clean-up | --rehearsal FILE]: restores magnetite's PostgreSQL
-# databases from the off-host copy into a scratch server on this Mac, decrypts
-# Rauthy's copy with the root key, opens it with Rauthy's key from the
-# repository, judges them and deletes everything again. --clean-up removes what
-# a killed run left; FILE replaces the settings below. It only reads the bucket.
-# The runbook operations/postgresql-backup.md says how to run it and what a pass
-# proves. Exit status: 0 passed, 1 judged as failed, 2 not completed.
+# databases and its Kanidm accounts from the off-host copy into scratch
+# databases on this Mac, after decrypting Kanidm's and Rauthy's copies with the
+# root key, opens Rauthy's with its key from the repository, judges them and
+# deletes everything again. --clean-up removes what a killed run left; FILE
+# replaces the settings below. It only reads the bucket. The runbook
+# operations/postgresql-backup.md says how to run it and what a pass proves.
+# Exit status: 0 passed, 1 judged as failed, 2 not completed.
 set -euo pipefail
 set +x
 ulimit -c 0
@@ -16,6 +17,8 @@ repo_url=https://github.com/cameronraysmith/vanixiets
 unlock=(with-root-key --alone)
 needed=(git with-root-key age-plugin-yubikey)
 dump_dir=/var/backup/postgresql-nightly
+kanidm_version_file=/var/lib/kanidm-backup/version
+kanidm_encrypted=/var/lib/kanidm-backup/copy.tar.age
 rauthy_version_file=/var/lib/rauthy-main-backup/version
 rauthy_encrypted=/var/lib/rauthy-main-backup/copy.tar.age
 state=${XDG_STATE_HOME:-$HOME/.local/state}/postgresql-restore-drill
@@ -25,9 +28,10 @@ host=magnetite
 quiet_window=yes
 databases=(gitea gitea-mq matrix-synapse niks3 nixbot omnigent)
 # The snapshot, restic check, the roles and six loads; 15 comparisons; two
-# reads by Gitea; Rauthy's copy, its key and its passkeys. A pass needs every
-# one of them made, not only none failed.
-judgements=29
+# reads by Gitea; Kanidm's copy, its restore and three comparisons; Rauthy's
+# copy, its key and its passkeys. A pass needs every one of them made, not only
+# none failed.
+judgements=34
 
 mode=${1:-}
 case $mode in
@@ -156,7 +160,7 @@ v=$work/v
 mount | grep -qF " on $v (" || stop "the encrypted volume did not mount"
 : >"$v/.metadata_never_index"
 chmod 700 "$v"
-mkdir "$v"/{tmp,cache,out,s,gitea,copy}
+mkdir "$v"/{tmp,cache,out,s,gitea,copy,copy/kanidm,copy/rauthy}
 export TMPDIR=$v/tmp
 tmutil isexcluded "$work" | grep -q Excluded || stop "Time Machine would back up $work"
 say "scratch volume: encrypted, not indexed, not backed up: $v"
@@ -173,8 +177,8 @@ password_file=$v/repo/vars/per-machine/$host/postgresql-backup-restic/password/s
 rauthy_keys=()
 for each in "$v/repo/vars/per-machine/$host"/rauthy-main-encryption-*/*/secret; do [[ ! -f $each ]] || rauthy_keys+=("$each"); done
 [[ ${#rauthy_keys[@]} -gt 0 ]] || stop "the repository does not hold Rauthy's encryption key"
-# The two values, Rauthy's encrypted copy and its keys.
-touches=$((3 + ${#rauthy_keys[@]}))
+# The two values, Kanidm's and Rauthy's encrypted copies and Rauthy's keys.
+touches=$((4 + ${#rauthy_keys[@]}))
 
 tool() { "$nix" build --no-link --print-out-paths --inputs-from "$v/repo" "nixpkgs#$1" 2>>"$v/out/nix.err" | head -n 1; }
 restic=$(tool restic.out)/bin/restic
@@ -282,18 +286,33 @@ fetch() (
   say "snapshot ${snapshot:0:8} of $taken, one of $count"
   echo "$missing" >"$v/out/missing"
 
-  if rauthy_chosen=$("$python" -B "$here/tables.py" pick-path "$v/out/snapshots.json" "$rauthy_version_file" 2>&1); then
-    read -r rauthy_snapshot rauthy_taken <<<"$rauthy_chosen"
-    echo "$rauthy_taken" >"$v/out/rauthy.taken"
-    repository restore "$rauthy_snapshot" --include "$rauthy_version_file" --include "$rauthy_encrypted" --target "$v/rauthy" \
-      >"$v/out/rauthy.restore" 2>&1 || { say "restic restore of Rauthy's copy failed: $(tail -n 2 "$v/out/rauthy.restore")"; exit 1; }
-    say "Rauthy's newest copy: snapshot ${rauthy_snapshot:0:8} of $rauthy_taken"
-    printf '\a'
-    # The decrypted copy goes to the encrypted volume alone.
+  # fetch_own SERVICE VERSION_FILE ENCRYPTED: the newest snapshot's encrypted
+  # copy; fails when no snapshot holds one.
+  fetch_own() {
+    local found id at
+    found=$("$python" -B "$here/tables.py" pick-path "$v/out/snapshots.json" "$2" 2>&1) ||
+      { say "$1: $found; the touches for it fall away"; return 1; }
+    read -r id at <<<"$found"
+    repository restore "$id" --include "$2" --include "$3" --target "$v/$1" >"$v/out/$1.restore" 2>&1 ||
+      { say "restic restore of the copy of $1 failed: $(tail -n 2 "$v/out/$1.restore")"; exit 1; }
+    echo "$at" >"$v/out/$1.taken"
+    say "$1's newest copy: snapshot ${id:0:8} of $at"
+  }
+  # decrypt_own SERVICE ENCRYPTED: into copy/SERVICE, on the encrypted volume.
+  decrypt_own() {
+    say "one touch to decrypt the copy of $1"
     # shellcheck disable=SC2016 # with-root-key sets the variable
     open_with_key bash -c 'exec "$1" -d -i "$SOPS_AGE_KEY_FILE" -o "$2" "$3"' _ \
-      "$age" "$v/copy.tar" "$v/rauthy$rauthy_encrypted" || { say "Rauthy's copy could not be decrypted"; exit 1; }
-    tar -xf "$v/copy.tar" -C "$v/copy" || { say "Rauthy's decrypted copy could not be unpacked"; exit 1; }
+      "$age" "$v/$1.tar" "$v/$1$2" || { say "the copy of $1 could not be decrypted"; exit 1; }
+    tar -xf "$v/$1.tar" -C "$v/copy/$1" || { say "the decrypted copy of $1 could not be unpacked"; exit 1; }
+  }
+  fetch_own kanidm "$kanidm_version_file" "$kanidm_encrypted" && kanidm_there=yes || kanidm_there=no
+  fetch_own rauthy "$rauthy_version_file" "$rauthy_encrypted" && rauthy_there=yes || rauthy_there=no
+  printf '\a'
+  [[ $kanidm_there == no ]] || decrypt_own kanidm "$kanidm_encrypted"
+  if [[ $rauthy_there == yes ]]; then
+    decrypt_own rauthy "$rauthy_encrypted"
+    say "$((touches - 4)) more for Rauthy's encryption key"
     # One line for each key, `k<number> <key>`, as Rauthy names it in its database.
     rauthy_opened=''
     for each in "${rauthy_keys[@]}"; do
@@ -304,10 +323,8 @@ fetch() (
     unset value
     # Here, because the key ends with this process.
     read -r _ name <"$v/rauthy$rauthy_version_file"
-    "$python" -B "$here/tables.py" rauthy "$v/copy/$name" < <(printf %s "$rauthy_opened") \
+    "$python" -B "$here/tables.py" rauthy "$v/copy/rauthy/$name" < <(printf %s "$rauthy_opened") \
       >"$v/out/rauthy" 2>"$v/out/rauthy.err" || true
-  else
-    say "Rauthy: $rauthy_chosen; the touches for it fall away"
   fi
   say "everything is opened ($((SECONDS - unlocking)) s). You are done; the rest runs alone."
 
@@ -427,6 +444,56 @@ else
 fi
 finish_step
 
+begin "Kanidm restores its own copy"
+# Kanidm restores only a backup of its own release series, so the copy's
+# version file chooses the package. It gets no network, and no server starts.
+cat >"$v/kanidm.sandbox" <<SANDBOX
+(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write* (subpath "$v") (subpath "/dev"))
+SANDBOX
+kanidm_taken=none
+if [[ -f $v/out/kanidm.taken ]] && read -r version name <"$v/kanidm$kanidm_version_file" &&
+  copy=$v/copy/kanidm/$name && gzip -t "$copy" 2>/dev/null; then
+  kanidm_taken=$(<"$v/out/kanidm.taken")
+  judge 0 "a snapshot holds a complete Kanidm backup, written by Kanidm $version; the newest is of $kanidm_taken"
+  series=${version%.*}
+  kanidmd=$(tool "kanidm_${series//./_}.out" || true)/bin/kanidmd
+  if [[ -x $kanidmd ]]; then
+    mkdir "$v/kanidm.db"
+    cat >"$v/kanidm.toml" <<TOML
+version = "2"
+domain = "scratch.invalid"
+origin = "https://scratch.invalid"
+db_path = "$v/kanidm.db/kanidm.db"
+tls_chain = "$v/unused"
+tls_key = "$v/unused"
+TOML
+    run_kanidmd() { HOME=$v /usr/bin/sandbox-exec -f "$v/kanidm.sandbox" "$kanidmd" database "$1" -c "$v/kanidm.toml" "$2"; }
+    run_kanidmd restore "$copy" >"$v/out/kanidmd.restore" 2>&1 || true
+    # Not the exit status: kanidmd exits 0 when it cannot open the file.
+    if grep -qF 'Restore Success!' "$v/out/kanidmd.restore"; then
+      judge 0 "kanidmd $version restores it and says 'Restore Success!'"
+      run_kanidmd backup "$v/out/again.json.gz" >"$v/out/kanidmd.backup" 2>&1 || true
+      "$python" -B "$here/tables.py" kanidm "$copy" "$v/out/again.json.gz" >"$v/out/kanidm" 2>"$v/out/kanidm.err" || true
+      say "$(<"$v/out/kanidm")"
+      wrong=$(grep -c '^FAIL' "$v/out/kanidm" || true)
+      good=$(grep -c '^pass' "$v/out/kanidm" || true)
+      failures=$((failures + wrong)) passes=$((passes + good))
+      [[ $((wrong + good)) == 3 ]] || judge 1 "the comparison of Kanidm's accounts made $((wrong + good)) of its 3 judgements"
+    else
+      judge 1 "kanidmd $version did not say 'Restore Success!'"
+    fi
+  else
+    judge 1 "the repository's nixpkgs has no Kanidm $series, which alone restores this copy; see the runbook"
+  fi
+else
+  judge 1 "no snapshot holds a complete Kanidm backup"
+fi
+finish_step
+
 begin "Rauthy's copy and its key"
 rauthy_taken=none
 if [[ -f $v/out/rauthy ]]; then
@@ -445,7 +512,7 @@ phase='done'
 if [[ $failures == 0 && $passes != "$judgements" ]]; then
   verdict="FAILED: none failed, but only $passes of $judgements judgements were made" status=1
 elif [[ $failures == 0 ]]; then
-  verdict="PASSED: all six databases and the roles came back from the off-host copy of $night, and Rauthy's copy of $rauthy_taken decrypts and opens with its key" status=0
+  verdict="PASSED: all six databases and the roles came back from the off-host copy of $night, Kanidm's accounts from that of $kanidm_taken, and Rauthy's copy of $rauthy_taken opens with its key" status=0
 else
   verdict="FAILED: $failures judgements failed for the off-host copy of $night" status=1
 fi

@@ -46,8 +46,9 @@
 # Imported by the host that enables it (machines/nixos/magnetite); the judge
 # reads every other host's vanixiets.postgresqlBackup.enable with `or false`.
 # vmTests.x86_64-linux.postgresql-backup-restore drops and restores two
-# databases from the job's own snapshot, and rauthy-backup-restore
-# restores Rauthy from it; rerun both on every change to this module.
+# databases from the job's own snapshot, and kanidm-backup-restore and
+# rauthy-backup-restore restore those services from it; rerun all three on
+# every change to this module.
 { config, lib, ... }:
 let
   inherit (config.flake) modules;
@@ -76,11 +77,42 @@ let
   #   also   files beside the copy that go into the encrypted file with it;
   #          without one, or with an old one, the copy is uploaded all the
   #          same, and the run fails
+  #   disabled  why the service writes none; without it, it writes them
   #   check  shell text over `$newest`, the newest copy; it calls
   #          `refuse <reason>` or sets `version`
   ownCopiesOf =
     hostConfig:
-    lib.mapAttrsToList (instance: rauthy: {
+    let
+      kanidm = hostConfig.services.kanidm or { };
+    in
+    lib.optional (kanidm.server.enable or false) (
+      {
+        name = "kanidm";
+        title = "Kanidm";
+        directory = kanidm.server.settings.online_backup.path;
+        file = "backup-[0-9TZ:.-]+[.]json[.]gz";
+        # Kanidm keeps no list of deleted accounts, so nothing names those that
+        # a restore brings back.
+        also = [ ];
+        tools = pkgs: [
+          pkgs.gzip
+          pkgs.jq
+        ];
+        check = ''
+          # Kanidm writes under the final name, so a file cut short looks finished.
+          series=$(gzip -dc "$newest" 2>/dev/null | jq -er .version 2>/dev/null) ||
+            refuse "$newest is incomplete"
+          # kanidmd restores only a backup of its own release series.
+          [ "$series" = ${lib.versions.majorMinor kanidm.package.version} ] ||
+            refuse "$newest was written by Kanidm $series, and this host runs ${kanidm.package.version}"
+          version=${kanidm.package.version}
+        '';
+      }
+      // lib.optionalAttrs (kanidm.server.settings.online_backup.versions == 0) {
+        disabled = "services.kanidm.server.settings.online_backup.versions is 0";
+      }
+    )
+    ++ lib.mapAttrsToList (instance: rauthy: {
       name = "rauthy-${instance}";
       title = "Rauthy ${instance}";
       directory = rauthy.backupDirectory;
@@ -129,7 +161,8 @@ let
   #   secretsGenerated  both generators' deployed files are in the repository
   #   parked            vanixiets.postgresqlCollation.parkedDatabases
   #   postgresqlBackup  { databases; compression; location; }
-  #   ownCopies         ownCopiesOf the host; name, title and directory are read
+  #   ownCopies         ownCopiesOf the host; name, title, directory and
+  #                     disabled are read
   #   recipients        the age recipients of the encrypted copies
   #   custodianKeys     the keys that must open them, and no other
   #   machineKeys       the machines' keys
@@ -188,10 +221,20 @@ let
           ++ [ "${postgresqlBackup.location}/globals.sql" ]
         )
       )
-      ++ map (
-        copy:
-        "the backup job's dynamicFilesFrom does not name ${copy.title}'s copy through ${versionFile copy.name} (D18)"
-      ) (lib.filter (copy: !lib.hasInfix (versionFile copy.name) dynamicPaths) ownCopies)
+      ++
+        map
+          (
+            copy:
+            "the backup job's dynamicFilesFrom does not name ${copy.title}'s copy through ${versionFile copy.name} (D18)"
+          )
+          (
+            lib.filter (
+              copy: !(copy ? disabled) && !lib.hasInfix (versionFile copy.name) dynamicPaths
+            ) ownCopies
+          )
+      ++ map (copy: "${copy.disabled}, so ${copy.title} writes no copy to upload (D17)") (
+        lib.filter (copy: copy ? disabled) ownCopies
+      )
       ++ map (copy: "the backup job uploads ${copy.title}'s copies unencrypted, from ${copy.directory}") (
         lib.filter (
           copy:
@@ -262,7 +305,7 @@ let
       backupSet = lib.subtractLists config.vanixiets.postgresqlCollation.parkedDatabases config.services.postgresql.ensureDatabases;
       units = map (db: "${dumpUnit db}.service") backupSet ++ [ "${globalsUnit}.service" ];
       gens = config.vanixiets.secrets;
-      ownCopies = ownCopiesOf config;
+      ownCopies = lib.filter (copy: !(copy ? disabled)) (ownCopiesOf config);
       parts = [ "postgresql" ] ++ map (copy: copy.name) ownCopies;
 
       # Writes the times of the given parts, then publishes all parts', each

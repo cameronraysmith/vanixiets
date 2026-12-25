@@ -122,6 +122,18 @@ Sequential, after groups 1 to 6 have merged and 2.1, 4.2 and 4.3 are done. Each 
   — verify: both posts and the resolve are seen and recorded with their causes
 - [ ] 7.6 Close-out: the change adds no migration flag. `vanixiets.postgresqlBackup.enable` and `awaitingSecrets` (D16) are permanent: they gate any future PostgreSQL host the same way. The metric unit's seeding is permanent behaviour, not a migration branch. The one by-hand dataset creation is recorded in `disko.nix`'s comment. Ask the operator whether tonight's manual dumps in `/var/backup/postgresql/pre-reindex-20261119T0031Z/` can now be deleted, and record the answer — verify: the answer recorded in `verify.md`
 
+## 8. Kanidm in the same run
+
+Owner files: `modules/nixos/{postgresql-backup,kanidm}.nix`, `modules/vm-tests/kanidm-backup-restore.nix` (new), `scripts/postgresql-restore-drill/`, the runbook and `operations/identity/kanidm.md`. 8.5 and 8.6 follow a deploy of magnetite.
+
+- [x] 8.1 Add Kanidm's entry to the list of 9.1 (D17), its schedule, `kanidm-backup-check` to magnetite's `notifiedUnits`, and the judge's mutant for a service that writes no copy — verify: `checks.x86_64-linux.postgresql-backup-obligations` and `fleet-alert` build, and `nixos-magnetite` evaluates
+- [ ] 8.2 Add `vmTests.x86_64-linux.kanidm-backup-restore` with its planted faults — verify: it passes on Pyrite, and so do `postgresql-backup-restore` and its mutant, whose derivations and that of `rauthy-backup-restore` this entry does not change; recorded in `verify.md`, whose run of 2026-12-24 was before the success time of each part
+- [x] 8.3 Add the Kanidm part to the drill and rehearse it on invented accounts, whole and with a cut-short copy, an unknown release series and a lost person and membership — verify: the first passes, and each of the others fails on its own judgement; recorded in `verify.md`
+- [x] 8.4 Write the runbook's Kanidm parts: who can read the copies, the restore, a copy of another release series, and what the drill proves; name the backup's place in `operations/identity/kanidm.md` — verify: `kanidm-backup-restore` runs the commands of the restore in place, and `openspec validate` accepts the change
+- [x] 8.7 Bring Kanidm's copy to the encryption of 9.6, in its restore test, the drill and the runbook — verify: `kanidm-backup-restore` and `nixos-magnetite` evaluate; the runtime test is 8.2, repeated for this
+- [ ] 8.5 After the deploy and one night — verify: `restic-postgresql snapshots --path /var/lib/kanidm-backup/version` lists that night's snapshot, `kanidm.service`'s journal shows the backup finished before 02:30 UTC, and `/var/lib/postgresql-backup-metrics/kanidm` holds the run's time
+- [ ] 8.6 (operator) Run the drill once a night's run has uploaded Kanidm — verify: every judgement on PostgreSQL and Kanidm passes; the transcript is in `verify.md`
+
 ## 9. Rauthy in the same run
 
 Owner files: `modules/nixos/postgresql-backup.nix`, `modules/vm-tests/rauthy-backup-restore.nix` (new), `scripts/postgresql-restore-drill/` and the runbook. 9.4 and 9.5 follow a deploy of magnetite with `rauthy-main`.
@@ -131,4 +143,4 @@ Owner files: `modules/nixos/postgresql-backup.nix`, `modules/vm-tests/rauthy-bac
 - [x] 9.3 Add Rauthy to the drill and to the runbook — verify: the drill's reading of a copy, on one that Rauthy 0.38.5 wrote on a Mac, passes with its key and fails with another key, a copy cut short and one without a passkey; `openspec validate` accepts the change
 - [x] 9.6 Encrypt each service's own copy for the root and recovery keys before restic takes it, in the module, the obligation, the restore test, the drill and the runbook — verify: age 1.4.0 without a plugin writes to exactly these three recipients; `checks.x86_64-linux.postgresql-backup-obligations` and `nixos-magnetite` evaluate; the runtime test is 9.2
 - [ ] 9.4 After the deploy and one night — verify: `restic-postgresql snapshots --path /var/lib/rauthy-main-backup/version` lists that night's snapshot, and the host's series has one line for each part. Then remove the former record, `/var/lib/postgresql-backup-metrics/backup.prom`, which nothing reads any more
-- [ ] 9.5 (operator) Run the drill once a night's run has uploaded Rauthy with a registered passkey — verify: 29 of 29 judgements pass, and the copy opens once with each root key and with the recovery key; the transcript is in `verify.md`
+- [ ] 9.5 (operator) Run the drill once a night's run has uploaded Rauthy with a registered passkey — verify: 34 of 34 judgements pass, and the copy opens once with each root key and with the recovery key; the transcript is in `verify.md`

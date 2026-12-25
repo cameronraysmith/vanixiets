@@ -1,6 +1,6 @@
 """Row counts and checksums of PostgreSQL tables, from a pg_dump file or from
-a running server, computed the same way, and their comparison; and
-what a copy of Rauthy holds.
+a running server, computed the same way, and their comparison; and the
+comparison of two Kanidm backups; and what a copy of Rauthy holds.
 
   tables.py dump DIR            the nightly *.sql files in DIR, as JSON
   tables.py restored SOCKETDIR PSQL    a scratch server's databases, as JSON
@@ -8,12 +8,13 @@ what a copy of Rauthy holds.
   tables.py compare EXPECTED RESTORED FILESDIR
   tables.py bucket                     sums an S3 object listing on stdin
   tables.py pick-path SNAPSHOTS PATH   the newest snapshot holding PATH
+  tables.py kanidm BACKUP AGAIN        two Kanidm backups' accounts
   tables.py rauthy COPY                a Rauthy copy, its keys on stdin
 
 `dump` runs on magnetite too, fed over ssh on standard input: it opens the
 dump files for reading, writes nothing and never contacts PostgreSQL. Its
 output holds names, counts, sizes, times and checksums, no row.
-`rauthy` prints counts only, no name and no credential.
+`kanidm` and `rauthy` print counts only, no name and no credential.
 
 A table's checksum is the sum, modulo 2^256, of the SHA-256 of each row in
 COPY text form, so it does not depend on the order of the rows.
@@ -21,6 +22,7 @@ COPY text form, so it does not depend on the order of the rows.
 
 import base64
 import contextlib
+import gzip
 import hashlib
 import json
 import os
@@ -190,6 +192,36 @@ def pick_path(snapshots, path):
     print(newest["id"], newest["time"][:19])
 
 
+def kanidm(backup, again):
+    def entries(path):
+        with gzip.open(path, "rt") as handle:
+            found = [entry["ent"]["V3"]["attrs"] for entry in json.load(handle)["entries"]]
+        # Each attribute is {type: values}, and a set's values have no order.
+        return {json.dumps(e["uuid"]): {name: values(e, name) for name in e} for e in found}
+
+    def values(entry, name):
+        (held,) = entry[name].values()
+        return sorted(json.dumps(v, sort_keys=True) for v in held) if isinstance(held, list) else held
+
+    def of(all_entries, kind):
+        return {
+            uuid: entry
+            for uuid, entry in all_entries.items()
+            if json.dumps(kind) in entry["class"] and '"recycled"' not in entry["class"]
+        }
+
+    want, have = entries(backup), entries(again)
+    failures = 0
+    for kind, text in [("person", "people"), ("oauth2_resource_server", "OAuth2 clients"), ("group", "groups")]:
+        expected, got = of(want, kind), of(have, kind)
+        wrong = sum(expected.get(uuid) != got.get(uuid) for uuid in expected.keys() | got.keys())
+        good = bool(expected) and not wrong
+        failures += not good
+        members = f" with {sum(len(e.get('member', [])) for e in got.values())} memberships" if kind == "group" else ""
+        print(f"{'pass ' if good else 'FAIL '} Kanidm: {len(got)} {text}{members}, {len(expected)} in the copy; {wrong} differ")
+    sys.exit(1 if failures else 0)
+
+
 def rauthy(copy):
     # Not at the top: magnetite's Python, which runs `dump`, lacks it.
     from cryptography.exceptions import InvalidTag
@@ -296,6 +328,7 @@ if __name__ == "__main__":
         "pick": pick,
         "pick-path": pick_path,
         "compare": compare,
+        "kanidm": kanidm,
         "rauthy": rauthy,
         "bucket": bucket,
     }

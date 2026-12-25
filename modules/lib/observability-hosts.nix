@@ -87,6 +87,7 @@
               "greptimedb-envelope"
               "greptimedb-schema"
               "host-sampler-sender"
+              "kanidm-backup-check"
               "otel-agent-session"
               "otel-agent-session-envelope"
               "omnigraph-backup-metric"

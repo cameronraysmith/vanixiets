@@ -15,9 +15,10 @@
 # backup off, and a host without PostgreSQL, give no problem. The job must also
 # carry the copies that services write themselves (withOwnCopies): a copy the
 # job does not upload (ownNotUploaded) or uploads unencrypted
-# (ownPlainUploaded), copies encrypted without one of the custodian keys
-# (ownRecipientMissing), for a stranger's (ownRecipientStranger) or for a
-# machine's (ownRecipientMachine), a check the prepare step does not start
+# (ownPlainUploaded), a service that writes none (ownWritesNone), copies
+# encrypted without one of the custodian keys (ownRecipientMissing), for a
+# stranger's (ownRecipientStranger) or for a machine's (ownRecipientMachine),
+# a check the prepare step does not start
 # (ownCheckNotStarted) or no notice names (ownCheckNotNotified), and a
 # service on a host without PostgreSQL (ownWithoutPostgresql) are one problem
 # each, although a second service is in order.
@@ -154,6 +155,11 @@
         withOwnCopies = withOwnCopies // {
           problems = 0;
         };
+        ownWritesNone = ownWith (a: {
+          ownCopies = map (
+            copy: copy // lib.optionalAttrs (copy.name == "rauthy-other") { disabled = "versions is 0"; }
+          ) a.ownCopies;
+        });
         ownNotUploaded = ownWith (a: {
           restic = a.restic // {
             dynamicFilesFrom = "cat ${versionFile "rauthy-other"}";

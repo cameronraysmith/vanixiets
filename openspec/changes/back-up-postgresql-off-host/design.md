@@ -260,6 +260,20 @@ Stakeholders:
   - Declaring the generators unconditionally. This breaks every unattended deploy until the operator generates the vars.
   - An `enable` defaulting to `services.postgresql.enable`, with magnetite setting it `false` for now. That needs the same exemption in the obligation, and adds a setting on the host that exists only to be deleted.
 
+### D17: Kanidm's online backup is an entry of that list
+- **Choice**: Kanidm's entry in `ownCopiesOf` (D18) takes the newest online backup of `/var/lib/kanidm/backups`, which Kanidm writes daily at 02:00 UTC, seven kept (`modules/nixos/kanidm.nix`). The check refuses one that is incomplete or of another release series than the host's package. The part is named `kanidm`, with its own success time and alert.
+  - A restore judges success by `kanidmd`'s line `Restore Success!` (A741).
+- **Rationale**:
+  - Kanidm logs a failed online backup and keeps running, so no unit fails for it. The check is what turns it into a notice.
+  - Kanidm writes under the final file name, so only reading the file shows that it is complete.
+  - `kanidmd` restores no backup of another release series, older or newer, so unlike with Rauthy an older one is refused too. A run by hand on the day of such an upgrade leaves Kanidm out of that day's snapshot.
+- **No list of deletions**: Kanidm keeps none, and this change makes none. A restore brings removed accounts back with their credentials, and nothing names them, before or after. The runbook has the person who restores compare the people with who should be there.
+- **Readers**: as in D18, the root keys and the recovery key alone. This matters most here: unlike Rauthy's, Kanidm's copy holds its signing keys and client secrets in the clear once it is decrypted. A file is about 60 KB.
+- **Restore**: from the host's own last seven copies while its disk lives; otherwise from the bucket, decrypted where the root key is, with one touch.
+- **Alternatives considered**:
+  - A backup taken by the job with `kanidmd scripting backup`. That command opens the database itself instead of asking the running server.
+  - A record of removed accounts such as Rauthy's. Rauthy's comes from nginx's log lines of its own deletions; Kanidm's would need a mechanism of its own, which this change does not add.
+
 ### D18: Services that write their own copy join the run, and Rauthy is the first
 - **Choice**:
   - `ownCopiesOf` in `modules/nixos/postgresql-backup.nix` names, for a host's configuration, each service that writes its own copy: where, under which names, which files belong to it, and the few lines that judge the newest one. The check's unit, the version file, the upload, the job's last command and the obligation follow from an entry. Each `vanixiets.rauthy.<name>` is one, `rauthy-<name>`.
@@ -302,12 +316,13 @@ Stakeholders:
 - [Risk] The nightly job competes with a nixbot evaluation for memory → Mitigation: the units join CAM-111's budget records. restic's memory for a ~2 GB repository is small [INFERENCE: hundreds of MB at most]; it is measured on the first nights (7.2).
 - [Risk] `-C` dumps recreate the database with its original owner and options, so restoring under a different name needs editing → Accepted; the runbook restores in place, and a scratch-name restore uses `sed` on the `CREATE DATABASE`/`\connect` lines (documented).
 - [Risk] Per-database dumps are taken at different moments, so cross-database references (gitea-mq ↔ gitea through the API, not the database) can disagree by minutes → Accepted (A160); the services already reconcile through their APIs.
-- [Risk] While Rauthy's copy is refused, each day, week and month still keeps its last snapshot, whether or not it holds Rauthy. With one snapshot a night, this makes the newest copy with Rauthy older, and removes it only after months → Accepted, with a notice the same night and the alert after 36 h:
+- [Risk] While Rauthy's or Kanidm's copy is refused, each day, week and month still keeps its last snapshot, whether or not it holds that service. With one snapshot a night, this makes the newest copy with it older, and removes it only after months → Accepted, with a notice the same night and the alert after 36 h:
   - Up to six refused nights: the last good night's copy is still there.
   - After that, until the third week after the refusals began: at worst the last copy of the week before, up to six days older than the last good night.
   - After that: at worst the last copy of the month before.
   - None is left after four to five months of refusals.
-- [Trade-off] Only PostgreSQL and Rauthy are covered. gitea's repositories and synapse's media are not (open question 1) → Accepted per scope; the restic job's `paths` is where they would be added.
+  - Kanidm deletes old online backups only after it has written a new one, so while it writes none, its last ones also stay on magnetite's disk.
+- [Trade-off] Only PostgreSQL, Kanidm and Rauthy are covered. gitea's repositories and synapse's media are not (open question 1) → Accepted per scope; the restic job's `paths` is where they would be added.
 - [Trade-off] A local `.prev` dump doubles the dataset's use to ~3 GB → accepted for a fast local restore of yesterday; bounded by the quota.
 
 ## Migration Plan
@@ -353,6 +368,8 @@ The repository has no BDD runner and no `.feature` file, so no row routes to a G
 | A failed backup run reaches the operator | `database-backup` | behavioral | build gate (obligation) and smoke | tasks 1.3, 1.5, 7.5 |
 | An overdue backup reaches the operator | `database-backup` | behavioral | build gate (fleet-alert check) and smoke | tasks 3.1-3.3, 7.5 |
 | Local rollback stays available | `database-backup` | behavioral | build gate (`nix eval`) and smoke | task 2.3 |
+| The identity provider's data is copied off its host every night | `database-backup` | behavioral | build gate (obligation, fixture check), container test and smoke | tasks 8.1, 8.2, 8.5 |
+| Identity data can be restored from an off-host copy | `database-backup` | behavioral | container test (planted faults) and smoke (drill) | tasks 8.2, 8.3, 8.6 |
 | The sign-in servers' data is copied off its host every night, and can be restored | `database-backup` | behavioral | build gate (obligation, fixture check), container test (planted faults) and smoke (drill) | tasks 9.1 to 9.5 |
-| Each `database-backup-interface` requirement | `database-backup-interface` | interface | build gate and container test | tasks 1.1-1.6, 2.2, 3.1-3.3, 4.1, 5.1, 5.2, 9.1, 9.2 |
-| A160-A166 | `world-assumptions` | world | monitoring (violation scenarios) | A160 and A161 by 5.1 and 7.4; A162 by 7.4; A163 by 4.1 and 7.3; A164 by review before any change that turns on WAL archiving; A165 by 2.3; A166 by open question 1 |
+| Each `database-backup-interface` requirement | `database-backup-interface` | interface | build gate and container test | tasks 1.1-1.6, 2.2, 3.1-3.3, 4.1, 5.1, 5.2, 8.1, 8.2, 9.1, 9.2 |
+| A160-A166, A741, A742 | `world-assumptions` | world | monitoring (violation scenarios) | A160 and A161 by 5.1 and 7.4; A162 by 7.4; A163 by 4.1 and 7.3; A164 by review before any change that turns on WAL archiving; A165 by 2.3; A166 by open question 1; A741 by 8.2 and 8.6; A742 by 8.5 |

@@ -677,6 +677,7 @@ nix build .#vmTests.x86_64-linux.omnigent-worker-isolation    # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigraph-local-root         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigraph-state-directory-transitions  # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigraph-seed               # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.kanidm-backup-restore        # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy-backup-restore        # Pyrite or Magnetite, uid-range
@@ -834,6 +835,13 @@ What it establishes: the header of `modules/vm-tests/omnigraph-seed.nix`.
 Both are medium tests on Pyrite (`kvm`), each one QEMU VM with a ZFS dataset: `omnigraph-local-root` (85.23 s of script on Pyrite on 2026-12-02) serves, recovers, backs up and restores a local omnigraph root on the dataset, and `omnigraph-state-directory-transitions` (63.99 s) moves the units' state directory between generations and stores.
 What each establishes: the header of its module.
 `checks.x86_64-linux.node-exporter-textfile` holds the textfile directory's activation cleanup, which needs no VM.
+
+### `kanidm-backup-restore`
+
+`kanidm-backup-restore`, a medium test on Pyrite or Magnetite (`uid-range`), backs up and restores Kanidm with invented accounts through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container, and plants four faulty backups and two ways for the encryption to fail (50.60 s of script on Pyrite on 2026-12-24, before the encryption).
+It establishes that the job uploads Kanidm's newest online backup, encrypted, and its version, that no name in it can be read in the snapshot, that it opens with throwaway keys of the root and recovery keys' kinds and not with a machine's, that the newest snapshot holding them is found after later runs without them, and that a server on the database restored from it accepts `idm_admin`'s password and holds a person and a membership added after an older backup, and an OAuth2 client with its secret.
+A missing, stale, cut-short or foreign backup must fail the run, leave PostgreSQL's copy uploaded and its time recorded, stop only Kanidm's, and give a restore without `kanidmd`'s line `Restore Success!`.
+It does not establish R2, the real secrets, the nightly timers, whether half an hour suffices to write magnetite's backup, retention, or a sign-in with a passkey.
 
 ### `postgresql-backup-restore`
 

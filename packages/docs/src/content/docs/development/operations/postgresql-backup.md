@@ -1,17 +1,20 @@
 ---
 title: PostgreSQL backups
-description: "How magnetite's PostgreSQL databases and Rauthy's accounts reach R2 every night, what PostgresqlBackupStale means and what to do about it, how to restore one database, all of them or Rauthy, the off-host drill, and the checklist for turning the backup on."
+description: "How magnetite's PostgreSQL databases and the accounts of Kanidm and Rauthy reach R2 every night, what PostgresqlBackupStale means and what to do about it, how to restore one database, all of them, Kanidm or Rauthy, the off-host drill, and the checklist for turning the backup on."
 ---
 
-This runbook covers the nightly off-host backup of a host's PostgreSQL databases and its Rauthy servers, `flake.modules.nixos.postgresql-backup` in `modules/nixos/postgresql-backup.nix` (openspec change `back-up-postgresql-off-host`).
-Today magnetite is the only host running PostgreSQL, and the only one running Rauthy, whose one server there is `rauthy-main`.
+This runbook covers the nightly off-host backup of a host's PostgreSQL databases, its Kanidm server and its Rauthy servers, `flake.modules.nixos.postgresql-backup` in `modules/nixos/postgresql-backup.nix` (openspec change `back-up-postgresql-off-host`).
+Today magnetite is the only host running PostgreSQL, and the only one running Kanidm or Rauthy, whose one server there is `rauthy-main`.
 
 ## What is and is not backed up
 
 Backed up, every night:
 - every database in `services.postgresql.ensureDatabases` except those of parked services (`vanixiets.postgresqlCollation.parkedDatabases`). On magnetite these are gitea, gitea-mq, matrix-synapse, niks3, nixbot and omnigent;
 - the roles and their password hashes, as `globals.sql`;
-- `rauthy-main`'s newest nightly copy: its people with their passkeys, its apps, its settings and its signing keys, and `deletions.txt`, the accounts deleted so far by number. Both go into one file, `/var/lib/rauthy-main-backup/copy.tar.age`, encrypted with age. Beside it stands a one-line file in plain text with the Rauthy version and the copy's name.
+- Kanidm's newest online backup: its people, groups, memberships and OAuth2 clients, with their credentials;
+- `rauthy-main`'s newest nightly copy: its people with their passkeys, its apps, its settings and its signing keys, and `deletions.txt`, the accounts deleted so far by number.
+
+Each of these two services' copies goes into one file, `/var/lib/<service>-backup/copy.tar.age`, encrypted with age. Beside it stands a one-line file in plain text, `version`, with the service's version and the copy's name. `<service>` is `kanidm` or `rauthy-main`.
 
 Not backed up:
 - gitea's repositories and LFS objects;
@@ -22,7 +25,7 @@ Not backed up:
 
 Losing magnetite therefore still loses every gitea repository that is not mirrored elsewhere.
 The recovery point is up to 24 h for PostgreSQL: there is no WAL archiving.
-For Rauthy it is up to 25 h: its copy is written at 02:00 UTC and is the newest until the next night's run ends.
+For Kanidm and Rauthy it is up to 25 h: their copies are written at 02:00 UTC and are the newest until the next night's run ends.
 
 ### Who can read the copies
 
@@ -30,43 +33,49 @@ restic encrypts everything on magnetite before it leaves.
 Reading the bucket's files takes the repository password and access to the bucket.
 The password's readers are the custodian keys, which are the two root keys and the recovery key, and magnetite itself. They can read PostgreSQL's dumps.
 
-Rauthy's copy is encrypted once more before restic takes it, with age, for the two root keys and the recovery key alone.
-Whoever is root on magnetite can read Rauthy's own database and the copies of the last three days on its disk, but not the ones in the bucket.
+Kanidm's and Rauthy's copies are encrypted once more before restic takes them, with age, for the two root keys and the recovery key alone.
+Whoever is root on magnetite can read both services' own databases and the copies on its disk, but not the ones in the bucket.
 The keys are read from `sops/users/root/key.json` and `sops/users/recovery/key.json`; the host's machine check fails when one of them is missing or any other key is added.
 
-**Without one of these three keys nobody can restore Rauthy from the bucket.**
+**Without one of these three keys nobody can restore Kanidm or Rauthy from the bucket.**
 A copy opens only with a key it was made for. After a root key is replaced, keep the former one until the last copy made for it has expired, about six months after the deploy that brought the new key.
 
-This guards the bucket and the repository's password, not the machine: magnetite's disk holds the last three days in the clear.
-Each night's file is stored whole, because an encrypted file shares nothing with the one before; at about a megabyte that is nothing.
-No unencrypted copy of Rauthy was ever uploaded: no revision of `modules/nixos/postgresql-backup.nix` on `main` named one before the encryption was there.
+This guards the bucket and the repository's password, not the machine: magnetite's disk holds Rauthy's copies of the last three days and Kanidm's last seven in the clear.
+Each night's file is stored whole, because an encrypted file shares nothing with the one before; at about 60 KB for Kanidm and a megabyte for Rauthy that is nothing.
+No unencrypted copy of either was ever uploaded: no revision of `modules/nixos/postgresql-backup.nix` on `main` named one before the encryption was there.
+
+Kanidm's copy holds, once decrypted, in the clear: names, mail addresses, groups and sessions; **the private keys Kanidm signs sessions and tokens with** (`DbValueKeyInternal` in `server/lib/src/be/dbvalue.rs` of Kanidm 1.12.4); every OAuth2 client's secret; reset links not used yet; and, where a person has them, the secrets of one-time codes and of RADIUS. Passwords are in it as Argon2id hashes, passkeys as public halves.
 
 Rauthy's copy holds names, e-mail addresses and the public halves of passkeys, people's roles and groups, their address, telephone number and date of birth where they entered them, from which IP addresses and browsers they signed in and when, the apps and their addresses, and the one-time links not used yet. Its signing keys and client secrets are encrypted with the key in clan var `rauthy-main-encryption-1`, which the custodian keys and magnetite can open. There is no password in it, because this server accepts none.
 
-**A deleted account stays in the copies.** Weekly and monthly copies keep it for up to about six months, and nothing removes one person from a copy already made. After that no snapshot shows the copy, but its encrypted bytes can lie in the bucket somewhat longer: restic's clean-up leaves a file that is still partly in use alone while at most 5% of the repository is unused. Rauthy's own copies on magnetite's disk go after three days.
+**A deleted account stays in the copies.** Weekly and monthly copies keep it for up to about six months, in Kanidm's and in Rauthy's, and nothing removes one person from a copy already made. After that no snapshot shows the copy, but its encrypted bytes can lie in the bucket somewhat longer: restic's clean-up leaves a file that is still partly in use alone while at most 5% of the repository is unused. Rauthy's own copies on magnetite's disk go after three days, Kanidm's after seven newer ones.
 Restoring an old copy brings a deleted account or credential back. After a restore `rauthy-main deletions` names the accounts that are back.
+Kanidm keeps no such list, and nothing warns before or after its restore: whoever restores it has to know which people were removed since that night, and compares `kanidm person list` with that.
 
 ## The nightly flow
 
 At 02:30 UTC (with up to 15 min of random delay, and at the next boot if a night was missed) the timer starts `restic-backups-postgresql.service`:
 
-1. Its prepare step starts, one at a time, `postgresqlBackup-<db>.service` for every database and then `postgresql-dump-globals.service`. Each writes an uncompressed `pg_dump -C` file, `<db>.sql`, or `globals.sql`, to `/var/backup/postgresql-nightly`, keeping the previous night's `<db>.sql` as `<db>.prev.sql`. If any dump fails, the job fails before uploading anything, so restic never uploads an old dump as tonight's. The step then starts `rauthy-main-backup-check.service`. It accepts Rauthy's newest copy only if it is at most 24 h old, complete and not from a newer version than the host's, then encrypts it together with `deletions.txt` through a pipe, without writing a second plain copy, and writes its version and name to `/var/lib/rauthy-main-backup/version`. It also fails when `deletions.txt` beside the copy is missing or more than 24 h old, but the accounts are uploaded then too: one copied without the list can be deleted again after a restore, one never copied is lost.
+1. Its prepare step starts, one at a time, `postgresqlBackup-<db>.service` for every database and then `postgresql-dump-globals.service`. Each writes an uncompressed `pg_dump -C` file, `<db>.sql`, or `globals.sql`, to `/var/backup/postgresql-nightly`, keeping the previous night's `<db>.sql` as `<db>.prev.sql`. If any dump fails, the job fails before uploading anything, so restic never uploads an old dump as tonight's. The step then starts a check for each service that writes its own copy, `kanidm-backup-check.service` and `rauthy-main-backup-check.service`. It accepts the newest copy only if it is at most 24 h old, complete and restorable by the version the host runs, then encrypts it through a pipe, Rauthy's together with `deletions.txt`, without writing a second plain copy, and writes its version and name to `/var/lib/<service>-backup/version`. Kanidm's must be of the host's release series; Rauthy's must not be from a newer version. Rauthy's check also fails when `deletions.txt` beside the copy is missing or more than 24 h old, but the accounts are uploaded then too: one copied without the list can be deleted again after a restore, one never copied is lost.
 2. `restic unlock` removes the repository's stale locks: one more than 30 minutes old, which a running restic refreshes every 5 minutes, or one taken on this host by a process that is gone (restic 0.20.0, `internal/repository/lock_file.go`). A run interrupted in its prune or check leaves an exclusive lock, and restic refuses a backup while any exclusive lock is in the repository, so this step comes before the backup. It also removes the lock of a restic that is still running when that lock has not been refreshed for 30 minutes: a restic suspended, or cut off from the repository, that long, one on another host whose clock is more than 30 minutes behind this one, or this host's clock stepped more than 30 minutes forward. The job is its repository path's only locking writer, so a locking restic run by hand at 02:30 under one of those conditions is the one that could lose its lock.
-3. `restic backup` uploads exactly those files, and Rauthy's encrypted file with its version file if the check accepted the copy, to the repository `s3:https://1ece4a9a8f092f8cbdd679d22b9ecb1f.r2.cloudflarestorage.com/sciexp-postgresql-backup/<host>`.
+3. `restic backup` uploads exactly those files, and each other service's encrypted file with its version file, if its check accepted the copy, to the repository `s3:https://1ece4a9a8f092f8cbdd679d22b9ecb1f.r2.cloudflarestorage.com/sciexp-postgresql-backup/<host>`.
 4. `restic forget --prune` keeps 7 daily, 4 weekly and 6 monthly snapshots. Restic owns every deletion in the bucket: never add an age-based lifecycle rule to `sciexp-postgresql-backup`, because deleting packs behind restic's back corrupts the repository.
 5. `restic check --read-data-subset=10%` reads back a random tenth of the repository, so the whole repository is verified every few weeks.
-6. The job records the time for each part whose complete copy it has now uploaded, `postgresql` and `rauthy-main`, one file each in `/var/lib/postgresql-backup-metrics`, and writes them as `vanixiets_postgresql_backup_last_success_timestamp_seconds{part="…"}` to `postgresql-backup.prom` in node_exporter's textfile directory, `/run/node-exporter-textfile`.
-7. If Rauthy's copy was refused or its list is missing or old, the job fails here, with everything else uploaded, pruned and checked, and its journal says which it was.
+6. The job records the time for each part whose complete copy it has now uploaded, `postgresql`, `kanidm` and `rauthy-main`, one file each in `/var/lib/postgresql-backup-metrics`, and writes them as `vanixiets_postgresql_backup_last_success_timestamp_seconds{part="…"}` to `postgresql-backup.prom` in node_exporter's textfile directory, `/run/node-exporter-textfile`.
+7. If a copy was refused or Rauthy's list is missing or old, the job fails here, with everything else uploaded, pruned and checked, and its journal says which it was.
 
 A failed dump unit, a failed check or a failed job posts a failure notice naming the unit.
 The names say what failed:
 
-| Notices | PostgreSQL's copy | Rauthy's copy |
+| Notices | PostgreSQL's copy | The other services' copies |
 |---|---|---|
-| `rauthy-main-backup-check` and `restic-backups-postgresql` | uploaded | not uploaded, or uploaded without a fresh list: the check's journal says which |
+| `kanidm-backup-check` and `restic-backups-postgresql` | uploaded | Kanidm's not uploaded, Rauthy's uploaded |
+| `rauthy-main-backup-check` and `restic-backups-postgresql` | uploaded | Kanidm's uploaded; Rauthy's not, or without a fresh list: the check's journal says which |
 | `postgresqlBackup-<db>` or `postgresql-dump-globals`, and `restic-backups-postgresql` | not uploaded | not uploaded |
 | `restic-backups-postgresql` alone | read its journal | read its journal |
 
+Kanidm writes its backup itself, on the schedule in `modules/nixos/kanidm.nix`, and does not catch up a night on which it was down at 02:00 UTC.
+The half hour until the job is assumed to suffice for writing it; a file still being written fails the check as incomplete.
 Rauthy writes its copy itself at 02:00 UTC, names it only once it is complete, and does not catch up a night on which it was down. `rauthy-main-deletions.service` writes `deletions.txt` at 02:15 UTC, every night, also when nothing was deleted.
 
 `/var/backup/postgresql-nightly` is its own dataset, `zroot/root/postgresql-dumps`, with auto-snapshot off and a 16G quota.
@@ -86,8 +95,8 @@ The first recorded time covers a part that is never copied: it is the time the p
 The alert fires when `time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600` (36 h) has held for 10 min. The night's run either did not happen or never fully succeeded. A run that fails also posts its own unit notice. This alert also covers a timer that never fires.
 
 The alert names the part in its line `part=`, and the other parts of the host without such an alert have a newer copy:
-- `part=rauthy-main` alone: PostgreSQL's copies are in the bucket, and only Rauthy has no new complete one;
-- `part=postgresql`, with or without the other: for 36 h no run has reached its end, so none is current.
+- `part=kanidm` or `part=rauthy-main` alone: PostgreSQL's copies are in the bucket, and only that service has no new complete one;
+- `part=postgresql`, with or without others: for 36 h no run has reached its end, so none is current.
 
 On the host, as root:
 
@@ -95,7 +104,7 @@ On the host, as root:
 systemctl list-timers restic-backups-postgresql
 systemctl status restic-backups-postgresql 'postgresqlBackup-*' postgresql-dump-globals '*-backup-check'
 journalctl -u restic-backups-postgresql -u '*-backup-check' --since -2d
-for part in postgresql rauthy-main; do echo "$part: $(date -d @"$(cat /var/lib/postgresql-backup-metrics/$part)")"; done
+for part in postgresql kanidm rauthy-main; do echo "$part: $(date -d @"$(cat /var/lib/postgresql-backup-metrics/$part)")"; done
 ```
 
 Then fix the cause and start a run by hand:
@@ -106,6 +115,7 @@ systemctl start restic-backups-postgresql
 
 Common causes:
 - a dump failed: read its unit's journal;
+- Kanidm's backup was refused: `kanidm-backup-check`'s journal gives the reason, and `journalctl -u kanidm --since -2d | grep -i backup` shows what Kanidm did. A run started by hand succeeds only once Kanidm has written a new backup, at the next 02:00 UTC;
 - Rauthy's copy was refused: `rauthy-main-backup-check`'s journal gives the reason. If its list is old or missing, `systemctl start rauthy-main-deletions` writes it. If the copy is, `journalctl -u rauthy-main --since -2d | grep -i backup` shows what Rauthy did, and an administrator can have a new one made on the page `/auth/v1/admin/config/backups`;
 - R2 refused the key: the token was revoked or rescoped;
 - the repository is locked by a restic that is still running, or by one whose lock is less than 30 minutes old, which the job's own `unlock` leaves: `restic-postgresql --no-lock list locks` and `restic-postgresql --no-lock cat lock <id>` show its host, pid and time; once it has stopped, `restic-postgresql unlock`;
@@ -124,14 +134,15 @@ restic-postgresql snapshots
 restic-postgresql ls latest
 ```
 
-The newest snapshot need not hold a copy of Rauthy.
+The newest snapshot need not hold a copy of Kanidm or Rauthy.
 The newest one that does is the last of those holding the version file:
 
 ```bash
+restic-postgresql snapshots --path /var/lib/kanidm-backup/version
 restic-postgresql snapshots --path /var/lib/rauthy-main-backup/version
 ```
 
-Each day keeps its last snapshot only, so a run without Rauthy replaces an earlier one of the same day that had it.
+Each day keeps its last snapshot only, so a run without one of them replaces an earlier one of the same day that had it.
 
 For yesterday's data without R2, the previous dump of each database is still on disk as `/var/backup/postgresql-nightly/<db>.prev.sql`, next to the current `<db>.sql`.
 
@@ -192,7 +203,141 @@ After a reinstall, the services' modules create their databases empty at Postgre
 4. For each database: `sudo -u postgres dropdb '<db>'`, then load its dump as in "Restoring one database in place".
 5. Reindex where `PostgresqlCollationDrift` names a database, start the services, and remove `/tmp/r`.
 
-Restore Rauthy as in the next section, then start the timer again with `systemctl start restic-backups-postgresql.timer`.
+Restore Kanidm and Rauthy as in the next two sections, then start the timer again with `systemctl start restic-backups-postgresql.timer`.
+
+## Decrypting a service's copy from the bucket
+
+For Kanidm and Rauthy, when no copy on magnetite's own disk will do.
+Magnetite fetches the encrypted file, your Mac decrypts it with the root key, and magnetite receives the copy; no plain file is written on the Mac.
+It takes the PIN and one touch for each service.
+
+On magnetite, as root, make the directory, `/root/k` for Kanidm or `/root/r` for Rauthy:
+
+```bash
+mkdir -m 700 /root/k
+```
+
+On the Mac with the root key plugged in, in this repository's dev shell, which has `age`, and in bash. Type the PIN when asked and touch the key when it blinks:
+
+```bash
+service=kanidm into=/root/k     # or: service=rauthy-main into=/root/r
+ssh cameron@magnetite.vanixiets.internal sudo restic-postgresql dump \
+    --path /var/lib/$service-backup/version latest /var/lib/$service-backup/copy.tar.age \
+  | with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE"' \
+  | ssh cameron@magnetite.vanixiets.internal sudo tar -x -C $into
+```
+
+Not plain `latest`: the newest snapshot may hold no copy of the service. For an older night, or when a rebuilt host has already uploaded its own empty server, replace `--path /var/lib/$service-backup/version latest` by an ID from "Listing snapshots".
+Go on only if no command printed an error.
+On magnetite, `restic-postgresql dump --path /var/lib/<service>-backup/version latest /var/lib/<service>-backup/version` prints the version that wrote the copy.
+
+## Restoring Kanidm
+
+Kanidm restores only a backup of its own release series, 1.12 for example, and the version file beside the encrypted copy says which that is.
+A restore replaces every account, membership and client with the copy's; what changed since is lost.
+
+As root on the host:
+
+1. Get a plain copy. While magnetite's disk lives, take one of its own last seven; nothing needs to be fetched or decrypted:
+
+   ```bash
+   ls -l /var/lib/kanidm/backups
+   mkdir -m 700 /root/k
+   cp /var/lib/kanidm/backups/backup-<time>.json.gz /root/k/
+   ```
+
+   Otherwise take the newest one from the bucket, with one touch, as in "Decrypting a service's copy from the bucket". Either way the copy itself names its release series:
+
+   ```bash
+   gzip -dc /root/k/backup-*.json.gz | jq -r .version
+   ```
+
+2. Read the host's Kanidm and its configuration from the unit, and compare the versions:
+
+   ```bash
+   read -r kanidmd config < <(systemctl cat kanidm | sed -n 's/^ExecStart=\([^ ]*\) server -c \(.*\)$/\1 \2/p')
+   "$kanidmd" version
+   ```
+
+   If the first two numbers differ from the copy's, stop and see "A copy of another release series".
+3. Stop Kanidm and set its database aside:
+
+   ```bash
+   systemctl stop kanidm
+   mkdir -m 700 /root/kanidm-before
+   mv /var/lib/kanidm/kanidm.db* /root/kanidm-before/
+   ```
+
+4. Restore as the `kanidm` user, so that the new database belongs to it:
+
+   ```bash
+   install -o kanidm -g kanidm -m 0600 /root/k/backup-*.json.gz /var/lib/kanidm/restore.json.gz
+   runuser -u kanidm -- "$kanidmd" database restore -c "$config" /var/lib/kanidm/restore.json.gz 2>&1 | grep -F 'Restore Success!'
+   ```
+
+   The restore worked only if this prints a line with `Restore Success!`. `kanidmd` also exits 0 when it could not open the file, so never go by its exit status. Without the line, run the command again without `grep`, read the error, and put the files of `/root/kanidm-before` back before starting Kanidm.
+5. Start Kanidm. Its start sets the `admin` and `idm_admin` passwords and the declared clients' secrets from the clan vars again:
+
+   ```bash
+   systemctl start kanidm
+   systemctl start kanidm-site-branding
+   ```
+
+6. Remove again the people who were removed since that night. Kanidm keeps no list of them, so compare `kanidm person list` with who should be there.
+7. Check a person and a group as in the [Kanidm runbook](/development/operations/identity/kanidm/), and sign in to one application.
+8. Remove the plain copies, which hold credentials: `rm -rf /root/k /root/kanidm-before /var/lib/kanidm/restore.json.gz`.
+
+### A copy of another release series
+
+Kanidm upgrades one release series at a time and refuses to restore another's backup.
+Restore with the series the copy names, then upgrade step by step:
+
+1. In a checkout, find the commits that changed the series: `git log --oneline -G 'kanidmWithSecretProvisioning_' -- modules/nixos/kanidm.nix`.
+2. Take the commit whose `modules/nixos/kanidm.nix` names the copy's series, and deploy the host from it.
+3. Restore as above.
+4. Deploy each later series in turn, and `main` last.
+
+### If a plain copy of Kanidm leaked
+
+A copy from the bucket is no use to a finder without a root key or the recovery key. This section is for a plain one, or for the case that they have such a key.
+With the signing keys in it the finder can make a valid session for any account, `idm_admin` included, so this is urgent at any age of the copy. See "If a copy gets into wrong hands" for what else to renew.
+The commands were tried on a throwaway server with Kanidm 1.12.4, not on magnetite.
+
+Log in as both administrators first, as in the [Kanidm runbook](/development/operations/identity/kanidm/): `admin` may change the domain, `idm_admin` the clients.
+
+1. Revoke the domain's keys. This signs everybody out and makes new keys at once. `show` lists them as `key_internal_data: <id>: valid …`; revoke each valid one:
+
+   ```bash
+   kanidm system domain show --name admin | grep key_internal_data
+   kanidm system domain revoke-key <id> --name admin
+   ```
+
+   Revoking the `jws_es256` key ends your own login too. Log in again as both, and go on with the keys that are left.
+2. Revoke each client's keys in the same way, for `synapse`, `omnigent`, `perses` and the gateway's client, which `kanidm system oauth2 list --name idm_admin` names. `rotate-cryptographic-keys` is not enough, because it keeps the former keys valid:
+
+   ```bash
+   kanidm system oauth2 get <client> --name idm_admin | grep key_internal_data
+   kanidm system oauth2 revoke-cryptographic-key <client> <id> --name idm_admin
+   ```
+
+3. Make new client secrets. They come from clan vars, which Kanidm takes in at its start, so do not use `reset-basic-secret`. The deploy restarts Kanidm and the app that holds the secret:
+
+   ```bash
+   for name in synapse omnigent perses sso; do
+     clan vars generate magnetite --generator kanidm-oauth2-$name --regenerate
+   done
+   ```
+
+4. In the same deploy, make new passwords for the two administrators, `--generator kanidm-admin-password` and `--generator kanidm-idm-admin-password`. Their hashes are of long random passphrases, so this is a precaution.
+5. End the sessions the apps keep themselves, because they outlast Kanidm's: a new `sso-cookie-secret`, by the same command, ends the gateway's; Matrix, Omnigent and Perses each have their own.
+6. Look for what the finder may have done meanwhile: `kanidm person list`, the members of each group, and each person's credentials, `kanidm person credential status <person>`.
+7. A person who has a password in Kanidm changes it, one with one-time codes sets them up anew, and a RADIUS secret is made anew. The household's people have passkeys only.
+
+What need not be renewed, and why:
+- **Passkeys**: the copy has only their public halves. The private halves never leave the person's device.
+- **Reset links**: they end by themselves, after 24 hours at most. Only with a younger copy, look in step 6 for a passkey nobody knows.
+
+A restore of a copy from before these steps brings the former keys back as valid. Do them again after it.
 
 ## Restoring Rauthy
 
@@ -222,24 +367,9 @@ As root on the host:
    cp /var/lib/rauthy-main/state_machine/backups/{backup_node_1_<time>.sqlite,deletions.txt} /root/r/
    ```
 
-   Otherwise take the newest one from the bucket. Magnetite fetches it, your Mac decrypts it with the root key, and magnetite receives it; no plain file is written on the Mac. On magnetite, as root:
+   Otherwise take the newest one from the bucket, with one touch, as in "Decrypting a service's copy from the bucket".
 
-   ```bash
-   mkdir -m 700 /root/r
-   ```
-
-   On the Mac with the root key plugged in, in this repository's dev shell, which has `age`; type the PIN when asked and touch the key when it blinks:
-
-   ```bash
-   ssh cameron@magnetite.vanixiets.internal sudo restic-postgresql dump \
-       --path /var/lib/rauthy-main-backup/version latest /var/lib/rauthy-main-backup/copy.tar.age \
-     | with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE"' \
-     | ssh cameron@magnetite.vanixiets.internal sudo tar -x -C /root/r
-   ```
-
-   For an older night, or when a rebuilt host has already uploaded its own empty server, replace `--path /var/lib/rauthy-main-backup/version latest` by an ID from "Listing snapshots".
-
-   Go on only if no command printed an error. Keep the files' names: the copy's name says when it was made, and the first line of `deletions.txt` when the list was written. Step 2 compares the two.
+   Keep the files' names: the copy's name says when it was made, and the first line of `deletions.txt` when the list was written. Step 2 compares the two.
 2. Restore it. The command stops the server, starts it on the copy and waits until it answers; if it does not, the former database comes back and the command fails:
 
    ```bash
@@ -258,7 +388,7 @@ One written by a newer Rauthy needs that version: deploy the commit whose `pkgs/
 ## Restoring without magnetite
 
 A checkout, a root key (a YubiKey with its PIN) and the bucket are enough to read the backups on a workstation.
-Each of the two values takes one touch of the key, and Rauthy's copy a third. Nothing on screen asks for a touch: the key blinks.
+Each of the two values takes one touch of the key, and Kanidm's and Rauthy's copies one more each. Nothing on screen asks for a touch: the key blinks.
 
 ```bash
 cd vanixiets   # a checkout of main
@@ -269,29 +399,33 @@ export RESTIC_REPOSITORY=s3:https://1ece4a9a8f092f8cbdd679d22b9ecb1f.r2.cloudfla
 restic() { nix run nixpkgs#restic -- -o s3.bucket-lookup=path -o s3.region=auto "$@"; }
 restic snapshots
 restic restore latest --target /tmp/r                                          # the newest, for PostgreSQL
+restic restore latest --path /var/lib/kanidm-backup/version --target /tmp/k    # the newest holding Kanidm
 restic restore latest --path /var/lib/rauthy-main-backup/version --target /tmp/y    # the newest holding Rauthy
 unset RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 ```
 
-Then load the files as in "Restoring everything onto a rebuilt host" and "Restoring Rauthy", and remove `/tmp/r`, which holds private data and credentials in plain text, and `/tmp/y`.
-Rauthy's file in `/tmp/y` is still encrypted. Decrypt it straight onto the host that will run Rauthy, after `mkdir -m 700 /root/r` there:
+Then load the files as in "Restoring everything onto a rebuilt host", and remove `/tmp/r`, which holds private data and credentials in plain text.
+The files of Kanidm and Rauthy in `/tmp/k` and `/tmp/y` are still encrypted. Decrypt each straight onto the host that will run the service, after `mkdir -m 700 /root/k /root/r` there, and go on as in "Restoring Kanidm" and "Restoring Rauthy":
 
 ```bash
+with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE" /tmp/k/var/lib/kanidm-backup/copy.tar.age' \
+  | ssh <host> sudo tar -x -C /root/k
 with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE" /tmp/y/var/lib/rauthy-main-backup/copy.tar.age' \
   | ssh <host> sudo tar -x -C /root/r
 ```
 
-To run Rauthy on another host than magnetite, that host also needs the encryption key, which takes a fourth touch: `with-root-key --alone sops decrypt $vars/rauthy-main-encryption-1/key/secret`. Bring it there as that host's clan var, never as a file in a checkout. The host has to serve the same name, or no passkey works.
+To run Rauthy on another host than magnetite, that host also needs the encryption key, which takes a fifth touch: `with-root-key --alone sops decrypt $vars/rauthy-main-encryption-1/key/secret`. Bring it there as that host's clan var, never as a file in a checkout. The host has to serve the same name, or no passkey works.
 
 ## The off-host drill
 
-The drill restores all six databases and the roles from the bucket into a scratch PostgreSQL on a Mac, compares them with magnetite's own dump files of the same night, decrypts the newest Rauthy copy, opens it with its key, and deletes everything again.
+The drill restores all six databases and the roles from the bucket into a scratch PostgreSQL on a Mac, compares them with magnetite's own dump files of the same night, decrypts the newest copies of Kanidm and Rauthy, restores Kanidm's into a scratch database, opens Rauthy's with its key, and deletes everything again.
 The script is `scripts/postgresql-restore-drill/drill.sh`.
 
 ### When to run it
 
 Twice a year, in June and in December, and also after:
 - a new PostgreSQL major version;
+- a new Kanidm release series, once a night's run has uploaded a backup written by it;
 - a new encryption key for Rauthy;
 - a new root key, once a night's run has made a copy for it;
 - a change of the backup tool, or of how the job uses it;
@@ -314,7 +448,7 @@ git clone --depth 1 https://github.com/cameronraysmith/vanixiets /tmp/restore-dr
 ```
 
 1. The script reads the comparison values of the last night from magnetite, read-only, unless it has some that are at most 5 days old.
-2. When it says `NOW`, type the PIN if asked and touch the key when it blinks. There are four touches: the first for the repository password, the second for the bucket key, then after a pause, in which the copy is fetched, the third to decrypt Rauthy's copy and the fourth for Rauthy's encryption key, with one more for each older encryption key still in the repository; the PIN is asked once or more often. If no PIN prompt appears within about 15 seconds and the key is not blinking, press Ctrl-C and type nothing.
+2. When it says `NOW`, type the PIN if asked and touch the key when it blinks. There are five touches: the first for the repository password, the second for the bucket key, then after a pause, in which the copies are fetched, the third to decrypt Kanidm's copy, the fourth to decrypt Rauthy's and the fifth for Rauthy's encryption key, with one more for each older encryption key still in the repository; the PIN is asked once or more often. If no PIN prompt appears within about 15 seconds and the key is not blinking, press Ctrl-C and type nothing.
 3. After `You are done` it runs alone. The last line is the result. A run takes about two minutes.
 
 It refuses to start between 02:20 and 02:55 UTC, while the nightly backup runs.
@@ -324,11 +458,13 @@ The logs, which hold names, counts and checksums but no row and no secret, stay 
 ### Opening a copy with each of the three keys
 
 The script uses only the root key that is plugged in. A copy made for a key nobody holds any more would show itself on the day of the loss, so open one with each key once at every drill, and before the first people register.
+One service's copy is enough, because both are encrypted for the same list of keys.
 In the dev shell, in bash. The fetch takes no touch, and the file is encrypted:
 
 ```bash
+service=kanidm     # or rauthy-main
 ssh cameron@magnetite.vanixiets.internal sudo restic-postgresql dump \
-    --path /var/lib/rauthy-main-backup/version latest /var/lib/rauthy-main-backup/copy.tar.age > /tmp/copy.tar.age
+    --path /var/lib/$service-backup/version latest /var/lib/$service-backup/copy.tar.age > /tmp/copy.tar.age
 ls modules/home/security/root-key     # one file for each root key, named by its serial
 age -d -i modules/home/security/root-key/<serial>.txt /tmp/copy.tar.age | tar -t     # PIN and one touch; once with each root key plugged in
 read -rs key     # paste the recovery key's line from the password manager, then press Return
@@ -336,7 +472,7 @@ printf '%s\n' "$key" | age -d -i - /tmp/copy.tar.age | tar -t; unset key     # n
 rm /tmp/copy.tar.age
 ```
 
-Each time the names of the copy and of `deletions.txt` must appear, and no error. Nothing is written in the clear. In all that is two touches, one on each root key.
+Each time the name of the copy must appear, for Rauthy with `deletions.txt`, and no error. Nothing is written in the clear. In all that is two touches, one on each root key.
 
 ### What it proves
 
@@ -346,6 +482,7 @@ Each time the names of the copy and of `deletions.txt` must appear, and no error
 - the roles load with one error, `role "postgres" already exists`, and the six databases with none;
 - every file's SHA-256, and every table's row count and checksum, equal those of magnetite's dump files of that night;
 - Gitea opens its restored database, accepts its schema version and lists as many accounts as the database holds;
+- the newest snapshot holding Kanidm has a copy that the root key decrypts, the Kanidm version named beside it restores it with the line `Restore Success!`, and the people, OAuth2 clients, groups and memberships read back from the restored database equal those in the copy. The result line gives that snapshot's time, which can be of an older night than PostgreSQL's;
 - the newest snapshot holding Rauthy has a copy that the root key decrypts, with a whole database with its `deletions.txt`, Rauthy's encryption key from the repository opens every signing key and client secret in it, and at least one account has a passkey. That snapshot's time is in the result line too.
 
 A pass holds for the script at the commit its log names on the line `repository:`, which is the script that ran when it was started from a fresh clone as above.
@@ -355,12 +492,13 @@ A pass holds for the script at the commit its log names on the line `repository:
 - That the services run again. What "What is and is not backed up" lists as not backed up is still missing.
 - That a rebuilt host takes the data. The scratch server runs on macOS, whose text collation differs from the host's.
 - That any other night in the repository loads. `restic check` covers all of them, the load only one.
+- That Kanidm's copy equals magnetite's database, or that anyone can sign in with it. The drill compares the copy with what Kanidm makes of it, starts no server and prints counts only.
 - That Rauthy starts on its copy. The drill reads the file and opens what is encrypted; `vmTests.x86_64-linux.rauthy-backup-restore` starts a server on such a copy, with invented accounts.
 - That the bucket has no expiry rule. The backup key may not read the bucket's settings (HTTP 403); look in the Cloudflare dashboard, under the bucket's Settings, Object lifecycle rules.
 
 ### After a failure
 
-- `FAILED`: the copy came back but is incomplete or different; the `FAIL` lines name the database and the table, or Rauthy. Keep magnetite's own dump files, and its files in `/var/lib/rauthy-main/state_machine/backups`, until the cause is known. If only tables with a time column fail, and only on their checksum, suspect the time zone: the drill reads times in UTC, as magnetite's server writes them.
+- `FAILED`: the copy came back but is incomplete or different; the `FAIL` lines name the database and the table, or Kanidm or Rauthy. Keep magnetite's own dump files, and its files in `/var/lib/kanidm/backups` and `/var/lib/rauthy-main/state_machine/backups`, until the cause is known. If only tables with a time column fail, and only on their checksum, suspect the time zone: the drill reads times in UTC, as magnetite's server writes them.
 - `NOT COMPLETED`: nothing was shown either way, and the log names the step. A refused bucket key or a wrong repository password would also stop a real restore, so fix it at once.
 
 The script forgets the credentials before it loads anything, keeps the data only on an encrypted disk image, and deletes the image at the end, also after an error or Ctrl-C.
@@ -375,8 +513,8 @@ The databases beside these copies hold secrets of their own services, which this
 | What they have | What to renew |
 |---|---|
 | the bucket key alone | the bucket key. They cannot read the copies, but they can delete them |
-| the repository's files or the bucket key, and the repository password | the bucket key and the repository. PostgreSQL's dumps are readable to them; Rauthy's copy is not, without a root key or the recovery key too |
-| the same and a root key or the recovery key, or a plain copy, from `/root/r` for example | the same as above if they have the password, and Rauthy's part below |
+| the repository's files or the bucket key, and the repository password | the bucket key and the repository. PostgreSQL's dumps are readable to them; Kanidm's and Rauthy's copies are not, without a root key or the recovery key too |
+| the same and a root key or the recovery key, or a plain copy, from `/root/k` or `/root/r` for example | the same as above if they have the password, and the service's part: "If a plain copy of Kanidm leaked" or "Rauthy, after a plain copy leaked" |
 
 ### The bucket key and the repository
 
@@ -478,7 +616,7 @@ The enable change makes four edits together; leaving out any one fails the host'
    - `postgresql-dump-globals`;
    - `postgresqlBackup-<db>` for each backed-up database;
    - on magnetite, `zfs-assert-root-postgresql-dumps-noautosnap` and `zfs-set-root-postgresql-dumps-quota`;
-   - for each Rauthy server `rauthy-<name>-backup-check`.
+   - on a host with a Kanidm server, `kanidm-backup-check`, and for each Rauthy server `rauthy-<name>-backup-check`.
 4. The generated vars under `vars/per-machine/<host>/postgresql-backup-r2/` and `vars/per-machine/<host>/postgresql-backup-restic/`.
 
 Generate the vars in a private clone of the enable change, not in a working copy that agents or deploys share:
@@ -491,7 +629,7 @@ clan vars get <host> postgresql-backup-restic/password | wc -c
 
 The first command asks for two hidden values, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, the token's access key ID and secret access key. Enter them only at those prompts. The second asks nothing. The last prints `44` without printing the password.
 
-**What the deploy begins.** From the first night on, every database and every Rauthy account is copied off the host, and an account deleted later stays in the weekly and monthly copies for up to about six months. Nothing removes one person from a copy already made. Tell the people whose accounts they are.
+**What the deploy begins.** From the first night on, every database and every account of Kanidm and Rauthy is copied off the host, and an account deleted later stays in the weekly and monthly copies for up to about six months. Nothing removes one person from a copy already made. Tell the people whose accounts they are.
 
 After the enable change deploys:
 - start `restic-backups-postgresql.service` once by hand and watch its journal;
@@ -500,12 +638,13 @@ After the enable change deploys:
 
 ## Changing the module
 
-Rerun the restore tests and the mutant after every change to `modules/nixos/postgresql-backup.nix`, and `rauthy-backup-restore` also after a new Rauthy version.
+Rerun the restore tests and the mutant after every change to `modules/nixos/postgresql-backup.nix`, `kanidm-backup-restore` also after a new Kanidm release series and `rauthy-backup-restore` also after a new Rauthy version.
 All are systemd-nspawn container tests, which need a builder with `uid-range`; on Pyrite, against a source already there (a checkout, or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal` prints), keep the build on Pyrite with `--builders ''`:
 
 ```bash
 ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.postgresql-backup-restore'
 ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps'
+ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.kanidm-backup-restore'
 ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.rauthy-backup-restore'
 ```
 
@@ -516,4 +655,9 @@ A further service that writes its own copy is one entry in `ownCopiesOf` in that
 It passes only when the first failure is the sentinel check in the subtest comparing the restored data with the recorded data: the sentinel row was written after the older dump, so the restored database lacks it.
 Its log prints the exception it accepted.
 
-`vmTests.x86_64-linux.rauthy-backup-restore` backs up two Rauthy servers on one host and restores one from the job's own snapshot onto an emptied directory. A name from its accounts must be nowhere in the snapshot's files, and must be found once the copy is decrypted with the test's own key. With a planted fault in one server's copy or list, everything else is uploaded, and the run fails and names that server.
+`vmTests.x86_64-linux.kanidm-backup-restore` restores invented accounts from the job's own snapshot and queries a server started on the result.
+It also plants a missing, a stale, a cut-short and a foreign backup and two ways for the encryption to fail, and requires of each that the run fails, that PostgreSQL's copy is uploaded, and that the restore lacks the line `Restore Success!`.
+
+`vmTests.x86_64-linux.rauthy-backup-restore` backs up two Rauthy servers on one host and restores one from the job's own snapshot onto an emptied directory. With a planted fault in one server's copy or list, everything else is uploaded, and the run fails and names that server.
+
+In both, a name from the accounts must be nowhere in the snapshot's files, and must be found once the copy is decrypted with the test's own keys.
