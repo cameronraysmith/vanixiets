@@ -74,6 +74,7 @@
         "sopsBootInstallObligations"
         "testAccounts"
         "topologyPorts"
+        "webReach"
         "zenBrowserObligations"
       ];
       registered = builtins.attrNames config.fleetObligations;

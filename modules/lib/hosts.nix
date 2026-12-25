@@ -83,6 +83,11 @@ let
           type = types.listOf types.str;
           description = "Public names the host is dialled at.";
         };
+        publicIPv6 = lib.mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "The host's own public IPv6 address, or null where nothing needs it; its public IPv4 address is the A record of its endpoint. The web-reach probe asks each `mesh` web service over it.";
+        };
         meshCrypto = lib.mkOption {
           type = types.enum [
             "default"
@@ -428,6 +433,7 @@ in
     magnetite = {
       system = "x86_64-linux";
       endpoints = [ "magnetite.scientistexperience.net" ];
+      publicIPv6 = "2a01:4f8:c17:ee12::1";
       meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
@@ -633,5 +639,6 @@ in
         inherit (host) address;
       }) config.flake.lib.publishedServices.${hostName}
     ) config.flake.fleet.hosts
+    ++ [ config.flake.lib.meshWebRecords ]
   );
 }

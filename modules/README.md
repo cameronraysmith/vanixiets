@@ -84,6 +84,7 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 | Feature for some hosts | a named module in the class directory, imported by each host that takes it | `nixos/greptimedb-server.nix` and `nixos/r2-usage.nix`, imported in `machines/nixos/magnetite/default.nix`; no module is a PostgreSQL host role: a service that needs PostgreSQL turns it on (`nixos/omnigent.nix`), and `nixos/postgresql-backup.nix` only backs up a PostgreSQL already running |
 | Mac application several hosts take | a named module in `darwin/` (or `system/` with a NixOS half), imported by each host or by `darwin-workstation`, using the nix-darwin service when one exists and a cask otherwise; a host file lists only values that differ by host | `darwin/zeditor.nix`, imported by `darwin/darwin-workstation.nix` |
 | Service described apart from the host that runs it | `services/<name>/`: a typed module that knows no host, and its rendering for NixOS ("A service described apart from its host" below) | `services/rauthy/` |
+| Web service nginx serves with a certificate | an entry `flake.fleet.webServices.<public name>` in `lib/web-services.nix` naming its host and its `reach`, `mesh` or `everyone` ("Who may reach a web service" below), its virtual host in the service's own module, its name in `lib/topology-facts.nix`, and its unproxied public record in `terranix/cloudflare.nix` | `nixos/perses.nix` and `obs.scientistexperience.net` |
 | Server service with roles on several hosts | a clan service under `clan/services/<name>/` importing plain named modules, and its instance in `clan/inventory/services/<name>.nix` | `clan/services/otel-collector/`, `clan/inventory/services/otel-collector.nix` |
 | Make a host a remote builder | an entry in `roles.builder.machines` in `clan/inventory/services/nix-builders.nix`, with the settings the existing entries set (`systems`, `maxJobs`, `speedFactor`, `supportedFeatures`, `address`); that role is the only builder path, and it provides `nix-grpc-daemon` on port 50051, its client certificates and the dispatchers' trust, the mesh firewall rule, every dispatcher's `nix.buildMachines` entry, a NixOS builder's `nix-sandbox-reaper`, and the daemon's metrics scrape ("Remote builders" below) | magnetite's entry in `clan/inventory/services/nix-builders.nix` |
 | Hand-entered secret | a `vanixiets.secrets.<name>` entry with a hidden prompt, `files.<f>.deploy = false`, and a script rendering the file the service reads (`system/secrets.nix`, "Secrets" below) | the `greptimedb-r2` entry in `nixos/greptimedb-server.nix` |
@@ -589,11 +590,31 @@ On darwin the record must also be the last `postActivation` snippet, with only b
 Every line reaches the file through `deploy-record-append` (`pkgs/by-name/deploy-record-append`, installed on every host), which holds `/var/log/deploy-record.jsonl.lock`, takes a `kind` and stamps `ts` at millisecond precision, 1 ms after the last line's when the clock is not later, because `devloop.deploy_record` keeps one row per host and timestamp; the same check runs it under a frozen clock, and while another process holds the lock, which it waits for, saying so once on stderr.
 A line written before `kind` existed is an activation. Readers take the newest line carrying a `closure` (`flake.lib.deployRecordNewestClosure`), not the last line.
 
+### Who may reach a web service
+
+Every virtual host that nginx serves with a certificate has an entry in `flake.fleet.webServices` (`lib/web-services.nix`), whose `reach` has no default.
+The word covers what nginx serves with a certificate and nothing else: a virtual host without one, or another program's port, is outside it.
+`everyone` changes nothing in nginx.
+`mesh` makes `flake.modules.nixos.base-web-reach` (`nixos/web-reach.nix`), which every NixOS host imports, write the refusal into the virtual host, ahead of every location; the service's module writes only its locations.
+Changing `mesh` to `everyone` publishes the service to the internet; review its sign-in, rate limits and backup first.
+`mesh` says which machine connects, not which person: agents, and every process on the server itself, count as inside, so the service keeps its own sign-in.
+Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback and ZeroTier, on purpose, because it guards scrapes.
+The certificate comes by HTTP-01, so the public record exists from the start and port 80 answers the challenge to anyone; the record stays unproxied, because behind Cloudflare the server would judge Cloudflare's address instead of the client's.
+
+A `mesh` name resolves to the host's mesh address for members: from the hosts file on NixOS and the Macs, with a dnscrypt-proxy cloaking rule that keeps a Mac from also asking for the public IPv4 address, and from the mesh resolvers on a phone.
+With the private network off, a phone gets the public address and so the refusal page, and a Mac or NixOS host gets a connection error.
+A Mac or NixOS host that has not been activated since the entry was added still resolves the public address, so it meets the refusal although its private network is on; the refusal text says so.
+A reload soon after turning the private network on can still be refused, because the browser reuses its connection to the public address until that closes.
+
+The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligations`) fails a host's machine check when a virtual host with a certificate has no entry, and when another virtual host that does not refuse strangers proxies to a mesh service's backend.
+While a `mesh` service exists, cinnabar's `web-reach-probe` asks each one every minute by its server's public IPv4 and IPv6 addresses and by the mesh, and compares its public record with the server's addresses.
+`MeshServiceOpen` posts when a stranger is served or the record names another address, such as a proxy's, and `MeshServiceUnproven` when no answer shows either way; both are rendered only while a `mesh` service exists (`checks.x86_64-linux.web-reach-rules`).
+
 ### Resolver reload, mesh hosts, network targets, the nixpkgs cache and omnigraph access
 
 Each of these judges also runs over fixtures and its mutants in its own check on every pull request.
 - `flake.lib.resolverReloadObligations` (`darwin/resolver-reload.nix`; check `checks.x86_64-linux.darwin-resolver-reload`): the darwin machine checks require a `touch -h` of each managed `/etc/resolver` file after the `/etc` link loop in the rendered activation script, so that configd rereads the files.
-- `flake.lib.meshHostsObligations` (`system/mesh-hosts.nix`; check `checks.x86_64-linux.mesh-hosts-obligations`): every NixOS and darwin machine's hosts entries map every name under `vanixiets.internal` or `.zt` to exactly the registry's addresses.
+- `flake.lib.meshHostsObligations` (`system/mesh-hosts.nix`; check `checks.x86_64-linux.mesh-hosts-obligations`): every NixOS and darwin machine's hosts entries map every name under `vanixiets.internal` or `.zt`, and every web service's name, to exactly the registry's addresses.
 - `flake.lib.networkTargetObligations` (`lib/network-targets.nix`; check `checks.x86_64-linux.network-target-obligations`), on every NixOS and darwin machine check:
   - every network export clan may reach the machine through logs in as its `flake.lib.hosts.<name>.deployUser`, because clan targeting a darwin host as root over the mesh fails;
   - the machine's `clan.core.networking.targetHost` is `flake.lib.hosts.<name>.targetHost`, the single deploy address the fleet deployer probes first, so a sleeping host fails in seconds;
@@ -666,6 +687,7 @@ nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
@@ -913,6 +935,15 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
+
+### `web-reach`
+
+`web-reach`, a medium test, runs three systemd-nspawn containers: nginx with `flake.modules.nixos.base-web-reach` and an invented mesh service beside an open one, a mesh member and a stranger.
+It establishes that the member gets the service, and that the stranger gets the refusal by every address of the server, at locations that answer or allow by themselves, for the right name sent on a connection opened for another name, with a forged `X-Forwarded-For`, and on an open service's HTTP/2 connection.
+The ACME challenge on port 80 stays open to him, and a connection he sends on the public side with a source address from the mesh's range gets no answer.
+It also establishes that `web-reach-probe` tells the refusing service from the open one and finds a public record that names another server.
+Run it before merging a change to `nixos/web-reach.nix`, to `pkgs/by-name/web-reach-probe`, or to how nixpkgs renders nginx virtual hosts.
+It stands a second VLAN in for the mesh, so it establishes nothing about tincr, real certificates, or how a Mac or a phone resolves the name.
 
 ### `alert-rule-sql`
 

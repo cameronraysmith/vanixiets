@@ -44,6 +44,7 @@
     "base-panic-reboot"
     "base-root-key"
     "memory-pressure-guards"
+    "base-web-reach"
   ];
   flake.modules.nixos.base.imports = map (
     name: config.flake.modules.nixos.${name}

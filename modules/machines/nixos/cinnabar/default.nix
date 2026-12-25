@@ -49,6 +49,7 @@ in
           radicle-node
           zt-dns-server
           host-sampler-receiver
+          web-reach-probe
         ]);
 
       # magnetite's samples, and echo replies over the mesh; the dead-man

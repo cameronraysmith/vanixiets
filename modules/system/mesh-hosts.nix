@@ -28,7 +28,8 @@
 # holds each machine's entries to the records. Its judge reads both sides
 # as name -> addresses, independently of hostsOf's address -> names
 # grouping: every name under the fleet domain or `.zt` must map to exactly
-# the records' addresses, so a missing name, a moved or added address and a
+# the records' addresses, and so must every name in flake.fleet.webServices, so
+# a missing name, a moved or added address and a
 # stray name all fail; a NixOS host's own fqdnOrHostName is not judged.
 # checks.x86_64-linux.mesh-hosts-obligations runs the judge over fixtures.
 # The machine checks already evaluate each configuration, so the obligation
@@ -39,13 +40,17 @@ let
   inherit (config.flake.lib)
     fleet
     meshRecords
+    webServices
     ztRecords
     ;
 
   records = meshRecords ++ ztRecords;
   hostsOf = records: lib.mapAttrs (_: map (r: r.name)) (lib.groupBy (r: r.address) records);
 
-  isMeshName = name: lib.hasSuffix ".${fleet.domain}" name || lib.hasSuffix ".zt" name;
+  # A web service's name is judged whatever its reach: one opened to everyone
+  # must have left the hosts entries.
+  isMeshName =
+    name: lib.hasSuffix ".${fleet.domain}" name || lib.hasSuffix ".zt" name || webServices ? ${name};
   addressesByName =
     pairs:
     lib.mapAttrs (_: ps: lib.sort lib.lessThan (lib.unique (map (p: p.address) ps))) (

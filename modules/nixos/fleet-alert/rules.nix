@@ -154,6 +154,10 @@ in
       # SecretValueEnded judge, by secret id. A parameter so tests can plant
       # dates.
       secretEnds ? config.flake.lib.secretEnds,
+      # The mesh-only web services; with none there is no probe, and so no
+      # rule about one. A parameter so checks.x86_64-linux.web-reach-rules
+      # can render the rules with a fixture service.
+      meshWebServices ? config.flake.lib.meshWebServices,
     }:
     let
       # Unix time at which a date (YYYY-MM-DD) begins in UTC: Howard Hinnant's
@@ -1315,6 +1319,31 @@ in
         }
       ];
 
+      # What web-reach-probe on cinnabar gets from each mesh-only web service
+      # (flake.modules.nixos.web-reach-probe). A way that got no answer is
+      # MeshServiceUnproven's, never a refusal.
+      webReachRules = map rule (
+        lib.optionals (meshWebServices != { }) [
+          {
+            alert = "MeshServiceOpen";
+            expr = ''max by (host_name, site) (vanixiets_web_reach{way=~"ipv4|ipv6",answer="served"}) == 1 or max by (host_name, site) (vanixiets_web_reach_record{record="other"}) == 1'';
+            for = "2m";
+            severity = "critical";
+            annotations.summary = "A web service declared for the mesh only answered a stranger, or its public record names an address other than its server's (a Cloudflare proxy, for one, hides the client's address from the server); compare flake.fleet.webServices with the server's nginx configuration and the name's DNS record";
+            presence = [ (presence [ "cinnabar" ] "vanixiets_web_reach") ];
+          }
+          {
+            alert = "MeshServiceUnproven";
+            expr = ''max by (host_name, site) (vanixiets_web_reach{answer="none"}) == 1 or max by (host_name, site) (vanixiets_web_reach{way="mesh",answer="refused"}) == 1 or max by (host_name, site) (vanixiets_web_reach_record{record="none"}) == 1'';
+            for = "15m";
+            severity = "warning";
+            annotations.summary = "For 15 min nothing shows whom a mesh-only web service answers, or it refuses mesh members: a public or mesh address gave no HTTP answer, the mesh address gave the refusal, or the public record could not be read; an outage of the public resolver the probe asks looks the same; read web-reach.prom and web-reach-probe's journal on the host";
+            presence = [ (presence [ "cinnabar" ] "vanixiets_web_reach_record") ];
+          }
+        ]
+      );
+      table = rules ++ webReachRules;
+
       seconds =
         duration:
         let
@@ -1341,13 +1370,14 @@ in
         labels.severity = r.severity;
       };
       deployed =
-        assert lib.assertMsg (lib.all (n: lib.any (r: r.alert == n) rules)
+        assert lib.assertMsg (lib.all (n: lib.any (r: r.alert == n) table)
           withdrawn
         ) "fleetAlertRules: every withdrawn name must name a rule; got ${builtins.toJSON withdrawn}";
-        builtins.filter (r: !builtins.elem r.alert withdrawn) rules;
+        builtins.filter (r: !builtins.elem r.alert withdrawn) table;
     in
     {
-      inherit rules declaredLoginsPlaceholder declaredAttachesPlaceholder;
+      rules = table;
+      inherit declaredLoginsPlaceholder declaredAttachesPlaceholder;
       json = builtins.toJSON (map (r: r // { for = seconds r.for; }) deployed);
       yaml = builtins.toJSON {
         groups = [
