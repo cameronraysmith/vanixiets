@@ -4,7 +4,7 @@
 
 The machine SHALL declare the alert rules once in `modules/nixos/fleet-alert/rules.nix`, each with `alert`, a `database` defaulting to `fleet`, a `language` of `promql` or `sql` defaulting to `promql`, an `expr` that carries its threshold, `for`, `labels.severity`, any presence selector with its expected hosts, and any annotation query, and SHALL render all of them to the evaluator's JSON and only the `promql` rules to a YAML rules file that only `promtool` reads.
 
-**Discharged by**: `checks.x86_64-linux.fleet-alert`'s `promtool check rules` pass over the PromQL rules with its malformed-expression mutant, `vmTests.x86_64-linux.devloop-ingest`'s burn-rule case for the SQL rule, its fixture legs, which run the evaluator on the rendered rules, its notified-unit exclusion legs, its attribution legs and its darwin legs, whose series names and values are taken from stibnite's stored series; task 7.6's forced condition for each S3 rule on magnetite's store, the replay of the file-system and disk-health rules over stored history before they ship, the replay of the darwin rules over stibnite's stored history before they ship, the replay of `LaunchdJobFailed`'s two arms over stibnite's stored history before they ship, with the store's answer to `increase(launchd_job_runs_total[30m])` across a launch and a reset measured on magnetite, and the operator's recorded stop of `org.nixos.nix-grpc-daemon` on stibnite at acceptance.
+**Discharged by**: `checks.x86_64-linux.fleet-alert`'s `promtool check rules` pass over the PromQL rules with its malformed-expression mutant, `vmTests.x86_64-linux.devloop-ingest`'s burn-rule case for the SQL rule, its fixture legs, which run the evaluator on the rendered rules, its `promtool test rules` case of the notified-unit exclusion, its attribution legs and its darwin legs, whose series names and values are taken from stibnite's stored series; task 7.6's forced condition for each S3 rule on magnetite's store, the replay of the file-system and disk-health rules over stored history before they ship, the replay of the darwin rules over stibnite's stored history before they ship, the replay of `LaunchdJobFailed`'s two arms over stibnite's stored history before they ship, with the store's answer to `increase(launchd_job_runs_total[30m])` across a launch and a reset measured on magnetite, and the operator's recorded stop of `org.nixos.nix-grpc-daemon` on stibnite at acceptance.
 
 #### Scenario: The rule set is rendered
 
@@ -27,10 +27,10 @@ The machine SHALL declare the alert rules once in `modules/nixos/fleet-alert/rul
 - **WHEN** the check's mutant gives one rule a malformed expression
 - **THEN** `promtool check rules` rejects the rendered YAML and the check fails
 
-#### Scenario: A unit the notifier reports fails
+#### Scenario: A unit fails on a host that notifies it and on one that does not
 
-- **WHEN** the fixture server replays `systemd_unit_state{systemd_unit_active_state="failed"} == 1` for each unit in the union of every host's `notifiedUnits` in `flake.lib.observabilityHosts`
-- **THEN** the evaluator posts no `SystemdUnitFailed`, because that rule's exclusion is rendered from that union, with its literal dot written `[.]`, as GreptimeDB 1.2.1 rejects `\.` in both double-quoted and backtick strings
+- **WHEN** `promtool test rules` replays, over a host table of the check's own, one unit failed on hosts whose rows notify it, on hosts whose rows notify other units, on a host that does not collect and on a host with no row
+- **THEN** `SystemdUnitFailed` fires after 5 min for every host but the ones whose own row notifies the unit, because its exclusion pairs each collecting NixOS host with the `notifiedUnits` of that host's row in `flake.lib.observabilityHosts`, in one query, with its literal dot written `[.]`, as GreptimeDB 1.2.1 rejects `\.` in both double-quoted and backtick strings; and the mutant `notifiedAnywhere`, which excludes a unit on every host once one host notifies it, fails
 
 #### Scenario: A launchd job the notifier wrapper reports fails
 

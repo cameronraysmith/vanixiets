@@ -14,10 +14,11 @@
 # query returns every input series otherwise, and SystemdUnitFailed writes
 # its literal dot as `[.]`, because GreptimeDB 1.2.1 rejects `\.` in
 # double-quoted and backtick strings, so no expression may contain a
-# backslash. SystemdUnitFailed excludes the union of every host's
-# notifiedUnits in `hosts`, flake.lib.observabilityHosts by default, so the
-# notifier and the rule never report one failure twice on any host (S4
-# design D9).
+# backslash. SystemdUnitFailed leaves out, on each collecting NixOS host,
+# the notifiedUnits of that host's own row in `hosts`,
+# flake.lib.observabilityHosts by default, so a failure its host reports
+# itself is not reported twice, and the same unit failing on a host that
+# does not report it is.
 #
 # StoreQueryFailing and RuleSignalMissing have no expression: transition.jq
 # raises them, and they are listed so their `for` lives in this one table.
@@ -390,13 +391,26 @@ in
         }
       ];
 
-      units = lib.unique (
-        lib.naturalSort (lib.concatMap (h: h.notifiedUnits) (builtins.attrValues hosts))
-      );
-      notifiedRegex =
+      # SystemdUnitFailed's expression, one arm per distinct list of notified
+      # units among the hosts whose agent installs the notifier, and one for
+      # every other host, which has no notifier. The arms' hosts are
+      # disjoint, so a failure is one instance, and they are joined in one
+      # expression, so the rule stays one query of the store.
+      unitFailedExpr =
+        let
+          rows = lib.getAttrs nixosHosts collecting;
+          unitsOf = h: lib.unique (lib.naturalSort h.notifiedUnits);
+          units = lib.concatMap unitsOf (builtins.attrValues rows);
+          failed = matchers: ''systemd_unit_state{systemd_unit_active_state="failed", ${matchers}} == 1'';
+          anyOf = lib.concatStringsSep "|";
+          arms = lib.mapAttrsToList (
+            notified: hostNames:
+            failed ''host_name=~"${anyOf hostNames}", systemd_unit_name!~"(${notified})[.]service"''
+          ) (builtins.groupBy (name: anyOf (unitsOf rows.${name})) nixosHosts);
+        in
         assert lib.assertMsg (lib.all (unit: builtins.match "[A-Za-z0-9_-]+" unit != null) units)
           "fleetAlertRules: notified unit names must match [A-Za-z0-9_-]+, so the exclusion needs no escape; got ${builtins.toJSON units}";
-        "(${lib.concatStringsSep "|" units})[.]service";
+        lib.concatStringsSep " or " (arms ++ [ (failed ''host_name!~"${anyOf nixosHosts}"'') ]);
 
       # A window opens on one ISO weekday, or on every day with `daily`.
       rule =
@@ -614,10 +628,10 @@ in
         }
         {
           alert = "SystemdUnitFailed";
-          expr = ''systemd_unit_state{systemd_unit_active_state="failed", systemd_unit_name!~"${notifiedRegex}"} == 1'';
+          expr = unitFailedExpr;
           for = "5m";
           severity = "warning";
-          annotations.summary = "A unit the failure notifier does not report has failed";
+          annotations.summary = "A unit whose failures this host's notifier does not report has failed";
           presence = [ (presence nixosHosts "systemd_unit_state") ];
         }
         {
