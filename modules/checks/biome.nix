@@ -64,7 +64,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        biome.class = "small";
+        biome.class = "medium";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         biome = pkgs.stdenv.mkDerivation {

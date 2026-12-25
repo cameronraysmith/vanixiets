@@ -262,7 +262,7 @@ in
     }:
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        advance-deploy-rehearsal.class = "small";
+        advance-deploy-rehearsal.class = "medium";
       };
       checks.advance-deploy-rehearsal =
         let

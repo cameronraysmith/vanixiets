@@ -8,7 +8,7 @@
     { system, ... }:
     lib.mkIf (system == "x86_64-linux") {
       testSizes.checks = {
-        pyrite-wifi.class = "small";
+        pyrite-wifi.class = "medium";
       };
       checks.pyrite-wifi =
         let

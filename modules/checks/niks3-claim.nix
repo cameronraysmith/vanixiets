@@ -52,7 +52,7 @@ in
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        niks3-claim.class = "small";
+        niks3-claim.class = "medium";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         inherit niks3-claim;

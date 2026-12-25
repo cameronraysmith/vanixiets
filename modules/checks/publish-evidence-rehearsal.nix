@@ -2355,7 +2355,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        publish-evidence-rehearsal.class = "small";
+        publish-evidence-rehearsal.class = "medium";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         inherit publish-evidence-rehearsal;
