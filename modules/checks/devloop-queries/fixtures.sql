@@ -30,38 +30,52 @@ FROM fixture_clock c,
         interval '2 minutes', interval '1 minute', NULL, NULL)
      ) AS v (id, number, commit_sha, branch, pr_number, merged_pr_number, status, created_ago, started_ago, finished_ago, eval_duration_ms);
 
-INSERT INTO build_attributes (build_id, attr, system, drv_path, outputs, status, cached, error, started_at, finished_at, eval_wall_ms, eval_alloc_bytes)
+INSERT INTO build_attributes (build_id, attr, system, drv_path, outputs, status, cached, error, started_at, finished_at, eval_wall_ms, eval_alloc_bytes, log_size)
 SELECT v.build_id, v.attr, 'x86_64-linux', v.drv_path, v.outputs::jsonb, v.status, v.cached, v.error,
-       c.t0 - v.started_ago, c.t0 - v.finished_ago, v.eval_wall_ms, v.eval_alloc_bytes
+       c.t0 - v.started_ago, c.t0 - v.finished_ago, v.eval_wall_ms, v.eval_alloc_bytes, v.log_size
 FROM fixture_clock c,
      (VALUES
-       -- the abandonment marker, as nixbot's local patch wrote it until 2026-11-25
+       -- the abandonment marker nixbot's local patch wrote; the shortest log
+       -- that announces its build
        (101, 'checks.x86_64-linux.marker', '/nix/store/aaaa-marker.drv', '{"out": "/nix/store/aaaa-marker"}',
         'ignored_failure', false, 'not finished when the required attributes had settled',
-        interval '11 minutes', interval '10 minutes', 5, 1048576::bigint),
-       -- other error text, no outputs
+        interval '11 minutes', interval '10 minutes', 5, 1048576::bigint, 60),
+       -- other error text, no outputs; a log one byte short of announcing its build
        (101, 'checks.x86_64-linux.other-ignored', '/nix/store/bbbb-other.drv', NULL,
         'ignored_failure', false, 'error: builder for /nix/store/bbbb-other.drv failed with exit code 1',
-        interval '11 minutes', interval '10 minutes', NULL, NULL),
+        interval '11 minutes', interval '10 minutes', NULL, NULL, 58),
        -- a null error, finished 4 minutes ago
        (101, 'checks.x86_64-linux.null-error', '/nix/store/cccc-null.drv', '{"out": "/nix/store/cccc-null"}',
         'ignored_failure', true, NULL,
-        NULL, interval '4 minutes', NULL, NULL),
+        NULL, interval '4 minutes', NULL, NULL, 0),
        -- the marker inside longer text: abandoned only under a pattern match
        (101, 'checks.x86_64-linux.marker-in-text', '/nix/store/gggg-in-text.drv', NULL,
         'ignored_failure', false, 'abandoned: not finished when the required attributes had settled (retry 2)',
-        interval '11 minutes', interval '10 minutes', NULL, NULL),
+        interval '11 minutes', interval '10 minutes', NULL, NULL, 0),
        -- the exact marker on a failed row: abandoned only without the status condition
        (101, 'checks.x86_64-linux.failed-marker', '/nix/store/hhhh-failed.drv', NULL,
         'failed', false, 'not finished when the required attributes had settled',
-        interval '11 minutes', interval '10 minutes', NULL, NULL),
+        interval '11 minutes', interval '10 minutes', NULL, NULL, 0),
+       -- a log of the upload's line alone
        (102, 'checks.x86_64-linux.recent', '/nix/store/dddd-recent.drv', '{"out": "/nix/store/dddd-recent"}',
         'succeeded', true, NULL,
-        interval '5 minutes', interval '4 minutes', 7, 2097152),
+        interval '5 minutes', interval '4 minutes', 7, 2097152, 18),
        (103, 'checks.x86_64-linux.old', '/nix/store/eeee-old.drv', '{"out": "/nix/store/eeee-old"}',
         'failed', false, 'boom',
-        interval '8 minutes', interval '7 minutes', 9, 4194304),
+        interval '8 minutes', interval '7 minutes', 9, 4194304, 0),
        (104, 'checks.x86_64-linux.unfinished', '/nix/store/ffff-unfinished.drv', NULL,
         'building', false, NULL,
-        interval '1 minute', NULL, NULL, NULL)
-     ) AS v (build_id, attr, drv_path, outputs, status, cached, error, started_ago, finished_ago, eval_wall_ms, eval_alloc_bytes);
+        interval '1 minute', NULL, NULL, NULL, 0)
+     ) AS v (build_id, attr, drv_path, outputs, status, cached, error, started_ago, finished_ago, eval_wall_ms, eval_alloc_bytes, log_size);
+
+-- A build stored without a log size, which leaves the column's default.
+INSERT INTO build_attributes (build_id, attr, system, drv_path, status, cached, started_at, finished_at)
+SELECT 101, 'checks.x86_64-linux.lost-log', 'x86_64-linux', '/nix/store/iiii-lost-log.drv', 'succeeded', false,
+       t0 - interval '11 minutes', t0 - interval '10 minutes'
+FROM fixture_clock;
+
+-- A long log of a row without a derivation.
+INSERT INTO build_attributes (build_id, attr, system, status, cached, started_at, finished_at, log_size)
+SELECT 101, 'checks.x86_64-linux.no-derivation', 'x86_64-linux', 'succeeded', false,
+       t0 - interval '11 minutes', t0 - interval '10 minutes', 1000
+FROM fixture_clock;

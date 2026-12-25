@@ -29,11 +29,11 @@ Only behaviour whose point is the passage of time, such as an outage window, bac
 
 What it measures says which class it has:
 
-- A check's class is the median of its uncached CI runs; report the slowest beside it.
-  Count only runs of at least 1 s, because a shorter one built nothing.
+- A check's class is the median of the CI runs that built it; report the slowest beside it.
+  Leave out a run that fetched the output from a cache, by what CI records of the run and not by a minimum duration: a fetch can take longer than a short build.
 - Use the last 30 days when they hold at least three runs, otherwise all recorded runs when there are three, noting their number and dates.
   With fewer, the check is declared medium and marked unmeasured until it has three.
-- An uncached run includes the dependencies built only for this check, because a pull request that changes them pays for them.
+- A run includes the dependencies built only for this check, because a pull request that changes them pays for them.
   Checks that share a costly dependency each show its whole build; where a pair crosses a limit together, cut the shared dependency.
 - Where the runs straddle the limit that would take a check off the gate, declare the lower class and mark it as a boundary until fresh runs decide: removing a check is the costlier error.
 - A VM or container test takes the class of its test script, the driver's `test script finished in`.
@@ -53,13 +53,15 @@ JOIN builds b ON b.id = ba.build_id
 JOIN projects p ON p.id = b.project_id
 WHERE p.owner = '<owner>' AND p.name = '<repository>'
   AND ba.attr = 'checks.x86_64-linux.<name>' AND ba.status = 'succeeded' AND NOT ba.cached
-  AND ba.finished_at - ba.started_at >= interval '1 second'
+  AND ba.log_size >= octet_length(ba.drv_path) + 34
   AND ba.finished_at > now() - interval '30 days'
 GROUP BY ba.system;
 ```
 
 - The duration starts when the attribute gets a builder slot, so it leaves out the queue and includes dependencies and the upload.
 - An attribute already in nixbot's store has status `skipped_local` and no duration.
+- An output fetched from a cache is recorded as `succeeded` and usually not `cached`, with a log that holds only the upload's line.
+  A build's log opens with Nix's `this derivation will be built:` and the derivation's path, together the path's length and 34 bytes, which the `log_size` condition requires.
 - Filter by project, because other repositories have checks of the same name.
 
 Locally, `nix build --rebuild .#checks.<system>.<name>` rebuilds only the check itself once its output exists.

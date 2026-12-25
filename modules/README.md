@@ -507,10 +507,12 @@ It requires:
 - `abandoned` to be true only for the row carrying `flake.lib.devloopCollection.abandonMarker`, the error nixbot wrote until 2026-11-25, so the marker now matters only for rows stored before then;
 - no result cell to contain a fixture error string;
 - `outputs_out` to be empty for a null `outputs`;
+- `built` to be true for the shortest log that announces the attribute's build and false for one a byte shorter and for the upload's line alone, and the length it compares with to be what the fleet's Nix prints for a build;
+- `built` to be false for a build stored without a log size, and empty, never false, for a row without a derivation to compare;
 - the build query to carry each build's `commit_sha` and `merged_pr_number`, the number nixbot keeps when a push to `main` or a merge-queue batch takes over a pull request's build and clears its `pr_number`;
 - the five-minute overlap and tied rows to be read.
 
-It rejects the mutants `renameCached`, `selectError`, `grantWithoutError`, `errorUnderAlias`, `reconcileGrantWithoutFinishedAt` and `currentFinishIgnoresDuplicates`.
+It rejects the mutants `renameCached`, `selectError`, `grantWithoutError`, `errorUnderAlias`, `builtIgnoresPath`, `builtExcludesShortest`, `builtNullReadsFalse`, `reconcileGrantWithoutFinishedAt` and `currentFinishIgnoresDuplicates`.
 `checks.x86_64-linux.devloop-reconcile` runs `flake.lib.devloopReconcile`'s own script over one fixed day against stubs of psql, journalctl and the store, and judges its exit status and its C10 line, alert transitions with and without labels.
 It requires the day to pass with every transition stored and to fail with one unlabelled transition missing from the store, and it rejects the mutant `emptyInstanceKept`.
 After a change to the reconcile job, run it first: it takes seconds, while `devloop-ingest` and `devloop-ingest-reconcile` (§On-demand VM tests) take minutes.
@@ -743,9 +745,11 @@ The `preferences-nix-checks-architecture` skill's `references/test-sizes.md` cov
 The three `vmTests.aarch64-linux` tests are declared medium with `measured = false`, because the fleet has no aarch64-linux builder.
 `flake.lib.enormousTests` lists the enormous x86_64-linux tests, `devloop-ingest-reconcile` and `fleet-ingress-outage`.
 
-Every check on the gated systems declares its class in `testSizes.checks` beside its definition, and a module that generates check names (`packages.nix`, `package-tests.nix`, `home.nix`, `machines.nix`, `devshells.nix`, `containers.nix`, `vm-test-evaluates.nix`) declares a literal set keyed by the generated names; the class is the median of the check's uncached nixbot runs of at least 1 s, over 30 days when there are three, otherwise over all its runs, and a check with fewer than three runs is medium with `measured = false`.
+Every check on the gated systems declares its class in `testSizes.checks` beside its definition, and a module that generates check names (`packages.nix`, `package-tests.nix`, `home.nix`, `machines.nix`, `devshells.nix`, `containers.nix`, `vm-test-evaluates.nix`) declares a literal set keyed by the generated names; the class is the median of the nixbot runs that built the check, over 30 days when there are three, otherwise over all its runs, and a check with fewer than three runs is medium with `measured = false`.
 The telemetry store's `devloop.ci_attribute` holds nixbot's attribute records with a `project` column, and a query there filters `project = 'cameronraysmith/vanixiets'`, because another project's checks share names such as `treefmt` and `gitleaks`.
-For one check, the median is taken over its rows with `status = 'succeeded'`, `NOT cached` and `finished_at - started_at` of at least 1 s, in the 30 days before the query when there are at least three, otherwise over all its rows when there are at least three; a check with fewer is declared `measured = false`.
+For one check, the median is taken over its rows with `status = 'succeeded'`, `NOT cached` and `built`, in the 30 days before the query when there are at least three, otherwise over all its rows when there are at least three; a check with fewer is declared `measured = false`.
+`built` leaves out the runs in which Nix fetched the check's output from the cache, which nixbot records as uncached successes of a few seconds: it is true when nixbot's log of the attribute (`build_attributes.log_size`) is long enough to hold Nix's announcement of the build, and `cached` leaves out the fetches Nix announces, whose logs are as long.
+A fetch that Nix announces and nixbot does not mark `cached` still counts as a build.
 The measurement behind a class goes in the commit message that sets it, not in a comment beside the entry.
 GreptimeDB's `median` over those rows is exact, so a class computed there equals the one from nixbot's database.
 
@@ -758,9 +762,9 @@ Because it also compares the `vmTests` names of x86_64-linux and aarch64-linux w
 
 #### The alert rules
 
-Two fleet-alert rules of severity `info` judge each check's builds against its declared class, from the `devloop` copy of nixbot's records, over its uncached runs of at least 1 s in the 30 whole UTC days before the day they run.
+Two fleet-alert rules of severity `info` judge each check's builds against its declared class, from the `devloop` copy of nixbot's records, over the runs that built it in the 30 whole UTC days before the day they run.
 `flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path, from which two fleet-alert rules (`nixos/fleet-alert/rules.nix`) render their per-check lists: `CheckOutgrewItsClass` its per-check limits and the IN list its scan filters on, which `checks.x86_64-linux.fleet-alert` pins to one tuple and one IN-list entry per gated check with its class limit, and `ChecksReadyToClassify` an IN list of the checks declared `measured = false` only, `false` when there is none.
-Both judge a check's uncached runs of at least 1 s in the 30 whole UTC days before the day they run, and post at low priority (`info`) to the evaluator's topic; the evaluator sends a windowed rule's query only inside its window, and deletes its instance outside it.
+Both post at low priority (`info`) to the evaluator's topic; the evaluator sends a windowed rule's query only inside its window, and deletes its instance outside it.
 `CheckOutgrewItsClass` evaluates once a day: its daily window opens at 08:30 America/New_York for 5 minutes.
 It posts one post per check, naming the conditions the check met: a median over its class limit with at least three runs, or a run over an hour; the value gives the median, slowest run, run count and the class the median gives.
 The window's five evaluations post a check once, and a check that stays outgrown is posted again each morning.

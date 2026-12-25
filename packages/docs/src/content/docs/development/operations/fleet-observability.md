@@ -1032,7 +1032,7 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 
 | Table | One row per | Columns | Key | Time index |
 |---|---|---|---|---|
-| `ci_attribute` | finished attribute of a nixbot build | `build_id`, `attr`, `system`, `status`, `cached`, `abandoned`, `drv_path`, `outputs_out`, `started_at`, `finished_at`, `eval_wall_ms`, `eval_alloc_bytes`, `commit_sha`, `branch`, `pr_number`, `project` | `build_id`, `attr` | `finished_at` |
+| `ci_attribute` | finished attribute of a nixbot build | `build_id`, `attr`, `system`, `status`, `cached`, `abandoned`, `drv_path`, `outputs_out`, `started_at`, `finished_at`, `eval_wall_ms`, `eval_alloc_bytes`, `commit_sha`, `branch`, `pr_number`, `project`, `built` | `build_id`, `attr` | `finished_at` |
 | `ci_build` | finished nixbot build | `build_id`, `created_at`, `started_at`, `finished_at`, `eval_duration_ms`, `status`, `pr_number`, `branch`, `project`, `commit_sha`, `merged_pr_number` | `build_id` | `finished_at` |
 | `batch_event` | gitea-mq batch transition | `batch`, `msg`, `build`, `sha`, `failed_check`, `members`, `landed`, `ejected`, `builds`, `flaky`, `ts` | `batch`, `msg` | `ts` |
 | `mq_event` | gitea-mq queue entry, batching or exit | `pr`, `msg`, `position`, `head`, `batch`, `reason`, `ts` | `pr`, `msg` | `ts` |
@@ -1047,6 +1047,9 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 - `ci_attribute.status` is nixbot's attribute status: `succeeded`, `skipped_local` (already in the cache, not built), `failed`, `failed_eval`, `dependency_failed`, `ignored_failure`, `cancelled`, `building` or `pending`.
 - `abandoned` is true only for an `ignored_failure` row whose error is nixbot's abandonment marker, an optional attribute that had not finished when the required attributes had settled; other `ignored_failure` rows are real failures of optional attributes.
   Both come only from vanixiets builds before the darwin checks became required (2026-11-25); the column stays so that a window reaching back over them reads them right.
+- `built` is true when nixbot's log of the attribute is long enough to hold Nix's announcement of its build, and false when Nix only fetched the output from the cache, which nixbot also records as `succeeded` with `cached` false.
+  It is a heuristic on the log's length: a fetch that Nix announces has as long a log, so a query for builds filters `NOT cached AND built`, and a build whose log nixbot lost has `log_size` 0 and reads false.
+  `built` is null, and the row not judged, where a length to compare is missing and on a row stored before the column existed that no replay has filled.
 - `outputs_out` is the attribute's `out` output path; `commit_sha`, `branch`, `pr_number` and `project` (`owner/name`) are its build's.
 - `pr_number` is set for pull-request builds, and stays on the attribute rows of one whose build a push to `main` took over; `gitea-mq/batch/<n>` builds have none.
 - `ci_build.created_at` is when nixbot queued the build and `started_at` when it started; a build cancelled before it started has no `started_at`.

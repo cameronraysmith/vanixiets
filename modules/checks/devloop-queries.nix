@@ -25,6 +25,11 @@
 #     texts the fixtures stored, read back from the database;
 #   - outputs_out: the query's value over a row whose outputs is null and
 #     one whose outputs.out is a path, and the fixture's outputs;
+#   - built: the query's value over logs as long as the shortest that
+#     announces the row's build, one byte shorter and of the upload's line
+#     alone, over a row stored without a log size and one without a
+#     derivation, and buildNoticeBytes, the length it adds to the
+#     derivation's path, against what the fleet's Nix prints for a build;
 #   - overlap: the rows returned for the fixture cursors, and the fixture
 #     rows' ages relative to the cursors;
 #   - lane columns: the build query's commit_sha and merged_pr_number over
@@ -33,8 +38,11 @@
 # Mutants, each of which must fail the run (D14): renameCached (a later
 # migration renaming build_attributes.cached), selectError (a.error added to
 # the attribute query's SELECT list), grantWithoutError (the collector's
-# grant without build_attributes.error) and errorUnderAlias (a.error under
-# the drv_path alias). The real run's
+# grant without build_attributes.error), errorUnderAlias (a.error under
+# the drv_path alias), builtIgnoresPath (the log's length compared without
+# the path's), builtExcludesShortest (the shortest announcement not taken
+# for a build) and builtNullReadsFalse (a row that cannot be compared read
+# as a download). The real run's
 # `pg_dump --schema-only` of the three tables is $out/schema.sql, compared
 # at plan time with magnetite's dump.
 #
@@ -255,6 +263,22 @@
           '';
         }
         {
+          label = "built is true for the shortest log that announces the row's build, and false for one a byte shorter and for the upload's line alone";
+          script = ''
+            [ "$(value ci_attribute old attr checks.x86_64-linux.marker built)" = true ] &&
+              [ "$(value ci_attribute old attr checks.x86_64-linux.other-ignored built)" = false ] &&
+              [ "$(value ci_attribute old attr checks.x86_64-linux.recent built)" = false ]
+          '';
+        }
+        {
+          label = "built is false for a build stored without a log size, and empty, never false, for a row without a derivation to compare";
+          script = ''
+            [ "$(value ci_attribute old attr checks.x86_64-linux.lost-log built)" = false ] &&
+              value ci_attribute old attr checks.x86_64-linux.no-derivation attr >/dev/null &&
+              [ "$(value ci_attribute old attr checks.x86_64-linux.no-derivation built)" = "" ]
+          '';
+        }
+        {
           label = "with a cursor 10 min old, the rows tied with the cursor and the rows 4 min old are returned";
           script = ''
             value ci_attribute old attr checks.x86_64-linux.marker attr >/dev/null &&
@@ -391,6 +415,27 @@
                 dc.queries.ci_attribute;
           };
         };
+        builtIgnoresPath = real // {
+          queries = dc.queries // {
+            ci_attribute =
+              replaceOnce "builtIgnoresPath" "a.log_size >= octet_length(a.drv_path) + " "a.log_size >= "
+                dc.queries.ci_attribute;
+          };
+        };
+        builtExcludesShortest = real // {
+          queries = dc.queries // {
+            ci_attribute =
+              replaceOnce "builtExcludesShortest" "a.log_size >= " "a.log_size > "
+                dc.queries.ci_attribute;
+          };
+        };
+        builtNullReadsFalse = real // {
+          queries = dc.queries // {
+            ci_attribute =
+              replaceOnce "builtNullReadsFalse" "'') AS \"built\"" "'false') AS \"built\""
+                dc.queries.ci_attribute;
+          };
+        };
       };
 
       # run_<name>: builds database <db>, runs every query and assertion;
@@ -472,6 +517,17 @@
 
             ${runFunction "real" "nixbot" real}
             ${lib.concatStrings (lib.mapAttrsToList (name: run: runFunction name "nixbot_${name}" run) mutants)}
+
+            env HOME="$work" NIX_CONF_DIR="$work" NIX_STATE_DIR="$work/nix-state" NIX_LOG_DIR="$work/nix-log" \
+              ${self.lib.fleetNix pkgs}/bin/nix-build --dry-run --store "$work/nix-store" --option substituters "" \
+              -E 'derivation { name = "x"; system = builtins.currentSystem; builder = "/bin/sh"; }' 2> "$work/notice"
+            announced=$(grep -o '/nix/store/.*[.]drv$' "$work/notice")
+            if [ "$(wc -c < "$work/notice")" != $(( ''${#announced} + ${toString dc.buildNoticeBytes} )) ]; then
+              cat "$work/notice"
+              echo "FAIL: Nix does not announce a build in buildNoticeBytes and the derivation's path, so built misjudges nixbot's logs"
+              exit 1
+            fi
+            echo "ok: Nix announces a build in ${toString dc.buildNoticeBytes} bytes and the derivation's path"
 
             run_real
             mkdir -p "$out"
