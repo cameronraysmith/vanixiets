@@ -120,6 +120,8 @@ A search for a symbol that has moved or been renamed finds it, or finds nothing,
 
 - Where no symbol encloses the passage, name the nearest one and say what in it you mean. Leave out a citation that carries no weight.
 - A claim about how something behaves at run time names the version it was checked against.
+  Before such a text is published or offered to somebody, read the changelog from that version to the newest release, and correct the claim or say what was not checked.
+  Only a text that describes its own repository may skip this, for a version pinned or locked there, which it names; advice for use elsewhere, such as a skill or a public guide, is always compared.
 - A local clone is rarely at the revision that is installed. Use it to confirm that a symbol exists, not to look up its line.
 - **A generated copy is not the source.** Files that a build puts in a second place, such as documents linked by home-manager, change only when the build runs again. Check an edit against the source tree, and never edit the copy.
 - Two things hide that such a copy is stale: a Nix store path always reports a modification time in 1970, and `rg` without `-L` does not descend into a symlinked directory and reports nothing, which looks like "no match".
