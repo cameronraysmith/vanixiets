@@ -4,7 +4,13 @@
 # a dry run: an unknown field, a wrong type, a selector that misses its template's
 # labels, a mount of an undeclared volume and an unknown namespace fail. So does
 # an object whose kind is defined only at run time: its definition must be among
-# the files. Admission webhooks do not run, and no controller acts on an object.
+# the files, or made by the Flux Operator. That program runs here, by the
+# FluxInstance among the files, and makes all of Flux as it would in the cluster;
+# each image it names must be in $IMAGES, and each condition of $INSTALLS must
+# hold. It is pkgs.flux-web-ui and takes Flux's manifests from that package's
+# source, $FLUX_DATA, where a cluster's operator has them in its image: the
+# comparison of the two versions in modules/kubernetes/flux.nix ties them.
+# Admission webhooks do not run, and no other controller acts on an object.
 
 # Only these endings are read, so a file with another would go unjudged.
 manifest=('(' -name '*.yaml' -o -name '*.yml' ')')
@@ -82,8 +88,47 @@ jq -c 'select(.kind == "Namespace" or .kind == "CustomResourceDefinition")' obje
 if kubectl get crd -o name | grep -q .; then
   kubectl wait --for=condition=Established crd --all --timeout=60s > /dev/null
 fi
+
+# unpinned: the images of the workloads on standard input that $IMAGES lacks, as
+# the workload names them. One with a digest is never there: a preloaded image
+# has only a tag.
+unpinned() {
+  # shellcheck disable=SC2016
+  jq -rs --slurpfile pins "$IMAGES" '
+    [$pins[0][] | "\(.imageName):\(.finalImageTag)"] as $pinned
+    | .[] | select(.spec.template.spec.containers?) | .metadata.name as $name
+    | .spec.template.spec | (.containers + (.initContainers // []))[].image
+    | select(. as $image | $pinned | index($image) | not) | "\($name): \(.) is not in images.json"'
+}
+# Its probes and leader election belong to a pod, and it cannot wait for pods.
+jq -c 'select(.kind == "FluxInstance") | .spec.wait = false' objects.json > instance.json
+# It copies its data with their modes, and the store's are read-only.
+cp -r --no-preserve=mode "$FLUX_DATA" data
+flux-operator --storage-path data --enable-leader-election=false --web-server-port=0 \
+  --metrics-addr=0 --health-addr=0 > operator.log 2>&1 &
+operator=$!
+apply < instance.json
+kubectl wait --for=condition=Ready fluxinstance --all --all-namespaces --timeout=120s || {
+  tail -n 40 operator.log
+  exit 1
+}
+kill "$operator"
+wait "$operator" || true
+kubectl wait --for=condition=Established crd --all --timeout=60s > /dev/null
+kubectl get deployments,services --namespace flux-system -o json | jq -c '.items[]' > installed.json
+echo "the Flux Operator installs:"
+jq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[] | "\(.image) \(.args | join(" "))"' installed.json
+[ -s installed.json ]
+unpinned < installed.json | tee unpinned
+[ ! -s unpinned ]
+jq -r 'keys[]' "$INSTALLS" | while read -r wanted; do
+  jq -es "$(jq -r --arg wanted "$wanted" '.[$wanted]' "$INSTALLS")" installed.json > /dev/null \
+    || echo "the Flux Operator did not install: $wanted"
+done | tee uninstalled
+[ ! -s uninstalled ]
+
 apply --dry-run=server < objects.json
-jq -rs "$ports" objects.json | tee ports
+jq -rs "$ports" objects.json installed.json | tee ports
 ! grep -qv '^passed: ' ports || exit 1
 for unit in "$1"/git/*/ "$1"/k3s/; do
   objects "$unit" | jq -rs "$twice" | sed "s|^|$(basename "$unit"): |"
@@ -126,6 +171,13 @@ misleads 'port https is not declared' '.[1].spec.ports[0].targetPort = "https"'
 misleads 'port 8080 is not declared' 'del(.[1].spec.ports[0].targetPort)'
 misleads 'port http is not declared' 'del(.[0].spec.template.spec.containers[0].ports)'
 misleads 'no workload has the labels' '.[1].spec.selector.app = "judge"'
+for image in judged ghcr.io/fluxcd/source-controller:v0.0.0; do
+  jq -s --arg image "$image" '.[0] | .spec.template.spec.containers[0].image = $image' <<< "$sound" \
+    | unpinned | grep -qF "$image is not in images.json" || {
+    echo "judge-objects: the image $image must be refused"
+    exit 1
+  }
+done
 mkdir endings
 touch endings/{a.yaml,b.yml,c.json}
 [ "$(unjudged endings)" = endings/c.json ] || {

@@ -26,7 +26,7 @@ The clusters in `modules/clusters/` are tested on NixOS virtual machines, on dem
 | `cluster-local` | the equivalent of the whole k3d cluster, with certificates, a Gateway and one HTTPS request from outside |
 
 Run one on pyrite as `nix build .#vmTests.x86_64-linux.<name>`.
-`vmTests.aarch64-darwin` holds the same tests for a Mac; they evaluate and none has run.
+`vmTests.aarch64-darwin` holds the same tests for a Mac, where `just cluster test local` runs `cluster-local`, which has passed there; the three `cluster-from-git` tests evaluate and have not run on a Mac.
 
 Their Chainsaw tests lie with the parts, in `modules/kubernetes/tests/<part>/`, and only read the cluster.
 `chainsaw test modules/kubernetes/tests` runs them all against the cluster of the current kubeconfig, so it passes only where the cluster has every part; `--test-dir` chooses parts.

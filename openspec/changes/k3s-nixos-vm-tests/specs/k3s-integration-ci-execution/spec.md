@@ -17,7 +17,7 @@ Its script SHALL need no more than the 15 minutes of the class `large`; a longer
 
 Each runtime test of a cluster from Git SHALL come from one source for x86_64-linux machines and for aarch64-linux machines, and pyrite SHALL run the first with KVM.
 
-**Evidence**: for aarch64-linux none yet; `vmTests.aarch64-darwin` holds these tests and they evaluate, but none has run.
+**Evidence**: for aarch64-linux, `cluster-local` has run on a Mac and passed. `vmTests.aarch64-darwin` also holds the three `cluster-from-git` tests; they evaluate and have not run.
 **Commentary**: a Mac can be the host of the second, by hand. Each ready-made image is pinned with one hash for each processor. A run on a Mac needs a builder for aarch64-linux.
 
 #### Scenario: A test is written for one processor

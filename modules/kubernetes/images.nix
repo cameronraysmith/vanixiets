@@ -1,6 +1,6 @@
 # flake.lib.pinnedImages pkgs file: the container images a JSON file pins by
 # digest, for services.k3s.images, so that a node starts without a registry.
-# images.json holds those of k3s itself, Flux and nixkube. checkPins values file x
+# images.json holds those of k3s itself, Flux with its operator, and nixkube. checkPins values file x
 # is x, unless Cilium's chart moved on without the pins in file.
 { lib, ... }:
 {

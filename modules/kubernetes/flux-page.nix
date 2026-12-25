@@ -1,6 +1,8 @@
 # The Flux Operator's Web UI at https://flux.<domain>/: what Flux reconciles, and
-# how it went. The operator itself does not run, and Flux stays as the part
-# `flux` installs it.
+# how it went. It runs apart from the operator of ./flux.nix, for two reasons. In
+# the operator it would answer everyone with the rights of an administrator, and
+# show every ConfigMap. And the page in the operator's image makes the visitor's
+# browser report to fluxoperator.dev; the one of pkgs.flux-web-ui does not.
 #
 # There is no sign-in: whoever reaches the gateway sees all that the rights below
 # allow, the specifications of pods among it with the environment values written
@@ -50,15 +52,6 @@ _: {
           "nixkube"
         ];
         files = {
-          # The page lists the operator's kinds with Flux's own and shows nothing
-          # when it cannot. No object of these kinds exists.
-          "definitions.yaml" = pkgs.runCommand "flux-page-definitions.yaml" { } ''
-            for file in ${package.src}/config/crd/bases/*.yaml; do
-              echo ---
-              cat "$file"
-            done > $out
-            [ "$(grep -c '^kind: CustomResourceDefinition$' $out)" = 4 ]
-          '';
           "flux-page.yaml" = writeObjects "flux-page.yaml" [
             {
               apiVersion = "v1";

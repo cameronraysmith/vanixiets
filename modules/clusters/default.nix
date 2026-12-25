@@ -52,6 +52,11 @@ let
           default = { };
           description = "Manifests that k3s applies itself, because Flux needs them before it reads Git.";
         };
+        installs = mkOption {
+          type = types.attrsOf types.str;
+          default = { };
+          description = "What must hold of the objects that the Flux Operator makes: jq conditions on the list of its Deployments and Services, by the words in which a failed build names them.";
+        };
         units = mkOption {
           default = { };
           description = "What Flux applies from Git: each unit is a directory and one Kustomization.";
@@ -112,11 +117,17 @@ let
             judge = pkgs.writeShellApplication {
               name = "judge-objects";
               runtimeInputs = [
+                pkgs.flux-web-ui
                 pkgs.jq
                 config.k3s
                 pkgs.util-linux
                 pkgs.yq-go
               ];
+              runtimeEnv = {
+                FLUX_DATA = "${pkgs.flux-web-ui.src}/config/data";
+                IMAGES = ../kubernetes/images.json;
+                INSTALLS = pkgs.writeText "installs.json" (builtins.toJSON config.installs);
+              };
               text = builtins.readFile ./judge-objects.sh;
             };
             manifests = pkgs.linkFarm "cluster-files" {

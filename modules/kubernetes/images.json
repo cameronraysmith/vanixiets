@@ -18,6 +18,15 @@
     }
   },
   {
+    "imageName": "ghcr.io/controlplaneio-fluxcd/flux-operator",
+    "imageDigest": "sha256:5621f0e4df2aa9864ca3419ab60a288d7ccc413d546e72d21eb29d037bc2c464",
+    "finalImageTag": "v0.65.0",
+    "hashes": {
+      "x86_64-linux": "sha256-vRhgG85RT6B3Pd+tuJqd44YUFsQSOVDGyym0tt50vQQ=",
+      "aarch64-linux": "sha256-sfJTha3rHdSgG3yH4QuumL27NGooU/f+ie5JM5RRgIQ="
+    }
+  },
+  {
     "imageName": "ghcr.io/fluxcd/kustomize-controller",
     "imageDigest": "sha256:1602681c9415de22d3dd9164b9e12713716e82856e1010c383b5f6dd3d5ccf4d",
     "finalImageTag": "v1.10.3",
