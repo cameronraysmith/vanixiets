@@ -18,7 +18,7 @@ Every night, each host that keeps service data for a service that is not a parke
 
 ### Requirement: An off-host copy holds that night's data
 
-Each off-host copy SHALL hold the service data as it stood during that night's backup run, never an earlier night's, and a backup run that cannot take that night's copy of any one service SHALL fail as a whole rather than store an older copy in its place.
+Each off-host copy SHALL hold the service data as it stood during that night's backup run, never an earlier night's, and a backup run that cannot take that night's copy of any one service's service data SHALL fail as a whole rather than store an older copy in its place. What a sign-in server's missing copy does is stated under `The sign-in servers' data is copied off its host every night`.
 
 **Discharged by**: `database-backup-interface` requirements `The dump units have no timer of their own`, `The backup job starts every dump` and `A restore test drops and restores from the backup job's own copy`.
 
@@ -31,6 +31,50 @@ Each off-host copy SHALL hold the service data as it stood during that night's b
 
 - **WHEN** tonight's copy of one service's service data cannot be taken
 - **THEN** the backup run fails, backup storage gains no copy labelled tonight, and the operator receives a failure notice naming that service's copy
+
+### Requirement: The sign-in servers' data is copied off its host every night
+
+On a host that runs a sign-in server, every backup run SHALL also leave an off-host copy of its accounts, passkeys and registered applications and of the list of accounts deleted so far. A backup run that cannot take that night's copy of one sign-in server SHALL still store all other copies, SHALL leave that one out, and SHALL then fail, naming it. As long as backup runs succeed, the recovery point SHALL be at most 25 hours.
+
+**Discharged by**: `database-backup-interface` requirements `A service's own copy is checked before it is uploaded`, `The backup job uploads exactly the dump files`, `A refused copy fails the job after the other uploads` and `A host's backup set is pinned by a fleet obligation`; relies on A162 and A163.
+
+#### Scenario: one of two sign-in servers has no usable copy
+
+- **WHEN** tonight's copy of one sign-in server is missing, more than 24 hours old or incomplete, and the other's is in order
+- **THEN** backup storage gains the other's copy and every service's service data, the backup run fails, and the operator receives a failure notice naming the first
+
+### Requirement: A missing list of deleted accounts does not stop the accounts
+
+When a sign-in server's list of deleted accounts is missing or more than 24 hours old, the backup run SHALL still copy the accounts off the host, and SHALL then fail, naming that server.
+
+**Discharged by**: `database-backup-interface` requirement `A missing list of deletions does not stop the accounts`.
+
+#### Scenario: the list of deleted accounts was not written
+
+- **WHEN** a sign-in server's copy is in order and its list of deleted accounts is missing or more than 24 hours old
+- **THEN** the accounts are in the off-host copy, the backup run fails, and the operator receives a failure notice naming that server
+
+### Requirement: Only the custodian keys open a sign-in server's off-host copy
+
+A sign-in server's off-host copy SHALL be encrypted for the custodian keys and for no other, so that the host that made it cannot read it.
+
+#### Scenario: the host's own key is tried
+
+- **WHEN** somebody who has the host's key and the backup storage's password opens such a copy
+- **THEN** no account in it is readable
+
+**Discharged by**: `database-backup-interface` requirements `A service's own copy is encrypted before it is uploaded`, `No plain copy leaves the service's own directory` and `A host's backup set is pinned by a fleet obligation`.
+
+### Requirement: A sign-in server can be restored from an off-host copy
+
+The operator SHALL be able to restore a sign-in server from the newest kept off-host copy that holds it, also onto a host whose disk was lost, with nothing but that copy, the secrets in the repository and one of the custodian keys, following a documented procedure that an automated test exercises. A restore that cannot name every account deleted before the copy was made SHALL not begin without the operator's explicit word.
+
+**Discharged by**: `sign-in-server-interface` requirement `The restore command says what remains`; `database-backup-interface` requirement `A restore test restores Rauthy from the backup job's own copy`; relies on A162.
+
+#### Scenario: the disk is lost
+
+- **WHEN** the host is rebuilt with an empty disk and the procedure is followed
+- **THEN** the sign-in server has the accounts of the copy, a token it signed before is valid, and the accounts deleted before the copy are still listed as deleted
 
 ### Requirement: A parked service's data is left out until the service is revived
 
@@ -109,7 +153,7 @@ A backup run that fails, and each service copy within it that fails, SHALL reach
 
 ### Requirement: An overdue backup reaches the operator
 
-When a host that keeps service data has had no successful backup run for 36 hours, including a host that has never had one since backups were configured on it, an alert SHALL reach the operator naming the host, and SHALL resolve after the next successful backup run.
+When the service data of a host, or one of its sign-in servers, has had no complete off-host copy for 36 hours, including a host that has never had one since backups were configured on it, an alert SHALL reach the operator naming the host and whether it is the service data or one sign-in server that has no new copy, and SHALL resolve after the next successful backup run.
 
 **Discharged by**: `database-backup-interface` requirements `A successful run writes its time to the textfile collector`, `A host that never ran a backup is seeded` and `PostgresqlBackupStale fires when the last success is 36 h old`.
 

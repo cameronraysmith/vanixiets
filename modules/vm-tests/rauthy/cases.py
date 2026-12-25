@@ -247,7 +247,10 @@ with subtest("10. a second encryption key, another cluster secret and a removed 
     mailed("eve@example.org", r"restored a backup of auth.example.org on the server \(done\)")
     browse("ada.sign_in()")
     assert browse("ada.app(press=None)['claims']['sub']") == ada
-    restore(new_copy)
+    # The list beside this copy is from before it was made.
+    refused = server.fail(command(f"restore {new_copy} 2>&1"))
+    assert "is older than the copy" in refused and "--without-deletions" in refused, refused
+    restore(f"--without-deletions {new_copy}")
     browse("root.sign_in()")
     browse("ada.sign_in()")
     assert browse("ada.app(press=None)['claims']['sub']") == ada

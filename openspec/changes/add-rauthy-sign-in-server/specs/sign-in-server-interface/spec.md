@@ -230,7 +230,7 @@ For each request that deleted an account, by an administrator or by its owner, n
 
 ### Requirement: The list of deletions lies beside the copies
 
-Each night at 02:15 UTC `rauthy-<name>-deletions.service` SHALL add these lines, with their times, to `deletions.txt` in `backupDirectory`, and SHALL remove none. `rauthy-<name> deletions [<unix time>]` SHALL list them from that file and the journal and name each account that exists in the database now.
+Each night at 02:15 UTC `rauthy-<name>-deletions.service` SHALL add these lines, with their times, to `deletions.txt` in `backupDirectory`, SHALL remove none, and SHALL write the time of writing into its first line, `# written <unix time>`. `rauthy-<name> deletions [<unix time>]` SHALL list them from that file and the journal and name each account that exists in the database now.
 
 #### Scenario: the journal is gone
 
@@ -239,7 +239,7 @@ Each night at 02:15 UTC `rauthy-<name>-deletions.service` SHALL add these lines,
 
 ### Requirement: The restore command says what remains
 
-`rauthy-<name> restore <file>`, run as root, SHALL replace the database by the copy, also when the state directory is gone, SHALL return after the server answers, SHALL take in a `deletions.txt` that lies beside the copy, and SHALL print the remaining steps: ending all sessions, and deleting again the accounts it lists as deleted since the copy was made. When the server does not start with the copy, the command SHALL put the former database back, start the server on it, say so, and fail.
+`rauthy-<name> restore <file>`, run as root, SHALL replace the database by the copy, also when the state directory is gone, SHALL return after the server answers, SHALL take in the `deletions.txt` that lies beside the copy, and SHALL print the remaining steps: ending all sessions, and deleting again the accounts it lists as deleted since the copy was made. When the server does not start with the copy, the command SHALL put the former database back, start the server on it, say so, and fail.
 
 #### Scenario: the copy is no database
 
@@ -250,6 +250,15 @@ Each night at 02:15 UTC `rauthy-<name>-deletions.service` SHALL add these lines,
 
 - **WHEN** the state directory and the journal are gone, and a copy with its `deletions.txt` is restored
 - **THEN** a person signs in with the passkey they had, a token signed before verifies against the server's keys, and the accounts deleted since are printed as back
+
+### Requirement: A restore without a current list of deletions needs the person's word
+
+`rauthy-<name> restore <file>` SHALL change nothing and fail, naming the list, when `deletions.txt` beside the copy is missing or its first line is missing or earlier than the time in the copy's name, unless `--without-deletions` is given.
+
+#### Scenario: the list is from before the copy
+
+- **WHEN** a copy is restored beside which lies a list that was written before the copy
+- **THEN** the command fails, the server runs on as before, and the message names the list and the option
 
 ### Requirement: The runtime test signs people in
 

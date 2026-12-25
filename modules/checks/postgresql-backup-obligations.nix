@@ -12,7 +12,15 @@
 # (notEnabled), a host still listed as awaiting its secrets with the backup
 # on (awaitingButEnabled), and a host with the backup on whose vars are not
 # in the repository (secretsMissing). A host awaiting its secrets with the
-# backup off, and a host without PostgreSQL, give no problem.
+# backup off, and a host without PostgreSQL, give no problem. The job must also
+# carry the copies that services write themselves (withOwnCopies): a copy the
+# job does not upload (ownNotUploaded) or uploads unencrypted
+# (ownPlainUploaded), copies encrypted without one of the custodian keys
+# (ownRecipientMissing), for a stranger's (ownRecipientStranger) or for a
+# machine's (ownRecipientMachine), a check the prepare step does not start
+# (ownCheckNotStarted) or no notice names (ownCheckNotNotified), and a
+# service on a host without PostgreSQL (ownWithoutPostgresql) are one problem
+# each, although a second service is in order.
 #
 # Per-host facts are asserted by modules/checks/machines.nix on every
 # nixos-<host> and darwin-<host> check, which already evaluates the
@@ -44,6 +52,13 @@
           inherit databases location;
           compression = "none";
         };
+        ownCopies = [ ];
+        recipients = [ ];
+        custodianKeys = [
+          "root"
+          "recovery"
+        ];
+        machineKeys = [ "machine" ];
         services = lib.genAttrs units (_: {
           startAt = [ ];
         });
@@ -54,6 +69,29 @@
         notifiedUnits = [ "restic-backups-postgresql" ] ++ units;
       };
       with' = f: accepted // f accepted // { problems = 1; };
+      inherit (self.lib.postgresqlBackup) versionFile;
+      own = name: {
+        inherit name;
+        title = name;
+        directory = "/var/lib/${name}/copies";
+      };
+      startCheck = name: "systemctl start --wait ${name}-backup-check.service";
+      withOwnCopies = accepted // {
+        recipients = accepted.custodianKeys;
+        ownCopies = [
+          (own "rauthy-other")
+          (own "rauthy-main")
+        ];
+        restic = accepted.restic // {
+          backupPrepareCommand = "${prepare}\n${startCheck "rauthy-other"}\n${startCheck "rauthy-main"}";
+          dynamicFilesFrom = "cat ${versionFile "rauthy-other"} ${versionFile "rauthy-main"}";
+        };
+        notifiedUnits = accepted.notifiedUnits ++ [
+          "rauthy-other-backup-check"
+          "rauthy-main-backup-check"
+        ];
+      };
+      ownWith = f: withOwnCopies // f withOwnCopies // { problems = 1; };
       cases = {
         accepted = accepted // {
           problems = 0;
@@ -112,6 +150,42 @@
         });
         secretsMissing = with' (_: {
           secretsGenerated = false;
+        });
+        withOwnCopies = withOwnCopies // {
+          problems = 0;
+        };
+        ownNotUploaded = ownWith (a: {
+          restic = a.restic // {
+            dynamicFilesFrom = "cat ${versionFile "rauthy-other"}";
+          };
+        });
+        ownPlainUploaded = ownWith (a: {
+          restic = a.restic // {
+            dynamicFilesFrom = "${a.restic.dynamicFilesFrom} /var/lib/rauthy-main/copies/newest";
+          };
+        });
+        ownRecipientMissing = ownWith (_: {
+          recipients = [ "root" ];
+        });
+        ownRecipientStranger = ownWith (a: {
+          recipients = a.recipients ++ [ "stranger" ];
+        });
+        ownRecipientMachine = ownWith (a: {
+          recipients = a.recipients ++ [ "machine" ];
+          custodianKeys = a.custodianKeys ++ [ "machine" ];
+        });
+        ownCheckNotStarted = ownWith (a: {
+          restic = a.restic // {
+            backupPrepareCommand = "${prepare}\n${startCheck "rauthy-other"}";
+          };
+        });
+        ownCheckNotNotified = ownWith (a: {
+          notifiedUnits = lib.remove "rauthy-main-backup-check" a.notifiedUnits;
+        });
+        ownWithoutPostgresql = ownWith (_: {
+          postgresql.enable = false;
+          enable = false;
+          ownCopies = [ (own "rauthy-main") ];
         });
       };
     in

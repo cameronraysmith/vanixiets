@@ -18,15 +18,17 @@
 #   postgresql-backup-r2 (prompted, hidden) and postgresql-backup-restic
 #   (generated) (D8). Never regenerate postgresql-backup-restic: the
 #   repository is readable only with the password it was created under.
-# - On success the job records its time in
-#   flake.lib.postgresqlBackup.metricsDirectory, under /var/lib so it
-#   survives reboots, and writes it into the host's one textfile directory
-#   (./node-exporter-textfile.nix) as postgresql-backup.prom.
-#   postgresql-backup-metric.service seeds the record with the time of its
-#   first run when none exists, so a host that never completes a backup
-#   ages too, and republishes it every minute, so the file outlives reboots
-#   of /run and stays fresh for HostProbeStale. fleet-alert's
-#   PostgresqlBackupStale fires 36 h after the last success (D11).
+# - The run also uploads the newest copy of each service that writes its own,
+#   `ownCopiesOf` below, encrypted with age for the root and recovery keys
+#   alone before restic sees it, so magnetite cannot open it again. One found
+#   wanting by <service>-backup-check fails the run after everything else is
+#   uploaded, pruned and checked. A restore selects its snapshot by the
+#   version file's path, so that path stays fixed.
+# - Each part, `postgresql` and every such service, has the time of its last
+#   complete copy in metricsDirectory. The job and, every minute,
+#   postgresql-backup-metric publish them all to the textfile directory; a
+#   part without a time gets the present one, so one never copied ages too.
+#   fleet-alert's PostgresqlBackupStale fires for a part after 36 h.
 #
 # The option is off by default: declaring the generators makes
 # `clan machines update` run them for the host before any deploy, and an
@@ -44,8 +46,8 @@
 # Imported by the host that enables it (machines/nixos/magnetite); the judge
 # reads every other host's vanixiets.postgresqlBackup.enable with `or false`.
 # vmTests.x86_64-linux.postgresql-backup-restore drops and restores two
-# databases from the job's own snapshot; rerun it on every change to this
-# module.
+# databases from the job's own snapshot, and rauthy-backup-restore
+# restores Rauthy from it; rerun both on every change to this module.
 { config, lib, ... }:
 let
   inherit (config.flake) modules;
@@ -68,6 +70,54 @@ let
   # host runs with the backup off and the obligation accepts it.
   awaitingSecrets = [ ];
 
+  # The services of a host that write their own copies.
+  #   file   extended regular expression of a copy's name; the names sort by
+  #          age and hold neither a space nor a slash
+  #   also   files beside the copy that go into the encrypted file with it;
+  #          without one, or with an old one, the copy is uploaded all the
+  #          same, and the run fails
+  #   check  shell text over `$newest`, the newest copy; it calls
+  #          `refuse <reason>` or sets `version`
+  ownCopiesOf =
+    hostConfig:
+    lib.mapAttrsToList (instance: rauthy: {
+      name = "rauthy-${instance}";
+      title = "Rauthy ${instance}";
+      directory = rauthy.backupDirectory;
+      file = "backup_node_1_[0-9]+[.]sqlite";
+      # rauthy-<name>-deletions.service writes it every night at 02:15 UTC,
+      # also when no account was deleted, so an old one means that the unit
+      # did not run. An account copied without the list can be deleted again
+      # after a restore; one that was never copied is lost.
+      also = [ "deletions.txt" ];
+      tools = pkgs: [ pkgs.sqlite ];
+      check = ''
+        ask() { sqlite3 -readonly "file:$newest?immutable=1" "$1" 2>/dev/null || true; }
+        [ "$(ask 'PRAGMA integrity_check')" = ok ] || refuse "$newest is incomplete"
+        # Eight bytes of length, then the version's text.
+        version=$(ask "SELECT CAST(substr(data, 9) AS TEXT) FROM config WHERE id = 'db_version'")
+        [[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || refuse "$newest names no version of Rauthy"
+        # Rauthy brings an older database up to date, never a newer one back.
+        [ "$(printf '%s\n' "$version" ${rauthy.package.version} | sort -V | tail -n 1)" = ${rauthy.package.version} ] ||
+          refuse "$newest was written by Rauthy $version, and this host runs ${rauthy.package.version}"
+      '';
+    }) (hostConfig.vanixiets.rauthy or { });
+  ownCopyMaxAgeSeconds = 24 * 60 * 60;
+  checkUnit = name: "${name}-backup-check";
+  versionFile = name: "/var/lib/${name}-backup/version";
+  encryptedCopy = name: "/var/lib/${name}-backup/copy.tar.age";
+
+  # Relative to /etc: who can open the encrypted copies.
+  recipientsFile = "postgresql-backup/own-copy-recipients";
+  keysOf = file: map (key: key.publickey) (lib.importJSON file);
+  custodianKeys = lib.concatMap (user: keysOf ../../sops/users/${user}/key.json) [
+    "root"
+    "recovery"
+  ];
+  machineKeys = lib.concatMap (machine: keysOf ../../sops/machines/${machine}/key.json) (
+    lib.attrNames (builtins.readDir ../../sops/machines)
+  );
+
   dumpUnit = db: "postgresqlBackup-${db}";
   globalsUnit = "postgresql-dump-globals";
   jobUnit = "restic-backups-${jobName}";
@@ -79,6 +129,10 @@ let
   #   secretsGenerated  both generators' deployed files are in the repository
   #   parked            vanixiets.postgresqlCollation.parkedDatabases
   #   postgresqlBackup  { databases; compression; location; }
+  #   ownCopies         ownCopiesOf the host; name, title and directory are read
+  #   recipients        the age recipients of the encrypted copies
+  #   custodianKeys     the keys that must open them, and no other
+  #   machineKeys       the machines' keys
   #   services          systemd.services
   #   restic            services.restic.backups.postgresql, or null
   #   notifiedUnits     the host's row in flake.lib.observabilityHosts
@@ -90,6 +144,10 @@ let
       secretsGenerated,
       parked,
       postgresqlBackup,
+      ownCopies,
+      recipients,
+      custodianKeys,
+      machineKeys,
       services,
       restic,
       notifiedUnits,
@@ -99,10 +157,14 @@ let
       dumped = postgresqlBackup.databases;
       paths = if restic == null then [ ] else restic.paths or [ ];
       prepare = if restic == null then "" else toString (restic.backupPrepareCommand or "");
-      units = map dumpUnit dumped ++ [ globalsUnit ];
+      units = map dumpUnit dumped ++ [ globalsUnit ] ++ map (copy: checkUnit copy.name) ownCopies;
+      dynamicPaths = if restic == null then "" else toString (restic.dynamicFilesFrom or "");
     in
     if !postgresql.enable then
-      [ ]
+      map (
+        copy:
+        "${copy.title} runs without PostgreSQL, whose backup job is what carries its copy off the host (D18)"
+      ) ownCopies
     else if !enable then
       lib.optional (!awaiting)
         "PostgreSQL runs without vanixiets.postgresqlBackup.enable, and the host is not in flake.lib.postgresqlBackup.awaitingSecrets"
@@ -126,6 +188,25 @@ let
           ++ [ "${postgresqlBackup.location}/globals.sql" ]
         )
       )
+      ++ map (
+        copy:
+        "the backup job's dynamicFilesFrom does not name ${copy.title}'s copy through ${versionFile copy.name} (D18)"
+      ) (lib.filter (copy: !lib.hasInfix (versionFile copy.name) dynamicPaths) ownCopies)
+      ++ map (copy: "the backup job uploads ${copy.title}'s copies unencrypted, from ${copy.directory}") (
+        lib.filter (
+          copy:
+          lib.hasInfix copy.directory dynamicPaths || lib.any (path: lib.hasPrefix copy.directory path) paths
+        ) ownCopies
+      )
+      ++
+        lib.optional (ownCopies != [ ] && lib.subtractLists recipients custodianKeys != [ ])
+          "/etc/${recipientsFile} lacks a root key or the recovery key, so its holder could not restore a copy"
+      ++ lib.optional (
+        ownCopies != [ ] && lib.subtractLists custodianKeys recipients != [ ]
+      ) "/etc/${recipientsFile} names a key that is neither a root key nor the recovery key"
+      ++
+        lib.optional (ownCopies != [ ] && lib.intersectLists machineKeys recipients != [ ])
+          "/etc/${recipientsFile} names a machine's key, so whoever is root there could open every copy in the bucket"
       ++ map (unit: "${unit}.service is not started by the backup job's backupPrepareCommand") (
         lib.filter (unit: !lib.hasInfix "${unit}.service" prepare) units
       )
@@ -155,6 +236,13 @@ let
     postgresqlBackup = {
       inherit (hostConfig.services.postgresqlBackup) databases compression location;
     };
+    ownCopies = ownCopiesOf hostConfig;
+    recipients = lib.filter (line: line != "") (
+      lib.splitString "\n" (
+        toString (hostConfig.environment.etc.${recipientsFile} or { text = ""; }).text
+      )
+    );
+    inherit custodianKeys machineKeys;
     services = hostConfig.systemd.services;
     restic = hostConfig.services.restic.backups.${jobName} or null;
     notifiedUnits = config.flake.lib.observabilityHosts.${name}.notifiedUnits or [ ];
@@ -170,30 +258,53 @@ let
       cfg = config.vanixiets.postgresqlBackup;
       node = config.services.prometheus.exporters.node;
       directory = config.vanixiets.nodeExporter.textfileDirectory;
-      record = "${metricsDirectory}/backup.prom";
       published = "${directory}/${writer}.prom";
       backupSet = lib.subtractLists config.vanixiets.postgresqlCollation.parkedDatabases config.services.postgresql.ensureDatabases;
       units = map (db: "${dumpUnit db}.service") backupSet ++ [ "${globalsUnit}.service" ];
       gens = config.vanixiets.secrets;
+      ownCopies = ownCopiesOf config;
+      parts = [ "postgresql" ] ++ map (copy: copy.name) ownCopies;
 
-      # Copies the record into the textfile directory by write-then-rename,
-      # so node_exporter never reads a partial file.
-      publish = pkgs.writeShellScript "postgresql-backup-publish" ''
-        set -eu
-        ${pkgs.coreutils}/bin/install -m 0644 ${record} ${published}.tmp
-        ${pkgs.coreutils}/bin/mv -f ${published}.tmp ${published}
-      '';
-      # Writes the record with the current time, then publishes it.
+      # Writes the times of the given parts, then publishes all parts', each
+      # by write-then-rename, so node_exporter never reads a partial file.
       stamp = pkgs.writeShellScript "postgresql-backup-stamp" ''
         set -eu
+        PATH=${pkgs.coreutils}/bin
+        write() {
+          date +%s > "${metricsDirectory}/$1.tmp"
+          mv -f "${metricsDirectory}/$1.tmp" "${metricsDirectory}/$1"
+        }
+        for part; do write "$part"; done
         {
-          echo "# HELP ${seriesName} Unix time of the last backup run whose backup, prune and check all succeeded."
+          echo "# HELP ${seriesName} Unix time of the last backup run that uploaded a complete copy of the part and whose prune and check succeeded."
           echo "# TYPE ${seriesName} gauge"
-          echo "${seriesName} $(${pkgs.coreutils}/bin/date +%s)"
-        } > ${record}.tmp
-        ${pkgs.coreutils}/bin/chmod 0644 ${record}.tmp
-        ${pkgs.coreutils}/bin/mv -f ${record}.tmp ${record}
-        ${publish}
+          for part in ${lib.escapeShellArgs parts}; do
+            [ -e "${metricsDirectory}/$part" ] || write "$part"
+            echo "${seriesName}{part=\"$part\"} $(cat "${metricsDirectory}/$part")"
+          done
+        } > ${published}.tmp
+        chmod 0644 ${published}.tmp
+        mv -f ${published}.tmp ${published}
+      '';
+      # The job's last command: everything else is uploaded, pruned and
+      # checked by now, whatever this finds.
+      conclude = pkgs.writeShellScript "postgresql-backup-conclude" ''
+        set -eu
+        failed=0
+        complete=(postgresql)
+        ${lib.concatMapStrings (copy: ''
+          if [ ! -e ${versionFile copy.name} ]; then
+            echo "PostgreSQL's copy is uploaded; ${copy.title}'s is not in it. The journal of ${checkUnit copy.name}.service says why." >&2
+            failed=1
+          elif ${config.systemd.package}/bin/systemctl is-failed --quiet ${checkUnit copy.name}.service; then
+            echo "PostgreSQL's copy and ${copy.title}'s are uploaded, but ${copy.title}'s is not complete. The journal of ${checkUnit copy.name}.service says what is missing." >&2
+            failed=1
+          else
+            complete+=(${copy.name})
+          fi
+        '') ownCopies}
+        ${stamp} "''${complete[@]}"
+        exit "$failed"
       '';
       resticCommand =
         let
@@ -273,7 +384,21 @@ let
                     failed=1
                   }
                 done
+                ${lib.concatMapStrings (copy: ''
+                  ${pkgs.coreutils}/bin/rm -f ${versionFile copy.name} ${encryptedCopy copy.name}
+                  ${config.systemd.package}/bin/systemctl start --wait ${checkUnit copy.name}.service ||
+                    echo "${checkUnit copy.name}.service failed; this run will fail at its end" >&2
+                '') ownCopies}
                 exit "$failed"
+              '';
+              dynamicFilesFrom = lib.mkIf (ownCopies != [ ]) ''
+                #!${pkgs.runtimeShell}
+                set -eu
+                ${lib.concatMapStrings (copy: ''
+                  if [ -e ${versionFile copy.name} ]; then
+                    printf '%s\n' ${versionFile copy.name} ${encryptedCopy copy.name}
+                  fi
+                '') ownCopies}
               '';
               # The timer of a notified unit names its zone, as
               # modules/nixos/observability-notify.nix asserts.
@@ -292,10 +417,6 @@ let
             };
 
             systemd.services.${jobUnit}.serviceConfig = {
-              # Runs only after backup, prune and check have all succeeded, and
-              # after observability-notify's resolve hook: the resolve notice is
-              # sent first, so a failed stamp reaches OnFailure after it.
-              ExecStartPost = lib.mkAfter [ "${stamp}" ];
               # restic refuses the backup's lock while any exclusive lock
               # is in the repository, stale or not, and nixpkgs runs
               # `unlock` only after the backup, so a run interrupted in its
@@ -304,7 +425,11 @@ let
               # restic refreshes every 5, or one taken on this host by a
               # process that is gone (restic 0.20.0,
               # internal/repository/lock_file.go).
-              ExecStart = lib.mkBefore [ "${resticCommand} unlock" ];
+              ExecStart = lib.mkMerge [
+                (lib.mkBefore [ "${resticCommand} unlock" ])
+                # Before ExecStartPost, whose hook posts RESOLVED.
+                (lib.mkAfter [ "${conclude}" ])
+              ];
             };
 
             vanixiets.nodeExporter.textfileWriters = [ writer ];
@@ -318,14 +443,7 @@ let
             systemd.services.postgresql-backup-metric = {
               description = "Seed and publish the last successful PostgreSQL backup time";
               wantedBy = [ "multi-user.target" ];
-              script = ''
-                set -eu
-                if [ ! -e ${record} ]; then
-                  ${stamp}
-                else
-                  ${publish}
-                fi
-              '';
+              script = "${stamp}";
               serviceConfig = {
                 Type = "oneshot";
                 MemoryMax = "32M";
@@ -394,6 +512,68 @@ let
               '';
             };
           }
+          (lib.mkIf (ownCopies != [ ]) {
+            environment.etc.${recipientsFile}.text = lib.concatLines custodianKeys;
+            systemd.services = lib.listToAttrs (
+              map (
+                copy:
+                lib.nameValuePair (checkUnit copy.name) {
+                  description = "Check that ${copy.title}'s newest copy of itself is recent, complete and restorable by this host's version, and encrypt it for the backup";
+                  path = [
+                    pkgs.age
+                    pkgs.coreutils
+                    pkgs.gnutar
+                  ]
+                  ++ copy.tools pkgs;
+                  script = ''
+                    set -o pipefail
+                    refuse() {
+                      echo "${copy.title}'s backup is left out of this run: $1" >&2
+                      exit 1
+                    }
+                    fault() { # <file>: what is wrong with it, if anything
+                      # A link could name a file its owner may not read.
+                      if [ ! -f "$1" ] || [ -L "$1" ]; then
+                        echo "$1 is missing"
+                        return
+                      fi
+                      age=$(($(date +%s) - $(stat -c %Y "$1")))
+                      if [ "$age" -gt ${toString ownCopyMaxAgeSeconds} ]; then echo "$1 is $age s old"; fi
+                    }
+                    newest=$(find ${copy.directory} -maxdepth 1 -type f -regextype posix-extended \
+                      -regex '.*/${copy.file}' 2>/dev/null | sort | tail -n 1) || true
+                    [ -n "$newest" ] || refuse "${copy.directory} holds none"
+                    found=$(fault "$newest")
+                    [ -z "$found" ] || refuse "the newest, $found"
+                    ${copy.check}
+                    files=("''${newest##*/}")
+                    for also in ${lib.escapeShellArgs copy.also}; do
+                      found=$(fault ${copy.directory}/"$also")
+                      if [ -n "$found" ]; then
+                        echo "${copy.title}'s backup is not complete: $found" >&2
+                        failed=1
+                      fi
+                      if [ -f ${copy.directory}/"$also" ] && [ ! -L ${copy.directory}/"$also" ]; then files+=("$also"); fi
+                    done
+                    # A pipe, so that no second plain copy reaches the disk.
+                    tar -C ${copy.directory} -cf - -- "''${files[@]}" |
+                      age -R /etc/${recipientsFile} > ${encryptedCopy copy.name} ||
+                      refuse "the newest could not be encrypted"
+                    [ "$(head -c 21 ${encryptedCopy copy.name})" = age-encryption.org/v1 ] ||
+                      refuse "encrypting the newest left no encrypted file"
+                    printf '%s %s\n' "$version" "''${newest##*/}" > ${versionFile copy.name}.tmp
+                    mv ${versionFile copy.name}.tmp ${versionFile copy.name}
+                    exit "''${failed:-0}"
+                  '';
+                  serviceConfig = {
+                    Type = "oneshot";
+                    StateDirectory = "${copy.name}-backup";
+                    StateDirectoryMode = "0700";
+                  };
+                }
+              ) ownCopies
+            );
+          })
         ]
       );
     };
@@ -407,6 +587,9 @@ in
       seriesName
       bucket
       awaitingSecrets
+      versionFile
+      encryptedCopy
+      recipientsFile
       ;
   };
 

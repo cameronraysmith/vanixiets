@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # drill.sh [--clean-up | --rehearsal FILE]: restores magnetite's PostgreSQL
-# databases from the off-host copy into a scratch server on this Mac, judges
-# them and deletes everything again. --clean-up removes what a killed run
-# left; FILE replaces the settings below. It only reads the bucket. The
-# runbook operations/postgresql-backup.md says how to run it and what a pass
+# databases from the off-host copy into a scratch server on this Mac, decrypts
+# Rauthy's copy with the root key, opens it with Rauthy's key from the
+# repository, judges them and deletes everything again. --clean-up removes what
+# a killed run left; FILE replaces the settings below. It only reads the bucket.
+# The runbook operations/postgresql-backup.md says how to run it and what a pass
 # proves. Exit status: 0 passed, 1 judged as failed, 2 not completed.
 set -euo pipefail
 set +x
@@ -15,6 +16,8 @@ repo_url=https://github.com/cameronraysmith/vanixiets
 unlock=(with-root-key --alone)
 needed=(git with-root-key age-plugin-yubikey)
 dump_dir=/var/backup/postgresql-nightly
+rauthy_version_file=/var/lib/rauthy-main-backup/version
+rauthy_encrypted=/var/lib/rauthy-main-backup/copy.tar.age
 state=${XDG_STATE_HOME:-$HOME/.local/state}/postgresql-restore-drill
 expected_dir=$state/expected
 runs_dir=$state/runs
@@ -22,8 +25,9 @@ host=magnetite
 quiet_window=yes
 databases=(gitea gitea-mq matrix-synapse niks3 nixbot omnigent)
 # The snapshot, restic check, the roles and six loads; 15 comparisons; two
-# reads by Gitea. A pass needs every one of them made, not only none failed.
-judgements=26
+# reads by Gitea; Rauthy's copy, its key and its passkeys. A pass needs every
+# one of them made, not only none failed.
+judgements=29
 
 mode=${1:-}
 case $mode in
@@ -152,7 +156,7 @@ v=$work/v
 mount | grep -qF " on $v (" || stop "the encrypted volume did not mount"
 : >"$v/.metadata_never_index"
 chmod 700 "$v"
-mkdir "$v"/{tmp,cache,out,s,gitea}
+mkdir "$v"/{tmp,cache,out,s,gitea,copy}
 export TMPDIR=$v/tmp
 tmutil isexcluded "$work" | grep -q Excluded || stop "Time Machine would back up $work"
 say "scratch volume: encrypted, not indexed, not backed up: $v"
@@ -166,15 +170,22 @@ bucket=$(sed -n 's/^ *bucket = "\(.*\)";$/\1/p' "$module")
 key_file=$v/repo/vars/per-machine/$host/postgresql-backup-r2/env/secret
 password_file=$v/repo/vars/per-machine/$host/postgresql-backup-restic/password/secret
 [[ -f $key_file && -f $password_file ]] || stop "the repository does not hold the two encrypted values"
+rauthy_keys=()
+for each in "$v/repo/vars/per-machine/$host"/rauthy-main-encryption-*/*/secret; do [[ ! -f $each ]] || rauthy_keys+=("$each"); done
+[[ ${#rauthy_keys[@]} -gt 0 ]] || stop "the repository does not hold Rauthy's encryption key"
+# The two values, Rauthy's encrypted copy and its keys.
+touches=$((3 + ${#rauthy_keys[@]}))
 
 tool() { "$nix" build --no-link --print-out-paths --inputs-from "$v/repo" "nixpkgs#$1" 2>>"$v/out/nix.err" | head -n 1; }
 restic=$(tool restic.out)/bin/restic
 sops=$(tool sops.out)/bin/sops
+age=$(tool age.out)/bin/age
 curl=$(tool curl.bin)/bin/curl
-python=$(tool python3.out)/bin/python3
+python=$("$nix" build --no-link --print-out-paths --impure --expr "(builtins.getFlake \"git+file://$v/repo?shallow=1\")\
+.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem}.python3.withPackages (p: [ p.cryptography ])" 2>>"$v/out/nix.err")/bin/python3
 gitea=$(tool gitea.out)/bin/gitea
 pg=$(tool postgresql_16.out)/bin
-for each in "$restic" "$sops" "$curl" "$python" "$gitea" "$pg/postgres"; do [[ -x $each ]] || stop "nixpkgs gave no $each"; done
+for each in "$restic" "$sops" "$age" "$curl" "$python" "$gitea" "$pg/postgres"; do [[ -x $each ]] || stop "nixpkgs gave no $each"; done
 say "from the repository's nixpkgs: $("$pg/postgres" --version), $("$restic" version | cut -d' ' -f1,2), $("$sops" --version --disable-version-check | head -n 1)"
 
 export LC_ALL=en_US.UTF-8
@@ -210,17 +221,19 @@ fetch() (
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  open_value() {
+  # open_with_key COMMAND ARGS...: its output in the variable value.
+  open_with_key() {
     local try
     for try in 1 2; do
-      if value=$("${unlock[@]}" "$sops" decrypt "$1"); then return 0; fi
+      if value=$("${unlock[@]}" "$@"); then return 0; fi
       [[ $try == 1 && -t 0 ]] || return 1
       say "That did not open. A first read failing once is known. If the PIN was right, press Return to try once more; otherwise Ctrl-C."
       read -r
     done
   }
-  say "NOW: type the PIN when asked, then touch the key when it blinks. This happens for two values,"
-  say "     so 2 touches; the PIN once, or twice if it is asked again. Nothing on screen asks for the touch."
+  open_value() { open_with_key "$sops" decrypt "$1"; }
+  say "NOW: type the PIN when asked, then touch the key when it blinks. This happens $touches times, with a pause"
+  say "     after the second; the PIN once, or more often if it is asked again. Nothing on screen asks for the touch."
   printf '\a'
   unlocking=$SECONDS
   open_value "$password_file" || { say "the repository password could not be opened"; exit 1; }
@@ -235,7 +248,6 @@ fetch() (
   done < <(printf '%s\n' "$value")
   unset value
   [[ -n $password && -n $key_id && -n $key_secret ]] || { say "an opened value is empty"; exit 1; }
-  say "both values opened ($((SECONDS - unlocking)) s). You are done; the rest runs alone."
 
   # restic's S3 client rereads a credentials file for every request, so a pipe
   # cannot stand in for the file. The file therefore names a command, which
@@ -269,6 +281,35 @@ fetch() (
   read -r snapshot taken missing count <<<"$chosen"
   say "snapshot ${snapshot:0:8} of $taken, one of $count"
   echo "$missing" >"$v/out/missing"
+
+  if rauthy_chosen=$("$python" -B "$here/tables.py" pick-path "$v/out/snapshots.json" "$rauthy_version_file" 2>&1); then
+    read -r rauthy_snapshot rauthy_taken <<<"$rauthy_chosen"
+    echo "$rauthy_taken" >"$v/out/rauthy.taken"
+    repository restore "$rauthy_snapshot" --include "$rauthy_version_file" --include "$rauthy_encrypted" --target "$v/rauthy" \
+      >"$v/out/rauthy.restore" 2>&1 || { say "restic restore of Rauthy's copy failed: $(tail -n 2 "$v/out/rauthy.restore")"; exit 1; }
+    say "Rauthy's newest copy: snapshot ${rauthy_snapshot:0:8} of $rauthy_taken"
+    printf '\a'
+    # The decrypted copy goes to the encrypted volume alone.
+    # shellcheck disable=SC2016 # with-root-key sets the variable
+    open_with_key bash -c 'exec "$1" -d -i "$SOPS_AGE_KEY_FILE" -o "$2" "$3"' _ \
+      "$age" "$v/copy.tar" "$v/rauthy$rauthy_encrypted" || { say "Rauthy's copy could not be decrypted"; exit 1; }
+    tar -xf "$v/copy.tar" -C "$v/copy" || { say "Rauthy's decrypted copy could not be unpacked"; exit 1; }
+    # One line for each key, `k<number> <key>`, as Rauthy names it in its database.
+    rauthy_opened=''
+    for each in "${rauthy_keys[@]}"; do
+      open_value "$each" || { say "Rauthy's encryption key could not be opened"; exit 1; }
+      number=${each#*/rauthy-main-encryption-}
+      rauthy_opened+="k${number%%/*} $value"$'\n'
+    done
+    unset value
+    # Here, because the key ends with this process.
+    read -r _ name <"$v/rauthy$rauthy_version_file"
+    "$python" -B "$here/tables.py" rauthy "$v/copy/$name" < <(printf %s "$rauthy_opened") \
+      >"$v/out/rauthy" 2>"$v/out/rauthy.err" || true
+  else
+    say "Rauthy: $rauthy_chosen; the touches for it fall away"
+  fi
+  say "everything is opened ($((SECONDS - unlocking)) s). You are done; the rest runs alone."
 
   at=$SECONDS
   if repository check --read-data >"$v/out/check" 2>&1; then echo 0; else echo 1; fi >"$v/out/check.status"
@@ -386,11 +427,25 @@ else
 fi
 finish_step
 
+begin "Rauthy's copy and its key"
+rauthy_taken=none
+if [[ -f $v/out/rauthy ]]; then
+  rauthy_taken=$(<"$v/out/rauthy.taken")
+  say "$(<"$v/out/rauthy")"
+  wrong=$(grep -c '^FAIL' "$v/out/rauthy" || true)
+  good=$(grep -c '^pass' "$v/out/rauthy" || true)
+  failures=$((failures + wrong)) passes=$((passes + good))
+  [[ $((wrong + good)) == 3 ]] || judge 1 "the reading of Rauthy's copy made $((wrong + good)) of its 3 judgements"
+else
+  judge 1 "no snapshot holds a copy of Rauthy"
+fi
+finish_step
+
 phase='done'
 if [[ $failures == 0 && $passes != "$judgements" ]]; then
   verdict="FAILED: none failed, but only $passes of $judgements judgements were made" status=1
 elif [[ $failures == 0 ]]; then
-  verdict="PASSED: all six databases and the roles came back from the off-host copy of $night" status=0
+  verdict="PASSED: all six databases and the roles came back from the off-host copy of $night, and Rauthy's copy of $rauthy_taken decrypts and opens with its key" status=0
 else
   verdict="FAILED: $failures judgements failed for the off-host copy of $night" status=1
 fi

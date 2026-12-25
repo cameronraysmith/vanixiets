@@ -283,22 +283,26 @@
 
       # back-up-postgresql-off-host D11: PromQL's own semantics for a backup
       # stamp rule, PostgresqlBackupStale or OmnigraphBackupStale, over 41 h
-      # of minute samples. magnetite's last success stops advancing at hour
-      # 2, so the value is exactly 36 h old at 38 h, not yet stale; the
-      # condition holds from 38 h 1 min, is pending at 38 h 5 min and fires
-      # at 38 h 11 min. pyrite's succeeds every 24 h and never fires. The
-      # mutants staleThreshold and omnigraphStaleThreshold, ten times the
+      # of minute samples. The stale series, that of magnetite's Rauthy or of
+      # its OmniGraph, stops advancing at hour 2, so the value is exactly
+      # 36 h old at 38 h, not yet stale; the condition holds from 38 h 1 min,
+      # is pending at 38 h 5 min and fires at 38 h 11 min. The current one,
+      # that of magnetite's PostgreSQL or of pyrite's OmniGraph, succeeds
+      # every 24 h and never fires. The mutants staleThreshold and omnigraphStaleThreshold, ten times the
       # threshold, must fail theirs.
       stampStaleTest =
-        alert: metric: rulesFile:
+        alert: metric: stale: current: rulesFile:
         let
-          series = host: ''${metric}{host_name="${host}"}'';
+          series =
+            labels:
+            "${metric}{${
+              lib.concatStringsSep "," (lib.mapAttrsToList (name: value: ''${name}="${value}"'') labels)
+            }}";
           at = minutes: alerts: {
             eval_time = "${toString minutes}m";
             alertname = alert;
-            exp_alerts = map (host: {
-              exp_labels = {
-                host_name = host;
+            exp_alerts = map (labels: {
+              exp_labels = labels // {
                 severity = "warning";
               };
               exp_annotations = (ruleNamed alert).annotations;
@@ -314,26 +318,38 @@
                 interval = "1m";
                 input_series = [
                   {
-                    series = series "magnetite";
+                    series = series stale;
                     values = "0+60x120 7200x2340";
                   }
                   {
-                    series = series "pyrite";
+                    series = series current;
                     values = "0x1439 86400x1021";
                   }
                 ];
                 alert_rule_test = [
                   (at 2280 [ ])
                   (at 2285 [ ])
-                  (at 2291 [ "magnetite" ])
-                  (at 2460 [ "magnetite" ])
+                  (at 2291 [ stale ])
+                  (at 2460 [ stale ])
                 ];
               }
             ];
           }
         );
-      backupStaleTest = stampStaleTest "PostgresqlBackupStale" "vanixiets_postgresql_backup_last_success_timestamp_seconds";
-      omnigraphBackupStaleTest = stampStaleTest "OmnigraphBackupStale" "vanixiets_omnigraph_backup_last_success_timestamp_seconds";
+      backupStaleTest =
+        stampStaleTest "PostgresqlBackupStale" "vanixiets_postgresql_backup_last_success_timestamp_seconds"
+          {
+            host_name = "magnetite";
+            part = "rauthy-main";
+          }
+          {
+            host_name = "magnetite";
+            part = "postgresql";
+          };
+      omnigraphBackupStaleTest =
+        stampStaleTest "OmnigraphBackupStale" "vanixiets_omnigraph_backup_last_success_timestamp_seconds"
+          { host_name = "magnetite"; }
+          { host_name = "pyrite"; };
       staleThresholdYaml = pkgs.writeText "fleet-alert-rules-stale-threshold.yaml" (
         mutateText "staleThreshold" "vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600"
           "vanixiets_postgresql_backup_last_success_timestamp_seconds > 1296000"
@@ -3273,12 +3289,16 @@
         ];
       };
 
-      # back-up-postgresql-off-host D11: magnetite's stale last success, as
-      # the rule's expression answers it, posts one warning whose title names
-      # magnetite and whose message names the runbook; promtoolRehearsal's
-      # backup stale test shows when PromQL answers it.
+      # The stale last success of magnetite's Rauthy, as the rule's expression answers it, posts one
+      # warning whose title names magnetite and whose message names the part,
+      # its check and the runbook; promtoolRehearsal's backup stale test shows
+      # when PromQL answers it.
       backupStaleLeg = fireAndResolve "PostgresqlBackupStale" // {
-        messages = [ "development/operations/postgresql-backup.md" ];
+        messages = [
+          "development/operations/postgresql-backup.md"
+          "part=rauthy-main"
+          "-backup-check"
+        ];
       };
 
       # A NixOS host's stuck worker, as the rule's expression answers it on

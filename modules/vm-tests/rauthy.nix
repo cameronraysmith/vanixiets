@@ -423,7 +423,7 @@
                     f"systemctl start ${unit}-deletions && cp {BACKUPS}/deletions.txt /root/copies/"
                 )
                 listed = server.succeed("cat /root/copies/deletions.txt")
-                assert len(listed.splitlines()) == 2 and "@" not in listed, listed
+                assert re.match(r"# written \d+\n", listed) and len(listed.splitlines()) == 3 and "@" not in listed, listed
 
 
             def leaks(value: str) -> set[str]:
@@ -462,7 +462,7 @@
 
             def refuses_a_broken_copy() -> None:
                 server.succeed("echo 'no database' > /root/copies/broken.sqlite")
-                output = server.fail(command("restore /root/copies/broken.sqlite 2>&1"))
+                output = server.fail(command("restore --without-deletions /root/copies/broken.sqlite 2>&1"))
                 assert "It runs again on the database it had before" in output, output
                 server.fail(f"test -e {STATE}/before-restore")
 
@@ -583,7 +583,7 @@
                     ln -s /run/roots {STATE}/state_machine
                     """
                 )
-                server.fail(command(f"restore {new_copy}"))
+                server.fail(command(f"restore --without-deletions {new_copy}"))
                 server.succeed("test -d /run/roots/db")
                 server.succeed(f"systemctl stop ${unit}; rm -rf {STATE} && mv {STATE}.aside {STATE}")
                 server.succeed("systemctl start ${unit}")

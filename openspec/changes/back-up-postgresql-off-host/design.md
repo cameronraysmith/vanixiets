@@ -151,6 +151,7 @@ Stakeholders:
 
 ### D11: `PostgresqlBackupStale` at 36 h, seeded so "never" ages too
 - **Choice** (metrics placement decided 2026-11-19 after F75):
+  - One time for each part, written by the job's last `ExecStart` command, since D18; the points below hold for each.
   - On success, the job's `ExecStartPost` writes `vanixiets_postgresql_backup_last_success_timestamp_seconds <unix time>` to its record `/var/lib/postgresql-backup-metrics/backup.prom` (directory 0755, root), then copies the record by write-then-rename to `postgresql-backup.prom` in the host's one textfile directory, `vanixiets.nodeExporter.textfileDirectory` (`/run/node-exporter-textfile` by default, `modules/nixos/node-exporter-textfile.nix`).
   - The module names itself `postgresql-backup` in `vanixiets.nodeExporter.textfileWriters`, so node_exporter's one `--collector.textfile.directory` flag covers it. It adds no flag of its own: node_exporter refuses a repeated flag, and that module asserts at most one.
   - `postgresql-backup-metric.service` (wanted by `multi-user.target`, and every 60 s by its timer) writes the record with the current time when none exists, and otherwise copies it into the textfile directory again.
@@ -259,8 +260,39 @@ Stakeholders:
   - Declaring the generators unconditionally. This breaks every unattended deploy until the operator generates the vars.
   - An `enable` defaulting to `services.postgresql.enable`, with magnetite setting it `false` for now. That needs the same exemption in the obligation, and adds a setting on the host that exists only to be deleted.
 
+### D18: Services that write their own copy join the run, and Rauthy is the first
+- **Choice**:
+  - `ownCopiesOf` in `modules/nixos/postgresql-backup.nix` names, for a host's configuration, each service that writes its own copy: where, under which names, which files belong to it, and the few lines that judge the newest one. The check's unit, the version file, the upload, the job's last command and the obligation follow from an entry. Each `vanixiets.rauthy.<name>` is one, `rauthy-<name>`.
+  - The prepare step starts `<service>-backup-check.service`. It refuses a copy that is absent, more than 24 h old, damaged by SQLite's own check, or written by a newer Rauthy than the host's. Otherwise it puts the copy and `deletions.txt`, the accounts deleted so far, into one encrypted file, `/var/lib/<service>-backup/copy.tar.age`, and writes the copy's version and name, one line, to `version` beside it. `dynamicFilesFrom` adds these two files, or nothing.
+  - **Encrypted before restic**, with age, for the two root keys and the recovery key. Their public halves come from `sops/users/{root,recovery}/key.json`, through `/etc/postgresql-backup/own-copy-recipients`; the obligation fails a host where one is missing, another is added, or one is a machine's key.
+  - **The list does not decide over the accounts.** When it is missing or more than 24 h old the copy is uploaded all the same, and the check fails and names the list. An account copied without the list can be deleted again after a restore; one never copied is lost. `rauthy-<name>-deletions.service` writes the list every night at 02:15 UTC, also when nothing was deleted, so an old list means that the unit did not run.
+  - The job's last `ExecStart` command records the time of each part whose complete copy is uploaded, `postgresql` and each service, and fails when a copy or its list was found wanting. Everything else is uploaded, pruned and checked by then.
+  - `PostgresqlBackupStale` reads one series for each part, with the label `part`, so its post names the part without a new copy.
+- **Rationale**:
+  - Rauthy's failure says nothing about the dumps; withholding six services' copies for it would lose more than it protects.
+  - magnetite holds the repository password, so without this whoever is root there, now or later, could read every account of the last six months from the bucket. Encrypting needs only public halves.
+  - tar and age are joined by a pipe, so no second plain copy of the addresses reaches the disk. The check encrypts the file it judged, under the name it then writes into the version file, and refuses the copy when encrypting fails or leaves no encrypted file.
+  - The version file stays readable, because a restore finds its snapshot by it. The list of deletions is encrypted, because it says who left and when.
+  - Rauthy brings an older database up to date and has no way back from a newer one. Refusing an older one too would drop Rauthy from the day's snapshot whenever the job is run by hand after an update.
+  - A tag would mark a snapshot whether or not it held the copy. The version file is in the snapshot exactly when the copy is, and its path is fixed, so `latest --path` finds the newest snapshot holding it.
+- **Between check and upload** nothing can change: restic reads the encrypted file, which only the check's unit writes. Rauthy removes no copy before three days and replaces the list by renaming, so tar reads whole files.
+- **What it guards**: the bucket and the repository's password, not the machine, whose disk holds the last days in the clear.
+- **Size**: an encrypted file is new to restic every night. Rauthy's copy is about a megabyte on a new server, so losing the deduplication costs little; a service with a large copy would need another look.
+- **Restore**: from the host's own plain copies of the last three days while its disk lives; otherwise from the bucket, decrypted where the root key is and piped back to the host, with one touch. Then `rauthy-<name> restore` on the file (D10 of `add-rauthy-sign-in-server`), which takes in the list beside it and refuses to go on without one unless told to. On a rebuilt host the encryption key comes with the deploy, from the repository.
+- **Readers**: the root keys and the recovery key, not magnetite's machine key. No secret, key, bucket or list of recipients is added. Without one of these keys nobody can restore from the bucket, and a replaced root key is needed until the last copy made for it has expired. Rauthy's signing keys and client secrets are encrypted once more in its copy, with a clan var that magnetite can also open.
+- **A deleted account** stays in the weekly and monthly copies for up to about six months. The list says after a restore which ones are back.
+- **Alternatives considered**:
+  - Leaving restic's encryption as the only one. It is simpler to restore, and every reader of the repository password, magnetite among them, reads the accounts.
+  - Also encrypting for magnetite's machine key. A restore would then need no touch, and the extra encryption would protect nothing against root there.
+  - A restic job and prefix of its own. It isolates failures as well, and adds a third copy of the job, its metric, its publisher and its alert.
+  - An option through which each service's module declares its copy. The obligation would then see only services whose module remembered to.
+  - Refusing the copy when only the list is missing or old. A fault in the list would then stop the accounts' copies night after night.
+  - One success time for the whole run. A refused copy of one service would read as no good backup at all.
+  - Grouping retention by paths, so that snapshots with and without Rauthy are thinned separately. The copy's file name changes every night, so each snapshot would be a group of its own and none would ever be removed.
+
 ## Risks / Trade-offs
 
+- [Risk] Both root keys and the recovery key are lost, or a replaced root key is discarded too early → the copies made for them alone cannot be opened. Mitigation: three keys in different places; the runbook says how long to keep a replaced one, and at each drill a copy is opened once with each of the three.
 - [Risk] `postgresql-backup-restic` is regenerated (`clan vars generate --regenerate`) and the repository becomes unreadable → Mitigation:
   - The runbook states that the password must never be regenerated.
   - The off-host drill (7.4) reads it from the repository.
@@ -270,7 +302,12 @@ Stakeholders:
 - [Risk] The nightly job competes with a nixbot evaluation for memory → Mitigation: the units join CAM-111's budget records. restic's memory for a ~2 GB repository is small [INFERENCE: hundreds of MB at most]; it is measured on the first nights (7.2).
 - [Risk] `-C` dumps recreate the database with its original owner and options, so restoring under a different name needs editing → Accepted; the runbook restores in place, and a scratch-name restore uses `sed` on the `CREATE DATABASE`/`\connect` lines (documented).
 - [Risk] Per-database dumps are taken at different moments, so cross-database references (gitea-mq ↔ gitea through the API, not the database) can disagree by minutes → Accepted (A160); the services already reconcile through their APIs.
-- [Trade-off] Only PostgreSQL is covered. gitea's repositories and synapse's media are not (open question 1) → Accepted per scope; the restic job's `paths` is where they would be added.
+- [Risk] While Rauthy's copy is refused, each day, week and month still keeps its last snapshot, whether or not it holds Rauthy. With one snapshot a night, this makes the newest copy with Rauthy older, and removes it only after months → Accepted, with a notice the same night and the alert after 36 h:
+  - Up to six refused nights: the last good night's copy is still there.
+  - After that, until the third week after the refusals began: at worst the last copy of the week before, up to six days older than the last good night.
+  - After that: at worst the last copy of the month before.
+  - None is left after four to five months of refusals.
+- [Trade-off] Only PostgreSQL and Rauthy are covered. gitea's repositories and synapse's media are not (open question 1) → Accepted per scope; the restic job's `paths` is where they would be added.
 - [Trade-off] A local `.prev` dump doubles the dataset's use to ~3 GB → accepted for a fast local restore of yesterday; bounded by the quota.
 
 ## Migration Plan
@@ -316,5 +353,6 @@ The repository has no BDD runner and no `.feature` file, so no row routes to a G
 | A failed backup run reaches the operator | `database-backup` | behavioral | build gate (obligation) and smoke | tasks 1.3, 1.5, 7.5 |
 | An overdue backup reaches the operator | `database-backup` | behavioral | build gate (fleet-alert check) and smoke | tasks 3.1-3.3, 7.5 |
 | Local rollback stays available | `database-backup` | behavioral | build gate (`nix eval`) and smoke | task 2.3 |
-| Each `database-backup-interface` requirement | `database-backup-interface` | interface | build gate and container test | tasks 1.1-1.6, 2.2, 3.1-3.3, 4.1, 5.1, 5.2 |
+| The sign-in servers' data is copied off its host every night, and can be restored | `database-backup` | behavioral | build gate (obligation, fixture check), container test (planted faults) and smoke (drill) | tasks 9.1 to 9.5 |
+| Each `database-backup-interface` requirement | `database-backup-interface` | interface | build gate and container test | tasks 1.1-1.6, 2.2, 3.1-3.3, 4.1, 5.1, 5.2, 9.1, 9.2 |
 | A160-A166 | `world-assumptions` | world | monitoring (violation scenarios) | A160 and A161 by 5.1 and 7.4; A162 by 7.4; A163 by 4.1 and 7.3; A164 by review before any change that turns on WAL archiving; A165 by 2.3; A166 by open question 1 |

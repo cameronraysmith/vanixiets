@@ -679,6 +679,7 @@ nix build .#vmTests.x86_64-linux.omnigraph-state-directory-transitions  # Pyrite
 nix build .#vmTests.x86_64-linux.omnigraph-seed               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps  # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.rauthy-backup-restore        # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
@@ -851,6 +852,12 @@ What it establishes: the header of `modules/vm-tests/rauthy.nix`.
 Run it before merging a change to the virtual hosts in `services/rauthy/nixos.nix` or to `nixos/web-reach.nix`.
 `rauthy-<name> link`, `restore` and `forbid-passwords` each write a line under `rauthy_used_<name>` and send a mail to the account's owner or the administrators, after a restore to those from before it too. `link` for an account without a valid link leaves no line. The lines stay on the host; anybody there can add one under the tag, and only root can remove one. `link` refuses without a terminal, and the others then name accounts by number only, because an agent's commands and their output go into the telemetry. That guards against accident only: a pseudo-terminal gets past it.
 The unit reads the password policy only when it starts: a policy changed on a running server is found at the next start, which can be weeks away.
+
+### `rauthy-backup-restore`
+
+`rauthy-backup-restore`, a medium test on Pyrite or Magnetite (`uid-range`), backs up two Rauthy servers with invented accounts through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container, plants eight faults in one server's copy or its list of deletions, and restores that server onto an emptied directory from the job's own snapshot.
+It establishes that a bad copy is left out alone, that a copy whose list is missing or old is uploaded all the same, that no name of an account can be read in the snapshot without the key, that either fault fails the run with the server's name and stops only that server's recorded time, and that the restored server has its former account, signing keys and list of deletions.
+The uploaded copy opens with each of three keys and not with a machine's. These are throwaway keys, two of the YubiKey root keys' kind in software, so the test does not establish that the real ones open a copy; nor R2, the real secrets, the nightly timers, or a sign-in with a passkey after the restore, which `rauthy` shows.
 
 ### `sshd-declared-keys`
 

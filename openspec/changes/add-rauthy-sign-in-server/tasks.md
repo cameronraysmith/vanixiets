@@ -20,7 +20,7 @@
 
 ## 4. Before a host depends on it
 
-- [ ] 4.1 The check of the newest copy, there, fresh and whole, in the job that uploads it (D10), once the form for Kanidm's copy is in `main`.
+- [ ] 4.1 The first copy of `rauthy-main` in the off-host repository: 9.4 of `back-up-postgresql-off-host` (D10).
 - [ ] 4.3 Apply the DNS record and see it at public resolvers, then release, then activate the Macs whose people sign in (Migration Plan).
 - [ ] 4.4 On magnetite, after its deploy: the certificate is a public one; a device outside the mesh gets the refusal page; the administrator registers two passkeys; one restore of the first nightly copy (D15).
 - [ ] 4.2 On the first host with `mail`: with `registration = "closed"`, ask for a new link for an administrator's account on the sign-in page. Set `registration = "open"` only after that mail has arrived (Risks in `design.md`).

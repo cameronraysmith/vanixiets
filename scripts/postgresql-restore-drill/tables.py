@@ -1,25 +1,32 @@
 """Row counts and checksums of PostgreSQL tables, from a pg_dump file or from
-a running server, computed the same way, and their comparison.
+a running server, computed the same way, and their comparison; and
+what a copy of Rauthy holds.
 
   tables.py dump DIR            the nightly *.sql files in DIR, as JSON
   tables.py restored SOCKETDIR PSQL    a scratch server's databases, as JSON
   tables.py pick EXPECTED SNAPSHOTS    the snapshot of the expected night
   tables.py compare EXPECTED RESTORED FILESDIR
   tables.py bucket                     sums an S3 object listing on stdin
+  tables.py pick-path SNAPSHOTS PATH   the newest snapshot holding PATH
+  tables.py rauthy COPY                a Rauthy copy, its keys on stdin
 
 `dump` runs on magnetite too, fed over ssh on standard input: it opens the
 dump files for reading, writes nothing and never contacts PostgreSQL. Its
 output holds names, counts, sizes, times and checksums, no row.
+`rauthy` prints counts only, no name and no credential.
 
 A table's checksum is the sum, modulo 2^256, of the SHA-256 of each row in
 COPY text form, so it does not depend on the order of the rows.
 """
 
+import base64
+import contextlib
 import hashlib
 import json
 import os
 import re
 import secrets
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -175,6 +182,63 @@ def pick(expected, snapshots):
     sys.exit(f"none of the {len(snapshots)} snapshots was taken within 10 minutes after the dumps of {expected['night']}")
 
 
+def pick_path(snapshots, path):
+    holding = [s for s in json.load(open(snapshots)) if path in s["paths"]]
+    if not holding:
+        sys.exit(f"no snapshot holds {path}")
+    newest = max(holding, key=lambda s: datetime.fromisoformat(s["time"]))
+    print(newest["id"], newest["time"][:19])
+
+
+def rauthy(copy):
+    # Not at the top: magnetite's Python, which runs `dump`, lacks it.
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+
+    keys = {name: base64.b64decode(key) for name, key in (line.split() for line in sys.stdin if line.strip())}
+
+    def opens(sealed):
+        # cryptr's value: version, algorithm, two bytes for the header's
+        # length, two for a chunk size, the key's name; then nonce and text.
+        length = int.from_bytes(sealed[2:4], "big")
+        key = keys.get(sealed[6:length].decode(errors="replace"))
+        try:
+            return bool(key and ChaCha20Poly1305(key).decrypt(sealed[length : length + 12], sealed[length + 12 :], None))
+        except InvalidTag:
+            return False
+
+    failures = 0
+
+    def judge(good, text):
+        nonlocal failures
+        failures += not good
+        print(("pass  " if good else "FAIL  ") + text)
+
+    listed = os.path.join(os.path.dirname(copy), "deletions.txt")
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{copy}?mode=ro&immutable=1", uri=True)) as connection:
+            whole = connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            (accounts,) = connection.execute("SELECT count(*) FROM users").fetchone()
+            (holders, passkeys) = connection.execute("SELECT count(DISTINCT user_id), count(*) FROM passkeys").fetchone()
+            signing = [row[0] for row in connection.execute("SELECT jwk FROM jwks")]
+            clients = [row[0] for row in connection.execute("SELECT secret FROM clients WHERE secret IS NOT NULL")]
+    except sqlite3.Error as error:
+        judge(False, f"Rauthy: the copy cannot be read: {error}")
+        sys.exit(1)
+    judge(
+        whole and accounts > 0 and os.path.isfile(listed),
+        f"Rauthy: the copy is {'whole' if whole else 'damaged'} and holds {accounts} accounts;"
+        f" the list of deletions is {'beside it' if os.path.isfile(listed) else 'missing'}",
+    )
+    opened = sum(map(opens, signing + clients))
+    judge(
+        bool(signing) and opened == len(signing + clients),
+        f"Rauthy: the repository's key opens {opened} of {len(signing)} signing keys and {len(clients)} client secrets",
+    )
+    judge(passkeys > 0, f"Rauthy: {holders} accounts have {passkeys} passkeys")
+    sys.exit(1 if failures else 0)
+
+
 def compare(expected, restored_, directory):
     expected, got = json.load(open(expected)), json.load(open(restored_))
     failures = 0
@@ -226,4 +290,13 @@ def bucket():
 
 
 if __name__ == "__main__":
-    {"dump": dump, "restored": restored, "pick": pick, "compare": compare, "bucket": bucket}[sys.argv[1]](*sys.argv[2:])
+    commands = {
+        "dump": dump,
+        "restored": restored,
+        "pick": pick,
+        "pick-path": pick_path,
+        "compare": compare,
+        "rauthy": rauthy,
+        "bucket": bucket,
+    }
+    commands[sys.argv[1]](*sys.argv[2:])

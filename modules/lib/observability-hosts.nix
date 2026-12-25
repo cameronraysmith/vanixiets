@@ -100,6 +100,7 @@
               "postgresqlBackup-nixbot"
               "postgresqlBackup-omnigent"
               "r2-usage"
+              "rauthy-main-backup-check"
               "release-record"
               "restic-backups-omnigraph"
               "restic-backups-postgresql"

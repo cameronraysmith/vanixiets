@@ -41,6 +41,12 @@ Decisions tagged `D<n>` are developed in `design.md`. The operator settled Q50 t
 - A container test uses the real module: dump, back up to a local restic repository, drop, restore, then compare row counts. It includes a sentinel row that the dump-after-backup bug would lose (D12).
 - A restore runbook in the operations docs, exercised once from a workstation using only the repository's vars (D13).
 
+**Rauthy's accounts join the run (P6)**
+- The same run uploads the newest copy that each Rauthy server writes of itself, with its version and its list of deleted accounts, into the same repository, encrypted before that for the root and recovery keys alone (D18).
+- A copy that is missing, stale or damaged is left out, everything else is uploaded, and the run fails and names the server. A missing or old list fails the run too, but the accounts are uploaded.
+- The staleness alert names the part without a new copy: PostgreSQL or one server.
+- A container test restores it, and the off-host drill opens it with its key.
+
 **Not now, recorded (P5)**
 - No WAL archiving or PITR (D1): a failing archive fills `pg_wal`.
 - No `clan backups` provider for restic (D14).

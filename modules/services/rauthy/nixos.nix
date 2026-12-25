@@ -364,7 +364,7 @@ let
               case $command in
                 link | deletions | forbid-passwords | restore) shift ;;
                 *)
-                  echo "usage: ${unitOf name} link | deletions [<unix time>] | forbid-passwords | restore <backup file>" >&2
+                  echo "usage: ${unitOf name} link | deletions [<unix time>] | forbid-passwords | restore [--without-deletions] <backup file>" >&2
                   exit 2
                   ;;
               esac

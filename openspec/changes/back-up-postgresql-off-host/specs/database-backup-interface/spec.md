@@ -61,12 +61,71 @@ The job's `backupPrepareCommand` SHALL run `systemctl start --wait` on every `po
 
 ### Requirement: The backup job uploads exactly the dump files
 
-The job's `paths` SHALL equal `<location>/<db>.sql` for each database of the backup set plus `<location>/globals.sql`.
+The job's `paths` SHALL equal `<location>/<db>.sql` for each database of the backup set plus `<location>/globals.sql`. For each service of the host that writes its own copy, which is every `vanixiets.rauthy.<name>`, its `dynamicFilesFrom` SHALL add `flake.lib.postgresqlBackup.versionFile <service>` and `flake.lib.postgresqlBackup.encryptedCopy <service>`, when the version file exists, and nothing otherwise.
 
 #### Scenario: paths are evaluated
 
 - **WHEN** magnetite's `services.restic.backups.postgresql.paths` is evaluated
 - **THEN** it holds exactly seven files, the six `<db>.sql` files and `globals.sql` under `/var/backup/postgresql-nightly`, and no `.prev` file or directory
+
+### Requirement: A service's own copy is checked before it is uploaded
+
+For each service that writes its own copy, `rauthy-<name>`, the backup job's prepare step SHALL remove `/var/lib/<service>-backup/version` and `copy.tar.age` beside it and start `<service>-backup-check.service`. The check SHALL fail unless the newest copy is at most 24 h old and complete, and SHALL otherwise write its version and the file's name to that file, on one line.
+
+#### Scenario: a file is cut short
+
+- **WHEN** the newest backup file ends early
+- **THEN** `rauthy-<name>-backup-check.service` fails, its journal says that the file is incomplete, and no version file exists
+
+### Requirement: A service's own copy is encrypted before it is uploaded
+
+The check SHALL write an accepted copy, with `deletions.txt` if there is one, as a tar archive encrypted with age to `/var/lib/<service>-backup/copy.tar.age`, before it writes the version file. The recipients SHALL be exactly the public keys in `sops/users/root/key.json` and `sops/users/recovery/key.json`, in `/etc/postgresql-backup/own-copy-recipients`.
+
+#### Scenario: the keys that open a copy
+
+- **WHEN** the test decrypts an uploaded copy, made for three throwaway keys, with each of them and with a machine's key
+- **THEN** each of the three opens it, two of the YubiKey root keys' kind in software and one of the recovery key's, and the machine's is refused
+
+### Requirement: No plain copy leaves the service's own directory
+
+The job SHALL upload no plain copy, and the check SHALL write none to the disk. When encrypting fails or leaves no encrypted file, the check SHALL fail and write no version file.
+
+#### Scenario: a snapshot is searched for a name
+
+- **WHEN** all files of a snapshot are restored and searched for the administrator's address, which stands in the copy
+- **THEN** it is found in none of them, and it is found in the encrypted file once that is decrypted
+
+#### Scenario: encrypting fails
+
+- **WHEN** age ends with an error, or succeeds and writes nothing
+- **THEN** that service's copy is not uploaded, the run fails and names it, and every other copy is stored
+
+### Requirement: A copy the host could not restore is refused
+
+`rauthy-<name>-backup-check` SHALL also fail, and write no version file, when the copy was written by a newer Rauthy than the host's.
+
+#### Scenario: a copy of a newer Rauthy
+
+- **WHEN** the host went back to an older Rauthy after the copy was made
+- **THEN** `rauthy-<name>-backup-check.service` fails, and its journal names both versions
+
+### Requirement: A missing list of deletions does not stop the accounts
+
+`rauthy-<name>-backup-check` SHALL fail when `deletions.txt` beside the copy is missing or more than 24 h old, after it has written the version file, and SHALL name the list in its journal.
+
+#### Scenario: the list is missing
+
+- **WHEN** the job runs while `deletions.txt` is missing and the copy is in order
+- **THEN** the new snapshot holds the copy and its version file, and `rauthy-<name>-backup-check` and `restic-backups-postgresql` are failed
+
+### Requirement: A refused copy fails the job after the other uploads
+
+The last `ExecStart` command of `restic-backups-postgresql.service`, after restic's `backup`, `forget --prune` and `check`, SHALL record the time of `postgresql` and of each service whose check succeeded, and SHALL fail and name every service whose check failed.
+
+#### Scenario: a copy is stale
+
+- **WHEN** the job runs while Rauthy's newest copy is 25 h old
+- **THEN** the new snapshot holds PostgreSQL's files and none of Rauthy, `rauthy-<name>-backup-check` and `restic-backups-postgresql` are failed, the time of `postgresql` is new and that of `rauthy-<name>` unchanged
 
 ### Requirement: The backup job keeps 7 daily, 4 weekly and 6 monthly copies and checks a tenth each night
 
@@ -106,7 +165,7 @@ The job's `passwordFile` SHALL be the `password` file of clan vars generator `po
 
 ### Requirement: Every backup unit is a notified unit
 
-For every host whose backup is on, `flake.lib.observabilityHosts.<host>.notifiedUnits` SHALL contain `restic-backups-postgresql`, `postgresql-dump-globals` and `postgresqlBackup-<db>` for each database of the backup set.
+For every host whose backup is on, `flake.lib.observabilityHosts.<host>.notifiedUnits` SHALL contain `restic-backups-postgresql`, `postgresql-dump-globals`, `postgresqlBackup-<db>` for each database of the backup set and `<service>-backup-check` for each service that writes its own copy.
 
 #### Scenario: a unit is missing from the host table
 
@@ -115,7 +174,7 @@ For every host whose backup is on, `flake.lib.observabilityHosts.<host>.notified
 
 ### Requirement: A successful run writes its time to the host's one textfile directory
 
-On success, `restic-backups-postgresql.service`'s `ExecStartPost` SHALL write `vanixiets_postgresql_backup_last_success_timestamp_seconds` with the current Unix time to its record `/var/lib/postgresql-backup-metrics/backup.prom`, and copy the record by write-then-rename to `postgresql-backup.prom` in `vanixiets.nodeExporter.textfileDirectory`. The module SHALL name itself `postgresql-backup` in `vanixiets.nodeExporter.textfileWriters`, SHALL add no `--collector.textfile.directory` flag of its own, and the series SHALL be in `nodeExporterKeep`.
+The last `ExecStart` command of `restic-backups-postgresql.service` SHALL write the current Unix time to `/var/lib/postgresql-backup-metrics/<part>` for `postgresql` and for each service whose check succeeded, and then all parts' times by write-then-rename to `postgresql-backup.prom` in `vanixiets.nodeExporter.textfileDirectory`, as `vanixiets_postgresql_backup_last_success_timestamp_seconds` with the label `part`. The module SHALL name itself `postgresql-backup` in `vanixiets.nodeExporter.textfileWriters`, SHALL add no `--collector.textfile.directory` flag of its own, and the series SHALL be in `nodeExporterKeep`.
 
 #### Scenario: the collector wiring is evaluated
 
@@ -124,21 +183,21 @@ On success, `restic-backups-postgresql.service`'s `ExecStartPost` SHALL write `v
 
 ### Requirement: The last success is seeded and republished
 
-A oneshot `postgresql-backup-metric.service`, wanted by `multi-user.target` and started every 60 s by its timer, SHALL write the record with the current time when no record exists, and otherwise SHALL copy the record into the textfile directory again.
+A oneshot `postgresql-backup-metric.service`, wanted by `multi-user.target` and started every 60 s by its timer, SHALL record the current time for each part that has none, and SHALL then write all parts' times into the textfile directory again.
 
 #### Scenario: first activation
 
-- **WHEN** magnetite activates the configuration with the backup on for the first time and no `backup.prom` exists
-- **THEN** the unit writes the series with that activation's time, and later runs leave the record unchanged and refresh the published copy, so it reappears within a minute of a boot and stays younger than `HostProbeStale`'s 300 s
+- **WHEN** magnetite activates the configuration with the backup on for the first time and no part has a recorded time
+- **THEN** the unit writes each part's series with that activation's time, and later runs leave the recorded times unchanged and refresh the published copy, so it reappears within a minute of a boot and stays younger than `HostProbeStale`'s 300 s
 
 ### Requirement: PostgresqlBackupStale fires when the last success is 36 h old
 
-fleet-alert SHALL carry rule `PostgresqlBackupStale` with `expr = "time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600"`, `for = "10m"`, severity warning, and an annotation naming the restore runbook.
+fleet-alert SHALL carry rule `PostgresqlBackupStale` with `expr = "time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600"`, `for = "10m"`, severity warning, and an annotation naming the restore runbook and `<service>-backup-check`, the unit to look at when the label `part` names a service.
 
 #### Scenario: the promtool case runs
 
-- **WHEN** `checks.x86_64-linux.fleet-alert` runs the rule over a series whose value stops advancing at hour 2
-- **THEN** the rule does not fire at 38 h, when the value is exactly 36 h old, is pending at 38 h 5 min and fires one alert labelled `host_name="magnetite"` at 38 h 11 min, and a series advancing every 24 h never fires
+- **WHEN** `checks.x86_64-linux.fleet-alert` runs the rule over a series with `part="rauthy-main"` whose value stops advancing at hour 2, beside one with `part="postgresql"` that advances every 24 h
+- **THEN** the rule does not fire at 38 h, when the value is exactly 36 h old, is pending at 38 h 5 min and fires one alert labelled `host_name="magnetite"` and `part="rauthy-main"` at 38 h 11 min, and the other series never fires
 
 #### Scenario: the threshold is mutated
 
@@ -168,18 +227,29 @@ While its backup is on, magnetite's disko configuration SHALL declare `zroot/roo
 - **WHEN** the test runs a node whose `backupPrepareCommand` starts no dumps
 - **THEN** the test fails on the sentinel assertion
 
+### Requirement: A restore test restores Rauthy from the backup job's own copy
+
+`vmTests.x86_64-linux.rauthy-backup-restore` SHALL run `flake.modules.nixos.postgresql-backup` in a container with two Rauthy servers and a local restic repository. It SHALL pass only when, after one server's state directory was deleted and a new server had started there, the newest snapshot holding its version file restores through `rauthy-<name> restore` a server with the same administrator's link, on which a token signed before is valid and a deletion recorded before is listed.
+
+#### Scenario: faults are planted in one server's copy
+
+- **WHEN** the test runs the job with that copy missing, stale, cut short or of a newer version, or with its `deletions.txt` missing or stale
+- **THEN** each run fails, names that server only, leaves only its recorded time unchanged, and uploads `globals.sql`, the other server's copy and, in the last two cases, this one's
+
 ### Requirement: A host's backup set is pinned by a fleet obligation
 
-`flake.lib.postgresqlBackupObligations.failures name hostConfig` SHALL be registered as `fleetObligations.postgresqlBackupObligations`, which `modules/checks/machines.nix` folds into every `nixos-<host>` and `darwin-<host>` check. It SHALL return `[ ]` for a host without PostgreSQL. For a host with PostgreSQL it SHALL return one message for each of:
+`flake.lib.postgresqlBackupObligations.failures name hostConfig` SHALL be registered as `fleetObligations.postgresqlBackupObligations`, which `modules/checks/machines.nix` folds into every `nixos-<host>` and `darwin-<host>` check. It SHALL return `[ ]` for a host without PostgreSQL and without a service that writes its own copy. For each such service on a host without PostgreSQL it SHALL return one message. For a host with PostgreSQL it SHALL return one message for each of:
 - the backup being off while the host is not in `flake.lib.postgresqlBackup.awaitingSecrets`;
 - the backup being on while the host is still in that list;
 - the backup being on without both generators' deployed files in the repository;
-- each violation of this capability's dump, path, prepare-step and notified-unit requirements.
+- each violation of this capability's dump, path, prepare-step and notified-unit requirements;
+- a Rauthy server's copy missing from the job's `dynamicFilesFrom`, or a plain copy among the job's files;
+- a root key or the recovery key missing from the recipients of the encrypted copies, another key among them, or a machine's key among them.
 
 #### Scenario: the fixture check runs
 
 - **WHEN** `checks.x86_64-linux.postgresql-backup-obligations` is built
-- **THEN** four fixtures give no problem: the accepted one, one whose parked database is left out, one awaiting its secrets with the backup off, and one without PostgreSQL. Each of the mutants missingDatabase, dumpTimer, compressed, pathMissing, prepareMissing, unitNotNotified, notEnabled, awaitingButEnabled and secretsMissing gives exactly one
+- **THEN** five fixtures give no problem: the accepted one, one whose parked database is left out, one awaiting its secrets with the backup off, one without PostgreSQL, and one with two services that write their own copies. Each of the mutants missingDatabase, dumpTimer, compressed, pathMissing, prepareMissing, unitNotNotified, notEnabled, awaitingButEnabled, secretsMissing, ownNotUploaded, ownPlainUploaded, ownRecipientMissing, ownRecipientStranger, ownRecipientMachine, ownCheckNotStarted, ownCheckNotNotified and ownWithoutPostgresql gives exactly one
 
 #### Scenario: a database is added without a backup
 
