@@ -128,6 +128,8 @@ let
       defaults = {
         access = {
           session_validate_ip = true;
+          # Refuses what a page of another name sends with a person's session.
+          sec_header_block = true;
           redirect_root_to_account = true;
         };
         atproto.enable = false;
@@ -351,7 +353,7 @@ let
       options = {
         domain = mkOption {
           type = types.str;
-          description = "The server's name. It can never change: passkeys are bound to it.";
+          description = "The server's name. Choose the final one: passkeys are bound to it, so a change ends every one of them, and apps see a new issuer.";
           example = "auth.example.org";
         };
         administrator = mkOption {

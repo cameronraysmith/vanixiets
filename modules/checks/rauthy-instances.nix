@@ -73,8 +73,8 @@
           accounts = lib.attrNames config.users.users;
           directories = lib.concatMap lib.attrNames (lib.attrValues config.systemd.tmpfiles.settings);
           hosts = lib.attrNames config.services.nginx.virtualHosts;
-          upstreams = map (host: host.locations."/".proxyPass) (
-            lib.attrValues config.services.nginx.virtualHosts
+          upstreams = lib.catAttrs "proxyPass" (
+            map (host: host.locations."/") (lib.attrValues config.services.nginx.virtualHosts)
           );
           tags = lib.concatLists (
             lib.filter lib.isList (
@@ -210,7 +210,7 @@
               withoutTls = {
                 problems = 1;
                 instances = { inherit one; };
-                more.services.nginx.virtualHosts."auth.example.org".forceSSL = false;
+                more.services.nginx.virtualHosts."auth.example.org".onlySSL = false;
               };
               longName = {
                 problems = 1;

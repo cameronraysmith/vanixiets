@@ -191,6 +191,49 @@ class Person:
         body = {key: user.get(key) for key in keep}
         return self.api("PUT", f"/users/{user['id']}", body | {"password": password})
 
+    def from_other_page(self, page, path, way):
+        """POST to a path of the server from another page this browser has open, by "form" or "fetch".
+
+        The status, and whether the browser sent the session along.
+        """
+        tab = self.context.new_page()
+        tab.goto(page)
+        posts, cookies = [], {}
+
+        def asked(event):
+            if event["request"]["method"] == "POST":
+                posts.append(event["requestId"])
+
+        def added(event):
+            headers = {name.lower(): value for name, value in event["headers"].items()}
+            cookies[event["requestId"]] = headers.get("cookie", "")
+
+        devtools = self.context.new_cdp_session(tab)
+        devtools.on("Network.requestWillBeSent", asked)
+        devtools.on("Network.requestWillBeSentExtraInfo", added)
+        devtools.send("Network.enable")
+        with tab.expect_response(lambda r: r.request.method == "POST" and r.url == ISSUER + path) as sent:
+            tab.evaluate(
+                """([url, way]) => {
+                    if (way == 'fetch') {
+                        const body = new URLSearchParams();
+                        fetch(url, {method: 'POST', mode: 'no-cors', credentials: 'include', body}).catch(() => {});
+                        return;
+                    }
+                    const form = document.createElement('form');
+                    form.method = 'POST';
+                    form.action = url;
+                    document.body.append(form);
+                    form.submit();
+                }""",
+                [ISSUER + path, way],
+            )
+        # The browser reports the headers it added itself some time later.
+        tab.wait_for_timeout(500)
+        tab.close()
+        carried = any("__Host-RauthySession=" in cookies.get(request, "") for request in posts)
+        return [sent.value.status, carried]
+
     # Passwords.
 
     def password_from_link(self, link, password):

@@ -29,12 +29,48 @@ Evaluation SHALL fail for: open registration without mail, a mail server without
 
 ### Requirement: The server listens on the loopback interface only
 
-`rauthy-<name>.service` SHALL listen on 127.0.0.1 only, at `port` and the next two ports, and the nginx virtual host `domain` SHALL proxy to `port`, setting `X-Real-IP` and `X-Forwarded-For` to the address of the connection and clearing `X-Forwarded-Host`, `X-Forwarded-Port` and `Forwarded`. The module SHALL refuse, by an assertion, a virtual host that answers without TLS. The virtual host SHALL carry no rule about who may reach it.
+`rauthy-<name>.service` SHALL listen on 127.0.0.1 only, at `port` and the next two ports, and the nginx virtual host `domain` SHALL proxy to `port`, setting `X-Real-IP` and `X-Forwarded-For` to the address of the connection and clearing `X-Forwarded-Host`, `X-Forwarded-Port` and `Forwarded`. The module SHALL refuse, by an assertion, a virtual host that answers without TLS. The module SHALL give the virtual host no rule about who may reach it.
 
 #### Scenario: a client sends the headers itself
 
 - **WHEN** a request to the virtual host carries `X-Real-IP: 192.0.2.9` and `X-Forwarded-For: 192.0.2.9`
 - **THEN** `/auth/v1/whoami` answers with the address of the connection
+
+### Requirement: No log of nginx holds a one-time link
+
+The virtual host `domain` SHALL write no access log but the line for a deleted account, and SHALL log errors from `crit` only. Port 80 SHALL be answered by the virtual host `rauthy-<name>-http`, which SHALL write no access log, SHALL answer the ACME challenge, and SHALL redirect everything else to `https://<domain>/` without naming the path asked for.
+
+#### Scenario: a link is opened
+
+- **WHEN** somebody opens a one-time link, with `https://` or `http://`, while Rauthy runs or while it is down
+- **THEN** neither the journal nor nginx's log directory holds the link
+
+### Requirement: An instance with reach `mesh` answers the mesh only
+
+When `domain` has the reach `mesh` in `flake.fleet.webServices`, every request with TLS from outside the mesh SHALL get the refusal of `flake.modules.nixos.base-web-reach`, whatever its path and headers and whether the path exists, and SHALL cause no connection to Rauthy. The ACME challenge on port 80 SHALL be answered to everybody. The machine check of the host SHALL fail when the virtual host lacks the refusal.
+
+**Trust boundary**: it says which machine connects, not which person. Every process on a mesh member, and on the server itself, counts as inside.
+
+#### Scenario: an outsider tries
+
+- **WHEN** a machine outside the mesh asks for the sign-in page, a discovery document or an unused one-time link, also with a member's address in `X-Real-IP` or `X-Forwarded-For`
+- **THEN** it gets 403 with the refusal, Rauthy receives nothing, and the link still works for a member
+
+#### Scenario: a member signs in
+
+- **WHEN** a member opens the link, registers a passkey and signs in with it
+- **THEN** the administration page answers
+
+### Requirement: A page of another name cannot use a person's session
+
+A request that changes something and comes from a page of another origin, another name of the same domain included, SHALL be refused although the browser sends the person's session with it.
+
+**Trust boundary**: Rauthy refuses it; the module sets `access.sec_header_block` and the runtime test `rauthy-mesh` shows it with one browser engine.
+
+#### Scenario: a sibling's page sends a request
+
+- **WHEN** a page of another name of the domain sends an administrator's browser to make new signing keys or to sign out, by form or by `fetch` with credentials
+- **THEN** the server answers 400, the keys are the same, and the session goes on
 
 ### Requirement: The settings have safe defaults
 

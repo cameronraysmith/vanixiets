@@ -233,9 +233,9 @@ let
               let
                 host = config.services.nginx.virtualHosts.${instance.domain};
               in
-              host.forceSSL || host.onlySSL or false
+              host.onlySSL
             ) instances;
-            message = "vanixiets.rauthy: an instance's virtual host answers without TLS. Passkeys and sessions need `forceSSL` or `onlySSL`.";
+            message = "vanixiets.rauthy: an instance's virtual host answers without TLS. Passkeys and sessions need `onlySSL`; port 80 has a virtual host of its own.";
           }
         ];
 
@@ -391,8 +391,11 @@ let
             name: instance: {
               ${instance.domain} = {
                 enableACME = lib.mkDefault true;
-                forceSSL = lib.mkDefault true;
+                onlySSL = lib.mkDefault true;
                 extraConfig = ''
+                  # Below `crit`, nginx logs the address asked for whenever
+                  # Rauthy does not answer, and that can be an unused link.
+                  error_log stderr crit;
                   access_log syslog:server=unix:/dev/log,nohostname,tag=${deletedTag name} ${deletedTag name} if=${"$"}${deletedTag name};
                 '';
                 locations."/" = {
@@ -412,6 +415,21 @@ let
                     proxy_buffering off;
                   '';
                 };
+              };
+
+              # Port 80 answers the ACME challenge and otherwise names nothing
+              # but the server. The one that forceSSL would make returns the
+              # address asked for and writes it, one-time links included, to
+              # the host's access log.
+              "${unitOf name}-http" = {
+                serverName = instance.domain;
+                extraConfig = ''
+                  error_log stderr crit;
+                  access_log off;
+                '';
+                locations."/".return = "301 https://${instance.domain}/";
+                locations."^~ /.well-known/acme-challenge/".root =
+                  config.services.nginx.virtualHosts.${instance.domain}.acmeRoot;
               };
             }
           );

@@ -66,6 +66,7 @@ in
         shared-reference-tree
         postgresql-backup
         r2-usage
+        rauthy-main
         perses-server
         fleet-alert-server
         omnigraph-server

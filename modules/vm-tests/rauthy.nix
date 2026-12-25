@@ -165,7 +165,7 @@
                   };
                 };
               };
-              services.nginx.virtualHosts."auth.example.org" = certificate;
+              services.nginx.virtualHosts."auth.example.org" = removeAttrs certificate [ "forceSSL" ];
               # The script makes the first start itself.
               systemd.services.${unit} = {
                 wantedBy = lib.mkForce [ ];

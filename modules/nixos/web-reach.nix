@@ -3,7 +3,15 @@
 # `allow` and `deny` would let a location's `return`, or a location's own
 # `allow`, answer a stranger. $realip_remote_addr stays the connection's
 # address where a realip module rewrites $remote_addr. forceSSL gives port 80
-# a server of its own for the redirect and the ACME challenge.
+# a server of its own for the redirect and the ACME challenge; a service with
+# onlySSL brings that server itself.
+#
+# Limits. The check of a shared backend reads the locations' proxyPass and
+# text; it does not see a proxy_pass in a server's free text, through a named
+# upstream or by a variable. The refusal has to stand first in the server's
+# free text, which the check requires, because an earlier `return` would
+# answer a stranger. A request nginx cannot read gets nginx's own error page
+# and never reaches the service.
 { config, lib, ... }:
 let
   inherit (config.flake.lib) mesh meshWebServices webServices;
@@ -23,6 +31,16 @@ let
       default_type text/plain;
       add_header Cache-Control no-store always;
       return 403 "${refusal}";
+    }
+  '';
+
+  # Sets the variable the guard reads. tincr only:
+  # flake.lib.nginxMetricsLocation also admits loopback and ZeroTier, on
+  # purpose, because it guards scrapes.
+  outsideMesh = ''
+    geo $realip_remote_addr $vanixiets_outside_mesh {
+      default 1;
+      ${mesh.prefixOf mesh.instance} 0;
     }
   '';
 
@@ -53,10 +71,15 @@ let
       )
     );
 
-  # `reaches` is name -> reach for one host's services, `virtualHosts` that
-  # host's evaluated services.nginx.virtualHosts.
+  # `reaches` is name -> reach for one host's services, `virtualHosts` and
+  # `httpConfig` that host's evaluated services.nginx.virtualHosts and
+  # services.nginx.appendHttpConfig.
   problems =
-    { reaches, virtualHosts }:
+    {
+      reaches,
+      virtualHosts,
+      httpConfig,
+    }:
     let
       hasCertificate =
         vhost:
@@ -73,8 +96,17 @@ let
         && lib.all (alias: (reaches.${alias} or null) == reaches.${key}) (vhost.serverAliases or [ ]);
       isMesh = key: (reaches.${key} or null) == "mesh";
       others = lib.filterAttrs (key: _: !isMesh key) virtualHosts;
+      meshNames = lib.filter isMesh (lib.attrNames reaches);
     in
-    lib.concatLists (
+    lib.optional (
+      meshNames != [ ] && !lib.hasInfix outsideMesh httpConfig
+    ) "nginx's configuration does not say which connections come from outside the mesh"
+    ++ lib.concatMap (
+      key:
+      lib.optional (!lib.hasPrefix guard (virtualHosts.${key}.extraConfig or ""))
+        "the virtual host of the mesh service `${key}` does not begin by refusing connections from outside the mesh"
+    ) meshNames
+    ++ lib.concatLists (
       lib.mapAttrsToList (
         key: vhost:
         lib.optional (hasCertificate vhost && !declared key vhost)
@@ -95,7 +127,12 @@ let
 in
 {
   flake.lib.webReach = {
-    inherit problems refusal;
+    inherit
+      guard
+      outsideMesh
+      problems
+      refusal
+      ;
   };
 
   fleetObligations.webReach = {
@@ -107,6 +144,7 @@ in
           lib.filterAttrs (_: service: service.host == name) webServices
         );
         inherit (hostConfig.services.nginx) virtualHosts;
+        httpConfig = hostConfig.services.nginx.appendHttpConfig;
       });
   };
 
@@ -127,17 +165,10 @@ in
       };
 
       config.services.nginx = lib.mkIf (names != [ ]) {
-        # tincr only: flake.lib.nginxMetricsLocation also admits loopback and
-        # ZeroTier, on purpose, because it guards scrapes.
-        appendHttpConfig = ''
-          geo $realip_remote_addr $vanixiets_outside_mesh {
-            default 1;
-            ${mesh.prefixOf mesh.instance} 0;
-          }
-        '';
-        virtualHosts = lib.genAttrs names (_: {
+        appendHttpConfig = outsideMesh;
+        virtualHosts = lib.genAttrs names (name: {
           enableACME = true;
-          forceSSL = true;
+          forceSSL = !config.services.nginx.virtualHosts.${name}.onlySSL;
           extraConfig = lib.mkBefore guard;
         });
       };

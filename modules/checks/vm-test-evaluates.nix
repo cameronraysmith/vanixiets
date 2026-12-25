@@ -51,6 +51,7 @@
         vm-test-evaluates-postgresql-backup-restore.class = "small";
         vm-test-evaluates-postgresql-backup-restore-prepare-starts-no-dumps.class = "small";
         vm-test-evaluates-rauthy.class = "small";
+        vm-test-evaluates-rauthy-mesh.class = "small";
         vm-test-evaluates-shared-reference-tree.class = "small";
         vm-test-evaluates-shared-reference-tree-broken-control.class = "small";
         vm-test-evaluates-shared-reference-tree-group-writable.class = "small";

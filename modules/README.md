@@ -601,14 +601,14 @@ The word covers what nginx serves with a certificate and nothing else: a virtual
 Changing `mesh` to `everyone` publishes the service to the internet; review its sign-in, rate limits and backup first.
 `mesh` says which machine connects, not which person: agents, and every process on the server itself, count as inside, so the service keeps its own sign-in.
 Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback and ZeroTier, on purpose, because it guards scrapes.
-The certificate comes by HTTP-01, so the public record exists from the start and port 80 answers the challenge to anyone; the record stays unproxied, because behind Cloudflare the server would judge Cloudflare's address instead of the client's.
+The certificate comes by HTTP-01, so the public record exists from the start and port 80 answers the challenge to anyone; the rest of port 80 sends to `https://`, by nixpkgs' redirect, which gives back only the path that was asked for, unless the service brings a server of its own there, as Rauthy does; the record stays unproxied, because behind Cloudflare the server would judge Cloudflare's address instead of the client's.
 
 A `mesh` name resolves to the host's mesh address for members: from the hosts file on NixOS and the Macs, with a dnscrypt-proxy cloaking rule that keeps a Mac from also asking for the public IPv4 address, and from the mesh resolvers on a phone.
 With the private network off, a phone gets the public address and so the refusal page, and a Mac or NixOS host gets a connection error.
 A Mac or NixOS host that has not been activated since the entry was added still resolves the public address, so it meets the refusal although its private network is on; the refusal text says so.
 A reload soon after turning the private network on can still be refused, because the browser reuses its connection to the public address until that closes.
 
-The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligations`) fails a host's machine check when a virtual host with a certificate has no entry, and when another virtual host that does not refuse strangers proxies to a mesh service's backend.
+The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligations`) fails a host's machine check when a virtual host with a certificate has no entry, when a mesh service's virtual host lacks the refusal or nginx the list of who is outside, and when another virtual host that does not refuse strangers proxies to a mesh service's backend.
 While a `mesh` service exists, cinnabar's `web-reach-probe` asks each one every minute by its server's public IPv4 and IPv6 addresses and by the mesh, and compares its public record with the server's addresses.
 `MeshServiceOpen` posts when a stranger is served or the record names another address, such as a proxy's, and `MeshServiceUnproven` when no answer shows either way; both are rendered only while a `mesh` service exists (`checks.x86_64-linux.web-reach-rules`).
 
@@ -680,6 +680,7 @@ nix build .#vmTests.x86_64-linux.omnigraph-seed               # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
@@ -847,6 +848,8 @@ Run the test on every new version before the deploy: it alone shows that Rauthy 
 Its script ran 183.13 s on Pyrite on 2026-12-24.
 What it does not show is listed in D13 of `openspec/changes/add-rauthy-sign-in-server/design.md`.
 What it establishes: the header of `modules/vm-tests/rauthy.nix`.
+`rauthy-mesh`, a medium test beside it, covers an instance at a name with reach `mesh`, as magnetite's is; its header says what it establishes.
+Run it before merging a change to the virtual hosts in `services/rauthy/nixos.nix` or to `nixos/web-reach.nix`.
 `rauthy-<name> link`, `restore` and `forbid-passwords` each write a line under `rauthy_used_<name>` and send a mail to the account's owner or the administrators, after a restore to those from before it too. `link` for an account without a valid link leaves no line. The lines stay on the host; anybody there can add one under the tag, and only root can remove one. `link` refuses without a terminal, and the others then name accounts by number only, because an agent's commands and their output go into the telemetry. That guards against accident only: a pseudo-terminal gets past it.
 The unit reads the password policy only when it starts: a policy changed on a running server is found at the next start, which can be weeks away.
 
