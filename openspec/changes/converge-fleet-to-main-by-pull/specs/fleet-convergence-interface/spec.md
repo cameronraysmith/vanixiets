@@ -122,9 +122,9 @@ A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*
 - **WHEN** `checks.release-deploy-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit, and `checks.advance-deploy-rehearsal` runs the scheduled program on the result
 - **THEN** `deploy` advances to a commit with that tree, those parents and that trailer alone
 
-### Requirement: A release goes to every server at once only when its signer chose so
+### Requirement: A release goes to every server at once
 
-The release command SHALL add the trailer `Servers: all at once` only when run with `--all`, and SHALL say before it asks for `yes` which of the two ways the release goes, naming the converging hosts in wave order. For a release that carries it, `advance-deploy` SHALL move `deploy` and every wave ref to it in one atomic push without force, creating a wave ref that does not exist, and SHALL move nothing when a wave ref is not behind it on its first-parent line. For any other release it SHALL move `deploy` alone.
+`just release` SHALL run the release command with `--all`. The release command SHALL add the trailer `Servers: all at once` only when run with `--all`, and SHALL say before it asks for `yes` which of the two ways the release goes, naming the converging hosts in wave order. For a release that carries it, `advance-deploy` SHALL move `deploy` and every wave ref to it in one atomic push without force, creating a wave ref that does not exist, and SHALL move nothing when a wave ref is not behind it on its first-parent line. For any other release it SHALL move `deploy` alone.
 
 **Reason**: the choice gives up the order of the waves, in which a fault stops at the first host. It is part of the signed message, so nobody can add or remove it after the signature.
 
@@ -234,9 +234,9 @@ On every converging host, an activation that changes the content of comin's allo
 - **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a fixture in which magnetite is enrolled and enables comin without the lock-wrapped `nix`, and another without `MemoryMax` on comin's unit
 - **THEN** each mutant yields exactly one problem naming magnetite
 
-### Requirement: comin follows one remote, the source setting's, on its wave's branch behind a manual confirmer
+### Requirement: comin follows one remote, the source setting's, on `deploy` behind a manual confirmer
 
-On each converging host, comin SHALL have exactly one remote, the one `flake.lib.fleetConvergence.source` gives, with that setting's credential and no other; `branches.main.name` SHALL be `deploy` in the first wave and `deploy-wave-<k>` in wave *k*; `deployConfirmer.mode` SHALL be `manual`; `exporter.listen_address` SHALL be `127.0.0.1` and `exporter.port` 4243; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
+On each converging host, comin SHALL have exactly one remote, the one `flake.lib.fleetConvergence.source` gives, with that setting's credential and no other; `branches.main.name` SHALL be `deploy`; `deployConfirmer.mode` SHALL be `manual`; `exporter.listen_address` SHALL be `127.0.0.1` and `exporter.port` 4243; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
 
 **Commentary**: today the setting gives the public repository, `https://github.com/cameronraysmith/vanixiets.git`, with no credential, where releases are signed and which every host can reach without one. The operator confirmed that repository on 2026-12-23 and added that the setup must also work with one that refuses an anonymous read (`Every reader takes the source from one setting`). A credential here is a token or a deploy key. As built on 2026-12-23 the obligation holds comin's remote, its credential and its directory to the setting (task 2.11).
 

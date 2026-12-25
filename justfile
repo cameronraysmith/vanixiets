@@ -70,8 +70,8 @@ activate *FLAGS:
     {{ nix_cmd }} run .#vanixiets-activate -- auto "$@"
 
 # Hands the signed commit in on deploy-signed; the advance-deploy effect moves deploy to it.
-# Usage: just release [--all] [<commit>] [--key HANDLE]    (pkgs/by-name/release-deploy/release_deploy.py)
-[doc('Release a built main commit, by default the newest proposed one, to the hosts that follow releases, one after another or with --all at once: print what it adds, ask for yes, and sign it with the plugged-in steering key; the app runs as of origin/main')]
+# Usage: just release [<commit>] [--key HANDLE]    (pkgs/by-name/release-deploy/release_deploy.py)
+[doc('Release a built main commit, by default the newest proposed one, to every host that follows releases, at once: print what it adds, ask for yes, and sign it with the plugged-in steering key; the app runs as of origin/main')]
 [group('activation')]
 [positional-arguments]
 release *args:
