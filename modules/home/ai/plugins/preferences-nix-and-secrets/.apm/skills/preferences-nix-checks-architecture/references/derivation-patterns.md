@@ -34,7 +34,9 @@ checks.gitleaks = pkgs.runCommand "gitleaks-check" {
 
 crate2nix generates `Cargo.nix`, in which every crate is a derivation of its own, so a member's build, tests and clippy check share their dependencies.
 Commit the file, and regenerate it with `crate2nix generate` whenever `Cargo.lock` or a `Cargo.toml` changes.
-The examples were built with crate2nix at commit `9dbade9`; an older version may refuse `featureUnification` or other arguments.
+The examples were built with crate2nix at commit `9dbade9`, a development version between releases 0.15.0 and 0.16.0, and work with neither release unchanged.
+Release 0.16.0 [refuses `crateConfig`](https://nix-community.github.io/crate2nix/0.16/90_reference/50_compatibility/#crateconfig-and-crate-confignix) and takes `featureUnification` only as an option of [`crate2nixConfig`](https://nix-community.github.io/crate2nix/0.16/30_building/20_crate2nix_config/): there, put both settings into `crate2nixConfig` and use its built-in [`checks`](https://nix-community.github.io/crate2nix/0.16/37_testing/10_checks/).
+Release 0.15.0 refuses `featureUnification`, has no `lib.buildRustCrateForPkgs` and ignores `crateConfig`; once the first two are removed, the clippy check may pass there without linting, because its settings never reach the builder.
 
 ```nix
 # checks/rust.nix (flake-parts module)
@@ -140,6 +142,7 @@ in
 
 crate2nix builds the `cdylib` of a PyO3 crate but makes no wheel, so assemble the wheel around the built library.
 Every crate then stays its own derivation, and an edit to the bindings rebuilds that crate and the wheel only.
+This example passes `crateConfig` and `featureUnification` too, so what "Rust (crate2nix)" says about releases holds for it.
 
 ```nix
 # The bindings are the workspace member `py`, with `[lib] name = "example"`,
