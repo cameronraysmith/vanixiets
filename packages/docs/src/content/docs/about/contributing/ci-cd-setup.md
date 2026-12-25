@@ -50,6 +50,13 @@ The required contexts are `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/eff
 Two active default-branch rulesets gate it: ours requires `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`; the App's requires `gitea-mq`, which it posts only after enqueue.
 `checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/README.md` §Gated checks that need no runtime host).
 
+A commit whose effect definitions do not evaluate gets a failed `nixbot/effects`; the error is on the build's page in nixbot.
+
+A commit with the same tree as one nixbot is still building shares that build and waits for its results, and nixbot keeps the waiting commits in memory only.
+If nixbot restarts before the effects have settled, a waiting merge-queue batch commit never gets `nixbot/effects`, and the queue stands still on that batch although the build on nixbot's page is green.
+Take the pull request out of the queue with `gh pr merge <PR> --disable-auto` and put it back with `gh pr merge <PR> --auto --rebase`; for a stack, remove the `merge-queue` label from its topmost pull request and add it again.
+A new batch commit with the same tree reuses the finished build and gets all three statuses; one with another tree is built.
+
 ### Rehearsals
 
 Each effect lists the rehearsal checks for its program among its inputs, so every pull request and batch builds them as part of the required `nixbot/effects` gate:

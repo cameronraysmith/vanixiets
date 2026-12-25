@@ -1,0 +1,500 @@
+Run the effects step for every commit that shares a build.
+
+A commit pushed while another commit with the same tree is building
+attaches to that build and gets its nix-eval and nix-build statuses, but
+nixbot/effects never: effect items report on one recorded commit. On a
+branch where effects are allowed, its effects did not run either. Now
+each attached commit takes the effects step after the build's own, gated
+by its own branch, and a commit whose effects are still running gets the
+summary once they settle. The commits of one build take turns, so that
+two allowed ones cannot both claim its effects.
+
+diff --git a/nixbot/after_build.py b/nixbot/after_build.py
+index 4834455..14bd75b 100644
+--- a/nixbot/after_build.py
++++ b/nixbot/after_build.py
+@@ -5,6 +5,7 @@ still run."""
+ 
+ from __future__ import annotations
+ 
++import asyncio
+ import logging
+ from typing import TYPE_CHECKING
+ 
+@@ -48,6 +49,25 @@ async def after_build(  # noqa: PLR0913
+     await _step("deliveries", build, _deliveries(o, event, build, reused))
+ 
+ 
++async def linked_effects(  # noqa: PLR0913
++    o: Orchestrator,
++    event: ChangeEvent,
++    build: BuildRecord,
++    status: str,
++    *,
++    worktree_path: Path,
++    credentials: FetchCredentials | None,
++) -> None:
++    """The effects step for a commit that attached to another commit's
++    build. Its own branch decides whether effects run."""
++    if status == BuildStatus.SUCCEEDED and event.tag is None:
++        await _step(
++            "effects",
++            build,
++            _effects(o, event, build, worktree_path, credentials, reused=True),
++        )
++
++
+ async def _step(name: str, build: BuildRecord, step: Awaitable[None]) -> None:
+     try:
+         await step
+@@ -65,23 +85,26 @@ async def _effects(  # noqa: PLR0913
+     credentials: FetchCredentials | None,
+     reused: bool,
+ ) -> None:
+-    if reused and build.effects_started:
+-        # Effects already ran for this tree; only copy their statuses
+-        # onto the commit that reused the build.
+-        from .build_reuse import replay_effect_statuses  # noqa: PLC0415
+-
+-        logger.info(
+-            "reused build: replaying effect statuses",
+-            extra={"build_id": build.id_, "sha": event.commit_sha},
+-        )
+-        await replay_effect_statuses(o, event, build)
+-        return
+-    await o.maybe_run_effects(event, build, worktree_path, credentials)
+-    if reused:
+-        # Effect items report on the build's recorded ref, which a gated
+-        # ref never replaces. A gated commit reusing a gated build (a
+-        # merge-queue batch reusing its PR build) gets the settled summary
+-        # here or never; while checks still run, this posts nothing.
++    # Commits sharing the build take turns: a claim deletes the effect
++    # rows, so one racing another would run finished effects again.
++    async with o.effects_locks.setdefault(build.id_, asyncio.Lock()):
++        if reused:
++            build = await q.get_build(o.pool, id_=build.id_) or build
++        if reused and build.effects_started:
++            # Effects already ran for this tree; only copy their statuses
++            # onto the commit that reused the build.
++            from .build_reuse import replay_effect_statuses  # noqa: PLC0415
++
++            logger.info(
++                "reused build: replaying effect statuses",
++                extra={"build_id": build.id_, "sha": event.commit_sha},
++            )
++            await replay_effect_statuses(o, event, build)
++            return
++        await o.maybe_run_effects(event, build, worktree_path, credentials)
++        # Effect items report on the build's recorded ref, which need not
++        # be this commit. This posts the settled summary, or leaves the
++        # commit waiting for it.
+         await o.post_effects_summary(event, build)
+ 
+ 
+diff --git a/nixbot/build_reuse.py b/nixbot/build_reuse.py
+index 8b4d0d5..2dc3bc4 100644
+--- a/nixbot/build_reuse.py
++++ b/nixbot/build_reuse.py
+@@ -14,7 +14,7 @@ import json
+ import logging
+ from typing import TYPE_CHECKING
+ 
+-from .after_build import after_build
++from .after_build import after_build, linked_effects
+ from .canceller import RegisterOutcome
+ from .db import BuildStatus
+ from .db_gen import builds as builds_q
+@@ -36,7 +36,12 @@ logger = logging.getLogger(__name__)
+ 
+ 
+ async def attach_linked_event(
+-    o: Orchestrator, event: ChangeEvent, build: BuildRecord
++    o: Orchestrator,
++    event: ChangeEvent,
++    build: BuildRecord,
++    *,
++    worktree_path: Path,
++    credentials: FetchCredentials | None,
+ ) -> None:
+     """In-flight (or recovering) build shared with another context:
+     attach for the final status fan-out."""
+@@ -52,6 +57,14 @@ async def attach_linked_event(
+         await replay_terminal_status(o, event, current)
+         await o.deliver_tag(event, current, current.status)
+         await deliver_branch_push(o, event, current)
++        await linked_effects(
++            o,
++            event,
++            current,
++            current.status,
++            worktree_path=worktree_path,
++            credentials=credentials,
++        )
+ 
+ 
+ async def replay_terminal_status(
+@@ -103,10 +116,12 @@ async def finish_linked(
+     result: BuildResult,
+     *,
+     eval_success: bool | None = None,
+-) -> None:
++) -> list[ChangeEvent]:
+     """Final status fan-out for second contexts attached to this
+-    build. eval_success is None when no eval result exists."""
+-    for linked in o.linked_events.pop(build.id_, []):
++    build, which it returns. eval_success is None when no eval result
++    exists."""
++    events = o.linked_events.pop(build.id_, [])
++    for linked in events:
+         if eval_success is not None:
+             await o.reporter.eval_finished(
+                 linked, build, EvalReport(success=eval_success)
+@@ -118,6 +133,7 @@ async def finish_linked(
+         await o.reporter.build_finished(linked, build, result)
+         await o.deliver_tag(linked, build, result.status)
+         await deliver_branch_push(o, linked, build)
++    return events
+ 
+ 
+ async def deliver_branch_push(
+diff --git a/nixbot/build_run.py b/nixbot/build_run.py
+index 4572b1e..f6f5fee 100644
+--- a/nixbot/build_run.py
++++ b/nixbot/build_run.py
+@@ -17,7 +17,7 @@ import time
+ from typing import TYPE_CHECKING, Any
+ 
+ from . import db
+-from .after_build import after_build
++from .after_build import after_build, linked_effects
+ from .build_scheduler import (
+     AttributeResult,
+     AttributeStatus,
+@@ -642,7 +642,7 @@ async def build_attributes(  # noqa: PLR0913
+             attr_prefix=BranchConfig.load(worktree_path).attribute,
+         ),
+     )
+-    await o.finish_linked(
++    linked = await o.finish_linked(
+         build,
+         BuildResult(status, generation, schedule_result.results),
+         eval_success=True,
+@@ -651,6 +651,15 @@ async def build_attributes(  # noqa: PLR0913
+     await after_build(
+         o, event, build, status, worktree_path=worktree_path, credentials=credentials
+     )
++    for other in linked:
++        await linked_effects(
++            o,
++            other,
++            build,
++            status,
++            worktree_path=worktree_path,
++            credentials=credentials,
++        )
+     return status
+ 
+ 
+diff --git a/nixbot/effects_run.py b/nixbot/effects_run.py
+index 9e4063d..6794099 100644
+--- a/nixbot/effects_run.py
++++ b/nixbot/effects_run.py
+@@ -400,14 +400,26 @@ async def _claimed_effect_item(
+ async def post_effects_summary(
+     o: Orchestrator, event: ChangeEvent, build: BuildRecord
+ ) -> None:
+-    """Post the aggregate status once all effects settle. The items run
++    """Post the aggregate status once all effects settle, on `event` and
++    on every commit of the build that asked for it earlier. The items run
+     independently, so the last to finish reports it."""
++    # Waiting before the query: effects settling right after it find the
++    # commit here.
++    waiting = o.effects_waiting.setdefault(build.id_, {})
++    waiting[event.commit_sha] = event
+     summary = await builds_q.effects_summary(o.pool, build_id=build.id_)
+-    if summary is None or summary.status in ("pending", "running"):
++    if summary is not None and summary.status in ("pending", "running"):
+         return
+-    await o.reporter.effects_finished(
+-        event, build, failed=summary.failed, succeeded=summary.succeeded
+-    )
++    if summary is None:
++        # The build has no effects.
++        waiting.pop(event.commit_sha, None)
++        if not waiting:
++            o.effects_waiting.pop(build.id_, None)
++        return
++    for waiter in o.effects_waiting.pop(build.id_, {}).values():
++        await o.reporter.effects_finished(
++            waiter, build, failed=summary.failed, succeeded=summary.succeeded
++        )
+ 
+ 
+ async def _run_one_effect(
+diff --git a/nixbot/orchestrator.py b/nixbot/orchestrator.py
+index 99b138e..8b8023f 100644
+--- a/nixbot/orchestrator.py
++++ b/nixbot/orchestrator.py
+@@ -16,6 +16,7 @@ import shutil
+ from contextlib import asynccontextmanager
+ from dataclasses import dataclass, field
+ from typing import TYPE_CHECKING, Protocol
++from weakref import WeakValueDictionary
+ 
+ from . import (
+     build_reuse,
+@@ -163,6 +164,12 @@ class Orchestrator:
+     task_tokens: TaskTokens = field(default_factory=TaskTokens)
+     # Second contexts attached to an in-flight build, for status fan-out.
+     linked_events: dict[int, list[ChangeEvent]] = field(default_factory=dict)
++    # build id -> commits by sha whose effects summary is still due.
++    effects_waiting: dict[int, dict[str, ChangeEvent]] = field(default_factory=dict)
++    # build id -> lock serializing the effects step of its commits.
++    effects_locks: WeakValueDictionary[int, asyncio.Lock] = field(
++        default_factory=WeakValueDictionary
++    )
+     # Caps concurrent evaluations to bound memory use.
+     eval_slots: asyncio.Semaphore = field(init=False)
+     # Pulsed on every release_run().
+@@ -434,7 +441,13 @@ class Orchestrator:
+                 )
+             return
+         if not rebuild:
+-            await build_reuse.attach_linked_event(self, event, build)
++            await build_reuse.attach_linked_event(
++                self,
++                event,
++                build,
++                worktree_path=worktree_path,
++                credentials=credentials,
++            )
+             return
+         try:
+             await self.run_build(event, build, worktree_path, credentials)
+@@ -630,10 +643,13 @@ class Orchestrator:
+         result: BuildResult,
+         *,
+         eval_success: bool | None = None,
+-    ) -> None:
++    ) -> list[ChangeEvent]:
+         """Final status fan-out for second contexts attached to this
+-        build. eval_success is None when no eval result exists."""
+-        await build_reuse.finish_linked(self, build, result, eval_success=eval_success)
++        build, which it returns. eval_success is None when no eval result
++        exists."""
++        return await build_reuse.finish_linked(
++            self, build, result, eval_success=eval_success
++        )
+ 
+     async def post_process_skipped(
+         self, event: ChangeEvent, skipped: list[tuple[str, str]]
+diff --git a/nixbot/tests/test_orchestrator.py b/nixbot/tests/test_orchestrator.py
+index 5a57062..18e680d 100644
+--- a/nixbot/tests/test_orchestrator.py
++++ b/nixbot/tests/test_orchestrator.py
+@@ -6,6 +6,7 @@ real git repos, fake eval and executor."""
+ from __future__ import annotations
+ 
+ import asyncio
++import contextlib
+ import json
+ import shutil
+ from dataclasses import dataclass, field, replace
+@@ -2722,6 +2723,197 @@ async def test_gated_reuse_reports_effects_on_reusing_commit(
+     assert any(e[2] == 0 and e[-1] == batch_sha for e in summaries)
+ 
+ 
++def effects_verdicts(reporter: RecordingReporter) -> dict[str, tuple[int, int]]:
++    """commit -> (failed, succeeded) of its last effects summary."""
++    return {e[4]: (e[2], e[3]) for e in reporter.events if e[0] == "effects-finished"}
++
++
++def same_tree_commit(upstream: Path) -> str:
++    git(upstream, "commit", "--allow-empty", "-m", "same tree")
++    return git(upstream, "rev-parse", "HEAD")
++
++
++@pytest.mark.parametrize("check_fails", [False, True])
++@pytest.mark.parametrize("in_flight", [True, False])
++async def test_gated_commit_sharing_a_build_gets_its_effects_verdict(  # noqa: PLR0913
++    pool: asyncpg.Pool,
++    make_env: EnvFactory,
++    upstream: Path,
++    monkeypatch: pytest.MonkeyPatch,
++    *,
++    in_flight: bool,
++    check_fails: bool,
++) -> None:
++    """A merge queue pushes the same tree twice, the second time while the
++    first commit's build or its effect checks still run. The checks run
++    once and both commits get their verdict."""
++    fake = patch_effects(monkeypatch)
++
++    async def check(ctx: object, effect: str) -> None:
++        fake.checked.append(effect)
++        if check_fails:
++            msg = "broken dependency"
++            raise EffectError(msg)
++
++    monkeypatch.setattr(fake, "check_effect", check)
++    name = f"gated-share-{in_flight}-{check_fails}"
++    first_sha = add_commit(upstream, name)
++    executor = FakeExecutor(gate=asyncio.Event())
++    assert executor.gate is not None
++    orchestrator, reporter, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), executor, name=name
++    )
++    batch = "gitea-mq/batch/1"
++    first = asyncio.create_task(
++        orchestrator.handle_change_event(
++            ChangeEvent(repo=project, branch=batch, commit_sha=first_sha)
++        )
++    )
++    await wait_started(executor.started, first)
++    second_sha = same_tree_commit(upstream)
++    second = ChangeEvent(repo=project, branch=batch, commit_sha=second_sha)
++    if in_flight:
++        await orchestrator.handle_change_event(second)
++    executor.gate.set()
++    await first
++    if not in_flight:
++        await orchestrator.handle_change_event(second)
++    assert effects_verdicts(reporter) == {}
++
++    await drain_effect_items(orchestrator, project, pool)
++    verdict = (1, 0) if check_fails else (0, 1)
++    assert effects_verdicts(reporter) == {first_sha: verdict, second_sha: verdict}
++    assert fake.checked == ["deploy"]
++    assert fake.ran == []
++
++
++async def test_main_sharing_a_running_gated_build_runs_effects(
++    pool: asyncpg.Pool,
++    make_env: EnvFactory,
++    upstream: Path,
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    """Effects are gated by each commit's own branch: main sharing a
++    batch's running build still deploys, once."""
++    fake = patch_effects(monkeypatch)
++    batch_sha = add_commit(upstream, "main-share")
++    executor = FakeExecutor(gate=asyncio.Event())
++    assert executor.gate is not None
++    orchestrator, reporter, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), executor, name="main-share"
++    )
++    batch = asyncio.create_task(
++        orchestrator.handle_change_event(
++            ChangeEvent(repo=project, branch="gitea-mq/batch/1", commit_sha=batch_sha)
++        )
++    )
++    await wait_started(executor.started, batch)
++    main_shas = [same_tree_commit(upstream), same_tree_commit(upstream)]
++    for sha in main_shas:
++        await orchestrator.handle_change_event(
++            ChangeEvent(repo=project, branch="main", commit_sha=sha)
++        )
++    executor.gate.set()
++    build = await batch
++    assert build is not None
++    await drain_effect_items(orchestrator, project, pool)
++    assert fake.ran == ["deploy"]
++    assert await effect_statuses(pool, build.id_) == {"deploy": "succeeded"}
++    started = [e[3] for e in reporter.events if e[0] == "effect-started"]
++    assert started == main_shas[:1]
++    assert effects_verdicts(reporter) == dict.fromkeys([batch_sha, *main_shas], (0, 1))
++
++
++async def test_main_attaching_to_a_just_finished_gated_build_runs_effects(
++    pool: asyncpg.Pool,
++    make_env: EnvFactory,
++    tmp_path: Path,
++    upstream: Path,
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    """The build turned terminal between the record fetch and the attach,
++    so its final fan-out never covers this commit."""
++    fake = patch_effects(monkeypatch)
++    batch_sha = add_commit(upstream, "main-late")
++    orchestrator, reporter, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), FakeExecutor(), name="main-late"
++    )
++    build = await orchestrator.handle_change_event(
++        ChangeEvent(repo=project, branch="gitea-mq/batch/1", commit_sha=batch_sha)
++    )
++    assert build is not None
++    await drain_effect_items(orchestrator, project, pool)
++    main_sha = same_tree_commit(upstream)
++    orchestrator.cancel_events[build.id_] = asyncio.Event()
++    await orchestrator._dispatch_build(  # noqa: SLF001
++        ChangeEvent(repo=project, branch="main", commit_sha=main_sha),
++        replace(build, status=BuildStatus.BUILDING),
++        created=False,
++        tree_hash=build.tree_hash or "",
++        worktree_path=tmp_path,
++        credentials=None,
++    )
++    # Effect items check out the recorded commit from the clone.
++    await orchestrator.repos.fetch(
++        project.key, project.clone_url, ["+refs/heads/*:refs/heads/*"], None
++    )
++    await drain_effect_items(orchestrator, project, pool)
++    assert fake.ran == ["deploy"]
++    assert effects_verdicts(reporter)[main_sha] == (0, 1)
++
++
++async def test_concurrent_main_pushes_of_one_build_deploy_once(
++    pool: asyncpg.Pool,
++    make_env: EnvFactory,
++    upstream: Path,
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    """Two main commits reusing one gated build at the same time: the
++    second must see the first one's claim, not reset it and deploy again."""
++    fake = patch_effects(monkeypatch)
++    pr_sha = add_commit(upstream, "main-twice")
++    orchestrator, reporter, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), FakeExecutor(), name="main-twice"
++    )
++    await orchestrator.handle_change_event(
++        ChangeEvent(repo=project, branch="main", commit_sha=pr_sha, pr_number=5)
++    )
++    await drain_effect_items(orchestrator, project, pool)
++
++    main_shas = [same_tree_commit(upstream), same_tree_commit(upstream)]
++    gates = {sha: asyncio.Event() for sha in main_shas}
++    reached = {sha: asyncio.Event() for sha in main_shas}
++
++    async def allowed(_o: object, event: ChangeEvent, _credentials: object) -> bool:
++        reached[event.commit_sha].set()
++        await gates[event.commit_sha].wait()
++        return True
++
++    monkeypatch.setattr("nixbot.effects_run._effects_allowed", allowed)
++    pushes = []
++    for sha in main_shas:
++        push = asyncio.create_task(
++            orchestrator.handle_change_event(
++                ChangeEvent(repo=project, branch="main", commit_sha=sha)
++            )
++        )
++        pushes.append(push)
++        # The second push never gets here while the first one decides.
++        with contextlib.suppress(TimeoutError):
++            await asyncio.wait_for(
++                reached[sha].wait(), timeout=30 if sha == main_shas[0] else 1
++            )
++    gates[main_shas[0]].set()
++    await pushes[0]
++    await drain_effect_items(orchestrator, project, pool)
++    gates[main_shas[1]].set()
++    await pushes[1]
++    await drain_effect_items(orchestrator, project, pool)
++    assert fake.ran == ["deploy"]
++    verdicts = effects_verdicts(reporter)
++    assert [verdicts[sha] for sha in main_shas] == [(0, 1), (0, 1)]
++
++
+ async def test_attach_to_already_terminal_build_replays_status(
+     pool: asyncpg.Pool, make_env: EnvFactory, tmp_path: Path, upstream: Path
+ ) -> None:

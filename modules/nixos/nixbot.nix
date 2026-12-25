@@ -68,6 +68,15 @@ in
   # that lands with a batch, whose build it shares, now finishes as `main`
   # rather than under the batch branch's name.
   #
+  # A commit pushed while another commit with its tree is still building, as
+  # gitea-mq does when it bisects a batch, would otherwise never get
+  # nixbot/effects, which the merge queue requires, and on main its effects
+  # would not run: the shared-build-effects patch gives each such commit the
+  # effects step under its own branch. It rewrites lines that the
+  # gated-reuse-effects-summary patch adds, so it applies after that one.
+  # After a move of nixbot's pin, run nixbot's own tests with these patches,
+  # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
+  #
   # Not patched: _dispatch_build (orchestrator.py) checks ancestry, awaits,
   # then registers, so gitea-mq's back-to-back pushes of one batch ref can
   # cancel the newest build as "superseded"; gitea-mq then bisects and the
@@ -79,6 +88,7 @@ in
     ./nixbot-evaluation-record.patch
     ./nixbot-upload-local-outputs.patch
     ./nixbot-pushed-branch.patch
+    ./nixbot-shared-build-effects.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with
