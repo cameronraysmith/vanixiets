@@ -2,8 +2,8 @@
 
 ### Requirement: NixOS installs Flux at boot
 
-Every node of a new cluster SHALL run NixOS with k3s, and Flux SHALL be installed by k3s from files that NixOS put on the server, without a command from a person.
-Those files SHALL hold only Flux, one `GitRepository`, its first `Kustomization`, and what must be there before the branch is applied: a network that is not k3s's own with the definitions it looks for, the decryption key, and the public keys for commits.
+Every node of a new cluster SHALL run NixOS with k3s, and Flux SHALL be installed by the Flux Operator, which k3s lays in from files that NixOS put on the server, without a command from a person.
+Those files SHALL hold only the Flux Operator, its `FluxInstance` with what guards it against deletion, one `GitRepository`, its first `Kustomization`, and what must be there before the branch is applied: a network that is not k3s's own with the definitions it looks for, the decryption key, and the public keys for commits.
 
 **Reason**: what is set up by hand at the start has to be maintained by hand afterwards.
 **Relies on**: world assumption A743.

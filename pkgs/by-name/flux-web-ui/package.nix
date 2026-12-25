@@ -1,7 +1,12 @@
 # The Flux Operator with its Web UI, a page that shows what Flux reconciles.
-# modules/kubernetes/flux-page.nix runs it with --web-server-only, in which it
-# starts none of the operator's controllers. nixpkgs' fluxcd-operator is only
-# the operator's command-line client. null off Linux, where nothing runs it.
+# It is two things here. modules/kubernetes/flux-page.nix runs it as the page, with
+# --web-server-only, in which it starts none of the operator's controllers.
+# modules/clusters/judge-objects.sh runs those in a build, with the manifests of
+# its `src`, to see what they make. In a cluster the controllers run
+# from the operator's own image (modules/kubernetes/flux.nix): in a pod they
+# refuse to install Flux unless the container is the distroless one of that
+# image. nixpkgs' fluxcd-operator is only the operator's command-line client.
+# null off Linux, where nothing runs it.
 #
 # Its license, the AGPL-3.0, asks in section 13 that whoever modifies the
 # program and lets people use it over a network offers them the modified source.
@@ -11,8 +16,8 @@
 # modified version and has nothing to offer. A patch here would make it one:
 # the page then needs a visible link to the patched source.
 #
-# Moved together with Flux's own version, whose kinds the page reads, and
-# otherwise not.
+# Moved together with the operator's image, and otherwise not: modules/README.md,
+# the paragraph that begins "To move Flux".
 # update: nix run .#realize-pin -- flux-web-ui <version>
 {
   lib,

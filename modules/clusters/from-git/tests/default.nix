@@ -218,6 +218,9 @@ in
               };
               qemu.forceAccel = true;
 
+              # Nix on a Mac builds without a sandbox, so only this keeps the machines
+              # off the internet there.
+              defaults.virtualisation.restrictNetwork = true;
               nodes =
                 lib.genAttrs (lib.genList (i: "agent${toString (i + 1)}") agents) (_: {
                   imports = [
@@ -264,6 +267,7 @@ in
 
                 def diagnose():
                     show("Flux", server, "kubectl get gitrepositories,kustomizations -A -o wide")
+                    show("Flux's operator", server, "kubectl get fluxinstances -A; kubectl logs -n flux-system deploy/flux-operator --tail=40")
                     show("pods", server, "kubectl get nodes,pods -A -o wide")
                     show("events", server, "kubectl get events -A --sort-by=.lastTimestamp | tail -60")
                     show("program", server, "kubectl describe pods -l app=greptimedb; kubectl logs -l app=greptimedb --tail=30")

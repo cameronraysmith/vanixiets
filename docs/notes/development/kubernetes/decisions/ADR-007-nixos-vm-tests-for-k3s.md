@@ -519,7 +519,7 @@ Superseded in part (24 December 2026): the rows so marked in the third column.
 | D11 | easykubenix only; retire nixidy; reverse ADR-006 | narrowed to `cryolite`: easykubenix renders `cryolite`; the retirement and reversal halves are Superseded by D-a (rev 2, D7.15) and become Future Work | D7.6, D8.10 |
 | D12 | ghcr.io artifact, tag = flake rev, digest pinned in closure; in-VM registry offline | kept for `cryolite`; superseded 24 December 2026: no artifact and no registry | D8.3, D8.4, D8.6 |
 | D13 | Flux SOPS with per-cluster Clan-vars age key; retire sops-secrets-operator | narrowed to `cryolite`: Flux SOPS stands; the retirement half is Superseded by D-a (rev 2, D7.15) and becomes Future Work | D8.9, D10.1 |
-| D14 | `flux install --export` rendered in Nix; three controllers only | kept | D8.2 |
+| D14 | `flux install --export` rendered in Nix; three controllers only | kept; since 25 December 2026 the Flux Operator installs them | D8.2 |
 | D15 | artifact split by consumer (nix-snapshotter / nix2container / OCI layout) | kept; superseded 24 December 2026: no image producers | D8.5, D8.7 |
 | D16 | nixpod layering; multi-arch index only when arm64 is real | kept; superseded 24 December 2026: no images | D8.8 |
 | D17 | tags alias, consumers pin by digest | kept; superseded 24 December 2026: a program is fixed by its store path | D8.4 |

@@ -161,6 +161,9 @@ in
             };
             qemu.forceAccel = true;
 
+            # Nix on a Mac builds without a sandbox, so only this keeps the machines
+            # off the internet there.
+            defaults.virtualisation.restrictNetwork = true;
             nodes = {
               agent = {
                 imports = [
@@ -232,6 +235,7 @@ in
 
               def diagnose():
                   show("Flux", server, "kubectl get gitrepositories,kustomizations -A -o wide")
+                  show("Flux's operator", server, "kubectl get fluxinstances -A; kubectl logs -n flux-system deploy/flux-operator --tail=40")
                   show("pods", server, "kubectl get nodes,pods -A -o wide")
                   show("Services", server, "kubectl get services -A -o wide")
                   show("events", server, "kubectl get events -A --sort-by=.lastTimestamp | grep -v Normal | tail -40")
@@ -324,19 +328,30 @@ in
                   t.assertIn("MODE:`standalone`", script)
                   t.assertNotIn("MODE:`production`", script)
 
-                  secret = {"apiVersion": "v1", "kind": "Secret", "namespace": "default", "name": "greptimedb-users"}
-                  server.succeed("kubectl get secret -n default greptimedb-users")
-                  answer = json.loads(ask(
-                      "/api/v1/inventory/objects",
-                      "-H 'Content-Type: application/json' -d '" + json.dumps({"objects": [secret]}) + "'",
-                  ))["objects"][0]
-                  t.assertEqual(answer.get("error"), "Forbidden")
-                  t.assertNotIn("object", answer)
+                  body = "-H 'Content-Type: application/json' -d '{}'"
+                  for kind, namespace, name in (
+                      ("Secret", "default", "greptimedb-users"),
+                      ("ConfigMap", "kube-system", "coredns"),
+                  ):
+                      server.succeed(f"kubectl get {kind} -n {namespace} {name}")
+                      wanted = {"apiVersion": "v1", "kind": kind, "namespace": namespace, "name": name}
+                      answer = json.loads(ask("/api/v1/inventory/objects", body.format(json.dumps({"objects": [wanted]}))))["objects"][0]
+                      t.assertEqual(answer.get("error"), "Forbidden")
+                      t.assertNotIn("object", answer)
+                  # Without a sign-in the page offers no log and no action: 405.
+                  suspend = {"apiVersion": "kustomize.toolkit.fluxcd.io/v1", "kind": "Kustomization", "namespace": "flux-system", "name": "apps", "action": "suspend"}
+                  for path, options in (
+                      ("/api/v1/workload/logs?namespace=kube-system&name=coredns", ""),
+                      ("/api/v1/resource/action", body.format(json.dumps(suspend))),
+                  ):
+                      status = outside.succeed(f"curl -s -m 10 --cacert /tmp/root.crt -o /dev/null -w '%{{http_code}}' {options} '{flux}{path}'")
+                      t.assertEqual(status, "405")
                   may = "kubectl auth can-i -A --as system:serviceaccount:default:flux-page"
                   server.succeed(f"{may} list kustomizations.kustomize.toolkit.fluxcd.io")
                   for refused in (
                       "patch kustomizations.kustomize.toolkit.fluxcd.io",
                       "get secrets",
+                      "get configmaps",
                       "get pods --subresource=log",
                       "create pods --subresource=exec",
                   ):
@@ -345,6 +360,29 @@ in
                   for m in (agent, server):
                       show(f"on {m.name}", m, "pgrep -f '^/nix/store/.*/flux-operator' | while read p; do grep -E 'VmHWM|VmRSS|RssAnon' /proc/$p/status; done")
                   show("log of Flux's page", server, "kubectl logs deploy/flux-page | cut -c1-400 | tail -40")
+
+              with case("the operator puts Flux back as the FluxInstance describes it, and the FluxInstance cannot be deleted"):
+                  controller = "kubectl get deploy -n flux-system kustomize-controller -o jsonpath='{.spec.template.spec.containers[0].args}'"
+                  instance = "fluxinstance -n flux-system flux"
+                  t.assertIn("--requeue-dependency=5s", server.succeed(controller))
+                  server.succeed(
+                      "kubectl patch deploy -n flux-system kustomize-controller --type=json"
+                      """ -p '[{"op": "remove", "path": "/spec/template/spec/containers/0/args"}]'"""
+                  )
+                  t.assertNotIn("--requeue-dependency=5s", server.succeed(controller))
+                  server.succeed(f"kubectl annotate --overwrite {instance} reconcile.fluxcd.io/requestedAt=again")
+                  server.wait_until_succeeds(
+                      f"kubectl get {instance} -o json | jq -e '.status.lastHandledReconcileAt == \"again\""
+                      " and any(.status.conditions[]; .type == \"Ready\" and .status == \"True\")'",
+                      timeout=120,
+                  )
+                  t.assertIn("--requeue-dependency=5s", server.succeed(controller))
+                  said = server.fail(f"kubectl delete {instance} --wait=false 2>&1")
+                  t.assertIn("deleting the FluxInstance removes Flux", said)
+                  t.assertEqual(server.succeed(f"kubectl get {instance} -o jsonpath='{{.metadata.deletionTimestamp}}'"), "")
+                  show("Flux's operator", server, "kubectl get fluxinstances -A; kubectl logs -n flux-system deploy/flux-operator | cut -c1-600")
+                  for m in (agent, server):
+                      show(f"on {m.name}", m, "pgrep -f '^/flux-operator' | while read p; do grep -E 'VmHWM|VmRSS|RssAnon' /proc/$p/status; done")
 
               with case("a commit updates the program on the one agent"):
                   version = "curl -sf -m 5 http://$(kubectl get service greptimedb -o jsonpath='{.spec.clusterIP}'):4000/status | jq -r .version"

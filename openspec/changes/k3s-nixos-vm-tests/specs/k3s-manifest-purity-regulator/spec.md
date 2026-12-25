@@ -26,12 +26,12 @@ The check SHALL fail, naming the object, when a Deployment of ours lacks a readi
 
 ### Requirement: The files that install Flux are checked
 
-There SHALL be a check that the server's files contain exactly Flux's source, kustomize and notification controllers as Deployments, that they come from nixpkgs' `fluxcd`, and that every source object is a `GitRepository`.
+There SHALL be a check that the Flux Operator installs exactly Flux's source, kustomize and notification controllers as Deployments from the server's files, that their images are the pinned ones and those that the operator's release names for that version of Flux, and that every source object is a `GitRepository`.
 For a real cluster, the check SHALL also fail when the `GitRepository` lacks `spec.verify` with `mode: HEAD` and a `secretRef`.
 
 #### Scenario: A further controller is added
 
-- **WHEN** Flux's helm controller is added to the server's files
+- **WHEN** Flux's helm controller is added to the `FluxInstance` of the server's files
 - **THEN** the check fails and names the Deployment
 
 #### Scenario: A real cluster lacks the signature check
