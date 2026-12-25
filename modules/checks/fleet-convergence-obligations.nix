@@ -140,6 +140,7 @@ in
       other = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tFixtureOther other steering";
       software = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureSoftwareKeyFixtureSoftwareKeyF software";
       signersRestart = "/nix/store/33333333333333333333333333333333-fleet-converge-signers/bin/fleet-converge-signers";
+      unitIdentity = "fixture-identity";
       signersFile = "/nix/store/44444444444444444444444444444444-etc-comin-allowed-signers";
       gate = "/nix/store/00000000000000000000000000000000-fleet-converge-gate/bin/fleet-converge-gate";
       health = "/nix/store/11111111111111111111111111111111-fleet-converge-health/bin/fleet-converge-health";
@@ -202,7 +203,7 @@ in
           allowedSigners = map d.allowedSignersLine signers;
           signersRestart = [
             signersRestart
-            signersFile
+            (if class == "nixos" then unitIdentity else signersFile)
           ];
           postBuild = gate;
           postDeployment = health;
@@ -219,6 +220,10 @@ in
               nix = "locked";
               memoryMax = "3G";
               evalLock = true;
+              unitIdentity = {
+                computed = unitIdentity;
+                named = unitIdentity;
+              };
             }
           else
             {
@@ -229,6 +234,7 @@ in
               nix = "stock";
               memoryMax = null;
               evalLock = false;
+              unitIdentity = null;
             }
         );
       hostsFacts = {
@@ -523,6 +529,24 @@ in
         };
         signers-restart-missing = hostCase "pyrite" "pyrite" {
           comin = setComin { signersRestart = null; };
+        };
+        # The unit restarts comin for another identity than its unit's, and
+        # comin's unit does not carry the one it has.
+        comin-restart-other-unit = hostCase "pyrite" "pyrite" {
+          comin = setComin {
+            signersRestart = [
+              signersRestart
+              signersFile
+            ];
+          };
+        };
+        comin-unit-without-identity = hostCase "pyrite" "pyrite" {
+          comin = setComin {
+            unitIdentity = {
+              computed = unitIdentity;
+              named = null;
+            };
+          };
         };
         signers-restart-other-file = hostCase "rosegold" "rosegold" {
           comin = setComin {

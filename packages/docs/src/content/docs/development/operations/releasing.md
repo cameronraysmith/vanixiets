@@ -102,6 +102,8 @@ Posts from the other servers may be lost while cinnabar switches, because it run
 If the build service has already moved `deploy`, `--all` comes too late for that release: deploy it to the servers that wait, as [below](#deploy-a-release-now).
 
 After it takes a release, a server checks itself for about a minute: no newly failed unit, telemetry running, GitHub and the binary cache reachable.
+A unit that failed only for a moment while the release was switched to does not fail the check, if it works again within a minute and a half after that.
+It counts as working once it has run for 15 seconds without failing again.
 If the check fails, it goes back to the system it ran before.
 If it restarts before the check has passed, it also starts the earlier system.
 A release that succeeds posts nothing.
@@ -255,13 +257,12 @@ Once a key is no longer in that file, generations from its time start without th
 ## A change to the health check
 
 A server judges a release with the health check it already runs, and keeps using it until comin restarts.
-A release restarts comin by itself. A deploy with the fleet deployer or by hand does not.
+A release, a deploy with the fleet deployer and a deploy by hand each restart comin by themselves, once the switch is over.
 So a repair of the health check cannot arrive by a release that the faulty check would reject:
 
 1. Merge it, and deploy it to pyrite alone.
-2. On pyrite, as root, run `systemctl restart comin`.
-3. If the change touches what the check asks an outside address, try that request from pyrite. No test in the repository asks the real addresses.
-4. Do the same on cinnabar, then on magnetite, and release that commit or a newer one.
+2. If the change touches what the check asks an outside address, try that request from pyrite. No test in the repository asks the real addresses.
+3. Do the same on cinnabar, then on magnetite, and release that commit or a newer one.
 
 The check asks the binary cache under its own name, `fleet-converge-health`. That it gets an answer does not show that Nix, which asks under another name, gets one.
 

@@ -1,16 +1,18 @@
-# fleet-converge-signers <allowed-signers file>
+# fleet-converge-signers <started with>
 #
-# Restarts comin when it read another list than <allowed-signers file>, the
-# store path of the activated system's; comin reads its list only when it
-# starts. comin runs a switch as its own child, so the restart waits until
-# comin deploys nothing, however long that takes. FLEET_CONVERGE_SIGNERS_ROOT
-# (prefixed to the paths read or written), _OS and _POST_AFTER (the seconds
-# until a wait is posted) exist for the check.
+# Restarts comin when it started with something else than <started with>: on
+# NixOS the identity of its unit in the activated system, which covers its
+# configuration, its health check and its list of signers; on a Mac the store
+# path of that list. comin reads all of it only when it starts. comin runs a
+# switch as its own child, and another program may run one, so the restart
+# waits until comin deploys nothing and no switch runs, however long that
+# takes. FLEET_CONVERGE_SIGNERS_ROOT (prefixed to the paths read or written),
+# _OS and _POST_AFTER (the seconds until a wait is posted) exist for the check.
 if [ "$#" -ne 1 ]; then
-  echo "usage: fleet-converge-signers <allowed-signers file>" >&2
+  echo "usage: fleet-converge-signers <started with>" >&2
   exit 2
 fi
-signers=$1
+wanted=$1
 root=${FLEET_CONVERGE_SIGNERS_ROOT:-}
 os=${FLEET_CONVERGE_SIGNERS_OS:-$(uname -s)}
 lock=$root/var/log/deploy-record.jsonl.lock
@@ -20,7 +22,7 @@ post=$root/etc/fleet-converge/post.json
 health=$root/etc/fleet-converge/health.json
 post_after=${FLEET_CONVERGE_SIGNERS_POST_AFTER:-1800}
 
-# current: whether the running comin read <allowed-signers file>.
+# current: whether the running comin started with <started with>.
 if [ "$os" = Darwin ]; then
   # comin's configuration names a fixed path here, so $last holds the list
   # comin last started with. Without it comin is taken to have started with
@@ -28,11 +30,11 @@ if [ "$os" = Darwin ]; then
   # brings this program to a Mac where comin already runs, which then keeps
   # its list until it restarts. Enrolling a Mac has to handle that activation.
   running() { launchctl print "$job" >/dev/null 2>&1; }
-  current() { [ ! -e "$last" ] || [ "$(cat "$last")" = "$signers" ]; }
+  current() { [ ! -e "$last" ] || [ "$(cat "$last")" = "$wanted" ]; }
   restart() { launchctl kickstart -k "$job"; }
   remember() {
     mkdir -p "${last%/*}"
-    printf '%s\n' "$signers" >"$last"
+    printf '%s\n' "$wanted" >"$last"
   }
 else
   running() {
@@ -41,17 +43,25 @@ else
     esac
   }
   current() {
-    local pid config
+    local pid environment
     pid=$(systemctl show -P MainPID comin.service)
-    config=$(tr '\0' '\n' <"$root/proc/$pid/cmdline" | sed -n '/^--config$/{n;p;}') || return 1
-    [ -n "$config" ] && grep -qF -- "$signers" "$config"
+    environment=$(tr '\0' '\n' <"$root/proc/$pid/environ") || return 1
+    grep -qxF -- "FLEET_CONVERGE_COMIN_UNIT=$wanted" <<<"$environment"
   }
   restart() { systemctl restart comin.service; }
   remember() { :; }
 fi
 
-# Whether comin deploys nothing; $why says what a restart waits for. An
-# unanswered status is not idle.
+# Whether switch-to-configuration holds its lock, read from the kernel's
+# table: taking the lock, even for an instant, fails a switch starting then.
+switching() {
+  local file
+  file=$(stat -c %i "$root/run/nixos/switch-to-configuration.lock" 2>/dev/null) &&
+    grep -q " FLOCK .*:$file " "$root/proc/locks"
+}
+
+# Whether comin deploys nothing and no switch runs; $why says what a restart
+# waits for. An unanswered status is not idle.
 why=
 idle() {
   local deployer
@@ -63,10 +73,14 @@ idle() {
     why="comin is busy with a deployment, running or queued"
     return 1
   }
+  if switching; then
+    why="a switch is running"
+    return 1
+  fi
 }
 
 # Post once, through the client /etc/fleet-converge/post.json names, that
-# comin keeps the old list. A failed post is tried again, a minute later at
+# comin keeps what it started with. A failed post is tried again, a minute later at
 # the default bound, and never ends the wait.
 posted=
 post_at=$post_after
@@ -77,8 +91,8 @@ report() {
     topic=$(jq -er .topic "$post") &&
     token=$(jq -er .tokenFile "$post") &&
     NTFY_TOKEN_FILE=$token timeout 30 "$command" \
-      "comin on $host still accepts the old list of release keys $((SECONDS / 60)) minutes after the list changed: $why. It is restarted with the new list as soon as it deploys nothing. If that does not come, read \`comin status\` and comin's log on $host." \
-      "$topic" -H "Priority: high" -H "Title: $host still accepts the old release keys"; then
+      "comin on $host still runs with its old configuration $((SECONDS / 60)) minutes after that changed: $why. Until it is restarted it checks releases the old way, and if the list of release keys changed, it accepts the old keys. It is restarted as soon as it deploys nothing and no switch runs. If that does not come, read \`comin status\` and comin's log on $host." \
+      "$topic" -H "Priority: high" -H "Title: comin on $host still runs with its old configuration"; then
     posted=1
     echo "fleet-converge-signers: posted the wait: $why"
   else
@@ -90,7 +104,7 @@ report() {
 waiting=
 while running && ! current 2>/dev/null; do
   if [ -z "$waiting" ]; then
-    echo "fleet-converge-signers: comin read another allowed-signers list than $signers; restarting it once it deploys nothing"
+    echo "fleet-converge-signers: comin started with something else than $wanted; restarting it once it deploys nothing and no switch runs"
     waiting=1
   fi
   if idle; then
@@ -106,7 +120,7 @@ while running && ! current 2>/dev/null; do
     elif idle && sleep 1 && idle && ! current 2>/dev/null; then
       restart
       remember
-      echo "fleet-converge-signers: restarted comin with $signers"
+      echo "fleet-converge-signers: restarted comin with $wanted"
       exit 0
     fi
     exec 9>&-
