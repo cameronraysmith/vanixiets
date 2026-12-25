@@ -166,6 +166,7 @@ def steering_key(given, allowed_signers, private):
         handles = os.path.join(private, "handles")
         os.mkdir(handles)
         say("Reading the steering key from the security key: have only the one you sign with plugged in.")
+        say("The PIN it asks for is the security key's FIDO2 PIN, not its PIV or OpenPGP one.")
         if ssh_keygen("-q", "-K", "-N", "", cwd=handles).returncode != 0:
             raise Refusal(f"no key was read from a security key.\n{WHY}\nNothing was signed")
         candidates = sorted(os.path.join(handles, f) for f in os.listdir(handles) if not f.endswith(".pub"))
@@ -258,7 +259,7 @@ def release(remote, allowed_signers, machines, given, asked, private):
         raise Refusal("not confirmed, so nothing was signed")
 
     key, name = steering_key(given, allowed_signers, private)
-    say(f"Signing with {name}: enter its PIN if asked, then touch the security key when it blinks.")
+    say(f"Signing with {name}: enter the security key's FIDO2 PIN if asked, then touch the key when it blinks.")
     new = signed_copy(deploy_commit(main, head), key, private)
     require_release(new, head, allowed_signers)
     say(f"The signature verifies. Handing in {new[:12]}.")
