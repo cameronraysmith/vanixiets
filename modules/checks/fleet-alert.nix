@@ -131,13 +131,13 @@
 #   dailyListTopicDropped, dailyListWeekly, dailyListWarning and
 #   dailyListEnrollmentIgnored must each fail. The fixture leg
 #   dailyListLeg posts its list once a day there.
-# - releaseRulesClause: ReleaseAwaited posts to fleet-converge at priority
-#   low, its window opening every day; ConvergenceWaitingForKey, which reads
-#   only the converging hosts' rows, and DeployHeadUnverified are warnings
-#   on every run; and the mutants awaitedTopicDropped, awaitedWarning,
-#   awaitedEveryRun, keyInfo, keyEnrollmentIgnored and headInfo must each
-#   fail. The fixture legs releaseAwaitedLeg and releaseWarningsLeg post
-#   each once.
+# - releaseRulesClause: ReleaseAwaited posts to the evaluator's topic at
+#   priority low, its window opening every day; ConvergenceWaitingForKey,
+#   which reads only the converging hosts' rows, and DeployHeadUnverified
+#   are warnings on every run; and the mutants awaitedOwnTopic,
+#   awaitedWarning, awaitedEveryRun, keyInfo, keyEnrollmentIgnored and
+#   headInfo must each fail. The fixture legs releaseAwaitedLeg and
+#   releaseWarningsLeg post each once.
 #
 # Relations within one host are assertions where the units are declared,
 # which CI already pays for when it evaluates the host (S1 review F5, S3
@@ -2932,8 +2932,7 @@
             else
               "FROM deploy_record WHERE host IN (${lib.concatMapStringsSep ", " (n: "'${n}'") converging}))";
         in
-        lib.optional ((awaited.topic or null) != "fleet-converge")
-          "ReleaseAwaited posts to ${builtins.toJSON (awaited.topic or null)}, not fleet-converge"
+        lib.optional (awaited ? topic) "ReleaseAwaited posts to ${awaited.topic}, not the evaluator's topic"
         ++ lib.optional (
           awaited.severity != "info"
         ) "ReleaseAwaited's severity ${awaited.severity} does not post at priority low"
@@ -2967,7 +2966,7 @@
             releaseFindings convergenceDeployed (lib.mapAttrs (n: r: (change.${n} or lib.id) r) releaseDeployed)
           )
           {
-            awaitedTopicDropped.ReleaseAwaited = r: removeAttrs r [ "topic" ];
+            awaitedOwnTopic.ReleaseAwaited = r: r // { topic = "fleet-converge"; };
             awaitedWarning.ReleaseAwaited = r: r // { severity = "warning"; };
             awaitedEveryRun.ReleaseAwaited = r: removeAttrs r [ "window" ];
             keyInfo.ConvergenceWaitingForKey = r: r // { severity = "info"; };
@@ -2991,7 +2990,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) releaseMutants))
           }";
         pkgs.runCommand "fleet-alert-release-rules-clause" { } ''
-          echo "ok: ReleaseAwaited posts daily at priority low to fleet-converge; ConvergenceWaitingForKey and DeployHeadUnverified are warnings"
+          echo "ok: ReleaseAwaited posts daily at priority low to the evaluator's topic; ConvergenceWaitingForKey and DeployHeadUnverified are warnings"
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head releaseMutants.${n}}"}
           '') (builtins.attrNames releaseMutants)}
@@ -3934,7 +3933,7 @@
       # ReleaseAwaited's line on two runs of one morning's window: one post.
       awaitedLine = "3 merges are not released, the oldest from 2026-10-26 09:14 UTC";
       releaseAwaitedLeg = {
-        name = "ReleaseAwaited posts its line once at 09:02 New York time to fleet-converge, and nothing on a later run in the window";
+        name = "ReleaseAwaited posts its line once at 09:02 New York time to the evaluator's topic, and nothing on a later run in the window";
         steps =
           map
             (at: {
@@ -3945,7 +3944,7 @@
               1793106120 # 09:02
               1793106240 # 09:04
             ];
-        expect = [ "0 ${self.lib.fleetConvergence.topic} [FIRING] ReleaseAwaited low" ];
+        expect = [ "0 [FIRING] ReleaseAwaited low" ];
         messages = [ "value ${awaitedLine}" ];
       };
       # Answered at minutes 0, 10 and 11: the wait for a key posts at once
