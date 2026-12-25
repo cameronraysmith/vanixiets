@@ -121,6 +121,10 @@
             package-fleet-converge-observations.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
+            package-flux-web-ui = {
+              class = "medium";
+              measured = false;
+            };
             package-ghq-shared.class = "small";
             package-ghq-sync.class = "small";
             package-git-xet.class = "small";

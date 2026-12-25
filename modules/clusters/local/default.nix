@@ -21,6 +21,7 @@ in
       kubernetes.nixkube
       kubernetes.greptimedb
       kubernetes.greptimedb-route
+      kubernetes.flux-page
     ];
     cache = {
       url = lib.mkDefault "https://cache.nixos.org";

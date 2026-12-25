@@ -97,6 +97,7 @@ Superseded in part (24 December 2026): the reason for leaving out image automati
 
 A derivation runs `flux install --export --components=source-controller,kustomize-controller,notification-controller` from `pkgs.fluxcd` and captures the manifest.
 No helm-controller (charts are rendered by easykubenix at evaluation), no image-reflector or image-automation controllers (the artifact is pinned, not discovered), no flux-operator.
+"No flux-operator" still holds where a cluster takes the part `modules/kubernetes/flux-page.nix`: only the web server of that program runs there, to show what Flux reconciles, and none of its controllers, so Flux stays as this derivation installs it. The page needs the operator's four definitions, so the API server accepts a FluxInstance or a ResourceSet there, but nothing acts on it.
 The three controller images are preloaded through `services.k3s.images` by digest.
 The rendered install manifest is a T1 artifact: the S0 purity leaf inspects it like any other rendered object.
 

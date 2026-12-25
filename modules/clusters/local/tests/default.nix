@@ -1,7 +1,8 @@
 # vmTests.<system>.cluster-<name>: the cluster on a server and one agent, taking
 # everything after its network and Flux from a Git branch; the parts' Chainsaw
-# tests against it; one HTTPS request from a third machine that is no node; and an
-# update of the program, which is greptimedb-renumbered first.
+# tests against it; HTTPS requests from a third machine that is no node, for
+# GreptimeDB's page and Flux's; and an update of GreptimeDB, which is
+# greptimedb-renumbered first.
 # Stand-ins: those of ../../test-repository.nix, and authority.nix.
 {
   config,
@@ -37,6 +38,7 @@ let
     "gateway"
     "certificates"
     "route"
+    "flux-page"
   ];
 in
 {
@@ -166,7 +168,7 @@ in
                   node
                 ];
                 virtualisation = {
-                  memorySize = 1664;
+                  memorySize = 2176;
                   # This node's own closure, so that a fetch is a fetch.
                   useNixStoreImage = true;
                 };
@@ -175,6 +177,7 @@ in
               outside = {
                 virtualisation.memorySize = 384;
                 networking.hosts.${serverAddress} = [
+                  "flux.${domain}"
                   "greptimedb.${domain}"
                   "test.${domain}"
                 ];
@@ -191,7 +194,7 @@ in
                   ];
                   vanixiets.clusterTest = { inherit keys; };
                   virtualisation = {
-                    memorySize = 3072;
+                    memorySize = 2560;
                     # On a Mac the host's store, shared with a guest, is too slow.
                     useNixStoreImage = onMac;
                   };
@@ -260,7 +263,7 @@ in
                   ready("fleet", 300)
                   server.wait_until_succeeds("test $(kubectl get nodes --no-headers | grep -cw Ready) = 2", timeout=120)
 
-              for unit in ("cert-manager", "step-ca", "issuer", "gateway", "nixkube", "apps", "route"):
+              for unit in ("cert-manager", "step-ca", "issuer", "gateway", "nixkube", "apps", "route", "flux-page"):
                   with case(f"Flux has applied the unit {unit}"):
                       ready(unit, 420)
 
@@ -278,9 +281,9 @@ in
                   t.assertEqual(server.succeed(f"{operator} | jq '[.items[].status.containerStatuses[].restartCount] | add'").strip(), "0")
                   server.succeed("kubectl wait gatewayclass cilium --for=condition=Accepted --timeout=10s")
 
-              with case("both names have certificates, which no unit waits for"):
+              with case("every name has a certificate, which no unit waits for"):
                   server.wait_until_succeeds(
-                      "test $(kubectl get certificates -n gateway-system --no-headers | wc -l) = 2"
+                      "test $(kubectl get certificates -n gateway-system --no-headers | wc -l) = 3"
                       " && kubectl wait certificates --all -n gateway-system --for=condition=Ready --timeout=5s",
                       timeout=180,
                   )
@@ -298,6 +301,50 @@ in
                   # 60: the certificate cannot be checked without the root.
                   status, _ = outside.execute(f"curl -s -m 10 -o /dev/null {page}")
                   t.assertEqual(status, 60)
+
+              with case("Flux's page shows the units to a machine outside, and no Secret"):
+                  import json
+                  import re
+
+                  flux = "https://flux.${domain}"
+
+                  def ask(path, options=""):
+                      return outside.succeed(f"curl -sSf -m 10 --cacert /tmp/root.crt {options} '{flux}{path}'")
+
+                  shown = json.loads(ask("/api/v1/resources?kind=Kustomization"))["resources"]
+                  states = {unit["name"]: unit["status"] for unit in shown}
+                  print(states, flush=True)
+                  t.assertEqual(states.get("gateway"), "Ready")
+                  report = json.loads(ask("/api/v1/report"))["spec"]
+                  t.assertIn("kustomize-controller", [part["name"] for part in report["components"]])
+
+                  # The script holds the address to which it would send its version,
+                  # and does so in the mode `production` only.
+                  script = ask(re.findall(r"/assets/[^\"]+\.js", ask("/"))[0])
+                  t.assertIn("MODE:`standalone`", script)
+                  t.assertNotIn("MODE:`production`", script)
+
+                  secret = {"apiVersion": "v1", "kind": "Secret", "namespace": "default", "name": "greptimedb-users"}
+                  server.succeed("kubectl get secret -n default greptimedb-users")
+                  answer = json.loads(ask(
+                      "/api/v1/inventory/objects",
+                      "-H 'Content-Type: application/json' -d '" + json.dumps({"objects": [secret]}) + "'",
+                  ))["objects"][0]
+                  t.assertEqual(answer.get("error"), "Forbidden")
+                  t.assertNotIn("object", answer)
+                  may = "kubectl auth can-i -A --as system:serviceaccount:default:flux-page"
+                  server.succeed(f"{may} list kustomizations.kustomize.toolkit.fluxcd.io")
+                  for refused in (
+                      "patch kustomizations.kustomize.toolkit.fluxcd.io",
+                      "get secrets",
+                      "get pods --subresource=log",
+                      "create pods --subresource=exec",
+                  ):
+                      server.fail(f"{may} {refused}")
+                  show("memory of Flux's page", server, "kubectl get pods -l app=flux-page -o wide")
+                  for m in (agent, server):
+                      show(f"on {m.name}", m, "pgrep -f '^/nix/store/.*/flux-operator' | while read p; do grep -E 'VmHWM|VmRSS|RssAnon' /proc/$p/status; done")
+                  show("log of Flux's page", server, "kubectl logs deploy/flux-page | cut -c1-400 | tail -40")
 
               with case("a commit updates the program on the one agent"):
                   version = "curl -sf -m 5 http://$(kubectl get service greptimedb -o jsonpath='{.spec.clusterIP}'):4000/status | jq -r .version"

@@ -6,6 +6,6 @@ metadata:
   namespace: gateway-system
 status:
   (length(conditions[?type=='Programmed' && status=='True']) > `0`): true
-  (length(listeners) == `4`): true
-  (length(listeners[?conditions[?type=='Accepted' && status=='True']]) == `4`): true
-  (length(listeners[?conditions[?type=='ResolvedRefs' && status=='True']]) == `4`): true
+  (length(listeners) == `6`): true
+  (length(listeners[?conditions[?type=='Accepted' && status=='True']]) == `6`): true
+  (length(listeners[?conditions[?type=='ResolvedRefs' && status=='True']]) == `6`): true
