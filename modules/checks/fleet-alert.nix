@@ -3021,6 +3021,8 @@
             topic = "fleet-alerts";
             heartbeatTopic = "fleet-heartbeat";
             stateFile = "/nonexistent/state.json";
+            heartbeatFile = "/nonexistent/heartbeat";
+            heartbeatGraceSec = 180;
             transitionFile = "/nonexistent/transitions.jsonl";
             failedLog = "/nonexistent/failed.log";
             rules = rulesList;
@@ -4120,19 +4122,27 @@
         expect = [ ];
       };
       retryLeg = {
-        name = "a failed heartbeat fails the run, and the FIRING it left pending is posted once on the next run";
-        steps = [
-          (
-            oomRuns 0
-            // {
-              postStatus = 1;
-              exit = 1;
-            }
-          )
-          (oomRuns 1)
-          (oomRuns 2)
-        ];
-        expect = [ "1 [FIRING] HostOOMKill magnetite high" ];
+        name = "failed heartbeats fail the run once none was accepted for 180 s, and the FIRING they left pending is posted once with the next accepted one";
+        steps =
+          let
+            refused =
+              n: exit:
+              oomRuns n
+              // {
+                inherit exit;
+                postStatus = 1;
+              };
+          in
+          [
+            # None was ever accepted, so the time counts from the first failure.
+            (refused 0 0)
+            (refused 3 1)
+            (oomRuns 4)
+            # From here it counts from the accepted one.
+            (refused 6 0)
+            (refused 7 1)
+          ];
+        expect = [ "2 [FIRING] HostOOMKill magnetite high" ];
       };
 
       # The fleet-alerting-interface scenario `The timeline is replayed`
@@ -4965,9 +4975,9 @@
           server_pid=$!
           for _ in $(seq 100); do [ -s "$leg_dir/port" ] && break; sleep 0.1; done
           if [ -s "$leg_dir/port" ]; then
-            jq --arg url "http://127.0.0.1:$(cat "$leg_dir/port")" --arg state "$leg_dir/state.json" \
+            jq --arg url "http://127.0.0.1:$(cat "$leg_dir/port")" --arg state "$leg_dir/state.json" --arg beat "$leg_dir/heartbeat" \
               --arg failed "$leg_dir/failed.log" --arg transitions "$leg_dir/transitions.jsonl" \
-              '.storeUrl = $url | .stateFile = $state | .failedLog = $failed | .transitionFile = $transitions' ${config.file} > "$leg_dir/config.json"
+              '.storeUrl = $url | .stateFile = $state | .heartbeatFile = $beat | .failedLog = $failed | .transitionFile = $transitions' ${config.file} > "$leg_dir/config.json"
             ${lib.concatMapStrings (runStep leg) (lib.imap0 (i: step: step // { inherit i; }) leg.steps)}
           else
             miss ${lib.escapeShellArg "${leg.name}: the fixture server did not start"}
@@ -5034,6 +5044,32 @@
       # misses by kind, states every miss its mutation causes there, with
       # the posts and transitions it makes instead.
       runtimeMutants = {
+        # A heartbeat file that a failure renews: the run never fails.
+        heartbeatForgiven = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "heartbeatForgiven" ''[ -s "$heartbeat_file" ] || echo'' "echo" old.text;
+          });
+          config = realConfig;
+          legs = [ retryLeg ];
+          fails = m: [
+            (m.exited 1 0 1)
+            (m.exited 4 0 1)
+          ];
+        };
+        # One missed heartbeat fails the run.
+        heartbeatAtOnce = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "heartbeatAtOnce" ''-ge "$heartbeat_grace"'' ''-ge "$((heartbeat_grace * 0))"''
+                old.text;
+          });
+          config = realConfig;
+          legs = [ retryLeg ];
+          fails = m: [
+            (m.exited 0 1 0)
+            (m.exited 3 1 0)
+          ];
+        };
         noStateWrite = {
           evaluator = realEvaluator.overrideAttrs (old: {
             text =
@@ -5604,9 +5640,10 @@
       # The budget guards this check's cost; a window's boundary step, or a
       # window's five evaluations, or a weekly window's seven days, or a new
       # rule's first post and the run after it, is worth its runs, so runs
-      # are added for them rather than freed elsewhere.
+      # are added for them rather than freed elsewhere, as they are for the
+      # heartbeat's grace and its two mutants.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1045;
+      fixtureRunBudget = 1057;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;

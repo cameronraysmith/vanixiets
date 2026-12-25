@@ -306,7 +306,7 @@ A host-less instance SHALL be titled without a host, `StoreQueryFailing` naming 
 
 ### Requirement: Each completed evaluator run posts a heartbeat
 
-Each completed run of the evaluator, including one that raised `StoreQueryFailing`, SHALL publish one message at priority `min` to `fleet-heartbeat` through `ntfy-send` with the `alerter` token.
+Each completed run of the evaluator, including one that raised `StoreQueryFailing`, SHALL publish one message at priority `min` to `fleet-heartbeat` through `ntfy-send` with the `alerter` token. A run whose heartbeat is not accepted SHALL post nothing else, and SHALL fail once none was accepted for 180 s, counted from the last accepted one, or from the first failure where none was.
 
 **Discharged by**: `checks.x86_64-linux.fleet-alert`'s fixture legs, which record the heartbeat on a normal run and on a store-error run; regulator R9.3's dead-man at runtime.
 
@@ -314,6 +314,11 @@ Each completed run of the evaluator, including one that raised `StoreQueryFailin
 
 - **WHEN** the fixture server answers every query of a run with an error
 - **THEN** the run still records one post to `fleet-heartbeat` with priority `min`
+
+#### Scenario: Heartbeats are not accepted
+
+- **WHEN** ntfy refuses the heartbeat of consecutive runs one minute apart, while a rule fires
+- **THEN** the runs less than 180 s after the last accepted heartbeat pass, the later ones fail, and the next run whose heartbeat is accepted posts the alert once
 
 ### Requirement: The dead-man on cinnabar polls the heartbeat topic after an anonymous-publish probe
 

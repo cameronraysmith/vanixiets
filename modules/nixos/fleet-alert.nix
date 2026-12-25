@@ -22,8 +22,11 @@
 # names none; ntfy-send reads the alerter token from NTFY_TOKEN_FILE. It records
 # each successful post with mark_posted, writing the state through a
 # temporary file and a rename. No post starts after postDeadlineSec, and a
-# failed heartbeat or post fails the run, so the notifier reports it and the
-# next run retries what is unposted. A run with a store error that posts
+# failed post fails the run, so the notifier reports it and the next run
+# retries what is unposted. A run whose heartbeat fails posts nothing else and
+# fails only once heartbeatGraceSec passed without an accepted one, so a relay
+# or a network that restarts does not fail the unit, and one that stays away
+# fails it well before the dead-man's 10 min window is empty. A run with a store error that posts
 # its heartbeat exits 0.
 #
 # A rule's window is evaluated under TZ=<window zone> with the
@@ -154,6 +157,8 @@ let
         heartbeat_topic=$(setting heartbeatTopic)
         state_file=$(setting stateFile)
         failed_log=$(setting failedLog)
+        heartbeat_file=$(setting heartbeatFile)
+        heartbeat_grace=$(setting heartbeatGraceSec)
 
         work=$(mktemp -d)
         trap 'rm -rf "$work"' EXIT
@@ -382,9 +387,17 @@ let
         jq -c '.events[]' "$work/result.json" >> "$(setting transitionFile)"
 
         if ! ${ntfySend} "ok $now" "$heartbeat_topic" -H "Priority: min"; then
-          echo "fleet-alert: heartbeat post failed" >&2
-          exit 1
+          # The file holds when a heartbeat was last accepted, or first failed
+          # where none was.
+          [ -s "$heartbeat_file" ] || echo "$now" > "$heartbeat_file"
+          missing=$((now - $(< "$heartbeat_file")))
+          echo "fleet-alert: heartbeat post failed; none accepted for ''${missing}s" >&2
+          if [ "$missing" -ge "$heartbeat_grace" ]; then
+            exit 1
+          fi
+          exit 0
         fi
+        echo "$now" > "$heartbeat_file"
 
         while IFS= read -r post; do
           if [ "$SECONDS" -ge "$post_deadline" ]; then
@@ -764,6 +777,8 @@ in
               inherit (cfg.evaluator) storeUrl topic heartbeatTopic;
               user = "regulator";
               stateFile = "/var/lib/fleet-alert/state.json";
+              heartbeatFile = "/var/lib/fleet-alert/heartbeat";
+              heartbeatGraceSec = 180;
               transitionFile = flakeLib.devloopCollection.alertTransitionFile;
               failedLog = "/var/lib/observability-notify/failed.log";
               rules = builtins.fromJSON rendered.json;

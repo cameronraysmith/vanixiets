@@ -15,12 +15,20 @@
 # a start-up step that fails, or outlasts its bound, writes none, returns
 # nothing and is posted once at high priority. A release comin activated
 # nothing of, since it changes a switch inhibitor of the running system, is
-# rejected with the command that takes it. The mutants startUpFirst,
+# rejected with the command that takes it. A deployment comin records as
+# failed because units failed in the switch passes only when the switch's
+# output, read from the journal, names those units alone and each works again
+# within `recover`; the output's texts are held against the source of
+# switch-to-configuration. The mutants startUpFirst,
 # lineBeforeStartUp, refusalIgnored, lineAfterFailure, unbounded,
-# inhibitorsUnread, everyUnchanged, fromAnySystem, withoutCredential and
-# defaultAgent each fail their case.
-# It also builds ./_fleet-converge-signers.nix, the restart of comin for a
-# changed allowed-signers list.
+# inhibitorsUnread, everyUnchanged, fromAnySystem, withoutCredential,
+# defaultAgent, unitsNeverRecover, statusAlone, brokenUnread, unknownIgnored,
+# listsJudged, statusJudged, statusHidesAll, suppressedUnread, olderSwitch,
+# neverRan, oldRunCounts, targetsHaveVersions, targetsSuffice, loopCounts,
+# stopsWaited, goneCounts, noWait, anyExit and failedBeforeCounts each fail
+# their case.
+# It also builds ./_fleet-converge-signers.nix, the restart of comin for what
+# it started with.
 {
   config,
   lib,
@@ -116,6 +124,63 @@ in
         lineAfterFailure = mutant "lineAfterFailure" "fleet_converge_health" stepFailed (
           lib.removeSuffix "            return 1\n" stepFailed
         );
+        unitsNeverRecover =
+          mutant "unitsNeverRecover" "fleet_converge_health"
+            "refused = switch_problem(config, error, closure, before)"
+            "refused = deployment_problem(verdict, error)";
+        statusAlone =
+          mutant "statusAlone" "fleet_converge_health"
+            "        refused = switch_problem(config, error, closure, before)\n"
+            "        refused = None if error.endswith(\"exit status 4\") else deployment_problem(verdict, error)\n";
+        brokenUnread = mutant "brokenUnread" "fleet_converge_health" "    if other:\n" "    if False:\n";
+        unknownIgnored =
+          mutant "unknownIgnored" "fleet_converge_health"
+            " or not listed and SUSPICIOUS.match(line) and not UNITS_LISTED.fullmatch(line)"
+            "";
+        listsJudged =
+          mutant "listsJudged" "fleet_converge_health" " and not UNITS_LISTED.fullmatch(line)"
+            "";
+        statusJudged =
+          mutant "statusJudged" "fleet_converge_health" "            listed = True\n"
+            "            listed = False\n";
+        statusHidesAll =
+          mutant "statusHidesAll" "fleet_converge_health" "BROKEN.fullmatch(line) or not listed and"
+            "not listed and";
+        suppressedUnread =
+          mutant "suppressedUnread" "fleet_converge_health" ", \"+\", f\"MESSAGE_ID={SUPPRESSED}\"]"
+            "]";
+        olderSwitch =
+          mutant "olderSwitch" "fleet_converge_health"
+            "                    return lines[::-1], int(entry[\"__MONOTONIC_TIMESTAMP\"])\n"
+            (
+              "                    if lines.count(\"@\") == 1:\n"
+              + "                        return [line for line in lines[::-1] if line != \"@\"], int(entry[\"__MONOTONIC_TIMESTAMP\"])\n"
+              + "                    lines.append(\"@\")\n"
+            );
+        neverRan = mutant "neverRan" "fleet_converge_health" " and ran\n" "\n";
+        oldRunCounts = mutant "oldRunCounts" "fleet_converge_health" "(active > since and " "(";
+        loopCounts =
+          mutant "loopCounts" "fleet_converge_health" " and time.monotonic() * 1e6 - active >= steady * 1e6"
+            "";
+        targetsHaveVersions =
+          mutant "targetsHaveVersions" "fleet_converge_health" "unit.endswith(\".target\") or "
+            "";
+        targetsSuffice =
+          mutant "targetsSuffice" "fleet_converge_health"
+            "if all(unit.endswith(\".target\") for unit in named):"
+            "if not named:";
+        stopsWaited = mutant "stopsWaited" "fleet_converge_health" "    if left:\n" "    if False:\n";
+        goneCounts =
+          mutant "goneCounts" "fleet_converge_health"
+            "        return state.get(\"ActiveState\") == \"inactive\"\n"
+            "        return True\n";
+        noWait = mutant "noWait" "fleet_converge_health" "time.monotonic() + config[\"recover\"]" "0";
+        anyExit =
+          mutant "anyExit" "fleet_converge_health" "fails with exit status 4\""
+            "fails with exit status .\"";
+        failedBeforeCounts =
+          mutant "failedBeforeCounts" "fleet_converge_health" "judged = waiting = failed - known"
+            "judged = waiting = failed";
         defaultAgent =
           mutant "defaultAgent" "fleet_converge_health"
             ", headers={\"User-Agent\": \"fleet-converge-health\"}"
@@ -136,6 +201,7 @@ in
           mutant "fromAnySystem" "fleet_converge_health" " or before.get(\"running\") != running:"
             ":";
       };
+      window = (config.flake.lib.fleetConvergence.gateConfigOf "pyrite" "").confirmWindow;
       controlConfig = pkgs.writeText "health-control.json" (
         builtins.toJSON (production // { cominTimeout = 9; })
       );
@@ -171,6 +237,33 @@ in
             pinned ${productionConfig} || fail production "the rendered cominTimeout is not 10: $(jq .cominTimeout ${productionConfig})"
             ! pinned ${controlConfig} || fail production "the pin accepts a cominTimeout of 9"
 
+            jq -e --argjson window ${toString window} '.settle + .recover + .cominTimeout + 60 <= $window' ${productionConfig} >/dev/null \
+              || fail production "the settle, the recovery and comin's timeout leave less than 60 s of the ${toString window} s window"
+
+            # The source sets status 4 in no place the health check does not
+            # know, and prints what it reads.
+            switch=${pkgs.switch-to-configuration-ng.src}/src/main.rs
+            sed -n '/^fn do_system_switch/,$p' "$switch" >"$TMPDIR/switch.rs"
+            [ "$(grep -c 'exit_code = 2;' "$TMPDIR/switch.rs") $(grep -c 'exit_code = 4;' "$TMPDIR/switch.rs")" = "1 9" ] \
+              || fail switch "switch-to-configuration sets its exit status in other places; read them against BROKEN, UNIT_FAILED and UNITS_FAILED"
+            # The list of failed units is its last text of its own.
+            [ "$(sed '/^}/q' "$TMPDIR/switch.rs" | sed -n '/the following units failed/,$p' | grep -cE 'print(ln)?!')" = 0 ] \
+              || fail switch "switch-to-configuration prints something after its list of failed units"
+            while IFS= read -r text; do
+              grep -qF -- "$text" "$TMPDIR/switch.rs" || fail switch "switch-to-configuration no longer prints: $text"
+            done <<'EOF'
+            "Failed to run activate script"
+            "Unable to list users with logind: {err}"
+            "warning: failed to stat {} for user {name}; \
+            "warning: user activation for {name} failed"
+            "Failed to restart {SYSINIT_REACTIVATION_TARGET}: {err}"
+            "Failed to reload {unit}: {err}"
+            "Failed to restart {unit}: {err}"
+            "Failed to start {unit}: {err}"
+            "Failed to {job} {unit}"
+            "warning: the following units failed: {}"
+            EOF
+
             mkdir -p "$TMPDIR/bin"
             cat >"$TMPDIR/bin/comin" <<'EOF'
             #!${pkgs.runtimeShell}
@@ -183,6 +276,25 @@ in
             case "$1" in
               --failed) cat "$r/failed" 2>/dev/null ;;
               is-active) [ ! -e "$r/collector-down" ] ;;
+              show)
+                shown=$r/units/''${!#}
+                [ ! -e "$r/back" ] || [ ! -e "$shown.back" ] || shown=$shown.back
+                # @<n>@ stands for the time n seconds ago.
+                while IFS= read -r line; do
+                  if [[ $line =~ ^(.*)@([0-9]+)@$ ]]; then
+                    line=''${BASH_REMATCH[1]}$(${lib.getExe pkgs.python3} -c "import time; print(int((time.monotonic() - ''${BASH_REMATCH[2]}) * 1e6))")
+                  fi
+                  echo "$line"
+                done <"$shown"
+                ;;
+            esac
+            EOF
+            cat >"$TMPDIR/bin/journalctl" <<'EOF'
+            #!${pkgs.runtimeShell}
+            case " $* " in
+              *" --reverse "*" _SYSTEMD_INVOCATION_ID=fixture-run + MESSAGE_ID="*) tac "$FLEET_DEPLOY_WATCH_ROOT/journal" ;;
+              *" --reverse "*" _SYSTEMD_INVOCATION_ID=fixture-run "*) tac "$FLEET_DEPLOY_WATCH_ROOT/journal" | grep -v MESSAGE_ID ;;
+              *) exit 1 ;;
             esac
             EOF
             cat >"$TMPDIR/bin/launchctl" <<'EOF'
@@ -259,11 +371,15 @@ in
                 host: "pyrite", class: $class, record: ($r + "/var/log/deploy-record.jsonl"),
                 currentSystem: ($r + "/run/current-system"), profile: ($r + "/nix/var/nix/profiles/system"),
                 startUpTimeout: 5, startUpGrace: 5, startUpPosted: ($r + "/start-up-posted"), post: ($r + "/post.json"),
-                settle: 0, probeTimeout: 2, probeInterval: 1, cominTimeout: 1, failedAtArm: ($r + "/failed-at-arm.json"),
+                settle: 0, recover: 4, steady: 1, probeTimeout: 2, probeInterval: 1, cominTimeout: 1, failedAtArm: ($r + "/failed-at-arm.json"),
                 probes: {forge: {address: ($r + "/forge.git"), environment: {}}, cache: ("file://" + $r + "/cache/nix-cache-info")},
                 collector: (if $class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol" end)
               }' >"$r/health.json"
               export FLEET_CONVERGE_HEALTH_CONFIG=$r/health.json
+              mkdir "$r/units"
+              : >"$r/journal"
+              at=1000
+              export INVOCATION_ID=fixture-run
               late= comin_status=done comin_error= window=300 stays= before= trailer=
             }
 
@@ -424,6 +540,159 @@ in
               comin_status=failed comin_error="system activation command $r/sys/new/activate fails with exit status 1"
               judge
               fails "comin records the deployment as failed: system activation command"
+            }
+
+            # logged <text>: comin logged it, a second after its last line.
+            logged() {
+              at=$((at + 1000))
+              jq -nc --arg text "$1" --arg at "$at" '{__MONOTONIC_TIMESTAMP: $at,
+                MESSAGE: "time=\"2026-12-01T00:00:00Z\" level=info msg=\($text | tojson)"}' >>"$r/journal"
+            }
+            # switched <line>...: a switch to the release printed the lines.
+            switched() {
+              logged "nix: running '$r/sys/new/bin/switch-to-configuration test'"
+              since=$at
+              logged "logs: activating the configuration..."
+              local line
+              for line in "$@"; do logged "logs: $line"; done
+            }
+            # unit <name> <ActiveState> <Result> <when it last started> [LoadState]
+            unit() {
+              printf 'LoadState=%s\nActiveState=%s\nResult=%s\nActiveEnterTimestampMonotonic=%s\nExecMainStartTimestampMonotonic=%s\n' "''${5:-loaded}" "$2" "$3" "$4" "$4" >"$r/units/$1.new"
+              mv "$r/units/$1.new" "$r/units/$1"
+            }
+            # unitsFailed <case>: comin records the switch's status 4.
+            unitsFailed() {
+              setup "$1" nixos
+              comin_status=failed comin_error="command $r/sys/new/bin/switch-to-configuration test fails with exit status 4"
+            }
+
+            # The lines that systemctl prints of a failed unit.
+            unitStatus=("× post.service - Fleet alert evaluator" "     Active: failed (Result: exit-code) since Thu 2026-12-24 19:24:11 UTC; 17s ago"
+              "Dec 24 19:24:11 pyrite post[7]: warning: heartbeat post failed" "Dec 24 19:24:11 pyrite systemd[1]: post.service: Failed with result 'exit-code'.")
+
+            # A minute's timer unit that failed while the network restarted
+            # and ran again, one that waited for its automatic restart, a
+            # socket unit with an escaped name, a target that requires one of
+            # them and stayed active, one the release dropped, and one that
+            # started anew after its stop had failed.
+            # An earlier switch to the same release said worse.
+            failedAndRecovered() {
+              unitsFailed "units failed in the switch and recovered"
+              switched "Failed to run activate script"
+              switched "restarting the following units: failed-login-errors.service" "Failed to start post.service" \
+                "Failed to stop gone.service" "Failed to stop anew.service" 'Failed to restart a\x2db.socket: a job was refused' "Failed to start net.target" \
+                "the following new units were started: on-error.service" "warning: the following units failed: post.service, slow.service" \
+                "''${unitStatus[@]}"
+              unit post.service inactive success $((since + 60000))
+              unit slow.service activating exit-code $((since + 1))
+              unit gone.service inactive success 0 not-found
+              unit 'a\x2db.socket' active success $((since + 2000))
+              unit net.target active success 1
+              unit anew.service active success $((since + 3000))
+              unit slow.service.back active success $((since + 9000))
+              late=$r/back
+              judge
+              passes
+              grep -q 'failed in the switch and work again: a.x2db.socket, net.target, post.service, slow.service; their stop failed and they stopped or started anew since: anew.service, gone.service$' "$r/health.log" || fail "$case" "wrong units: $(cat "$r/health.log")"
+            }
+            # doesNotRecover <case> <ActiveState> <Result> <start against the switch's> [start itself] [LoadState]
+            doesNotRecover() {
+              unitsFailed "$1"
+              switched "Failed to start late.service"
+              unit late.service "$2" "$3" "''${5:-$((since + $4))}" "''${6:-loaded}"
+              judge
+              fails "exit status 4 (comin's log names the step); not working again: late.service"
+              [ "$took" -le 8 ] || fail "$case" "the health check took $took s"
+            }
+            # It fails soon after every start, and is active at each look.
+            failsAfterStarting() { doesNotRecover "a unit fails after every start" active success 0 @0@; }
+            # Dropped by the release, and still running.
+            goneButRunning() { doesNotRecover "a unit the release dropped runs" active success 0 @2@ not-found; }
+            restartsForever() { doesNotRecover "a unit still waits for its restart" activating exit-code 5; }
+            # Its dependency failed: it did not run, and is not failed either.
+            neverStarted() { doesNotRecover "a unit was not started" inactive success -500; }
+            # Its restart failed, so it still runs as the system before had it.
+            stillTheOldRun() { doesNotRecover "a unit was not restarted" active success -500; }
+            # switchSays <line> <its cause>: beside a unit that recovered.
+            switchSays() {
+              unitsFailed "the switch says $1"
+              switched "$1" "Failed to start post.service"
+              unit post.service inactive success $((since + 60000))
+              unit web.service active success 1
+              judge
+              fails "exit status 4 (comin's log names the step); $2"
+            }
+            # In the program's own list of units a name may say anything; in a
+            # line of its own that this check does not know, it rejects.
+            unknownWarning() { switchSays "warning: the thing below is broken" "the switch said: warning: the thing below is broken"; }
+            unknownError() { switchSays "setting up /etc: an Error occurred" "the switch said: setting up /etc: an Error occurred"; }
+            # The program prints nothing after the units' status today.
+            brokenAfterTheStatus() {
+              unitsFailed "a broken line after the units' status"
+              switched "warning: the following units failed: post.service" "''${unitStatus[@]}" "Failed to run activate script"
+              unit post.service inactive success $((since + 60000))
+              judge
+              fails "the switch said: Failed to run activate script"
+            }
+            messagesSuppressed() {
+              unitsFailed "journald left messages out"
+              switched "Failed to start post.service"
+              jq -nc '{__MONOTONIC_TIMESTAMP: "9", MESSAGE_ID: "a596d6fe7bfa4994828e72309e95d61e", MESSAGE: "Suppressed 12 messages from comin.service"}' >>"$r/journal"
+              unit post.service inactive success $((since + 60000))
+              judge
+              fails "the switch said: Suppressed 12 messages from comin.service"
+            }
+            # The old process runs on; nothing is waited for.
+            stopFailed() {
+              unitsFailed "a unit did not stop"
+              switched "Failed to stop old.service"
+              unit old.service active success 1
+              judge
+              fails "their stop failed and they still run as before the switch: old.service"
+              [ "$took" -le 3 ] || fail "$case" "the health check took $took s"
+            }
+            # A target stays active when a unit it wants failed.
+            targetAlone() {
+              unitsFailed "a target named alone"
+              switched "Failed to start net.target"
+              unit net.target active success $((since + 1000))
+              judge
+              fails "the switch names no failed unit but net.target"
+            }
+            activationScriptFailed() { switchSays "Failed to run activate script" "the switch said: Failed to run activate script"; }
+            reloadFailed() { switchSays "Failed to reload web.service" "the switch said: Failed to reload web.service"; }
+            userActivationFailed() { switchSays "warning: user activation for op failed" "the switch said: warning: user activation for op failed"; }
+            noUnitNamed() {
+              unitsFailed "no unit named"
+              switched "restarting sysinit-reactivation.target"
+              judge
+              fails "the switch names no failed unit"
+            }
+            noJournal() {
+              unitsFailed "no journal of the switch"
+              judge
+              fails "the journal does not show what the switch printed"
+            }
+            # The activation script's own status, beside a unit that works.
+            activationStatus() {
+              unitsFailed "the activation script's status"
+              comin_error="command $r/sys/new/bin/switch-to-configuration test fails with exit status 2"
+              switched "Failed to start post.service"
+              unit post.service active success $((since + 1000))
+              judge
+              fails "fails with exit status 2"
+            }
+            # A unit failed before the arm fails again in every switch.
+            failedAgain() {
+              unitsFailed "failed before the arm and again in the switch"
+              switched "warning: the following units failed: old.service"
+              unit old.service failed exit-code $((since + 1))
+              printf 'old.service loaded failed failed Old\n' >"$r/failed"
+              echo '{"id":"${watchId}","units":["old.service"]}' >"$r/failed-at-arm.json"
+              judge
+              passes
+              grep -q 'work again: none; left out, since they had failed before: old.service$' "$r/health.log" || fail "$case" "wrong units: $(cat "$r/health.log")"
             }
 
             # Without a verdict from comin, or with another than done, the
@@ -657,7 +926,9 @@ in
               recordNamesAnotherClosure holdForAnotherClosureAfterTheActivation cominStatusNeverAnswers failedBeforeTheArm \
               failedSinceTheArm darwinPass darwinFailedJobNoSnapshot darwinFailedBeforeTheArm \
               darwinFailedSinceTheArm darwinExitStatusChangedSinceTheArm darwinRunningJobFailedBefore \
-              needsRestart sameInhibitors ranElsewhere; do
+              failedAndRecovered restartsForever neverStarted stillTheOldRun failsAfterStarting goneButRunning unknownWarning unknownError \
+              brokenAfterTheStatus messagesSuppressed stopFailed targetAlone activationScriptFailed reloadFailed userActivationFailed \
+              noUnitNamed noJournal activationStatus failedAgain needsRestart sameInhibitors ranElsewhere; do
               apart "$run"
             done
             apart startUpFails fails "ended with status 1: no space left on /boot"
@@ -667,6 +938,25 @@ in
             apart mutantFails lineBeforeStartUp ${mutants.lineBeforeStartUp} "the start-up step ran as: profile line boot" passing
             apart mutantFails lineAfterFailure ${mutants.lineAfterFailure} "a line was appended" startUpFails fails "no space"
             apart mutantFails unbounded ${mutants.unbounded} "the health check took" startUpFails hangs "did not end"
+            apart mutantFails unitsNeverRecover ${mutants.unitsNeverRecover} "comin records the deployment as failed" failedAndRecovered
+            apart mutantFails statusAlone ${mutants.statusAlone} "the watcher did not return the host" activationScriptFailed
+            apart mutantFails brokenUnread ${mutants.brokenUnread} "the watcher did not return the host" reloadFailed
+            apart mutantFails olderSwitch ${mutants.olderSwitch} "the switch said: Failed to run activate script" failedAndRecovered
+            apart mutantFails neverRan ${mutants.neverRan} "the watcher did not return the host" neverStarted
+            apart mutantFails oldRunCounts ${mutants.oldRunCounts} "the watcher did not return the host" stillTheOldRun
+            apart mutantFails targetsHaveVersions ${mutants.targetsHaveVersions} "not working again: net.target" failedAndRecovered
+            apart mutantFails unknownIgnored ${mutants.unknownIgnored} "the watcher did not return the host" unknownWarning
+            apart mutantFails listsJudged ${mutants.listsJudged} "the switch said: restarting the following units" failedAndRecovered
+            apart mutantFails statusJudged ${mutants.statusJudged} "the switch said:      Active: failed" failedAndRecovered
+            apart mutantFails statusHidesAll ${mutants.statusHidesAll} "the watcher did not return the host" brokenAfterTheStatus
+            apart mutantFails suppressedUnread ${mutants.suppressedUnread} "the watcher did not return the host" messagesSuppressed
+            apart mutantFails targetsSuffice ${mutants.targetsSuffice} "the watcher did not return the host" targetAlone
+            apart mutantFails loopCounts ${mutants.loopCounts} "the watcher did not return the host" failsAfterStarting
+            apart mutantFails stopsWaited ${mutants.stopsWaited} "the watcher did not return the host" stopFailed
+            apart mutantFails goneCounts ${mutants.goneCounts} "the watcher did not return the host" goneButRunning
+            apart mutantFails noWait ${mutants.noWait} "not working again: slow.service" failedAndRecovered
+            apart mutantFails anyExit ${mutants.anyExit} "the watcher did not return the host" activationStatus
+            apart mutantFails failedBeforeCounts ${mutants.failedBeforeCounts} "not working again: old.service" failedAgain
             apart mutantFails withoutCredential ${mutants.withoutCredential} "the forge (${movedSource.source.address}) does not answer" privateForge
             apart mutantFails defaultAgent ${mutants.defaultAgent} "the cache" cacheRefusesTheDefaultAgent
             withoutNixEnv() { unit=$TMPDIR/unit-without-nix-env passing; }

@@ -5,7 +5,7 @@
 # comin's unit or job. passthru.startUp is the directory of start_up.py, the
 # module that finishes a confirmed release, which fleet-converge-gate imports
 # too. passthru.signers is fleet-converge-signers, the module's unit
-# or job that restarts comin when its allowed-signers list changed; comin,
+# or job that restarts comin when what it started with changed; comin,
 # systemctl and launchctl come from its PATH likewise.
 {
   lib,
@@ -18,7 +18,6 @@
   flock,
   git,
   gnugrep,
-  gnused,
   jq,
 }:
 let
@@ -51,12 +50,11 @@ symlinkJoin {
         coreutils
         flock
         gnugrep
-        gnused
         jq
       ];
       text = builtins.readFile ./fleet-converge-signers.sh;
       meta = {
-        description = "Restart comin, once it deploys nothing, when it read another allowed-signers list than the activated system's";
+        description = "Restart comin, once it deploys nothing, when the activated system starts it with something else";
         license = lib.licenses.mit;
         mainProgram = "fleet-converge-signers";
       };

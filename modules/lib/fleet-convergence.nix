@@ -243,6 +243,20 @@ let
       ) (lib.splitString "\n" text)
     );
 
+  # comin's unit on NixOS carries, as the one variable of
+  # serviceConfig.Environment, cominUnitVariable, the identity of
+  # everything else in it, by which fleet-converge-signers sees that the
+  # running comin was started from another one.
+  cominUnitVariable = "FLEET_CONVERGE_COMIN_UNIT";
+  cominUnitIdentity =
+    unit:
+    builtins.hashString "sha256" (
+      builtins.toJSON {
+        inherit (unit) environment;
+        serviceConfig = removeAttrs unit.serviceConfig [ "Environment" ];
+      }
+    );
+
   # Per-host judge over `facts`:
   #   class                 "nixos" or "darwin"
   #   configurationRevision system.configurationRevision
@@ -256,7 +270,8 @@ let
   #     allowedSignersPath  sshAllowedSignersPath
   #     allowedSignersFile  the store path of the file under /etc/${allowedSignersEtc}, or null
   #     allowedSigners      that file's lines, or null
-  #     signersRestart      the command line of the unit or job that restarts comin for a changed list, as a list, or null
+  #     signersRestart      the command line of the unit or job that restarts comin for what changed, as a list, or null
+  #     unitIdentity        { computed; named; }: cominUnitIdentity of comin's unit and the one in its environment, or null (NixOS)
   #     postBuild           postBuildCommand, as a string, or null
   #     postDeployment      postDeploymentCommand, as a string, or null
   #     nixConfig           NIX_CONFIG of comin's process, parsed
@@ -286,8 +301,8 @@ let
       c = facts.comin;
       nixos = facts.class == "nixos";
       # comin reads the file once, when it starts. On NixOS its unit names
-      # the file by store path, so a changed list changes the unit and comin
-      # restarts itself after the deployment. On darwin a changed launchd job
+      # the file by store path, so a changed list changes the unit and its
+      # identity, for which fleet-converge-signers restarts comin. On darwin a changed launchd job
       # is unloaded during the activation, which comin runs as its child, so
       # the job names the fixed path.
       signersPath = if nixos then c.allowedSignersFile else "/etc/${allowedSignersEtc}";
@@ -353,10 +368,11 @@ let
             (
               c.signersRestart != [
                 signersRestart
-                c.allowedSignersFile
+                (if nixos then c.unitIdentity.computed else c.allowedSignersFile)
               ]
+              || nixos && c.unitIdentity.named != c.unitIdentity.computed
             )
-            "${name} does not run fleet-converge-signers on its allowed-signers file, so comin would keep a list that a push deploy or a rollback replaced"
+            "${name} does not run fleet-converge-signers on what its comin starts with, so comin would keep a configuration or a list of signers that a push deploy or a rollback replaced"
         ++ lib.optional (
           c.postBuild != gate
         ) "${name}'s comin post-build command is not fleet-converge-gate"
@@ -485,6 +501,18 @@ let
                 null
               else
                 lib.filter (l: l != "") (lib.splitString "\n" etc.text);
+            unitIdentity =
+              if nixos then
+                {
+                  computed = cominUnitIdentity unit;
+                  named =
+                    if lib.length (unit.serviceConfig.Environment or [ ]) == 1 then
+                      lib.removePrefix "${cominUnitVariable}=" (lib.head unit.serviceConfig.Environment)
+                    else
+                      null;
+                }
+              else
+                null;
             signersRestart =
               if nixos then
                 lib.mapNullable (unit: lib.splitString " " unit.serviceConfig.ExecStart) (
@@ -599,6 +627,13 @@ let
     inherit class;
     record = "/var/log/deploy-record.jsonl";
     settle = 60;
+    # How long after the settle a unit that failed in the switch has to work
+    # again. confirmWindow counts from the relink of the running system, so
+    # the settle, this and cominTimeout leave room in it for the units' starts.
+    # Such a unit counts as working once it stayed active for `steady` seconds
+    # of these, so one that fails soon after each start does not.
+    recover = 90;
+    steady = 15;
     probeTimeout = 10;
     probeInterval = 5;
     # The longest a `comin status` read may take; no answer rejects the
@@ -638,6 +673,8 @@ in
       lastHost
       cominAuth
       sourceEnvironment
+      cominUnitIdentity
+      cominUnitVariable
       sourceSlug
       inSource
       principal

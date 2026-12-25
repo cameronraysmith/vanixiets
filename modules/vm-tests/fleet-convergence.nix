@@ -8,7 +8,8 @@
 # system GRUB would start by default, once before a release was confirmed,
 # loses the health check between the start-up step and the convergence line,
 # has a confirmation refused after the watcher's window ended, goes back one
-# release by hand, and takes and refuses heads signed by a
+# release by hand, confirms a release in whose switch a unit failed and
+# recovered, and takes and refuses heads signed by a
 # key that releases, a rollback and a push deploy add to and remove from its
 # allowed-signers file, with nothing in the script restarting comin. One
 # release names a machine key the target gets only later, and one carries a
@@ -283,6 +284,9 @@ in
               fleetConvergence.healthConfigOf "target" "nixos"
               // {
                 settle = 8;
+                # With the settle inside the gate's confirmWindow above.
+                recover = 8;
+                steady = 3;
                 probeInterval = 1;
                 probes = {
                   inherit forge;
@@ -484,7 +488,21 @@ in
                 additionalPaths = [ config.system.build.toplevel ] ++ inputSources;
               };
               specialisation = {
-                next.configuration.environment.etc."deployed".text = "next";
+                next.configuration = {
+                  environment.etc."deployed".text = "next";
+                  # Fails once when told to, and works at its automatic
+                  # restart, after the settle.
+                  systemd.services.flaky = {
+                    wantedBy = [ "multi-user.target" ];
+                    serviceConfig = {
+                      Type = "oneshot";
+                      RemainAfterExit = true;
+                      Restart = "on-failure";
+                      RestartSec = 10;
+                    };
+                    script = "if [ -e /var/lib/flaky ]; then rm /var/lib/flaky; exit 1; fi";
+                  };
+                };
                 held.configuration.environment.etc."deployed".text = "held";
                 broken.configuration.systemd.services.broken = {
                   wantedBy = [ "multi-user.target" ];
@@ -783,7 +801,8 @@ in
                 assert current() == HELD and starts_from() == HELD
                 await_watcher_end()
 
-            with subtest("a convergence substitutes the whole system and builds nothing"):
+            with subtest("a convergence substitutes the whole system and builds nothing, and a unit that fails in its switch and recovers does not return it"):
+                target.succeed("touch /var/lib/flaky")
                 v1 = systems["v1"]
                 m1 = main_commit("v1", v1)
                 # As a release that every server takes at once is written.
@@ -816,6 +835,9 @@ in
                 # accepted it; the timer is off.
                 target.succeed(f"journalctl -u fleet-converge-gate --no-pager | grep -q 'main {m1[:12]}) accepted'")
                 assert kind("rejected") == [], kind("rejected")
+                target.fail("test -e /var/lib/flaky")
+                deployment = comin_status()["deployer"]["deployment"]
+                assert deployment["status"] == "failed" and deployment["error_msg"].endswith("exit status 4"), deployment
 
             with subtest("a release that leaves the system as it is gets a line that says nothing was activated"):
                 before = record()
@@ -949,6 +971,7 @@ in
                 assert starts_from() == HELD and not is_generation(broken["out"])
                 rejected = [l for l in kind("rejected") if l["commit"] == mf]
                 assert len(rejected) == 1 and rejected[0]["rejected"] == df, kind("rejected")
+                assert "not working again: broken.service" in rejected[0]["reason"], rejected
                 assert "failed unit broken.service" in rejected[0]["reason"], rejected
                 assert not any(l["commit"] == mf for l in kind("converged"))
                 # One high-priority post of it, naming the host and the commit.
@@ -1171,7 +1194,7 @@ in
                 await_unsigned(unlisted)
                 assert current() == restored["out"]
 
-            with subtest("a push deploy that adds a signer makes comin read it"):
+            with subtest("a push deploy that changes comin's unit restarts comin, which reads the added signer"):
                 target.succeed("install -m 600 ${machineKeys}/key.txt /var/lib/sops-nix/key.txt")
                 deployer.succeed(f"touch /var/lib/test-cache/$(basename {adds_signer['out']})")
                 main_commit("pushed-signer", adds_signer)
