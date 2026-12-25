@@ -318,6 +318,8 @@ just docs tail
 ## Troubleshooting
 
 **nixbot/nix-build fails:** rebuild the named check locally with `nix build -L .#checks.x86_64-linux.<name>`.
+To repeat a build that failed for a temporary reason, such as a browser test that timed out on a busy Mac, sign in to nixbot and restart it there; that takes write access to the repository.
+A new commit repeats it only if its files differ, because nixbot reuses the result of an identical tree, a failed one included.
 
 **nixbot/effects fails on a pull request:** one of the effect dependencies failed to build, usually a rehearsal.
 Build `deploy-docs-rehearsal`, `release-rehearsal`, or `publish-evidence-rehearsal` with `-L` to see the program output against the stubs.
