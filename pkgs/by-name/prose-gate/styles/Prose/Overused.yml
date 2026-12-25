@@ -1,0 +1,40 @@
+# `Slop.Overused` without the words that are exact here: underscore the
+# character, utilization the metric, a holistic review, an elevated privilege,
+# `stands as a`, and `leverage` as a noun.
+extends: existence
+message: "'%s' is a stock word: say what is meant, or leave it out."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\brobust\b'
+  - '\bseamless(?:ly)?\b'
+  - '\bmyriad\b'
+  - '\bplethora\b'
+  - '\bcutting[-\s]edge\b'
+  - '\bstate[-\s]of[-\s]the[-\s]art\b'
+  - '\bcomprehensive(?:ly)?\b'
+  - '\bmeticulous(?:ly)?\b'
+  - '\bprofound(?:ly)?\b'
+  - '\btransformative\b'
+  - '\bunprecedented\b'
+  - '\bintricate(?:ly)?\b'
+  - '\bmultifaceted\b'
+  - '\bnuanced\b'
+  - '\bpivotal\b'
+  - '\bcrucial(?:ly)?\b'
+  - '\bvital(?:ly)?\b'
+  - '\bempower(?:s|ed|ing)?\b'
+  - '\bfoster(?:s|ed|ing)?\b'
+  - '\bfacilitat(?:e|es|ed|ing)\b'
+  - '(?<!high-)(?<!the\s)\bleverag(?:e|es|ed|ing)\b'
+  - '\bshowcas(?:e|es|ed|ing)\b'
+  - '\bspearhead(?:s|ed|ing)?\b'
+  - '\bstreamlin(?:e|es|ed|ing)\b'
+  - '\bbolster(?:s|ed|ing)?\b'
+  - '\bgarner(?:s|ed|ing)?\b'
+  - '\bglean(?:s|ed|ing)?\b'
+  - '\ba\s+wealth\s+of\b'
+  - '\bplays\s+a\s+(?:key|crucial|vital|pivotal|critical)\s+role\b'
+  - '\bserves\s+as\s+a\b'
+  - '\bin\s+the\s+world\s+of\b'

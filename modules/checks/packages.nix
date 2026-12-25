@@ -181,6 +181,10 @@
             package-pi-openai-server-compaction.class = "small";
             package-pi-vim.class = "small";
             package-playwright-cli.class = "small";
+            package-prose-gate = {
+              class = "medium";
+              measured = false;
+            };
             package-pull-request-notes.class = "small";
             package-quarto-bin.class = "small";
             package-rauthy = {
@@ -367,6 +371,10 @@
             package-pi-openai-server-compaction.class = "medium";
             package-pi-vim.class = "small";
             package-playwright-cli.class = "medium";
+            package-prose-gate = {
+              class = "medium";
+              measured = false;
+            };
             package-pull-request-notes.class = "small";
             package-quarto-bin.class = "medium";
             package-radicle-desktop.class = "medium";

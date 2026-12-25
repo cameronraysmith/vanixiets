@@ -197,7 +197,7 @@ Each entry's reference below is normalized to a bare skill name rather than repr
 - prose clarity (sentence-level writing discipline, reader processing cost, calibrated claims, editing others' text): `preferences-prose-clarity`
 - essential complexity (complexity pays rent in domain invariants; refinement-chain care scaling; falsifiable rigor, sorry-debt): `preferences-essential-complexity`
 - git history cleanup: `preferences-git-history-cleanup`
-- comment cleanup (uncomment-driven noise-comment removal, load-bearing marker preservation; operational arm of the code-comments policy): `preferences-comment-cleanup`
+- comment cleanup (uncomment-driven noise-comment removal, protected-marker preservation; operational arm of the code-comments policy): `preferences-comment-cleanup`
 - jj workflow (full): `jj-workflow`
 - jj history cleanup (atomic reorder/squash/split, conventional-commit narrative; jj analog of git history cleanup): `jj-history-cleanup`
 - documentation (three tiers — user-facing Diataxis, development AMDiRE, and the local README hierarchy with its index/leaf roles and earns-its-place bar; prose defers to prose-clarity, diagrams to architecture-diagramming): `preferences-documentation`

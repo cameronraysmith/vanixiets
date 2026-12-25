@@ -1,0 +1,13 @@
+# The open lists and the undecided choice of `STE.Ambiguity`. Its other
+# patterns match `e.g.` and `i.e.`, which are
+# our house style, the slash in file paths and repository names, and
+# `if necessary` and `as required`, which state a condition.
+extends: existence
+message: "'%s' leaves something open: name the items or what they have in common, or name both alternatives."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\band\s*/\s*or\b'
+  - '(?<![/\w.-])etc\b(?!/|\.\w)\.?'
+  - '\band\s+so\s+(?:on|forth)\b'

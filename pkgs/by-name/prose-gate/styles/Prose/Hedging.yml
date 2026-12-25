@@ -1,0 +1,22 @@
+# `Slop.Hedging` without `consider whether`, an instruction in our skills, and
+# `in theory`, which contrasts with practice.
+extends: existence
+message: "'%s' is a hedge without information: commit to the claim or say what is uncertain."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\bit\s+could\s+be\s+argued\b'
+  - '\bsome\s+(?:might|would|may)\s+(?:say|argue)\b'
+  - '\bgenerally\s+speaking\b'
+  - '\bin\s+many\s+ways\b'
+  - '\bto\s+some\s+extent\b'
+  - '\bmore\s+often\s+than\s+not\b'
+  - '\bcan\s+be\s+seen\s+as\b'
+  - '\barguably\b'
+  - '\bin\s+most\s+cases\b'
+  - '\bfor\s+the\s+most\s+part\b'
+  - '\bshould\s+probably\b'
+  - '\bwe\s+(?:may|might)\s+want\s+to\b'
+  - '\bit\s+might\s+make\s+sense\s+to\b'
+  - '\bideally,'

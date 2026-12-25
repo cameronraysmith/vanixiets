@@ -1,0 +1,21 @@
+# The entries of `STE.Dictionary` whose short word always means the same. The
+# others trade a precise term for a wider one, such as `verify` for `check`;
+# `prior to` is left out because it also matches a Bayesian prior.
+# `utilize` is here and not in Overused because `use` always replaces the verb, while the metric `utilization` passes.
+extends: substitution
+message: "Write '%s' instead of '%s'."
+level: error
+ignorecase: true
+swap:
+  ascertain(?:s|ed|ing)?: find out
+  commenc(?:e|es|ed|ing): start
+  endeavou?r(?:s|ed|ing)?: try
+  in\s+order\s+to: to
+  in\s+the\s+event\s+that: if
+  in\s+the\s+vicinity\s+of: near
+  numerous: many
+  procur(?:e|es|ed|ing): buy
+  purchas(?:e|es|ed|ing): buy
+  utiliz(?:e|es|ed|ing): use
+  with\s+reference\s+to: about
+  with\s+the\s+exception\s+of: except for

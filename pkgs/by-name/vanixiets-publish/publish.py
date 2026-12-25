@@ -21,7 +21,10 @@ MAIN = "main@origin"
 WAIT_SECONDS = 60
 WAIT_LIMIT_SECONDS = 3 * 60 * 60
 PARKED_DIVERGENT_CHANGE = "mxptywwq"
-COMMENT_GATE = "VANIXIETS_COMMENT_GATE"
+GATES = (
+    ("COMMENT_GATE", "comment gate", "state each comment's reason without the id, date, measurement, path or banner the gate names"),
+    ("PROSE_GATE", "prose gate", "reword each line the gate names, or write its exception into .prose-exceptions"),
+)
 
 _ASCII = re.ASCII
 TRAILER = re.compile(r"[A-Za-z][A-Za-z0-9-]*: \S", _ASCII)
@@ -39,7 +42,7 @@ LINK_REFERENCE = re.compile(
     r"(?<![\w.-])(?:(?:www|redirect)\.)?github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull|discussions)/\d+",
     re.I | _ASCII,
 )
-GATE_FINDING = re.compile(r"\S.*?:\d+: B-[A-Z]+: ", _ASCII)
+GATE_ADVISORY = re.compile(r"\S.*?:\d+: B-[A-Z]+: |(?:comment|prose)-gate: not judged: ", _ASCII)
 
 
 class Stop(Exception):
@@ -315,28 +318,32 @@ def push(checkout, change, rev, bookmark, published):
     say(f"pushed {bookmark} at {rev[:12]}")
 
 
-def judge_comments(commits):
-    """Run the comment gate on each (commit, description) against the commit's first parent, before anything is pushed.
+def judge_commits(commits):
+    """Run each gate on each (commit, description) against the commit's first parent, before anything is pushed.
 
     Advisory findings are printed; blocking findings in any commit, or a gate that cannot finish, stop the publish.
     """
-    gate = os.environ.get(COMMENT_GATE)
-    if not gate:
-        raise Stop(f"COMMENT_GATE_FAILED ${COMMENT_GATE} names no comment gate: run publish from its package; nothing pushed")
-    blocked = []
-    for commit, description in commits:
-        subject = description.partition("\n")[0]
-        label = f"{commit[:12]} {subject}"
-        result = subprocess.run([gate, "--base", f"{commit}^", "--head", commit], text=True, capture_output=True)
-        advisory = [line for line in result.stderr.splitlines() if GATE_FINDING.match(line) or line.startswith("comment-gate: not judged: ")]
-        if advisory:
-            print(f"comment gate advisory in {label}:\n" + "\n".join(advisory), file=sys.stderr, flush=True)
-        if result.returncode == 1:
-            blocked.append(f"COMMENT_GATE_BLOCKED {label}\n{result.stdout.rstrip()}")
-        elif result.returncode != 0:
-            raise Stop(f"COMMENT_GATE_FAILED {label}: exit {result.returncode}: {(result.stderr or result.stdout).strip()}; nothing pushed")
-    if blocked:
-        raise Stop("\n".join(blocked) + "\nstate each comment's reason without the id, date, measurement, path or banner the gate names; nothing pushed")
+    stops = []
+    for code, name, remedy in GATES:
+        gate = os.environ.get(f"VANIXIETS_{code}")
+        if not gate:
+            raise Stop(f"{code}_FAILED $VANIXIETS_{code} names no {name}: run publish from its package; nothing pushed")
+        blocked = []
+        for commit, description in commits:
+            subject = description.partition("\n")[0]
+            label = f"{commit[:12]} {subject}"
+            result = subprocess.run([gate, "--base", f"{commit}^", "--head", commit], text=True, capture_output=True)
+            advisory = [line for line in result.stderr.splitlines() if GATE_ADVISORY.match(line)]
+            if advisory:
+                print(f"{name} advisory in {label}:\n" + "\n".join(advisory), file=sys.stderr, flush=True)
+            if result.returncode == 1:
+                blocked.append(f"{code}_BLOCKED {label}\n{result.stdout.rstrip()}")
+            elif result.returncode != 0:
+                raise Stop(f"{code}_FAILED {label}: exit {result.returncode}: {(result.stderr or result.stdout).strip()}; nothing pushed")
+        if blocked:
+            stops.append("\n".join(blocked) + f"\n{remedy}; nothing pushed")
+    if stops:
+        raise Stop("\n".join(stops))
 
 
 def publish(checkout, args):
@@ -373,7 +380,7 @@ def publish(checkout, args):
 
     merges = set(checkout.commit_ids(f"(::{rev} ~ ::{MAIN}) & merges()"))
     judged = [(c, d) for c, d in zip(commits, descriptions) if c not in merges]
-    judge_comments(judged)
+    judge_commits(judged)
 
     if published == rev:
         say(f"{args.bookmark} already at {rev[:12]}")

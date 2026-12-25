@@ -1,7 +1,7 @@
 ---
 name: preferences-nix-checks-architecture
 description: >
-  Design hermetic, cacheable nix flake checks for comprehensive repository validation.
+  Design hermetic, cacheable nix flake checks that validate a whole repository.
   Use when structuring checks in flake-parts modules, wrapping language tools as pure
   derivations, designing nix-unit structural invariants, or planning NixOS VM integration
   tests. Also load when the 8-category check taxonomy (format, secrets-scan, lint,

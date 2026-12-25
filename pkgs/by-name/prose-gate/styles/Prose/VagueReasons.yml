@@ -1,0 +1,13 @@
+# `Slop.VagueReasons` without `as expected`, which reports a result here.
+extends: existence
+message: "'%s' stands where a reason belongs: give the reason."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\bfor\s+(?:various|obvious|a\s+variety\s+of)\s+reasons\b'
+  - '\bdue\s+to\s+the\s+nature\s+of\b'
+  - '\bfor\s+performance\s+reasons\b'
+  - '\bfor\s+safety\s+reasons\b'
+  - '\bthis\s+is\s+by\s+design\b'
+  - '\bfor\s+legacy\s+reasons\b'

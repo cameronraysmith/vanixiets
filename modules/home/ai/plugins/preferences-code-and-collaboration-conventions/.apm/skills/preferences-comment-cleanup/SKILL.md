@@ -1,6 +1,6 @@
 ---
 name: preferences-comment-cleanup
-description: Uncomment-driven workflow for auditing and removing noise comments while preserving load-bearing markers, as the operational arm of the code-comments policy. Load when you remove comments, strip comments, uncomment or declutter code, run a comment cleanup, or systematically prune noise comments across a subtree.
+description: Uncomment-driven workflow for auditing and removing noise comments while preserving protected markers, as the operational arm of the code-comments policy. Load when you remove comments, strip comments, uncomment or declutter code, run a comment cleanup, or systematically prune noise comments across a subtree.
 ---
 
 # Comment cleanup
@@ -55,7 +55,7 @@ uncomment modules/apps --dry-run --diff -j 0
 
 ### 2. Classify
 
-Fan out the candidate removals across parallel agents, sorting each into `mandatory-keep`, `essential-keep`, or `slop-cut`, seeded by the `preferences-style-and-conventions` §"Code comments" load-bearing carve-out list.
+Fan out the candidate removals across parallel agents, sorting each into `mandatory-keep`, `essential-keep`, or `slop-cut`, seeded by the `preferences-style-and-conventions` §"Code comments" list of protected comments.
 When a recurring pattern needs to be spared for this run without editing the shared config, re-run census with `-i "<pattern>"` to confirm the narrower diff before committing to that classification.
 When a comment must survive permanently rather than for one run, write the decision back with `uncomment keep --id <id>` (or `--from` a filtered scan report) instead of hand-editing `~keep` markers, and remember that `~keep` extends over the whole contiguous comment run.
 Adversarially verify every proposed cut before applying, treating a wrong deletion of a rationale comment as high-severity.

@@ -137,6 +137,15 @@ drv-diff-rejudge dir allow="":
 comment-gate rev:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#comment-gate" -- --rev "$1"
 
+# Like comment-gate, it runs as of origin/main; try a change to the gate with
+# `nix run .#prose-gate -- --rev <change>`.
+# Usage: just prose-gate @-
+[doc('Judge the Markdown and comment lines one jj change adds or edits for stock phrases, with the gate as of origin/main')]
+[group('agents')]
+[positional-arguments]
+prose-gate rev:
+    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#prose-gate" -- --rev "$1"
+
 # Running the app as of origin/main means other sessions' uncommitted files cannot
 # break its evaluation (pkgs/by-name/vanixiets-publish/README.md).
 # Usage: just publish <change> <bookmark> <title> [lead-file] [--hold] [--wait]

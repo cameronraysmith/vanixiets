@@ -1,0 +1,19 @@
+# `Slop.SelfPraise` without `best practices`, the title of documents we cite,
+# and `gracefully`, the established word for an orderly shutdown.
+extends: existence
+message: "'%s' praises: say what would break without it."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\bfor\s+(?:better\s+)?readability\b'
+  - '\bfor\s+clarity\b'
+  - '\bmore\s+maintainable\b'
+  - '\bcleaner\s+and\s+more\b'
+  - '\b(?:elegantly|seamlessly|robustly)\b'
+  - '\bthis\s+ensures\s+that\b'
+  - '\bensur(?:es|ing)\s+correctness\b'
+  - '\b(?:properly|correctly)\s+handles?\b'
+  - '\bhandles?\s+(?:this|it|the\s+case)\s+gracefully\b'
+  - '\bmakes\s+the\s+code\s+(?:more|easier)\b'
+  - '\bis\s+the\s+(?:cleanest|simplest|most\s+elegant)\s+way\b'

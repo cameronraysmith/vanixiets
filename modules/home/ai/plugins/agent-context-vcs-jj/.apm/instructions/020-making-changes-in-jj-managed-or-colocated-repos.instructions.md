@@ -27,7 +27,7 @@ That is what the rule below protects, and every other rule follows from it, incl
 The working copy pointer `@` never moves.
 Relocating `@` onto a single chain dismantles the integration and strands any concurrent editor coordinating through the shared wip.
 Create a change with `jj new --no-edit`, which leaves `@` in place, and land work with `jj squash --into <change> --use-destination-message --keep-emptied`.
-Both squash flags are load-bearing: `-u` reuses the destination's description instead of opening the description-merge editor, which hangs a non-interactive session, and `-k` preserves the source, because without `-i` or path arguments a squash always exhausts `@`, and an exhausted source is abandoned and recreated with a new change id and no description.
+Both squash flags are required: `-u` reuses the destination's description instead of opening the description-merge editor, which hangs a non-interactive session, and `-k` preserves the source, because without `-i` or path arguments a squash always exhausts `@`, and an exhausted source is abandoned and recreated with a new change id and no description.
 Path-scoped squash is not exempt when the paths exhaust the source.
 
 Because edits land in the integrated surface unattributed, accumulated change is routed down to the chain it belongs to rather than committed in place: path-scoped `jj squash` for what you can name, `jj absorb --into 'trunk()..<your-chain>' <paths>` for what blame can route, `jj split` for a change spanning boundaries.
