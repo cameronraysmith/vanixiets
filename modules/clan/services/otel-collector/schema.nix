@@ -286,9 +286,9 @@
     # process.memory.usage is stored only for processes holding at least
     # minBytes.<platform>; each point is one process, so an executable is
     # stored when any one of its processes reaches the floor (ADR-003 item 16).
-    # ADR-004's per-host bound of 30 distinct names has no collector stage
-    # at contrib 0.155.0; S1 records the observed count at deployment and
-    # S4's otel-envelope adds its regulator. The scraper reports RSS on both
+    # ADR-004's per-host bounds on distinct names have no collector stage
+    # at contrib 0.155.0; otel-envelope regulates them (`budget` below).
+    # The scraper reports RSS on both
     # platforms (process_scraper.go:321-326), and on darwin RSS counts each
     # process's mapped share of the dyld shared cache and frameworks, so
     # ordinary daemons hold 65-300 MiB; darwin's floor is the smallest of
@@ -372,7 +372,12 @@
       # B2 judge it beside fleet, with labelValues per label.
       agentActiveSeries = 2000;
       labelValues = 200;
+      # Per host: names stored in at least processStandingMinutes minutes of
+      # one hour, and names stored at all in 24 h. The programs a build runs
+      # count toward the second alone.
       processNames = 30;
+      processStandingMinutes = 30;
+      processNamesDaily = 200;
       units = 40;
       launchdLabels = 30;
       devloopRows = 100000;

@@ -406,7 +406,7 @@ The machine SHALL run a telemetry store package whose version matches `^[0-9]+\.
 ### Requirement: The collector's configuration bounds what it gathers
 
 The machine SHALL configure each agent host's collector so that per-process memory carries no per-process identifier and covers only processes holding at least the host platform's floor, 64 MiB on a NixOS host and 384 MiB on a darwin host, and node_exporter's series pass a keep-list.
-The ingress host's `otel-envelope` SHALL regulate ADR-004's 30 process names per host.
+The ingress host's `otel-envelope` SHALL regulate ADR-004's bounds of 30 standing process names per host and 200 process names per host in 24 hours.
 
 **Discharged by**: the evaluation-time collector check (R3.1) with its mutants; the agent module's assertions with their overrides; `checks.x86_64-linux.otel-collector-darwin`'s clauses with their mutants `seventhIdentityAttribute`, `processEndpoint`, `diskIncludeAll` and `otlpFeedsLogs`, and its `fleetKeptBelowFloor` case with the mutant `keepListIgnored`; the darwin fragment's assertion that each long-running `org.nixos.*` daemon matches exactly one glob of `process.darwinFleetExecutables`; nixpkgs' build-time `otelcol-contrib validate` and the darwin check's `otelcol-contrib validate`; `fleet-ingress-interface` requirement `otel-envelope on the ingress host regulates the fleet budget`; resting, for the darwin floor, on world assumption `A77 — macOS resident size counts each process's mapped share of the shared cache, so ordinary processes read tens to hundreds of MiB`.
 
@@ -447,7 +447,7 @@ The ingress host's `otel-envelope` SHALL regulate ADR-004's 30 process names per
 
 #### Scenario: A host stores too many process names
 
-- **WHEN** `fleet-ingress` writes 31 distinct `process_executable_name` values for one host
+- **WHEN** `fleet-ingress` writes 31 distinct `process_executable_name` values for one host in each of 30 minutes, or 201 in one minute
 - **THEN** the ingress host's `otel-envelope` fails on its next hourly run
 
 #### Scenario: The darwin agent's configuration is checked
