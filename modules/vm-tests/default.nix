@@ -15,6 +15,13 @@
 # its build free of a hook that waits for a debugger.
 # flake.lib.vmTestForbiddenOptions lists the options a test sets of those;
 # checks.x86_64-linux.vm-test-forbidden-options shows each one named.
+#
+# On a Mac the driver runs as an ordinary program. nix-daemon is a Background
+# job there with low-priority I/O, which every process of a build inherits:
+# while other programs keep all processors busy, a machine then stands still
+# for seconds at a time and the test runs out of time. macOS's class between
+# the two, `utility`, starves as well. taskpolicy is the host's own program: on a
+# Mac whose builds are closed off from the host, a test fails at that line.
 {
   lib,
   flake-parts-lib,
@@ -60,7 +67,22 @@ in
     };
 
     perSystem = flake-parts-lib.mkPerSystemOption (
-      { config, system, ... }:
+      {
+        config,
+        pkgs,
+        system,
+        ...
+      }:
+      let
+        inherit (pkgs.stdenv.hostPlatform) isDarwin;
+        asOrdinaryProgram =
+          test:
+          test.overrideTestDerivation (old: {
+            buildCommand = ''
+              /usr/sbin/taskpolicy -a -d important "$BASH" -e ${pkgs.writeText "run-test" old.buildCommand}
+            '';
+          });
+      in
       {
         _file = ./default.nix;
         options.vmTests = lib.mkOption {
@@ -77,7 +99,11 @@ in
             in
             lib.throwIf (forbidden != [ ])
               "vmTests.${system}.${name} sets ${lib.concatStringsSep ", " forbidden}; a committed test keeps its script linted and type-checked and carries no debug hook or SSH backdoor"
-              (test.extend { modules = [ { globalTimeout = testSizeLimits.${entry.class}; } ]; })
+              (
+                (if isDarwin then asOrdinaryProgram else lib.id) (
+                  test.extend { modules = [ { globalTimeout = testSizeLimits.${entry.class}; } ]; }
+                )
+              )
           );
         };
       }

@@ -8,6 +8,21 @@ Implemented by S0 of `openspec/changes/k3s-nixos-vm-tests/` (the identity-free r
 Every decision governs the sibling cluster `kubernetes/clusters/cryolite` (ADR-007 D7.15, named in D7.20).
 The programme-level view is `../cryolite-charter.md`.
 
+### Superseded in part, 24 December 2026
+
+On 24 December 2026 the repository owner agreed that every new cluster starts from Git: its machines run NixOS and k3s, NixOS installs Flux at boot, Flux follows a Git branch, our programs run from fixed Nix store paths through nixkube, and we build no container images.
+He also agreed that commits are signed before the first real cluster.
+The repository owner names the keys that are listed then.
+The OpenSpec change `openspec/changes/k3s-nixos-vm-tests/` works this out and is the source of the replacements named below.
+Where the first real cluster runs, and whether it is the one on Hetzner planned here, is not decided.
+
+| Decided in September 2026 | Replaced by |
+|---|---|
+| a cosign key pair belongs to T0 (D10.1) | none; the public keys that sign commits are not secret, and their private halves belong to the people or the service that signs |
+| Flux reconciles from a digest in the closure (D10.2, D10.4) | Flux follows the cluster branch, which the node image names |
+
+A decision or table row that this has overtaken carries a notice "Superseded (24 December 2026)" or "Superseded in part"; its text is kept as it was decided. A notice at the head of a section holds for the whole section. What carries no notice stands.
+
 ## Context
 
 ADR-009 makes the nodes of `cryolite` Cluster API objects that CAPH creates from a snapshot and deletes on every flake bump.
@@ -53,6 +68,8 @@ This is the reason machine M4 (D10.5) exists at all, and the reason it is a prov
 
 ### D10.1: three identity tiers [new, rev 2; D-c]
 
+Superseded in part (24 December 2026): the cosign key is dropped from T0 and from the public halves that a snapshot may hold; the public keys that sign commits may be in it.
+
 | Tier | Property | Members | Where it lives |
 |---|---|---|---|
 | T0 cluster identity | stable; generated once by Clan vars generators; sops-encrypted in the repository under `secrets/clusters/cryolite/` | k3s join token; pre-provisioned k3s CA set (server CA, client CA, etcd CA; F10.1); Flux SOPS age key (ADR-008 D8.9); Cosign signing key (ADR-008 D8.14); SSH CA; etcd-S3 credentials; later the admin-overlay gateway peer key (ADR-009 D9.15) | repository (encrypted); management-cluster Secrets during bootstrap; the workload cluster after pivot |
@@ -67,6 +84,8 @@ Nodes are not Clan machines: they have no entry in the Clan inventory, no vars d
 Public halves of T0 material (the SSH CA public key, authorized user keys, the Cosign public key) may be baked into the snapshot; private halves may not, so the snapshot is secret-free (D10.4).
 
 ### D10.2: four bootstrap levels; L0 is a regulator target [new, rev 2; D-e]
+
+Superseded in part (24 December 2026): in L3, Flux reconciles from the cluster branch, not from a digest in the closure. A running cluster also reads its Git host and our Nix cache, services outside L0, where the earlier plan read GHCR.
 
 | Level | What exists | Lifetime |
 |---|---|---|
@@ -86,6 +105,8 @@ Terranix therefore stays what it is for the fleet hosts (magnetite, cinnabar), w
 Revision 1 of ADR-009 (D9.1) kept Terranix "to provision the seed/management host"; with L1 empty there is nothing for it to provision.
 
 ### D10.4: T0 material reaches a node at first boot through `contentFrom.secret`; snapshots are secret-free and per role [new, rev 2; D-c]
+
+Superseded in part (24 December 2026): no root `OCIRepository` is delivered. The snapshot holds the `GitRepository`, the first `Kustomization` and the public keys for commits; the secrets still arrive through `contentFrom.secret`.
 
 Every T0 item a node needs is a `KThreesConfig.spec.files[]` entry with `contentFrom.secret{name,key}` (F10.2) naming a Secret in the management cluster's namespace for `cryolite`, created from the sops-decrypted Clan vars by the L2 apply step:
 
@@ -113,6 +134,8 @@ M4 is run by the `apps.k8s.hetzner-snapshot-publish` effect and is never visible
 After pivot the set of running machines is M1 (idle), M5, M6, and the load balancer; a flake bump replaces M5 and M6 with successors that share none of their T1 material.
 
 ### D10.6: the `k8s-node-identity-free` regulator [new, rev 2; D-c]
+
+Superseded in part (24 December 2026): the check reads the files rendered for the cluster branch, where the text says the rendered Flux artifact.
 
 `checks.<system>.k8s-node-identity-free-cryolite` (`modules/kubernetes/identity.nix`, ADR-007 D7.17) evaluates the rendered `capi-cryolite` CRs, the rendered Flux artifact, the Clan inventory, and the sops file index under `secrets/clusters/cryolite/`, and fails if any of them names a node or a node key: a `Machine` name pattern, a node hostname, an SSH host key or its fingerprint, a Cilium WireGuard public key, or a `CiliumNode` name.
 It is KVM-free (T1) and runs from S0 with the CRs stubbed to what `kubernetes/clusters/cryolite/` renders at that stage; from S3 it consumes the real render.
@@ -177,6 +200,7 @@ Terranix's involvement stops at the bucket and its key; D10.3 stands.
 
 - ADR-007: scope (D7.15), module tree (D7.17), stage plan (D7.18); `k8s-node-identity-free` is an S0 leaf there.
 - ADR-008: the Flux SOPS age key (D8.9) and Cosign key (D8.14) are T0 members.
+  Superseded in part (24 December 2026): there is no Cosign key.
 - ADR-009: CAPI, the air-gapped shim (D9.2), `files[]` delivery (D9.7), the image path (D9.16, D9.18), the overlay whose gateway key is T0 (D9.15), handler B (D9.17), the spend gate (D9.19), and the Terranix side of the etcd-S3 bucket (D9.21).
 - `../cryolite-charter.md`: the programme charter; carries the M1–M6 and L0–L3 tables forward and the open questions this record leaves.
 - `openspec/changes/k3s-nixos-vm-tests/`: S0 carries R10.1 and R10.2.

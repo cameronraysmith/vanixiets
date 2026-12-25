@@ -83,6 +83,9 @@ in
         tincr-mesh = {
           class = "medium";
           reason = "seven VMs boot before the first case, leaving too little of the small limit for the cases";
+          # Measured peak of its QEMU processes, rounded up; the VMs are
+          # configured with more than twice as much.
+          guestMemoryMiB = 3584;
         };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {

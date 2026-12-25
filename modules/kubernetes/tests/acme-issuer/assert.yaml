@@ -1,0 +1,7 @@
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: step-ca-acme
+status:
+  (length(conditions[?type=='Ready' && status=='True']) > `0`): true

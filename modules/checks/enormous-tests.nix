@@ -1,12 +1,20 @@
 # checks.x86_64-linux.enormous-tests (declare-test-size-classes design D11,
 # G6): enormous-tests.service's script run against a stub `nix` and a stub
 # `nix-eval-jobs`, so the logic that decides what a run is runs without a
-# runtime test. The fixture revision has six tests:
+# runtime test. The scripts run with the stubs alone on PATH, less than the unit
+# gives them. The fixture revision has eleven tests:
 #   big-pass       enormous, built, the driver's line: passed, its script time
 #   big-present    enormous, its output already in the store: present, no build
 #   t-evalerror    did not evaluate: failed, no derivation
 #   t-fail         medium, the build fails; a dependency's log carries a
 #                  `test script finished in` line, which is not the test's: failed
+#   t-fits         large, needs 5352 + 3840 MiB, which only "available" and the
+#                  ZFS cache above its minimum together give: passed
+#   t-late         large, needs one MiB more, which is there at the second look:
+#                  passed
+#   t-locked       small, never gets the build lock: not_run, with that reason
+#   t-nomem        large, needs one MiB more than t-fits: not_run, no build
+#   t-pressure     small, memory pressure never falls: not_run, with that reason
 #   t-substituted  small, the build succeeds without the driver's line: present
 #   t-timeout      small, the driver's timer fires: timed_out, the 60 s limit
 # The judge requires those records in that order (the enormous tests first),
@@ -14,11 +22,15 @@
 # not already present, each with `--builders ''`; one evaluation under
 # `nix-eval-jobs --gc-roots-dir`; a root per passing or present test and the
 # stale root of a test no longer declared removed; and exit 1. A second
-# revision whose two tests pass or are present must exit 0.
+# revision whose two tests pass or are present must exit 0, and a third whose
+# one test is not run must exit 1.
 # Each mutant of the script, alone, must fail the judge's named clause:
 # presentAsPassed (a build without the driver's line recorded as passed),
 # timeoutAsFailure (the timeout line not read), exitZero (exit 0 after a
-# failure) and buildPresent (no store lookup before building).
+# failure), buildPresent (no store lookup before building), buildAnyway (too
+# little memory does not stop the build), bashByName (bash looked up on PATH),
+# cacheIgnored (only "available" counts), oneLook (no second look for memory) and
+# notRunSilent (a test not run leaves exit 0).
 { self, lib, ... }:
 let
   inherit (self.lib.enormousTestsRun) runner;
@@ -37,8 +49,33 @@ let
       clause = "t-timeout";
     };
     exitZero = {
-      old = ''exit "$failed"'';
-      new = ''exit "$((failed * 0))"'';
+      old = ''exit "$((failed + not_run > 0))"'';
+      new = "exit 0";
+      clause = "exit";
+    };
+    buildAnyway = {
+      old = "return 75";
+      new = ":";
+      clause = "t-nomem";
+    };
+    bashByName = {
+      old = ''nix-build-locked "$BASH"'';
+      new = "nix-build-locked bash";
+      clause = "t-fits";
+    };
+    oneLook = {
+      old = ''[ "$try" -ge "$tries" ]'';
+      new = ''[ "$((try * tries))" -ge 1 ]'';
+      clause = "t-late";
+    };
+    cacheIgnored = {
+      old = ''[ "$((available + cache))" -lt "$2" ]'';
+      new = ''[ "$available" -lt "$2" ]'';
+      clause = "t-fits";
+    };
+    notRunSilent = {
+      old = ''exit "$((failed + not_run > 0))"'';
+      new = ''exit "$((failed > 0))"'';
       clause = "exit";
     };
     buildPresent = {
@@ -53,15 +90,23 @@ in
     { pkgs, system, ... }:
     let
       # The runner as the module renders it, with one replacement in its body.
+      settings = {
+        hostName = "fixture-host";
+        tries = 2;
+        pause = 0;
+        proc = "proc";
+      };
       variant =
         name: m:
         assert lib.assertMsg (lib.hasInfix m.old scriptText)
           "enormous-tests check: mutant ${name} found nothing to replace";
-        runner pkgs {
-          hostName = "fixture-host";
-          body = builtins.replaceStrings [ m.old ] [ m.new ] scriptText;
-        };
-      unmutated = runner pkgs { hostName = "fixture-host"; };
+        runner pkgs (
+          settings
+          // {
+            body = builtins.replaceStrings [ m.old ] [ m.new ] scriptText;
+          }
+        );
+      unmutated = runner pkgs settings;
 
       log = derivation: lines: lib.concatMapStrings (l: "${derivation}> ${l}\n") lines;
       job = name: {
@@ -73,7 +118,9 @@ in
         system = "x86_64-linux";
       };
       fixture = pkgs.runCommand "enormous-tests-fixture" { } ''
-        mkdir -p $out/source $out/logs $out/status $out/second
+        mkdir -p $out/source $out/logs $out/status $out/second $out/third $out/proc/spl/kstat/zfs
+        printf 'MemTotal: 16000000 kB\nMemFree: 1 kB\nMemAvailable: 5242880 kB\n' > $out/proc/meminfo
+        printf 'c_min 4 1073741824\nc_max 4 9999999999\nsize 4 5343543296\n' > $out/proc/spl/kstat/zfs/arcstats
         cat > $out/sizes.json <<'EOF'
         ${builtins.toJSON {
           big-pass = {
@@ -91,6 +138,29 @@ in
           t-fail = {
             class = "medium";
             limit = 300;
+          };
+          t-fits = {
+            class = "large";
+            limit = 900;
+            guestMemoryMiB = 5352;
+          };
+          t-late = {
+            class = "large";
+            limit = 900;
+            guestMemoryMiB = 5353;
+          };
+          t-locked = {
+            class = "small";
+            limit = 60;
+          };
+          t-nomem = {
+            class = "large";
+            limit = 900;
+            guestMemoryMiB = 5353;
+          };
+          t-pressure = {
+            class = "small";
+            limit = 60;
           };
           t-substituted = {
             class = "small";
@@ -113,6 +183,14 @@ in
         ${builtins.toJSON (job "big-present")}
         ${builtins.toJSON (job "t-substituted")}
         ${builtins.toJSON (job "big-pass")}
+        ${builtins.toJSON (job "t-nomem")}
+        ${builtins.toJSON (job "t-late")}
+        ${builtins.toJSON (job "t-locked")}
+        ${builtins.toJSON (job "t-pressure")}
+        ${builtins.toJSON (job "t-fits")}
+        EOF
+        cat > $out/third/jobs.jsonl <<'EOF'
+        ${builtins.toJSON (job "t-nomem")}
         EOF
         cat > $out/second/jobs.jsonl <<'EOF'
         ${builtins.toJSON (job "big-pass")}
@@ -138,6 +216,10 @@ in
         }error: builder for '/fixture/t-fail.drv' failed with exit code 1
         EOF
         echo 1 > $out/status/t-fail
+        for name in t-fits t-late t-locked t-nomem t-pressure; do
+          echo "vm-test-run-$name> [9.00s] test script finished in 8.00s" > $out/logs/$name
+          echo 0 > $out/status/$name
+        done
         : > $out/logs/t-substituted
         echo 0 > $out/status/t-substituted
         cat > $out/logs/t-timeout <<'EOF'
@@ -187,13 +269,33 @@ in
         printf '%q ' nix-eval-jobs "$@" >> "$CALLS"; echo >> "$CALLS"
         cat "$JOBS"
         EOF
+        cat > $out/bin/nix-build-locked <<'EOF'
+        #!${pkgs.runtimeShell}
+        gave_up() {
+          echo "nix-build-locked: gave up after 600s waiting $1; the build did not run" >&2
+          exit 75
+        }
+        case "$*" in
+          *t-locked*) gave_up "for the host build lock" ;;
+          *t-pressure*) gave_up "for memory pressure to fall below 20" ;;
+          *t-late*)
+            status=0
+            "$@" || status=$?
+            if [ "$status" = 75 ]; then available=5243904; else available=5242880; fi
+            echo "MemAvailable: $available kB" > proc/meminfo
+            exit "$status"
+            ;;
+        esac
+        exec "$@"
+        EOF
         chmod +x $out/bin/*
       '';
 
       judge = pkgs.writeText "enormous-tests-judge.py" ''
         import json, os, sys
 
-        work, exit_first, exit_second = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+        work = sys.argv[1]
+        exits = [int(code) for code in sys.argv[2:]]
         columns = ${builtins.toJSON columns}
         records = [json.loads(line) for line in open(f"{work}/record.jsonl")]
         calls = open(f"{work}/calls").read().splitlines()
@@ -204,8 +306,8 @@ in
                 failed.append(name)
                 print(f"FAIL {name}: {detail}")
 
-        first, second = records[:6], records[6:]
-        clause("order", [r["test"] for r in first] == ["big-pass", "big-present", "t-evalerror", "t-fail", "t-substituted", "t-timeout"], [r["test"] for r in first])
+        first, second, third = records[:11], records[11:13], records[13:]
+        clause("order", [r["test"] for r in first] == ["big-pass", "big-present", "t-evalerror", "t-fail", "t-fits", "t-late", "t-locked", "t-nomem", "t-pressure", "t-substituted", "t-timeout"], [r["test"] for r in first])
         clause("columns", all(list(r) == columns for r in records), [list(r) for r in records])
         by = {r["test"]: r for r in first}
         want = {
@@ -213,6 +315,11 @@ in
             "big-present": ("present", None, "enormous", 3600),
             "t-evalerror": ("failed", None, "medium", 300),
             "t-fail": ("failed", None, "medium", 300),
+            "t-fits": ("passed", 8000, "large", 900),
+            "t-late": ("passed", 8000, "large", 900),
+            "t-locked": ("not_run", None, "small", 60),
+            "t-nomem": ("not_run", None, "large", 900),
+            "t-pressure": ("not_run", None, "small", 60),
             "t-substituted": ("present", None, "small", 60),
             "t-timeout": ("timed_out", 60000, "small", 60),
         }
@@ -220,16 +327,31 @@ in
             r = by.get(test, {})
             clause(test, (r.get("outcome"), r.get("script_ms"), r.get("class"), r.get("limit_s")) == (outcome, script, klass, limit), r)
         clause("unbuilt", by.get("big-present", {}).get("build_ms") is None and by.get("t-evalerror", {}).get("drv_path") is None, by)
+        memory = {name: tuple(by.get(name, {}).get(k) for k in ("available_mib", "zfs_cache_mib", "needed_mib", "reason")) for name in want}
+        clause("memory", memory == {
+            "big-pass": (5120, 4072, None, None),
+            "big-present": (None, None, None, None),
+            "t-evalerror": (None, None, None, None),
+            "t-fail": (5120, 4072, None, None),
+            "t-fits": (5120, 4072, 9192, None),
+            "t-late": (5121, 4072, 9193, None),
+            "t-locked": (None, None, None, "600s waiting for the host build lock"),
+            "t-nomem": (5120, 4072, 9193, "9192 MiB usable of 9193 MiB needed"),
+            "t-pressure": (None, None, None, "600s waiting for memory pressure to fall below 20"),
+            "t-substituted": (5120, 4072, None, None),
+            "t-timeout": (5120, 4072, None, None),
+        }, memory)
         clause("fields", all(r["host"] == "fixture-host" and r["revision"] == "fixture-rev" for r in records), records)
         builds = sorted(c.split("/fixture/")[1].split(".drv")[0] for c in calls if c.startswith("nix build "))
         # big-pass is built again by the second revision's run.
-        clause("builds", builds == ["big-pass", "big-pass", "t-fail", "t-substituted", "t-timeout"], builds)
+        clause("builds", builds == ["big-pass", "big-pass", "t-fail", "t-fits", "t-late", "t-substituted", "t-timeout"], builds)
         clause("builders", all("--builders \'\'" in c and "--print-build-logs" in c and ".drv" in c and "^" in c for c in calls if c.startswith("nix build ")), calls)
         evals = [c for c in calls if c.startswith("nix-eval-jobs ")]
-        clause("evaluation", len(evals) == 2 and all("--flake path:" in c and "vmTests.x86_64-linux" in c and "--gc-roots-dir" in c for c in evals), evals)
-        roots = sorted(os.listdir(f"{work}/roots"))
-        clause("roots", roots == ["big-pass", "big-present"] and os.readlink(f"{work}/roots/big-pass") == "/fixture/out/big-pass", roots)
-        clause("exit", exit_first == 1 and exit_second == 0, (exit_first, exit_second))
+        clause("evaluation", len(evals) == 3 and all("--flake path:" in c and "vmTests.x86_64-linux" in c and "--gc-roots-dir" in c for c in evals), evals)
+        roots = sorted(os.listdir(f"{work}/roots-second"))
+        clause("roots", roots == ["big-pass", "big-present"] and os.readlink(f"{work}/roots-second/big-pass") == "/fixture/out/big-pass", roots)
+        clause("exit", exits == [1, 0, 1], exits)
+        clause("third", [(r["test"], r["outcome"]) for r in third] == [("t-nomem", "not_run")], third)
         clause("second", [(r["test"], r["outcome"]) for r in second] == [("big-pass", "passed"), ("big-present", "present")], second)
         print(json.dumps(failed))
       '';
@@ -243,10 +365,14 @@ in
           ln -s /fixture/out/gone-test "$work/roots/gone-test"
           export CALLS=$work/calls FIXTURE=${fixture} ENORMOUS_TESTS_FLAKE=github:fixture/flake/main
           export ENORMOUS_TESTS_RECORD=$work/record.jsonl ENORMOUS_TESTS_ROOTS=$work/roots TMPDIR=$work
-          export PATH=${stubs}/bin:$PATH
-          JOBS=${fixture}/jobs.jsonl "$script" > "$work/first.out" 2>&1 && first=0 || first=$?
-          JOBS=${fixture}/second/jobs.jsonl "$script" > "$work/second.out" 2>&1 && second=0 || second=$?
-          python3 ${judge} "$work" "$first" "$second" | tee "$work/judge.out" | tail -n 1
+          cp -r --no-preserve=mode ${fixture}/proc "$work/proc"
+          pushd "$work" > /dev/null
+          PATH=${stubs}/bin JOBS=${fixture}/jobs.jsonl "$script" > first.out 2>&1 && first=0 || first=$?
+          PATH=${stubs}/bin JOBS=${fixture}/second/jobs.jsonl "$script" > second.out 2>&1 && second=0 || second=$?
+          cp -a roots roots-second
+          PATH=${stubs}/bin JOBS=${fixture}/third/jobs.jsonl "$script" > third.out 2>&1 && third=0 || third=$?
+          popd > /dev/null
+          python3 ${judge} "$work" "$first" "$second" "$third" | tee "$work/judge.out" | tail -n 1
         }
       '';
     in

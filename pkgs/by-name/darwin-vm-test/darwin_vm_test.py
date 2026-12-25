@@ -45,6 +45,10 @@ ROW_COLUMNS = (
     "outcome",
     "script_ms",
     "build_ms",
+    "available_mib",
+    "zfs_cache_mib",
+    "needed_mib",
+    "reason",
     "finished_at",
 )
 
@@ -673,6 +677,10 @@ def run(config: dict, args: argparse.Namespace) -> int:
                 outcome,
                 script_ms,
                 build_ms,
+                None,
+                None,
+                None,
+                None,
                 finished_at(),
             ),
         )

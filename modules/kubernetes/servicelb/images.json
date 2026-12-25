@@ -1,0 +1,11 @@
+[
+  {
+    "imageName": "docker.io/rancher/klipper-lb",
+    "imageDigest": "sha256:fb8981e8c235a6e276dc94033948e60f1a82219c579629b957dfa1d640b64a72",
+    "finalImageTag": "v0.4.18",
+    "hashes": {
+      "x86_64-linux": "sha256-43xdfPJVcyNsZMKh9NYpma8k0LT3sIxagfziCHacB0A=",
+      "aarch64-linux": "sha256-kl0DeserFuxrhBcezf94b+lmg7W9xssmX2mCl4a7Oas="
+    }
+  }
+]

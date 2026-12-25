@@ -1,0 +1,13 @@
+# Flux's page runs from a store path that nixkube mounts, has a certificate, and
+# the gateway leads to it.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: flux-page
+spec:
+  namespace: default
+  steps:
+    - name: flux-page
+      try:
+        - assert:
+            file: assert.yaml

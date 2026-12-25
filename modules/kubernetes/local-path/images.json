@@ -1,0 +1,20 @@
+[
+  {
+    "imageName": "docker.io/rancher/local-path-provisioner",
+    "imageDigest": "sha256:e757967a5ec338f6a9b371c5a9688bedaa8c3578ea3dd4db329ea0084be0a86f",
+    "finalImageTag": "v0.0.37",
+    "hashes": {
+      "x86_64-linux": "sha256-vNlKX8OC3S8crVgZkmBDRmRkVbVsl02tjfkwjbWVDMU=",
+      "aarch64-linux": "sha256-GbwFBnRmlQ2sqz/DWmVeMTK+t810OAyDcf87CYSYPws="
+    }
+  },
+  {
+    "imageName": "docker.io/rancher/mirrored-library-busybox",
+    "imageDigest": "sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e",
+    "finalImageTag": "1.38.0",
+    "hashes": {
+      "x86_64-linux": "sha256-NOddsm4E9RHe340OHjZ9qpQuu7uuyjl99CA2K0WV6xA=",
+      "aarch64-linux": "sha256-miukrChtLzb+P9hf3XNP42I4K0LlWWkTn4xInEomyzk="
+    }
+  }
+]

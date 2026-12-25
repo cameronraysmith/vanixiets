@@ -211,6 +211,7 @@ in
       testSizes.vmTests.fleet-convergence = {
         class = "large";
         reason = "twenty-four in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
+        guestMemoryMiB = 5120;
       };
       vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
         { nodes, ... }:

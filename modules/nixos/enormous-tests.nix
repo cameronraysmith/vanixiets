@@ -8,14 +8,14 @@
 # The collector ships the file into devloop.runtime_test_result through
 # vanixiets.otelCollector.devloopRecordFiles, where fleet-alert's
 # RuntimeTestCostDrift and EnormousTestStale read it. The unit is one of
-# pyrite's notifiedUnits, so a failed, timed-out or unevaluated test posts
-# one failure notice. checks.x86_64-linux.enormous-tests runs the script
+# pyrite's notifiedUnits, so a failed, timed-out, unevaluated or
+# not run test posts one failure notice. checks.x86_64-linux.enormous-tests runs the script
 # against a stub nix and a stub nix-eval-jobs.
 #
 # The builds go through nix-daemon (NIX_REMOTE=daemon), in its OOM order and
 # max-jobs, as an operator's on-demand run does; the unit evaluates only
 # through the host's lock-wrapped nix-eval-jobs. TimeoutStartSec bounds a run
-# above every declared limit reached at once plus builds. Each test keeps one
+# above every declared limit and wait reached at once plus builds. Each test keeps one
 # GC root, in rootsDir, on the output the run last saw pass.
 #
 # On demand, after the run notice: `systemctl start enormous-tests.service`;
@@ -23,17 +23,25 @@
 # Environment=ENORMOUS_TESTS_FLAKE=<flake reference>.
 { config, lib, ... }:
 let
+  inherit (config.flake.lib) mkNixBuildLockWrapper;
   recordFile = config.flake.lib.devloopCollection.runtimeTestResultFile;
   rootsDir = "/nix/var/nix/gcroots/enormous-tests";
   defaultFlake = "github:cameronraysmith/vanixiets/main";
+  lockWait = 600;
 
   # The script, for a host name fixed at evaluation; `nix` and `nix-eval-jobs`
-  # come from the caller's PATH. `body` is run.sh; the check passes its
-  # mutants.
+  # come from the caller's PATH. A test that finds too little memory looks
+  # `tries` times, `pause` seconds apart; a run that has waited `maxWaits`
+  # seconds in all starts nothing more. `body` is run.sh; the
+  # check passes its mutants, and a `proc` of its own.
   runner =
     pkgs:
     {
       hostName,
+      tries ? 20,
+      pause ? 30,
+      maxWaits ? 7200,
+      proc ? "/proc",
       body ? builtins.readFile ./enormous-tests/run.sh,
     }:
     pkgs.writeShellApplication {
@@ -42,10 +50,15 @@ let
         pkgs.coreutils
         pkgs.gawk
         pkgs.gnugrep
+        pkgs.gnused
         pkgs.jq
       ];
       text = ''
         host=${lib.escapeShellArg hostName}
+        tries=${toString tries}
+        pause=${toString pause}
+        max_waits=${toString maxWaits}
+        proc=${lib.escapeShellArg proc}
       ''
       + body;
     };
@@ -75,6 +88,10 @@ in
         path = [
           config.nix.package
           config.services.nixEvalLock.package
+          (mkNixBuildLockWrapper pkgs {
+            inherit (config.services.nixBuildLock) lockFile pressureThreshold;
+            maxWait = lockWait;
+          })
         ];
         environment = {
           ENORMOUS_TESTS_FLAKE = defaultFlake;
@@ -86,7 +103,7 @@ in
           Type = "oneshot";
           ExecStart = lib.getExe (runner pkgs { hostName = config.networking.hostName; });
           RuntimeDirectory = "enormous-tests";
-          TimeoutStartSec = "6h";
+          TimeoutStartSec = "8h";
         };
       };
 
