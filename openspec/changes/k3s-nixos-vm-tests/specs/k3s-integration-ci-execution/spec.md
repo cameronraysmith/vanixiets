@@ -1,85 +1,58 @@
 ## ADDED Requirements
 
-### Requirement: VM leaves are independent Linux-only checks requiring KVM
+### Requirement: The tests with virtual machines are runtime tests
 
-Each VM regulator SHALL be exposed as one `perSystem.checks.vm-<subject>` derivation, present only where `pkgs.stdenv.hostPlatform.isLinux`, built through `nixosLib.runTest`, and SHALL carry `requiredSystemFeatures` containing `kvm` and `nixos-test`; no non-VM check SHALL depend on a VM check.
+Each test of this change that boots a virtual machine SHALL be an attribute of `vmTests.<system>`, where the system is that of the host that runs it, SHALL declare its size class there, and SHALL be run on a machine that can start them, not by a pull request.
+Its script SHALL need no more than the 15 minutes of the class `large`; a longer one is split into two tests.
 
-#### Scenario: A leaf is enumerated
+**Commentary**: those with x86_64-linux machines run on pyrite, the fleet's only host with `/dev/kvm`.
+**Relies on**: world assumption A32, for magnetite's lack of `/dev/kvm`.
 
-- **WHEN** `nix eval .#checks.x86_64-linux --apply builtins.attrNames` is run
-- **THEN** each `vm-k3s-*` leaf appears as its own attribute, and `nix eval .#checks.aarch64-darwin --apply builtins.attrNames` lists none of them
+#### Scenario: A test outlasts its class
 
-#### Scenario: A VM leaf's system features are inspected
+- **WHEN** a test's script runs longer than the limit of its declared class
+- **THEN** the test driver ends it and the test fails
 
-- **WHEN** `nix derivation show .#checks.x86_64-linux.vm-k3s-substrate` is run
-- **THEN** `env.requiredSystemFeatures` contains `kvm` and `nixos-test`
+### Requirement: One source gives the tests for both processors
 
-### Requirement: The developer host discovers VM leaves by prefix
+Each runtime test of a cluster from Git SHALL come from one source for x86_64-linux machines and for aarch64-linux machines, and pyrite SHALL run the first with KVM.
 
-`just nix check-integration` SHALL build every `checks.<system>.vm-*` leaf for the current system, including the k3s leaves, and SHALL NOT enumerate them by name.
+**Evidence**: for aarch64-linux, `cluster-local` has run on a Mac and passed. `vmTests.aarch64-darwin` also holds the three `cluster-from-git` tests; they evaluate and have not run.
+**Commentary**: a Mac can be the host of the second, by hand. Each ready-made image is pinned with one hash for each processor. A run on a Mac needs a builder for aarch64-linux.
 
-#### Scenario: A new leaf is added
+#### Scenario: A test is written for one processor
 
-- **WHEN** a `vm-k3s-snapshotter` leaf is added and `just nix check-integration` is run on a KVM-capable Linux host
-- **THEN** the new leaf is built without any change to the justfile
+- **WHEN** a runtime test of a cluster from Git has machines of one processor only
+- **THEN** this requirement is open for that test, and its x86_64-linux run is not cited for aarch64-linux
 
-### Requirement: VM leaves gate CI only from a runner whose KVM has been probed
+### Requirement: A pull request evaluates each runtime test and runs none
 
-A VM regulator SHALL be added to a GitHub Actions job only after a manually dispatched probe on the same runner label has built `vm-k3s-substrate` under `--option system-features 'kvm nixos-test benchmark big-parallel'` three consecutive times; if the probe fails, VM leaves remain developer-host regulators run through `just nix check-integration` until a KVM-capable runner exists.
-The existing `integration` job that runs the frozen `local-k3d` prototype is not edited by either outcome.
-This requirement rests on world assumption A14.
-Coverage bin: interface (CI job outcome); non-vacuity: the probe-fails scenario is the recorded negative.
+Each runtime test of this change with x86_64-linux machines SHALL have a check that evaluates it, named `vm-test-evaluates-<name>`, and no check SHALL depend on a virtual machine being run.
+A green pull request SHALL NOT be cited as evidence that a runtime test passes; a log of a run is.
 
-#### Scenario: The probe passes
+**Scope**: a pull request does not evaluate the variants for a Mac. It only compares their names with the declared size classes.
 
-- **WHEN** the probe job passes three consecutive dispatches on `ubuntu-latest`
-- **THEN** a `vm` job building the VM leaves is added to `test-cluster.yaml` on that label with the probe run links recorded in the change, and the `integration` job is unchanged
+#### Scenario: A runtime test stops evaluating
 
-#### Scenario: The probe fails
+- **WHEN** a change breaks the evaluation of a runtime test
+- **THEN** its `vm-test-evaluates-<name>` check fails and the change does not merge
 
-- **WHEN** `/dev/kvm` is absent or the build is refused for a missing system feature on the probed runner
-- **THEN** no VM job is added to that runner, the change records the failure, and the VM leaves remain developer-host regulators
+### Requirement: Steps that need the network are not checks
 
-### Requirement: The buildbot worker leaves VM leaves inert without failing anything else
+Pinning a program in the fleet's cache and asking the cache for its closure SHALL run outside the Nix build, and a failure SHALL stop the commit from reaching the cluster branch of a real cluster.
 
-On the buildbot worker, which exposes neither `kvm` nor `nixos-test`, VM leaves SHALL be unschedulable or filtered, and no other check's verdict SHALL change because of them.
+**Relies on**: world assumption A13.
 
-#### Scenario: A push with VM leaves reaches buildbot
+#### Scenario: The cache lacks a path
 
-- **WHEN** a branch adding `vm-k3s-substrate` is pushed and buildbot evaluates the flake
-- **THEN** every non-VM check reports the same verdict as before the leaf existed, and the VM leaf is either absent from the schedule or reported as skipped for a missing feature, never as a failure of the branch
+- **WHEN** the cache does not serve one path of a program's closure
+- **THEN** the step fails and names the path, and the commit does not reach the cluster branch
 
-### Requirement: Cached CI hashing covers the VM leaves' inputs
+### Requirement: The k3d cluster stays as it is
 
-When VM leaves run in GitHub Actions through `cached-ci-job`, its `hash-sources` SHALL include `modules/checks/vm-*.nix`, `modules/nixos/**`, `modules/kubernetes/**`, `kubernetes/clusters/cryolite/**`, `kubernetes/modules/**`, `kubernetes/tests/cryolite/**`, and the age and cosign fixtures, so that a change to any of them invalidates the cache.
+This change SHALL NOT edit `kubernetes/clusters/local*`, `kubernetes/nixidy/`, `kubernetes/tests/local-k3d/`, `modules/nixidy.nix`, `modules/apps/cluster/` or the `integration` job of `.github/workflows/test-cluster.yaml`.
 
-#### Scenario: A module change invalidates the cache
+#### Scenario: A change touches the k3d cluster
 
-- **WHEN** a sysctl value in `modules/nixos/k3s-server/kernel.nix` changes and the workflow runs
-- **THEN** the cached job reports a cache miss and rebuilds the VM leaves
-
-### Requirement: Registry publishing is an effect, never a check
-
-Pushing the `cryolite` configuration artifact to GHCR and signing it SHALL be exposed as `apps.<system>.k8s.oci-push` and `apps.<system>.k8s.cosign-sign` under `modules/apps/k8s/`, running outside the sandbox, SHALL NOT be reachable from any `checks.<system>.*` derivation, and the push SHALL fail when the registry's reported digest differs from the store-resident layout digest it published.
-The Hetzner snapshot effect and the Cluster API effects are specified by `openspec/changes/capi-hetzner-cluster/` under the same rule.
-Coverage bin: E; non-vacuity: the digest-mismatch scenario in `k3s-manifest-purity-regulator` and the scenario below.
-
-#### Scenario: A check reaches for an effect
-
-- **WHEN** a derivation under `checks.<system>` references the store path of an `apps` publishing script or opens a network connection
-- **THEN** the sandbox build fails, and review rejects any change that relaxes the sandbox to make it pass
-
-#### Scenario: The effect is absent from the checks closure
-
-- **WHEN** `nix path-info -r` is run over every `checks.x86_64-linux.*` output
-- **THEN** no store path under `modules/apps/k8s/` appears
-
-### Requirement: The frozen prototypes' execution path is not edited
-
-Stages S0–S2 SHALL NOT edit, disable, or delete the `integration` job, its `SOPS_AGE_KEY` wiring, the k3d scripts under `modules/apps/cluster/`, the `local-k3d-ci` nixidy environment, `modules/nixidy.nix`, `kubernetes/nixidy/`, or `kubernetes/tests/local-k3d/`; any migration or retirement of the `local-k3d` path is a separately authorized later change, which SHOULD not delete the k3d path before `vm-k3s-platform` has passed on the chosen runner.
-Coverage bin: interface (review rule with a `git diff --stat` witness); non-vacuity: the scenario below.
-
-#### Scenario: A stage touches a frozen path
-
-- **WHEN** a change implementing S0, S1, S2, or the execution wiring shows any path under `kubernetes/clusters/local*`, `kubernetes/nixidy/`, `kubernetes/tests/local-k3d/`, or `modules/apps/cluster/` in `git diff --stat`, or edits the `integration` job
-- **THEN** review rejects the change
+- **WHEN** a pull request that implements this change shows one of these paths in its diff
+- **THEN** review refuses it

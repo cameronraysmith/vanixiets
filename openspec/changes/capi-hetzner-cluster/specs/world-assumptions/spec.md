@@ -2,8 +2,10 @@
 
 ### Requirement: A17 — cluster-api-k3s defaults the cloud provider to external
 
-It is true of the cluster-api-k3s bootstrap provider at the revision the fleet pins, independent of what this fleet builds, that its defaulting webhook sets `disableCloudController` to `true` and `cloudProviderName` to `external` when neither is given, so a node it bootstraps carries the `node.cloudprovider.kubernetes.io/uninitialized` taint until a cloud-controller manager removes it.
+It is true of the cluster-api-k3s bootstrap provider at the revision the fleet pins, independent of what this fleet builds, that its defaulting webhook sets `disableCloudController` to `true` and `cloudProviderName` to `external` when neither is given.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Commentary**: a node it bootstraps therefore carries the `node.cloudprovider.kubernetes.io/uninitialized` taint until a cloud-controller manager removes it.
 
 #### Scenario: The provider stops defaulting to external
 
@@ -12,8 +14,10 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A18 — Cilium ClusterMesh requires non-overlapping PodCIDRs and a covering native-routing CIDR
 
-It is true of Cilium ClusterMesh, independent of what this fleet builds, that PodCIDR ranges in all connected clusters and nodes must be non-conflicting, that in native-routing mode the native-routing CIDR must cover every connected cluster's PodCIDRs, and that each cluster needs a unique name and numeric id, so two clusters that violate any of these cannot be meshed regardless of how they are otherwise configured.
+It is true of Cilium ClusterMesh, independent of what this fleet builds, that PodCIDR ranges in all connected clusters and nodes must be non-conflicting, that in native-routing mode the native-routing CIDR must cover every connected cluster's PodCIDRs, and that each cluster needs a unique name and numeric id.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Commentary**: two clusters that violate any of these therefore cannot be meshed regardless of how they are otherwise configured.
 
 #### Scenario: Cilium meshes clusters with overlapping PodCIDRs
 
@@ -22,9 +26,12 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A19 — Hetzner Cloud offers no image-upload API
 
-It is true of Hetzner Cloud, independent of what this fleet builds, that a custom operating-system image cannot be uploaded directly; the only path to a bootable custom image is to create a server, write the image to its disk (for example from the rescue system), and snapshot it, after which the snapshot can be referenced by name or label.
-This is stated in CAPH's documentation and was not independently confirmed against the hcloud API reference; the first run of `apps.k8s.hetzner-snapshot-publish` is its behavioural check.
+It is true of Hetzner Cloud, independent of what this fleet builds, that a custom operating-system image cannot be uploaded directly; the only path to a bootable custom image is to create a server, write the image to its disk (for example from the rescue system), and snapshot it.
+
+**Evidence**: this is stated in CAPH's documentation and was not independently confirmed against the hcloud API reference; the first run of `apps.k8s.hetzner-snapshot-publish` is its behavioural check.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Commentary**: the snapshot can afterwards be referenced by name or label.
 
 #### Scenario: Hetzner adds an image-upload endpoint
 
@@ -33,8 +40,10 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A20 — cloud-init's NoCloud datasource reads user-data from a labelled seed
 
-It is true of cloud-init, independent of what this fleet builds, that the NoCloud datasource reads `user-data` and `meta-data` from a filesystem labelled `cidata` (or `CIDATA`) attached to the machine, or from a location named on the kernel command line, and applies `write_files` before `runcmd`, with `cloud-final.service` marking the end of the run.
+It is true of cloud-init, independent of what this fleet builds, that the NoCloud datasource reads `user-data` and `meta-data` from a filesystem labelled `cidata` (or `CIDATA`) attached to the machine, or from a location named on the kernel command line, and applies `write_files` before `runcmd`.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
+
+**Commentary**: `cloud-final.service` marks the end of the run.
 
 #### Scenario: The ordering or the seed contract changes
 
@@ -44,7 +53,8 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 ### Requirement: A21 — `clusterctl move` carries the Secrets labelled with the cluster name
 
 It is true of Cluster API's `clusterctl move`, independent of what this fleet builds, that it moves the `Cluster` object graph and the `Secret`s labelled `cluster.x-k8s.io/cluster-name=<name>` to the target management cluster, and that cluster-api-k3s labels the token Secret it uses with that label.
-The token labelling was read in cluster-api-k3s source; that the pre-provisioned CA Secrets move with the cluster is inferred from the same labelling rule and is observed in S4.
+
+**Evidence**: the token labelling was read in cluster-api-k3s source; that the pre-provisioned CA Secrets move with the cluster is inferred from the same labelling rule and is observed in S4.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
 
 #### Scenario: A labelled Secret is left behind

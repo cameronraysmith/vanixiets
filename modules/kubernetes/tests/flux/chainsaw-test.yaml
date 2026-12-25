@@ -1,0 +1,51 @@
+# The operator has installed Flux, Flux has the branch's newest commit, and every
+# unit is ready at it.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: flux
+spec:
+  namespace: default
+  bindings:
+    - name: revision
+      value: (x_k8s_get($client, 'source.toolkit.fluxcd.io/v1', 'GitRepository', 'flux-system', 'fleet').status.artifact.revision)
+  steps:
+    - name: instance
+      try:
+        - assert:
+            resource:
+              apiVersion: fluxcd.controlplane.io/v1
+              kind: FluxInstance
+              metadata:
+                name: flux
+                namespace: flux-system
+              status:
+                (conditions[?type == 'Ready'].status): ['True']
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: flux-operator
+                namespace: flux-system
+              status:
+                readyReplicas: 1
+    - name: source
+      try:
+        - assert:
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: GitRepository
+              metadata:
+                name: fleet
+                namespace: flux-system
+              status:
+                (conditions[?type == 'Ready'].status): ['True']
+    - name: units
+      try:
+        - assert:
+            resource:
+              (x_k8s_list($client, 'kustomize.toolkit.fluxcd.io/v1', 'Kustomization', 'flux-system').items):
+                (length(@) > `1`): true
+                (map(&metadata.name, [?status.lastAppliedRevision != $revision])): []
+                (map(&metadata.name, [?!(status.conditions[?type == 'Ready' && status == 'True'])])): []

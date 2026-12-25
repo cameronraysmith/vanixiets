@@ -322,7 +322,7 @@ Each layer provides different views appropriate for different stakeholders and p
 - **System constraints**: 634 lines (10 constraint categories)
 - **Index** (this document): Overview and navigation
 
-**Total**: ~3,500 lines of comprehensive Requirements layer documentation
+**Total**: ~3,500 lines of Requirements layer documentation
 
 ## Summary
 

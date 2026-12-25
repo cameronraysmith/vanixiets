@@ -23,7 +23,7 @@ For production deployment:
 
 | Document | Path | Description |
 |----------|------|-------------|
-| Reference architecture | [architecture/reference-architecture.md](architecture/reference-architecture.md) | Comprehensive system architecture with diagrams and design principles |
+| Reference architecture | [architecture/reference-architecture.md](architecture/reference-architecture.md) | System architecture with diagrams and design principles |
 | NixOS k3s server | [components/nixos-k3s-server.md](components/nixos-k3s-server.md) | k3s NixOS module configuration |
 | Cilium CNI | [components/cilium-cni.md](components/cilium-cni.md) | Cilium container networking setup |
 | step-ca TLS | [components/step-ca-tls.md](components/step-ca-tls.md) | Local certificate authority for development |
@@ -39,7 +39,7 @@ For production deployment:
 | Cryolite charter | [cryolite-charter.md](cryolite-charter.md) | Programme charter for the `cryolite` cluster: intent, WRSPM strata, designations, machines M1–M6 and levels L0–L3, acceptance criteria and regulators, stage plan, billing surface (proposed) |
 | ADR-001 | [decisions/ADR-001-local-dev-architecture.md](decisions/ADR-001-local-dev-architecture.md) | Local development architecture decision |
 | ADR-007 | [decisions/ADR-007-nixos-vm-tests-for-k3s.md](decisions/ADR-007-nixos-vm-tests-for-k3s.md) | NixOS VM tests for the k3s substrate and the sibling cluster `cryolite`; local prototypes frozen (proposed) |
-| ADR-008 | [decisions/ADR-008-reconciler-and-artifact-transport.md](decisions/ADR-008-reconciler-and-artifact-transport.md) | Flux reconciler, OCI artifact transport, and image producers for `cryolite` (proposed) |
+| ADR-008 | [decisions/ADR-008-reconciler-and-artifact-transport.md](decisions/ADR-008-reconciler-and-artifact-transport.md) | Flux reconciler for `cryolite` (proposed); its OCI artifact transport and image producers are superseded, 24 December 2026, by a Git branch and programs from fixed store paths |
 | ADR-009 | [decisions/ADR-009-capi-node-management-and-networking.md](decisions/ADR-009-capi-node-management-and-networking.md) | Cluster API node management, multi-cloud seam, image path, and networking (proposed) |
 | ADR-010 | [decisions/ADR-010-identity-tiers-and-non-circular-bootstrap.md](decisions/ADR-010-identity-tiers-and-non-circular-bootstrap.md) | Identity tiers T0/T1/T2, bootstrap levels L0–L3, machines M1–M6 (proposed) |
 
@@ -89,8 +89,8 @@ See [reference architecture](architecture/reference-architecture.md) for the com
 - [ADR-001: Local development architecture](decisions/ADR-001-local-dev-architecture.md) - Original local development architecture (historical)
 - [ADR-005: Local cluster architecture revision](decisions/ADR-005-local-cluster-architecture-revision.md) - k3d + ctlptl via OrbStack (current approach)
 - [ADR-007: NixOS VM tests for k3s](decisions/ADR-007-nixos-vm-tests-for-k3s.md) - Proposed NixOS VM tests and pure checks for the k3s substrate and a new sibling cluster `cryolite`; `local` and `local-k3d` stay frozen
-- [ADR-008: Reconciler and artifact transport](decisions/ADR-008-reconciler-and-artifact-transport.md) - Flux from a digest-pinned OCI artifact for `cryolite`; ArgoCD stays for `local-k3d`
-- [ADR-009: CAPI node management and networking](decisions/ADR-009-capi-node-management-and-networking.md) - cluster-api-k3s + CAPH nodes, typed platform seam, per-role snapshots, deferred admin overlay
+- [ADR-008: Reconciler and artifact transport](decisions/ADR-008-reconciler-and-artifact-transport.md) - Flux for `cryolite`; the digest-pinned OCI artifact is superseded, 24 December 2026, by a Git branch, whose commits are signed before the first real cluster; ArgoCD stays for `local-k3d`
+- [ADR-009: CAPI node management and networking](decisions/ADR-009-capi-node-management-and-networking.md) - cluster-api-k3s + CAPH nodes, typed platform seam, per-role snapshots, deferred admin overlay; superseded in part, 24 December 2026: a configuration change is a commit and replaces no node
 - [ADR-010: Identity tiers and non-circular bootstrap](decisions/ADR-010-identity-tiers-and-non-circular-bootstrap.md) - Stable cluster identity versus disposable node identity; L0–L3 bootstrap without a seed host
 
 ## Key commands quick reference

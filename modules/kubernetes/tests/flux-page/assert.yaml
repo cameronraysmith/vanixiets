@@ -1,0 +1,31 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flux-page
+  namespace: default
+spec:
+  template:
+    spec:
+      (volumes[?csi.driver == 'nixkube'] | length(@)): 1
+      (containers[?starts_with(command[0], '/nix/store/')] | length(@)): 1
+(status.observedGeneration == metadata.generation): true
+(status.updatedReplicas == spec.replicas): true
+(status.readyReplicas == spec.replicas): true
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: flux-tls
+  namespace: gateway-system
+status:
+  (length(conditions[?type=='Ready' && status=='True']) > `0`): true
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: flux-page
+  namespace: default
+status:
+  (length(parents[?conditions[?type=='Accepted' && status=='True']]) > `0`): true
+  (length(parents[?conditions[?type=='ResolvedRefs' && status=='True']]) > `0`): true

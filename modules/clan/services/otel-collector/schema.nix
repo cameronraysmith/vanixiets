@@ -7,7 +7,7 @@
 # modules/, so this is a flake-parts module exposing the data as
 # flake.lib.otelCollectorSchema; nothing imports it by path. S1 carries the
 # keys S1 deploys; later slices add theirs here.
-{ ... }:
+{ config, lib, ... }:
 {
   flake.lib.otelCollectorSchema = {
     # ADR-004's systemd unit allow-list, `.service` units only, as systemd
@@ -139,7 +139,10 @@
       # flake.modules.nixos.nix-daemon-probe on every host running the
       # daemon (flake.lib.nixDaemonWorkers).
       "nix_daemon_busy_worker_age_seconds"
-    ];
+    ]
+    ++ lib.optionals (
+      config.flake.lib.meshWebServices != { }
+    ) config.flake.lib.webReachProbe.seriesNames;
 
     # The units magnetite's memory budget reports (CAM-111 design D11), as
     # systemctl patterns: those running there on 2026-11-18 that hold memory
@@ -596,9 +599,12 @@
         # One row per runtime test per weekly run on pyrite, from the line
         # enormous-tests.service appends to /var/log/runtime-test-result.jsonl
         # (declare-test-size-classes design D11): the class and limit the
-        # revision declares, the outcome (passed, failed, timed_out, or
-        # present when the output was already built and nothing ran), the
-        # driver's script time and the whole build's, in milliseconds.
+        # revision declares, the outcome (passed, failed, timed_out, present
+        # when the output was already built and nothing ran, or not_run when
+        # the host had too little memory), the driver's script time and the
+        # whole build's, in milliseconds; what the host had just before a
+        # build and what the test needed of it, in MiB, and why a test was
+        # not run.
         runtime_test_result = {
           columns = [
             (column "host" "string")
@@ -610,6 +616,10 @@
             (column "outcome" "string")
             (column "script_ms" "int64")
             (column "build_ms" "int64")
+            (column "available_mib" "int64")
+            (column "zfs_cache_mib" "int64")
+            (column "needed_mib" "int64")
+            (column "reason" "string")
             (timeIndex "finished_at")
           ];
           primaryKey = [

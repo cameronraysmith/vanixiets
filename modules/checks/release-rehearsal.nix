@@ -539,7 +539,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        release-rehearsal.class = "small";
+        release-rehearsal.class = "medium";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         inherit release-rehearsal;

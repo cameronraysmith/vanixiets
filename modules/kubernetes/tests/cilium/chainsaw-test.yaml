@@ -1,0 +1,31 @@
+# Cilium's agent is ready on every node, not on one, and so is its operator.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: cilium
+spec:
+  namespace: default
+  steps:
+    - name: every-node
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: DaemonSet
+              metadata:
+                name: cilium
+                namespace: kube-system
+              status:
+                desiredNumberScheduled: (length(x_k8s_list($client, 'v1', 'Node').items))
+                (numberReady == desiredNumberScheduled): true
+                (updatedNumberScheduled == desiredNumberScheduled): true
+    - name: operator
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: cilium-operator
+                namespace: kube-system
+              (status.readyReplicas == spec.replicas): true

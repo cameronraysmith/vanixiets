@@ -1,246 +1,170 @@
 ## Context
 
-The platform's only integration regulator is a k3d cluster in Docker driven by `modules/apps/cluster/k3d-integration-ci.sh` from `.github/workflows/test-cluster.yaml`.
-The production NixOS k3s module `flake.modules.nixos.k3s-server` (`modules/nixos/k3s-server/`) has no regulator at all, and its k3d stand-in runs a different Cilium and load-balancer envelope.
-The research behind this design is ADR-007 (VM regulators and stage plan), ADR-008 (reconciler and artifact transport), ADR-009 (Cluster API node management and networking), and ADR-010 (identity tiers and bootstrap levels) under `docs/notes/development/kubernetes/decisions/`; their findings (F1–F6, F8.x, F9.x, F10.x), decisions (D7.x, D8.x, D9.x, D10.x), and risk tables (R7.x, R8.x, R9.x, R10.x) are cited by code below rather than restated.
-Revision 2 of this design (2026-09-04, scope review; numbered as the ADRs number it — the initial #2955 draft, then the D1–D31 fold as revision 1, then this) narrows every property to one new sibling cluster `kubernetes/clusters/cryolite`; the frozen prototypes `local` and `local-k3d` keep ArgoCD, nixidy, sops-secrets-operator, kube-proxy, and the k3d workflow, and no artifact in this change edits them.
-Stages S3–S5 live in `openspec/changes/capi-hetzner-cluster/`, which depends on this change; decisions that belonged to those stages in revision 1 are marked moved below rather than deleted.
-The charter-v1 fold of the same day (ADR-007 D7.20–D7.22) names the cluster `cryolite`, fixes the in-guest registry, and closes A4, A10, A11, and A12 below; the programme-level view is `docs/notes/development/kubernetes/cryolite-charter.md`.
+The proposal says how new clusters start and what the runtime test shows; `brainstorm.md` says who decided what and when.
+This document says how each part is built.
+Findings about k3s, Cilium and the `k3s-server` module are in ADR-007 (`docs/notes/development/kubernetes/decisions/`), and only the ones used here are repeated.
+
+What the repository holds today:
+- `flake.modules.nixos.k3s-server` (`modules/nixos/k3s-server/`) configures a k3s node for Cilium: no flannel, no kube-proxy, no bundled load balancer. No machine and no test imports it.
+- Its `virtualisation.containerd.settings` block has no effect: nothing enables that containerd, and k3s runs its own.
+- Runtime tests live under `vmTests`. A pull request evaluates them and does not run them; they run on pyrite, the only host with `/dev/kvm`. The same tests evaluate for a Mac, where only `cluster-local` has run.
 
 Constraints fixed by the repository:
-- Each VM test is one independent, cacheable `perSystem.checks` leaf named `vm-<subject>`, under `lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux`, built through `nixosLib.runTest` with the clanTest module exactly as `modules/checks/vm-nixos-base.nix` does (PR #2954).
-- Machines under test import production deferred modules unmodified; a module that cannot be composed into a test is a finding about the module.
-- `nixosLib.runTest` requires `kvm nixos-test`; the buildbot worker exposes neither and this is intentional.
-- The Nix build sandbox has no network; no check opens a connection outside itself, and anything that must (registry push, snapshot upload) is an `apps` effect under `modules/apps/k8s/`.
-- Every runtime assertion is shown non-vacuous by a recorded mutation of the artifact it regulates.
-- No new flake input is added for this change; nixkube in particular is not an input (ADR-007 D7.1).
-- Existing files grow only additively through default-off options or lose only dead code (ADR-007 D7.15): `modules/kubernetes.nix` (`evalCluster` gains `cryolite`), `modules/nixos/k3s-server/default.nix` (`snapshotter` option; inert containerd block deleted), `modules/devshells/kubernetes.nix` (flux, clusterctl, hcloud, cosign, crane).
-
-The standalone evaluation that grounds F1 and the S0 `k3s-server-eval` leaf:
-
-```nix
-let
-  flake = builtins.getFlake "git+file:///home/ubuntu/repos/vanixiets";
-  sys = flake.inputs.nixpkgs.lib.nixosSystem {
-    system = "x86_64-linux";
-    modules = [
-      flake.modules.nixos.k3s-server
-      {
-        k3s-server = { enable = true; clusterInit = true; tokenFile = "/tmp/token"; };
-        system.stateVersion = "25.11";
-      }
-    ];
-  };
-  c = sys.config;
-in {
-  containerdEnabled = c.virtualisation.containerd.enable;          # false
-  containerdEtc = c.environment.etc ? "containerd/config.toml";     # false
-  k3sExecStart = c.systemd.services.k3s.serviceConfig.ExecStart;    # see ADR-007 F1
-  k3sTemplate = c.services.k3s.containerdConfigTemplate;            # null
-  k3sImages = map (i: i.name) c.services.k3s.images;                # [ ]
-  tcp = c.networking.firewall.allowedTCPPorts;                      # [2379 2380 4240 4244 6443 10250]
-}
-```
-
-## Target module layout
-
-This tree is the single record of where the `cryolite` architecture lives (ADR-007 D7.17); the sibling change references it rather than restating it.
-`[keep]` paths are untouched by either change; `[add]` paths are new and dendritically additive, so deleting them makes `cryolite` disappear with no other edit; `[+opt]` paths are existing files that gain a default-off option or lose dead code.
-Stage annotations name the stage that lands the path; unannotated `[add]` paths under `modules/kubernetes/` and `kubernetes/modules/flux/` land in S0 or S2 of this change, and `capi/`, `hetzner/`, `platform/`, and `capi-bootstrap.nix` land in the sibling change.
-
-```text
-modules/
-  kubernetes.nix                        [+opt] evalCluster gains cryolite
-  nixidy.nix                            [keep]
-  kubernetes/                           [add]
-    README.md
-    artifacts.nix                       k8s-manifests-cryolite, k8s-oci-cryolite (OCI image-layout drv; digest = build output)
-    oci-lib.nix                         mkOciLayout, mkNixSnapshotterImage, readDigest
-    purity.nix                          checks.k8s-purity-cryolite (S0)
-    provenance.nix                      checks.k8s-provenance-cryolite (S0)
-    identity.nix                        checks.k8s-node-identity-free-cryolite (S0/S3)
-    flux/install.nix  flux/root.nix
-    capi/providers.nix  capi/management.nix (apps.k8s.mgmt-k3d; vm handler later)  capi/render.nix
-    hetzner/image.nix  hetzner/snapshot.nix
-  nixos/
-    k3s-server/{default.nix [+opt], kernel.nix, networking.nix, packages.nix [keep], snapshotter.nix [add], capi-bootstrap.nix [add]}
-    k3s-flux.nix                        [add]
-  machines/nixos/cryolite-server.nix, cryolite-agent.nix   [add] image-only, role fixed at build
-  checks/
-    vm-nixos-base*.nix                  [keep]
-    vm-k3s-substrate.nix  vm-k3s-snapshotter.nix     [add S1]
-    vm-k3s-platform.nix                 [add S2]
-    vm-k3s-capi-bootstrap.nix           [add S3]
-    k8s-capi-render.nix                 [add S3/S5]
-  apps/cluster/                         [keep]
-  apps/k8s/                             [add] oci-push, cosign-sign, hetzner-snapshot-publish, clusterctl-init/move
-  devshells/kubernetes.nix              [+opt]
-kubernetes/
-  modules/{cluster-options.nix, lib/, argocd/, cilium/, sops-secrets-operator/, step-ca/}  [keep]
-  modules/flux/  modules/capi/  modules/platform/{default,hetzner,gcp(S5),aws(S5),kubevirt(throws)}.nix  [add]
-  clusters/local/  clusters/local-k3d/  [keep, untouched]
-  clusters/cryolite/{default.nix, topology.nix}  [add]
-  nixidy/local-k3d/                     [keep]
-  tests/local-k3d/                      [keep]
-  tests/cryolite/                            [add]
-secrets/clusters/cryolite/                   [add]
-```
-
-Rationale, one line each (ADR-007 D7.17):
-- Two module systems, deliberately not merged: `modules/` is the flake-parts export system, `kubernetes/` is easykubenix cluster content, and `modules/kubernetes.nix` is the single bridge. Boundary: first-party on both sides; the bridge is the only place the two vocabularies meet.
-- Dendritic additivity: every `[add]` path is reachable only from `evalCluster`'s `cryolite` entry, so removing the `[add]` set removes the cluster.
-- One evaluation, one hash chain: `clusters/cryolite` → `k8s-manifests-cryolite` → `k8s-oci-cryolite` digest → `k3s-flux.nix` pins the digest → `cryolite-server` closure → snapshot label → `capi-cryolite` CRs.
-- Variance placement: per-cloud Kubernetes objects live in `kubernetes/modules/platform/` as a typed sum; per-cloud NixOS content lives in `modules/kubernetes/<provider>/`.
-- Flux normalized to Nix-first: the Flux layout is the contents of the OCI artifact; Flux keeps fetch, server-side apply, prune, drift detection, ordering, SOPS, and notification, and loses self-install, `postBuild` substitution, and git sources.
-- Checks are leaves by kind: `vm-*` is KVM runtime, `k8s-*` is KVM-free evaluation or golden.
-- Effects live only under `modules/apps/k8s/`; no check reaches one.
+- Nothing that nixbot evaluates may need import-from-derivation.
+- A Nix build has no network, so everything a test needs is an input of its build.
+- An upstream flake input keeps its own nixpkgs, because redirecting it changes its store paths and loses its binary cache.
+- No private key is committed, not even a throwaway one; `checks.<system>.gitleaks` scans the whole tree.
 
 ## Goals / Non-Goals
 
-Goals:
-- Give `flake.modules.nixos.k3s-server` regulators at the cheapest sufficient tier for each property it claims (ADR-007 Q1), including the `nix` snapshotter and NRI state.
-- Regulate the `cryolite` core — Cilium with kube-proxy replacement, Flux from a digest-pinned OCI artifact, easykubenix rendering, Cilium LB-IPAM, cert-manager and step-ca — in a hermetic two-guest VM against the production envelope.
-- Regulate the rendered `cryolite` tree and its artifacts without KVM (purity, preload coverage, provenance, node-identity freedom, pinned sources) so the buildbot worker regulates every push.
-- Make the KVM runner question an observed fact before any VM leaf gates CI.
-- Leave the frozen prototypes and the k3d `integration` job running unchanged.
+**Goals:**
+- One runtime test that shows a cluster starting from Git, in the steps of the proposal.
+- Checks that refuse a faulty cluster description before it merges.
+- Tests for the `k3s-server` module, which has none.
+- The conditions a real cluster must meet, stated where the test does not show them.
 
-Non-goals:
-- Implementing any leaf, module option, easykubenix module, Flux artifact, or fixture in this change.
-- Regulating production T0 key provisioning, recipients, rotation, or Clan vars generation (ADR-007 Q5, ADR-010 D10.1); the VM leaf uses fixtures and says so.
-- Cluster API rendering, the management-cluster handler, the NoCloud bootstrap leaf, Hetzner images, the admin overlay, or cloud variants — sibling change.
-- Migrating, editing, or deleting `local`, `local-k3d`, nixidy, ArgoCD, sops-secrets-operator, or the k3d workflow — Future Work in a separately authorized feedback change.
-- Any change to the buildbot worker's feature set.
+**Non-Goals:**
+- Choosing where the first real cluster runs, or renting anything.
+- Changing `kubernetes/clusters/local*`, `kubernetes/nixidy/`, `kubernetes/tests/local-k3d/`, `modules/apps/cluster/` or the k3d workflow.
+- Lasting storage for a program that allows only one copy at a time.
+- The recovery of a cluster whose server is lost.
 
 ## Decisions
 
-Revision-3 status is given in brackets: `[kept]`, `[narrowed]` (now `cryolite`-only), `[moved]` (to the sibling change), or `[superseded]` with the replacing decision.
+### D1: k3s lays in Flux from the server's own files
 
-### D1: Five tiers, assigned per assertion [narrowed]
+- **Choice**: `services.k3s.manifests` carries the Flux Operator, one `FluxInstance`, from which the operator installs Flux with the source, kustomize and notification controllers only and one flag added (D3), and a file with one `GitRepository` and one `Kustomization`. k3s applies them when the server starts. ADR-008 D8.2 says why, and what guards the `FluxInstance`.
+- **Rationale**: no person and no command is needed between boot and the first commit, and a rebuilt server starts the same way.
+- **Alternatives considered**: the output of `flux install --export` without an operator, which this replaced and which nothing puts back when it is changed in the cluster; `flux bootstrap`, which a person must run and which writes to the repository; an `OCIRepository` pinned by digest in the node, which makes each change of configuration a change of the machine.
+- **Boundary**: Flux and its operator are third-party; the files are generated by Nix and never edited on the server.
 
-Every assertion of the `cryolite` core is placed at T1 (pure eval/build), T2 (VM substrate), T3 (VM platform), E (effect, never a check), or K (k3d, only as the sibling change's management handler B) per the ADR-007 Q1 table.
-The k3d-only properties — Docker volume mount consumption and behavior under kube-proxy plus ServiceLB — are properties of `local-k3d`, stay regulated by its own workflow, and are not properties of `cryolite`.
-Revision 1 read "k3d surviving only as management handler B"; revision 2 keeps `local-k3d` as a frozen prototype in its own right (ADR-007 D7.15).
-Alternative considered: a permanent k3d residue for the `cryolite` suite (O-3); rejected because every blocker in ADR-007 Q4 has a hermetic substitute.
+### D2: what must be there before Git is laid in the same way
 
-### D2: The single-node leaf ships no CNI and asserts the snapshotter and NRI (O-a) [kept]
+- **Choice**: four things may stand beside Flux in the server's files, and nothing else: the network where it is not k3s's own, definitions that the network must find when it starts, the Secret with the age key for decryption, and the Secret with the public keys that sign commits.
+- `modules/clusters/local/` puts a fifth thing there, a ConfigMap by which CoreDNS answers `sslip.io` names, because that is simpler for a local cluster. It is no rule for other clusters; see the open questions.
+- The definitions are the Gateway API's, where Cilium runs the Gateway: its operator looks for them once, when it starts. k3s applies its files in the order of their names, so the file with the definitions is named to come before Cilium's.
+- **Rationale**: Flux's own pods need a network to start; Flux needs the age key to apply an encrypted Secret and the public keys to accept a commit.
+- The age key is private, so the node's Nix store holds at most a reference to it. The Secret is made at run time from a file outside the store.
 
-`vm-k3s-substrate` imports `k3s-server` with `enable`, `clusterInit`, and a store-path `tokenFile`, and asserts the substrate table in ADR-007 Q1: `NotReady` with `reason == "KubeletNotReady"` and a message containing `cni plugin not initialized`, CoreDNS `Pending`, the generated containerd config containing `[plugins."io.containerd.snapshotter.v1.nix"]`, `ctr plugins ls` showing the `nix` snapshotter `ok`, and NRI's state recorded as an observation (ADR-007 F6; the design does not assume it).
-Sizing starts at nixpkgs' `memorySize = 1536; diskSize = 4096` and is raised only when the first build shows it short.
-Alternative: O-b, Cilium via `autoDeployCharts`; deferred to D6 because it would place a GiB-class closure and a second envelope in the cheapest VM leaf.
-The node imports `base` (ADR-007 D7.11).
+### D3: one Kustomization for each unit, in order
 
-### D3: T1 leaves regulate the evaluated module and the rendered `cryolite` tree [narrowed]
+- **Choice**: the first `Kustomization` applies a directory that holds one further `Kustomization` for each unit: nixkube, then the programs, with `dependsOn` and `wait: true`, and `prune: true` so that a file removed from the branch is removed from the cluster.
+- **Rationale**: a pod that mounts a store path cannot start before nixkube runs.
+- Flux looks again at a unit that waits for another after 5 seconds (`--requeue-dependency=5s`). Its default is 30, which each dependency could add to the start.
 
-`k3s-server-eval` asserts the evaluated `ExecStart` contains each intended flag including `--snapshotter nix`, that `pkgs.nix` is on the unit path, that `virtualisation.containerd.enable` is `false` and no `/etc/containerd/config.toml` is produced, and that kernel modules, sysctls, and firewall lists match the module's declarations.
-`k8s-purity-cryolite` (`modules/kubernetes/purity.nix`), `k8s-provenance-cryolite` (`provenance.nix`), `k8s-node-identity-free-cryolite` (`identity.nix`), `flux-sources-pinned`, and `flux-install-rendered` are `runCommand` leaves over the easykubenix-rendered tree of `cryolite` (ADR-008 D8.11, D8.12, D8.4, D8.2; ADR-010 D10.6).
-Revision 1's `k8s-manifest-purity` and `k8s-images-preloaded` are the two assertion groups of `k8s-purity-cryolite`; `k8s-closure-provenance` is `k8s-provenance-cryolite`; the rename follows the module tree.
-The CAPI rendering leaves (`capi-cloud-invariant-render`, `capi-platform-sum-total`, `capi-ccm-present`, `clustermesh-preconditions`) are moved to the sibling change as `k8s-capi-render`.
-All of these run on the buildbot worker.
-When the module change deletes the inert containerd block, `k3s-server-eval`'s containerd assertion flips to assert the corrected shape; the flip is the mutation evidence.
+### D4: nixkube with fixed store paths only
 
-### D4: The join path is asserted in the platform leaf [superseded by D6]
+- **Choice**: a pod names its store path in the volume's `volumeAttributes` for its system. `flakeRef` and `nixExpr` are refused by a check, and nixkube's own build features are switched off.
+- **Rationale**: what runs is then fixed by the commit, and the cluster needs neither a compiler nor the source.
+- **Two changes of ours**, kept until nixkube's author accepts them: its `nix.conf` is written as a text while its files are rendered, because reading a built one is import-from-derivation; and its node program is taken from its published image, because the public cache no longer has the separate one.
+- **Files**: nixkube's manifest is a generated file, committed beside the list of its images. Both belong to one nixkube commit, which they name, and one command regenerates both, with the nixpkgs that nixkube itself locks.
+- **Rationale for committing it**: rendering it during evaluation would make every pull request evaluate a second nixpkgs and fetch sources that our `flake.lock` does not hold.
+- **Not checked yet**: no check and no test compares the committed manifest with what its nixkube commit renders. Only a run of the command that changes neither file shows that they match, so a manifest edited by hand can merge unnoticed. Task 2.1 is to add a check on the host that runs the runtime tests.
+- **Fallback**: nix-snapshotter, a containerd plugin that k3s already contains (`--snapshotter nix`). It also runs programs from the store without building an image, but needs an image description for each program, which is why it is not the first choice. Going back would change how pods name their programs; Flux, the branch and the cache steps stay.
 
-Revision 1 planned a standalone `vm-k3s-multi-node` leaf (server and agent, CNI-free, store-path token).
-Revision 2 has no such leaf: `vm-k3s-platform` boots the `cryolite` server and agent (D6), so the join assertions — both nodes registered, the agent's `ExecStart` carries `--server=` and no `--cluster-cidr`/`--service-cidr`, the agent reaches `server:6443` and `server:10250` through the production firewall — live there, with Cilium present, and pod-to-pod connectivity across nodes is asserted alongside.
-`services.k3s.nodeIP` is set directly on each machine as glue because the production module does not expose it.
-Rationale: the CNI-free two-node variant would add a leaf whose only property beyond D2 is the join, and the join is regulated anyway where it matters.
+### D5: images made by others are fetched by Nix by digest
 
-### D5: Store-path token in VM leaves; production identity is T0 and out of this change's tests [narrowed]
+- **Choice**: each image is a fixed-output fetch by digest, handed to every node through `services.k3s.images`. The pod names it by name and tag, with a pull policy that uses the copy already there.
+- **Rationale**: an image loaded from an archive carries its tag, not its registry digest, so a pod that named the digest would try to download it. The digest is therefore held by Nix, and a check compares the images in the cluster's files with the images fetched.
+- **Trap**: the empty image that our programs run in has no certificates. A program that opens TLS connections names the certificates in the Nix store itself, for example through `SSL_CERT_FILE`.
 
-The token is `pkgs.writeText`, as nixpkgs does, world-readable in the store and authorizing nothing outside the sandbox.
-In production the join token, the CA set, the Flux age key, and the cosign key are T0 cluster identity generated once by Clan vars and delivered to nodes at first boot (ADR-010 D10.1, D10.4); the `k3s-server.bootstrap` seam (`clan-vars | cloud-init`) and its NoCloud regulator are the sibling change's S3.
-This change's VM leaves never invent production shape: fixtures stand in for T0 material and the spec states what they do not cover.
+### D6: the cache comes before the commit
 
-### D6: One platform leaf, two guests, Flux from an in-guest registry, in-guest Chainsaw (O-1) [narrowed]
+- **Choice**: four steps, in this order: nixbot builds the program and uploads its closure to the fleet's cache; the store path is pinned there; a step with network access asks the cache for every path of the closure; only then may the commit reach the branch that Flux reads.
+- **Rationale**: the cache deletes what nobody has pinned after 30 days (A744), and a missing path makes the update fail.
+- The third step cannot be a check of the flake, because a Nix build has no network (A13). It is an effect whose failure keeps the commit off the branch.
+- **Today**: nixbot logs a failed upload and goes on, so the first step has to be made to fail.
 
-`vm-k3s-platform` boots `cryolite-server` and `cryolite-agent` (both importing `base` and `k3s-server`; the agent with `role = "agent"` and `serverAddr` pointing at the server over one test-driver VLAN), preloads every image the rendered tree references through `services.k3s.images` (the set is derived from the tree by string context, ADR-008 D8.11), applies Cilium with `kubeProxyReplacement=true` and the Flux install through `services.k3s.manifests`, runs `services.dockerRegistry` in the server guest (the pinned nixpkgs module backed by `pkgs.distribution`; ADR-008 D8.6, verified as R8.h) seeded from the sandbox-built OCI layout, renders the root `OCIRepository` with that layout's digest and a `spec.verify` public key from a test-only cosign pair, and runs `chainsaw test` on `kubernetes/tests/cryolite` from a store path with `KUBECONFIG=/etc/rancher/k3s/k3s.yaml`.
-The `cryolite` suite has two phases: foundation (Cilium `Ready`, Flux root `Kustomization` `Ready=True` with `status.lastAppliedRevision` equal to the pinned digest) and infrastructure (cert-manager, step-ca, `ClusterIssuer`, `Gateway`, `Certificate`s, `HTTPRoute`).
-It is authored for `cryolite`, not copied from `kubernetes/tests/local-k3d`, and carries no ArgoCD or sops-secrets-operator step.
-Wait-for-ready logic is the Chainsaw suite's own timeouts.
-Alternative: O-2 slice leaves; taken only if O-1's measured wall time exceeds 15 minutes, splitting `vm-k3s-cilium` first.
+### D7: a Deployment is replaced in an order that loses no request
 
-### D7: The VM's DNS and Gateway address are hermetic and production-shaped [kept]
+- **Choice**: `strategy.rollingUpdate.maxUnavailable: 0`, a readiness probe, and `lifecycle.preStop.sleep.seconds: 5` on the container that serves.
+- **Rationale**: Kubernetes tells the old pod to end and removes it from its Service at the same moment, and each node changes its forwarding rules on its own afterwards (A741). In the measured moves an old copy without the wait stopped accepting connections within a tenth of a second, while the server's rules changed up to 1.3 seconds after the pod was told to end. Five seconds cover that, and stay well below the 30 seconds after which Kubernetes kills a pod.
+- `preStop.sleep` is carried out by the kubelet, so it also works in an image without a shell.
+- **Not covered**: a machine that fails suddenly; a connection that stays open longer than the wait; a program that allows only one copy.
 
-CoreDNS answers the certificate hostnames itself through a `hosts` or `template` stanza in the rendered tree's VM variant, replacing the `sslip.io` forward to `1.1.1.1`.
-The Gateway LoadBalancer address is supplied by a `CiliumLoadBalancerIPPool` declared by the `cryolite` cluster module (ADR-007 D7.9); ServiceLB stays disabled and kube-proxy is replaced by Cilium.
+### D8: signed commits on every real cluster
 
-### D8: Test-only age and cosign keys installed at activation [kept]
+- **Choice**: `GitRepository.spec.verify` with `mode: HEAD` and a Secret of public keys. Flux takes PGP keys (entries ending in `.asc`) and, since source-controller 1.9.0, SSH keys (entries ending in `.sshpub`).
+- **Rationale**: today a change to a server needs a person's SSH key; a cluster that follows a branch needs only a push.
+- **Limit**: Flux checks the newest commit of the branch and not the ones below it. Whoever signs that commit answers for all of them.
+- **Consequence**: if a service writes the newest commit, as the build service would under the recommendation in the open questions, the service's key is the one that counts, unless a person signs a commit on top. Which of the two we want is an open question.
 
-A committed test age keypair and cosign keypair (outside `modules/`) are installed to the server guest at activation, as clan-core's `lib/test/age.nix` and sops-nix's `checks/nixos-test.nix` do; the VM variant of the rendered tree encrypts its SOPS payloads to the age public key and the in-guest artifact is signed with the cosign private key.
-Production uses per-cluster Clan vars generators for both, as T0 identity under `secrets/clusters/cryolite/` (ADR-008 D8.9, D8.14; ADR-010 D10.1); the uncovered production properties are listed in the `k3s-platform-vm-regulator` spec.
+### D9: three runtime tests of the start from Git, and one of the whole local cluster
 
-### D9: easykubenix for `cryolite`; a VM target of the `cryolite` cluster module, not a nixidy environment [narrowed]
+- **Choice**: `cluster-from-git`, `cluster-from-git-cilium` and `cluster-from-git-stream` run the cluster `modules/clusters/from-git/`; `cluster-local` runs `modules/clusters/local/` (D15). Each of the first three has one server and two agents, as QEMU virtual machines without internet. The server also serves Git over plain http and a Nix cache. Every key is made while the test runs: the cache's signing key and the age key.
+- The commits are made inside the test from files that Nix rendered. How a person's change is rendered into the branch is therefore not shown.
+- `cluster-from-git` uses k3s's own network and shows Flux first, the program from the cache, the move to a new version, the missing path and the encrypted Secret. `cluster-from-git-cilium` starts the same cluster with Cilium and shows only the refusal and the permission by commit. `cluster-from-git-stream`, also with Cilium, shows only the replacement of a program that holds event streams open. They are separate so that no script exceeds the 15 minutes of its size class.
+- The old and the new version are both built from our own nixpkgs, so the test needs no second one. The old one is marked, so that its answer tells it apart from the new one.
+- The test driver copies every store path that its script names onto every machine. The script therefore names paths as plain text, and asserts before the first use that no agent holds the program.
+- **Runs** on pyrite on 24 December 2026, in the present form: `cluster-from-git` 536.70 s of script, `cluster-from-git-cilium` 524.70 s and 524.39 s, `cluster-from-git-stream` 529.98 s, and `cluster-local` 511.13 s.
+- **Alternative considered**: k3d, whose nodes are containers without systemd and so cannot run NixOS.
 
-The rendered tree is produced by the easykubenix cluster module `kubernetes/clusters/cryolite/` with a `target` that selects VM fixtures (hostnames, CoreDNS answer, registry URL, key material) from production values.
-No nixidy environment is created for `cryolite`; `modules/nixidy.nix` and `kubernetes/nixidy/local-k3d/` keep serving `local-k3d` and are not edited.
-Revision 1's "deleted when the k3d workflow is" is Future Work.
-The `platform` sum the module also carries is specified in the sibling change; in this change the module is evaluated with `platform = hetzner` only so that the S0 leaves have a concrete tree.
+### D10: Cilium, and what a refusal must prove
 
-### D10: The CAPI bootstrap seam and the management cluster [moved]
+- **Choice**: the smallest useful Cilium, laid in as in D2, from the `cilium-src` input. A policy refuses one pod, and a second pod that the policy allows asks at the same time.
+- **Rationale**: a refused request alone could also mean a broken network. The second pod tells the two apart.
 
-`vm-k3s-capi-bootstrap`, the NoCloud renderer, `k3s-server.bootstrap`, `capi-bootstrap.nix`, the `clusterctl.yaml` override, and the management-cluster handler are design decisions of `openspec/changes/capi-hetzner-cluster/` (its D1–D4).
-Revision 1's handler A (`vm-capi-management`, the k3s closure as a QEMU VM) is deferred there; handler B (k3d on stibnite) comes first (ADR-009 D9.17).
+### D11: the k3s module is tested without a network plugin
 
-### D11: The CI runner is probed, then chosen [kept]
+- **Choice**: one virtual machine imports `k3s-server` unchanged. Its node must be `NotReady` with the reason `KubeletNotReady` and a message that names the missing network plugin; modules, sysctls and firewall are read from the running machine. A separate check compares the evaluated k3s command line and needs no virtual machine.
+- **Rationale**: it tests what the module itself claims, in the cheapest virtual machine.
+- The runtime tests of D9 take their nodes from `flake.modules.nixos.cluster-node` and the NixOS halves of the parts, and do not import the module. They are therefore no evidence about it.
 
-A manually dispatched job on `ubuntu-latest` applies the udev rule GitHub's changelog shows, checks `/dev/kvm`, and builds `vm-k3s-substrate` with `--option system-features 'kvm nixos-test benchmark big-parallel'`.
-Three consecutive passes promote the VM leaves into `test-cluster.yaml` as a `vm` job beside the untouched `integration` job; any failure leaves VM leaves as developer-host regulators through `just nix check-integration` until a KVM-capable runner exists (ADR-007 D7.10).
+### D12: one directory for each cluster, inside `modules/`
 
-### D12: Deletion is Future Work [superseded by ADR-007 D7.15]
+- **Choice**: `modules/clusters/<name>/` with `default.nix` (its parts), `nodes.nix`, `git.nix` (what goes to Git) and `tests/` (its runtime tests). The parts are deferred modules in `modules/kubernetes/`; a part holds in one file what goes into the cluster and what its nodes need. Two clusters exist: `from-git` and `local`.
+- **Rationale**: whoever reads or removes a cluster finds it in one place, and a new file is registered by being there, as everywhere in `modules/`.
+- ADR-003 put these files outside `modules/`, because the automatic import there takes every file for a flake-parts module. A flake-parts module can carry a cluster's part as a value, a deferred module, so the reason no longer holds. Files that are no such module lie under a name that begins with an underscore.
+- **Unchanged**: `kubernetes/` stays for the k3d cluster until that goes.
 
-Revision 1 gated one deletion commit (k3d scripts, `integration` job, `SOPS_AGE_KEY`, `local-k3d-ci`, `modules/nixidy.nix`, `kubernetes/nixidy/`, ArgoCD, sops-secrets-operator) on a green `vm-k3s-platform`.
-Revision 2 deletes nothing: the frozen prototypes are migrated or retired by a later, separately authorized feedback change, and ADR-006 is not marked superseded until then.
-The gate survives as advice to that change: it should not delete the k3d path before `vm-k3s-platform` has passed on the chosen runner.
+### D13: Chainsaw states health, the script makes changes
 
-### D13: Spend [moved]
+- **Choice**: the Chainsaw files of each part assert its state at rest. They lie with the parts, in `modules/kubernetes/tests/<part>/`, because clusters share them. The runtime test runs the files in the virtual cluster, and the same files run against a real one. The script commits, and watches what the commit does.
+- **Rationale**: a test that changes a cluster cannot be run against a real one; a file that only reads can.
+- **Two traps**: Chainsaw creates a namespace for a test that names none, so every file names one that exists and none is created on a real cluster. Chainsaw also succeeds when it finds no test, so a runtime test demands the number that passed.
+- **What became of the k3d cluster's nine assertion files**: four are unchanged (cert-manager, step-ca, the issuer, the Gateway). Two have new names, because the Gateway leads to GreptimeDB and not to ArgoCD (the certificates, the route). Three are replaced: ArgoCD's asks whether every unit of Flux is ready at the newest commit, the secrets operator's whether step-ca's Secrets arrived decrypted, and Cilium's asks for every node, not one. New are the tests for nixkube and GreptimeDB.
 
-S4 spends money; it is the sibling change's D10, released per flake revision by the gate of ADR-009 D9.19, and nothing in this change's stages touches a cloud or reads that gate.
+### D14: x86_64-linux and aarch64-linux from one source
 
-### D14: `cryolite` is a sibling, and the prototypes are frozen [new, rev 2; ADR-007 D7.15]
+- **Choice**: the same test definition makes x86_64-linux machines, run by pyrite with KVM (`vmTests.x86_64-linux`), and aarch64-linux machines with a Mac as the test's host (`vmTests.aarch64-darwin`), for use by hand.
+- **State**: on a Mac only `cluster-local` has run, and it passed; the three `cluster-from-git` tests evaluate there and have not run. A run needs a builder for aarch64-linux; on the Mac that ran it, that is nix-darwin's virtual machine `linux-builder`.
 
-The sibling is `cryolite` (ADR-007 D7.20: Na₃AlF₆, the fleet's mineral naming continued), with machines `cryolite-server` and `cryolite-agent` and paths `kubernetes/clusters/cryolite`, `kubernetes/tests/cryolite`, `secrets/clusters/cryolite`.
-Every regulator, module, artifact, and secret this change plans is keyed by `cryolite`; `evalCluster` gains one entry; nothing under `kubernetes/clusters/local*`, `kubernetes/nixidy/`, `kubernetes/tests/local-k3d/`, or `modules/apps/cluster/` is read differently or edited.
-ArgoCD (for `local-k3d`) and Flux (for `cryolite`) coexist; this is a per-cluster reconciler choice, not a migration.
-Boundary: first-party throughout; the only source-versus-delivered seam is the OCI artifact, whose delivered digest is a build output.
+### D15: `modules/clusters/local/` is the equivalent of the k3d cluster
+
+- **Choice**: Cilium with its Gateway, the Gateway API, cert-manager, step-ca, the ACME issuer, a Gateway with four listeners, two certificates and a route to GreptimeDB's page, all from Git through Flux. k3s brings its load balancer and local disks, as in the k3d cluster.
+- **Rationale**: on 24 December 2026 the repository owner required that the equivalent of the whole k3d cluster run this way and that its Chainsaw assertions pass there.
+- **What differs from the k3d cluster**: Flux decrypts the Secrets, without an operator; the issuer checks step-ca's certificate against the root instead of skipping the check; the root's private key stays out of the cluster.
+- **What the test puts in place of the real thing**: a certificate authority and keys made at each start, besides the stand-ins of D9.
+- **Tie to the old tree**: the cluster reads its root and intermediate certificates from `kubernetes/clusters/local/pki/`. Both must move before that tree goes.
 
 ## Risks / Trade-offs
 
-- R1 kubelet message wording: the O-a `NotReady` assertion checks the message text, which a kubelet upgrade may change. Mitigation: assert `reason` and a short substring.
-- R2 platform closure size: bounded at 1.5–2.5 GiB compressed, not measured; two guests double the memory footprint. Mitigation: `k8s-provenance-cryolite` reports it in S0; if S2 wall time exceeds 15 minutes, apply O-2.
-- R3 hosted-runner KVM: unsupported by the vendor; may flake. Mitigation: D11's probe; VM leaves never gate a merge from a runner that has not passed it.
-- R4 buildbot behavior on `kvm`-requiring derivations is unobserved. Mitigation: observe on S1's first push and filter if they surface as failures.
-- R5 NRI behavior under root k3s with the `nix` snapshotter is inferred from the template, not observed (ADR-007 F6). Mitigation: D2 records it; `containerdConfigTemplate` is introduced only if the observation shows NRI disabled (ADR-007 D7.8).
-- R6 OCI-layout digest equality across push tools is inferred (ADR-008 R8.c). Mitigation: S2 proves it against the in-guest registry with the same tool `apps.k8s.oci-push` uses; the sibling change's S4 asserts it against GHCR.
-- R7 the `cryolite` Chainsaw suite is new and its first green run is also its first run. Mitigation: each assertion has a recorded mutation (tasks S2.7); the `local-k3d` suite is left as an independent oracle of the shared components' behavior under the old envelope.
-- R8 store-path token and test keys are readable by every sandbox process. Accepted: they authorize nothing outside the test, and production identity is T0 material that never enters a check.
-- R9 the two-guest leaf regulates the join under Cilium only; a CNI-free join regression would surface as a Cilium-era failure. Accepted: attribution costs one extra look at the agent's `ExecStart`, which the leaf prints.
-- R10 the frozen prototypes drift from `cryolite` as `cryolite` evolves (two reconcilers, two secret mechanisms). Accepted by the scope review; the feedback change owns convergence or retirement.
+- [Risk] nixkube is written mostly by one person and has full administrator rights on every machine → Mitigation: its manifest and images belong to one named commit, the test runs it, and D4 names the fallback.
+- [Risk] The branch holds a store path that the cache loses later → Mitigation: the pin of D6 stays as long as the branch names the path.
+- [Risk] Kubernetes removes unused images when a disk fills, and a pod whose tag is then missing would download it from the registry, without our digest → Mitigation: none yet; not tried.
+- [Risk] A passing test is taken as proof of signed commits → Mitigation: the `k3s-platform-vm-regulator` spec forbids citing it for that.
+- [Trade-off] A cluster's files name store paths, so an update of nixpkgs changes most of them at once and Flux replaces the programs whose path changed → accepted; D7 keeps requests from being lost.
+- [Trade-off] The node no longer fixes what the cluster runs → accepted, because one commit then changes a program without touching the machine; signatures and pins take over that protection.
 
 ## Migration Plan
 
-1. S0 lands the T1 leaves listed in D3 against an initial `kubernetes/clusters/cryolite/` with `platform = hetzner` only, `modules/kubernetes/{artifacts,oci-lib,purity,provenance,identity}.nix`, `modules/kubernetes/flux/`, and the `apps.k8s.oci-push` and `apps.k8s.cosign-sign` effects (not run); the k3d workflow is untouched.
-2. A separate module change adds `modules/nixos/k3s-server/snapshotter.nix` and the `snapshotter` option, puts `pkgs.nix` on the unit path, and deletes the inert containerd block; `k3s-server-eval` flips with it.
-3. S1 lands `vm-k3s-substrate` and `vm-k3s-snapshotter`; mutation evidence for two assertions per leaf is in the PR body; unchanged workflow.
-4. S2 lands `kubernetes/tests/cryolite/`, `modules/nixos/k3s-flux.nix`, `machines/nixos/cryolite-{server,agent}.nix`, the age and cosign fixtures, the LB-IPAM pool, and `vm-k3s-platform`; unchanged workflow.
-5. Execution: the KVM probe job; promotion of VM leaves into `test-cluster.yaml` as a `vm` job on a passing runner; the `integration` job is not edited.
-6. The sibling change's S3 begins once S2 is green; S4 additionally needs explicit written spend approval.
-
-Rollback at any stage is deletion of the stage's `[add]` paths; the k3d workflow keeps running throughout.
-
-## Gate 1 modality verdicts
-
-No requirement in this change's delta specs routes to a Gherkin scenario, so no `.feature` file is laid out.
-The repository has no BDD runner, and every observable here is an evaluated Nix value (witnessed by `nix eval`/nix-unit/`runCommand`), a test-driver assertion inside a QEMU guest (witnessed by `nixosLib.runTest`), an `apps` effect's exit status, or a CI job outcome.
-`world`-stratum requirements are witnessed by their own violation conditions; `interface`-stratum requirements by the derivation attributes and job results named in their scenarios.
+No existing cluster changes.
+The runtime tests come first, then the checks, then the cache steps.
+Signatures, the cache steps and the correction of `capi-hetzner-cluster` come before the first real cluster.
+Rollback is the removal of the new files; nothing else depends on them.
 
 ## Open Questions
 
-Ambiguities found while folding the design and scope reviews into this change; each carries a recommendation, and silence adopts it except where marked.
-A1–A3, A5, and A9 of revision 1 concerned S3–S4 and are carried by the sibling change's open questions; A1, A2, A3, A6, A7 were accepted as recommended and are now decisions there.
-The owner answered A4 and A10–A12 in the charter-v1 review; they are recorded here as resolved and their answers live in D6 and D14.
+The defaults and recommendations below are proposals. The repository owner has not agreed to them, and silence adopts nothing.
 
-- A4 [resolved] the in-guest registry is `services.dockerRegistry` from the pinned nixpkgs, backed by `pkgs.distribution` (ADR-008 D8.6, R8.h; `pkgs.docker-distribution` is a throwing alias there); it exists only in the S2 guest, and the real cluster pulls from GHCR or the registry the sibling change selects.
-- A8 [accepted] delta-spec numbering: the `world-assumptions` additions are numbered A13–A16 here and A17–A21 in the sibling change, assuming the two unmerged changes that add A9–A12 land first; renumber at sync if not.
-- A10 [resolved] the cluster is `cryolite` (ADR-007 D7.20); applied throughout both changes and ADR-007–ADR-010.
-- A11 [resolved] the `cryolite` Chainsaw suite copies and adapts the `local-k3d` step YAML for cert-manager, step-ca, and Gateway into `kubernetes/tests/cryolite`; no file is shared with the frozen prototype (D14).
-- A12 [resolved] the agent guest hosts no registry mirror; images arrive on both guests through `services.k3s.images`, and the registry serves only the Flux artifact to the server's source-controller.
+- Where does the first real cluster run? The repository owner decides later.
+- What does Flux follow? Recommendation: a branch for each cluster that the build service writes from `main`, once every program in it is in the cache. `main` then holds no store path of ours, and nobody else writes the branch. Not tried in this repository; nixkube's command `ekn` is the other candidate.
+- Whose signature does the newest commit of that branch then carry? If the build service writes it, the service would have to sign, and Flux would trust its key; the alternative is a person's signature on top. The repository owner names the listed keys before the first real cluster.
+- May a cluster's encrypted secrets lie beside it in `modules/clusters/<name>/` one day? Until this is answered, new clusters use `secrets/clusters/<name>/`. It would touch two places that name the present path, a rule in `.sops.yaml` and `modules/lib/secret-rotation/operator.nix`. The choice changes who can read what. The repository owner is asked before the first real cluster.
+- Which keys may read a new cluster's secrets? `.sops.yaml` has a rule for `secrets/clusters/local/` only; the files of any other cluster fall to its last rule, which holds no key of a cluster, so each new cluster needs its own rule.
+- Where do the three Secrets of a real local cluster come from: GreptimeDB's users, step-ca's password and the intermediate key? The test makes its own.
+- Does a cluster from Git come back after a machine restarts, and is a certificate renewed in time? Neither has been tried.
+- Which NixOS module do the nodes of a real cluster use: `k3s-server`, or `cluster-node` with the parts, which the runtime tests run? Default: the second, and `k3s-server` is retired once nothing plans to use it. This touches every new cluster, so silence adopts nothing: files and tests may build on the default, and `k3s-server` stays until the question is answered. The change `capi-hetzner-cluster` still builds on `k3s-server`.
+- Should DNS settings that a certificate issuer depends on come from the branch? They could, in a unit that the issuer's unit depends on. `modules/clusters/local/` has them in the server's files. Default for a real cluster: from the branch.
+- Who updates the network and Flux itself after the start? Default: NixOS, because the server's files hold them, so that each has one owner.
+- `A13` is also the number of an assumption already in `openspec/specs/world-assumptions/spec.md`. Default: renumber this change's `A13` when it is archived, together with the records that cite it.

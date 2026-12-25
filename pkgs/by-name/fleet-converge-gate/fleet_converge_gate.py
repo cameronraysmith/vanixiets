@@ -743,7 +743,11 @@ def finish_confirmation(config, darwin=sys.platform == "darwin"):
     that it had been confirmed. So a system a person deployed by hand that
     equals comin's last release is, after a restart, recorded as converged
     without a health check. A release with a convergence line is finished:
-    repeating its start-up step would undo what a person set since."""
+    repeating its start-up step would undo what a person set since.
+
+    comin keeps a deployment as failed when units failed in its switch, also
+    where the health check found them working again and confirmed the release;
+    then only the verdict tells it from a rejected one."""
     with open(config["record"] + ".lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
@@ -767,7 +771,7 @@ def finish_confirmation(config, darwin=sys.platform == "darwin"):
         generation = deployment.get("generation") or {}
         git = (generation.get("source") or {}).get("git") or {}
         uuid, closure, deploy = generation.get("uuid"), generation.get("out_path"), git.get("selected_commit_id")
-        if deployment.get("status") != "done" or not (uuid and closure and deploy):
+        if not (uuid and closure and deploy):
             return
         if any(line.get(kind) == deploy for kind, line, _ in entries if kind in ("converged", "rejected")):
             return
@@ -776,7 +780,7 @@ def finish_confirmation(config, darwin=sys.platform == "darwin"):
             return
         main = main_of(git.get("selected_commit_msg"))
         verdict = verdict_of(config, uuid)
-        if verdict not in (None, "confirmed"):
+        if verdict != "confirmed" and (verdict is not None or deployment.get("status") != "done"):
             return
         if verdict == "confirmed":
             # Only a system that runs is set to start.
@@ -804,8 +808,15 @@ def record_unchanged(config):
 
     comin submits no such generation, so without this line nothing on the host
     would name the release, and the waves after this host would wait for it.
-    comin's last deployment must be done and have its own convergence line,
-    and the host must run its system and start from it. That it starts from it
+    comin's last deployment must have ended and have its own convergence line,
+    and the host must run its system and start from it. That line and not
+    comin's status says that it was confirmed: comin keeps a release as failed
+    whose units failed in the switch and recovered. A release deployed again
+    can be rejected with the system it was once confirmed with, so the newest
+    of its converged and rejected lines counts, and no verdict of the failed
+    deployment other than a confirmation may be on disk. A restart removes the
+    verdicts: a failed deployment that nobody judged is taken as its last line
+    says. That it starts from it
     rests on the system profile's link and on that earlier line, which is
     written only after the start-up step; the boot entry itself is not read.
 
@@ -829,14 +840,17 @@ def record_unchanged(config):
         last = deployment.get("generation") or {}
         built = (state.get("builder") or {}).get("generation") or {}
         closure = last.get("out_path")
-        if deployment.get("status") != "done" or deployer.get("generation_to_deploy") or pending_generation(state):
+        if deployment.get("status") not in ("done", "failed") or deployer.get("generation_to_deploy") or pending_generation(state):
             return
         if not closure or built.get("build_status") != "built" or built.get("out_path") != closure:
             return
         git, last_git = ((g.get("source") or {}).get("git") or {} for g in (built, last))
         deploy, last_deploy = git.get("selected_commit_id"), last_git.get("selected_commit_id")
-        recorded = {line["converged"] for kind, line, _ in entries if kind == "converged"}
-        if not deploy or deploy in recorded or last_deploy not in recorded:
+        # The deploy commit of each release, with the kind of its newest line.
+        judged = {line[kind]: kind for kind, line, _ in entries if kind in ("converged", "rejected")}
+        if not deploy or judged.get(deploy) == "converged" or judged.get(last_deploy) != "converged":
+            return
+        if deployment.get("status") == "failed" and verdict_of(config, last.get("uuid") or "") not in (None, "confirmed"):
             return
         generation = {"uuid": built.get("uuid") or "", "deploy": deploy, "message": git.get("selected_commit_msg", "")}
         still = {**config, "laptop": False, "nixbotMetrics": None}

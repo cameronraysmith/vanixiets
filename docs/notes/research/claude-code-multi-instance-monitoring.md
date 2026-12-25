@@ -1,6 +1,6 @@
 # Monitoring dozens of Claude Code instances at once
 
-**Claude Code's hooks system is the foundational layer for all monitoring and notification approaches**, providing 12 lifecycle events that can trigger shell commands, AI evaluations, or subagent checks. Around this official primitive, a rich ecosystem of community-built session managers, orchestration platforms, and dashboards has emerged—led by Claude Squad (6k stars), Claude-Flow (11.4k stars), and CCManager (831 stars). For teams running 5–50+ concurrent instances, the most robust approach in February 2026 combines the official Claude Agent SDK for programmatic control, hooks-driven notifications via ntfy.sh or Slack webhooks, and a TUI session manager like Claude Squad or CCManager for visual oversight.
+**Claude Code's hooks system is the foundational layer for all monitoring and notification approaches**, providing 12 lifecycle events that can trigger shell commands, AI evaluations, or subagent checks. Around this official primitive, a rich ecosystem of community-built session managers, orchestration platforms, and dashboards has emerged—led by Claude Squad (6k stars), Claude-Flow (11.4k stars), and CCManager (831 stars). For teams running 5–50+ concurrent instances, the most reliable approach in February 2026 combines the official Claude Agent SDK for programmatic control, hooks-driven notifications via ntfy.sh or Slack webhooks, and a TUI session manager like Claude Squad or CCManager for visual oversight.
 
 Anthropic also ships built-in OpenTelemetry support for enterprise observability, an experimental Agent Teams feature for native multi-agent coordination, and a full TypeScript/Python SDK for programmatic spawning and streaming. No official real-time multi-session dashboard exists yet, but several community tools fill that gap convincingly.
 
@@ -87,7 +87,7 @@ For larger-scale orchestration, **Claude-Flow** (ruvnet/claude-flow, **11.4k sta
 
 ## Notification approaches ranked by use case
 
-The notification landscape has matured significantly. Here are the most robust approaches by scenario.
+The notification landscape has matured significantly. Here are the most reliable approaches by scenario.
 
 **For mobile push notifications**, ntfy.sh is the clear winner—a single `curl` command in a hook sends push notifications to any phone. The public server works for personal use; self-host with token auth for teams. **Pushover** offers more reliable delivery with priority levels and quiet hours. The dedicated **claudecode-pushover-integration** package adds rate limiting (max 1 notification per 30 seconds) and smart queueing. **Pushcut** (iOS, $2/month) integrates with Apple Watch and can detect whether your terminal is focused, only sending notifications when you're away.
 
@@ -101,7 +101,7 @@ The notification landscape has matured significantly. Here are the most robust a
 
 ## Remote server patterns that actually work
 
-Running Claude Code on remote servers is common for leveraging powerful hardware or maintaining persistent sessions. The dominant pattern combines three layers: **mosh for connection resilience, tmux for session persistence, and hooks for notifications**.
+Running Claude Code on remote servers is common for using powerful hardware or maintaining persistent sessions. The dominant pattern combines three layers: **mosh for connection resilience, tmux for session persistence, and hooks for notifications**.
 
 Mosh (Mobile Shell) is critical for mobile or intermittent connections—it survives WiFi-to-cellular transitions, handles phone sleeping, and reconnects after tunnel outages. Combined with tmux, sessions persist regardless of connection state. A proven architecture from community blogs: Phone (Termux/Blink) → mosh → jump server → SSH → work server running Claude Code in tmux. One-command aliases make this ergonomic: `alias cc="mosh home -- ssh -t work 'tmux attach -t claude'"`.
 
@@ -119,7 +119,7 @@ Audio feedback creates ambient awareness of agent fleet status without requiring
 
 The simplest approach uses macOS's built-in `say` command or Linux's `espeak` in a Stop hook. A particularly clever pattern pipes the hook's JSON through Claude itself for summarization before speaking: `MESSAGE=$(claude -p "Summarize in 20 characters: \"$1\"") && say "$MESSAGE"`. Different system sounds (Glass for completion, Basso for errors, Funk for permission requests) create an audio vocabulary for agent states.
 
-**cc-hooks** (husniadil/cc-hooks) is the most comprehensive audio plugin, supporting multiple TTS providers with smart fallback chains: prerecorded sounds (offline) → Google TTS (free) → ElevenLabs (premium). It provides multi-language support, contextual AI-generated messages ("I've successfully implemented the authentication system"), and per-session configuration so parallel terminals can use different audio profiles.
+**cc-hooks** (husniadil/cc-hooks) is the audio plugin with the most features, supporting multiple TTS providers with smart fallback chains: prerecorded sounds (offline) → Google TTS (free) → ElevenLabs (premium). It provides multi-language support, contextual AI-generated messages ("I've successfully implemented the authentication system"), and per-session configuration so parallel terminals can use different audio profiles.
 
 **code-notify** includes built-in voice mode (`cn voice on`) with cross-platform TTS support. **Claude-to-Speech** uses ElevenLabs with invisible HTML comment markers that a Stop hook extracts and speaks. **VoiceMode MCP** goes further with full voice conversation support—local STT via Whisper, local TTS via Kokoro, and hands-free mode with smart silence detection.
 
@@ -149,4 +149,4 @@ The Claude Code monitoring ecosystem in February 2026 is surprisingly mature, bu
 
 The most significant gap remains the absence of an official Anthropic multi-session dashboard—everything beyond aggregate analytics requires community tooling. Agent Teams addresses multi-agent coordination natively but not monitoring. For remote workflows, the mosh + tmux + hooks + ntfy.sh combination is battle-tested. For audio awareness, cc-hooks with Google TTS provides the best balance of features and simplicity.
 
-Three patterns stand out as particularly effective for scale: using the SDK's `stream-json` output to build custom aggregation pipelines, leveraging SubagentStop hooks for cascading notifications in hierarchical agent setups, and combining OSC escape sequences with SSH for zero-infrastructure remote notifications. The ecosystem is evolving rapidly—tools like CCManager and Claude Squad are adding features monthly, and Anthropic's own Agent Teams feature will likely gain monitoring capabilities as it exits experimental status.
+Three patterns stand out as particularly effective for scale: using the SDK's `stream-json` output to build custom aggregation pipelines, using SubagentStop hooks for cascading notifications in hierarchical agent setups, and combining OSC escape sequences with SSH for zero-infrastructure remote notifications. The ecosystem is evolving rapidly—tools like CCManager and Claude Squad are adding features monthly, and Anthropic's own Agent Teams feature will likely gain monitoring capabilities as it exits experimental status.

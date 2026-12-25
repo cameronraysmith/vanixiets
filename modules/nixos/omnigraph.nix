@@ -1370,9 +1370,10 @@ in
             Group = cfg.group;
             Restart = "on-failure";
             RestartSec = serverRestartSec;
-            # Load-bearing: the readiness probe runs inside the start job, and
-            # opening the datasets outruns systemd's 90s default, which would
-            # kill a healthy server into a Restart=on-failure loop. A server
+            # The start timeout is raised because the readiness probe runs inside
+            # the start job, and opening the datasets outruns systemd's 90s
+            # default, which would kill a healthy server into a
+            # Restart=on-failure loop. A server
             # that exits during boot does not consume this budget: the probe
             # sees the main process gone and fails the job at once.
             TimeoutStartSec = serverTimeoutStartSec;

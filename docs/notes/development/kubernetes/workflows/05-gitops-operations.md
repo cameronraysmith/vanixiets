@@ -370,7 +370,7 @@ kubectl rollout undo deployment/my-app -n my-namespace
 kubectl rollout undo deployment/my-app -n my-namespace --to-revision=2
 ```
 
-Note that kubectl rollback diverges cluster state from git.
+A kubectl rollback makes the cluster state diverge from git.
 Follow up by updating Nix modules to match the rolled-back state.
 
 ## Secrets management
@@ -515,7 +515,7 @@ kubectl scale machinedeployment hetzkube-workers-x86 \
   --replicas=5
 ```
 
-Note that kubectl scaling diverges from git state.
+Scaling with kubectl makes the cluster state diverge from git.
 Update Nix modules to match.
 
 ### Adding worker node types

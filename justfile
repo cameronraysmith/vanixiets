@@ -18,6 +18,10 @@ mod nixidy 'justfiles/nixidy.just'
 [group('modules')]
 mod k3d 'justfiles/k3d.just'
 
+[doc('Test the NixOS clusters in virtual machines on this computer, a Mac or Linux with kvm: test, up')]
+[group('modules')]
+mod cluster 'justfiles/cluster.just'
+
 [doc('Preview Renovate and release packages: renovate, release, release-package, list-packages-json')]
 [group('modules')]
 mod ci 'justfiles/ci.just'
@@ -66,8 +70,8 @@ activate *FLAGS:
     {{ nix_cmd }} run .#vanixiets-activate -- auto "$@"
 
 # Hands the signed commit in on deploy-signed; the advance-deploy effect moves deploy to it.
-# Usage: just release [<commit>] [--key HANDLE]    (pkgs/by-name/release-deploy/release_deploy.py)
-[doc('Release a built main commit, by default the newest proposed one, to the hosts that follow releases: print what it adds, ask for yes, and sign it with the plugged-in steering key; the app runs as of origin/main')]
+# Usage: just release [--all] [<commit>] [--key HANDLE]    (pkgs/by-name/release-deploy/release_deploy.py)
+[doc('Release a built main commit, by default the newest proposed one, to the hosts that follow releases, one after another or with --all at once: print what it adds, ask for yes, and sign it with the plugged-in steering key; the app runs as of origin/main')]
 [group('activation')]
 [positional-arguments]
 release *args:
@@ -132,6 +136,15 @@ drv-diff-rejudge dir allow="":
 [positional-arguments]
 comment-gate rev:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#comment-gate" -- --rev "$1"
+
+# Like comment-gate, it runs as of origin/main; try a change to the gate with
+# `nix run .#prose-gate -- --rev <change>`.
+# Usage: just prose-gate @-
+[doc('Judge the Markdown and comment lines one jj change adds or edits for stock phrases, with the gate as of origin/main')]
+[group('agents')]
+[positional-arguments]
+prose-gate rev:
+    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#prose-gate" -- --rev "$1"
 
 # Running the app as of origin/main means other sessions' uncommitted files cannot
 # break its evaluation (pkgs/by-name/vanixiets-publish/README.md).

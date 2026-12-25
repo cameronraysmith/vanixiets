@@ -5,7 +5,7 @@ created: 2026-08-25
 
 ## Nix module tree
 
-Every `.nix` file under this directory is a flake-parts module, discovered automatically by `import-tree` rather than listed in an import set.
+Every `.nix` file under this directory is a flake-parts module, discovered automatically by `import-tree` rather than listed in an import set. `import-tree` skips a path with an underscore at the start of any part; `checks/structure/skipped-paths.nix` names each such path with its reason, and a new one without an entry fails the gate.
 A module assigns `deferredModule` values into class-organised namespaces, `flake.modules.nixos.*`, `flake.modules.darwin.*` and `flake.modules.homeManager.*`, and host compositions import those named modules.
 
 Adding a file is enough to activate it: there is no registration step, so a file placed in this tree takes effect on the next evaluation whether or not that was intended.
@@ -39,12 +39,14 @@ A value exported under several names through `flake.lib.exportAs` (`lib/export-a
 | Judges and obligations | beside the concern they judge, registered as `fleetObligations.<key>` | see `checks/README.md` |
 | Glue for clan, home-manager, sops and secrets | `clan/`, `system/home-manager-integration.nix`, `system/secrets.nix` | the only readers of the external system each wraps |
 | Checks | `checks/` | the check ladder in `checks/README.md` |
-| Runtime tests | `vm-tests/` | outside pull-request gating |
+| Runtime tests | `vm-tests/`; a cluster's in `clusters/<name>/tests/` | outside pull-request gating |
+| Clusters | `clusters/<name>/` | a list of parts, the machines, and the tests; the directory's name is the cluster's |
+| Parts of a cluster | `kubernetes/` | a named module of the class `kubernetes`, with the NixOS half its nodes need in the same file |
 
 ## The directory principle
 
 A module lives under the class directory of the classes it defines: `nixos/`, `darwin/`, `home/`, or `system/` when it defines more than one.
-The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), host composition (`machines/<class>/<host>/`), the package set (`nixpkgs/`) and flake outputs (`apps/`, `checks/`, `containers/`, `devshells/`, `effects/`, `terranix/`, `vm-tests/`).
+The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), host composition (`machines/<class>/<host>/`), clusters (`clusters/`, `kubernetes/`), the package set (`nixpkgs/`) and flake outputs (`apps/`, `checks/`, `containers/`, `devshells/`, `effects/`, `terranix/`, `vm-tests/`).
 
 - `apps/`: flake apps, invoked as `nix run .#<name>`.
 - `brand/`: shared brand assets and palette definitions.
@@ -61,6 +63,8 @@ The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), 
 - `nixpkgs/`: channel selection and the overlay stack.
 - `system/`: aspects defined for more than one class.
 - `terranix/`: cloud resource definitions rendered to OpenTofu.
+- `clusters/`: Kubernetes clusters, one directory each, and the module class `kubernetes` they are made of (`clusters/default.nix`).
+- `kubernetes/`: the parts clusters are made of; `kubernetes.nix` beside it belongs to the k3d cluster and shares nothing with them.
 - `vm-tests/`: on-demand runtime tests exported as `vmTests.<system>.<name>`, outside PR gating: QEMU VM tests needing `kvm`, and systemd-nspawn container tests needing `uid-range`.
 
 Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix`, `systems.nix`, `debug.nix`, `kubernetes.nix`, `nixidy.nix`, and `k3d-cluster-config.nix` (the ctlptl configuration of the local k3d cluster, whose node image follows nixpkgs' `k3s`).
@@ -69,6 +73,8 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 
 | Addition | Where | Example to follow |
 |---|---|---|
+| Cluster | `clusters/<name>/default.nix` naming its parts, `nodes.nix` with its machines; a host joins by importing `cluster-<name>-server` or `-agent` and setting `vanixiets.cluster.git.url` | `clusters/from-git/` |
+| Part of a cluster | `flake.modules.kubernetes.<part>` in `kubernetes/<part>.nix`; what its nodes need is `flake.modules.nixos.cluster-<part>` in the same file | `kubernetes/cilium/default.nix` |
 | Host | its record in `lib/hosts.nix`, its composition in `machines/<class>/<host>/default.nix`, and the generated steps of the host-onboarding guide (`packages/docs/src/content/docs/guides/host-onboarding.md`, "Adding a host to the fleet description") | `machines/nixos/magnetite/default.nix` and the `magnetite` record |
 | Person | `home/users/<account>/` (`meta.nix`, `default.nix`), an attachment `flake.fleet.hosts.<host>.users.<account>` in `lib/host-users.nix` per host, and a clan user instance in `clan/inventory/services/users/` when the account exists on NixOS hosts | `home/users/janettesmith/` and its attachment `rosegold.users.janettesmith`; for an account on NixOS hosts, `clan/inventory/services/users/cameron.nix` |
 | Test account on a Mac | a record `flake.fleet.hosts.<host>.testAccounts.<account>.uid` in `lib/test-accounts.nix`, a `flake.users` profile under `home/users/<account>/` whose `systems` holds the host's system, and an age key generated in the account, recorded in `flake.secretRotation.readerKeys` as `<account>-home-<host>`, with its anchor and rule in `.sops.yaml` | `runner` on stibnite: its record, `home/users/runner/`, the `runner-home-stibnite` anchor |
@@ -78,6 +84,7 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 | Feature for some hosts | a named module in the class directory, imported by each host that takes it | `nixos/greptimedb-server.nix` and `nixos/r2-usage.nix`, imported in `machines/nixos/magnetite/default.nix`; no module is a PostgreSQL host role: a service that needs PostgreSQL turns it on (`nixos/omnigent.nix`), and `nixos/postgresql-backup.nix` only backs up a PostgreSQL already running |
 | Mac application several hosts take | a named module in `darwin/` (or `system/` with a NixOS half), imported by each host or by `darwin-workstation`, using the nix-darwin service when one exists and a cask otherwise; a host file lists only values that differ by host | `darwin/zeditor.nix`, imported by `darwin/darwin-workstation.nix` |
 | Service described apart from the host that runs it | `services/<name>/`: a typed module that knows no host, and its rendering for NixOS ("A service described apart from its host" below) | `services/rauthy/` |
+| Web service nginx serves with a certificate | an entry `flake.fleet.webServices.<public name>` in `lib/web-services.nix` naming its host and its `reach`, `mesh` or `everyone` ("Who may reach a web service" below), its virtual host in the service's own module, its name in `lib/topology-facts.nix`, and its unproxied public record in `terranix/cloudflare.nix` | `nixos/perses.nix` and `obs.scientistexperience.net` |
 | Server service with roles on several hosts | a clan service under `clan/services/<name>/` importing plain named modules, and its instance in `clan/inventory/services/<name>.nix` | `clan/services/otel-collector/`, `clan/inventory/services/otel-collector.nix` |
 | Make a host a remote builder | an entry in `roles.builder.machines` in `clan/inventory/services/nix-builders.nix`, with the settings the existing entries set (`systems`, `maxJobs`, `speedFactor`, `supportedFeatures`, `address`); that role is the only builder path, and it provides `nix-grpc-daemon` on port 50051, its client certificates and the dispatchers' trust, the mesh firewall rule, every dispatcher's `nix.buildMachines` entry, a NixOS builder's `nix-sandbox-reaper`, and the daemon's metrics scrape ("Remote builders" below) | magnetite's entry in `clan/inventory/services/nix-builders.nix` |
 | Hand-entered secret | a `vanixiets.secrets.<name>` entry with a hidden prompt, `files.<f>.deploy = false`, and a script rendering the file the service reads (`system/secrets.nix`, "Secrets" below) | the `greptimedb-r2` entry in `nixos/greptimedb-server.nix` |
@@ -583,11 +590,31 @@ On darwin the record must also be the last `postActivation` snippet, with only b
 Every line reaches the file through `deploy-record-append` (`pkgs/by-name/deploy-record-append`, installed on every host), which holds `/var/log/deploy-record.jsonl.lock`, takes a `kind` and stamps `ts` at millisecond precision, 1 ms after the last line's when the clock is not later, because `devloop.deploy_record` keeps one row per host and timestamp; the same check runs it under a frozen clock, and while another process holds the lock, which it waits for, saying so once on stderr.
 A line written before `kind` existed is an activation. Readers take the newest line carrying a `closure` (`flake.lib.deployRecordNewestClosure`), not the last line.
 
+### Who may reach a web service
+
+Every virtual host that nginx serves with a certificate has an entry in `flake.fleet.webServices` (`lib/web-services.nix`), whose `reach` has no default.
+The word covers what nginx serves with a certificate and nothing else: a virtual host without one, or another program's port, is outside it.
+`everyone` changes nothing in nginx.
+`mesh` makes `flake.modules.nixos.base-web-reach` (`nixos/web-reach.nix`), which every NixOS host imports, write the refusal into the virtual host, ahead of every location; the service's module writes only its locations.
+Changing `mesh` to `everyone` publishes the service to the internet; review its sign-in, rate limits and backup first.
+`mesh` says which machine connects, not which person: agents, and every process on the server itself, count as inside, so the service keeps its own sign-in.
+Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback and ZeroTier, on purpose, because it guards scrapes.
+The certificate comes by HTTP-01, so the public record exists from the start and port 80 answers the challenge to anyone; the record stays unproxied, because behind Cloudflare the server would judge Cloudflare's address instead of the client's.
+
+A `mesh` name resolves to the host's mesh address for members: from the hosts file on NixOS and the Macs, with a dnscrypt-proxy cloaking rule that keeps a Mac from also asking for the public IPv4 address, and from the mesh resolvers on a phone.
+With the private network off, a phone gets the public address and so the refusal page, and a Mac or NixOS host gets a connection error.
+A Mac or NixOS host that has not been activated since the entry was added still resolves the public address, so it meets the refusal although its private network is on; the refusal text says so.
+A reload soon after turning the private network on can still be refused, because the browser reuses its connection to the public address until that closes.
+
+The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligations`) fails a host's machine check when a virtual host with a certificate has no entry, and when another virtual host that does not refuse strangers proxies to a mesh service's backend.
+While a `mesh` service exists, cinnabar's `web-reach-probe` asks each one every minute by its server's public IPv4 and IPv6 addresses and by the mesh, and compares its public record with the server's addresses.
+`MeshServiceOpen` posts when a stranger is served or the record names another address, such as a proxy's, and `MeshServiceUnproven` when no answer shows either way; both are rendered only while a `mesh` service exists (`checks.x86_64-linux.web-reach-rules`).
+
 ### Resolver reload, mesh hosts, network targets, the nixpkgs cache and omnigraph access
 
 Each of these judges also runs over fixtures and its mutants in its own check on every pull request.
 - `flake.lib.resolverReloadObligations` (`darwin/resolver-reload.nix`; check `checks.x86_64-linux.darwin-resolver-reload`): the darwin machine checks require a `touch -h` of each managed `/etc/resolver` file after the `/etc` link loop in the rendered activation script, so that configd rereads the files.
-- `flake.lib.meshHostsObligations` (`system/mesh-hosts.nix`; check `checks.x86_64-linux.mesh-hosts-obligations`): every NixOS and darwin machine's hosts entries map every name under `vanixiets.internal` or `.zt` to exactly the registry's addresses.
+- `flake.lib.meshHostsObligations` (`system/mesh-hosts.nix`; check `checks.x86_64-linux.mesh-hosts-obligations`): every NixOS and darwin machine's hosts entries map every name under `vanixiets.internal` or `.zt`, and every web service's name, to exactly the registry's addresses.
 - `flake.lib.networkTargetObligations` (`lib/network-targets.nix`; check `checks.x86_64-linux.network-target-obligations`), on every NixOS and darwin machine check:
   - every network export clan may reach the machine through logs in as its `flake.lib.hosts.<name>.deployUser`, because clan targeting a darwin host as root over the mesh fails;
   - the machine's `clan.core.networking.targetHost` is `flake.lib.hosts.<name>.targetHost`, the single deploy address the fleet deployer probes first, so a sleeping host fails in seconds;
@@ -660,11 +687,16 @@ nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh-partition         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-deployer               # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.cluster-from-git             # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.cluster-from-git-cilium      # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.cluster-from-git-stream      # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.cluster-local                # Pyrite, kvm
 ```
 
 `vmTests.aarch64-darwin.*` run on stibnite only, started there by hand ("The Linux builder on stibnite" below).
@@ -745,14 +777,19 @@ On 2026-12-19, over the 10 checks then declared `measured = false`, `ChecksReady
 #### The weekly run
 
 An enormous test never gates a pull request: `fleet-ingress-outage` (about 28 minutes of script on Pyrite, the outage, queue, crash-loop, long-run and Langfuse-timer cases split out of `fleet-ingress`) and `devloop-ingest-reconcile` (1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg, 1,490.54 s of script and 1,506 s for the whole build on 2026-11-24 before it, `devloop-reconcile` and its mutant legs split out of `devloop-ingest`) run weekly on Pyrite, and any other run of them is on demand and announced first.
-Pyrite's `enormous-tests.timer` starts `enormous-tests.service` on Sundays at 03:00 America/New_York (at boot after a missed Sunday): it fetches `main` once, evaluates every `vmTests.x86_64-linux` test under the host evaluation lock, builds each with `--builders ''`, the enormous ones first, and writes one result per test into the telemetry store's `devloop.runtime_test_result` (`passed` with the driver's script time, `timed_out` with the class limit, `failed`, or `present` when the test's output was already built and nothing ran, which is not a run); a failed, timed-out or unevaluated test fails the unit, which posts a failure notice.
-`flake.lib.runtimeTestSizes` gives every x86_64-linux runtime test's class and limit; Pyrite's weekly `enormous-tests.service` (`nixos/enormous-tests.nix`) records it with each result in `devloop.runtime_test_result`.
+Pyrite's `enormous-tests.timer` starts `enormous-tests.service` on Sundays at 03:00 America/New_York (at boot after a missed Sunday): it fetches `main` once, evaluates every `vmTests.x86_64-linux` test under the host evaluation lock, builds each with `--builders ''`, the enormous ones first, and writes one result per test into the telemetry store's `devloop.runtime_test_result` (`passed` with the driver's script time, `timed_out` with the class limit, `failed`, `present` when the test's output was already built and nothing ran, which is not a run, or `not_run`); a failed, timed-out, unevaluated or not run test fails the unit, which posts a failure notice.
+Every build of the run goes through `nix-build-locked`. A test whose `testSizes.vmTests` entry has `guestMemoryMiB` starts only when the host has that much usable and 3.75 GiB more, usable being `MemAvailable` plus the ZFS cache above its minimum, looked at once the lock is held; the figure is the sum its VMs are configured with, or a measured peak recorded beside it. A test without the figure starts unasked.
+A test that waited in vain gives `not_run`, with the reason in the column `reason`: too little memory, the lock never free, or memory pressure that did not fall. Each record of a test that was looked at holds what was usable (`available_mib`, `zfs_cache_mib`), and of a test with the figure what it needed (`needed_mib`).
+A test looks for memory for about 10 minutes, and each look may wait 10 for the lock or the pressure. A run that has waited 2 hours in all starts no further test and records the rest as `not_run`, so its waits come to 2 hours and 10 minutes at most: a run still going on Sunday morning may be waiting, and its journal names the test. The unit's limit of 8 h covers every class limit and these waits.
+The notice says only that the unit failed; the journal's last line counts the failed and the not run tests. The notifier posts once and then not again until the unit has succeeded, so a test that is not run week after week shows in `EnormousTestStale`. What each test last did, and when it last passed: `SELECT test, max(finished_at) AS last_seen, max(CASE WHEN outcome IN ('passed', 'present') THEN finished_at END) AS last_good FROM runtime_test_result GROUP BY test`, in `devloop`.
+Deploy magnetite before pyrite when the table gains a column: an older store keeps a record but drops the columns its ingest pipeline does not name, so a `not_run` from a pyrite that is ahead is stored without its reason, which only the journal then has.
+`flake.lib.runtimeTestSizes` gives every x86_64-linux runtime test's class, limit and `guestMemoryMiB`; Pyrite's weekly `enormous-tests.service` (`nixos/enormous-tests.nix`) records it with each result in `devloop.runtime_test_result`.
 `checks/enormous-tests.nix` runs the service's script against a stub `nix` and `nix-eval-jobs`.
 A runtime test's cost drift and an enormous test's staleness are judged on the weekly run's records, never on one run, by two deployed rules: `RuntimeTestCostDrift` (severity `info`) posts a test whose script time grows against its own recorded runs or spreads wider than its margin under its class limit.
 `RuntimeTestCostDrift` reads a test's `passed` and `timed_out` records, a timed-out one counting as its class limit, and takes the newest 8 within 180 days, judged by the class and limit of the newest.
 It posts a test with at least 6 such runs whose newest 3 runs' median exceeds the older runs' by more than a tenth of the limit, or a test with at least 2 whose margin under the limit (limit minus median) is smaller than its range.
-`EnormousTestStale` (warning) posts an enormous test with no `passed` or `present` record in 8 days, or none at all; neither rule sees an on-demand `vmTests` run, a darwin clone test's run would be recorded from stibnite (none has run), and a lost record of a non-enormous test goes undetected.
-So a week in which the weekly run does not happen or its records do not reach the store, as when Pyrite is off or off the mesh, shows only as `EnormousTestStale`, and only for the enormous tests.
+`EnormousTestStale` (warning) posts an enormous test with no `passed` or `present` record in 8 days, or none at all, and any other test that the run recorded within 8 days but that has no such record in 15, once its first record is 7 days old; neither rule sees an on-demand `vmTests` run, a darwin clone test's run would be recorded from stibnite (none has run), and a lost record of a non-enormous test goes undetected.
+So a week in which the weekly run does not happen or its records do not reach the store, as when Pyrite is off or off the mesh, shows only as `EnormousTestStale`, and only for the enormous tests, never for all the others at once.
 
 ### Mutants
 
@@ -843,7 +880,7 @@ It uses local `File` storage, so it establishes nothing about R2; a container sh
 
 All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
-`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them, 264.93 s on 2026-12-05 with `convergenceRule`, which took 6.37 s, and 247.64 s later that day without `sizeRule`, whose case moved to `alert-rule-sql`, and 260.23 s on 2026-12-23 with `releaseRecord`).
+`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them, 264.93 s on 2026-12-05 with `convergenceRule`, which took 6.37 s, and 247.64 s later that day without `sizeRule`, whose case moved to `alert-rule-sql`, and 260.23 s on 2026-12-23 with `releaseRecord`). Its script stands close to its 300 s limit (266.01 s on 2026-12-24), so a further case goes into another test.
 `devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run (1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg; 1,490.54 s of script, 1,506 s for the whole build, on 2026-11-24 before that leg; `reconcile` starts about 15 s into the script).
 `reconcile` runs clauses C1 to C8 within one UTC day, waiting for the next when fewer than 27 minutes remain, and then the C9 and C10 leg within one UTC day, waiting for the next when fewer than 7 minutes remain; on 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start and the C9 and C10 leg 24.86 s.
 `devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote, a medium run because its cases wait on the receivers' polls (26.39 s of script on Pyrite on 2026-12-02; 27.00 s on 2026-12-03 with its cases as subtests and the journal vacuumed by size, against 29.15 s on 2026-12-02 before).
@@ -899,6 +936,15 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
 
+### `web-reach`
+
+`web-reach`, a medium test, runs three systemd-nspawn containers: nginx with `flake.modules.nixos.base-web-reach` and an invented mesh service beside an open one, a mesh member and a stranger.
+It establishes that the member gets the service, and that the stranger gets the refusal by every address of the server, at locations that answer or allow by themselves, for the right name sent on a connection opened for another name, with a forged `X-Forwarded-For`, and on an open service's HTTP/2 connection.
+The ACME challenge on port 80 stays open to him, and a connection he sends on the public side with a source address from the mesh's range gets no answer.
+It also establishes that `web-reach-probe` tells the refusing service from the open one and finds a public record that names another server.
+Run it before merging a change to `nixos/web-reach.nix`, to `pkgs/by-name/web-reach-probe`, or to how nixpkgs renders nginx virtual hosts.
+It stands a second VLAN in for the mesh, so it establishes nothing about tincr, real certificates, or how a Mac or a phone resolves the name.
+
 ### `alert-rule-sql`
 
 `alert-rule-sql`, a small test on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
@@ -943,6 +989,32 @@ The VM has no swap, unlike Magnetite's zram.
 What it establishes: the header of `modules/vm-tests/tincr-mesh.nix`.
 Its script ran 47.85 s and 55.96 s on Pyrite on 2026-12-02, most of it the boot, and 267.74 and 269.94 s on 2026-11-18, before it asked tincd to retry once the gateways route.
 `checks.x86_64-linux.tincr-invitation-hooks` runs the invitation hooks cinnabar installs and compares the address each grants with `flake.lib.mesh.addressOf`.
+
+### `cluster-from-git`, `cluster-from-git-cilium`, `cluster-from-git-stream` and `cluster-local`
+
+`cluster-from-git`, a large test on Pyrite (`kvm`), boots three NixOS VMs with k3s, one server and two agents, 5 GB of memory together, and lets Flux take everything after itself from a Git branch.
+What it establishes, and what only stands in for a real cluster: the header of `modules/clusters/from-git/tests/default.nix`; what it is cited for: `openspec/changes/k3s-nixos-vm-tests`.
+Its script ran 536.70 s on Pyrite on 2026-12-24.
+`cluster-from-git-cilium`, also large, is the same cluster with Cilium in the place of k3s's own network and of kube-proxy; commits add and change a network policy that refuses one of two clients. It does not repeat the change of version or the missing path. Its server has 3 GB of memory instead of 2, so its VMs take 6 GB together. Its script ran 524.70 s and 524.39 s on Pyrite on 2026-12-24.
+`cluster-from-git-stream`, also large, is that cluster with a program that holds streams of server-sent events open; a commit replaces its pod, and a client that names the last event it saw when it connects again misses none, while one that does not loses some. The event log is a file on the server node, in the place of a database that both pods can read; its other limits: the header of `modules/clusters/from-git/tests/stream.nix`. Its script ran 529.98 s on Pyrite on 2026-12-24.
+`cluster-local`, also large, is another cluster, `modules/clusters/local/`: a server and one agent with Cilium, the Gateway API, cert-manager, step-ca and, behind a gateway, GreptimeDB and a page that shows what Flux reconciles, everything after the network and Flux from Git. Every part passes its Chainsaw test, and a third machine that is no node gets both pages over HTTPS, checked against the root certificate, and gets no Secret, ConfigMap, log or action from Flux's page; the Flux Operator puts back a flag taken from Flux, and its FluxInstance cannot be deleted; then a commit updates GreptimeDB on the one agent. Its stand-ins: the header of `modules/clusters/local/tests/default.nix`. Its script ran 511.13 s on Pyrite on 2026-12-24, before Flux's page was added.
+Flux's page, `https://flux.<domain>/` (`modules/kubernetes/flux-page.nix`), has no sign-in: whoever reaches the gateway sees Flux's objects, the nodes and the specifications of pods and workloads, though no content of a Secret or ConfigMap. A cluster whose gateway others reach needs a sign-in in front of the page first.
+In every cluster k3s lays in the Flux Operator, and the operator installs Flux from one FluxInstance (`modules/kubernetes/flux.nix`); why so, and what it may do: `docs/notes/development/kubernetes/decisions/ADR-008-reconciler-and-artifact-transport.md`, D8.2.
+To remove a cluster's FluxInstance and keep its Flux, first run `kubectl annotate fluxinstance -n flux-system flux fluxcd.controlplane.io/reconcile=disabled`; without that the cluster refuses.
+Give no controller or person `list` on Secrets "for the names only": it shows the contents, and even a tool that hides `data` shows the annotation `objectset.rio.cattle.io/applied`, in which k3s keeps the first 64 characters of every value of a Secret from its own files. `sops-age` is one of them.
+To move Flux, change `version` in `modules/kubernetes/flux.nix` and the tags and digests of its three images in `modules/kubernetes/images.json`, which `config/data/flux-images/v<version>/upstream-alpine.yaml` of the operator's source lists. A version that the operator's release does not hold needs a newer operator first: its image in the same file and `nix run .#realize-pin -- flux-web-ui <version>`, both at the same version. Take `hashes` out of every image changed, and `nix run .#regenerate-nixkube` fills them in again. The build fails when the images, the versions or the operator's release do not match. A running cluster gets the change with its nodes' configuration, the agents before the server, because the image has to be there first; the operator then replaces Flux's controllers one by one. It refuses to go back to a lower minor version.
+`checks.x86_64-linux.package-cluster-<name>-files` renders every manifest of a cluster on the gate, those of its repository and those that k3s applies itself, and fails unless the API server of the cluster's own k3s, started in the build without a node, accepts each object as a dry run (`modules/clusters/judge-objects.sh`). The Flux Operator runs there too and makes what it would make in the cluster, whose images have to be pinned ones and in which each patch of the FluxInstance has to have taken effect; its health checks, its later corrections and what Flux's controllers do are not seen. The rest is judged object by object: unknown fields, wrong types, kinds and namespaces that nothing in the cluster creates, selectors that miss their labels and mounts of undeclared volumes are refused, and so is a Service whose port no container behind it declares, unless that workload declares no port at all and the Service gives a number, as GreptimeDB's does; an object that appears twice in one unit is refused too, and so is a file that ends in neither `.yaml` nor `.yml`, which nothing would judge. It does not see a cluster's encrypted Secrets, which are not in the package, nor whether an object names a Secret or a ConfigMap that exists; whether the parts work together only the runtime tests show.
+What healthy means for a part is written as a Chainsaw test in `modules/kubernetes/tests/<part>/`; the runtime tests run them, and `chainsaw test modules/kubernetes/tests` runs the same against the cluster of the current kubeconfig, which it only reads.
+All four also exist as `vmTests.aarch64-darwin.<name>`, whose machines are aarch64-linux and whose driver runs QEMU on the Mac; building one needs an aarch64-linux builder. `cluster-local` ran 252.08 s and 236.97 s there on 2026-12-24, on a Mac with 18 cores and little else running; no check on the gate evaluates them. How to run them at a desk: §Clusters on the computer one sits at.
+To move nixkube, run `nix run .#regenerate-nixkube -- <commit>`, which writes `nixkube.yaml` and nixkube's entries in `modules/kubernetes/images.json`, each with one hash per processor; without a commit it writes them again from the one they came from. No check and no test compares them with nixkube's source: only a run of that command without a commit that changes neither file shows that they are what the commit gives. A pull request that moves nixkube names the log of such a run.
+
+### Clusters on the computer one sits at
+
+`just cluster test <name>` runs `cluster-<name>` for this computer, `aarch64-darwin` on a Mac and `x86_64-linux` on Linux with `kvm`, where it waits for the build lock if the host has one. `<name>` is `local`, `from-git`, `from-git-cilium` or `from-git-stream`. It shows the cases as they pass, keeps the whole output under `logs/cluster/`, and runs a test that has passed with the same inputs only when given `--again`.
+On a Mac the driver runs with the priority of an ordinary program instead of nix-daemon's Background class. With every core of an 18-core Mac kept busy by ordinary programs on 2026-12-24, `cluster-local` reached its 900 s limit before Flux had started without this, and passed in 458 s with it.
+
+`just cluster up <name>` starts the same machines and leaves them running until Ctrl-C, which removes them and all they stored. It prints a kubeconfig, an ssh command for a shell on the server and, for `local`, the pages' addresses, such as `https://greptimedb.127.0.0.1.sslip.io:8443/dashboard/`, which any browser on that computer opens. sslip.io answers with the address in the name, 127.0.0.1, whose port 8443 leads to the gateway; the port is open to that computer only. A browser warns about the certificate, because the cluster makes its own root at each start.
+What `up` changes in the machines stands under the test's `interactive` options (`modules/clusters/visit.nix`, `modules/clusters/local/tests/default.nix`), so the test itself stays as it is.
 
 ## On-demand darwin clone tests
 

@@ -1,8 +1,8 @@
 # Built by checks.x86_64-linux.fleet-converge-health: the restart of comin for a
-# changed allowed-signers list, with stand-ins for comin, systemctl and
-# launchctl. comin restarts once, only when it read another list, and never
-# while it deploys, is about to deploy, does not answer, or while the deploy
-# record's lock is held. A wait past the bound is posted once, with its
+# changed unit or, on a Mac, a changed allowed-signers list, with stand-ins for
+# comin, systemctl and launchctl. comin restarts once, only when it started with
+# something else, and never while it deploys, is about to deploy, does not
+# answer, while a switch runs, or while the deploy record's lock is held. A wait past the bound is posted once, with its
 # reason, and outlives a failed post. Each rule has a mutant of the program
 # that must fail its case.
 {
@@ -74,8 +74,8 @@ pkgs.runCommand "fleet-converge-signers"
     queued='{"deployer":{"is_deploying":false,"generation_to_deploy":{"uuid":"u"}}}'
     old=$TMPDIR/old-signers new=$TMPDIR/new-signers
 
-    # setup OS READ STATUS...: a running comin that read the list
-    # READ and gives each STATUS in turn.
+    # setup OS WITH STATUS...: a running comin that started with
+    # WITH and gives each STATUS in turn.
     setup() {
       r=$(mktemp -d)
       export FLEET_CONVERGE_SIGNERS_ROOT=$r FLEET_CONVERGE_SIGNERS_OS=$1
@@ -86,8 +86,8 @@ pkgs.runCommand "fleet-converge-signers"
       echo active >"$r/state"
       : >"$r/reads"
       : >"$r/restarts"
-      echo "ssh_allowed_signers_path: $2" >"$r/comin.yaml"
-      printf '%s\0' comin run --config "$r/comin.yaml" >"$r/proc/7/cmdline"
+      printf '%s\0' PATH=/bin "FLEET_CONVERGE_COMIN_UNIT=$2" LANG=C >"$r/proc/7/environ"
+      : >"$r/proc/locks"
       echo "$2" >"$r/var/run/fleet-converge/signers"
       shift 2
       printf '%s\n' "$@" >"$r/status"
@@ -107,7 +107,7 @@ pkgs.runCommand "fleet-converge-signers"
     posted() {
       [ "$(wc -l <"$r/posts")" = 1 ] || { echo "$(wc -l <"$r/posts") posts: $(cat "$r/posts" "$r/said")"; return 1; }
       local want
-      for want in "/token|" " fleet-converge -H Priority: high" "comin on pyrite still accepts the old list of release keys" "$1"; do
+      for want in "/token|" " fleet-converge -H Priority: high" "comin on pyrite still runs with its old configuration" "$1"; do
         grep -qF -- "$want" "$r/posts" || { echo "the post lacks $want: $(cat "$r/posts")"; return 1; }
       done
     }
@@ -116,6 +116,23 @@ pkgs.runCommand "fleet-converge-signers"
     soon() { export FLEET_CONVERGE_SIGNERS_POST_AFTER=1; }
 
     case_changed() { setup Linux "$old" "$idle"; run "$1" && restarted_after 3; }
+    # A comin whose unit carried no identity yet.
+    case_unnamed() { setup Linux "$old" "$idle"; printf '%s\0' PATH=/bin >"$r/proc/7/environ"; run "$1" && restarted_after 3; }
+    # switch SECONDS: a switch that comin did not start holds its lock.
+    switch() {
+      mkdir -p "$r/run/nixos"
+      touch "$r/run/nixos/switch-to-configuration.lock" "$r/holding"
+      echo "1: FLOCK  ADVISORY  WRITE 811 00:1a:$(stat -c %i "$r/run/nixos/switch-to-configuration.lock") 0 EOF" >"$r/proc/locks"
+      { sleep "$1"; rm "$r/holding"; : >"$r/proc/locks"; } &
+    }
+    case_switching() {
+      setup Linux "$old" "$idle"
+      switch 5
+      run "$1" || return 1
+      [ "$(grep -c ' held$' "$r/restarts")" = 1 ] || { echo "restarts: $(cat "$r/restarts" "$r/said")"; return 1; }
+      [ ! -e "$r/early" ] || { echo "restarted while a switch ran"; return 1; }
+    }
+    case_post_switching() { soon; setup Linux "$old" "$idle"; switch 5; run "$1" && posted "a switch is running"; }
     case_unchanged() { setup Linux "$new" "$idle"; run "$1" && untouched; }
     case_deploying() { setup Linux "$old" "$deploying" "$deploying" "$idle"; run "$1" && restarted_after 5 && unposted; }
     case_queued() { setup Linux "$old" "$queued" "$idle"; run "$1" && restarted_after 4; }
@@ -168,7 +185,7 @@ pkgs.runCommand "fleet-converge-signers"
     # a line in $failures.
     failures=$TMPDIR/failures
     : >"$failures"
-    for name in changed unchanged deploying queued silent starting stopped locked post_busy post_silent post_locked post_once post_failing darwin_changed darwin_unchanged darwin_after_boot; do
+    for name in changed unnamed switching post_switching unchanged deploying queued silent starting stopped locked post_busy post_silent post_locked post_once post_failing darwin_changed darwin_unchanged darwin_after_boot; do
       { said=$("case_$name" "$program") || echo "$name: $said" >>"$failures"; } &
     done
 
@@ -181,6 +198,9 @@ pkgs.runCommand "fleet-converge-signers"
       bash -n "$file" 2>/dev/null || { echo "mutant for $1 does not parse: $2" >>"$failures"; return 0; }
       { ! ("case_$1" "$file") >/dev/null || echo "$1 passes with $2" >>"$failures"; } &
     }
+    mutant unnamed 's/^    grep -qxF .*/    ! grep -q ^FLEET_CONVERGE_COMIN_UNIT= <<<"$environment" || &/'
+    mutant switching 's/if switching; then/if false; then/'
+    mutant post_switching 's/why="a switch is running"/:/'
     mutant unchanged 's/while running && ! current 2>\/dev\/null/while running/; s/ && ! current 2>\/dev\/null; then/; then/'
     mutant deploying 's/\.is_deploying == false and //'
     mutant queued 's/ and \.generation_to_deploy == null//'

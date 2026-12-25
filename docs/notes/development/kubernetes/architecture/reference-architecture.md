@@ -4,7 +4,7 @@ title: Reference architecture
 
 # Reference architecture
 
-This document provides the comprehensive reference architecture for the vanixiets Kubernetes + Nix development platform.
+This document provides the reference architecture for the vanixiets Kubernetes + Nix development platform.
 It synthesizes all component and workflow documentation into an authoritative reference for the entire system.
 
 ## Table of contents
@@ -332,7 +332,8 @@ Cilium provides networking, cert-manager handles TLS, sops-secrets-operator decr
 
 ### Layer 4: Applications (nixidy/ArgoCD)
 
-Superseded for `cryolite` by [ADR-008 D8.1](../decisions/ADR-008-reconciler-and-artifact-transport.md#d81-flux-is-the-reconciler-of-cryolite-narrowed-rev-2): easykubenix renders `cryolite` and Flux reconciles it from a digest-pinned OCI artifact.
+Superseded for `cryolite` by [ADR-008 D8.1](../decisions/ADR-008-reconciler-and-artifact-transport.md#d81-flux-is-the-reconciler-of-cryolite-narrowed-rev-2): easykubenix renders `cryolite` and Flux reconciles it.
+The digest-pinned OCI artifact that ADR-008 first chose as its source is superseded (24 December 2026): Flux follows a Git branch, whose commits are signed before the first real cluster, and our programs run from fixed Nix store paths through nixkube.
 This layer still describes the frozen `local-k3d` prototype.
 
 nixidy generates ArgoCD Application resources from Nix modules for application workloads.
@@ -446,7 +447,7 @@ ADR-005 documents the decision to use native arm64 locally rather than x86_64 em
 Distribution-level compatibility is more valuable than architecture parity for most development workflows.
 
 *Container image availability*: Modern container images (including Cilium) provide multi-arch support.
-arm64 variants work seamlessly.
+The arm64 variants work.
 
 *Performance*: Native arm64 execution avoids Rosetta overhead (20% performance cost).
 OrbStack container runtime provides 10x faster startup than Docker Desktop.

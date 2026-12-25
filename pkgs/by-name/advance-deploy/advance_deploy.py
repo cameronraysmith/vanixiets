@@ -3,12 +3,13 @@
 
 Usage:
   advance-deploy propose --remote URL --rev COMMIT
-  advance-deploy move --remote URL --allowed-signers FILE
+  advance-deploy move --remote URL --allowed-signers FILE [--wave-branch BRANCH]...
 
 Both clone main from URL (trees, no blobs), `move` only when there is a
 release to judge. Neither signs anything nor reads a private key, neither
-evaluates a host, and each pushes one branch without force. The wave
-branches `deploy-wave-<k>` are advance-waves'.
+evaluates a host, and each pushes once, without force. The wave
+branches, each a --wave-branch, are advance-waves' to move, but for a release
+that every server takes at once.
 
 `propose`, run for the pushed main commit C, records C on `deploy-proposed`,
 which no host follows, and leaves `deploy` alone:
@@ -26,11 +27,16 @@ come first and no later run would propose C.
 `move` moves `deploy` to the head S of `deploy-signed`, which release-deploy
 writes, when S
   - verifies against FILE, the allowed-signers file comin reads;
-  - carries `Main: <C>` alone, C's tree, and as parents the current `deploy`
+  - carries `Main: <C>`, at most `Servers: all at once` beside it, C's tree, and as parents the current `deploy`
     head and C, or C alone while no `deploy` branch exists;
   - names a C that `deploy-proposed` names, that is on main, and that
     descends from the Main: commit of the current `deploy` head, which must
     name one.
+When S carries `Servers: all at once`, the same atomic push moves every wave
+branch to S too, creating one that does not exist; a wave branch that is not
+behind S on its line is refused, and then `deploy` stays as well. So `deploy`
+is at such a release without the wave branches only if a person moved one or
+the plan gained a wave, and advance-waves then moves them one after another.
 It ends with exit 0 when there is no `deploy-signed` or `deploy` is already
 at S. A refusal says which rule S breaks, exits 1 and moves nothing.
 """
@@ -45,8 +51,10 @@ from deploy_branch import (
     SHA,
     SIGNED,
     Refusal,
+    candidates,
     clone,
     deploy_commit,
+    deploy_line,
     fetch_branch,
     git,
     is_ancestor,
@@ -116,7 +124,7 @@ def settled(signed, head):
     return None
 
 
-def move(remote, allowed_signers, private):
+def move(remote, allowed_signers, wave_branches, private):
     require_signer(allowed_signers)
     heads = remote_heads(remote, SIGNED, DEPLOY)
     notice = settled(heads[SIGNED], heads[DEPLOY])
@@ -127,13 +135,20 @@ def move(remote, allowed_signers, private):
     if notice is not None:
         print(f"advance-deploy: {notice}")
         return
-    main = require_release(signed, head, allowed_signers)
+    main, at_once = require_release(signed, head, allowed_signers)
     proposed = fetch_branch(PROPOSED)
     if proposed is None:
         raise Refusal(f"{PROPOSED} does not exist, so main {main[:12]} was not proposed")
     require_releasable(main, released_main(head), proposed_mains(proposed))
-    push({DEPLOY: signed})
-    print(f"{moved(DEPLOY, head, signed)}, the release of main {main[:12]}")
+    heads = {DEPLOY: head}
+    if at_once:
+        line, end = deploy_line(signed)
+        for branch in wave_branches:
+            heads[branch] = fetch_branch(branch)
+            candidates(line, end, heads[branch], branch, f"the release {signed[:12]}")
+    push(dict.fromkeys(heads, signed))
+    for branch, before in heads.items():
+        print(f"{moved(branch, before, signed)}, the release of main {main[:12]}{' to all servers at once' if at_once else ''}")
 
 
 def main():
@@ -145,13 +160,14 @@ def main():
     moving = runs.add_parser("move")
     moving.add_argument("--remote", required=True)
     moving.add_argument("--allowed-signers", required=True)
+    moving.add_argument("--wave-branch", action="append", default=[])
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="advance-deploy.") as private:
         try:
             if args.run == "propose":
                 propose(args.remote, args.rev, private)
             else:
-                move(args.remote, args.allowed_signers, private)
+                move(args.remote, args.allowed_signers, args.wave_branch, private)
         except Refusal as e:
             print(f"advance-deploy: {e}; {PROPOSED if args.run == 'propose' else DEPLOY} not moved", file=sys.stderr)
             return 1

@@ -32,64 +32,56 @@ checks.gitleaks = pkgs.runCommand "gitleaks-check" {
 
 ## Rust (crate2nix)
 
-crate2nix generates `Cargo.nix`, in which every crate is a derivation of its own, so a member's build, tests and clippy check share their dependencies.
-Commit the file, and regenerate it with `crate2nix generate` whenever `Cargo.lock` or a `Cargo.toml` changes.
-The examples were built with crate2nix at commit `9dbade9`; an older version may refuse `featureUnification` or other arguments.
+crate2nix generates `Cargo.nix`, in which every crate is a derivation of its own, so a member's build, tests and lints share their dependencies.
+Commit the file, leave it out of the formatter, and regenerate it whenever `Cargo.lock` or a `Cargo.toml` changes:
+
+```bash
+crate2nix generate --no-embed-lib --no-crate2nix-lib-default
+```
+
+The examples are for crate2nix 0.16.0 with nixpkgs 26.11 or later; an older crate2nix does not have these options.
+Without `--no-embed-lib`, the clippy checks stop the evaluation until you pass crate2nix's `buildRustCrateForPkgs`.
 
 ```nix
 # checks/rust.nix (flake-parts module)
 { inputs, ... }:
 {
-  perSystem =
-    { pkgs, lib, ... }:
-    let
-      importCargoNix =
-        crateConfig:
-        import ../Cargo.nix {
-          inherit pkgs crateConfig;
-          release = false;
-          # One feature set for the whole workspace, so that no dependency is
-          # built once per member.
-          featureUnification = "workspace";
-          # Needed for clippy to check binaries as well as libraries.
-          buildRustCrateForPkgs = inputs.crate2nix.lib.buildRustCrateForPkgs;
-        };
+  imports = [ inputs.crate2nix.flakeModules.default ];
 
-      members = (importCargoNix { }).workspaceMembers;
-
-      # Settings for workspace members only: a setting for every crate would
-      # rebuild every dependency.
-      linted =
-        (importCargoNix (
-          crate:
-          lib.optionalAttrs (members ? ${crate.crateName}) {
-            useClippy = true;
-            # The default, "allow", silences every lint, clippy's included.
-            capLints = "forbid";
-            extraRustcOpts = [ "-D" "warnings" ];
-          }
-        )).workspaceMembers;
-    in
-    {
-      checks = lib.concatMapAttrs (name: member: {
-        "${name}-build" = member.build;
-        "${name}-test" = member.build.override { runTests = true; };
-        "${name}-clippy" = linted.${name}.build;
-      }) members;
+  perSystem.crate2nix = {
+    cargoNix = ../Cargo.nix;
+    checks.enable = true;
+    # Fails when Cargo.nix is not what `crate2nix generate` writes now.
+    upToDateCheck.enable = true;
+    config = {
+      # cargo's profiles, `[lints]` of Cargo.toml, one feature set for the
+      # workspace, and a test check for each member.
+      baseConfig = "0.16";
+      # Lints then share their dependencies with the tests.
+      cargoProfile = "dev";
+      # `tests` lints the test code too.
+      localCrates.checks.clippy = {
+        enable = true;
+        tests = true;
+      };
     };
+  };
 }
 ```
 
-- **`Cargo.nix` is current.** Add a check that regenerates it inside a derivation, compares the result with the committed file, and fails with the regeneration command when they differ.
-  `generatedCargoNix` in crate2nix's `tools.nix` runs `crate2nix generate` in the sandbox from the crates that `Cargo.lock` lists; that is import-from-derivation only when evaluation imports its output, which this check never does.
-  Use the version, options and formatter that made the committed file, and leave out the header comment, which records the command line.
-- Where regeneration cannot run in the sandbox, compare the names and versions in `Cargo.lock` with those in `Cargo.nix`, and fail when the check parses no packages at all.
+This gives the checks `<member>-tests`, `<member>-clippy`, `<member>-clippyTests` and `cargo-nix-up-to-date`; `doctests`, `fmt` and others are enabled the same way.
+The packages are in `config.crate2nix.cargoNixResult.workspaceMembers.<member>.build`; with this profile, build what you ship with `.override { cargoProfile = "release"; }`.
+
+- **`Cargo.nix` is current.** `cargo-nix-up-to-date` repeats the command in the file's header inside the sandbox and compares the results.
+  It needs a committed `Cargo.lock`.
+- **With a git dependency in `Cargo.lock`, leave `upToDateCheck` off.** Its evaluation then uses import-from-derivation, which `preferences-nix-development` forbids; under `allow-import-from-derivation = false` it fails with an error that names that option.
+  Compare the names and versions in `Cargo.lock` with those in `Cargo.nix` instead, and fail when the check parses no packages at all.
   That misses a changed feature, binary or edition.
-- **Clippy can fail.** A clippy check that stops linting still passes, so prove it with a deliberate lint error in a library and one in a binary, when you write it and after each crate2nix update.
-  It covers libraries and binaries, not tests, and an error in one member also fails the members that depend on it.
-- The `[lints]` table of `Cargo.toml` is not copied into `Cargo.nix`; pass it through the builder's `lints` argument.
-- A custom toolchain goes in through `buildRustCrateForPkgs`: override `rustc`, `cargo` and `clippy` together, because one left out stays nixpkgs' own.
-- An edit rebuilds the member and the members above it.
+- **Clippy can fail.** A clippy check that stops linting still passes, so prove it with a deliberate lint error in a library, one in a binary and one in a test, when you write it and after each crate2nix update.
+  Setting `checks.clippy.args` replaces the default `-Dwarnings`, after which warnings pass.
+  An error fails only the lint checks of its own member, not those of the members that depend on it.
+- **A custom toolchain** goes in through the option `toolchain` of `config`.
+- **An edit** rebuilds the member and the members above it.
   Every file in a member's directory counts, its README included; `localCratesFileset` narrows that.
 
 
@@ -142,55 +134,55 @@ crate2nix builds the `cdylib` of a PyO3 crate but makes no wheel, so assemble th
 Every crate then stays its own derivation, and an edit to the bindings rebuilds that crate and the wheel only.
 
 ```nix
+# checks/python.nix (flake-parts module), beside checks/rust.nix.
 # The bindings are the workspace member `py`, with `[lib] name = "example"`,
 # `crate-type = ["cdylib"]` and pyo3's features `extension-module` and `abi3-py311`.
-let
-  # Python's symbols come from the interpreter that loads the module, so on
-  # macOS the linker must accept them as undefined.
-  pyo3Flags = crate:
-    lib.optionals (crate.crateName == "py" && pkgs.stdenv.hostPlatform.isDarwin) [
-      "-C" "link-arg=-undefined"
-      "-C" "link-arg=dynamic_lookup"
-      "-C" "split-debuginfo=unpacked"
-    ];
+{ ... }:
+{
+  perSystem =
+    { config, pkgs, lib, ... }:
+    let
+      inherit (pkgs.stdenv.hostPlatform) system isDarwin extensions;
+      bindings =
+        (config.crate2nix.cargoNixResult.workspaceMembers.py.build.override {
+          cargoProfile = "release";
+        }).lib;
+      platformTags = {
+        aarch64-darwin = "macosx_11_0_arm64";
+        x86_64-linux = "linux_x86_64";
+      };
+      tag = "cp311-abi3-${platformTags.${system} or (throw "no wheel platform tag for ${system}")}";
+    in
+    {
+      # Python's symbols come from the interpreter that loads the module, so on
+      # macOS the linker must accept them as undefined.
+      crate2nix.config.crates.py.extraRustcOpts = lib.optionals isDarwin [
+        "-C" "link-arg=-undefined"
+        "-C" "link-arg=dynamic_lookup"
+      ];
 
-  # The workspace's one release import: take the release packages from it too.
-  cargoNix = import ../Cargo.nix {
-    inherit pkgs;
-    release = true;
-    featureUnification = "workspace";
-    buildRustCrateForPkgs = inputs.crate2nix.lib.buildRustCrateForPkgs;
-    crateConfig = crate: { extraRustcOpts = pyo3Flags crate; };
-  };
-  bindings = cargoNix.workspaceMembers.py.build.lib;
-
-  inherit (pkgs.stdenv.hostPlatform) system;
-  platformTags = {
-    aarch64-darwin = "macosx_11_0_arm64";
-    x86_64-linux = "linux_x86_64";
-  };
-  tag = "cp311-abi3-${platformTags.${system} or (throw "no wheel platform tag for ${system}")}";
-in
-pkgs.python3Packages.buildPythonPackage {
-  pname = "example";
-  version = "0.1.0";
-  format = "wheel";
-  src = pkgs.runCommand "example-0.1.0-${tag}.whl" { nativeBuildInputs = [ pkgs.python3Packages.wheel ]; } ''
-    mkdir -p out tree/example-0.1.0.dist-info
-    cp ${bindings}/lib/libexample${pkgs.stdenv.hostPlatform.extensions.sharedLibrary} tree/example.abi3.so
-    printf 'Metadata-Version: 2.1\nName: example\nVersion: 0.1.0\n' > tree/example-0.1.0.dist-info/METADATA
-    printf 'Wheel-Version: 1.0\nGenerator: nix\nRoot-Is-Purelib: false\nTag: ${tag}\n' > tree/example-0.1.0.dist-info/WHEEL
-    wheel pack tree --dest-dir out
-    cp out/*.whl $out
-  '';
-  pythonImportsCheck = [ "example" ];
+      packages.python-example = pkgs.python3Packages.buildPythonPackage {
+        pname = "example";
+        version = "0.1.0";
+        format = "wheel";
+        src = pkgs.runCommand "example-0.1.0-${tag}.whl" { nativeBuildInputs = [ pkgs.python3Packages.wheel ]; } ''
+          mkdir -p out tree/example-0.1.0.dist-info
+          cp ${bindings}/lib/libexample${extensions.sharedLibrary} tree/example.abi3.so
+          printf 'Metadata-Version: 2.1\nName: example\nVersion: 0.1.0\n' > tree/example-0.1.0.dist-info/METADATA
+          printf 'Wheel-Version: 1.0\nGenerator: nix\nRoot-Is-Purelib: false\nTag: ${tag}\n' > tree/example-0.1.0.dist-info/WHEEL
+          wheel pack tree --dest-dir out
+          cp out/*.whl $out
+        '';
+        pythonImportsCheck = [ "example" ];
+      };
+    };
 }
 ```
 
 - The metadata is written by hand, so add Python dependencies, entry points and Python source files to it.
 - This was tried with a small PyO3 module, not with a large dependency graph or a crate that links C libraries.
-- The checks in "Rust (crate2nix)" need the same flags for this member, or they fail to link on macOS: pass `crate: { extraRustcOpts = pyo3Flags crate; }` where that example passes `{ }`, and append `pyo3Flags crate` to the `extraRustcOpts` of its clippy import.
-  The test check then runs Rust tests that do not call Python; test the Python side through the wheel.
+- The linker flags are part of `crate2nix.config`, so the checks of "Rust (crate2nix)" get them too; without them the member's tests fail to link on macOS.
+  The test check runs Rust tests that do not call Python; test the Python side through the wheel.
 - This wheel is for use inside Nix.
   For a release to PyPI use maturin, which writes the metadata and platform tags PyPI accepts.
 - For a small dependency graph, nixpkgs' `rustPlatform.maturinBuildHook` with `cargoSetupHook` in a `buildPythonPackage` is simpler.

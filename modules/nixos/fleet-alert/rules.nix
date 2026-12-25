@@ -14,10 +14,11 @@
 # query returns every input series otherwise, and SystemdUnitFailed writes
 # its literal dot as `[.]`, because GreptimeDB 1.2.1 rejects `\.` in
 # double-quoted and backtick strings, so no expression may contain a
-# backslash. SystemdUnitFailed excludes the union of every host's
-# notifiedUnits in `hosts`, flake.lib.observabilityHosts by default, so the
-# notifier and the rule never report one failure twice on any host (S4
-# design D9).
+# backslash. SystemdUnitFailed leaves out, on each collecting NixOS host,
+# the notifiedUnits of that host's own row in `hosts`,
+# flake.lib.observabilityHosts by default, so a failure its host reports
+# itself is not reported twice, and the same unit failing on a host that
+# does not report it is.
 #
 # StoreQueryFailing and RuleSignalMissing have no expression: transition.jq
 # raises them, and they are listed so their `for` lives in this one table.
@@ -43,9 +44,11 @@
 # allow-listed label unloaded; its two arms select disjoint labels, because
 # the probe writes all four states for every label, so a kept-alive label
 # unloaded, running 0 and unloaded 1, is one instance, not two (tasks.md
-# 8.3a). LaunchdJobFailed excludes the darwin hosts'
-# notifiedUnits as org.nixos.<unit>, which post their own notices, so one
-# failure is reported once; a kept-alive job's abnormal last exit stays
+# 8.3a). LaunchdJobFailed leaves out, on each collecting darwin host, the
+# notifiedUnits of that host's own row, as org.nixos.<unit>, which post
+# their own notices, so one failure is reported once and the same job
+# failing on a host that does not notify it is reported; a kept-alive job's
+# abnormal last exit stays
 # launchd's last exit while the relaunched job runs, so its arm counts it
 # only while the job's run count rose in the last 30 min, and the instance
 # resolves once the job has run that long (CAM-92). `alwaysOn` lists the
@@ -154,6 +157,10 @@ in
       # SecretValueEnded judge, by secret id. A parameter so tests can plant
       # dates.
       secretEnds ? config.flake.lib.secretEnds,
+      # The mesh-only web services; with none there is no probe, and so no
+      # rule about one. A parameter so checks.x86_64-linux.web-reach-rules
+      # can render the rules with a fixture service.
+      meshWebServices ? config.flake.lib.meshWebServices,
     }:
     let
       # Unix time at which a date (YYYY-MM-DD) begins in UTC: Howard Hinnant's
@@ -208,24 +215,13 @@ in
       fsRatio = ''sum by (host_name, mountpoint) (system_filesystem_usage_bytes{state="used"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes)'';
       poolRatio = "max by (host_name, zpool) (vanixiets_zpool_capacity_ratio)";
       poolAdvice = "zfs list -o space on the host shows which datasets hold the pool, with their snapshots, reservations and children, and the Fleet hosts view's pool capacity panel shows its history";
-      # Each dot written [.], as notifiedRegex below.
+      # Each dot written [.], which needs no escape in a PromQL string.
       launchdRegex =
         labels: lib.concatMapStringsSep "|" (builtins.replaceStrings [ "." ] [ "[.]" ]) labels;
       keptAlive = launchdRegex (
         lib.unique (
           lib.concatMap config.flake.lib.launchdKeptAlive (
             builtins.attrNames (lib.filterAttrs (_: h: h.platform == "darwin") hosts)
-          )
-        )
-      );
-      selfNotified = launchdRegex (
-        map (unit: "org.nixos.${unit}") (
-          lib.unique (
-            lib.naturalSort (
-              lib.concatMap (h: h.notifiedUnits) (
-                builtins.attrValues (lib.filterAttrs (_: h: h.platform == "darwin") hosts)
-              )
-            )
           )
         )
       );
@@ -359,7 +355,7 @@ in
           laptops = inList "host_name" (map (r: r.name) (lib.filter (r: r.laptop) converging));
           hosts = inList "host" (map (r: r.name) converging);
         };
-      # The daily window of the convergence topic's two lists.
+      # The daily window of ConvergenceHeldOrWaiting and ReleaseAwaited.
       convergenceMorning = {
         zone = "America/New_York";
         daily = true;
@@ -390,13 +386,59 @@ in
         }
       ];
 
-      units = lib.unique (
-        lib.naturalSort (lib.concatMap (h: h.notifiedUnits) (builtins.attrValues hosts))
-      );
-      notifiedRegex =
+      # A rule's per-host exclusion: `arm` rendered for each distinct list of
+      # notified units among hostNames, the hosts whose agent installs the
+      # notifier, and for every other host with no units, each given its
+      # matcher on host_name. The arms' hosts are disjoint, so a failure is
+      # one instance, and joined they stay one query of the store.
+      perNotifier =
+        hostNames: arm:
+        let
+          unitsOf = name: lib.unique (lib.naturalSort collecting.${name}.notifiedUnits);
+          units = lib.concatMap unitsOf hostNames;
+          anyOf = lib.concatStringsSep "|";
+          groups = builtins.attrValues (builtins.groupBy (name: anyOf (unitsOf name)) hostNames);
+        in
         assert lib.assertMsg (lib.all (unit: builtins.match "[A-Za-z0-9_-]+" unit != null) units)
           "fleetAlertRules: notified unit names must match [A-Za-z0-9_-]+, so the exclusion needs no escape; got ${builtins.toJSON units}";
-        "(${lib.concatStringsSep "|" units})[.]service";
+        lib.concatStringsSep " or " (
+          map (names: arm ''host_name=~"${anyOf names}"'' (unitsOf (builtins.head names))) groups
+          ++ [ (arm ''host_name!~"${anyOf hostNames}"'' [ ]) ]
+        );
+      unitFailedExpr = perNotifier nixosHosts (
+        host: units:
+        ''systemd_unit_state{systemd_unit_active_state="failed", ${host}${
+          lib.optionalString (
+            units != [ ]
+          ) '', systemd_unit_name!~"(${lib.concatStringsSep "|" units})[.]service"''
+        }} == 1''
+      );
+      # The first arms judge a job by its last exit alone; the second, over
+      # the kept-alive jobs, only while the job's launch count rose.
+      jobFailedExpr =
+        let
+          labelsOf = map (unit: "org.nixos.${unit}");
+          exits =
+            matchersOf:
+            perNotifier darwinHosts (
+              host: units: "launchd_job_last_exit_code{${host}, ${matchersOf units}} != 0"
+            );
+          byExit = exits (
+            units:
+            ''launchd_label!~"${
+              lib.concatStringsSep "|" (
+                lib.optional (units != [ ]) (launchdRegex (labelsOf units)) ++ [ keptAlive ]
+              )
+            }"''
+          );
+          relaunched = exits (
+            units:
+            ''launchd_label=~"${keptAlive}"${
+              lib.optionalString (units != [ ]) '', launchd_label!~"${launchdRegex (labelsOf units)}"''
+            }''
+          );
+        in
+        "${byExit} or ((${relaunched}) and on (host_name, launchd_label) increase(launchd_job_runs_total[30m]) > 0)";
 
       # A window opens on one ISO weekday, or on every day with `daily`.
       rule =
@@ -540,10 +582,10 @@ in
         }
         {
           alert = "LaunchdJobFailed";
-          expr = ''launchd_job_last_exit_code{launchd_label!~"${selfNotified}|${keptAlive}"} != 0 or (launchd_job_last_exit_code{launchd_label=~"${keptAlive}", launchd_label!~"${selfNotified}"} != 0 and on (host_name, launchd_label) increase(launchd_job_runs_total[30m]) > 0)'';
+          expr = jobFailedExpr;
           for = "5m";
           severity = "warning";
-          annotations.summary = "A launchd job's last exit was not clean";
+          annotations.summary = "A launchd job whose failures its host does not report itself did not exit cleanly";
           presence = [ (presence darwinHosts "launchd_job_last_exit_code") ];
         }
         {
@@ -614,10 +656,10 @@ in
         }
         {
           alert = "SystemdUnitFailed";
-          expr = ''systemd_unit_state{systemd_unit_active_state="failed", systemd_unit_name!~"${notifiedRegex}"} == 1'';
+          expr = unitFailedExpr;
           for = "5m";
           severity = "warning";
-          annotations.summary = "A unit the failure notifier does not report has failed";
+          annotations.summary = "A unit whose failures this host's notifier does not report has failed";
           presence = [ (presence nixosHosts "systemd_unit_state") ];
         }
         {
@@ -1030,7 +1072,12 @@ in
         # record says the test still passes at its current derivation, so
         # stable inputs never look stale; an enormous test with no passing or
         # present record at all fires too, so a run or a transport that
-        # delivers nothing is not silent. The names are rendered from
+        # delivers nothing is not silent. The second arm names any other test
+        # the run has recorded within 8 days, so the run did take place, whose
+        # last good record is over 15 days old: one that fails or is not run
+        # (too little memory) week after week. A first record at least 7 days
+        # old keeps a new test out until its second Sunday. The names are
+        # rendered from
         # lib.enormousTests of this revision; `for = "2h"` outlasts a cold
         # run's enormous phase, about 70 minutes, so a deploy just before a
         # first run does not post.
@@ -1044,10 +1091,12 @@ in
               "fleetAlertRules: enormousTests must be non-empty names matching [A-Za-z0-9._-]+, so the VALUES list needs no escape; got ${builtins.toJSON enormousTests}";
             "SELECT e.test, CASE WHEN g.last_good IS NULL THEN 'no passing or present record' ELSE concat('last passed or found present ', CAST(g.last_good AS STRING)) END AS value FROM (VALUES ${
               lib.concatMapStringsSep ", " (n: "('${n}')") enormousTests
-            }) AS e (test) LEFT JOIN (SELECT test, max(finished_at) AS last_good FROM runtime_test_result WHERE outcome IN ('passed', 'present') GROUP BY test) AS g ON g.test = e.test WHERE g.last_good IS NULL OR g.last_good < now() - INTERVAL '8 days'";
+            }) AS e (test) LEFT JOIN (SELECT test, max(finished_at) AS last_good FROM runtime_test_result WHERE outcome IN ('passed', 'present') GROUP BY test) AS g ON g.test = e.test WHERE g.last_good IS NULL OR g.last_good < now() - INTERVAL '8 days' UNION ALL SELECT r.test, CASE WHEN r.last_good IS NULL THEN 'recorded, never passed or found present' ELSE concat('last passed or found present ', CAST(r.last_good AS STRING)) END AS value FROM (SELECT test, min(finished_at) AS first_seen, max(finished_at) AS last_seen, max(CASE WHEN outcome IN ('passed', 'present') THEN finished_at END) AS last_good FROM runtime_test_result GROUP BY test) AS r WHERE r.test NOT IN (${
+              lib.concatMapStringsSep ", " (n: "'${n}'") enormousTests
+            }) AND r.last_seen >= now() - INTERVAL '8 days' AND r.first_seen < now() - INTERVAL '7 days' AND (r.last_good IS NULL OR r.last_good < now() - INTERVAL '15 days')";
           for = "2h";
           severity = "warning";
-          annotations.summary = "An enormous runtime test has no passing or present record from pyrite's weekly run (enormous-tests.service) in the last 8 days: its runs failed, or none ran or arrived. Read enormous-tests.service's journal on pyrite and devloop.runtime_test_result; run it on demand after the run notice once fixed";
+          annotations.summary = "A runtime test has no passing or present record from pyrite's weekly run (enormous-tests.service): an enormous one in the last 8 days, any other in the last 15 although the run recorded it. Its runs failed, it was not run for lack of memory (outcome not_run, with its reason), or, for an enormous one, none ran or arrived. Read enormous-tests.service's journal on pyrite and devloop.runtime_test_result; run it on demand after the run notice once fixed";
         }
         # The STRING casts on stored key columns, the LEFT JOIN ... IS NULL
         # exclusions (no outer or anti join with the VALUES table on its
@@ -1148,9 +1197,10 @@ in
           severity = "warning";
           annotations.summary = "This server refuses the current release: the release expects a machine key, the key the server opens its secrets with, that the server does not have. It keeps running what it has. If you replaced this server's key on purpose, run `just host update-ask <server>` from your Mac with a root key plugged in, which installs the key main names. If nobody replaced it, first find out who changed sops/machines/<server>/key.json in the repository. This ends once the server has taken a release";
         }
-        # The merges to main that no release contains, one post to the
-        # convergence topic each morning, from release-record's newest reading
-        # of the forge within a day. That program leaves the count null before
+        # The merges to main that no release contains, one post each morning to
+        # the evaluator's topic, since only a person's release ends the wait,
+        # from release-record's newest reading of the forge within a day. At severity info it posts no RESOLVED and leaves the alert
+        # budget alone. That program leaves the count null before
         # the first release, so the rule returns no row then. A day of
         # deploy_head is 96 rows.
         {
@@ -1163,9 +1213,8 @@ in
           ];
           for = "0s";
           severity = "info";
-          topic = config.flake.lib.fleetConvergence.topic;
           window = convergenceMorning;
-          annotations.summary = "Merged changes wait for you to release them; the servers that follow releases take nothing newer until you do. To release the newest, plug in a security key and run `just release` in the vanixiets checkout: it shows what it adds and asks before it signs. If you are waiting on purpose, nothing is needed. This comes once a day while something waits";
+          annotations.summary = "Merged changes wait for `just release`. If you wait on purpose, do nothing.";
         }
         # The head of `deploy` at the newest reading, while it is no release.
         # Its release row can arrive a little after it, since the two travel
@@ -1308,6 +1357,31 @@ in
         }
       ];
 
+      # What web-reach-probe on cinnabar gets from each mesh-only web service
+      # (flake.modules.nixos.web-reach-probe). A way that got no answer is
+      # MeshServiceUnproven's, never a refusal.
+      webReachRules = map rule (
+        lib.optionals (meshWebServices != { }) [
+          {
+            alert = "MeshServiceOpen";
+            expr = ''max by (host_name, site) (vanixiets_web_reach{way=~"ipv4|ipv6",answer="served"}) == 1 or max by (host_name, site) (vanixiets_web_reach_record{record="other"}) == 1'';
+            for = "2m";
+            severity = "critical";
+            annotations.summary = "A web service declared for the mesh only answered a stranger, or its public record names an address other than its server's (a Cloudflare proxy, for one, hides the client's address from the server); compare flake.fleet.webServices with the server's nginx configuration and the name's DNS record";
+            presence = [ (presence [ "cinnabar" ] "vanixiets_web_reach") ];
+          }
+          {
+            alert = "MeshServiceUnproven";
+            expr = ''max by (host_name, site) (vanixiets_web_reach{answer="none"}) == 1 or max by (host_name, site) (vanixiets_web_reach{way="mesh",answer="refused"}) == 1 or max by (host_name, site) (vanixiets_web_reach_record{record="none"}) == 1'';
+            for = "15m";
+            severity = "warning";
+            annotations.summary = "For 15 min nothing shows whom a mesh-only web service answers, or it refuses mesh members: a public or mesh address gave no HTTP answer, the mesh address gave the refusal, or the public record could not be read; an outage of the public resolver the probe asks looks the same; read web-reach.prom and web-reach-probe's journal on the host";
+            presence = [ (presence [ "cinnabar" ] "vanixiets_web_reach_record") ];
+          }
+        ]
+      );
+      table = rules ++ webReachRules;
+
       seconds =
         duration:
         let
@@ -1334,13 +1408,14 @@ in
         labels.severity = r.severity;
       };
       deployed =
-        assert lib.assertMsg (lib.all (n: lib.any (r: r.alert == n) rules)
+        assert lib.assertMsg (lib.all (n: lib.any (r: r.alert == n) table)
           withdrawn
         ) "fleetAlertRules: every withdrawn name must name a rule; got ${builtins.toJSON withdrawn}";
-        builtins.filter (r: !builtins.elem r.alert withdrawn) rules;
+        builtins.filter (r: !builtins.elem r.alert withdrawn) table;
     in
     {
-      inherit rules declaredLoginsPlaceholder declaredAttachesPlaceholder;
+      rules = table;
+      inherit declaredLoginsPlaceholder declaredAttachesPlaceholder;
       json = builtins.toJSON (map (r: r // { for = seconds r.for; }) deployed);
       yaml = builtins.toJSON {
         groups = [

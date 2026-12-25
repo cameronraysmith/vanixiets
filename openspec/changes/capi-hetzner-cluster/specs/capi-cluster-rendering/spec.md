@@ -2,10 +2,10 @@
 
 ### Requirement: The Hetzner variant of `cryolite` renders to a golden Cluster API tree
 
-The `cryolite` easykubenix cluster module SHALL render, from `kubernetes/modules/capi/` and `kubernetes/modules/platform/hetzner.nix`, the `Cluster`, `KThreesControlPlane`, `KThreesConfigTemplate`, `MachineDeployment`, `MachineHealthCheck`, `HetznerCluster`, and two `HCloudMachineTemplate` objects (one per role) for `cryolite`; a regulator, `checks.k8s-capi-render-cryolite` (`modules/checks/k8s-capi-render.nix`), SHALL compare the rendered tree against a committed golden and fail on any difference.
-Each `HCloudMachineTemplate.spec.template.spec.imageName` SHALL equal the `caph-image-name` label value the per-role snapshot derivation computes from the closure of `cryolite-server` or `cryolite-agent` (ADR-009 D9.6, D9.16), so the hash chain `clusters/cryolite → k8s-oci-cryolite → k3s-flux.nix → cryolite-server closure → snapshot label → capi-cryolite` closes in one evaluation.
-`KThreesControlPlane.spec.replicas` SHALL be 1 and `MachineDeployment.spec.replicas` SHALL be 1 for the first deployment (M5, M6 of ADR-010).
-Coverage bin: T1 traceability regulator for ADR-009 D9.1, D9.6, D9.16; non-vacuity: the two mutations below.
+The `cryolite` cluster module SHALL render the `Cluster`, `KThreesControlPlane`, `KThreesConfigTemplate`, `MachineDeployment`, `MachineHealthCheck`, `HetznerCluster`, and two `HCloudMachineTemplate` objects (one per role), with one replica each of the control plane and the `MachineDeployment` for the first deployment (M5, M6 of ADR-010).
+A check, `checks.k8s-capi-render-cryolite`, SHALL compare the rendered tree against a committed golden and fail on any difference.
+
+**Evidence**: T1 traceability for ADR-009 D9.1, D9.16, from `modules/kubernetes/capi/` and `modules/kubernetes/platform/hetzner.nix`; non-vacuity: the mutations below.
 
 #### Scenario: The image label is the closure revision
 
@@ -22,10 +22,23 @@ Coverage bin: T1 traceability regulator for ADR-009 D9.1, D9.6, D9.16; non-vacui
 - **WHEN** `MachineDeployment.spec.replicas` is set to 2 and the regulator is rebuilt without updating the golden
 - **THEN** the regulator fails with a diff naming the field
 
+### Requirement: The machine templates name the closure and not the cluster's contents
+
+Each `HCloudMachineTemplate.spec.template.spec.imageName` SHALL equal the `caph-image-name` label that the snapshot derivation computes from the closure of `cryolite-server` or `cryolite-agent`.
+No rendered Cluster API object SHALL contain a commit or a digest of the cluster's contents, so that a commit to the cluster branch replaces no node.
+
+**Evidence**: T1 traceability for ADR-009 D9.6, D9.16; non-vacuity: the scenario below.
+
+#### Scenario: A program is updated by commit
+
+- **WHEN** a commit to the cluster branch names a new version of a program
+- **THEN** the rendered Cluster API tree is unchanged and CAPH replaces no node
+
 ### Requirement: The `capi-cryolite` render inherits import-from-derivation freedom
 
-The `capi-cryolite` render and `checks.k8s-capi-render-cryolite`, `k8s-capi-providers`, `k8s-capi-platform-sum`, and `k8s-capi-ccm-present` SHALL satisfy the `k3s-manifest-purity-regulator` requirement `The cryolite tree renders without import-from-derivation`; vendored CRD schemas and provider release manifests SHALL be read from flake inputs or committed JSON, and the golden comparison SHALL run inside the check's build, not at evaluation.
-Coverage bin: interface rule (CI evaluation with import-from-derivation disabled); non-vacuity: the mutation below.
+The `capi-cryolite` render and `checks.k8s-capi-render-cryolite`, `k8s-capi-providers`, `k8s-capi-platform-sum`, and `k8s-capi-ccm-present` SHALL satisfy the `k3s-manifest-purity-regulator` requirement `A cluster's description evaluates without building anything`; vendored CRD schemas and provider release manifests SHALL be read from flake inputs or committed JSON, and the golden comparison SHALL run inside the check's build, not at evaluation.
+
+**Evidence**: interface rule (CI evaluation with import-from-derivation disabled); non-vacuity: the mutation below.
 
 #### Scenario: A provider manifest is converted at evaluation time
 
@@ -34,9 +47,12 @@ Coverage bin: interface rule (CI evaluation with import-from-derivation disabled
 
 ### Requirement: The bootstrap template delivers T0 material only through `contentFrom.secret` and names no node
 
-The rendered `KThreesControlPlane.spec.kthreesConfigSpec` and `KThreesConfigTemplate.spec.template.spec` SHALL set `agentConfig.airGapped: true`, SHALL carry every T0 item a node needs (`/etc/rancher/k3s/config.yaml.d/` drop-ins for the token, the pre-provisioned CA references, and the etcd-S3 credentials on the server; the Flux SOPS age-key `Secret` manifest under `/var/lib/rancher/k3s/server/manifests/` on the server; the SSH CA and cosign public material on both) as `files[]` entries whose content is `contentFrom.secret{name,key}` referencing a management-cluster `Secret` named for `cryolite` and a T0 item, never inline, and SHALL contain no node hostname, host key, or WireGuard key.
-The `k8s-node-identity-free-cryolite` regulator of `k3s-nixos-vm-tests` SHALL take the rendered `capi-cryolite` tree as an additional input once it exists.
-Coverage bin: T1 integrity regulator for ADR-010 D10.4, D10.6 and R10.1; non-vacuity: the two mutations below.
+The rendered `KThreesControlPlane` and `KThreesConfigTemplate` SHALL set `agentConfig.airGapped: true` and SHALL carry every T0 item a node needs as a `files[]` entry whose content is `contentFrom.secret{name,key}`, never inline.
+They SHALL contain no node hostname, host key or WireGuard key.
+`k8s-node-identity-free-cryolite` of `k3s-nixos-vm-tests` SHALL take the rendered tree as an additional input.
+
+**Commentary**: the items are the token, CA references and etcd-S3 credentials under `/etc/rancher/k3s/config.yaml.d/`, the Flux age-key `Secret` under `/var/lib/rancher/k3s/server/manifests/` on the server, and the SSH CA key on both roles.
+**Evidence**: T1 integrity for ADR-010 D10.4, D10.6 and R10.1; non-vacuity: the two mutations below.
 
 #### Scenario: A T0 value is inlined
 
@@ -48,10 +64,25 @@ Coverage bin: T1 integrity regulator for ADR-010 D10.4, D10.6 and R10.1; non-vac
 - **WHEN** the `files[]` entry for the token drop-in is removed from the server template and the regulator is rebuilt
 - **THEN** the regulator fails naming the missing T0 item, because the template is checked against the T0 inventory of `secrets/clusters/cryolite/`
 
+### Requirement: The node image holds what Flux needs and is not secret
+
+The `cryolite-server` image SHALL hold, laid in by NixOS, Flux, the network, one `GitRepository` that names the cluster branch and has `spec.verify`, the first `Kustomization`, and the `Secret` with the public keys that sign commits.
+None of these SHALL be delivered through `files[]`.
+
+**Reason**: they are the server's own files in the parent change's sense, and a rebuilt server then starts the same way.
+
+#### Scenario: A branch is named in the bootstrap template
+
+- **WHEN** a `files[]` entry carries a `GitRepository`
+- **THEN** `checks.k8s-capi-render-cryolite` fails, because the golden carries none
+
 ### Requirement: The provider install is rendered from Nix and pinned by a `clusterctl.yaml` override
 
-The management handler SHALL install the Cluster API core, CAPH, and cluster-api-k3s providers through `clusterctl init` with a `clusterctl.yaml` whose `providers[]` entries point at store paths of the Nix-vendored release manifests at pinned versions (`modules/kubernetes/capi/providers.nix`), because cluster-api-k3s is absent from clusterctl's built-in registry (ADR-009 F9.2); a regulator, `checks.k8s-capi-providers`, SHALL assert the override names exactly those three providers, each with a version and a store-path `url`, and that every image reference in the vendored manifests is digest-pinned.
-Coverage bin: T1 existence regulator for ADR-009 D9.4 and F9.2; non-vacuity: the mutation below.
+The management handler SHALL install the Cluster API core, CAPH, and cluster-api-k3s providers through `clusterctl init` with a `clusterctl.yaml` whose `providers[]` entries point at store paths of the Nix-vendored release manifests at pinned versions.
+A check, `checks.k8s-capi-providers`, SHALL assert that the override names exactly those three providers, each with a version and a store-path `url`, and that every image in the manifests is pinned by digest.
+
+**Reason**: cluster-api-k3s is absent from clusterctl's built-in registry (ADR-009 F9.2).
+**Evidence**: T1 existence for ADR-009 D9.4 and F9.2, over `modules/kubernetes/capi/providers.nix`; non-vacuity: the mutation below.
 
 #### Scenario: A provider is fetched from the network
 
@@ -65,9 +96,11 @@ Coverage bin: T1 existence regulator for ADR-009 D9.4 and F9.2; non-vacuity: the
 
 ### Requirement: The cloud-invariant core renders identically across platform variants [S5, deferred]
 
-The easykubenix cluster module SHALL render `Cluster`, `KThreesControlPlane`, `KThreesConfigTemplate`, `MachineDeployment`, `MachineHealthCheck`, the Flux install and root objects, and Cilium from a core that does not read the selected `platform`, except through a declared list of platform-owned fields (`Cluster.spec.infrastructureRef`, `KThreesControlPlane.spec.machineTemplate.infrastructureRef`, `MachineDeployment.spec.template.spec.infrastructureRef`, the node-image reference, and the CCM and CSI objects); a regulator, `checks.k8s-capi-core-equivalence-cryolite`, SHALL render every implemented variant, mask those fields, and fail on any remaining difference.
-Until S5 lands only `hetzner` is implemented and this regulator renders one variant; it becomes non-trivial when `gcp` is added as the render-only variant (ADR-009 D9.20; `aws` is not scheduled).
-Coverage bin: T1 integrity regulator for ADR-009 D9.10; non-vacuity: the mutation below.
+The cluster module SHALL render the cloud-invariant core without reading the selected `platform`, except through a declared list of platform-owned fields.
+A check, `checks.k8s-capi-core-equivalence-cryolite`, SHALL render every implemented variant, mask those fields, and fail on any remaining difference.
+
+**Scope**: the core is `Cluster`, `KThreesControlPlane`, `KThreesConfigTemplate`, `MachineDeployment`, `MachineHealthCheck`, the files that install Flux, and Cilium. The platform-owned fields are the three `infrastructureRef`s, the node-image reference, and the CCM and CSI objects. Until S5 only `hetzner` is implemented, so the check renders one variant; `gcp` makes it non-trivial (ADR-009 D9.20; `aws` is not scheduled).
+**Evidence**: T1 integrity for ADR-009 D9.10; non-vacuity: the mutation below.
 
 #### Scenario: Variants agree modulo platform-owned fields
 
@@ -82,7 +115,8 @@ Coverage bin: T1 integrity regulator for ADR-009 D9.10; non-vacuity: the mutatio
 ### Requirement: The platform sum is total and an unhandled provider is an evaluation error
 
 The `platform` option SHALL be a sum over `hetzner | gcp | aws | kubevirt` from day one (S3); selecting a name outside that set SHALL fail at evaluation with a message naming the set; selecting `kubevirt` or `aws` (declared, unimplemented; ADR-009 D9.20), or `gcp` before S5 implements it, SHALL fail at evaluation with a distinct "not implemented" message naming the variant; a regulator, `checks.k8s-capi-platform-sum`, SHALL assert both errors through `builtins.tryEval`.
-Coverage bin: T1 existence regulator for ADR-009 D9.10; non-vacuity: the scenarios below are themselves the mutation.
+
+**Evidence**: T1 existence regulator for ADR-009 D9.10; non-vacuity: the scenarios below are themselves the mutation.
 
 #### Scenario: An unknown provider is selected
 
@@ -96,14 +130,17 @@ Coverage bin: T1 existence regulator for ADR-009 D9.10; non-vacuity: the scenari
 
 ### Requirement: Every cloud-init platform variant renders a cloud-controller manager
 
-For every implemented `platform` variant, when the node module's `k3s-server.bootstrap` is `cloud-init`, the rendered tree SHALL contain a `Deployment` or `DaemonSet` labelled as the variant's cloud-controller manager, and the `KThreesConfigTemplate` SHALL NOT set `disableCloudController: false` or a `cloudProviderName` other than `external`; a regulator, `checks.k8s-capi-ccm-present`, SHALL fail when the CCM object is absent; when `bootstrap` is `clan-vars` the assertion is vacuous and the module passes `--disable-cloud-controller` as it does today.
-This requirement rests on world assumption A17 and discharges ADR-009 R6 / D9.11.
-Coverage bin: T1 adequacy regulator; non-vacuity: the mutation below.
+For every implemented `platform` variant with `k3s-server.bootstrap = "cloud-init"`, the cluster's description SHALL contain a `Deployment` or `DaemonSet` labelled as the variant's cloud-controller manager, and the `KThreesConfigTemplate` SHALL NOT set `disableCloudController: false` or a `cloudProviderName` other than `external`.
+A check, `checks.k8s-capi-ccm-present`, SHALL fail when the object is absent.
+
+**Relies on**: world assumption A17.
+**Scope**: with `clan-vars` nothing is asserted, and the module passes `--disable-cloud-controller` to a server as it does today. Whether the manager is laid in beside Flux or comes from the branch is open (design Q16).
+**Evidence**: T1 adequacy for ADR-009 R6, D9.11; non-vacuity: the mutation below.
 
 #### Scenario: The CCM is present for Hetzner
 
 - **WHEN** the module is rendered with `platform = hetzner` and `bootstrap = "cloud-init"`
-- **THEN** the tree contains the hcloud cloud-controller-manager `Deployment` with an image reference in the preload set
+- **THEN** the tree contains the hcloud cloud-controller-manager `Deployment` with an image among those that Nix fetches by digest
 
 #### Scenario: The CCM is removed
 
@@ -117,9 +154,12 @@ Coverage bin: T1 adequacy regulator; non-vacuity: the mutation below.
 
 ### Requirement: ClusterMesh preconditions hold at evaluation [S5, deferred]
 
-For the set of clusters that declare mesh membership (empty until a second cluster exists), the cluster module SHALL assert at evaluation that PodCIDRs are pairwise disjoint, that `cluster.id` values are unique and non-zero, that `cluster.name` values are unique, and that every PodCIDR is contained in the shared `ipv4-native-routing-cidr`; a violation SHALL be an evaluation error, and a regulator, `clustermesh-preconditions`, SHALL assert each error through `builtins.tryEval` and assert the production declaration evaluates.
-This requirement rests on world assumption A18 and implements ADR-009 D9.13.
-Coverage bin: T1 integrity regulator; non-vacuity: the scenarios below are themselves the mutation.
+For the clusters that declare mesh membership, the cluster module SHALL assert at evaluation that PodCIDRs are pairwise disjoint, that `cluster.id` values are unique and non-zero, that `cluster.name` values are unique, and that every PodCIDR lies in the shared `ipv4-native-routing-cidr`; a violation SHALL be an evaluation error.
+A check, `checks.k8s-clustermesh-preconditions`, SHALL assert each error and that the committed declaration evaluates.
+
+**Scope**: the set is empty until a second cluster exists.
+**Relies on**: world assumption A18.
+**Evidence**: T1 integrity for ADR-009 D9.13; the scenarios below are themselves the mutation.
 
 #### Scenario: PodCIDRs overlap
 
@@ -139,7 +179,8 @@ Coverage bin: T1 integrity regulator; non-vacuity: the scenarios below are thems
 ### Requirement: The node closure's dataplane allowlist derives from the same node set as the machine declarations [S5, deferred]
 
 Within one Hetzner cluster the Cilium WireGuard dataplane runs over the CAPH private network and needs no public allowlist; when a second cloud is meshed, the nftables rule that allows UDP 51871 (Cilium WireGuard) from peer nodes over public addresses SHALL be derived from the same value that produces `MachineDeployment` replicas and control-plane addresses, and a T1 assertion SHALL fail when the two sets differ in cardinality or membership.
-Coverage bin: T1 integrity regulator for ADR-009 D9.12c and R9.h; non-vacuity: the mutation below.
+
+**Evidence**: T1 integrity regulator for ADR-009 D9.12c and R9.h; non-vacuity: the mutation below.
 
 #### Scenario: A node is added in one place
 

@@ -27,8 +27,8 @@ let
     };
     second-trailer = {
       branch = [
-        ''"-m", message_of(main))''
-        ''"-m", message_of(main) + "\nNeeds-Push: pyrite")''
+        ''"-m", message_of(main, at_once))''
+        ''"-m", message_of(main, at_once) + "\nNeeds-Push: pyrite")''
       ];
       fails = [
         "first"
@@ -64,7 +64,15 @@ let
         "overtaken-ahead"
         "overtaken-proposal"
         "overtaken-twice"
+        "at-once-overtaken"
       ];
+    };
+    push-not-atomic = {
+      branch = [
+        ''git("push", "--quiet", "--atomic"''
+        ''git("push", "--quiet"''
+      ];
+      fails = [ "at-once-overtaken" ];
     };
     proposes-once = {
       program = [
@@ -102,14 +110,90 @@ let
       fails = [
         "unsigned"
         "unlisted"
+        "at-once-unsigned"
+        "at-once-added"
+        "at-once-removed"
+      ];
+    };
+    # The trailer decides before the signature is read.
+    at-once-before-signature = {
+      program = [
+        "    main, at_once = require_release(signed, head, allowed_signers)\n"
+        "    if \"Servers: all at once\" in git(\"log\", \"-1\", \"--format=%B\", signed).stdout:\n        main, at_once = released_main(signed), True\n    else:\n        main, at_once = require_release(signed, head, allowed_signers)\n"
+      ];
+      fails = [
+        "at-once-unsigned"
+        "at-once-added"
+        "at-once-twice"
+      ];
+    };
+    at-once-ignored = {
+      program = [
+        "if at_once:"
+        "if at_once and False:"
+      ];
+      fails = [
+        "at-once"
+        "at-once-creates"
+        "at-once-first"
+        "at-once-wave-beside"
+        "at-once-wave-ahead"
+        "at-once-overtaken"
+      ];
+    };
+    only-deploy-moved = {
+      program = [
+        "push(dict.fromkeys(heads, signed))"
+        "push({DEPLOY: signed})"
+      ];
+      fails = [
+        "at-once"
+        "at-once-creates"
+        "at-once-first"
+        "at-once-overtaken"
+      ];
+    };
+    always-at-once = {
+      program = [
+        "if at_once:"
+        "if at_once or True:"
+      ];
+      fails = [
+        "move-first"
+        "move-forward"
+        "overtaken-same"
+        "overtaken-ahead"
+        "overtaken-beside"
+        "after-at-once"
+      ];
+    };
+    wave-branch-required = {
+      program = [
+        ''"--wave-branch", action="append", default=[]''
+        ''"--wave-branch", action="append", required=True''
+      ];
+      fails = [ "one-wave" ];
+    };
+    wave-branch-unread = {
+      program = [
+        ''candidates(line, end, heads[branch], branch, f"the release {signed[:12]}")''
+        "candidates(line, end, None, branch, end)"
+      ];
+      fails = [
+        "at-once-wave-beside"
+        "at-once-wave-ahead"
       ];
     };
     message-unread = {
       branch = [
-        ''if main is None or out("log", "-1", "--format=%B", commit) != message_of(main):''
+        "if main is None or not at_once and message != message_of(main):"
         "if main is None:"
       ];
-      fails = [ "two-trailers" ];
+      fails = [
+        "two-trailers"
+        "at-once-twice"
+        "at-once-other"
+      ];
     };
     head-unread = {
       branch = [
@@ -178,7 +262,7 @@ in
     }:
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
-        advance-deploy-rehearsal.class = "small";
+        advance-deploy-rehearsal.class = "medium";
       };
       checks.advance-deploy-rehearsal =
         let
@@ -246,11 +330,13 @@ in
 
             fail() { echo "$1" >>"$dir/failed"; echo "$name: $1: $2"; }
             head_of() { git -C "$repository" rev-parse -q --verify "refs/heads/$1" || echo -; }
-            heads() { echo "$(head_of deploy-proposed) $(head_of deploy) $(head_of deploy-signed) $(head_of deploy-wave-2)"; }
+            heads() { echo "$(head_of deploy-proposed) $(head_of deploy) $(head_of deploy-signed) $(head_of deploy-wave-2) $(head_of deploy-wave-3)"; }
             run() {
               before=$(heads)
               status=0
-              said=$("$prog" "$1" --remote "file://$repository" "''${@:2}" 2>&1) || status=$?
+              waves=()
+              [ "$1" != move ] || [ -n "''${ONE_WAVE:-}" ] || waves=(--wave-branch deploy-wave-2 --wave-branch deploy-wave-3)
+              said=$("$prog" "$1" --remote "file://$repository" "''${waves[@]}" "''${@:2}" 2>&1) || status=$?
             }
             # stays CASE STATUS TEXT ARGS...: the run ends with STATUS and
             # TEXT and moves no branch.
@@ -349,7 +435,7 @@ in
               moves() {
                 state "$p5" "$2" "$3"
                 run move --allowed-signers ${releases}/allowed
-                if [ "$status" != 0 ] || [ "$(heads)" != "$p5 $3 $3 $c1" ]; then
+                if [ "$status" != 0 ] || [ "$(heads)" != "$p5 $3 $3 $c1 -" ]; then
                   fail "$1" "status $status, branches $(heads) (were $before): $said"
                 fi
               }
@@ -364,7 +450,7 @@ in
                 { echo "#!${pkgs.runtimeShell}"; echo "git -C $repository update-ref refs/heads/deploy $3"; } >"$dir/overtake"
                 chmod +x "$dir/overtake"
                 OVERTAKE=$dir/overtake run move --allowed-signers ${releases}/allowed
-                if [ "$status" != "$2" ] || [ "$(heads)" != "$p5 $3 $forward $c1" ]; then
+                if [ "$status" != "$2" ] || [ "$(heads)" != "$p5 $3 $forward $c1 -" ]; then
                   fail "$1" "status $status, branches $(heads) (were $before): $said"
                 fi
               }
@@ -389,6 +475,52 @@ in
               stays first-on-deploy 1 "is not on the deploy head ''${forward:0:12}" move --allowed-signers ${releases}/allowed
               state "$p5" "$forward" "$backwards"
               stays backwards 1 "does not descend from the released main ''${c5:0:12}" move --allowed-signers ${releases}/allowed
+
+              # Releases to all servers at once, over the wave branches given.
+              waves_at() {
+                local branch
+                for branch in deploy-wave-2 deploy-wave-3; do
+                  if [ "$1" = - ]; then git -C "$repository" update-ref -d "refs/heads/$branch" 2>/dev/null || true
+                  else git -C "$repository" update-ref "refs/heads/$branch" "$1"; fi
+                  shift
+                done
+              }
+              # all_at CASE STATUS HEADS: the run ends with STATUS and deploy
+              # and the wave branches at HEADS.
+              all_at() {
+                run move --allowed-signers ${releases}/allowed
+                if [ "$status" != "$2" ] || [ "$(head_of deploy) $(head_of deploy-wave-2) $(head_of deploy-wave-3)" != "$3" ]; then
+                  fail "$1" "status $status, branches $(heads) (were $before): $said"
+                fi
+              }
+              state "$p5" "$first" "$at_once"; waves_at "$first" "$c1"
+              all_at at-once 0 "$at_once $at_once $at_once"
+              [[ $said = *"deploy-wave-3 moved from ''${c1:0:12} to ''${at_once:0:12}, the release of main ''${c5:0:12} to all servers at once"* ]] || fail at-once "$said"
+              stays at-once-again 0 "nothing to move" move --allowed-signers ${releases}/allowed
+              state "$p5" "$first" "$at_once"; waves_at "$first" -
+              all_at at-once-creates 0 "$at_once $at_once $at_once"
+              state "$p1" - "$at_once_first"; waves_at - -
+              all_at at-once-first 0 "$at_once_first $at_once_first $at_once_first"
+              # A plan of one wave has no wave branch to name.
+              state "$p5" "$first" "$at_once"; waves_at - -
+              ONE_WAVE=1 all_at one-wave 0 "$at_once - -"
+              # The next release in order leaves the wave branches behind it.
+              state "$p6" "$at_once" "$on_at_once"; waves_at "$at_once" "$at_once"
+              all_at after-at-once 0 "$on_at_once $at_once $at_once"
+              state "$p5" "$first" "$at_once"; waves_at "$first" "$unsigned"
+              stays at-once-wave-beside 1 "deploy-wave-3 ''${unsigned:0:12} is not on the release ''${at_once:0:12}'s first-parent line; a person must move deploy-wave-3; deploy not moved" move --allowed-signers ${releases}/allowed
+              state "$p5" "$first" "$at_once"; waves_at "$on_at_once" "$first"
+              stays at-once-wave-ahead 1 "a person must move deploy-wave-2" move --allowed-signers ${releases}/allowed
+              # Another run moves a wave branch beside it before the push.
+              state "$p5" "$first" "$at_once"; waves_at "$first" "$first"
+              echo "git -C $repository update-ref refs/heads/deploy-wave-3 $unsigned" | cat <(echo "#!${pkgs.runtimeShell}") - >"$dir/overtake"
+              OVERTAKE=$dir/overtake all_at at-once-overtaken 1 "$first $first $unsigned"
+              waves_at "$first" "$first"
+              handed_in at-once-unsigned "$at_once_unsigned" "does not verify against"
+              handed_in at-once-added "$at_once_added" "does not verify against"
+              handed_in at-once-removed "$at_once_removed" "does not verify against"
+              handed_in at-once-twice "$at_once_twice" "does not carry a release's message"
+              handed_in at-once-other "$at_once_other" "does not carry a release's message"
             }
             # against NAME PROGRAM: every case in a directory of its own, the
             # failed ones listed in NAME/failed.

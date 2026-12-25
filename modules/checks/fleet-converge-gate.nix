@@ -179,6 +179,13 @@ in
         accepting = {
           accept = true;
         };
+        # A release that every server takes at once.
+        accepting-at-once = {
+          set.generation = base.generation // {
+            message = message "Servers: all at once";
+          };
+          accept = true;
+        };
         hold-active = {
           record = baseRecord ++ [ (hold "2026-11-30T13:00:00.000Z" m1) ];
           code = "hold";
@@ -599,7 +606,7 @@ in
           says = "unchangedRelease: no line says that nothing was activated";
         };
         unchangedTwice = {
-          from = "deploy in recorded or ";
+          from = ''judged.get(deploy) == "converged" or '';
           to = "";
           case = "unchangedRelease";
           says = "unchangedRelease: the second pass wrote";
@@ -629,16 +636,34 @@ in
           says = "unchangedRejectedRelease: wrote";
         };
         unchangedLastRejected = {
-          from = " or last_deploy not in recorded";
+          from = ''or judged.get(last_deploy) != "converged"'';
           to = "";
           case = "unchangedAfterRejection";
           says = "unchangedAfterRejection: wrote";
         };
         unchangedNotDone = {
-          from = ''if deployment.get("status") != "done" or deployer.get("generation_to_deploy") or '';
+          from = ''if deployment.get("status") not in ("done", "failed") or deployer.get("generation_to_deploy") or '';
           to = "if ";
           case = "unchangedBeforeDone";
           says = "unchangedBeforeDone: wrote";
+        };
+        unchangedOnlyDone = {
+          from = ''deployment.get("status") not in ("done", "failed") or deployer'';
+          to = ''deployment.get("status") != "done" or deployer'';
+          case = "unchangedAfterFailedUnits";
+          says = "unchangedAfterFailedUnits: no line";
+        };
+        unchangedOnceConverged = {
+          from = "judged = {line[kind]: kind for";
+          to = ''judged = {} if not entries else {line[kind]: "converged" for'';
+          case = "unchangedRejectedAgain";
+          says = "unchangedRejectedAgain: wrote";
+        };
+        unchangedVerdictUnread = {
+          from = ''if deployment.get("status") == "failed" and verdict_of'';
+          to = "if False and verdict_of";
+          case = "unchangedBeforeTheRejectedLine";
+          says = "unchangedBeforeTheRejectedLine: wrote";
         };
         unchangedAnySystem = {
           from = " or built.get(\"out_path\") != closure:";
@@ -771,10 +796,16 @@ in
           says = "activating: acted";
         };
         notDone = {
-          from = ''if deployment.get("status") != "done" or not '';
-          to = "if not ";
+          from = ''or deployment.get("status") != "done"):'';
+          to = "):";
           case = "failed";
           says = "failed: acted";
+        };
+        onlyDone = {
+          from = ''if verdict != "confirmed" and (verdict is not None or'';
+          to = ''if verdict not in (None, "confirmed") or ('';
+          case = "failedUnits";
+          says = "failedUnits: not finished";
         };
         everyPass = {
           from = "if any(line.get(kind) == deploy";
@@ -789,8 +820,8 @@ in
           says = "restartedInside: acted";
         };
         anyVerdict = {
-          from = ''if verdict not in (None, "confirmed"):'';
-          to = "if False:";
+          from = ''if verdict != "confirmed" and (verdict is not None or'';
+          to = "if verdict is None and (";
           case = "unconfirmed";
           says = "unconfirmed: acted";
         };
@@ -1813,7 +1844,23 @@ in
               nothing restartedInside
             }
             startsElsewhere() { finishable; rm "$F/verdicts/"*; nothing startsElsewhere; }
-            failed() { finishable; edit_state '.deployer.deployment.status = "failed"'; nothing failed; }
+            # Without a verdict nothing shows that a failed deployment was
+            # confirmed, though the host runs it and starts from it.
+            failed() {
+              finishable
+              rm "$F/verdicts/"*
+              ln -sfn "$F/sys/new" "$F/system-8-link"
+              edit_state '.deployer.deployment.status = "failed"'
+              nothing failed
+            }
+            # Units failed in the switch, recovered, and the release was
+            # confirmed; comin keeps the deployment as failed.
+            failedUnits() {
+              finishable
+              edit_state '.deployer.deployment.status = "failed"'
+              pass failedUnits
+              [ "$(events)" = "profile boot" ] && [ "$(finished)" = 1 ] || echo "failedUnits: not finished: $(events); $(finished) lines; $(cat "$F/log")"
+            }
             rejected() {
               finishable
               echo '{"host":"cinnabar","kind":"rejected","rejected":"${deploy}","commit":"${m2}","reason":"x","ts":"2026-11-30T11:00:00.000Z"}' >>"$F/record.jsonl"
@@ -1965,12 +2012,36 @@ in
               writes_nothing unchangedAfterRejection
             }
             unchangedBeforeDone() {
-              for state in '.deployer.deployment.status = "running"' '.deployer.deployment.status = "failed"' '.deployer.generation_to_deploy = {uuid: "u-10"}'; do
+              for state in '.deployer.deployment.status = "running"' '.deployer.generation_to_deploy = {uuid: "u-10"}'; do
                 unchangedAfter
                 edit_state "$state"
                 writes_nothing unchangedBeforeDone
               done
             }
+            # comin's last deployment stayed failed and was confirmed.
+            unchangedAfterFailedUnits() {
+              unchangedAfter
+              edit_state '.deployer.deployment.status = "failed"'
+              pass unchangedAfterFailedUnits
+              unchangedLine || echo "unchangedAfterFailedUnits: no line: $(tail -n 1 "$F/record.jsonl"); $(cat "$F/log")"
+            }
+            # comin deployed again a release that had converged, its switch
+            # failed and it was rejected; the system returned to is the same.
+            rejectedAgain() {
+              unchangedAfter
+              edit_state '.deployer.deployment.status = "failed"'
+              printf 'rejected\n\n' >"$F/verdicts/u9.verdict"
+            }
+            unchangedRejectedAgain() {
+              rejectedAgain
+              rm "$F/verdicts/"*
+              jq -nc --arg deploy "$headA" --arg commit "$A" '{host: "cinnabar", kind: "rejected", rejected: $deploy,
+                commit: $commit, reason: "x", ts: "2026-11-30T11:02:00.000Z"}' >>"$F/record.jsonl"
+              cp "$F/record.jsonl" "$F/before.jsonl"
+              writes_nothing unchangedRejectedAgain
+            }
+            # The watcher writes its verdict before the rejected line.
+            unchangedBeforeTheRejectedLine() { rejectedAgain; writes_nothing unchangedBeforeTheRejectedLine; }
             unchangedUnbuilt() { unchangedAfter; edit_state '.builder.generation.build_status = "failed"'; writes_nothing unchangedUnbuilt; }
             changedRelease() { unchangedAfter; edit_state '.builder.generation.out_path += "er"'; writes_nothing changedRelease; }
             # A push deploy moved the host since: said once for each release.
@@ -2120,7 +2191,7 @@ in
             unit_path "$TMPDIR/unit-finish" ${host.pathOf "fleet-converge-gate"}
             unit=$TMPDIR/unit-finish
             GATE=$packaged
-            for case in movedBeforeVerdict movedInStep unread neverAccepted lostAnswer activatedUnseen otherWatcher stopped restarted restartedInside startsElsewhere failed rejected unconfirmed held watched deploying activating overtaken stepFails unchangedRelease unchangedUnderHold unchangedBesideWatcher unchangedBesideActivation unchangedRejectedRelease unchangedAfterRejection unchangedBeforeDone unchangedUnbuilt changedRelease unchangedNotRunning movedBetweenReads unchangedNotStartedFrom unchangedNotHeld unchangedBackward unchangedInUse console; do
+            for case in movedBeforeVerdict movedInStep unread neverAccepted lostAnswer activatedUnseen otherWatcher stopped restarted restartedInside startsElsewhere failed failedUnits rejected unconfirmed held watched deploying activating overtaken stepFails unchangedRelease unchangedUnderHold unchangedBesideWatcher unchangedBesideActivation unchangedRejectedRelease unchangedAfterRejection unchangedBeforeDone unchangedAfterFailedUnits unchangedRejectedAgain unchangedBeforeTheRejectedLine unchangedUnbuilt changedRelease unchangedNotRunning movedBetweenReads unchangedNotStartedFrom unchangedNotHeld unchangedBackward unchangedInUse console; do
               "$case" >"$TMPDIR/finish.log" 2>&1
               if [ -s "$TMPDIR/finish.log" ]; then
                 cat "$TMPDIR/finish.log"

@@ -1,0 +1,20 @@
+# `Slop.Headers` without `Best Practices` and `Why … Matters`, which name what
+# some of our sections contain.
+extends: existence
+message: "'%s' is a template heading: name what the section contains."
+level: error
+scope: heading
+ignorecase: true
+nonword: true
+tokens:
+  - '^Understanding .+'
+  - '^Demystifying\b'
+  - '^Unlocking\b'
+  - '^Unleashing\b'
+  - '^Mastering\b'
+  - '^A Deep Dive'
+  - '^The Ultimate Guide'
+  - '^Everything You Need to Know'
+  - '^\d+ (?:Reasons|Ways|Tips|Things)\b'
+  - '\bKey Takeaways\b'
+  - '^The .+ Behind\b'

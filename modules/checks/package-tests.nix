@@ -24,6 +24,7 @@
         carly-memory-sync = [ "integration" ];
         carly-sessions-copy = [ "integration" ];
         comment-gate = [ "self-test" ];
+        prose-gate = [ "self-test" ];
         find-reference-pdf = [
           "matching"
           "skill"
@@ -78,6 +79,17 @@
       // lib.optionalAttrs (system == "aarch64-darwin") {
         tart-guest-agent = [ "closure" ];
       };
+
+      # Tests of repository files alone, whose verdict no system changes; the
+      # package keeps them on every system.
+      linuxOnly = {
+        vanixiets-docs = [ "typecheck" ];
+      };
+      gated =
+        if system == "x86_64-linux" then
+          declared
+        else
+          lib.mapAttrs (pname: lib.subtractLists (linuxOnly.${pname} or [ ])) declared;
 
       blacklist = [
         "k8s-manifests-local-json"
@@ -134,6 +146,10 @@
             package-ntfy-send-test-token-transport.class = "small";
             package-pi-acp-test-initialize.class = "small";
             package-playwright-cli-test-smoke.class = "small";
+            package-prose-gate-test-self-test = {
+              class = "medium";
+              measured = false;
+            };
             package-pull-request-notes-test-integration.class = "small";
             package-reader-reencryption-test-apply-public-halves = {
               class = "medium";
@@ -188,13 +204,13 @@
               class = "small";
               measured = false;
             };
-            package-atomic-test-help.class = "small";
+            package-atomic-test-help.class = "medium";
             package-carly-memory-sync-test-integration.class = "small";
             package-carly-sessions-copy-test-integration = {
               class = "medium";
               measured = false;
             };
-            package-comment-gate-test-self-test.class = "small";
+            package-comment-gate-test-self-test.class = "medium";
             package-find-reference-pdf-test-matching.class = "small";
             package-find-reference-pdf-test-skill.class = "small";
             package-ghq-shared-test-acl.class = "medium";
@@ -208,7 +224,11 @@
             package-ntfy-send-test-token-transport.class = "medium";
             package-pi-acp-test-initialize.class = "small";
             package-playwright-cli-test-smoke.class = "medium";
-            package-pull-request-notes-test-integration.class = "small";
+            package-prose-gate-test-self-test = {
+              class = "medium";
+              measured = false;
+            };
+            package-pull-request-notes-test-integration.class = "medium";
             package-reader-reencryption-test-apply-public-halves = {
               class = "medium";
               measured = false;
@@ -235,7 +255,7 @@
             };
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "medium";
-            package-tart-guest-agent-test-closure.class = "small";
+            package-tart-guest-agent-test-closure.class = "medium";
             package-tlx-test-models = {
               class = "medium";
               measured = false;
@@ -252,7 +272,6 @@
             package-vanixiets-docs-test-e2e-topology-negative-control.class = "medium";
             package-vanixiets-docs-test-e2e-webkit-negative-control.class = "medium";
             package-vanixiets-docs-test-linkcheck.class = "medium";
-            package-vanixiets-docs-test-typecheck.class = "small";
             package-vanixiets-docs-test-unit.class = "medium";
             package-vanixiets-publish-test-self-test.class = "medium";
             package-with-sops-identity-test-integration.class = "small";
@@ -270,6 +289,6 @@
             )
           ) tnames
         )
-      ) declared;
+      ) gated;
     };
 }

@@ -2,7 +2,7 @@
 title: System Specification
 ---
 
-Comprehensive architecture specification for the vanixiets multi-machine infrastructure following AMDiRE methodology.
+Architecture specification for the vanixiets multi-machine infrastructure following AMDiRE methodology.
 
 ## Scope and Boundaries
 
@@ -43,7 +43,7 @@ Separation of concerns means infrastructure provisioning (terranix), deployment 
 Declarative infrastructure stores all configuration in Nix expressions under version control.
 Infrastructure state is derivable from repository content, not manual procedures.
 
-Surgical fixes over system-wide rollbacks leverage multi-channel overlay architecture.
+Small fixes are preferred to rolling the whole system back; the overlays with several channels make them possible.
 This enables stable fallbacks for broken packages without rolling back the entire nixpkgs flake.lock.
 
 ## Component Model

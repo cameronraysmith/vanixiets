@@ -1,0 +1,78 @@
+# flake.fleet.webServices: every web service nginx serves with a certificate
+# on a fleet host, its host and who may reach it. It is registry data, not a
+# host option, because the resolvers, every member's hosts file and
+# cinnabar's probe read it too, and no configuration reads another's.
+{ config, lib, ... }:
+let
+  inherit (lib) types;
+  inherit (config.flake.lib) hosts;
+  services = config.flake.fleet.webServices;
+  meshOnly = lib.filterAttrs (_: service: service.reach == "mesh") services;
+in
+{
+  options.flake.fleet.webServices = lib.mkOption {
+    description = "The fleet's web services, keyed by the public name each answers.";
+    type = types.attrsOf (
+      types.submodule {
+        options = {
+          host = lib.mkOption {
+            type = types.enum (lib.attrNames (lib.filterAttrs (_: host: host.class == "nixos") hosts));
+            description = "The NixOS host whose nginx serves the name.";
+          };
+          reach = lib.mkOption {
+            type = types.enum [
+              "mesh"
+              "everyone"
+            ];
+            description = ''
+              Which machines the service answers. It has no default.
+
+              `mesh`: only connections from the tincr mesh's prefix; every
+              other connection gets a refusal page. The name, its public
+              record and its certificate stay public. It says which machine
+              connects, not which person: every mesh member counts as
+              inside, the family's laptops and the agents running on any
+              member included, and so does every process on the server
+              itself. The service keeps its own sign-in.
+
+              `everyone`: any connection. Changing `mesh` to `everyone`
+              publishes the service to the internet; review its sign-in,
+              rate limits and backup first.
+            '';
+          };
+        };
+      }
+    );
+  };
+
+  # The first `mesh` entry is a change of its own: it brings the web-reach
+  # probe, both its alert rules, the Macs' cloaking rule and the resolvers'
+  # `local` line into being at once, and changes every Mac at its next
+  # activation.
+  config.flake.fleet.webServices =
+    lib.genAttrs
+      [
+        "accounts.scientistexperience.net"
+        "git.scientistexperience.net"
+        "matrix.scientistexperience.net"
+        "mq.scientistexperience.net"
+        "niks3.scientistexperience.net"
+        "nixbot.scientistexperience.net"
+        "obs.scientistexperience.net"
+        "omni.scientistexperience.net"
+      ]
+      (_: {
+        host = "magnetite";
+        reach = "everyone";
+      });
+
+  config.flake.lib = {
+    webServices = services;
+    meshWebServices = meshOnly;
+    # The mesh address of each `mesh` service, joined to flake.lib.meshRecords.
+    meshWebRecords = lib.mapAttrsToList (name: service: {
+      inherit name;
+      inherit (hosts.${service.host}) address;
+    }) meshOnly;
+  };
+}

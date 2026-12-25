@@ -9,7 +9,7 @@ That ideal is a single typed calculus.
 It is *not* a monad-transformer stack: a transformer stack is merely one leaky interpreter of a capability interface (see effects-handlers.md for why the capability interface, not any carrier, is the stable primitive).
 The convergent ideal is instead the conjectural internal language of compositional software architecture — a calculus in which the capabilities a program demands, the resources it consumes, the modalities it crosses, and the dependencies its types track all live in one judgement, so that a well-typed term is correct-by-construction along every one of those axes at once.
 
-The word *conjectural* is load-bearing and is not softened anywhere below.
+The word *conjectural* is essential to that claim and is not softened anywhere below.
 This calculus does not exist as a single built or proven object.
 What exists is a set of research fragments, each of which captures one axis precisely, and a well-motivated conjecture that they can be amalgamated.
 We approach the ideal asymptotically; we do not claim to have reached it.

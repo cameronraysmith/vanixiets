@@ -14,6 +14,20 @@ A merge changes no server.
 You release a merged commit by signing it with a steering key, which lives on a security key, and pyrite, cinnabar and magnetite then take it by themselves, one after another.
 You can also deploy a release at once with the [fleet deployer](/development/operations/deploy-delegation/).
 
+**When to release.** Once a week is a good rhythm, and whenever you want a merged change on the servers.
+Every morning something waits, the post `ReleaseAwaited` on `fleet-alerts` says how many merges, and since when.
+
+**If you do nothing**, the servers keep what they run, for weeks if need be.
+They get no security updates by this way meanwhile, and the next release grows.
+
+**The normal path:**
+
+1. Lock pyrite's screen and leave it on mains power.
+2. Plug in one security key and run `just release`.
+3. Read the list. Pressing Enter stops here with nothing signed, so this is also how to look at what waits.
+4. Type `yes`, enter the key's FIDO2 PIN and touch the key.
+5. Nothing more. Within about two hours all three servers run it; the page `fleet-convergence` in Perses shows how far they are, and a server that refuses it posts why.
+
 | You want to | Go to |
 |---|---|
 | put merged work on the servers | [Release](#release) |
@@ -33,18 +47,22 @@ You can also deploy a release at once with the [fleet deployer](/development/ope
    ```bash
    just release              # the newest merged commit that was built
    just release <commit>     # that commit instead
+   just release --all        # to every server at once; also takes a commit
    ```
+
+   Without `--all` the servers take the release one after another, so a fault stops at the first one: use it whenever nothing presses.
+   With `--all` every server takes it as soon as it can and none has tried it first: use it for an urgent fix, or for a change the servers must agree on.
+   The choice is part of what you sign, so the text above the question says which of the two it is, and changing it means signing again.
 
 3. Read the list. It shows every commit the release adds to the current one, the newest first.
    Updates made by Renovate and the flake updater come last, and only the newest 15 of them are shown.
    If a line starts with `CHANGES KEYS OR WHO MAY RELEASE`, look at the changes to the files it names before you go on.
-   The first release has nothing to compare with, so it shows only the number of commits and the newest one.
 4. Type `yes`. Anything else stops, with nothing signed.
-5. Enter the key's PIN when asked, and touch the key when it blinks. The PIN is asked for once more at the start, to read the key.
+5. Enter the key's FIDO2 PIN when asked, not its PIV or OpenPGP one, and touch the key when it blinks. The PIN is asked for twice: to read the key, and to sign.
 
 The last line says `is released as … on deploy-signed`.
 The build service then checks the signature and moves the branch `deploy`, which the servers read.
-It starts on your push and usually needs a few minutes. If it missed the push, it looks again every hour, on the hour.
+It starts on your push and usually needs a minute. If it missed the push, it looks again every hour, on the hour.
 
 A release covers every merge up to its commit. You cannot leave one out of the middle.
 You may skip merges at the end by naming an older commit, but never one older than the current release.
@@ -57,8 +75,11 @@ gh api repos/cameronraysmith/vanixiets/commits/deploy --jq .commit.message
 ```
 
 The `Main:` line names the released commit.
+A second line, `Servers: all at once`, marks a release made with `--all`.
 
 ### When each server takes it
+
+This is the order without `--all`.
 
 | Server | Takes the release |
 |---|---|
@@ -67,6 +88,7 @@ The `Main:` line names the released commit.
 | magnetite | after cinnabar has taken it and passed its check, at the next hourly step, and once no build is running or waiting |
 
 The hourly step runs at five minutes past the hour, so a server follows the one before it within about an hour.
+To go faster, log in to the build service's effects page and click **run** beside `advance-waves` once the server before has taken the release; it is known there within five minutes.
 A pyrite that was switched off before the release holds up the others only until it has been silent for 24 hours.
 pyrite is alone in the first place, so cinnabar is then the first server to take the release, and nothing has tried it before.
 Any other silent server holds them up until you act: start it, deploy the release to it, or take it out of `enrolled`.
@@ -74,7 +96,14 @@ The same goes for a pyrite that last reported after the release was signed: it m
 `ConvergenceBehind` then names the servers that wait, and the last `advance-waves` run on the build service's effects page names the silent one.
 A server that rejected a release stops the ones after it.
 
+With `--all` no server waits for another, not even for one that rejected this release or an earlier one.
+Each still keeps its own rules: pyrite waits until nobody uses it and it is on mains power, magnetite until no build is running or waiting.
+Posts from the other servers may be lost while cinnabar switches, because it runs ntfy.
+If the build service has already moved `deploy`, `--all` comes too late for that release: deploy it to the servers that wait, as [below](#deploy-a-release-now).
+
 After it takes a release, a server checks itself for about a minute: no newly failed unit, telemetry running, GitHub and the binary cache reachable.
+A unit that failed only for a moment while the release was switched to does not fail the check, if it works again within a minute and a half after that.
+It counts as working once it has run for 15 seconds without failing again.
 If the check fails, it goes back to the system it ran before.
 If it restarts before the check has passed, it also starts the earlier system.
 A release that succeeds posts nothing.
@@ -89,13 +118,15 @@ Releases are a rule about servers. These still follow every merge to `main`:
 - the documentation site;
 - the package releases, with their version tags and notes.
 
-The Macs do not follow releases. Deploy them as before, with `just activate` or `just host update-ask <host>`.
+No Mac follows releases, so the servers that `just release` names are all the machines that take one.
+Deploy the Macs as before, with `just activate` or `just host update-ask <host>`.
 
 ### A change two servers must agree on
 
 Servers take a release up to an hour apart, or longer when one is away, so for that time they run different ones.
 If two servers must agree on a setting or a shared secret, do one of these:
 
+- Use one release with `--all`. A server that is away, in use or building disagrees with the others until it takes the release.
 - Use two releases. The first makes both accept the old and the new value. The second drops the old one, once both run the first.
 - Use one release, and deploy it to both at once, as below.
 
@@ -131,12 +162,12 @@ These come on the ntfy topic `fleet-converge`:
 | `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
 | `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
-| `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
 
-These come with the other fleet alerts:
+These come with the other fleet alerts, on the topic `fleet-alerts`:
 
 | Post | Meaning | Do |
 |---|---|---|
+| `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
 | `ConvergenceBehind` | The server should have the release by now and does not. Nothing holds it. | On the server, run `sudo comin status` and read the end of `/var/log/fleet-converge-gate.log`. If several servers are behind, look first at the last `advance-waves` run on the build service's effects page. Deploying the release brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |
 | `DeployHeadUnverified` | The newest commit on `deploy` is not a release you signed. The servers refuse it. | Release nothing until you know where it came from. Look at the branch's commits on GitHub and the last `advance-deploy` runs. If you have just begun to sign with a new key, deploy magnetite, and the alert ends. |
@@ -222,6 +253,18 @@ The server does not take the same release twice, so `ConvergenceBehind` may fire
 An older generation opens its secrets with the machine key of its time.
 A server's key file keeps the current key and the one before it.
 Once a key is no longer in that file, generations from its time start without their secrets, so go back by a release instead.
+
+## A change to the health check
+
+A server judges a release with the health check it already runs, and keeps using it until comin restarts.
+A release, a deploy with the fleet deployer and a deploy by hand each restart comin by themselves, once the switch is over.
+So a repair of the health check cannot arrive by a release that the faulty check would reject:
+
+1. Merge it, and deploy it to pyrite alone.
+2. If the change touches what the check asks an outside address, try that request from pyrite. No test in the repository asks the real addresses.
+3. Do the same on cinnabar, then on magnetite, and release that commit or a newer one.
+
+The check asks the binary cache under its own name, `fleet-converge-health`. That it gets an answer does not show that Nix, which asks under another name, gets one.
 
 ## Take one server out
 

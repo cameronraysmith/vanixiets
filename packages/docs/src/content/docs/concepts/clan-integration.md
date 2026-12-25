@@ -57,7 +57,7 @@ Cinnabar runs as zerotier controller; other machines join as peers.
 
 ### Vars and generators
 
-Clan generates and manages secrets via the vars system using sops encryption under the hood:
+Clan generates and manages secrets via the vars system, which encrypts them with sops:
 
 - SSH host keys
 - Zerotier network identities

@@ -116,11 +116,35 @@ When no `deploy-proposed` branch exists, `advance-deploy` run for a pushed commi
 
 ### Requirement: Each deploy commit carries main's tree and names its main commit
 
-A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`, which SHALL be its only trailer. The release command SHALL create no other shape, and `advance-deploy` SHALL move `deploy` to no other.
+A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`. The one trailer it MAY carry besides, after it, is `Servers: all at once`. The release command SHALL create no other shape, and `advance-deploy` SHALL move `deploy` to no other.
 
 #### Scenario: a forward release
 - **WHEN** `checks.release-deploy-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit, and `checks.advance-deploy-rehearsal` runs the scheduled program on the result
 - **THEN** `deploy` advances to a commit with that tree, those parents and that trailer alone
+
+### Requirement: A release goes to every server at once only when its signer chose so
+
+The release command SHALL add the trailer `Servers: all at once` only when run with `--all`, and SHALL say before it asks for `yes` which of the two ways the release goes, naming the converging hosts in wave order. For a release that carries it, `advance-deploy` SHALL move `deploy` and every wave ref to it in one atomic push without force, creating a wave ref that does not exist, and SHALL move nothing when a wave ref is not behind it on its first-parent line. For any other release it SHALL move `deploy` alone.
+
+**Reason**: the choice gives up the order of the waves, in which a fault stops at the first host. It is part of the signed message, so nobody can add or remove it after the signature.
+
+**Commentary**: a rejection by one host then holds up no other. Every host keeps its own gate and health check. A release of the same commit handed in the other way replaces the one on `deploy-signed` until `deploy` has moved; after that the command refuses to release the commit again. With one atomic push `deploy` stands at such a release without the wave refs only after a person moved one or the plan gained a wave, and `advance-waves` then moves them in order.
+
+#### Scenario: a release to all servers at once
+- **WHEN** `checks.advance-deploy-rehearsal` runs the move for such a release with one wave ref at an earlier release, one behind it or missing, and with no `deploy` branch
+- **THEN** `deploy` and every wave ref stand at it, a second run moves nothing, and `advance-waves` finds every wave ref at `deploy`; the mutants that ignore the trailer, move `deploy` alone, or read the trailer before the signature fail the check
+
+#### Scenario: a wave ref is not behind the release
+- **WHEN** the same check runs with a wave ref beside the release, with one ahead of it, and with one that another run moves beside it just before the push
+- **THEN** no branch moves
+
+#### Scenario: the choice is changed after the signature
+- **WHEN** the head of `deploy-signed` is a signed release to which the trailer was added, or from which it was removed, with its signature kept
+- **THEN** the signature does not verify and nothing moves
+
+#### Scenario: the same commit is released the other way
+- **WHEN** `checks.release-deploy-rehearsal` runs the command with `--all` while `deploy-signed` holds a release of the same commit without it, and the other way round, before `deploy` moved
+- **THEN** the command says what it replaces and hands in the new release; run again the same way, it says the release is already handed in
 
 ### Requirement: A release is one steering-key signature on one deploy commit
 
@@ -180,7 +204,7 @@ For each host in `flake.lib.fleetConvergence.hosts`, the `fleetConvergence` obli
 
 ### Requirement: comin restarts when its allowed signers change
 
-On every converging host, an activation that changes the content of comin's allowed-signers file SHALL restart comin, so that comin verifies each later head against the signers of the configuration the host runs.
+On every converging host, an activation that changes the content of comin's allowed-signers file SHALL restart comin, so that comin verifies each later head against the signers of the configuration the host runs. On NixOS, an activation that changes anything else in comin's unit, its health check and its configuration included, SHALL restart comin too. The restart SHALL wait until comin deploys nothing and no switch runs.
 
 **Reason**: comin reads that file once, when it starts (A401), and restarts itself after a switch only when its own unit changed; a change to the file's content changes neither the unit nor the path it names. In the runtime test of 2026-12-22 a head signed by a removed signer was accepted, and one signed by an added signer refused, until comin was restarted by hand.
 
@@ -193,6 +217,10 @@ On every converging host, an activation that changes the content of comin's allo
 #### Scenario: a release adds a signer
 - **WHEN** the same test converges its target to a release that adds a signer, and then makes a head signed by the added key the newest, without restarting comin itself
 - **THEN** the target converges to that head
+
+#### Scenario: a push deploy changes comin's unit
+- **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the restart's program beside a comin that carries another unit's identity or none, while comin deploys, while a switch holds its lock, and with neither
+- **THEN** comin is restarted once, after the deployment and the switch have ended; a comin that carries the present identity is not restarted
 
 ### Requirement: Each converging host runs comin on the deploy branch and builds nothing
 
@@ -694,9 +722,17 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 
 ### Requirement: The health check rejects a deployment comin records as failed
 
-`fleet-converge-health` SHALL read the status comin gives its deployment of the generation being checked (`COMIN_STATUS`), and SHALL reject that generation to the watcher, with comin's error as the reason, when the status is anything but `done`, whatever its other checks find.
+`fleet-converge-health` SHALL read the status comin gives its deployment of the generation being checked (`COMIN_STATUS`), and SHALL reject that generation to the watcher, with comin's error as the reason, when the status is anything but `done`, whatever its other checks find, with one exception on NixOS. A `failed` deployment whose error is the switch's exit status 4 SHALL be judged by the other checks when the output of that switch, read from the journal of the running comin, names at least one unit other than a target that failed to start, stop or restart, and speaks of no other failure. A line that says failed or error, or begins with `warning:`, and is neither such a unit nor one of the program's lists of units SHALL count as another failure; of the `systemctl status` output after the list of failed units only the program's own texts SHALL count. A unit that failed to stop SHALL reject the release while it still runs as before the switch, and SHALL not when it has stopped or started anew since. Each other named unit that had not failed at the arm SHALL work again within 90 s after the settle: it became active after the switch began and stayed so for 15 s, or its last run started after the switch began and succeeded, or it is an active target, or the release no longer has it and it does not run.
 
-**Reason**: an activation can fail and still leave the new system running with no failed unit. In the runtime test of 2026-12-22, with comin v0.15.0, a release whose secrets could not be installed ended its activation with exit status 2; comin recorded the deployment as failed, no unit failed, and the health check confirmed the host as converged, so nothing rolled back and the host ran without that secret.
+**Reason**: an activation can fail and still leave the new system running with no failed unit. In the runtime test of 2026-12-22, with comin v0.15.0, a release whose secrets could not be installed ended its activation with exit status 2; comin recorded the deployment as failed, no unit failed, and the health check confirmed the host as converged, so nothing rolled back and the host ran without that secret. The exception is for a unit that fails only while the switch restarts something it needs, such as the network. Status 4 alone does not show that: `switch-to-configuration` also ends with 4 after a failed reload or user activation, and 4 replaces the status 2 of a failed activation script.
+
+#### Scenario: units failed in the switch
+- **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the health script for a deployment comin records as failed with status 4, whose switch named units that all work again, a unit still waiting for its restart, one that fails after every start, one that never ran, one still active from before the switch, one that did not stop, a target alone, a failed activation script, reload or user activation or an unknown warning beside a recovered unit, or no unit, and without a journal of the switch or with messages left out of it
+- **THEN** only the first is confirmed and gets a convergence line; each other is rejected with its cause
+
+#### Scenario: a unit fails in the switch and recovers on a host
+- **WHEN** `vmTests.x86_64-linux.fleet-convergence` converges its target to a release in whose switch a unit fails and works at its automatic restart, and then releases a commit that leaves the system as it is
+- **THEN** comin records the deployment as failed, the target keeps the release and starts from it, and both releases get a convergence line
 
 #### Scenario: comin's record is read over fixtures
 - **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the health script for a generation that passes every other check while comin gives its deployment the status `failed`, another value than `done`, or none
@@ -738,7 +774,7 @@ On a NixOS converging host, comin's operation for its branch SHALL be `test`. Af
 
 ### Requirement: A release that leaves the system as it is gets a convergence line
 
-When no generation is pending, `fleet-converge-gate` SHALL append, once, a convergence line with `"activated": false` for the release of comin's newest built generation, exactly when all of the following hold under the deploy record's lock, held from the first read to the write: comin built that generation, and its system is the one of comin's last deployment; that deployment is recorded as done, comin has no generation to deploy and deploys nothing, and the record holds the deployment's own convergence line; the host runs that system and starts from it; no hold is active, and no rollback watcher and no activation runs; the record holds no convergence line for the release and no rejected line for its `Main:` commit; that commit descends from or equals the host's newest attributed commit; the host holds the machine key it names, or else it waits for that key as for a release that is pending; and the host is not observe-only. The rules that keep an activation away from a person at a laptop or from nixbot's builds SHALL NOT delay the line, and nothing SHALL be activated, confirmed or set to start. The running and the start-up system SHALL be read last, after the hold, the watcher and the activation and directly before the write: read first, they could be the ones from before an activation that then ended unseen.
+When no generation is pending, `fleet-converge-gate` SHALL append, once, a convergence line with `"activated": false` for the release of comin's newest built generation, exactly when all of the following hold under the deploy record's lock, held from the first read to the write: comin built that generation, and its system is the one of comin's last deployment; that deployment has ended, as done or as failed, comin has no generation to deploy and deploys nothing, and of the record's converged and rejected lines for the deployment the newest is its convergence line; no verdict but a confirmation is on disk for a deployment recorded as failed, so that a failed deployment that nobody judged is taken as its last line says; the host runs that system and starts from it; no hold is active, and no rollback watcher and no activation runs; the record holds no convergence line for the release and no rejected line for its `Main:` commit; that commit descends from or equals the host's newest attributed commit; the host holds the machine key it names, or else it waits for that key as for a release that is pending; and the host is not observe-only. The rules that keep an activation away from a person at a laptop or from nixbot's builds SHALL NOT delay the line, and nothing SHALL be activated, confirmed or set to start. The running and the start-up system SHALL be read last, after the hold, the watcher and the activation and directly before the write: read first, they could be the ones from before an activation that then ended unseen.
 
 **Reason**: comin does not submit a generation whose system equals its last deployment. Without a line for the release every later wave would wait for this host until a release that changes its system.
 
@@ -749,7 +785,7 @@ When only the running or the start-up system differs, because a push deploy or a
 - **THEN** one convergence line names the release and carries `"activated": false`, and no activation line is appended
 
 #### Scenario: a condition does not hold
-- **WHEN** the same check runs the pass under an active hold, beside a watcher, beside an activation, with a rejected line for the release, with the last deployment rejected, not done or failed, with a build that failed or gave another system, with another running or start-up system, without the machine key, and with a newer attributed commit
+- **WHEN** the same check runs the pass under an active hold, beside a watcher, beside an activation, with a rejected line for the release, with the last deployment rejected or not ended, with a build that failed or gave another system, with another running or start-up system, without the machine key, and with a newer attributed commit
 - **THEN** no convergence line is appended, and for each of these a gate that leaves the condition out is rejected
 
 #### Scenario: a push deploy moved the host since
@@ -922,15 +958,15 @@ The fleet-alert rule `ConvergenceWaitingForKey`, at warning, SHALL answer a row 
 
 ### Requirement: Built merges that await a release are reported once a day
 
-One fleet-alert rule, `ReleaseAwaited`, SHALL post to `fleet-converge` once a day, at low priority, one line giving the number of commits on `main`'s first-parent line that no release contains and the commit time of the oldest of them, read from the newest row of `devloop.deploy_head` of the last day. It SHALL post nothing when there is none, and nothing before the first release.
+One fleet-alert rule, `ReleaseAwaited`, SHALL post to `fleet-alerts` once a day, at low priority, one line giving the number of commits on `main`'s first-parent line that no release contains and the commit time of the oldest of them, read from the newest row of `devloop.deploy_head` of the last day. It SHALL post nothing when there is none, and nothing before the first release.
 
 **Counted in git**: the collection computes `unreleased` and `unreleased_since` at each reading of `deploy`. Until 2026-12-23 this requirement counted builds on `branch = 'main'`, which does not find `main`'s commits (`A build of main is a succeeded build of main or of a merge-queue batch`).
 
-**Reason**: `ConvergenceBehind` takes a release as its target, so merges that await one raise nothing. Decided on 2026-12-23 as a default the operator can overrule. The rule's name is provisional.
+**Reason**: `ConvergenceBehind` takes a release as its target, so merges that await one raise nothing. The post goes to `fleet-alerts`, not `fleet-converge`, because only the operator's release ends the wait and his phone follows that topic. Decided on 2026-12-23 as a default the operator can overrule. The rule's name is provisional.
 
 #### Scenario: three builds since the newest release
 - **WHEN** `vmTests.x86_64-linux.alert-rule-sql` runs the rule over `deploy_head` rows whose newest gives three unreleased commits and the oldest one's commit time, again over rows whose newest gives none, and again over rows from before any release
-- **THEN** the first answers one row giving three and that time, the other two answer no row, and `checks.x86_64-linux.fleet-alert` posts the first once in its daily window at low priority
+- **THEN** the first answers one row giving three and that time, the other two answer no row, and `checks.x86_64-linux.fleet-alert` posts the first once in its daily window at low priority to `fleet-alerts`
 
 ### Requirement: A build of main is a succeeded build of main or of a merge-queue batch
 

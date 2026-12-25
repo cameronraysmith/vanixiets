@@ -59,7 +59,7 @@ incus delete test-container --force
 
 ## Working alongside OrbStack
 
-Colima (with Incus runtime) works seamlessly alongside OrbStack's Docker runtime.
+Colima (with Incus runtime) runs alongside OrbStack's Docker runtime.
 Both tools use isolated state directories and separate sockets, allowing you to run Docker containers via OrbStack and system containers via Colima simultaneously.
 
 ### Verify both tools work

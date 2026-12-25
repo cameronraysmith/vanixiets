@@ -17,7 +17,7 @@
 #
 # The names come from vmTests' key set, which depends only on literals and
 # `system`, so no test is evaluated to compute them. testSizes.checks lists
-# them literally; checks.x86_64-linux.test-size-classes fails when a test has
+# them literally, those of a cluster in modules/clusters/<name>/tests/; checks.x86_64-linux.test-size-classes fails when a test has
 # no entry here or an entry names no test.
 { lib, ... }:
 {
@@ -63,6 +63,7 @@
         vm-test-evaluates-tincr-mesh-partition-no-mesh-hosts.class = "small";
         vm-test-evaluates-tuwunel-server-name-guard.class = "small";
         vm-test-evaluates-unclean-boot-hold.class = "small";
+        vm-test-evaluates-web-reach.class = "small";
         vm-test-evaluates-zerotier-mss-clamp-runtime.class = "small";
         vm-test-evaluates-zerotier-mss-clamp-runtime-nftables.class = "small";
       };

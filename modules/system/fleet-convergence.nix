@@ -187,23 +187,28 @@ let
           environment.NIX_CONFIG = noBuilds + ''
             always-allow-substitutes = true
           '';
-          serviceConfig.MemoryMax = cfg.memoryMax;
+          serviceConfig = {
+            MemoryMax = cfg.memoryMax;
+            # A list, whose element the identity can be computed without.
+            Environment = [
+              "${fleetConvergence.cominUnitVariable}=${fleetConvergence.cominUnitIdentity config.systemd.services.comin}"
+            ];
+          };
         };
 
-        # A push deploy or a rollback replaces the list and leaves comin
-        # running with the one it read. Every switch starts this unit, or
-        # restarts it when the list changed; Type=exec keeps the switch from
-        # waiting for it, since it may wait for the switch.
+        # A switch leaves comin running as it started, and comin restarts
+        # itself only after one of its own that it records as done. Every
+        # switch starts this unit, or restarts it when comin's unit changed;
+        # Type=exec keeps the switch from waiting for it, since it waits for
+        # the switch.
         systemd.services.fleet-converge-signers = {
-          description = "Restart comin when its allowed-signers list changed";
+          description = "Restart comin when its unit changed";
           wantedBy = [ "multi-user.target" ];
           after = [ "comin.service" ];
           path = [ config.services.comin.package ];
           serviceConfig = {
             Type = "exec";
-            ExecStart = "${lib.getExe pkgs.fleet-converge-health.signers} ${
-              config.environment.etc.${fleetConvergence.allowedSignersEtc}.source
-            }";
+            ExecStart = "${lib.getExe pkgs.fleet-converge-health.signers} ${fleetConvergence.cominUnitIdentity config.systemd.services.comin}";
           };
         };
 

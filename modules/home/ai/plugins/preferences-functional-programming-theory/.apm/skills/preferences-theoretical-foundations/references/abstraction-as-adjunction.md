@@ -14,7 +14,7 @@ Then `α(x)` is the best answer available: the most precise abstract value that 
 
 **Name `α`, `γ` and both orders, and test the equivalence.**
 On small finite examples it can be checked for all pairs.
-What follows from it serves as a quicker test:
+What follows from it is a quicker test:
 
 - `α` and `γ` are monotone, `α` preserves joins, and `γ` preserves meets.
 - `x ⊑ γ(α(x))`: abstracting loses precision and never leaves out something real.

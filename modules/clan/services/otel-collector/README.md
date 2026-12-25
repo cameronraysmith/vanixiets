@@ -387,7 +387,7 @@ A refused or unanswered `FAILED` post is retried every 10 s for 60 s (`failedRet
 A new failure of the same unit while its notifier instance is still retrying is merged into the running job and gets no notice of its own; the running instance already reports that unit as failed.
 The darwin wrapper does not retry and leaves no failed unit, so a notice ntfy refuses there is lost.
 A post still refused after 60 s writes no stamp, so the next failure posts again; a failed `RESOLVED` post leaves the stamp for the next start or successful stop.
-`observability-notify@*.service` is in `systemdUnits`, so a notifier instance whose post failed for the whole 60 s is a failed unit the collector reports, and the alert evaluator raises `SystemdUnitFailed` for it once it has stayed failed for the rule's 5-minute `for`, posting that warning once; the rule's exclusion of notified units does not match these template instances.
+`observability-notify@*.service` is in `systemdUnits`, so a notifier instance whose post failed for the whole 60 s is a failed unit the collector reports, and the alert evaluator raises `SystemdUnitFailed` for it once it has stayed failed for the rule's 5-minute `for`, posting that warning once; the rule leaves out, on each host, only the units that host itself notifies, so it reports a unit that fails on a host that does not notify it and these template instances on every host.
 Such an instance stays failed until the notified unit fails again and its post succeeds, or `systemctl reset-failed` clears it.
 A switch runs `reset-failed`, so an instance that failed during a deploy is cleared within that window and its post is never retried (on 2026-10-25 about 75 s after the failure).
 

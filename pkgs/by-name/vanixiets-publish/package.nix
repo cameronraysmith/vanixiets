@@ -10,6 +10,7 @@
   gh,
   openssh,
   comment-gate,
+  prose-gate,
 }:
 let
   tools = [
@@ -20,7 +21,7 @@ let
   ];
 
   source = builtins.readFile ./publish.py;
-  judgeCall = "    judge_comments(judged)\n";
+  judgeCall = "    judge_commits(judged)\n";
   pushCall = "        push(checkout, args.change, rev, args.bookmark, published)\n";
   mutant =
     name: from: to:
@@ -28,7 +29,7 @@ let
       text: lib.hasInfix text source
     ) from) "vanixiets-publish mutant ${name}: the text it replaces no longer occurs in publish.py";
     writeText "publish-mutant-${name}.py" (builtins.replaceStrings from to source);
-  # Each mutant breaks one property of the comment gate's place in publish,
+  # Each mutant breaks one property of the gates' place in publish,
   # and the named test must fail on an assertion against it.
   mutants = {
     gate-skipped = {
@@ -45,8 +46,12 @@ let
           ];
       test = "test_comment_gate_blocks_before_anything_is_pushed";
     };
+    prose-gate-skipped = {
+      program = mutant "prose-gate-skipped" [ "in GATES:" ] [ "in GATES[:1]:" ];
+      test = "test_prose_gate_blocks_before_anything_is_pushed";
+    };
     tip-only = {
-      program = mutant "tip-only" [ "judge_comments(judged)" ] [ "judge_comments(judged[-1:])" ];
+      program = mutant "tip-only" [ "judge_commits(judged)" ] [ "judge_commits(judged[-1:])" ];
       test = "test_comment_gate_judges_every_commit_not_only_the_tip";
     };
     unfinished-gate-passes = {
@@ -72,7 +77,8 @@ stdenvNoCC.mkDerivation {
       makeWrapper ${lib.getExe python3} $out/bin/$command \
         --add-flags "$out/libexec/vanixiets-publish/publish.py $command" \
         --prefix PATH : ${lib.makeBinPath tools} \
-        --set VANIXIETS_COMMENT_GATE ${lib.getExe comment-gate}
+        --set VANIXIETS_COMMENT_GATE ${lib.getExe comment-gate} \
+        --set VANIXIETS_PROSE_GATE ${lib.getExe prose-gate}
     done
   '';
 
@@ -81,6 +87,7 @@ stdenvNoCC.mkDerivation {
       {
         nativeBuildInputs = [ python3 ] ++ tools;
         VANIXIETS_COMMENT_GATE = lib.getExe comment-gate;
+        VANIXIETS_PROSE_GATE = lib.getExe prose-gate;
         src = lib.fileset.toSource {
           root = ./.;
           fileset = lib.fileset.unions [

@@ -92,6 +92,8 @@ let
         --prefix PATH : ${lib.makeBinPath tools} \
         --set COMMENT_GATE_FIXTURES $out/share/comment-gate/fixtures
     '';
+    # prose-gate imports it.
+    passthru.module = ./comment_gate.py;
     passthru.tests.self-test =
       runCommand "comment-gate-self-test" { nativeBuildInputs = [ python3 ] ++ tools; }
         ''

@@ -1,0 +1,92 @@
+[
+  {
+    "imageName": "docker.io/rancher/mirrored-coredns-coredns",
+    "imageDigest": "sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26",
+    "finalImageTag": "1.15.0",
+    "hashes": {
+      "x86_64-linux": "sha256-hmUzdLINgQA5EaCe1uZzF+aDJhQflnDw+M1g3ffGYHs=",
+      "aarch64-linux": "sha256-p9G5OHUhIU2PnZNS60lm4ekXhqLKdvMFyq+8fk1m0Ws="
+    }
+  },
+  {
+    "imageName": "docker.io/rancher/mirrored-pause",
+    "imageDigest": "sha256:f548e0e8e3dc1896ca956272154dde3314e8cc4fde0a57577ee9fa1c63f5baf4",
+    "finalImageTag": "3.10.2",
+    "hashes": {
+      "x86_64-linux": "sha256-Ylojjjvg724NQa5S3Wu0xjHkjAnfqHNJ/BeXCcQBBs4=",
+      "aarch64-linux": "sha256-Ws0ykBhjp4GEs72li7JNp/JObLQZ+dkFUNmjnLErmNU="
+    }
+  },
+  {
+    "imageName": "ghcr.io/controlplaneio-fluxcd/flux-operator",
+    "imageDigest": "sha256:5621f0e4df2aa9864ca3419ab60a288d7ccc413d546e72d21eb29d037bc2c464",
+    "finalImageTag": "v0.65.0",
+    "hashes": {
+      "x86_64-linux": "sha256-vRhgG85RT6B3Pd+tuJqd44YUFsQSOVDGyym0tt50vQQ=",
+      "aarch64-linux": "sha256-sfJTha3rHdSgG3yH4QuumL27NGooU/f+ie5JM5RRgIQ="
+    }
+  },
+  {
+    "imageName": "ghcr.io/fluxcd/kustomize-controller",
+    "imageDigest": "sha256:1602681c9415de22d3dd9164b9e12713716e82856e1010c383b5f6dd3d5ccf4d",
+    "finalImageTag": "v1.10.3",
+    "hashes": {
+      "x86_64-linux": "sha256-5RaIhFoAikzZ11Ugg83QcreChiZ90aKUJe2itEUwHa0=",
+      "aarch64-linux": "sha256-ZwckvfRrIL//uWrfjUfTAeGTZltS67bccOMPESbbJ1c="
+    }
+  },
+  {
+    "imageName": "ghcr.io/fluxcd/notification-controller",
+    "imageDigest": "sha256:74d21c931e072ab5ec8880f4b83a1cc3d243e530b20633183deea125a1069098",
+    "finalImageTag": "v1.10.2",
+    "hashes": {
+      "x86_64-linux": "sha256-0KC176xrPD1c5pOB+tZf5/hxRMOwBuE9aGLI1IQjjY4=",
+      "aarch64-linux": "sha256-kpQQ8j0Efj0efOa1piVHSRyWUBcYU9W01ZA2Mw9V9yw="
+    }
+  },
+  {
+    "imageName": "ghcr.io/fluxcd/source-controller",
+    "imageDigest": "sha256:bd319b86a104e1e9ead3b72031f6c34effb667d05392e5ac6dda2b3ada53637d",
+    "finalImageTag": "v1.10.3",
+    "hashes": {
+      "x86_64-linux": "sha256-YgbqJ+9r8fYdEzfbkMBoEF/D7/4AqyR1abC9TGGr+dY=",
+      "aarch64-linux": "sha256-K8CS4C2okl0WPaIsyXoMHyT1M5pXJlZpKZO/HPRN7cY="
+    }
+  },
+  {
+    "imageName": "ghcr.io/nixidae/nixkube/nix",
+    "imageDigest": "sha256:09e32d6ff6b5492525b108fc30a67cea0a719a12eda024a5650c049aee8c4e08",
+    "finalImageTag": "e3ad2056becf990be66d0850289a51b3",
+    "hashes": {
+      "x86_64-linux": "sha256-Vwv7yncqGd+4wJZIZbxgVGhfhEVTONsAjb1N70DOx5M=",
+      "aarch64-linux": "sha256-0yu2o/updv1b01a2UuwMnjn79IXOcRj7IV+8aZUlXI4="
+    }
+  },
+  {
+    "imageName": "ghcr.io/nixidae/nixkube/scratch",
+    "imageDigest": "sha256:f75e07b74e2e1948063c68eff2799d7cc88912c8d667f5bf0b79a732868577bf",
+    "finalImageTag": "1.0.2",
+    "hashes": {
+      "x86_64-linux": "sha256-X8gevlohPlbfDUd+dD+nhxN7y32ZvqsRauY5eAujGA8=",
+      "aarch64-linux": "sha256-BgYeRtfxYQM6dLNhWnwtLXdPF6PjADayZOn+xpMi0Mo="
+    }
+  },
+  {
+    "imageName": "registry.k8s.io/sig-storage/csi-node-driver-registrar",
+    "imageDigest": "sha256:f847fb218cdf1d0f0fa79772ca6f46e11d25635eb49c06efb5dccd00b5245ef5",
+    "finalImageTag": "v2.18.1",
+    "hashes": {
+      "x86_64-linux": "sha256-I6RFevtYHysVn3V4UnWUS/KKJ8oWB1oVwX2T+NH1MHM=",
+      "aarch64-linux": "sha256-y8PsfkxfZI6F+VxyTK374eijBzyrn6sZnx0ZkU+TUiE="
+    }
+  },
+  {
+    "imageName": "registry.k8s.io/sig-storage/livenessprobe",
+    "imageDigest": "sha256:d06ac4f9242654f278d9c8a4e343b0516542bfc614218d469959c6428765e97f",
+    "finalImageTag": "v2.20.1",
+    "hashes": {
+      "x86_64-linux": "sha256-cuxwL00DoKF9czjh5oNeg3RcyTI5Vw2AUWfKfI62Jok=",
+      "aarch64-linux": "sha256-b1f8WY9I4F10F9LaQTjLZVJZlNeRDQp7RsYVL46hQfQ="
+    }
+  }
+]

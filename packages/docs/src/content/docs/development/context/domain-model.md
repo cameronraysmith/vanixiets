@@ -460,7 +460,7 @@ final: prev: {
 
 ## Domain-specific terminology
 
-See `glossary.md` for comprehensive term definitions.
+See `glossary.md` for term definitions.
 
 ## References
 

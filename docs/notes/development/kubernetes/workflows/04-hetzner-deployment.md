@@ -726,7 +726,7 @@ kubectl exec -n kube-system ds/cilium -- cilium bpf tunnel list
 cilium connectivity test --test pod-to-pod
 ```
 
-See `docs/notes/development/kubernetes/components/cilium-cni.md` for comprehensive troubleshooting.
+See `docs/notes/development/kubernetes/components/cilium-cni.md` for more troubleshooting.
 
 ### Certificate issuance failures
 

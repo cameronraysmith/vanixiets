@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-This section provides comprehensive reference documentation for the infra repository's CLI tooling, automation, and structure.
+This section documents the infra repository's CLI tooling, automation, and structure.
 
 ## Repository structure
 

@@ -1,126 +1,93 @@
 ## ADDED Requirements
 
-### Requirement: The rendered tree contains no runtime Nix evaluation and no floating image reference
+### Requirement: A cluster's files are checked before they merge
 
-There SHALL be a regulator, `checks.k8s-purity-cryolite` (`modules/kubernetes/purity.nix`), that scans every rendered manifest of the `cryolite` easykubenix cluster module for each target and fails when any object contains a `flakeRef` or `nixExpr` field, any image reference whose tag is `latest`, any image reference with a tag and no `@sha256:` digest, or any untagged image reference; the regulator SHALL run without `kvm` or `nixos-test` system features.
-Coverage bin: T1 integrity regulator for ADR-008 D8.11; non-vacuity: the two mutations below.
+There SHALL be a check over the files that Nix renders for a new cluster's branch that fails, naming the object, when an object contains a `flakeRef` or `nixExpr` field, names an image with the tag `latest` or without a tag, or names an image that is not among the images Nix fetches by digest for that cluster.
+The check SHALL need no virtual machine.
 
-#### Scenario: A runtime evaluation field appears
+#### Scenario: A pod would evaluate in the cluster
 
-- **WHEN** a rendered object gains a `spec.flakeRef` or `spec.nixExpr` field and the regulator is rebuilt
-- **THEN** the regulator fails naming the object and the field
+- **WHEN** a rendered object gains a `flakeRef` or `nixExpr` field
+- **THEN** the check fails and names the object and the field
 
-#### Scenario: A floating tag appears
+#### Scenario: An image was not fetched
 
-- **WHEN** a rendered container image is changed to `alpine/curl:latest` and the regulator is rebuilt
-- **THEN** the regulator fails naming the object and the image string
+- **WHEN** a rendered object names an image that the cluster's list of fetched images lacks
+- **THEN** the check fails and names the object and the image
 
-### Requirement: The `cryolite` tree renders without import-from-derivation
+### Requirement: Deployments are checked for the safe replacement
 
-The `cryolite` easykubenix cluster module, `k8s-manifests-cryolite`, `k8s-oci-cryolite`, and every `k8s-*` and `flux-*` leaf of this change SHALL evaluate on every system in the flake's `systems` with `allow-import-from-derivation = false`; Helm releases, CRDs, and upstream YAML SHALL enter evaluation only as committed JSON goldens under `kubernetes/tests/cryolite/golden/` or as files of a flake input read without a build, never through a derivation output read at evaluation time (easykubenix `helm.nix` `chart2json`, `importyaml.nix` `yaml2json`, or any `runCommand` passed to `importJSON`, `readFile`, `pathExists`, or `builtins.path`).
-A regulator, `checks.k8s-render-golden-cryolite`, SHALL re-render every Helm release and YAML import from the same flake inputs inside the sandbox and fail, naming the object, when the result differs from the committed golden; a recipe regenerates the goldens.
-This requirement rests on world assumption A13.
-Coverage bin: T1 integrity regulator for R2 and R17 (golden drift) plus an interface rule (the CI evaluation runs with import-from-derivation disabled); non-vacuity: the mutations below.
+The check SHALL fail, naming the object, when a Deployment of ours lacks a readiness probe, `maxUnavailable: 0` or `lifecycle.preStop.sleep` of five seconds.
 
-#### Scenario: The render evaluates with import-from-derivation disabled
+#### Scenario: The wait is removed
 
-- **WHEN** `nix eval --option allow-import-from-derivation false .#checks.<system> --apply builtins.attrNames` and `.#packages.<system>.k8s-manifests-cryolite.drvPath` are run for `x86_64-linux`, `aarch64-linux`, and `aarch64-darwin`
-- **THEN** each evaluation succeeds and no derivation is built
+- **WHEN** `lifecycle.preStop` is removed from a Deployment of ours
+- **THEN** the check fails and names the Deployment
 
-#### Scenario: A chart is rendered at evaluation time
+### Requirement: The files that install Flux are checked
 
-- **WHEN** a module under `kubernetes/clusters/cryolite` or `kubernetes/modules` is changed to `lib.importJSON (pkgs.chart2json …)` and the flake is evaluated with import-from-derivation disabled
-- **THEN** evaluation fails with "cannot build '…' during evaluation because the option 'allow-import-from-derivation' is disabled", naming the derivation
+There SHALL be a check that the Flux Operator installs exactly Flux's source, kustomize and notification controllers as Deployments from the server's files, that their images are the pinned ones and those that the operator's release names for that version of Flux, and that every source object is a `GitRepository`.
+For a real cluster, the check SHALL also fail when the `GitRepository` lacks `spec.verify` with `mode: HEAD` and a `secretRef`.
 
-#### Scenario: A chart input is bumped without regenerating the golden
+#### Scenario: A further controller is added
 
-- **WHEN** `cilium-src` is bumped to a release whose rendered `DaemonSet` differs and `checks.k8s-render-golden-cryolite` is rebuilt without regenerating the goldens
-- **THEN** the regulator fails naming the `DaemonSet`, and regenerating the goldens through the recipe makes it pass
+- **WHEN** Flux's helm controller is added to the `FluxInstance` of the server's files
+- **THEN** the check fails and names the Deployment
 
-### Requirement: Rendered image references are a subset of the preload set
+#### Scenario: A real cluster lacks the signature check
 
-The same `checks.k8s-purity-cryolite` regulator SHALL compute the set of image references in the rendered `cryolite` tree for a target and the set of image names and digests in that target's `services.k3s.images` list (each derived from the same rendered tree by string context, not maintained by hand), and fails when the first set is not contained in the second.
-Coverage bin: T1 adequacy regulator for the platform leaf's hermeticity; non-vacuity: the mutation below.
+- **WHEN** the `GitRepository` of a real cluster has no `spec.verify`
+- **THEN** the check fails and names the cluster
 
-#### Scenario: A workload image is added without a preload entry
+### Requirement: A cluster's description evaluates without building anything
 
-- **WHEN** a new `Deployment` referencing an image absent from the preload derivation is rendered and the regulator is rebuilt
-- **THEN** the regulator fails naming the image before any VM is started
+Every package and check that renders a new cluster's files SHALL evaluate with `allow-import-from-derivation = false`.
+A chart or an upstream YAML file SHALL be rendered in a build whose output is not read back during evaluation.
 
-### Requirement: The closure provenance report is a pure derivation
+#### Scenario: A chart is read during evaluation
 
-There SHALL be a derivation, `checks.k8s-provenance-cryolite` (`modules/kubernetes/provenance.nix`), that writes, for a target, the `nix path-info -r` closure listing of the `cryolite-server` node image, the list of every OCI image digest in the preload set with the derivation that produced it, and the OCI-layout digest of the configuration artifact, and it SHALL be built without network and be byte-identical across two builds of the same flake revision.
-Coverage bin: T1 traceability regulator for ADR-008 D8.12; non-vacuity: a differing flake revision produces a differing report.
+- **WHEN** a module of a new cluster reads the output of a derivation during evaluation
+- **THEN** the evaluation fails and names the derivation
 
-#### Scenario: The report is reproducible
+### Requirement: Evaluating a pull request needs only our own lock
 
-- **WHEN** `nix build .#checks.x86_64-linux.k8s-provenance-cryolite --rebuild` is run
-- **THEN** the rebuilt output is byte-identical to the cached output
+Evaluating the checks and runtime tests of this change SHALL NOT evaluate a nixpkgs other than the flake's own or fetch a source that `flake.lock` does not hold.
 
-#### Scenario: An image is bumped
+#### Scenario: nixkube is rendered during evaluation
 
-- **WHEN** one preloaded image's digest changes and the report is rebuilt
-- **THEN** exactly that digest line differs between the two reports
+- **WHEN** a change makes a test of this change evaluate nixkube's own nixpkgs
+- **THEN** review refuses it, and the committed manifest is used instead
 
-### Requirement: No rendered artifact names a node or a node key
+### Requirement: nixkube's manifest is generated from one named commit
 
-There SHALL be a regulator, `checks.k8s-node-identity-free-cryolite` (`modules/kubernetes/identity.nix`), that evaluates the rendered Flux artifact of `cryolite`, the sops file index under `secrets/clusters/cryolite/`, the Clan inventory, and, once the sibling change renders them, the `capi-cryolite` Cluster API objects, and fails when any of them contains a node hostname pattern (`cryolite-server-*`, `cryolite-agent-*`, a CAPI `Machine` name), an SSH host key or its fingerprint, a Cilium WireGuard public key, or a `CiliumNode` name; it SHALL run without `kvm` or `nixos-test`.
-T1 node identity is disposable and never referenced outside the cluster (ADR-010 D10.1, D10.6); the regulator makes that a property of the repository rather than a habit.
-Coverage bin: T1 integrity regulator for ADR-010 R10.1; non-vacuity: the two mutations below.
+nixkube's manifest and the list of its images SHALL be committed files that name the one nixkube commit they come from, and one command SHALL regenerate both.
+Where the runtime tests run, a check SHALL render the manifest again from that commit and fail when it differs from the committed one.
 
-#### Scenario: A Secret is keyed by a node name
+**Evidence**: none yet; the check does not exist, and adding it is an open task. Until then only a run of the command that changes neither file shows that they match.
+**Scope**: a pull request will not run this check, so a green pull request is no evidence that the two still match.
 
-- **WHEN** a sops-encrypted file `secrets/clusters/cryolite/cryolite-server-0.yaml` is added and the regulator is rebuilt
-- **THEN** the regulator fails naming the file and the node pattern
+#### Scenario: The manifest is edited by hand
 
-#### Scenario: The Clan inventory gains a node
+- **WHEN** the committed manifest differs from what its nixkube commit renders
+- **THEN** the check on the host that runs the runtime tests fails and shows the difference
 
-- **WHEN** an inventory entry `machines.cryolite-agent` is added and the regulator is rebuilt
-- **THEN** the regulator fails naming the entry; k3s nodes are not Clan machines
+### Requirement: No rendered file names a replaceable node
 
-### Requirement: The node image closure contains no T0 private material
+For a cluster whose nodes Cluster API creates and replaces, a check, `k8s-node-identity-free-<cluster>`, SHALL fail when a rendered file, the index of the cluster's secrets or the Clan inventory names such a node, its SSH host key or its Cilium WireGuard key.
 
-There SHALL be a regulator, `checks.k8s-closure-secret-free-cryolite`, that walks the `nix path-info -r` closure of the `cryolite-server` and `cryolite-agent` images and fails when any path contains a sops-encrypted file from `secrets/clusters/cryolite/`, a private-key fingerprint from the T0 set, or the test-only fixture private keys; public material (authorized keys, the SSH CA public key, the cosign public key) is allowed.
-Snapshots are secret-free and per role (ADR-010 D10.4); T0 material reaches a node only at first boot.
-Coverage bin: T1 integrity regulator for ADR-010 R10.2; non-vacuity: the mutation below.
+**Reason**: a replaced node gets a new name and new keys, so nothing outside the cluster may depend on the old ones (ADR-010 D10.6).
+
+#### Scenario: A secret is named after a node
+
+- **WHEN** a secret of such a cluster is named after one of its nodes
+- **THEN** the check fails and names the file
+
+### Requirement: A node's Nix store holds no private key
+
+A check, `k8s-closure-secret-free-<cluster>`, SHALL fail when the closure of a real cluster's node configuration contains a private key of that cluster or one of its encrypted secret files.
+Public keys are allowed.
 
 #### Scenario: A private key is baked in
 
-- **WHEN** the test-only age private key is added to `environment.etc` of `cryolite-server` and the regulator is rebuilt
-- **THEN** the regulator fails naming the store path that carries the key
-
-### Requirement: Every Flux source is pinned by digest and verified
-
-There SHALL be a regulator, `flux-sources-pinned`, that fails when any rendered `OCIRepository` lacks `spec.ref.digest`, carries `spec.ref.tag` or `spec.ref.semver` without a digest, or lacks `spec.verify.provider: cosign` with a `secretRef`; it SHALL also fail when any `GitRepository`, `HelmRepository`, or `Bucket` source is rendered, because the design admits none.
-Coverage bin: T1 integrity regulator for ADR-008 D8.3, D8.4, D8.14; non-vacuity: the mutation below.
-
-#### Scenario: A source pins a tag instead of a digest
-
-- **WHEN** the root `OCIRepository` is rendered with `spec.ref.tag` and no `spec.ref.digest` and the regulator is rebuilt
-- **THEN** the regulator fails naming the source
-
-### Requirement: The Flux install is rendered from the Nix-packaged release manifests
-
-There SHALL be a regulator, `flux-install-rendered`, that produces the Flux install manifest by running `flux install --export --components=source-controller,kustomize-controller,notification-controller` from `pkgs.fluxcd` in the sandbox and asserts the output contains exactly those three `Deployment`s, no `helm-controller` or `image-*-controller`, and that every image reference in it is present in the preload set.
-Coverage bin: T1 existence regulator for ADR-008 D8.2; non-vacuity: the mutation below.
-
-#### Scenario: A fourth controller is added
-
-- **WHEN** `helm-controller` is added to the components list and the regulator is rebuilt
-- **THEN** the regulator fails naming the unexpected `Deployment`
-
-### Requirement: The published artifact's digest equals the sandbox-built digest
-
-The `apps` effect that pushes the configuration OCI layout to GHCR SHALL, after pushing, read back the manifest digest the registry reports for the pushed tag and SHALL exit non-zero when it differs from the digest recorded in the layout derivation's output; the recorded digest is the only value any consumer pins.
-This requirement rests on world assumption A16.
-Coverage bin: E for the push, T3 for the same equality against the in-guest registry in `vm-k3s-platform`; non-vacuity: the mutation below.
-
-#### Scenario: Digests agree
-
-- **WHEN** `nix run .#apps.x86_64-linux.push-cluster-artifact` completes against GHCR
-- **THEN** it prints the pushed digest, the digest returned by the registry, and exits zero because they are equal
-
-#### Scenario: The registry reports a different digest
-
-- **WHEN** the layout's `index.json` is altered between the derivation and the push (simulated by pushing a different layout under the same tag)
-- **THEN** the effect exits non-zero naming both digests, and no consumer is updated
+- **WHEN** the private age key of a cluster is added to a file of a node's configuration
+- **THEN** the check fails and names the store path that holds it

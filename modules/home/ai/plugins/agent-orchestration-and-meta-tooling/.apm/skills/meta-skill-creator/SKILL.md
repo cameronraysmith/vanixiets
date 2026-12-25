@@ -46,7 +46,7 @@ An agent sees only the name and description of every skill until it opens one; t
 - `description` alone decides whether an agent opens the skill. Say what the skill does and in which situations to use it, with the words a request would contain. A section "When to use" in the body comes too late. At most 1024 characters, without angle brackets if the skill will be uploaded or packaged.
 - Quote a value that begins with `[` or `{` or contains a colon followed by a space; otherwise YAML does not read it as text.
 
-Example: "Comprehensive document creation, editing, and analysis with support for tracked changes, comments, formatting preservation, and text extraction. Use when working with professional documents (.docx files) for creating new documents, modifying content, working with tracked changes or adding comments."
+Example: "Document creation, editing, and analysis with support for tracked changes, comments, formatting preservation, and text extraction. Use when working with professional documents (.docx files) for creating new documents, modifying content, working with tracked changes or adding comments."
 
 Add an optional field only when something reads it, and none outside this list:
 

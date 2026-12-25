@@ -17,7 +17,7 @@ Four aliases expand only as standalone tokens; inside a longer string they are o
 On this user's workstations, when the human says "copy" about text you produced, such as a command or a snippet, pipe exactly that text to `cb copy` (the Clipboard Project's `cb`, from the `clipboard-jh` package) and say that it is on the clipboard, rather than only printing it.
 A command meant for the human to run in their own terminal is written for fish, their interactive shell, unless they ask for another shell.
 
-Avoid these phrases in our own prose: "load-bearing", "worth stating plainly", "here's the honest truth", "the real tension", "carry the argument".
+Avoid these phrases in our own prose: `load-bearing`, `worth stating plainly`, `here's the honest truth`, `the real tension`, `carry the argument`.
 
 A single question stays inline in prose.
 

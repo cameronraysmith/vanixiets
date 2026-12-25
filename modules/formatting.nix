@@ -22,6 +22,8 @@
         programs.just.enable = true;
       };
 
+      proseGate.enable = true;
+
       # Size class of checks.treefmt, which treefmt-nix's flake module
       # generates.
       testSizes.checks.treefmt.class = "small";

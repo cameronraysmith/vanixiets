@@ -9,7 +9,7 @@ Landing runs through gitea-mq at https://mq.scientistexperience.net.
 `.github/mergify.yml` retains pull-request rules only (self-assign, label-triggered approval) and no queue rules; Mergify no longer lands anything.
 Approving a PR does not land it: no ruleset requires review, and the enqueue signal is the merge authorization.
 For an ordinary trunk-based PR, enqueue with `gh pr merge <PR> --auto --rebase`; for a registered stack, label the topmost intended PR `merge-queue` and never enable auto-merge on any member.
-Agents publish a jj change as a trunk-based PR with `just publish <change> <bookmark> <title> [lead-file]`, which runs the publish app as of `origin/main`; it runs the comment gate on each commit the PR carries, refuses with nothing pushed when the gate blocks any of them, then pushes the change, opens the PR with a body generated from its commits and enqueues it (`pkgs/by-name/vanixiets-publish/README.md`).
+Agents publish a jj change as a trunk-based PR with `just publish <change> <bookmark> <title> [lead-file]`, which runs the publish app as of `origin/main`; it runs the comment and prose gates on each commit the PR carries, refuses with nothing pushed when one blocks, then pushes the change, opens the PR with a body generated from its commits and enqueues it (`pkgs/by-name/vanixiets-publish/README.md`).
 External handoff follows `git-stacked-pr-integration` §Queue authorization in every local VCS mode.
 
 The aarch64-darwin checks are required like every other check, so a green `nixbot/nix-build` means every check passed, the Mac ones included.
@@ -21,11 +21,11 @@ The branch and the divergence are left as they are (§Parked in `openspec/change
 Checkouts of this repository are commonly colocated with [jujutsu](https://jj-vcs.github.io/jj/), in which case a detached git `HEAD` is normal and must not be reattached.
 In a clone that also has an `upstream` or `rad` remote, `trunk()` can resolve to that remote's `main`; pin it there with `jj config set --repo 'revset-aliases."trunk()"' main@origin`.
 Because this is a flake repository, flake evaluation resolves the root through git, so a second working tree must itself be a git worktree: either a colocated `jj workspace add` directory, which jj 0.46.0 and later creates by default here because `git.colocate` is `true`, or a `wt switch --create <branch>` worktree.
-Entering the devshell once in a new tree (`direnv allow`) installs the prek hooks, pins `core.hooksPath` to an absolute path so git runs them from every checkout, and runs `mergify stack setup`, so a git commit there gets treefmt, gitleaks, the comment gate and a `Change-Id` trailer.
+Entering the devshell once in a new tree (`direnv allow`) installs the prek hooks, pins `core.hooksPath` to an absolute path so git runs them from every checkout, and runs `mergify stack setup`, so a git commit there gets treefmt, gitleaks, both gates and a `Change-Id` trailer.
 In a checkout with a `.jj/` directory the devshell also exports `CLAN_NO_COMMIT=1`, so clan registers the vars files it generates with `git add --intent-to-add` for jj to snapshot instead of committing them and moving git `HEAD` off the join; plain-git clones keep clan's commit.
 jj commits run no git hooks and take their `Change-Id` from `templates.commit_trailers`, so run the hooks yourself before pushing them.
 Run `just lint` from a clean clone or when no other session has unrouted edits; in a development join shared with other sessions, run `prek run --files <paths>` on your own paths instead, because a whole-tree run rewrites their in-progress files (`jj-version-control` skill, `hazards.md`).
-`just comment-gate <change>` judges a change once it is routed into its commit, and `just publish` runs the same gate on every commit it publishes and refuses one the gate blocks.
+`just comment-gate <change>` and `just prose-gate <change>` judge a change once it is routed into its commit, as `just publish` does.
 Sessions sharing one checkout run every jj command that mutates the repository or snapshots the working copy as `flock /tmp/vanixiets-jj.lock jj …`; `just publish` and `just rebuild-join` take that lock themselves (`$VANIXIETS_JJ_LOCK` overrides the path), so run them bare, because wrapping them in `flock` on the same file deadlocks.
 
 ## People's Macs

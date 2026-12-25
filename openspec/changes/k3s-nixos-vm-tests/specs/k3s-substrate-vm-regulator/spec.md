@@ -1,112 +1,76 @@
 ## ADDED Requirements
 
-### Requirement: The production k3s module is exercised unmodified
+### Requirement: The repository's k3s module is tested unchanged
 
-Every substrate regulator SHALL compose its machines from `flake.modules.nixos.k3s-server` as exposed by the flake, adding only the option values a test needs (`enable`, `role`, `clusterInit`, `serverAddr`, `tokenFile`, `snapshotter`, `bootstrap`) and synthetic glue that the production module does not own, and SHALL NOT restate any production module content inline.
+Every test of the k3s module SHALL build its machines from `flake.modules.nixos.k3s-server` as the flake exposes it, adding only option values and settings that the module does not own, and SHALL NOT repeat the module's content.
 
-#### Scenario: A regulator's machine definition duplicates module content
+#### Scenario: A test repeats the module
 
-- **WHEN** a substrate regulator's machine configuration sets `services.k3s.extraFlags`, `services.k3s.disable`, `boot.kernelModules`, `boot.kernel.sysctl`, or `networking.firewall.*` values that the production module already declares
-- **THEN** review rejects the regulator, because a green result would no longer be evidence about the production module
+- **WHEN** a test of the module sets a k3s flag, kernel module, sysctl or firewall port that the module already declares
+- **THEN** review refuses the test, because its success would say nothing about the module
 
-#### Scenario: A property the fleet wants regulated is not reachable through the module
+### Requirement: The evaluated module is checked without a virtual machine
 
-- **WHEN** a regulator needs to set a k3s option the production module does not expose (for example the node IP for a multi-node topology)
-- **THEN** the regulator sets the underlying `services.k3s.*` option directly as glue and the gap is recorded as a finding about the module, not closed by copying the module
+There SHALL be a check, `checks.x86_64-linux.k3s-server-eval`, that evaluates the module and compares with literals the k3s command line (`--flannel-backend=none`, `--disable-network-policy`, `--disable-kube-proxy`, `--disable-cloud-controller`, each `--disable=` entry, and the two address ranges of a server), the kernel modules, the sysctls and the firewall ports.
+The check SHALL also fail when the module sets options of a containerd that is not enabled.
 
-### Requirement: Evaluated node properties are asserted without a virtual machine
+#### Scenario: A flag is removed
 
-There SHALL be a regulator that evaluates the production module standalone on a Linux system and asserts the rendered k3s `ExecStart` contains `--flannel-backend=none`, `--disable-kube-proxy`, `--disable-network-policy`, `--disable-cloud-controller`, each `--disable=` entry the module declares, the server-role `--cluster-cidr` and `--service-cidr`, `--snapshotter nix` when `k3s-server.snapshotter` is `"nix"`, that `pkgs.nix` is on the k3s unit's `path`, and that `virtualisation.containerd.enable` is `false` and no `/etc/containerd/config.toml` is produced, and this regulator SHALL run without `kvm` or `nixos-test` system features.
-Coverage bin: T1 existence regulator for the module's evaluated form; non-vacuity: each assertion is a string match on a value the module computes, shown to fail under the mutations below.
+- **WHEN** `--disable-kube-proxy` is removed from the module
+- **THEN** the check fails and names the flag
 
-#### Scenario: A flag is removed from the module
+#### Scenario: A setting without effect is added
 
-- **WHEN** `--disable-kube-proxy` is removed from `k3s-server`'s `extraFlags` and the regulator is rebuilt
-- **THEN** the regulator fails naming the missing flag, and passes again when the flag is restored
+- **WHEN** the module sets `virtualisation.containerd.settings` while `virtualisation.containerd.enable` is false
+- **THEN** the check fails and names the setting
 
-#### Scenario: The snapshotter default is changed
+### Requirement: The module fits the role and the network it configures
 
-- **WHEN** `k3s-server.snapshotter` is set to `"overlayfs"` in a machine using the module and the regulator is rebuilt against that machine
-- **THEN** the regulator fails naming the absent `--snapshotter nix` flag
+The module SHALL pass to an agent only options that the `k3s agent` command knows, and its firewall SHALL open the port of the tunnel protocol that our Cilium settings choose.
+`checks.x86_64-linux.k3s-server-eval` SHALL evaluate both roles and fail when either does not hold.
 
-#### Scenario: The host containerd block is made live
+#### Scenario: An agent gets a server's option
 
-- **WHEN** a change sets `virtualisation.containerd.enable = true` or moves the settings into `services.k3s.containerdConfigTemplate`
-- **THEN** the regulator's containerd assertion fails, and is updated in the same change to assert the corrected shape
+- **WHEN** the module with `role = "agent"` passes `--disable-kube-proxy` or another option that only `k3s server` knows
+- **THEN** the check fails and names the option
 
-### Requirement: Effective node properties are observed on a booted kernel
+#### Scenario: The tunnel's port is closed
 
-There SHALL be a regulator that boots one QEMU machine importing the production module with no CNI and asserts, on the running guest: `k3s.service` is active; `kubectl get node` lists the machine; the node's `Ready` condition is `False` with reason `KubeletNotReady` and a message naming the uninitialized CNI; the CoreDNS pod is `Pending`; no `flannel` or `cni0` link and no `cni-` network namespace exist; no `kube-proxy` process and no `KUBE-SERVICES` iptables chain exist; the kernel modules `br_netfilter`, `nf_conntrack`, `overlay` are loaded; the sysctls `net.ipv4.ip_forward`, `net.bridge.bridge-nf-call-iptables`, and `vm.overcommit_memory` have the module's values; the firewall accepts TCP 6443 and drops an unlisted port; the kubeconfig is unreadable by an unprivileged user; and `k3s-killall.sh` stops the service and removes container namespaces.
-Coverage bin: T2 adequacy regulator for the effective substrate; non-vacuity: every assertion observes guest state through the test driver, and at least two are shown to fail under the mutations below.
+- **WHEN** our Cilium settings choose Geneve and the module's firewall does not open UDP port 6081
+- **THEN** the check fails and names the port
 
-#### Scenario: The node is NotReady for the expected reason
+### Requirement: The module's k3s is observed on a booted machine
 
-- **WHEN** the guest reaches `multi-user.target` and `k3s.service` becomes active
-- **THEN** within the test timeout the node condition `Ready` is `False`, its `reason` is `KubeletNotReady`, and its `message` contains `cni plugin not initialized`
+There SHALL be a runtime test that boots one machine with the module and no network plugin, and asserts that `k3s.service` is active, that the node's `Ready` condition is `False` with the reason `KubeletNotReady` and a message naming the missing network plugin, and that no flannel interface and no kube-proxy process exist.
 
-#### Scenario: A sysctl is changed in the module
+#### Scenario: The node waits for a network plugin
 
-- **WHEN** `net.ipv4.ip_forward` is set to `0` in `k3s-server-kernel` and the regulator is rebuilt
-- **THEN** the regulator fails at the forwarding assertion with the observed value `0`
+- **WHEN** the machine has booted and `k3s.service` is active
+- **THEN** the node is `NotReady` for the missing network plugin and for no other reason
+
+### Requirement: The module's system settings are observed on a booted machine
+
+The same runtime test SHALL assert on the running machine that the module's kernel modules are loaded, that its sysctls have their values, that TCP port 6443 is reachable and an unlisted port is not, and that a user without rights cannot read the kubeconfig.
 
 #### Scenario: A port is removed from the firewall
 
-- **WHEN** `6443` is removed from `allowedTCPPorts` in `k3s-server-networking` and the regulator is rebuilt
-- **THEN** the regulator fails at the assertion that TCP 6443 is accepted
+- **WHEN** port 6443 is removed from the module's firewall list
+- **THEN** the test fails at the assertion that the port is reachable
 
-### Requirement: The nix snapshotter is active in k3s's embedded containerd and NRI state is recorded
+### Requirement: The tests' cluster token authorizes nothing outside the test
 
-The single-node regulator SHALL assert that the containerd configuration k3s generates under `/var/lib/rancher/k3s/agent/etc/containerd/` contains `[plugins."io.containerd.snapshotter.v1.nix"]`, that `k3s ctr plugins ls` reports the `nix` snapshotter with status `ok`, and that the `snapshotter` value in the CRI plugin section is `nix`; it SHALL record whether the NRI plugin section is present and enabled as an observation in the test log, and SHALL NOT assume NRI state from the template.
-There SHALL be a second regulator, `vm-k3s-snapshotter`, that runs one pod whose image is a `nix-snapshotter.buildImage` output referenced as `nix:0<store path>` and asserts the container reaches `Running` and its process is the store-path binary; it MAY use a test-only flannel override as CNI glue because the production module ships none.
-Coverage bin: T2 adequacy for ADR-007 D7.1–D7.2 and F6; non-vacuity: the snapshotter assertion fails when the flag is removed, the workload assertion fails when `pkgs.nix` is removed from the unit path.
+The token that the machines of a test share SHALL be a file of the test's own build or made while the test runs, and SHALL NOT come from the environment, a repository secret or a real cluster.
 
-#### Scenario: The snapshotter plugin is loaded
+#### Scenario: A test needs a token
 
-- **WHEN** `k3s.service` becomes active on a node with `k3s-server.snapshotter = "nix"`
-- **THEN** `k3s ctr plugins ls` lists `io.containerd.snapshotter.v1 nix ok` and the generated containerd config names `nix` as the CRI snapshotter
+- **WHEN** a test starts a second node
+- **THEN** the node joins with the test's own token, and that token opens no real cluster
 
-#### Scenario: nix-store is absent from the unit path
+### Requirement: Each test of the module is shown to fail
 
-- **WHEN** `pkgs.nix` is removed from the k3s unit's `path` and `vm-k3s-snapshotter` is rebuilt
-- **THEN** the pod does not reach `Running` and the regulator fails at the workload assertion with the containerd error naming `nix-store`
+The change that adds a test of the module SHALL record at least two changes to the module that made the test fail, with the failure, and SHALL leave the module without them.
 
-#### Scenario: NRI is observed disabled
+#### Scenario: A test lands without such a record
 
-- **WHEN** the test log records the NRI plugin section as disabled on a root k3s node
-- **THEN** the finding is recorded against ADR-007 D7.8 and `services.k3s.containerdConfigTemplate` is introduced by a module change; the regulator itself does not fail
-
-### Requirement: A second node joins through the production firewall
-
-The two-guest platform regulator `vm-k3s-platform` (`k3s-platform-vm-regulator`) SHALL boot one `role = "server"` machine with `clusterInit = true` and one `role = "agent"` machine with `serverAddr` pointing at the server, both importing the production module and sharing one token file, on one test-driver VLAN, and SHALL assert, before its Chainsaw phase, that both nodes are registered, that the agent's `ExecStart` contains `--server=` and neither `--cluster-cidr` nor `--service-cidr`, and that the agent reaches the server's TCP 6443 and 10250.
-No standalone CNI-free multi-node leaf is built (ADR-007 Q3, revision 2).
-Coverage bin: T2 adequacy for the join path, hosted in the T3 leaf; non-vacuity: the firewall mutation below.
-
-#### Scenario: The agent registers
-
-- **WHEN** both guests reach `multi-user.target`
-- **THEN** within the test timeout `kubectl get node cryolite-agent` on the server succeeds and shows the agent's role label
-
-#### Scenario: The join port is removed from the firewall
-
-- **WHEN** `6443` is removed from the production firewall list and the regulator is rebuilt
-- **THEN** the agent never registers and the regulator fails at the registration assertion
-
-### Requirement: The token is delivered hermetically
-
-The token shared by the guests of any VM regulator in this change SHALL be a file in the Nix store or a clanTest-generated shared var, and SHALL NOT be read from the host environment, a GitHub Secret, or any path outside the derivation's inputs.
-In production the token is T0 cluster identity generated by a Clan vars generator under `secrets/clusters/cryolite/` and delivered at first boot (ADR-010 D10.1, D10.4); the `k3s-server.bootstrap` seam that consumes it and its NoCloud regulator `vm-k3s-capi-bootstrap` are specified by `openspec/changes/capi-hetzner-cluster/` (`capi-bootstrap-vm-regulator`).
-Coverage bin: T2 integrity for hermeticity; non-vacuity: a regulator whose derivation reads an environment variable for the token fails to build in the sandbox.
-
-#### Scenario: Token delivery follows the production generator
-
-- **WHEN** the `cryolite` Clan vars generator for the k3s token exists with `share = true`
-- **THEN** the platform regulator MAY switch to consuming that generator through clanTest's in-sandbox vars generation, and the store-path token is then removed
-
-### Requirement: Every runtime assertion has mutation evidence
-
-For each substrate regulator, at least two runtime assertions SHALL be accompanied, in the change that introduces the regulator, by a recorded mutation of the production module, the resulting failure output, and the revert.
-
-#### Scenario: A regulator lands without mutation evidence
-
-- **WHEN** a change introduces a `vm-k3s-*` leaf whose description records no mutation and failure output
-- **THEN** review rejects the change until the evidence is added
+- **WHEN** a pull request adds a test of the module and records no failure
+- **THEN** review refuses it until the record is there

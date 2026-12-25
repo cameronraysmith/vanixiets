@@ -1,0 +1,10 @@
+# Only this phrase of `Slop.Metaphor`: the others name real things here,
+# such as the provenance of a file, a sentinel row or a fixture that stands in
+# for a host.
+extends: existence
+message: "'%s' does not say what depends on it: name that."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\bload[-\s]bearing\b'

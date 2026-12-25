@@ -26,7 +26,7 @@ Data crosses between them as Arrow and rests in Lance tables, so a table a simul
 Put the server, the command line, the workflows and the embedded databases in one binary when they are deployed together.
 One binary has one version, one configuration and one thing to restart, and a call inside it needs no protocol.
 
-Keep something in its own process when it has a reason to be there: a different language runtime, a different scaling or failure boundary, a dependency whose versions conflict with the binary's, or work that runs on rented machines.
+Keep something in its own process when it has a reason to be there: a different language runtime (Julia called from Python need not be; `preferences-python-development`, `02-interface-to-rust-and-julia.md`), a different scaling or failure boundary, a dependency whose versions conflict with the binary's, or work that runs on rented machines.
 
 ## One catalogue of operations, several interpreters
 
@@ -50,7 +50,7 @@ Check a candidate again before depending on it.
 |---|---|---|---|
 | Columnar data in memory | arrow-rs | Established; use the major version that Lance uses, which is often not the newest | |
 | Versioned tables | Lance | Established, frequent breaking releases | Parquet files |
-| Queries over tables | DataFusion | Established; its version must match the one Lance uses | |
+| Queries over tables | DataFusion | Established; its version must match the one Lance uses; traps and measurements: `preferences-data-modeling`, `references/datafusion-polars-lance.md` | |
 | Decide and evolve | fmodel-rust | 0.9, small and rarely released. Its handler for event-sourced aggregates does not check the version it read when it saves, so add that yourself (`12-distributed-systems.md`) | The pattern is a few functions; write them (`preferences-event-sourcing`) |
 | Embedded database | turso | Written in Rust, compatible with SQLite; 0.8, with 0.9 in pre-release | SQLite, which is a C library |
 | Durable workflows | duroxide | Candidate only: 0.2, which its README calls a preview. Storage is a trait, with SQLite as an optional feature and PostgreSQL in its own crate; storage on turso is unproven, and no provider for it was found | An outbox table and a worker (`12-distributed-systems.md`) |

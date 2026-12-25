@@ -24,7 +24,10 @@
             evidence-worker.class = "medium";
           };
           aarch64-darwin = {
-            evidence-worker.class = "medium";
+            evidence-worker = {
+              class = "large";
+              reason = "tsc and the Worker's own tests take the smaller part of it; the rest goes to its workspace dependencies and to waiting for a builder slot on stibnite, whose Nix service builds at background priority";
+            };
           };
         }
         .${system} or { };

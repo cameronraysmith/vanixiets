@@ -106,7 +106,7 @@ This is the MPC receding-horizon planning from the adaptive planning skill appli
 
 ## Integration strategy: sequential rebase linearization
 
-During development, the N-way merge serves as a workspace for concurrent editing and integration testing.
+During development, the N-way merge is a workspace for concurrent editing and integration testing.
 When the epic is validated, the N-way merge is dissolved and the chains are rebased sequentially onto main, producing a purely linear history with no merge commits.
 
 The integration sequence proceeds as follows.

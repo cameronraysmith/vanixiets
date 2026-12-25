@@ -73,7 +73,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # value the binary did not produce. An empty argument would also sign, since
   # do_sign compares it against the loaded key only when non-empty
   # (crates/git-sign-nostr/src/lib.rs:977-997); the quotes around it would then
-  # be load-bearing, as -bsau consumes the next argument.
+  # be necessary, as -bsau consumes the next argument.
   #
   # GOODSIG alone would not prove the wrapper. Verification is cryptographically
   # self-contained — it reads the pubkey out of the envelope and never spawns

@@ -72,7 +72,7 @@ And the boundary between *R* and *S* must be drawn deliberately rather than by d
 The designation table is the artifact that makes the grounding condition mechanical.
 One row per term: the term, the world phenomenon it denotes, and whether that phenomenon is world-only or shared with the machine.
 
-It is the highest-leverage item in this whole framework because checking it is a lexer pass rather than a semantic one.
+It gives the most for its effort in this whole framework, because checking it is a lexer pass rather than a semantic one.
 Extracting the content nouns from a requirement and resolving each against the table needs no understanding of what the requirement means.
 Nothing else here is that cheap to check, which is why a project adopting one piece of this framework should adopt this piece.
 

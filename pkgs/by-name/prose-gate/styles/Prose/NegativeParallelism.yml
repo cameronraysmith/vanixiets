@@ -1,0 +1,12 @@
+# `Slop.NegativeParallelism` without its pattern over two sentences, which
+# also matches a plain correction followed by a new sentence.
+extends: existence
+message: "'%s' denies what nobody claimed: state the claim once."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\b(?:(?:is|are|was|were|it.s|they.re)\s+not|isn.t|aren.t|wasn.t|weren.t)\s+(?:just|only|merely|simply)\b[^.!?]{0,80}[—–,;:]\s*(?:it.s|they.re|it\s+is|they\s+are|but|rather)\b'
+  - '\bnot\s+only\b[^.!?]{0,80}\bbut\s+also\b'
+  - '\bnot\s+(?:just|merely|simply)\s+(?:about|a|an|the)\b[^.!?]{0,60}[—–,]\s*but\b'
+  - '\bless\s+about\b[^.!?]{0,60}\band\s+more\s+about\b'

@@ -25,7 +25,13 @@
 #   ZfsDatasetQuotaFilling, which must fire 15 min after USED passes 0.85
 #   of the quota, and must fail on the mutant datasetQuotaThreshold; over
 #   the probes' worker age for NixDaemonWorkerStuck, which must fire
-#   once it passes 4 h, and must fail on the mutant workerStuckThreshold; and
+#   once it passes 4 h, and must fail on the mutant workerStuckThreshold;
+#   over one failed unit on hosts that notify it and hosts that do not for
+#   SystemdUnitFailed, which must fire on the second only, and must fail on
+#   the mutants notifiedAnywhere and unlistedHostIgnored; over one failed
+#   job on Macs that notify it and Macs that do not for LaunchdJobFailed,
+#   likewise, with the mutants jobNotifiedAnywhere and unlistedMacIgnored;
+#   and
 #   over planted end dates for SecretValueEndsSoon and SecretValueEnded,
 #   which must fire from 14 days before a date and from its first second,
 #   and must fail on the mutants endsSoonLater, endsSoonEarlier and
@@ -125,13 +131,13 @@
 #   dailyListTopicDropped, dailyListWeekly, dailyListWarning and
 #   dailyListEnrollmentIgnored must each fail. The fixture leg
 #   dailyListLeg posts its list once a day there.
-# - releaseRulesClause: ReleaseAwaited posts to fleet-converge at priority
-#   low, its window opening every day; ConvergenceWaitingForKey, which reads
-#   only the converging hosts' rows, and DeployHeadUnverified are warnings
-#   on every run; and the mutants awaitedTopicDropped, awaitedWarning,
-#   awaitedEveryRun, keyInfo, keyEnrollmentIgnored and headInfo must each
-#   fail. The fixture legs releaseAwaitedLeg and releaseWarningsLeg post
-#   each once.
+# - releaseRulesClause: ReleaseAwaited posts to the evaluator's topic at
+#   priority low, its window opening every day; ConvergenceWaitingForKey,
+#   which reads only the converging hosts' rows, and DeployHeadUnverified
+#   are warnings on every run; and the mutants awaitedOwnTopic,
+#   awaitedWarning, awaitedEveryRun, keyInfo, keyEnrollmentIgnored and
+#   headInfo must each fail. The fixture legs releaseAwaitedLeg and
+#   releaseWarningsLeg post each once.
 #
 # Relations within one host are assertions where the units are declared,
 # which CI already pays for when it evaluates the host (S1 review F5, S3
@@ -161,13 +167,13 @@
 # regulator with the shapes the store answers to those rules' expressions,
 # which carry no __name__ (logs/s5-evidence/6.1-replay-20261106T144527Z.log).
 # The fixture server cannot evaluate PromQL,
-# so the SystemdUnitFailed exclusion leg replays only the failed units the
-# rendered exclusion regex keeps, matched here with the full-match
-# semantics PromQL uses for `!~`, LaunchdJobNotRunning's legs replay
+# so promtoolRehearsal decides which failed units SystemdUnitFailed leaves
+# out, LaunchdJobNotRunning's legs replay
 # the probe's four state series for one label as the rendered expression's
 # two arms select them (design D9; tasks.md 8.3a), and LaunchdJobFailed's
 # legs replay one job's last exit and the minute its launch count last
-# rose as that expression's two arms select it (CAM-92 design D3).
+# rose on stibnite as that expression's arms for stibnite select it, while
+# promtoolRehearsal decides which jobs it leaves out on which host.
 # Nor can it run SQL: vmTests.x86_64-linux.devloop-ingest's burnRule and
 # ietsHealthRule cases run PullRequestQueueWaitBurn's and
 # IetsEvaluationUnhealthy's queries on GreptimeDB 1.2.1,
@@ -191,7 +197,6 @@
     let
       magnetite = self.nixosConfigurations.magnetite.config;
       hosts = self.lib.observabilityHosts;
-      notifiedUnits = lib.unique (lib.concatMap (h: h.notifiedUnits) (builtins.attrValues hosts));
       rules = self.lib.fleetAlertRules { inherit lib hosts; };
       deployedRules = builtins.fromJSON rules.json;
       # The fixture legs' table renders CheckOutgrewItsClass and
@@ -588,6 +593,221 @@
         mutateText "windowOnly" (builtins.toJSON (ruleNamed "SystemdUnitRestartLoop")
           .expr) (builtins.toJSON "increase(systemd_service_restarts_total[15m]) > 5") rules.yaml
       );
+
+      # PromQL's own semantics for SystemdUnitFailed's exclusion, over a
+      # table of its own. shared.service fails on every host: a and b notify
+      # it, c and d, whose rows are equal, notify only only-c, e's row names
+      # it but does not collect, so e has no notifier, and f has no row. It
+      # must fire after 5 min on c, d, e and f and not on a or b, and
+      # only-c.service on a and not on c. unnotified.service is on no list.
+      # The mutant notifiedAnywhere excludes a unit on every host once one
+      # notifies it, and unlistedHostIgnored has no arm for a host that
+      # notifies nothing.
+      unitFailedRules = tableOf {
+        hosts =
+          let
+            row = notifiedUnits: {
+              collect = true;
+              platform = "nixos";
+              alwaysOn = false;
+              smartDevices = [ ];
+              textfile = false;
+              inherit notifiedUnits;
+            };
+          in
+          {
+            a = row [ "shared" ];
+            b = row [
+              "only-b"
+              "shared"
+            ];
+            c = row [ "only-c" ];
+            d = row [ "only-c" ];
+            e = row [ "shared" ] // {
+              collect = false;
+            };
+          };
+      };
+      unitFailedYaml = pkgs.writeText "fleet-alert-rules-unit-failed.yaml" unitFailedRules.yaml;
+      unitFailedMutantYaml =
+        name: expr:
+        pkgs.writeText "fleet-alert-rules-${name}.yaml" (
+          mutateText name
+            (builtins.toJSON (ruleIn (builtins.fromJSON unitFailedRules.json) "SystemdUnitFailed").expr)
+            (builtins.toJSON expr)
+            unitFailedRules.yaml
+        );
+      notifiedAnywhereYaml = unitFailedMutantYaml "notifiedAnywhere" ''systemd_unit_state{systemd_unit_active_state="failed", systemd_unit_name!~"(only-b|only-c|shared)[.]service"} == 1'';
+      unlistedHostIgnoredYaml = unitFailedMutantYaml "unlistedHostIgnored" ''systemd_unit_state{systemd_unit_active_state="failed", host_name="a", systemd_unit_name!~"(shared)[.]service"} == 1 or systemd_unit_state{systemd_unit_active_state="failed", host_name="b", systemd_unit_name!~"(only-b|shared)[.]service"} == 1 or systemd_unit_state{systemd_unit_active_state="failed", host_name=~"c|d", systemd_unit_name!~"(only-c)[.]service"} == 1'';
+      unitFailedTest =
+        rulesFile:
+        let
+          labels = host: unit: {
+            host_name = host;
+            systemd_unit_name = "${unit}.service";
+            systemd_unit_active_state = "failed";
+          };
+          series = host: unit: {
+            series = "systemd_unit_state{${
+              lib.concatStringsSep "," (lib.mapAttrsToList (k: v: ''${k}="${v}"'') (labels host unit))
+            }}";
+            values = "1x10";
+          };
+          at = minutes: alerts: {
+            eval_time = "${toString minutes}m";
+            alertname = "SystemdUnitFailed";
+            exp_alerts = map (l: {
+              exp_labels = l // {
+                severity = "warning";
+              };
+              exp_annotations = (ruleNamed "SystemdUnitFailed").annotations;
+            }) alerts;
+          };
+        in
+        pkgs.writeText "fleet-alert-unit-failed-test.yaml" (
+          builtins.toJSON {
+            rule_files = [ "${rulesFile}" ];
+            evaluation_interval = "1m";
+            tests = [
+              {
+                interval = "1m";
+                input_series =
+                  map (host: series host "shared") [
+                    "a"
+                    "b"
+                    "c"
+                    "d"
+                    "e"
+                    "f"
+                  ]
+                  ++ [
+                    (series "a" "only-c")
+                    (series "c" "only-c")
+                    (series "a" "unnotified")
+                  ];
+                alert_rule_test = [
+                  (at 4 [ ])
+                  (at 5 [
+                    (labels "a" "only-c")
+                    (labels "a" "unnotified")
+                    (labels "c" "shared")
+                    (labels "d" "shared")
+                    (labels "e" "shared")
+                    (labels "f" "shared")
+                  ])
+                ];
+              }
+            ];
+          }
+        );
+
+      # The same for LaunchdJobFailed. The rows bear the Macs' names, because
+      # the kept-alive list is looked up by name; blackphos does not collect
+      # and unlisted has no row. shared's last exit is 1 on every host, and
+      # nix-daemon, kept alive, was relaunched after an abnormal exit on
+      # stibnite and rosegold. The mutant jobNotifiedAnywhere excludes a job
+      # on every host once one notifies it, and unlistedMacIgnored has no
+      # arm for a host that notifies nothing.
+      jobFailedRules = tableOf {
+        hosts =
+          let
+            row = notifiedUnits: {
+              collect = true;
+              platform = "darwin";
+              alwaysOn = false;
+              smartDevices = [ ];
+              textfile = false;
+              inherit notifiedUnits;
+            };
+          in
+          {
+            stibnite = row [ "shared" ];
+            argentum = row [ "shared" ];
+            rosegold = row [ "nix-daemon" ];
+            blackphos = row [ "shared" ] // {
+              collect = false;
+            };
+            # Another rule refuses a table with no collecting NixOS host.
+            magnetite = row [ ] // {
+              platform = "nixos";
+            };
+          };
+      };
+      jobFailedYaml = pkgs.writeText "fleet-alert-rules-job-failed.yaml" jobFailedRules.yaml;
+      jobNotifiedAnywhereYaml =
+        let
+          rulesList = builtins.fromJSON jobFailedRules.json;
+          inherit ((failedArms rulesList).relaunched) kept;
+          notified = "org[.]nixos[.]nix-daemon|org[.]nixos[.]shared";
+        in
+        pkgs.writeText "fleet-alert-rules-job-notified-anywhere.yaml" (
+          mutateText "jobNotifiedAnywhere" (builtins.toJSON (ruleIn rulesList "LaunchdJobFailed").expr)
+            (builtins.toJSON ''launchd_job_last_exit_code{launchd_label!~"${notified}|${kept}"} != 0 or (launchd_job_last_exit_code{launchd_label=~"${kept}", launchd_label!~"${notified}"} != 0 and on (host_name, launchd_label) increase(launchd_job_runs_total[30m]) > 0)'')
+            jobFailedRules.yaml
+        );
+      unlistedMacIgnoredYaml = pkgs.writeText "fleet-alert-rules-unlisted-mac-ignored.yaml" (
+        mutateText "unlistedMacIgnored" (lib.escape [ "\"" ] ''host_name!~"argentum|rosegold|stibnite"'') (
+          lib.escape
+            [ "\"" ]
+            ''host_name=~"none"''
+        ) jobFailedRules.yaml
+      );
+      jobFailedTest =
+        rulesFile:
+        let
+          labels = host: job: {
+            host_name = host;
+            launchd_label = "org.nixos.${job}";
+          };
+          series = name: values: l: {
+            series = "${name}{${lib.concatStringsSep "," (lib.mapAttrsToList (k: v: ''${k}="${v}"'') l)}}";
+            inherit values;
+          };
+          at = minutes: alerts: {
+            eval_time = "${toString minutes}m";
+            alertname = "LaunchdJobFailed";
+            exp_alerts = map (l: {
+              exp_labels = l // {
+                severity = "warning";
+              };
+              exp_annotations = (ruleNamed "LaunchdJobFailed").annotations;
+            }) alerts;
+          };
+          relaunched = [
+            (labels "stibnite" "nix-daemon")
+            (labels "rosegold" "nix-daemon")
+          ];
+        in
+        pkgs.writeText "fleet-alert-job-failed-test.yaml" (
+          builtins.toJSON {
+            rule_files = [ "${rulesFile}" ];
+            evaluation_interval = "1m";
+            tests = [
+              {
+                interval = "1m";
+                input_series =
+                  map (host: series "launchd_job_last_exit_code" "1x10" (labels host "shared")) [
+                    "stibnite"
+                    "argentum"
+                    "rosegold"
+                    "blackphos"
+                    "unlisted"
+                  ]
+                  ++ map (series "launchd_job_last_exit_code" "-1x10") relaunched
+                  ++ map (series "launchd_job_runs_total" "1 2x9") relaunched;
+                alert_rule_test = [
+                  (at 4 [ ])
+                  (at 7 [
+                    (labels "blackphos" "shared")
+                    (labels "rosegold" "shared")
+                    (labels "stibnite" "nix-daemon")
+                    (labels "unlisted" "shared")
+                  ])
+                ];
+              }
+            ];
+          }
+        );
 
       # PromQL's own semantics for the pool capacity rules over minute
       # samples of zpool-probe's series, which carry the scrape's job label
@@ -1271,7 +1491,7 @@
         pkgs.runCommand "fleet-alert-promtool"
           {
             nativeBuildInputs = [ pkgs.prometheus.cli ];
-            meta.description = "R9.2: every rendered rule parses as PromQL, and a malformed expression is rejected; F61: PostgresqlCollationDrift fires on a drifted database only; F77: SystemdUnitRestartLoop holds while a looped unit stays failed; OmnigraphNotServing fires after 5 min not serving; OmnigraphBackupStale fires 36 h 10 min after the last backup; ZfsPoolErrors fires 10 min after a data or device error; ZfsPoolCapacityWarn, ZfsPoolCapacityCritical and ZfsDatasetQuotaFilling fire after their `for` above their thresholds";
+            meta.description = "Every rendered rule parses as PromQL, and a malformed expression is rejected; PostgresqlCollationDrift fires on a drifted database only; SystemdUnitRestartLoop holds while a looped unit stays failed; SystemdUnitFailed and LaunchdJobFailed fire for a unit or job on the hosts that do not notify it only; OmnigraphNotServing fires after 5 min not serving; OmnigraphBackupStale fires 36 h 10 min after the last backup; ZfsPoolErrors fires 10 min after a data or device error; ZfsPoolCapacityWarn, ZfsPoolCapacityCritical and ZfsDatasetQuotaFilling fire after their `for` above their thresholds";
           }
           ''
             set -euo pipefail
@@ -1323,6 +1543,45 @@
             fi
             cat window-only.log
             echo "mutant windowOnly rejected"
+            promtool test rules ${unitFailedTest unitFailedYaml}
+            promtool test rules ${jobFailedTest jobFailedYaml}
+            ${lib.concatMapStrings
+              (c: ''
+                if promtool test rules ${c.test c.mutant} > ${c.name}.log 2>&1; then
+                  cat ${c.name}.log
+                  echo "FAIL: the ${c.alert} test accepted the ${c.name} mutant" >&2
+                  exit 1
+                fi
+                cat ${c.name}.log
+                echo "mutant ${c.name} rejected"
+              '')
+              [
+                {
+                  alert = "SystemdUnitFailed";
+                  test = unitFailedTest;
+                  name = "notifiedAnywhere";
+                  mutant = notifiedAnywhereYaml;
+                }
+                {
+                  alert = "SystemdUnitFailed";
+                  test = unitFailedTest;
+                  name = "unlistedHostIgnored";
+                  mutant = unlistedHostIgnoredYaml;
+                }
+                {
+                  alert = "LaunchdJobFailed";
+                  test = jobFailedTest;
+                  name = "jobNotifiedAnywhere";
+                  mutant = jobNotifiedAnywhereYaml;
+                }
+                {
+                  alert = "LaunchdJobFailed";
+                  test = jobFailedTest;
+                  name = "unlistedMacIgnored";
+                  mutant = unlistedMacIgnoredYaml;
+                }
+              ]
+            }
             ${lib.concatMapStrings
               (c: ''
                 promtool test rules ${c.test rulesYaml}
@@ -2673,8 +2932,7 @@
             else
               "FROM deploy_record WHERE host IN (${lib.concatMapStringsSep ", " (n: "'${n}'") converging}))";
         in
-        lib.optional ((awaited.topic or null) != "fleet-converge")
-          "ReleaseAwaited posts to ${builtins.toJSON (awaited.topic or null)}, not fleet-converge"
+        lib.optional (awaited ? topic) "ReleaseAwaited posts to ${awaited.topic}, not the evaluator's topic"
         ++ lib.optional (
           awaited.severity != "info"
         ) "ReleaseAwaited's severity ${awaited.severity} does not post at priority low"
@@ -2708,7 +2966,7 @@
             releaseFindings convergenceDeployed (lib.mapAttrs (n: r: (change.${n} or lib.id) r) releaseDeployed)
           )
           {
-            awaitedTopicDropped.ReleaseAwaited = r: removeAttrs r [ "topic" ];
+            awaitedOwnTopic.ReleaseAwaited = r: r // { topic = "fleet-converge"; };
             awaitedWarning.ReleaseAwaited = r: r // { severity = "warning"; };
             awaitedEveryRun.ReleaseAwaited = r: removeAttrs r [ "window" ];
             keyInfo.ConvergenceWaitingForKey = r: r // { severity = "info"; };
@@ -2732,7 +2990,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) releaseMutants))
           }";
         pkgs.runCommand "fleet-alert-release-rules-clause" { } ''
-          echo "ok: ReleaseAwaited posts daily at priority low to fleet-converge; ConvergenceWaitingForKey and DeployHeadUnverified are warnings"
+          echo "ok: ReleaseAwaited posts daily at priority low to the evaluator's topic; ConvergenceWaitingForKey and DeployHeadUnverified are warnings"
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head releaseMutants.${n}}"}
           '') (builtins.attrNames releaseMutants)}
@@ -2763,6 +3021,8 @@
             topic = "fleet-alerts";
             heartbeatTopic = "fleet-heartbeat";
             stateFile = "/nonexistent/state.json";
+            heartbeatFile = "/nonexistent/heartbeat";
+            heartbeatGraceSec = 180;
             transitionFile = "/nonexistent/transitions.jsonl";
             failedLog = "/nonexistent/failed.log";
             rules = rulesList;
@@ -3235,92 +3495,6 @@
           expect = [ ];
         };
 
-      # The SystemdUnitFailed exclusion a rule list renders.
-      exclusionRegexOf =
-        rulesList:
-        let
-          rule = lib.findFirst (
-            r: r.alert == "SystemdUnitFailed"
-          ) (throw "fleet-alert check: no SystemdUnitFailed rule") rulesList;
-          m = builtins.match ''.*systemd_unit_name!~"([^"]*)".*'' rule.expr;
-        in
-        if m == null then
-          throw "fleet-alert check: SystemdUnitFailed has no systemd_unit_name exclusion"
-        else
-          builtins.head m;
-      exclusionRegex = exclusionRegexOf evaluatorRules;
-      failedCandidates = map (unit: "${unit}.service") notifiedUnits ++ [ "nginx.service" ];
-      storeKeeps = name: builtins.match exclusionRegex name == null;
-
-      exclusionLeg = {
-        name = "a failed state for every notified unit posts no SystemdUnitFailed, and nginx, not notified, posts one";
-        steps = map (n: {
-          at = minute n;
-          series.SystemdUnitFailed = map (
-            name: fixtures.series.SystemdUnitFailed // { systemd_unit_name = name; }
-          ) (builtins.filter storeKeeps failedCandidates);
-        }) (lib.range 0 5);
-        expect = [ "5 [FIRING] SystemdUnitFailed magnetite default" ];
-      };
-
-      # design D9: the exclusion is the union of every host's notified units,
-      # so a unit notified on one host is excluded on every host. Rules from a
-      # two-host table; the fixture replays the failed states the rendered
-      # exclusion keeps, unit-a on b, unit-b on a and nginx on a.
-      twoHostRules =
-        builtins.fromJSON
-          (tableOf {
-            hosts = {
-              a = {
-                collect = true;
-                platform = "nixos";
-                alwaysOn = true;
-                notifiedUnits = [ "unit-a" ];
-                smartDevices = [ ];
-                textfile = false;
-              };
-              b = {
-                collect = true;
-                platform = "nixos";
-                alwaysOn = false;
-                notifiedUnits = [ "unit-b" ];
-                smartDevices = [ ];
-                textfile = false;
-              };
-            };
-          }).json;
-      twoHostConfig = checkConfig twoHostRules;
-      twoHostExclusionLeg = {
-        name = "a unit notified on one host posts no SystemdUnitFailed on another, and nginx, notified nowhere, posts one";
-        rules = twoHostRules;
-        steps = map (n: {
-          at = minute n;
-          # a and b report, so their instances are not frozen as silent.
-          reporting = [
-            "magnetite"
-            "a"
-            "b"
-          ];
-          series.SystemdUnitFailed = map (s: fixtures.series.SystemdUnitFailed // s) (
-            builtins.filter (s: builtins.match (exclusionRegexOf twoHostRules) s.systemd_unit_name == null) [
-              {
-                host_name = "b";
-                systemd_unit_name = "unit-a.service";
-              }
-              {
-                host_name = "a";
-                systemd_unit_name = "unit-b.service";
-              }
-              {
-                host_name = "a";
-                systemd_unit_name = "nginx.service";
-              }
-            ]
-          );
-        }) (lib.range 0 5);
-        expect = [ "5 [FIRING] SystemdUnitFailed a default" ];
-      };
-
       # Every answer of runs 1 to 8 is an error, so the first query of each
       # database fails and its other queries are skipped: two requests per
       # run, and one StoreQueryFailing for each of fleet and devloop.
@@ -3761,7 +3935,7 @@
       # ReleaseAwaited's line on two runs of one morning's window: one post.
       awaitedLine = "3 merges are not released, the oldest from 2026-10-26 09:14 UTC";
       releaseAwaitedLeg = {
-        name = "ReleaseAwaited posts its line once at 09:02 New York time to fleet-converge, and nothing on a later run in the window";
+        name = "ReleaseAwaited posts its line once at 09:02 New York time to the evaluator's topic, and nothing on a later run in the window";
         steps =
           map
             (at: {
@@ -3772,7 +3946,7 @@
               1793106120 # 09:02
               1793106240 # 09:04
             ];
-        expect = [ "0 ${self.lib.fleetConvergence.topic} [FIRING] ReleaseAwaited low" ];
+        expect = [ "0 [FIRING] ReleaseAwaited low" ];
         messages = [ "value ${awaitedLine}" ];
       };
       # Answered at minutes 0, 10 and 11: the wait for a key posts at once
@@ -3948,19 +4122,27 @@
         expect = [ ];
       };
       retryLeg = {
-        name = "a failed heartbeat fails the run, and the FIRING it left pending is posted once on the next run";
-        steps = [
-          (
-            oomRuns 0
-            // {
-              postStatus = 1;
-              exit = 1;
-            }
-          )
-          (oomRuns 1)
-          (oomRuns 2)
-        ];
-        expect = [ "1 [FIRING] HostOOMKill magnetite high" ];
+        name = "failed heartbeats fail the run once none was accepted for 180 s, and the FIRING they left pending is posted once with the next accepted one";
+        steps =
+          let
+            refused =
+              n: exit:
+              oomRuns n
+              // {
+                inherit exit;
+                postStatus = 1;
+              };
+          in
+          [
+            # None was ever accepted, so the time counts from the first failure.
+            (refused 0 0)
+            (refused 3 1)
+            (oomRuns 4)
+            # From here it counts from the accepted one.
+            (refused 6 0)
+            (refused 7 1)
+          ];
+        expect = [ "2 [FIRING] HostOOMKill magnetite high" ];
       };
 
       # The fleet-alerting-interface scenario `The timeline is replayed`
@@ -4230,34 +4412,47 @@
       # step unless the leg says otherwise, so its instances are not frozen.
       darwinSeries = alert: extra: fixtures.series.${alert} // extra;
       onStibnite = step: { reporting = [ "stibnite" ]; } // step;
-      # LaunchdJobFailed's arms as a rule list renders them: `excluded`, the
-      # exclusion of the arm that judges a job by its last exit alone, and
-      # `relaunched`, null when the expression has no second arm, else the
-      # kept-alive regex, the notified exclusion and the window in minutes of
-      # the arm that judges a kept-alive job only while its launch count rose
-      # within that window. A rendered expression of another shape fails the
+      # LaunchdJobFailed's arms for stibnite as a rule list renders them:
+      # `excluded`, the exclusion of the arm that judges a job by its last
+      # exit alone, and `relaunched`, null when the expression has no such
+      # arms, else the kept-alive regex, the notified exclusion and the
+      # window in minutes of the arm that judges a kept-alive job only while
+      # its launch count rose within that window. A rendered expression of
+      # another shape, or with no arm of its own for stibnite, fails the
       # evaluation.
       failedArms =
         rulesList:
         let
-          rule = lib.findFirst (
-            r: r.alert == "LaunchdJobFailed"
-          ) (throw "fleet-alert check: no LaunchdJobFailed rule") rulesList;
-          m = builtins.match ''launchd_job_last_exit_code[{]launchd_label!~"([^"]*)"[}] != 0( or [(]launchd_job_last_exit_code[{]launchd_label=~"([^"]*)", launchd_label!~"([^"]*)"[}] != 0 and on [(]host_name, launchd_label[)] increase[(]launchd_job_runs_total[[]([0-9]+)m[]][)] > 0[)])?'' rule.expr;
+          inherit (ruleIn rulesList "LaunchdJobFailed") expr;
+          unmodelled = throw "fleet-alert check: LaunchdJobFailed's expression has an unmodelled shape: ${expr}";
+          joined = arm: "${arm}( or ${arm})*";
+          exits = matchers: ''launchd_job_last_exit_code[{]host_name[=!]~"[^"]*", ${matchers}[}] != 0'';
+          byExit = joined (exits ''launchd_label!~"[^"]*"'');
+          keptAlive = joined (exits ''launchd_label=~"[^"]*"(, launchd_label!~"[^"]*")?'');
+          m = builtins.match "${byExit}( or [(][(]${keptAlive}[)] and on [(]host_name, launchd_label[)] increase[(]launchd_job_runs_total[[]([0-9]+)m[]][)] > 0[)])?" expr;
+          onStibnite =
+            matchers:
+            let
+              arms = lib.filter (a: lib.isList a && lib.elem "stibnite" (lib.splitString "|" (lib.head a))) (
+                builtins.split ''host_name=~"([^"]*)", ${matchers}[}]'' expr
+              );
+            in
+            if lib.length arms == 1 then lib.tail (lib.head arms) else unmodelled;
+          kept = onStibnite ''launchd_label=~"([^"]*)", launchd_label!~"([^"]*)"'';
         in
         if m == null then
-          throw "fleet-alert check: LaunchdJobFailed's expression has an unmodelled shape: ${rule.expr}"
+          unmodelled
         else
           {
-            excluded = builtins.elemAt m 0;
+            excluded = lib.head (onStibnite ''launchd_label!~"([^"]*)"'');
             relaunched =
               if builtins.elemAt m 1 == null then
                 null
               else
                 {
-                  kept = builtins.elemAt m 2;
-                  notified = builtins.elemAt m 3;
-                  window = lib.toInt (builtins.elemAt m 4);
+                  kept = builtins.elemAt kept 0;
+                  notified = builtins.elemAt kept 1;
+                  window = lib.toInt (lib.last m);
                 };
           };
       # The store's answer to that expression at minute n over the probe's
@@ -4635,9 +4830,9 @@
           workerStuckNixos
           notServingLeg
           omnigraphBackupStaleLeg
+          (fireAndResolveAt "SystemdUnitFailed")
           langfuseBlocked
           langfuseHealthy
-          exclusionLeg
           storeErrorLeg
           silentHostLeg
           storeThawLeg
@@ -4780,9 +4975,9 @@
           server_pid=$!
           for _ in $(seq 100); do [ -s "$leg_dir/port" ] && break; sleep 0.1; done
           if [ -s "$leg_dir/port" ]; then
-            jq --arg url "http://127.0.0.1:$(cat "$leg_dir/port")" --arg state "$leg_dir/state.json" \
+            jq --arg url "http://127.0.0.1:$(cat "$leg_dir/port")" --arg state "$leg_dir/state.json" --arg beat "$leg_dir/heartbeat" \
               --arg failed "$leg_dir/failed.log" --arg transitions "$leg_dir/transitions.jsonl" \
-              '.storeUrl = $url | .stateFile = $state | .failedLog = $failed | .transitionFile = $transitions' ${config.file} > "$leg_dir/config.json"
+              '.storeUrl = $url | .stateFile = $state | .heartbeatFile = $beat | .failedLog = $failed | .transitionFile = $transitions' ${config.file} > "$leg_dir/config.json"
             ${lib.concatMapStrings (runStep leg) (lib.imap0 (i: step: step // { inherit i; }) leg.steps)}
           else
             miss ${lib.escapeShellArg "${leg.name}: the fixture server did not start"}
@@ -4849,6 +5044,32 @@
       # misses by kind, states every miss its mutation causes there, with
       # the posts and transitions it makes instead.
       runtimeMutants = {
+        # A heartbeat file that a failure renews: the run never fails.
+        heartbeatForgiven = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "heartbeatForgiven" ''[ -s "$heartbeat_file" ] || echo'' "echo" old.text;
+          });
+          config = realConfig;
+          legs = [ retryLeg ];
+          fails = m: [
+            (m.exited 1 0 1)
+            (m.exited 4 0 1)
+          ];
+        };
+        # One missed heartbeat fails the run.
+        heartbeatAtOnce = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "heartbeatAtOnce" ''-ge "$heartbeat_grace"'' ''-ge "$((heartbeat_grace * 0))"''
+                old.text;
+          });
+          config = realConfig;
+          legs = [ retryLeg ];
+          fails = m: [
+            (m.exited 0 1 0)
+            (m.exited 3 1 0)
+          ];
+        };
         noStateWrite = {
           evaluator = realEvaluator.overrideAttrs (old: {
             text =
@@ -5209,7 +5430,7 @@
               if r.alert == "LaunchdJobFailed" then
                 r
                 // {
-                  expr = ''launchd_job_last_exit_code{launchd_label!~"${(failedArms evaluatorRules).relaunched.notified}"} != 0'';
+                  expr = ''launchd_job_last_exit_code{host_name=~"stibnite", launchd_label!~"${(failedArms evaluatorRules).relaunched.notified}"} != 0'';
                 }
               else
                 r
@@ -5393,7 +5614,6 @@
         map (legCheck realConfig) legs
         ++ [
           (legCheck twoDatabaseConfig twoDatabaseLeg)
-          (legCheck twoHostConfig twoHostExclusionLeg)
           (legCheck (checkConfig deployedRules) sizeWindowLeg)
         ]
         ++ map (legCheck pyriteConfig) [
@@ -5420,9 +5640,10 @@
       # The budget guards this check's cost; a window's boundary step, or a
       # window's five evaluations, or a weekly window's seven days, or a new
       # rule's first post and the run after it, is worth its runs, so runs
-      # are added for them rather than freed elsewhere.
+      # are added for them rather than freed elsewhere, as they are for the
+      # heartbeat's grace and its two mutants.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1045;
+      fixtureRunBudget = 1057;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;
