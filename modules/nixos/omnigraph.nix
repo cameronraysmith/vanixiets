@@ -5,7 +5,8 @@
 # it was created with, and `omnigraph upgrade` refuses cluster graphs):
 #   1. point services.omnigraph.storageUri at a new root and set
 #      services.omnigraph.cluster.createdAtFormat to the format the packaged
-#      omnigraph writes (`omnigraph version --json`, internal_schema.writes).
+#      omnigraph writes (`omnigraph version --json`, internal_schema.writes),
+#      and services.omnigraph.cluster.createdBy to the packaged release.
 #      A root in the `sciexp` bucket is named by
 #      flake.lib.omnigraphClusterRoots.name from that format, `<family>-f<N>`
 #      (modules/lib/omnigraph-cluster-roots.nix); a deliberate fresh copy at
@@ -987,12 +988,14 @@ in
               root, and the only way forward is a new root. The
               `omnigraph-format-window` check fails when this format is outside
               the range the packaged binary reads, and the configuration warns
-              while it equals {option}`servesFloor`.
+              while it equals {option}`servesFloor`. A format the binary reads
+              does not suffice: {option}`createdBy` covers the cluster ledger.
 
               To recreate an example-data root: point
-              {option}`services.omnigraph.storageUri` at a new root and set
+              {option}`services.omnigraph.storageUri` at a new root, set
               this to the format the packaged omnigraph writes
-              (`omnigraph version --json`, `internal_schema.writes`), then
+              (`omnigraph version --json`, `internal_schema.writes`) and
+              {option}`createdBy` to the packaged release, then
               deploy. A root in the `sciexp` bucket is named
               `<family>-f<format>` from this value by
               `flake.lib.omnigraphClusterRoots.name`, and a deliberate fresh
@@ -1020,6 +1023,38 @@ in
               the binary's. While {option}`createdAtFormat` equals it, the next
               omnigraph release that raises the floor will no longer open the
               root, and evaluating the configuration warns so.
+            '';
+          };
+
+          createdBy = lib.mkOption {
+            type = lib.types.nullOr (
+              lib.types.submodule {
+                options = {
+                  version = lib.mkOption {
+                    type = lib.types.str;
+                    example = "0.18.1";
+                    description = "The omnigraph release.";
+                  };
+                  hash = lib.mkOption {
+                    type = lib.types.str;
+                    description = "SRI hash of that release's x86_64-linux archive.";
+                  };
+                };
+              }
+            );
+            default = null;
+            description = ''
+              The omnigraph release that created
+              {option}`services.omnigraph.storageUri`: a fact about the existing
+              root, changed only together with the root's URI, never by an
+              update of the packaged omnigraph.
+
+              A release can refuse a root although it reads the graphs'
+              storage format, because the cluster ledger beside them has a
+              version of its own: omnigraph 0.18 serves no cluster that 0.17
+              or earlier created. The `omnigraph-format-window` check creates
+              a small root with this release and fails when the packaged
+              omnigraph-server does not serve it.
             '';
           };
         };
@@ -1252,11 +1287,14 @@ in
         )
         ++ [
           {
-            assertion = (createdAtFormat == null) == (servesFloor == null);
+            assertion =
+              (createdAtFormat == null) == (servesFloor == null)
+              && (createdAtFormat == null) == (cfg.cluster.createdBy == null);
             message = ''
-              services.omnigraph.cluster.createdAtFormat and
-              services.omnigraph.cluster.servesFloor are recorded together: the
-              format window compares the one with the other.
+              services.omnigraph.cluster.createdAtFormat,
+              services.omnigraph.cluster.servesFloor and
+              services.omnigraph.cluster.createdBy are recorded together: the
+              format window checks the packaged omnigraph against all three.
             '';
           }
           {

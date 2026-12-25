@@ -177,10 +177,15 @@ in
           );
           # omnigraph 0.16.0 writes storage format 17 (`omnigraph version
           # --json`, internal_schema.writes). servesFloor is the lowest format
-          # the packaged omnigraph reads, and checks.omnigraph-format-window
-          # holds it to the binary.
+          # the packaged omnigraph reads, and createdBy the release that
+          # created the root, whatever release serves it since;
+          # checks.omnigraph-format-window holds all three to the binaries.
           cluster.createdAtFormat = 17;
           cluster.servesFloor = 14;
+          cluster.createdBy = {
+            version = "0.16.0";
+            hash = "sha256-mwgPdh49Dsdnmly2DUebouiYK/l5dCCit1zpnCsCl3k=";
+          };
 
           s3 = lib.mkIf omnigraphOnR2 {
             endpointUrl = r2Endpoint;
