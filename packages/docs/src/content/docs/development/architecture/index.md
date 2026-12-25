@@ -21,7 +21,7 @@ Secrets management uses clan vars for all secrets with legacy sops-nix during mi
 
 ## System Specification
 
-[Architecture](/development/architecture/architecture/) provides a comprehensive system specification following AMDiRE methodology with component models, function models, behavior models, interface models, and data models.
+[Architecture](/development/architecture/architecture/) provides a system specification following AMDiRE methodology with component models, function models, behavior models, interface models, and data models.
 
 ## Architecture Decision Records
 

@@ -70,7 +70,7 @@ nix run '.#fdContainer-aarch64.copyToDockerDaemon'
 docker run --rm fd:latest --help
 ```
 
-Note that nix2container produces JSON manifests, not tarballs, so `docker load < result` does not work with this system.
+Because nix2container produces JSON manifests, not tarballs, `docker load < result` does not work with this system.
 
 ### Pushing manifests
 

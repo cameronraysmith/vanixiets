@@ -119,7 +119,7 @@
           # zpool options through verbatim to `zpool create -o`. Under D1 the vdev is
           # /dev/mapper/cryptroot, whose autodetected sector size would follow the LUKS2
           # header rather than the media beneath it, so the explicit 12 (the physical
-          # sector size) is more load-bearing than under ZFS-native encryption, not less.
+          # sector size) matters more than under ZFS-native encryption, not less.
           # See D2.
           options.ashift = "12";
           rootFsOptions = {

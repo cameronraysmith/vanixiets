@@ -89,7 +89,7 @@ The outer module function executes during flake evaluation.
 The inner value (`{ ... }: { programs.bat.enable = true; }`) is stored without evaluation.
 When a home-manager configuration imports `flake.modules.homeManager.terminal`, *then* that inner module is evaluated with home-manager's `config`, `pkgs`, etc.
 
-### Understanding the mechanism
+### The three layers
 
 Deferred module composition works because of three compositional layers:
 
@@ -267,7 +267,7 @@ The clan side is computed from the host registry, `flake.fleet.hosts` (`modules/
 ## Auto-discovery via import-tree
 
 The [import-tree](https://github.com/vic/import-tree) mechanism automatically discovers modules and adds them to the module system's imports list.
-This leverages the module system's recursive import expansion: evalModules processes the `imports` option to discover all modules transitively.
+This relies on the module system's recursive import expansion: evalModules processes the `imports` option to discover all modules transitively.
 
 ### How it works
 
@@ -435,7 +435,7 @@ The host is now:
 Note: External repositories use "dendritic" in their names and documentation.
 This infrastructure uses "deferred module composition" as the preferred terminology for the pattern, emphasizing the underlying module system semantics rather than the metaphorical name.
 
-- [Dendritic pattern documentation](https://vic.github.io/dendrix/Dendritic.html) - Comprehensive explanation by Victor Borja
+- [Dendritic pattern documentation](https://vic.github.io/dendrix/Dendritic.html) - Explanation by Victor Borja
 - [mightyiam/dendritic](https://github.com/mightyiam/dendritic) - Original pattern definition
 - [flake.parts](https://flake.parts) - Foundation framework documentation
 - [vic/import-tree](https://github.com/vic/import-tree) - Auto-discovery mechanism

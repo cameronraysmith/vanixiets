@@ -33,7 +33,7 @@ No prior Nix experience is required, but familiarity with command-line basics he
 45-60 minutes for your first run through.
 Subsequent machines take 15-20 minutes once you understand the concepts.
 
-## Understanding the architecture
+## The architecture
 
 Before touching the keyboard, let's understand what we're building toward.
 
@@ -372,4 +372,4 @@ You need administrator privileges:
 sudo darwin-rebuild switch --flake .#hostname
 ```
 
-For comprehensive troubleshooting, see the [Host Onboarding Guide](/guides/host-onboarding#troubleshooting).
+For more troubleshooting, see the [Host Onboarding Guide](/guides/host-onboarding#troubleshooting).

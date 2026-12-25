@@ -138,7 +138,7 @@ let
             # template instead. Padding to Gerrit's 40 hex is jj's own: the
             # 32-hex change id followed by the constant 6a6a6964.
             #
-            # The contains_key guard is load-bearing. Without it jj dedups on the
+            # The contains_key guard is required. Without it jj dedups on the
             # whole trailer line, so a commit already carrying a differently
             # valued Change-Id gains a second one, and stack-land asserts exactly
             # one.

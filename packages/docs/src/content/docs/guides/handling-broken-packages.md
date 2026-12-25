@@ -277,7 +277,7 @@ Time: 10 minutes total
 
 When to use:
 - Multiple packages broken (5+)
-- Stable fallbacks would be too numerous
+- Too many stable fallbacks would be needed
 - Need immediate system stability
 - Plan to apply selective stable fallbacks later
 

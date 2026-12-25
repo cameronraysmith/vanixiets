@@ -33,7 +33,7 @@ Before starting, you should have:
 90-120 minutes for your first deployment including infrastructure provisioning.
 Subsequent updates take 15-30 minutes.
 
-## Understanding NixOS in this infrastructure
+## NixOS in this infrastructure
 
 Before provisioning anything, let's understand what makes NixOS deployment different from darwin.
 
@@ -385,7 +385,7 @@ sudo zerotier-cli listnetworks
 
 NixOS machines can also use legacy sops-nix for user-specific credentials during the migration.
 
-### Understanding secrets on NixOS
+### Secrets on NixOS
 
 **Clan vars (target)** provides all secrets:
 - Generated automatically
@@ -597,4 +597,4 @@ clan vars generate cinnabar
 clan machines update cinnabar
 ```
 
-For comprehensive troubleshooting, see the [Host Onboarding Guide](/guides/host-onboarding#troubleshooting).
+For more troubleshooting, see the [Host Onboarding Guide](/guides/host-onboarding#troubleshooting).

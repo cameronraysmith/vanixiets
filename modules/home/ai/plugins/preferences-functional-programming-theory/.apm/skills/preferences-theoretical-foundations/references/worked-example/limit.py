@@ -13,7 +13,7 @@ recovered posterior must concentrate near the truth — which lets the
 program CHECK that it actually did inference, not theatre.
 
 Why this file:
-Every load-bearing construction appears once, doing real work, and is
+Every construction the program depends on appears once, is executed, and is
 labelled with the abstraction it instantiates.  Where Python can enforce an
 invariant only at runtime that a richer type system would enforce statically,
 the point is marked `# STATIC-GAP:` — read it as "checked dynamically here;

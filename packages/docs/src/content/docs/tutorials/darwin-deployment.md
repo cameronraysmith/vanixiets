@@ -33,7 +33,7 @@ Before starting, you should have:
 60-90 minutes for a complete darwin deployment.
 Updates take 10-15 minutes once the initial setup is complete.
 
-## Understanding darwin in this infrastructure
+## Darwin in this infrastructure
 
 Before deploying, let's understand what makes darwin different and why those differences matter.
 
@@ -135,7 +135,7 @@ You'll see a structure like:
 }
 ```
 
-### Understanding aggregates
+### Aggregates
 
 Darwin configurations use aggregate imports to pull in related features.
 These aggregates compose modules by functional area:
@@ -250,7 +250,7 @@ If you see errors, note the specific message for troubleshooting.
 
 Zerotier connects your darwin machine to the infrastructure's private mesh network.
 
-### Understanding the mesh
+### The mesh
 
 The zerotier network (ID: `db4344343b14b903`) creates a virtual Layer 2 network across all machines:
 
@@ -495,4 +495,4 @@ Common issues:
 - Network issues during package download
 - Permission problems (need `sudo` for some operations)
 
-For comprehensive troubleshooting, see the [Host Onboarding Guide](/guides/host-onboarding#troubleshooting).
+For more troubleshooting, see the [Host Onboarding Guide](/guides/host-onboarding#troubleshooting).

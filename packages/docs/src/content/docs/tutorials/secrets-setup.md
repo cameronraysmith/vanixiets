@@ -30,7 +30,7 @@ Before starting, you should have:
 30-45 minutes for initial setup.
 Adding new secrets takes 5-10 minutes once you understand the workflow.
 
-## Understanding secrets architecture
+## Secrets architecture
 
 ### Two trees, three keys that read both
 

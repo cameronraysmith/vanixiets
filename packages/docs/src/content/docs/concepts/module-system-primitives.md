@@ -9,7 +9,7 @@ The Nix module system implements a sophisticated configuration composition mecha
 This document provides three-tier explanations (intuitive, computational, and formal) for each primitive to illuminate both practical usage and mathematical structure.
 
 Understanding these primitives is essential for working with Nix at scale because they explain why the module system supports complex patterns like conditional imports, priority overrides, and recursive submodules while maintaining predictable semantics.
-The algebraic foundations are not merely theoretical—they are the reason NixOS configurations compose reliably.
+The algebraic foundations are the reason NixOS configurations compose reliably.
 
 ### Where this fits
 
@@ -145,7 +145,7 @@ This seemingly circular reference works because the module reads `config` as an 
 Calling the module does not evaluate `config.paths.base`; it returns an attribute set holding an unevaluated thunk.
 When evaluation later demands `config.paths.processed`, the thunk reads the final merged `config.paths.base` without explicit threading.
 
-Note that while this demonstrates the fixpoint mechanism, `paths.base` must still be defined by another module or have a default value.
+While this demonstrates the fixpoint mechanism, `paths.base` must still be defined by another module or have a default value.
 The module system resolves the reference to the final merged value, but doesn't create values from nothing.
 If `paths.base` is undefined, evaluation will fail with "The option `paths.base' was accessed but has no value defined. Try setting the option."
 This is not a limitation of the fixpoint—it's the correct behavior: the module declares it *needs* a base path but doesn't *provide* one.
