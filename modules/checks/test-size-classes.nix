@@ -8,8 +8,8 @@
 # those systems and each compares its own system's check names with its
 # testSizes.checks entries. The x86_64-linux one also compares the vmTests
 # names of x86_64-linux and aarch64-linux with those systems'
-# testSizes.vmTests entries, and the aarch64-darwin one the darwinVmTests
-# names with testSizes.darwinVmTests; runtime tests stay off the gate, so an
+# testSizes.vmTests entries, and the aarch64-darwin one its vmTests names, and
+# the darwinVmTests names with testSizes.darwinVmTests; runtime tests stay off the gate, so an
 # enormous one is allowed.
 #
 # The findings are computed at evaluation from key sets and the literal
@@ -85,12 +85,15 @@ in
           gate = true;
         }
         ++ lib.optionals (system == "x86_64-linux") (vmTestsOf "x86_64-linux" ++ vmTestsOf "aarch64-linux")
-        ++ lib.optionals (system == "aarch64-darwin") (findingsFor {
-          path = "darwinVmTests.aarch64-darwin";
-          names = builtins.attrNames config.darwinVmTests;
-          entries = config.testSizes.darwinVmTests;
-          gate = false;
-        });
+        ++ lib.optionals (system == "aarch64-darwin") (
+          vmTestsOf "aarch64-darwin"
+          ++ findingsFor {
+            path = "darwinVmTests.aarch64-darwin";
+            names = builtins.attrNames config.darwinVmTests;
+            entries = config.testSizes.darwinVmTests;
+            gate = false;
+          }
+        );
     in
     {
       testSizes.checks = lib.optionalAttrs onGate {

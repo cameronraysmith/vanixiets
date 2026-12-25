@@ -87,6 +87,20 @@
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
             package-claude-sandbox-setup.class = "small";
+            package-cluster-test = {
+              class = "medium";
+              measured = false;
+            };
+            package-cluster-from-git-files = {
+              class = "medium";
+              reason = "it starts k3s to judge the objects: 16 s and about 500 MB of memory on Pyrite; no run of nixbot's yet";
+              measured = false;
+            };
+            package-cluster-local-files = {
+              class = "medium";
+              reason = "it starts k3s to judge the objects: 19 s and about 500 MB of memory on Pyrite; no run of nixbot's yet";
+              measured = false;
+            };
             package-comin.class = "small";
             package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";
@@ -107,11 +121,19 @@
             package-fleet-converge-observations.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
+            package-flux-web-ui = {
+              class = "medium";
+              measured = false;
+            };
             package-ghq-shared.class = "small";
             package-ghq-sync.class = "small";
             package-git-xet.class = "small";
             package-golem-binary.class = "small";
             package-greptimedb-bin.class = "small";
+            package-greptimedb-renumbered = {
+              class = "medium";
+              measured = false;
+            };
             package-herdr-path-picker.class = "small";
             package-hindsight.class = "small";
             package-home-package-names.class = "small";
@@ -176,6 +198,7 @@
             };
             package-realize-pin.class = "small";
             package-record-kernel-module-sources.class = "small";
+            package-regenerate-nixkube.class = "small";
             package-release-deploy = {
               class = "medium";
               measured = false;
@@ -273,6 +296,10 @@
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
             package-claude-sandbox-setup.class = "small";
+            package-cluster-test = {
+              class = "medium";
+              measured = false;
+            };
             package-comin.class = "small";
             package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";
@@ -349,6 +376,7 @@
             };
             package-realize-pin.class = "small";
             package-record-kernel-module-sources.class = "small";
+            package-regenerate-nixkube.class = "small";
             package-release-deploy = {
               class = "medium";
               measured = false;

@@ -1,0 +1,11 @@
+[
+  {
+    "imageName": "docker.io/smallstep/step-ca",
+    "imageDigest": "sha256:6ff9152b060fda4002b866be24f483d2ec306e73ddcf5be7a6b0dea0c4da296a",
+    "finalImageTag": "0.31.0",
+    "hashes": {
+      "x86_64-linux": "sha256-pN58L8o94h/ZkQlVXtG8habwSczyzRTtKeZMthFPk2s=",
+      "aarch64-linux": "sha256-LM3tSaTJHeB20iOfLG/X65lEWbI1Y0EnszoUn1ARg0k="
+    }
+  }
+]

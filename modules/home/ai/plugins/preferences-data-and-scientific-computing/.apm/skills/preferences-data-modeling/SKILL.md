@@ -1,13 +1,13 @@
 ---
 name: preferences-data-modeling
-description: Data modeling conventions including Arrow-based columnar interchange, DuckDB/DuckLake lakehouse patterns, SQLMesh transformations, and scientific data contracts. Load when designing database structures, data pipelines, cross-language analytics, or data relationships.
+description: Data modeling conventions including Arrow-based columnar interchange, DataFusion and Polars over Lance tables, DuckDB/DuckLake lakehouse patterns, SQLMesh transformations, and scientific data contracts. Load when designing database structures, data pipelines, cross-language analytics, or data relationships, or when querying Lance tables.
 ---
 
 # Data modeling
 
 ## Scope and purpose
 
-**Default for new work:** declare each table's schema once, in Arrow, and check every row type against it; store the table in Lance; query it with DataFusion inside the Rust service that owns it.
+**Default for new work:** declare each table's schema once, in Arrow, and check every row type against it; store the table in Lance, except in DuckLake, whose tables stay on Parquet; query it with DataFusion inside the Rust service that owns it. Batch jobs in Python query it with Polars.
 The sections on DuckDB, DuckLake and SQLMesh are for projects that use them, and DuckDB stays a good tool for exploring files at a shell.
 An existing project's stack wins.
 
@@ -16,6 +16,7 @@ What this document covers:
 - Data warehouse schemas and transformations via SQLMesh
 - DuckLake operational patterns and remote data access
 - Columnar format evolution (Parquet, Vortex, Lance)
+- Choosing between DataFusion and Polars over Lance, and what to do when such a query fails, is slow or runs out of memory: [references/datafusion-polars-lance.md](references/datafusion-polars-lance.md)
 - Data quality checks, validation, and scientific data contracts
 - Semantic layers and metrics
 - Pipeline orchestration patterns
@@ -90,8 +91,10 @@ DuckDB reads and writes it natively, but DuckLake's catalog does not yet support
 Lance (used by `slaf-project/slaf`) is an Arrow-native format optimized for ML and vector workloads.
 DuckDB supports Lance via extension, and Lance files are lakehouse-compatible.
 
-The practical stance is Parquet today, with Vortex and Lance as they mature.
-DuckDB's native support for all three formats means the transition is transparent to query consumers — the Arrow record batches they receive are identical regardless of which on-disk format backs the data.
+For DuckLake tables the practical stance is Parquet today, with Vortex and Lance as they mature.
+DuckDB reads Parquet, Vortex and Lance, so the transition is transparent to query consumers — the Arrow record batches they receive are identical regardless of which on-disk format backs the data.
+For tables that a Rust service queries in its own process, Lance is the default; that is a preference, not a measured result.
+Read [references/datafusion-polars-lance.md](references/datafusion-polars-lance.md) before choosing the engine for tables in Lance; it compares engines, not storage formats.
 
 ## SQLMesh integration
 

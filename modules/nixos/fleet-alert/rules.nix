@@ -1030,7 +1030,12 @@ in
         # record says the test still passes at its current derivation, so
         # stable inputs never look stale; an enormous test with no passing or
         # present record at all fires too, so a run or a transport that
-        # delivers nothing is not silent. The names are rendered from
+        # delivers nothing is not silent. The second arm names any other test
+        # the run has recorded within 8 days, so the run did take place, whose
+        # last good record is over 15 days old: one that fails or is not run
+        # (too little memory) week after week. A first record at least 7 days
+        # old keeps a new test out until its second Sunday. The names are
+        # rendered from
         # lib.enormousTests of this revision; `for = "2h"` outlasts a cold
         # run's enormous phase, about 70 minutes, so a deploy just before a
         # first run does not post.
@@ -1044,10 +1049,12 @@ in
               "fleetAlertRules: enormousTests must be non-empty names matching [A-Za-z0-9._-]+, so the VALUES list needs no escape; got ${builtins.toJSON enormousTests}";
             "SELECT e.test, CASE WHEN g.last_good IS NULL THEN 'no passing or present record' ELSE concat('last passed or found present ', CAST(g.last_good AS STRING)) END AS value FROM (VALUES ${
               lib.concatMapStringsSep ", " (n: "('${n}')") enormousTests
-            }) AS e (test) LEFT JOIN (SELECT test, max(finished_at) AS last_good FROM runtime_test_result WHERE outcome IN ('passed', 'present') GROUP BY test) AS g ON g.test = e.test WHERE g.last_good IS NULL OR g.last_good < now() - INTERVAL '8 days'";
+            }) AS e (test) LEFT JOIN (SELECT test, max(finished_at) AS last_good FROM runtime_test_result WHERE outcome IN ('passed', 'present') GROUP BY test) AS g ON g.test = e.test WHERE g.last_good IS NULL OR g.last_good < now() - INTERVAL '8 days' UNION ALL SELECT r.test, CASE WHEN r.last_good IS NULL THEN 'recorded, never passed or found present' ELSE concat('last passed or found present ', CAST(r.last_good AS STRING)) END AS value FROM (SELECT test, min(finished_at) AS first_seen, max(finished_at) AS last_seen, max(CASE WHEN outcome IN ('passed', 'present') THEN finished_at END) AS last_good FROM runtime_test_result GROUP BY test) AS r WHERE r.test NOT IN (${
+              lib.concatMapStringsSep ", " (n: "'${n}'") enormousTests
+            }) AND r.last_seen >= now() - INTERVAL '8 days' AND r.first_seen < now() - INTERVAL '7 days' AND (r.last_good IS NULL OR r.last_good < now() - INTERVAL '15 days')";
           for = "2h";
           severity = "warning";
-          annotations.summary = "An enormous runtime test has no passing or present record from pyrite's weekly run (enormous-tests.service) in the last 8 days: its runs failed, or none ran or arrived. Read enormous-tests.service's journal on pyrite and devloop.runtime_test_result; run it on demand after the run notice once fixed";
+          annotations.summary = "A runtime test has no passing or present record from pyrite's weekly run (enormous-tests.service): an enormous one in the last 8 days, any other in the last 15 although the run recorded it. Its runs failed, it was not run for lack of memory (outcome not_run, with its reason), or, for an enormous one, none ran or arrived. Read enormous-tests.service's journal on pyrite and devloop.runtime_test_result; run it on demand after the run notice once fixed";
         }
         # The STRING casts on stored key columns, the LEFT JOIN ... IS NULL
         # exclusions (no outer or anti join with the VALUES table on its

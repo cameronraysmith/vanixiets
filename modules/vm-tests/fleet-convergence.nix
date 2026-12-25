@@ -211,6 +211,7 @@ in
       testSizes.vmTests.fleet-convergence = {
         class = "large";
         reason = "twenty-four in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
+        guestMemoryMiB = 5120;
       };
       vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
         { nodes, ... }:
@@ -785,7 +786,8 @@ in
             with subtest("a convergence substitutes the whole system and builds nothing"):
                 v1 = systems["v1"]
                 m1 = main_commit("v1", v1)
-                d1 = advance(m1)
+                # As a release that every server takes at once is written.
+                d1 = advance(m1, "Servers: all at once")
                 await_current(v1["out"])
                 line = await_converged(m1)
                 assert line["converged"] == d1 and line["closure"] == v1["out"], line

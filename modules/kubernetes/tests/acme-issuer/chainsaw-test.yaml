@@ -1,0 +1,12 @@
+# cert-manager has an account with the certificate authority.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: acme-issuer
+spec:
+  namespace: default
+  steps:
+    - name: acme-issuer
+      try:
+        - assert:
+            file: assert.yaml

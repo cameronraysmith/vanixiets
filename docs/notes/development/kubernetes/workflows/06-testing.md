@@ -14,6 +14,26 @@ The platform uses a layered testing approach:
 2. **Chainsaw integration tests** - Validate deployed resources reach expected state in a real cluster
 3. **Manual verification** - Exploratory testing and edge case validation
 
+## Clusters that start from Git
+
+The clusters in `modules/clusters/` are tested on NixOS virtual machines, on demand and never by a pull request.
+
+| Runtime test | What it shows |
+|---|---|
+| `cluster-from-git` | Flux first, a program from the cache, a new version by commit, a missing path, an encrypted Secret |
+| `cluster-from-git-cilium` | a network policy changed by commit, with Cilium |
+| `cluster-from-git-stream` | open event streams while their program is replaced |
+| `cluster-local` | the equivalent of the whole k3d cluster, with certificates, a Gateway and one HTTPS request from outside |
+
+Run one on pyrite as `nix build .#vmTests.x86_64-linux.<name>`.
+`vmTests.aarch64-darwin` holds the same tests for a Mac; they evaluate and none has run.
+
+Their Chainsaw tests lie with the parts, in `modules/kubernetes/tests/<part>/`, and only read the cluster.
+`chainsaw test modules/kubernetes/tests` runs them all against the cluster of the current kubeconfig, so it passes only where the cluster has every part; `--test-dir` chooses parts.
+Chainsaw also succeeds when it finds no test, so look at the number that passed.
+
+The rest of this page describes the k3d cluster.
+
 ## Chainsaw integration tests
 
 [Chainsaw](https://kyverno.github.io/chainsaw/) provides declarative end-to-end testing for Kubernetes resources.

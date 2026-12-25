@@ -128,11 +128,11 @@ A converging laptop SHALL change configuration by convergence only after an inac
 
 ### Requirement: Convergence proceeds in waves and halts on a failure
 
-The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and passed its health check, not counting an observing host or a host not yet enrolled. A laptop of an earlier wave that was switched off since before the release SHALL delay later waves only until it has been silent for 24 hours. Any other silent host of an earlier wave SHALL hold the later waves until a person acts, and `ConvergenceBehind` SHALL then name the servers that wait. A failed health check in any wave SHALL stop the commit reaching later waves.
+The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and passed its health check, not counting an observing host or a host not yet enrolled. A laptop of an earlier wave that was switched off since before the release SHALL delay later waves only until it has been silent for 24 hours. Any other silent host of an earlier wave SHALL hold the later waves until a person acts, and `ConvergenceBehind` SHALL then name the servers that wait. A failed health check in any wave SHALL stop the commit reaching later waves. A release that its signer sent to all servers at once is not held by the waves.
 
 **Commentary**: the waves order convergence only. A deploy through the deployer is not held by them, and after a release it is the normal route for a server that is awake; the waves then serve a release that nobody pushes. What that gives up is the order: a pushed release reaches magnetite with no other host having taken it first, protected by that deploy's own health check and rollback alone.
 
-**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `Only a laptop that was off since before a release is skipped`, `The wave observations are written on magnetite from the store`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite`, `magnetite is alone in the last wave` and `An observe-only host neither holds its wave nor raises ConvergenceBehind`.
+**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `A release goes to every server at once only when its signer chose so`, `Only a laptop that was off since before a release is skipped`, `The wave observations are written on magnetite from the store`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite`, `magnetite is alone in the last wave` and `An observe-only host neither holds its wave nor raises ConvergenceBehind`.
 
 #### Scenario: pyrite fails its health check
 - **WHEN** pyrite, in the first wave, converges to a vetted commit and fails its health check
@@ -302,13 +302,13 @@ A converging host SHALL judge a release by the steering keys of the configuratio
 
 ### Requirement: A change two hosts must agree on is released in two steps or deployed to all at once
 
-A change to a configuration value that two or more hosts must hold alike to keep working together, a secret value they share among them, SHALL reach those hosts in one of two ways: in two releases, the first making each of them accept both the old value and the new, and the second dropping the old once each runs the first; or in one release that the deployer deploys to every reachable one of them at once.
+A change to a configuration value that two or more hosts must hold alike to keep working together, a secret value they share among them, SHALL reach those hosts in one of two ways: in two releases, the first making each of them accept both the old value and the new, and the second dropping the old once each runs the first; or in one release that reaches every reachable one of them at once, signed for all servers at once or deployed by the deployer.
 
 **Reason**: the waves keep hosts on different vetted commits for hours, and a host asleep keeps an older one for longer. Two hosts whose values disagree stop working together for that time; a first-wave host that can no longer report then counts as unreachable and delays the later waves. Decided on 2026-12-23 as a default the operator can overrule.
 
 **Commentary**: under the second way a host that was unreachable takes the release when it returns and disagrees with the others until then. Where that is not acceptable, the first way is the one to use.
 
-**Discharged by**: the operator's procedure for such a change, with the deployer's deploy for the second way. No check enforces it.
+**Discharged by**: the operator's procedure for such a change, with a release to all servers at once or the deployer's deploy for the second way. No check enforces it.
 
 #### Scenario: a shared secret value is replaced in two releases
 - **WHEN** a secret value that cinnabar and magnetite share is replaced by a release after which both accept the old value and the new, and, once both run it, by a second release that drops the old value

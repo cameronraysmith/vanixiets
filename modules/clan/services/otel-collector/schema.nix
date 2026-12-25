@@ -596,9 +596,12 @@
         # One row per runtime test per weekly run on pyrite, from the line
         # enormous-tests.service appends to /var/log/runtime-test-result.jsonl
         # (declare-test-size-classes design D11): the class and limit the
-        # revision declares, the outcome (passed, failed, timed_out, or
-        # present when the output was already built and nothing ran), the
-        # driver's script time and the whole build's, in milliseconds.
+        # revision declares, the outcome (passed, failed, timed_out, present
+        # when the output was already built and nothing ran, or not_run when
+        # the host had too little memory), the driver's script time and the
+        # whole build's, in milliseconds; what the host had just before a
+        # build and what the test needed of it, in MiB, and why a test was
+        # not run.
         runtime_test_result = {
           columns = [
             (column "host" "string")
@@ -610,6 +613,10 @@
             (column "outcome" "string")
             (column "script_ms" "int64")
             (column "build_ms" "int64")
+            (column "available_mib" "int64")
+            (column "zfs_cache_mib" "int64")
+            (column "needed_mib" "int64")
+            (column "reason" "string")
             (timeIndex "finished_at")
           ];
           primaryKey = [

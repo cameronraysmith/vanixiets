@@ -1,0 +1,38 @@
+[
+  {
+    "imageName": "quay.io/jetstack/cert-manager-acmesolver",
+    "imageDigest": "sha256:e2ee200a9dbff9adc03965c64177513412deae42f7a5b838f75567b58c5b9cbb",
+    "finalImageTag": "v1.22.0",
+    "hashes": {
+      "x86_64-linux": "sha256-Ycthe6008IXAIQwftmCthjvlUrjKswL0rK61xxxqnuY=",
+      "aarch64-linux": "sha256-Z6Wng8ZHUuL27T2BVcsOBTI+eKvEpB2eQIMHsI5r87E="
+    }
+  },
+  {
+    "imageName": "quay.io/jetstack/cert-manager-cainjector",
+    "imageDigest": "sha256:bdadc8b553f396f148ad62586b573f8faf47a1e4fc4891114374e1ac387aa7ca",
+    "finalImageTag": "v1.22.0",
+    "hashes": {
+      "x86_64-linux": "sha256-cyYTl30sCmplEZzoKLKAGoWT2YR0finhJ7z6rmQ3cgg=",
+      "aarch64-linux": "sha256-4LMs8HGUcmrUC6Bf14fmtfG4FcefrF9Oj/MegBkLO2A="
+    }
+  },
+  {
+    "imageName": "quay.io/jetstack/cert-manager-controller",
+    "imageDigest": "sha256:cf1702d844d598bb53e8a4dd4effe4f841b3794859283f82fb8f450dd0e46802",
+    "finalImageTag": "v1.22.0",
+    "hashes": {
+      "x86_64-linux": "sha256-VQ/IPqTYKRvt36NUlLZ1w6cdXht2R6O6P54MlmA7+Zw=",
+      "aarch64-linux": "sha256-jJQXm6LJsEF5/Y38YSPmXcfutxE+p/W4HnVENEPZhj8="
+    }
+  },
+  {
+    "imageName": "quay.io/jetstack/cert-manager-webhook",
+    "imageDigest": "sha256:22153db422d5069ee492b77d62891e4b8b9ab9dd11f18eaee0ff24d4af89ee5b",
+    "finalImageTag": "v1.22.0",
+    "hashes": {
+      "x86_64-linux": "sha256-u6JW2gHtAxaaT7rgy8l4oYIHg1SUpVKFIwXiYkXYw88=",
+      "aarch64-linux": "sha256-0MLp3ejm8wzbLykVyv+TlwsJpmbLFt+4TGg1QXA3TIY="
+    }
+  }
+]

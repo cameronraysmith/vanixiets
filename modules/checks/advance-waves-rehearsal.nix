@@ -59,14 +59,6 @@ let
       "if not any(took(h, commit)"
       "if False and not any(took(h, commit)"
     ];
-    backwards = [
-      "if release[0] == target:"
-      "if False:"
-    ];
-    off-line-ref-walked = [
-      ''raise Refusal(f"{branch} {target[:12]} is not on {source_branch}'s first-parent line; a person must move {branch}")''
-      "return found"
-    ];
     missing-report-as-silent = [
       ''if h in config["converging"] and h not in reporting})''
       ''if h in config["converging"] and h not in reporting and False})''
@@ -103,6 +95,14 @@ let
   branchSource = builtins.readFile ../../pkgs/by-name/advance-deploy/deploy_branch.py;
   # The same, for rules in the git steps it shares with advance-deploy.
   branchMutants = {
+    backwards = [
+      "if release[0] == target:"
+      "if False:"
+    ];
+    off-line-ref-walked = [
+      ''raise Refusal(f"{branch} {target[:12]} is not on {source_branch}'s first-parent line; a person must move {branch}")''
+      "return found"
+    ];
     push-forced = [
       ''git("push", "--quiet", "--atomic"''
       ''git("push", "--quiet", "--force", "--atomic"''
@@ -212,14 +212,14 @@ in
                 export GIT_COMMITTER_DATE
                 made() { GIT_COMMITTER_DATE=$(date -u -d "${now} $1 hours ago" +%Y-%m-%dT%H:%M:%SZ); }
                 # deploy_commit MAIN [PARENT] [KEY]: a deploy commit of MAIN's
-                # tree naming it, signed with KEY (default the deploy key; "none"
-                # unsigned).
+                # tree naming it, with $TRAILER if any, signed with KEY (default
+                # the deploy key; "none" unsigned).
                 deploy_commit() {
                   local args=() key=''${3:-deploy-key}
                   [ "$key" = none ] || args=(-c gpg.format=ssh -c user.signingkey="$TMPDIR/$key" commit-tree -S)
                   [ "$key" != none ] || args=(commit-tree)
                   git -C origin.git "''${args[@]}" "$1^{tree}" ''${2:+-p "$2"} -p "$1" \
-                    -m "$(printf 'deploy: main %s\n\nMain: %s\n' "$1" "$1")"
+                    -m "$(printf 'deploy: main %s\n\nMain: %s%s\n' "$1" "$1" "''${TRAILER-}")"
                 }
                 c1=$(main_commit c1); c2=$(main_commit c2); c3=$(main_commit c3); c4=$(main_commit c4)
                 made 60; d1=$(deploy_commit "$c1")
@@ -228,8 +228,9 @@ in
                 made 20; d4=$(deploy_commit "$c4" "$d3")
                 unsigned=$(deploy_commit "$c4" "$d3" none)
                 beside=$(deploy_commit "$c3" "$d1")
+                at_once=$(TRAILER=$'\nServers: all at once' deploy_commit "$c4" "$d3")
                 mkdir $out
-                for id in c1 c2 c3 c4 d1 d2 d3 d4 unsigned beside; do
+                for id in c1 c2 c3 c4 d1 d2 d3 d4 unsigned beside at_once; do
                   echo "$id=''${!id}" >>$out/ids
                   git -C origin.git update-ref "refs/kept/$id" "''${!id}"
                 done
@@ -470,6 +471,17 @@ in
 
               state "$d3" "$d3" "$d3" "$d3"
               expect never-backwards 0 "$d3 $d3 $d3" "no wave branch moved"
+
+              # After a release to all servers at once nothing is left to
+              # move, whatever a server says of it; should a wave branch stand
+              # behind it, the release goes on in order.
+              obs; everyone_seen; rej pyrite "$at_once" "$c4" $h
+              state "$at_once" "$at_once" "$at_once" "$at_once"
+              expect all-at-once 0 "$at_once $at_once $at_once" "every wave branch is at deploy"
+              obs; everyone_seen
+              for host in argentum pyrite; do conv "$host" "$at_once" "$c4" $h; done
+              state "$at_once" "$d3" "$d3" "$d3"
+              expect all-at-once-behind 0 "$at_once $d3 $d3" "deploy-wave-2 moved to ''${at_once:0:12}"
 
               obs; everyone_seen
               for host in argentum pyrite; do conv "$host" "$d2" "$c2" $((3 * h)); done

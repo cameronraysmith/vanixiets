@@ -2,8 +2,8 @@
 # (modules/lib/composition.nix) gives each named module in a fixture import
 # tree the route of its nearest named or host ancestor, and the
 # compositionRoutes judge finds one failure each for a named module under an
-# unknown importer, a clan service under a label it does not know, and a
-# tree without the host's own module. The fixtures are literals.
+# unknown importer, a clan service under a label it does not know, a module of
+# the runtime tests, and a tree without the host's own module. The fixtures are literals.
 { self, lib, ... }:
 {
   perSystem =
@@ -71,6 +71,12 @@
         ])
       ];
 
+      testModule = known ++ [
+        (nixos (quoted "machines/nixos/h") "/src/modules/machines/nixos/h/default.nix" [
+          (nixos "vm-test-stand-in" "/src/modules/clusters/stand-in.nix" [ ])
+        ])
+      ];
+
       show = map (r: "${r.name} ${r.route} ${r.parentFile}");
     in
     lib.optionalAttrs (system == "x86_64-linux") {
@@ -89,6 +95,10 @@
           };
           clanServiceRelabelled = {
             graph = relabelledClan;
+            problems = 1;
+          };
+          runtimeTestModule = {
+            graph = testModule;
             problems = 1;
           };
           labelsNoLongerMatched = {
@@ -130,6 +140,15 @@
               ];
             message = "routeFailures on an empty graph gave ${
               builtins.toJSON (self.lib.routeFailures "nixos" "h" [ ])
+            }";
+          }
+          {
+            assertion =
+              self.lib.routeFailures "nixos" "h" testModule == [
+                "vm-test-stand-in reaches h from /src/modules/machines/nixos/h/default.nix; it is for the machines of runtime tests only"
+              ];
+            message = "routeFailures on a runtime test's module gave ${
+              builtins.toJSON (self.lib.routeFailures "nixos" "h" testModule)
             }";
           }
           {

@@ -4,6 +4,12 @@
 
 Proposed
 
+## Superseded in part, 24 December 2026
+
+A new cluster is described in `modules/clusters/<name>/`, and its parts are deferred modules in `modules/kubernetes/` (`openspec/changes/k3s-nixos-vm-tests/design.md`, D12).
+A flake-parts module can carry such a part as a value, so the separation described below is no longer needed.
+The tree outside `modules/` was a stopgap for the k3d experiment and stays until that goes.
+
 ## Context
 
 The vanixiets infrastructure uses deferred module composition via flake-parts with import-tree auto-discovery:

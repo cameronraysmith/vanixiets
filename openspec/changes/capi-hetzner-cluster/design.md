@@ -1,8 +1,11 @@
 ## Context
 
-This change is the second half of the plan `openspec/changes/k3s-nixos-vm-tests/` begins.
-That change proves the core of `kubernetes/clusters/cryolite` inside NixOS VMs (S0–S2); this one takes the same node closure to Hetzner under Cluster API (S3, S4), adds the administrative overlay afterwards (S4b), and holds the render-only cloud variants until a second cloud is real (S5).
+This change builds on `openspec/changes/k3s-nixos-vm-tests/`, the parent change.
+That change says how every new cluster starts, from a Git branch with our programs as fixed Nix store paths, and tests that start in virtual machines. It also says what must hold before the first real cluster, signed commits among it.
+This change plans one such cluster, `cryolite`, on Hetzner under Cluster API (S3, S4), an administrative overlay afterwards (S4b), and render-only variants for other clouds (S5).
+Whether a cluster on Hetzner is wanted, and when, is not decided.
 The decisions it implements are recorded in ADR-009 (Cluster API, cluster-api-k3s, CAPH, the `platform` sum, image path O1, handler B, the deferred overlay) and ADR-010 (identity tiers T0/T1/T2, bootstrap levels L0–L3, machines M1–M6, `contentFrom.secret` delivery, no seed host); this document does not restate them, it fixes how the S3–S5 artifacts satisfy them and where each artifact sits.
+The words T0, T1, L0 to L3 and M1 to M6 are those of ADR-010 D10.1, D10.2 and D10.5.
 Scope inherits the parent's constraints: `local` and `local-k3d` are frozen prototypes, nothing here edits them, and the only edits to existing files are additive.
 The charter-v1 review (ADR-009 D9.18–D9.21, ADR-010 D10.8) names the cluster `cryolite`, releases Hetzner spend one flake revision at a time behind `VANIXIETS_HETZNER_SPEND_APPROVED`, makes the etcd-S3 bucket fleet-level Terranix infrastructure, and narrows S5 to GCP; the programme-level view is `docs/notes/development/kubernetes/cryolite-charter.md`.
 
@@ -12,7 +15,7 @@ Node identity is disposable: a node that CAPH replaces has a new `Machine` name,
 The Hetzner path needs a throwaway server to make a snapshot because Hetzner Cloud has no image-upload API (ADR-010 F10.5, read in CAPH's documentation); that quirk is hidden inside `platform.hetzner`'s effect and never surfaces in a CR (ADR-009 D9.16).
 
 Boundaries named once for the whole document: Cluster API core, CAPH, cluster-api-k3s, k3d, clusterctl, hcloud, and cloud-init are vendored and consumed at pinned revisions from nixpkgs or from vendored release manifests; the `platform` sum, the `capi` modules, the bootstrap seam, the shim, the handler recipe, the snapshot effect, the goldens, and the regulators are first-party.
-Source-versus-delivered: the `capi-cryolite` tree is source in `kubernetes/modules/capi/` and `kubernetes/clusters/cryolite/`, delivered as rendered YAML applied to the management cluster; the node image is source in `modules/machines/nixos/cryolite-{server,agent}.nix`, delivered as a Hetzner snapshot whose label is the only thing a CR sees.
+Source-versus-delivered: the `capi-cryolite` tree is source in `modules/kubernetes/capi/` and `modules/clusters/cryolite/`, delivered as rendered YAML applied to the management cluster; the rest of the cluster is source in `modules/clusters/cryolite/`, delivered as files in the cluster branch; the node images are source in `modules/clusters/cryolite/nodes.nix`, each delivered as a Hetzner snapshot whose label is the only thing a CR sees.
 
 ## Goals / Non-Goals
 
@@ -24,7 +27,7 @@ Goals
 
 Non-Goals
 - Implementing anything; this change is planning-only.
-- Any edit to the frozen prototypes, the k3d workflow, the flake inputs, the existing ZeroTier network, or any existing Clan machine.
+- Any edit to the frozen prototypes, the k3d workflow, the existing ZeroTier network, or any existing Clan machine.
 - Handler A, `platform.gcp` beyond its deferred S5 golden, `platform.aws` and `platform.kubevirt` beyond their evaluation errors, ClusterMesh, and a second cluster.
 - Any Hetzner Cloud API call whose flake revision the owner has not released through the spend gate (D10).
 
@@ -34,7 +37,7 @@ Non-Goals
 
 Handler B is the effect `apps.k8s.mgmt-k3d`, run on stibnite (M1).
 It creates a k3d cluster on stibnite's Colima Docker (M3), runs `clusterctl init --config <store path>/clusterctl.yaml --core cluster-api:<v> --bootstrap k3s:<v> --control-plane k3s:<v> --infrastructure hetzner:<v>` with the override's `providers[]` `url`s pointing at store paths of the vendored release manifests (`modules/kubernetes/capi/providers.nix`), applies the T0 `Secret`s and the rendered `capi-cryolite` tree, waits for the workload control plane to report `Ready`, runs `clusterctl move --to-kubeconfig cryolite`, and deletes the k3d cluster.
-It is an effect and not a check because it needs Docker, network access to Hetzner and GHCR, and the Hetzner API token, none of which a sandboxed derivation has; its transcript in the S3 and S4 PRs is the evidence, and every step that reaches the Hetzner Cloud API is behind the gate of D10.
+It is an effect and not a check because it needs Docker, network access to Hetzner and to the providers' image registries, and the Hetzner API token, none of which a sandboxed derivation has; its transcript in the S3 and S4 PRs is the evidence, and every step that reaches the Hetzner Cloud API is behind the gate of D10.
 The contract a handler must satisfy is: a kubeconfig on stibnite, those three providers `Ready`, the `capi-cryolite` tree and the T0 `Secret`s applied unchanged, and `clusterctl move --to-kubeconfig cryolite` succeeding.
 Handler A (`virtualisation.host.pkgs` QEMU VM of the k3s closure, Darwin/HVF) is deferred and must satisfy the same contract when added; nothing in the CRs or the Secrets names the handler.
 Boundary: k3d, clusterctl, and the provider manifests are vendored; the override, the recipe, and the contract test are first-party.
@@ -42,24 +45,26 @@ This is the one place the design accepts a Docker dependency on stibnite; it is 
 
 ### D2: The `capi-cryolite` tree is rendered by easykubenix and regulated by a golden, Hetzner only until S5 [ADR-009 D9.1, D9.6, D9.10, D9.16]
 
-`kubernetes/modules/capi/` renders the cloud-invariant core (`Cluster`, `KThreesControlPlane`, `KThreesConfigTemplate`, `MachineDeployment`, `MachineHealthCheck`); `kubernetes/modules/platform/hetzner.nix` alone renders `HetznerCluster` and the two `HCloudMachineTemplate`s and sets `imageName` from the per-role snapshot label; `kubernetes/clusters/cryolite/topology.nix` fixes `platform = hetzner`, one server, one agent.
-`checks.k8s-capi-render-cryolite` diffs the render against `kubernetes/tests/cryolite/golden/capi/`.
+`modules/kubernetes/capi/` renders the cloud-invariant core (`Cluster`, `KThreesControlPlane`, `KThreesConfigTemplate`, `MachineDeployment`, `MachineHealthCheck`); `modules/kubernetes/platform/hetzner.nix` alone renders `HetznerCluster` and the two `HCloudMachineTemplate`s and sets `imageName` from the per-role snapshot label; `modules/clusters/cryolite/topology.nix` fixes `platform = hetzner`, one server, one agent.
+`checks.k8s-capi-render-cryolite` diffs the render against `modules/clusters/cryolite/tests/golden/capi/`.
 `platform.kubevirt` and `platform.aws` are declared and `throw` a distinct evaluation error naming the variant (ADR-009 D9.20); `gcp` is declared, render-only, and the sole S5 variant.
 `checks.k8s-capi-render-cryolite` compares per-object files under `golden/capi/`, so a diff names the object (Q5, accepted).
-The hash chain the parent establishes (`clusters/cryolite → k8s-oci-cryolite → k3s-flux.nix → cryolite-server closure`) is extended here by two links: `→ snapshot label → capi-cryolite`, so one flake revision determines the CRs.
+The label ties the CRs to the node: `cryolite-server` closure `→ snapshot label → capi-cryolite`, so one flake revision determines the nodes. What runs on them is determined by the commit of the cluster branch.
 Boundary: the CRD schemas are vendored; the rendering modules and golden are first-party.
 
 ### D3: T0 material is delivered only through `contentFrom.secret`; the bootstrap template names no node [ADR-010 D10.4, D10.6; ADR-009 D9.7]
 
-The rendered `KThreesControlPlane.spec.kthreesConfigSpec.files[]` and `KThreesConfigTemplate.spec.template.spec.files[]` carry every T0 item as `contentFrom.secret{name,key}` referencing a management-cluster `Secret` named `cryolite-<item>`: the token and CA drop-ins under `/etc/rancher/k3s/config.yaml.d/`, the etcd-S3 credentials (server), the Flux age-key `Secret` manifest under `/var/lib/rancher/k3s/server/manifests/` (server), the SSH CA private key for boot-time host-key signing (both, deleted after use), and the cosign and SSH CA public material (both; may equally be baked into the image).
+The rendered `KThreesControlPlane.spec.kthreesConfigSpec.files[]` and `KThreesConfigTemplate.spec.template.spec.files[]` carry every T0 item as `contentFrom.secret{name,key}` referencing a management-cluster `Secret` named `cryolite-<item>`: the token and CA drop-ins under `/etc/rancher/k3s/config.yaml.d/`, the etcd-S3 credentials (server), the Flux age-key `Secret` manifest under `/var/lib/rancher/k3s/server/manifests/` (server), and the SSH CA private key for boot-time host-key signing (both, deleted after use). The SSH CA's public key is in the image.
 Inline `content` is forbidden for T0 items; the `k8s-node-identity-free-cryolite` regulator of the parent takes the rendered `capi-cryolite` tree as an added input.
-The root `OCIRepository` digest travels the same way (ADR-009 D9.7), so a configuration bump rolls control-plane machines; accepted in revision 1 (parent A1) and unchanged.
+What Flux needs and is not secret does not travel this way: the node image holds Flux, Cilium, the `GitRepository` with `spec.verify`, the first `Kustomization` and the public keys that sign commits, laid in by the parent's NixOS module.
+A change of configuration is therefore a commit to the cluster branch and rolls no machine; a change of k3s, Flux, Cilium or a ready-made image changes the node image and does.
 Boundary: `contentFrom.secret` is cluster-api-k3s' vendored mechanism (ADR-010 F10.2, read in source); which items travel and where they land is first-party.
 
 ### D4: One bootstrap seam in the production module; the NoCloud leaf regulates the cloud-init half [ADR-009 D9.8, D9.9; ADR-010 R10.3–R10.4]
 
+This decision builds on the `k3s-server` module. Whether the nodes of new clusters use that module or `cluster-node` is an open question of the parent's design, whose default would retire `k3s-server`; silence adopts nothing, and if the default is chosen the seam moves to `cluster-node`.
 `modules/nixos/k3s-server/capi-bootstrap.nix` adds `k3s-server.bootstrap = "clan-vars" | "cloud-init"`; `cloud-init` enables `services.cloud-init` with the NoCloud datasource only, installs the shim at `/opt/install.sh` (which ignores `INSTALL_K3S_*`, links the closure's `k3s`, and starts `k3s.service` reading `services.k3s.configPath`), and orders `k3s.service` after `cloud-final.service`.
-`vm-k3s-capi-bootstrap` (`modules/checks/vm-k3s-capi-bootstrap.nix`) boots the `cryolite-server` image with a seed ISO whose `user-data` is the rendered bootstrap template with the `contentFrom.secret` entries resolved against the parent's test-only fixtures, exactly as the provider would resolve them; a second boot from a fresh disk and the same seed yields distinct host keys, both valid under the fixture SSH CA, and the CA private key is absent from the disk after `k3s.service` is active.
+`vm-k3s-capi-bootstrap` (`vmTests.x86_64-linux.vm-k3s-capi-bootstrap`, `modules/vm-tests/vm-k3s-capi-bootstrap.nix`, run on pyrite) boots the `cryolite-server` image with a seed ISO whose `user-data` is the rendered bootstrap template with the `contentFrom.secret` entries resolved against secrets made for the test and never committed, exactly as the provider would resolve them; a second boot from a fresh disk and the same seed yields distinct host keys, both valid under the test's SSH CA, and the CA private key is absent from the disk after `k3s.service` is active.
 The leaf's `runcmd` text is taken from cluster-api-k3s' own fixture (`INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_EXEC='server' sh /opt/install.sh`) so the oracle is the provider's output, not the design's paraphrase (accepted in revision 1; the shim ignores `INSTALL_K3S_EXEC`).
 Boundary: cloud-init and its NoCloud datasource are vendored; the seam, the shim, and the leaf are first-party.
 Verified-versus-inferred: that NixOS boots from a CAPI-shaped NoCloud seed and the shim starts `k3s.service` is inferred (ADR-009 R9.d); this leaf is its discharge.
@@ -112,8 +117,15 @@ The deferred S5 renders `platform.gcp` only, with a GCS bucket from the existing
 
 ### D9: S5 is specified, marked, and unscheduled
 
-The cross-variant core-equivalence golden, the ClusterMesh preconditions, the dataplane allowlist derivation, and the `gcp` variant keep their requirements in `capi-cluster-rendering` with an `[S5, deferred]` marker; `tasks.md` lists S5 as a stage with no unchecked task and a note that scheduling it is a separate decision.
+The cross-variant core-equivalence golden, the ClusterMesh preconditions, the dataplane allowlist derivation, and the `gcp` variant keep their requirements in `capi-cluster-rendering` with an `[S5, deferred]` marker; `tasks.md` lists S5 as a stage with no task and a note that scheduling it is a separate decision.
 The `aws` variant is no longer part of S5 (D11).
+
+### D12: `cryolite` follows the parent change's start
+
+- The parent's requirements for every new cluster hold here without being repeated: Flux at boot, one Git branch, fixed store paths through nixkube, ready-made images by digest, programs in the cache before their commit, and the safe replacement of a Deployment. `cryolite` would be a real cluster, so its commits are signed as well.
+- **Where each thing comes from**: the node image holds what D3 lists; the management cluster hands over the secrets; the cluster branch holds nixkube, the programs, certificates, the Gateway, and in S4b the overlay gateway.
+- **What a running cluster reads**: the Git host of its branch and the fleet's binary cache. They are services, not machines that someone sets up for `cryolite`; while either is away, running programs go on and updates wait.
+- **Where the parent's rules do not fit yet**: Q16, Q17 and Q18 below. The defaults given there are proposals; no one has agreed to them.
 
 ## Risks / Trade-offs
 
@@ -128,14 +140,17 @@ The `aws` variant is no longer part of S5 (D11).
 
 ## Migration Plan
 
-S3 follows the parent's S2; S4 follows S3 and explicit approval; S4b follows S4; S5 is unscheduled.
+S3 follows the parent's runtime tests; S4 follows S3, the parent's tasks before the first real cluster, the decision that a cluster on Hetzner is wanted, and the released revision of D10; S4b follows S4; S5 is unscheduled.
 Nothing is migrated: `cryolite` is new, the prototypes are frozen, and the fleet hosts keep Terranix, nixos-anywhere, and Clan install.
 Rollback of S3 is deleting the `[add]` paths; rollback of S4 is `hcloud` deletion of M5, M6, the load balancer, and the snapshots, which the same effects can perform; rollback of S4b is removing the inventory instance and the gateway `Deployment`.
 
 ## Open Questions
 
 The owner answered Q1–Q7 in the charter-v1 review; each is recorded with its resolution and the decision that carries it.
-Questions that remain open for this change are carried in the charter (`docs/notes/development/kubernetes/cryolite-charter.md` §"Open questions").
+Q16 to Q18 came with the start from Git and are open; their numbers are free in the charter too.
+Files and tests of this change may build on their defaults up to the first step that bills Hetzner (S4.0).
+The parent's requirements for every new cluster are not reworded for any of the three until they are answered.
+Further open questions are in the charter (`docs/notes/development/kubernetes/cryolite-charter.md` §"Open questions").
 
 - Q1 [resolved] S4 spend: approved in principle, released per flake revision through `VANIXIETS_HETZNER_SPEND_APPROVED` (D10); no blanket approval exists.
 - Q2 [resolved] etcd-S3 bucket: fleet-level Terranix, Hetzner Object Storage, with the provider fallback and the believed-unverified `hcloud` provider gap recorded (D8).
@@ -144,3 +159,7 @@ Questions that remain open for this change are carried in the charter (`docs/not
 - Q5 [resolved] `k8s-capi-render-cryolite` compares per-object files under `golden/capi/` (D2).
 - Q6 [resolved] Handler B is the effect `apps.k8s.mgmt-k3d` with a recorded transcript (D1).
 - Q7 [resolved] the SSH CA signs host keys on the node at boot; `vm-k3s-capi-bootstrap` discharges ADR-010 R10.e (D4).
+- Q16 [open] Does the cloud-controller manager come before Flux? cluster-api-k3s starts nodes with the taint `node.cloudprovider.kubernetes.io/uninitialized` (A17), which only a cloud-controller manager removes. Neither Flux as `flux install` renders it nor k3s's CoreDNS tolerates that taint (read in their manifests, not tried), so a manager that comes from the branch would never arrive. Default: NixOS lays it in beside Flux, with its Hetzner token as a T0 `Secret`. The parent's requirement `NixOS installs Flux at boot` lists what may stand beside Flux and would have to name it.
+- Q17 [open] Do the Cluster API objects of `cryolite` go into its branch after the pivot? The parent allows no other source of cluster objects. But a commit that changes an `imageName` or a replica count makes CAPH create servers, so a push would spend money without the gate of D10. Default: they stay out of the branch and are applied by an effect behind the gate, which would be one exception to the parent's requirement `Everything else comes from the cluster branch`. The providers' own manifests cost nothing and come from the branch.
+- Q18 [open] How is the overlay gateway of S4b replaced? The parent asks every Deployment of ours for `maxUnavailable: 0`, which runs the old and the new copy side by side. One peer key on one host network allows a single copy. Default: the gateway would be an exception that stops before it starts again; the public path of S4 stays open meanwhile.
+- Q19 [open] Where do the golden files of the Cluster API objects keep the image label? They are committed on `main`, and the label holds the hash of a node's closure, so every update of nixpkgs changes them, which the parent avoids for our store paths. Default: the golden files hold a placeholder, and the check compares the label with the computed one separately.

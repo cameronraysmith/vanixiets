@@ -1,0 +1,41 @@
+# GreptimeDB runs from a store path that nixkube mounts, with the users that Flux
+# decrypted. The last step looks at the Secret without printing its text.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: greptimedb
+spec:
+  namespace: default
+  steps:
+    - name: ready
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: greptimedb
+                namespace: default
+              spec:
+                template:
+                  spec:
+                    (volumes[?csi.driver == 'nixkube'] | length(@)): 1
+                    (containers[?starts_with(command[0], '/nix/store/')] | length(@)): 1
+              (status.observedGeneration == metadata.generation): true
+              (status.updatedReplicas == spec.replicas): true
+              (status.readyReplicas == spec.replicas): true
+    - name: decrypted-users
+      try:
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: greptimedb-users
+                namespace: default
+                labels:
+                  kustomize.toolkit.fluxcd.io/name: apps
+        - assert:
+            resource:
+              (contains(base64_decode(x_k8s_get($client, 'v1', 'Secret', 'default', 'greptimedb-users').data.users), '=')): true
+              (contains(base64_decode(x_k8s_get($client, 'v1', 'Secret', 'default', 'greptimedb-users').data.users), 'ENC[')): false

@@ -52,11 +52,11 @@ from datetime import datetime, timezone
 from deploy_branch import (
     SHA,
     Refusal,
+    candidates,
     clone,
+    deploy_line,
     fetch_branch,
-    git,
     is_ancestor,
-    named_main,
     push,
     remote_heads,
     require_signer,
@@ -116,34 +116,6 @@ def require_current(config, observations, now):
     missing = sorted({h for w in config["waves"][:-1] for h in w["hosts"] if h in config["converging"] and h not in reporting})
     if missing:
         raise Refusal(f"the observations do not say when {', '.join(missing)} last reported")
-
-
-def deploy_line(source):
-    """The releases on source's first-parent line, newest first, as (commit,
-    Main: commit, committer time), and the commit naming no Main: that ends
-    the line, or None."""
-    releases = []
-    for entry in filter(None, git("log", "-z", "--first-parent", "--format=%H %ct%n%B", source).stdout.split("\0")):
-        head, _, message = entry.partition("\n")
-        commit, made = head.split()
-        main = named_main(message)
-        if main is None:
-            return releases, commit
-        releases.append((commit, main, int(made)))
-    return releases, None
-
-
-def candidates(line, end, target, branch, source_branch):
-    """The releases of the line ahead of target, newest first. A target that
-    is neither on the line nor its end is refused."""
-    found = []
-    for release in line:
-        if release[0] == target:
-            return found
-        found.append(release)
-    if target not in (None, end):
-        raise Refusal(f"{branch} {target[:12]} is not on {source_branch}'s first-parent line; a person must move {branch}")
-    return found
 
 
 def first_without_line(line, ahead, commit, lines):

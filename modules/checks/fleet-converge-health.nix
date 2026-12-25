@@ -264,7 +264,7 @@ in
                 collector: (if $class == "nixos" then "opentelemetry-collector" else "org.nixos.otelcol" end)
               }' >"$r/health.json"
               export FLEET_CONVERGE_HEALTH_CONFIG=$r/health.json
-              late= comin_status=done comin_error= window=300 stays= before=
+              late= comin_status=done comin_error= window=300 stays= before= trailer=
             }
 
             # judge: arm the watcher, switch (unless $stays), run the health
@@ -289,7 +289,7 @@ in
               if [ "$class" = darwin ]; then path=$PATH; else path=''${before:+$before:}$unit; fi
               start=$SECONDS
               [ -z "$comin_status" ] || export COMIN_STATUS=$comin_status COMIN_ERROR_MSG=$comin_error
-              COMIN_GENERATION=${uuid} COMIN_GIT_SHA=dddd COMIN_GIT_MSG="$(printf 'deploy: main mmmm\n\nMain: mmmm')" \
+              COMIN_GENERATION=${uuid} COMIN_GIT_SHA=dddd COMIN_GIT_MSG="$(printf 'deploy: main mmmm\n\nMain: mmmm%b' "$trailer")" \
                 PATH=$path "$health" >"$r/health.log" 2>&1 && status=0 || status=$?
               took=$((SECONDS - start))
               unset COMIN_STATUS COMIN_ERROR_MSG
@@ -331,6 +331,15 @@ in
 
             passing() {
               setup pass nixos
+              judge
+              passes
+            }
+
+            # The second trailer of a release that every server takes at once
+            # leaves the Main: commit readable.
+            passingAtOnce() {
+              setup "pass at once" nixos
+              trailer='\nServers: all at once'
               judge
               passes
             }
@@ -642,7 +651,7 @@ in
               [ -z "$(find "$TMPDIR/apart" -name '*.failed')" ] || failed=1
             }
 
-            for run in passing windowEnded failedUnit cominRecordsTheDeploymentAsFailed \
+            for run in passing passingAtOnce windowEnded failedUnit cominRecordsTheDeploymentAsFailed \
               darwinCominRecordsTheDeploymentAsFailed cominGivesNoStatus cominGivesAnotherStatus wrongClosure \
               unreachableCache cacheBackWithinTheSettle cacheRefusesTheDefaultAgent unreachableForge privateForge collectorDown \
               recordNamesAnotherClosure holdForAnotherClosureAfterTheActivation cominStatusNeverAnswers failedBeforeTheArm \

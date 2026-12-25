@@ -50,7 +50,7 @@ SBC also says nothing about data from outside the model's prior predictive distr
 
 ## Data contract
 
-The tables follow `preferences-data-modeling`: one Arrow schema for each table, versioned tables in Lance, Arrow record batches in memory, DataFusion for queries.
+The tables follow `preferences-data-modeling`: one Arrow schema for each table, versioned tables in Lance, Arrow record batches in memory, DataFusion for queries, or Polars in Python batch jobs.
 Parquet files and DuckDB are the alternative for a project that already uses them.
 One runtime owns each table and commits every write to it; the others read it or hand Arrow data over, through the C Data Interface within a process and as Arrow IPC between processes.
 

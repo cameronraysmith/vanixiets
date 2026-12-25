@@ -1041,7 +1041,7 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 | `release` | release: a commit on the branch `deploy` signed with a steering key | `release`, `commit`, `position`, `ts` | `release` | `ts` |
 | `deploy_head` | reading of the head of `deploy`, every 15 min | `head`, `unreleased`, `unreleased_since`, `ts` | `head` | `ts` |
 | `eval_run` | nixbot evaluation, from its `evaluation finished` journal line | `build_id`, `evaluator`, `evaluator_version`, `workers`, `max_memory_mib`, `memory_max_bytes`, `memory_peak_bytes`, `oom_kill`, `wall_ms`, `user_ms`, `system_ms`, `budget_kills`, `worker_kills`, `exit_status`, `ts` | `build_id` | `ts` |
-| `runtime_test_result` | runtime test in a weekly run on pyrite | `host`, `test`, `revision`, `drv_path`, `class`, `limit_s`, `outcome`, `script_ms`, `build_ms`, `finished_at` | `host`, `test` | `finished_at` |
+| `runtime_test_result` | runtime test in a weekly run on pyrite | `host`, `test`, `revision`, `drv_path`, `class`, `limit_s`, `outcome`, `script_ms`, `build_ms`, `available_mib`, `zfs_cache_mib`, `needed_mib`, `reason`, `finished_at` | `host`, `test` | `finished_at` |
 | `login_event` | login a collecting NixOS host's sshd accepted | `host`, `account`, `method`, `key_type`, `fingerprint`, `source_address`, `source_port`, `pid`, `detail`, `boot_id`, `received_at`, `ts` | `host`, `account`, `method`, `key_type`, `fingerprint`, `source_address`, `source_port`, `pid` | `ts` |
 
 - `ci_attribute.status` is nixbot's attribute status: `succeeded`, `skipped_local` (already in the cache, not built), `failed`, `failed_eval`, `dependency_failed`, `ignored_failure`, `cancelled`, `building` or `pending`.

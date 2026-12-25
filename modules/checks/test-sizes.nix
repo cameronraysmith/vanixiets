@@ -4,7 +4,8 @@
 # attribute name. `class` is the class of one cold run as the
 # preferences-nix-checks-architecture skill's references/test-sizes.md defines
 # it; `measured = false` marks a class no run backs yet (design D4); `reason`
-# records why a check is large, or why a class is what it is.
+# records why a check is large, or why a class is what it is; `guestMemoryMiB`
+# makes the weekly run ask for memory before it starts a runtime test.
 #
 # Entries are literal or depend only on `system`: reading them must force no
 # derivation and no nixpkgs. The option is not transposed into a flake output.
@@ -55,6 +56,11 @@ let
         default = true;
         description = "Whether a measured run backs the class.";
       };
+      guestMemoryMiB = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = null;
+        description = "A runtime test's memory: the sum its VMs are configured with, or a measured peak recorded beside it. The weekly run starts the test only with this much and a margin usable; null starts it unasked.";
+      };
     };
   };
   entries =
@@ -81,13 +87,13 @@ in
       { config, ... }:
       lib.attrNames (lib.filterAttrs (_: e: e.class == "enormous") config.testSizes.vmTests)
     );
-    # Every x86_64-linux runtime test's class and limit, which
+    # Every x86_64-linux runtime test's class, limit and memory, which
     # enormous-tests.service reads from the revision it builds and records
     # beside each result (design D11).
     runtimeTestSizes = withSystem "x86_64-linux" (
       { config, ... }:
       lib.mapAttrs (_: e: {
-        inherit (e) class;
+        inherit (e) class guestMemoryMiB;
         limit = testSizeLimits.${e.class};
       }) config.testSizes.vmTests
     );
