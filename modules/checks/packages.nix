@@ -190,7 +190,7 @@
             package-quarto-bin.class = "small";
             package-rauthy = {
               class = "large";
-              reason = "${packageBuild}; 32 minutes and 6 GB on Pyrite with the 4 cores the package allows itself, not yet measured where the gate builds it; over 15 minutes there, its two unoptimised tools are built with the release settings (design D11 of add-rauthy-sign-in-server)";
+              reason = "${packageBuild}; 24 min 51 s on Magnetite on 2026-12-24 with the recipe before the shorter one, whose time there is not measured yet (design D11 of add-rauthy-sign-in-server)";
               measured = false;
             };
             package-rauthy-instance = {
