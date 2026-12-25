@@ -166,13 +166,15 @@ brew_update() {
 }
 
 activate() {
-  local app="$1" target="$2" repo commit where
+  local app="$1" target="$2" repo directory flake commit where
   shift 2
   if [ -z "$rev" ]; then
     brew_update "$app"
     exec nix --accept-flake-config run ".#$app" -- "$target" . "$@"
   fi
   repo="$(git rev-parse --show-toplevel)"
+  # Where the flake lies in the repository, empty at its top.
+  directory="$(git -C "$(vanixiets-root)" rev-parse --show-prefix)"
   git -C "$repo" fetch -q origin main
   resolve "$rev"
   git -C "$repo" cat-file -e "$floor^{commit}" 2>/dev/null ||
@@ -193,7 +195,9 @@ activate() {
   git -C "$clone" checkout -q --detach "$commit"
   echo "vanixiets-activate: $app $target from $rev $commit ($where)"
   brew_update "$app"
-  nix --accept-flake-config run "$clone#$app" -- "$target" "$clone" "$@"
+  flake="$clone/$directory"
+  flake="${flake%/}"
+  nix --accept-flake-config run "$flake#$app" -- "$target" "$flake" "$@"
 }
 
 [ "$#" -ge 1 ] || usage

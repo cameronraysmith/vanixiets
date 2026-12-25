@@ -7,7 +7,12 @@
 { ... }:
 {
   perSystem =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      config,
+      ...
+    }:
     {
       apps.list-packages-json = {
         type = "app";
@@ -17,6 +22,7 @@
             runtimeInputs = [
               pkgs.coreutils
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.jq
             ];
             text = builtins.readFile ./list-packages-json.sh;

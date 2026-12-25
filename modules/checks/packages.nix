@@ -220,6 +220,10 @@
             package-seed-age-key.class = "small";
             package-ssh-sk.class = "small";
             package-stack-land.class = "small";
+            package-vanixiets-root = {
+              class = "small";
+              measured = false;
+            };
             package-stencil-tern = {
               class = "medium";
               measured = false;
@@ -416,6 +420,10 @@
             package-seed-age-key.class = "medium";
             package-ssh-sk.class = "medium";
             package-stack-land.class = "medium";
+            package-vanixiets-root = {
+              class = "small";
+              measured = false;
+            };
             package-tart-guest-agent.class = "medium";
             package-terraform.class = "small";
             package-test-account-reset.class = "small";

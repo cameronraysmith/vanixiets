@@ -19,6 +19,7 @@
           pkgs.coreutils
           pkgs.gawk
           pkgs.git
+          config.packages.vanixiets-root
           pkgs.gnugrep
           pkgs.gnused
           pkgs.jq

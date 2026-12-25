@@ -90,7 +90,7 @@ while [ $# -gt 0 ]; do
 done
 
 # resolve the repo before redirecting $HOME so git config still reads normally.
-repo_root="$(git rev-parse --show-toplevel)"
+repo_root="$(vanixiets-root)"
 
 # fully isolated throwaway environment. the real $HOME / ~/.claude / ~/.config
 # are never read or written: apm install writes apm.yml + .gitignore into $PWD

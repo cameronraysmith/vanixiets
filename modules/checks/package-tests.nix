@@ -56,6 +56,7 @@
         stack-land = [ "integration" ];
         tlx = [ "models" ];
         transcribe-audio = [ "unit" ];
+        vanixiets-root = [ "directories" ];
         vanixiets-docs = [
           "e2e"
           "e2e-action-negative-control"
@@ -178,6 +179,10 @@
             package-renovate-test-version.class = "small";
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "small";
+            package-vanixiets-root-test-directories = {
+              class = "small";
+              measured = false;
+            };
             package-tlx-test-models = {
               class = "medium";
               measured = false;
@@ -256,6 +261,10 @@
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "medium";
             package-tart-guest-agent-test-closure.class = "medium";
+            package-vanixiets-root-test-directories = {
+              class = "small";
+              measured = false;
+            };
             package-tlx-test-models = {
               class = "medium";
               measured = false;

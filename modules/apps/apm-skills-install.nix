@@ -10,6 +10,7 @@
     {
       pkgs,
       lib,
+      config,
       ...
     }:
     {
@@ -21,6 +22,7 @@
             runtimeInputs = [
               pkgs.apm
               pkgs.git # repo root resolution
+              config.packages.vanixiets-root
               pkgs.yq-go
               pkgs.coreutils
               pkgs.findutils

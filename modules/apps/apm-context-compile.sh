@@ -174,7 +174,7 @@ if [ "${auto}" -eq 1 ] && [ "${explicit_tier}" -eq 0 ]; then
   fi
 fi
 
-repo_root="$(git rev-parse --show-toplevel)"
+repo_root="$(vanixiets-root)"
 cd "${repo_root}"
 
 # guard: refuse to run against anything but this repository's producer

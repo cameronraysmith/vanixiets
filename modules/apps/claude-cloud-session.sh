@@ -71,7 +71,7 @@ disabled="transcript publishing is disabled (the repository is public), so this 
 
 # The caller's checkout, read only: its top level for logs/, and its origin.
 context() {
-  toplevel=$(git rev-parse --show-toplevel 2>/dev/null) || die "run it from a checkout of the repository" 2
+  toplevel=$(vanixiets-root 2>/dev/null) || die "run it from a checkout of the repository" 2
   sessions=$toplevel/logs/claude-sandbox/sessions
   index=$sessions/index.tsv
   remote=$(git -C "$toplevel" remote get-url origin 2>/dev/null) || die "the checkout has no origin remote"

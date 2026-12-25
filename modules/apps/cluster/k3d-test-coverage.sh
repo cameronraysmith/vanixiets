@@ -477,7 +477,7 @@ main() {
     # Resolve test directory relative to the invoking worktree so the
     # flake app is location-independent.
     local repo_root
-    repo_root=$(git rev-parse --show-toplevel)
+    repo_root=$(vanixiets-root)
     local test_dir="${repo_root}/kubernetes/tests/local-k3d"
 
     local report_dir

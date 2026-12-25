@@ -49,7 +49,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#systems[@]} -gt 0 ] || systems=(x86_64-linux aarch64-darwin)
-repo=$(git rev-parse --show-toplevel)
+repo=$(vanixiets-root)
 [ -n "$rev" ] || rev=$(git -C "$repo" rev-parse HEAD)
 rev=$(git -C "$repo" rev-parse --verify "$rev^{commit}")
 
@@ -70,10 +70,10 @@ case $evaluators in
       Linux) attr="nixosConfigurations.$host.config.services.nixEvalLock" ;;
       *) echo "nix-eval-jobs-identity: no host configuration class for $(uname -s)" >&2; exit 2 ;;
     esac
-    stock_only=$("$NIX_STOCK" eval "git+file://$repo?rev=$rev#$attr.stockPackage" --apply 'p: p == null') || exit 2
+    stock_only=$("$NIX_STOCK" eval "$repo?rev=$rev#$attr.stockPackage" --apply 'p: p == null') || exit 2
     [ "$stock_only" = false ] || no_iets "$attr at ${rev:0:12}"
     for p in package stockPackage; do
-      "$NIX_STOCK" build --out-link "$tmp/$p" "git+file://$repo?rev=$rev#$attr.$p" || exit 2
+      "$NIX_STOCK" build --out-link "$tmp/$p" "$repo?rev=$rev#$attr.$p" || exit 2
     done
     iets_bin=$tmp/package/bin/nix-eval-jobs
     stock_bin=$tmp/stockPackage/bin/nix-eval-jobs-stock
@@ -92,7 +92,7 @@ for bin in "$iets_bin" "$stock_bin"; do
 done
 store_path() { readlink -f "$1" | cut -d/ -f1-4; }
 echo "  iets in nix-eval-jobs: $("$NIX_STOCK" path-info -r "$(store_path "$iets_bin")" | grep -E -- '^/nix/store/[0-9a-z]{32}-iets-[0-9]' | paste -sd ' ' -)"
-echo "  iets locked at ${rev:0:12}: $(git -C "$repo" show "$rev:flake.lock" | jq -r '.nodes[.nodes[.root].inputs.iets].locked.rev')"
+echo "  iets locked at ${rev:0:12}: $(git -C "$repo" show "$rev:./flake.lock" | jq -r '.nodes[.nodes[.root].inputs.iets].locked.rev')"
 
 # One line per attribute, sorted, holding only what must agree.
 project() {
@@ -101,7 +101,7 @@ project() {
 
 failed=0
 for sys in "${systems[@]}"; do
-  ref="git+file://$repo?rev=$rev#checks.$sys"
+  ref="$repo?rev=$rev#checks.$sys"
   for evaluator in stock iets; do
     case $evaluator in
       stock) bin=$stock_bin ;;

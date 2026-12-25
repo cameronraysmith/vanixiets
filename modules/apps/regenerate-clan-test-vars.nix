@@ -10,7 +10,12 @@
 { ... }:
 {
   perSystem =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      config,
+      ...
+    }:
     {
       apps.regenerate-clan-test-vars = {
         type = "app";
@@ -21,9 +26,10 @@
               pkgs.coreutils
               pkgs.findutils
               pkgs.git
+              config.packages.vanixiets-root
             ];
             text = ''
-              repo_root=$(git rev-parse --show-toplevel)
+              repo_root=$(vanixiets-root)
               cd "$repo_root"
               tests=("$@")
               if [ ''${#tests[@]} -eq 0 ]; then
