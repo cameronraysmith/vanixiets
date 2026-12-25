@@ -4,9 +4,14 @@
 # only the store and the tables the rules read, not devloop-ingest's
 # collection path.
 #
-# ConvergenceHeldOrWaiting: as deployed it returns no row; over fixture
-# hosts it lists the held and waiting ones, each waiting one with what it
-# waits for; each mutant changes the answer. ConvergenceWaitingForKey returns
+# As deployed, ConvergenceHeldOrWaiting, ConvergenceWaitingForKey and
+# ConvergenceBehind judge exactly the enrolled hosts that are not
+# observe-only. Rendered over fixture hosts of which none is enrolled, each
+# returns no row where it returns some with them enrolled.
+#
+# ConvergenceHeldOrWaiting: over fixture hosts it lists the held and waiting
+# ones, each waiting one with what it waits for; each mutant changes the
+# answer. ConvergenceWaitingForKey returns
 # exactly the host whose wait for its machine key no convergence ended.
 #
 # ReleaseAwaited: one row with the newest reading's unreleased merges, and no
@@ -116,6 +121,7 @@ let
   awaitedRule = convergenceRuleOf "ReleaseAwaited" self.lib.fleetConvergence;
   headRule = convergenceRuleOf "DeployHeadUnverified" self.lib.fleetConvergence;
   deployed = dailyListOf self.lib.fleetConvergence;
+  nobody = convergence: convergence // { enrolled = [ ]; };
   # Throwaway credentials of this test's store only.
   passwords = {
     admin = "alert-rule-sql-admin";
@@ -345,6 +351,7 @@ in
             from collections import Counter
 
             DEPLOYED = json.loads(${builtins.toJSON (builtins.toJSON deployed.expr)})
+            NOBODY_LISTED = json.loads(${builtins.toJSON (builtins.toJSON (dailyListOf (nobody fixture)).expr)})
             DAILY = json.loads(${builtins.toJSON (builtins.toJSON (dailyListOf fixture).expr)})
             NONE_LISTED = json.loads(${
               builtins.toJSON (
@@ -645,8 +652,8 @@ in
 
             with subtest("ConvergenceHeldOrWaiting returns no row with nothing to list or nothing enrolled"):
                 assert listed(NONE_LISTED) is None
-                assert "WHERE false)" in DEPLOYED, DEPLOYED
-                assert listed(DEPLOYED) is None
+                assert "FROM deploy_record WHERE false)" in NOBODY_LISTED, NOBODY_LISTED
+                assert listed(NOBODY_LISTED) is None
 
             with subtest("each ConvergenceHeldOrWaiting mutant changes the answer"):
                 MUTANTS = {
@@ -680,15 +687,28 @@ in
                 print(f"mutant {name} rejected: {got}", flush=True)
 
 
+            BEHIND_DEPLOYED = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" self.lib.fleetConvergence).expr)})
             KEY = json.loads(${builtins.toJSON (builtins.toJSON (keyRuleOf fixture).expr)})
+            KEY_NOBODY = json.loads(${builtins.toJSON (builtins.toJSON (keyRuleOf (nobody fixture)).expr)})
             KEY_DEPLOYED = json.loads(${builtins.toJSON (builtins.toJSON (keyRuleOf self.lib.fleetConvergence).expr)})
+
+            with subtest("the deployed convergence rules judge the enrolled hosts that are not observe-only"):
+                converging = sorted(json.loads(${builtins.toJSON (builtins.toJSON (lib.subtractLists self.lib.fleetConvergence.observeOnly self.lib.fleetConvergence.enrolled))}))
+                planned = re.findall(r"\('([a-z0-9-]+)', 'checks\.[^']+', \d+, (?:true|false), (true|false)\)", BEHIND_DEPLOYED)
+                judged = {"ConvergenceBehind": sorted(host for host, converges in planned if converges == "true")}
+                for name, query in (("ConvergenceHeldOrWaiting", DEPLOYED), ("ConvergenceWaitingForKey", KEY_DEPLOYED)):
+                    clause = re.search(r"FROM deploy_record WHERE (?:host IN \(([^)]*)\)|false)\)", query)
+                    assert clause is not None, f"{name} has no clause on the hosts it reads: {query}"
+                    judged[name] = sorted(re.findall(r"'([a-z0-9-]+)'", clause.group(1) or ""))
+                print(f"deployed convergence rules: {judged}", flush=True)
+                assert all(hosts == converging for hosts in judged.values()), (judged, converging)
 
             with subtest("ConvergenceWaitingForKey returns the host whose wait for its machine key no convergence ended"):
                 waiting_for_key = [["fx-key", f"the release of main {COMMIT['e'][:12]} names the key, refused since {minute(10 * HOUR)}"]]
                 got = rows(KEY)
                 print(f"ConvergenceWaitingForKey: {got}", flush=True)
                 assert got == waiting_for_key, got
-                assert rows(KEY_DEPLOYED) == [], "it fires with nothing enrolled"
+                assert rows(KEY_NOBODY) == [], "it fires with nothing enrolled"
                 for name, old, new in [
                     ("keyEndsAtActivation", "WHERE kind = 'converged' GROUP BY", "WHERE kind IN ('converged', 'activation') GROUP BY"),
                     ("keyAnyWait", "w.waiting = 'machine-key' AND ", ""),
@@ -699,6 +719,7 @@ in
 
             AWAITED = json.loads(${builtins.toJSON (builtins.toJSON awaitedRule.expr)})
             HEAD = json.loads(${builtins.toJSON (builtins.toJSON headRule.expr)})
+            BEHIND_NOBODY = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" (nobody behindFixture)).expr)})
             BEHIND = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" behindFixture).expr)})
             RELEASE = {n: f"{n}{n + 1}" * 20 for n in range(1, 6)}
 
@@ -1290,6 +1311,7 @@ in
                 got = sorted(rows(BEHIND))
                 print(f"ConvergenceBehind: {got}", flush=True)
                 assert got == behind, got
+                assert rows(BEHIND_NOBODY) == [], "it fires with nothing enrolled"
                 for name, old, new in [
                     (
                         "behindOlderBuilt",
