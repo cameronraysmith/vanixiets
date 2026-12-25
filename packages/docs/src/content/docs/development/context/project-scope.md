@@ -8,7 +8,7 @@ Managing personal infrastructure across multiple platforms (macOS, NixOS) with r
 Current architecture uses deferred module composition with clan integration, providing systematic multi-host management with maximized type safety through deep module system integration.
 The system manages 8 machines across darwin and NixOS platforms with declarative secrets via clan vars, zerotier overlay networking, and coordinated service deployment.
 This architecture eliminates specialArgs anti-patterns, enabling cross-platform module composition (darwin + nixos + home-manager) with full module system type checking.
-Infrastructure coordination leverages clan's inventory system with tags, roles, and service instances for multi-machine orchestration.
+Infrastructure coordination uses clan's inventory system with tags, roles, and service instances for multi-machine orchestration.
 
 ## Statement of intent
 
@@ -87,7 +87,7 @@ NixOS VPS hosts (x86_64-linux):
 - Deferred module composition's `flake.modules.*` namespace pairs naturally with clan's inventory system
 - Both support SOPS secrets (clan uses sops-nix internally)
 - Both emphasize modular, type-safe configurations
-- import-tree auto-discovery works seamlessly with clan modules
+- import-tree auto-discovery works with clan modules
 
 **Design priority hierarchy**:
 1. **Primary**: Clan functionality (non-negotiable) - all clan features must work correctly

@@ -47,7 +47,7 @@ make bootstrap && exec $SHELL
 **What this does:**
 
 - Installs Nix using the [NixOS nix-installer](https://github.com/NixOS/nix-installer) (fork of the [Determinate Systems nix-installer](https://github.com/DeterminateSystems/nix-installer))
-- Configures Nix with comprehensive settings for optimal performance:
+- Configures Nix with these settings:
   - Enables flakes and nix-command experimental features
   - Disables store optimization (auto-optimise-store=false) to prevent corruption on Darwin
   - Enables parallel builds (max-jobs=auto)
@@ -109,7 +109,7 @@ The program prints the commit it resolved and whether it is on `main`, and refus
 It also refuses a commit from before the re-encryption of every secret to post-quantum readers, whose secrets the hosts' present keys cannot decrypt; the floor is recorded in `modules/lib/secret-rotation/_activation-floor.nix`.
 `nix run .#vanixiets-activate -- --help` lists the resolution rules.
 
-It would be best to first understand the more verbose ways of accomplishing similar tasks described below and then revert to using various relevant variations of the above command as the output is much more informative and easier to understand thanks to use of nix flake apps that call relevant subcommands of the [nh cli](https://github.com/nix-community/nh) and thus utilize the [nix-output-monitor](https://github.com/maralorn/nix-output-monitor) and [dix diff](https://github.com/faukah/dix).
+It would be best to first understand the more verbose ways of accomplishing similar tasks described below and then revert to using various relevant variations of the above command as the output is much more informative and easier to understand thanks to use of nix flake apps that call relevant subcommands of the [nh cli](https://github.com/nix-community/nh) and thus use the [nix-output-monitor](https://github.com/maralorn/nix-output-monitor) and [dix diff](https://github.com/faukah/dix).
 
 **For NixOS hosts** (local access):
 
@@ -190,7 +190,7 @@ just nix verify          # Test if configuration builds
 
 See the full command reference by running `just help` after activating the dev shell.
 
-## Understanding the structure
+## Repository structure
 
 **Architecture note**: This infrastructure uses [deferred module composition](/concepts/deferred-module-composition/) (the aspect-based pattern) built on nixpkgs' module system.
 For deeper understanding of why patterns work, see [Module System Primitives](/concepts/module-system-primitives/).

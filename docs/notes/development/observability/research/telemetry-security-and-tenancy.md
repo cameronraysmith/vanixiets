@@ -104,7 +104,7 @@ F39 The consumption pattern for a credential a hardened unit must read is `oauth
 
 F40 A verbatim-reading consumer forces a trailing-newline decision: `kanidm-oauth2-sso` uses `printf '%s'` to strip the newline that `openssl rand -hex 32 >` would leave, because oauth2-proxy reads the file verbatim while kanidm-provision trims (`cameronraysmith/vanixiets@da74672e5:modules/nixos/sso-gateway.nix:386-393`).
 
-F41 `restartUnits` is load-bearing because `LoadCredential` snapshots at unit start, and the repository records this as an invariant across both kanidm generators (`cameronraysmith/vanixiets@da74672e5:modules/nixos/kanidm.nix:98-121`).
+F41 `restartUnits` is required because `LoadCredential` snapshots at unit start, and the repository records this as an invariant across both kanidm generators (`cameronraysmith/vanixiets@da74672e5:modules/nixos/kanidm.nix:98-121`).
 
 F42 GreptimeDB can avoid a restart on rotation: `watch_file_user_provider` loads the credential file, watches it, reloads on change, and keeps the old map when a reload fails; both an empty and a missing file fail initialization (`GreptimeTeam/greptimedb@20d87cff4:src/auth/src/user_provider/watch_file_user_provider.rs:34-75`).
 

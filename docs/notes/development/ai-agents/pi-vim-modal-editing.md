@@ -27,7 +27,7 @@ Failed to load extension: ResolveMessage: Cannot find module '@earendil-works/pi
 from ".../pi-vim-0.14.1/clipboard-mirror.ts"
 ```
 
-So the regulator does discriminate the patched build from the unpatched one, and the patch is load-bearing rather than precautionary.
+So the regulator does discriminate the patched build from the unpatched one, and the patch is needed rather than precautionary.
 Note the failure arrives at the driver's `returncode` guard, not at its `extension_error` conjunct: pi exits 1 having written zero bytes to stdout, so no RPC frame is ever emitted.
 
 ## Behaviour evidence

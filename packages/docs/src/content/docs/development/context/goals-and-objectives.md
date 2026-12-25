@@ -241,7 +241,7 @@ These goals focus on system architecture, design, and technical properties.
 
 ### G-S03: Maximum type safety through module system
 
-**Description**: Leverage Nix module system maximally to provide type checking and validation.
+**Description**: Use the Nix module system as far as possible for type checking and validation.
 
 **Stakeholder**: User/maintainer (crs58)
 

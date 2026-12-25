@@ -353,7 +353,7 @@ in
                     "voice"
                   ];
 
-                  # MATRIX_HOMESERVER and MATRIX_USER_ID are LOAD-BEARING for upstream's
+                  # MATRIX_HOMESERVER and MATRIX_USER_ID are required for upstream's
                   # pre-adapter gate at gateway/platforms/matrix.py:234-241
                   # (check_matrix_requirements reads os.getenv("MATRIX_HOMESERVER", "")
                   # directly; if empty returns False; adapter never created) and for the

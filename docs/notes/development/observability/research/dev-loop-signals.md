@@ -96,7 +96,7 @@ What would reverse this: if the traceability and adequacy meta-checks of F10 and
 **D5 (dev-loop instrumentation).**
 Most of what R2 asks for is already emitted and merely uncollected, which is the strongest anti-ceremony argument available under C1: F2, F4, F5, F16, F17, F19 and F20 need routing, not authoring.
 The genuinely new instrumentation is narrow and enumerated: per-attribute eval duration (F3), an artifact-and-bin manifest (F10, F11), a mutant enumeration (F12), an exemption ledger (F13), a deploy event (F14), and a redaction-safe tool error class (F21).
-What would reverse this: if `--result-file` output proves too coarse to attribute a regression to a bin, the eval-side instrumentation moves from optional to load-bearing.
+What would reverse this: if `--result-file` output proves too coarse to attribute a regression to a bin, the eval-side instrumentation moves from optional to necessary.
 
 **D3 (collection topology).**
 F7 pushes toward an on-host collector on magnetite for CI signals, because the loopback master port is reachable without an OAuth identity while `^/api` through oauth2-proxy is not.

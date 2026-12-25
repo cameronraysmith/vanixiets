@@ -13,7 +13,7 @@ cognee is purely the deduplicating semantic mirror, exercised through the `remem
 
 ## Established constraints
 
-These facts were verified read-only against local clones and are the load-bearing constraints that force the design.
+These facts were verified read-only against local clones and are the constraints that force the design.
 Sources: `~/projects/planning-workspace/cognee` (fork `cameronraysmith/cognee`), `~/projects/planning-workspace/cognee-nix`, `~/projects/sciops-workspace/modal-client`, `~/projects/sciops-workspace/modal-examples`, `~/projects/sciops-workspace/terraform-provider-neon`. Code facts are anchored at the `v1.1.0` tag (what cognee-nix builds).
 
 Modal hosts stateless compute, not live databases.

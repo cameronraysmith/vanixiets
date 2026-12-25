@@ -6,7 +6,7 @@ date: 2026-08-04
 
 # Self-hosting a Buzz relay decision spike
 
-## Provenance, and why the correspondence caveat is load-bearing
+## Provenance, and why the correspondence caveat matters
 
 This is a research spike conducted 2026-08-04.
 It records a decision and the evidence behind it; nothing here has been built or deployed.
@@ -247,7 +247,7 @@ It exports no `nixosModules`, `darwinModules`, or `homeManagerModules`.
 What it genuinely provides is build knowledge that would otherwise be bought with a failed deployment, and the refutation confirms both pieces are real and worth copying.
 The first is the pre-receive hook shebang rewrite, where `packages/build-buzz-rust/default.nix:83-88` substitutes `#!/usr/bin/env bash` for a store path.
 The second is the relay wrapper's runtime environment: `BUZZ_WEB_DIR`, `BUZZ_ADMIN_WEB_DIR`, `SSL_CERT_FILE`, and a PATH prefix of bashNonInteractive, coreutils, curl, gitMinimal, gnused, and openssl (`packages/buzz-relay/package.nix:36-45`).
-Both are load-bearing because the relay writes a bash pre-receive hook that shells out to curl and openssl and is fail-closed, so a missing tool blocks every push.
+Both are necessary because the relay writes a bash pre-receive hook that shells out to curl and openssl and is fail-closed, so a missing tool blocks every push.
 
 What it does not provide is everything else: no systemd unit, no Postgres or Redis provisioning, no secrets wiring, no nginx, no clan integration.
 
@@ -283,7 +283,7 @@ Use the plain deferred-module pattern `flake.modules.nixos.buzz-relay` rather th
 Every service on magnetite uses that pattern, including the Gitea being replaced, and the clan inventory layer is statically evaluated with no `config.*` visibility, a cost this repository already pays and documents at `modules/clan/inventory/services/hermes-agent.nix:14-20`.
 Buzz needs the Postgres socket, the ZeroTier address from `flake.lib.hosts`, and the nginx vhost name, all of which live in `config.*`.
 
-Model roughly 15 load-bearing options as typed options and route the remaining 90 or so environment variables through a free-form `settings` attrs rendered last into the unit environment, which is the escape hatch `modules/nixos/cognee.nix:144-156` already uses.
+Model roughly 15 essential options as typed options and route the remaining 90 or so environment variables through a free-form `settings` attrs rendered last into the unit environment, which is the escape hatch `modules/nixos/cognee.nix:144-156` already uses.
 Use `Type=exec`, a `TimeoutStopSec` above 35 seconds (the relay's shutdown is a 5 second grace plus a 30 second drain then `exit(1)`), and `unitConfig.StartLimitIntervalSec = 0` with `RestartSec = "30s"`, replicating the gitea fix from the 2026-05-22 ENOSPC incident, because Postgres being unavailable at start is fatal with no retry.
 
 Secrets are four clan-vars generators, all near-verbatim reuse of existing patterns.
@@ -342,7 +342,7 @@ Reliability was explicitly declared a non-driver for this project, which means t
 
 Five conditions would each independently make the answer no, and on the evidence assembled at least three are already met.
 
-The answer is no if the claim that Buzz replaces Gitea is load-bearing, since it does not replace it, the gap is upstream product surface outside your control, closing it is months with nix-community/buildbot-nix in the critical path, and a goal of reducing services on magnetite is served by adding none.
+The answer is no if the decision rests on the claim that Buzz replaces Gitea, since it does not replace it, the gap is upstream product surface outside your control, closing it is months with nix-community/buildbot-nix in the critical path, and a goal of reducing services on magnetite is served by adding none.
 It is no if backups will not be built first, since zero backup configuration plus 26 forward-only migrations plus no export path plus startup-time migration is a combination where the first bad upgrade is unrecoverable, which is data loss rather than a discounted reliability concern.
 It is no if the relay's independent release cadence is unacceptable, since there is no compatibility contract between relay and clients, no version negotiation in buzz-cli, and mulatta's pin cannot even see the relay's tag namespace.
 It is no if Redis as a new daemon class on the fleet is a line you do not want to cross; Redis is not startup-fatal, and readiness returns 503 without it and it owns rate limiting, presence, and NIP-98 replay protection, so it is a genuine scope addition that was absent from the original framing.

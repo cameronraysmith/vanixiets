@@ -73,7 +73,7 @@ Substitute `<installer-ip>` throughout with the address the booted installer rep
 
 Every command block in this note opens with a `# host:` comment naming the machine that command runs on, and no block mixes hosts.
 Three hosts appear: `stibnite` is the admin box, `pyrite (installer)` is pyrite running the booted installer ISO, and `pyrite (installed)` is pyrite running its own installed system.
-The distinction is load-bearing rather than bookkeeping.
+The distinction decides which machine's disk a command touches; it is not bookkeeping.
 `blkdiscard` and every `/dev/disk/by-id/nvme-APPLE_SSD_AP0512J_...` path below name pyrite's internal disk, and stibnite has a device namespace of its own in which the same commands run against stibnite's disk without complaint.
 The install steps that bracket the wipe run on stibnite, so an operator working down the page without reading the host lines is one paste away from discarding the wrong machine's disk.
 Read the `# host:` line before typing anything.
@@ -576,7 +576,7 @@ So the install can complete, boot, and unlock with the expected passphrase while
 A third skip existed while `enrollFido2` was true — `:276`'s `systemd-cryptenroll | grep -qw fido2` — and it is not emitted now.
 Deferring the enrollment removes that particular false green and leaves the container's identity as the only thing that catches the rest, which is why `cryptsetup luksUUID` is now read before the wipe as well as after.
 Only once the container opens does the pool question arise at all — the vdev is `/dev/mapper/cryptroot`, which does not exist while the container is closed — and there disko's `lib/types/zpool.nix:298` tries `zpool import -N -f "zroot"` before it considers creating anything, and `:299` logs "not creating zpool zroot as a pool with that name already exists" while never re-applying `ashift`.
-The wipe is what forecloses the whole chain, which makes it load-bearing rather than belt-and-braces on any run that follows an earlier install.
+The wipe is what forecloses the whole chain, which makes it necessary rather than belt-and-braces on any run that follows an earlier install.
 Which arm of that chain is live on this machine depends on what the disk actually holds, and that has changed twice.
 The disk does not hold APFS: the install of 2026-07-19 replaced it with a pre-D1 `zroot` (task 7.16), and the attempt of 2026-07-30 replaced that in turn — it wiped the disk and reformatted p2 as a LUKS2 container before aborting at the enrollment, leaving a valid header with the clan-vars passphrase in a keyslot and no pool inside it.
 So the container arm is the live one on the install ahead, and it is live in both of its steps: a `blkdiscard` that does not reach the media leaves that header probing, `luksFormat` is skipped, and the `--test-passphrase` guard then adds nothing because the surviving slot already opens under the same credential.

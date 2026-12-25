@@ -249,7 +249,7 @@ in
       # on every existing cloud VM). The axis is redistributability, not freeness:
       # enableRedistributableFirmware puts linux-firmware into hardware.firmware
       # (all-firmware.nix:71-86,75), and linux-firmware carries the
-      # brcm/brcmfmac4350*-pcie.bin blobs this machine's only NIC needs in order to probe.
+      # brcm/brcmfmac4350*-pcie.bin blobs this machine's only NIC needs to probe.
       # false darkens the WiFi (its own default is enableAllFirmware, i.e. false).
       # linux-firmware is a redistributable proprietary blob that caches serve, so this is
       # not the decline 2.2 applies to non-redistributable firmware. See D15.

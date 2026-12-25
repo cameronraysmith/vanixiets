@@ -122,7 +122,7 @@ pyrite's sudoers is `%wheel ALL=(ALL:ALL) NOPASSWD:SETENV: ALL`, from `security.
 Adding FIDO2 to `sudo` changes nothing the operator experiences.
 `polkit-1` — the GNOME "Authentication required" dialog — is the password prompt that actually survives in a GNOME session and is the real optional second target.
 
-Note that `security.pam.u2f.settings` is global regardless of scoping: the rule construction site reads `enable` and `control` per-service but `inherit (u2f) settings` from the global attrset (`nixos/modules/security/pam.nix:1097-1108`).
+`security.pam.u2f.settings` is global regardless of scoping: the rule construction site reads `enable` and `control` per-service but `inherit (u2f) settings` from the global attrset (`nixos/modules/security/pam.nix:1097-1108`).
 One settings block therefore serves whichever services are enabled, and setting it while no service is enabled is inert.
 That is what makes the phase split below possible.
 
@@ -245,7 +245,7 @@ Steps 3 and 4 require a token touch; every other step is marked as touch-free.
 8. On pyrite after deploying Phase B: confirm delivery and permissions without enabling anything — `sudo stat -c '%U %G %a %n' /run/secrets/vars/u2f-mappings/mappings` should report `root root 400`, and `sudo wc -l` on it should still print 1. No touch.
 9. On pyrite, clean up: `shred -u /tmp/u2f-line`, or simply `rm`; the line is not secret, but leaving stray copies around is untidy. No touch.
 
-Step 6 is load-bearing rather than hygiene.
+Step 6 is a requirement, not hygiene.
 The parser resets its device list on each line matching a user and keeps only the last one — `util.c:230-247`, whose own comment reads "only keep last line for this user".
 A two-line file therefore silently yields one working key, with no error at deploy time and no error at login time, and the operator would discover it only when the other key failed.
 Multiple credentials per user are supported up to `MAX_DEVS`, which is 24 (`util.h:14`), and `do_authentication` loops over each registered credential against every inserted authenticator (`util.c:1210`), but all of them must be on one line.
@@ -275,7 +275,7 @@ Do not reboot during the rollout.
 SSH publickey authentication does not consult the PAM auth stack.
 This is directly observable rather than assumed: pyrite's `/etc/pam.d/sshd` auth section is a single `auth required pam_deny.so`, `PasswordAuthentication no`, and the investigation authenticated over it repeatedly.
 Even a completely broken auth stack therefore leaves remote root access intact.
-Note that the account and session stacks do run under pubkey auth, so breaking those would still bite.
+But the account and session stacks do run under pubkey auth, so breaking those would still bite.
 Verify before Phase C by opening a second ssh session and leaving it open for the duration, confirming rollback availability there with `sudo nix-env --list-generations -p /nix/var/nix/profiles/system | tail -3`, and writing down the exact rollback command, which needs neither flake nor network: `sudo /nix/var/nix/profiles/system-<N>-link/bin/switch-to-configuration switch`.
 Read the generation number out; do not assume it.
 
@@ -366,7 +366,7 @@ It also means typing the long password and touching the token, which is not pass
 Recorded so the trade is explicit.
 
 Sidestep the keyring regression by giving the login keyring an empty password via seahorse, so gnome-keyring auto-unlocks without needing PAM to hand it anything.
-On a laptop whose real boundary is LUKS2 full-disk encryption this is arguably an acceptable posture, and it removes the single biggest practical dent in this change.
+On a laptop whose real boundary is LUKS2 full-disk encryption this is an acceptable posture, and it removes the single biggest practical dent in this change.
 It is not recommended outright for two reasons: it is exactly the imperative per-user state the nix configuration does not declare, which is the failure mode that stranded this machine after the reinstall; and it was not verified against the pinned gnome-keyring 50.0 that an empty-password login keyring auto-unlocks.
 Unverified.
 

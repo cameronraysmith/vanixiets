@@ -48,7 +48,7 @@ These implementations informed the architectural patterns:
 ### Other inspirations
 
 - **[NickCao/flakes](https://github.com/NickCao/flakes)** - Advanced flake techniques
-- **[Misterio77/nix-config](https://github.com/Misterio77/nix-config)** - Comprehensive nix-config reference
+- **[Misterio77/nix-config](https://github.com/Misterio77/nix-config)** - Reference nix-config
 
 ## Core technologies
 

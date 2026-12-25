@@ -1,6 +1,6 @@
 ---
 title: Testing
-description: Comprehensive testing guide for infrastructure and documentation
+description: How to test the infrastructure and the documentation
 sidebar:
   order: 5
 ---
@@ -35,7 +35,7 @@ Match your validation depth to what you changed:
 
 ### When to run full checks
 
-Run comprehensive validation (`just nix check` or `nix flake check`) before:
+Run all checks (`just nix check` or `nix flake check`) before:
 
 - Creating or updating a pull request
 - After rebasing on main
