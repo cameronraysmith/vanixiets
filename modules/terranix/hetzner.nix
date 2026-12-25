@@ -45,6 +45,10 @@ in
         ssh_keys = [
           (config.resource.hcloud_ssh_key.terraform "id")
         ];
+        # Hetzner installs these keys only when it creates a server, and the
+        # provider recreates a server whose list changes: without this line a
+        # new deploy key would destroy every running server.
+        lifecycle.ignore_changes = [ "ssh_keys" ];
       }) enabledMachines;
 
       # DNS A records for enabled Hetzner servers
