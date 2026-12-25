@@ -125,9 +125,11 @@ in
       # Parked, not removed: the shared kanidm-OIDC SSO gateway
       # (modules/nixos/sso-gateway.nix) stays imported and off, and its
       # generated vars (sso-cookie-secret, kanidm-oauth2-sso) are kept. It has
-      # no public DNS record any more (modules/terranix/cloudflare.nix). To
-      # revive it, set its enable below, restore its auth. CNAME and declare it
-      # in modules/lib/topology-facts.nix. Its auth-root redirect to the kanidm
+      # no name and no public DNS record. To revive it, set its enable and a
+      # name of its own (sso.authDomain) below, give that name a CNAME
+      # (modules/terranix/cloudflare.nix) and an entry in
+      # modules/lib/web-services.nix, and declare it in
+      # modules/lib/topology-facts.nix. Its auth-root redirect to the kanidm
       # portal and its apps-portal icon were dropped with "chore: expunge
       # buildbot and kanban, park sso-gateway and cognee"; recover them from
       # that commit's parent.

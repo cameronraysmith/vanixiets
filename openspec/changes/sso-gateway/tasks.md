@@ -41,7 +41,7 @@ The group stub for each derived group MUST be declared before any scopeMap refer
 DNS + ACME must land before §3.1's nginx `forceSSL` can obtain a cert.
 
 - [x] 7.1 Add the central `auth` Cloudflare DNS record in `modules/terranix/cloudflare.nix` (CNAME `auth` -> `magnetite.scientistexperience.net`, `ttl = 1`, `proxied = false` so ACME works), cloned from the existing niks3/buildbot/git records
-- [ ] 7.2 USER-RUN: apply via `just terraform plan` and `just terraform apply` (never `nix run .#terraform` directly) and verify ACME issuance for `auth.scientistexperience.net`
+- [ ] 7.2 USER-RUN: apply via `just terraform plan` and `just terraform apply` (never `nix run .#terraform` directly) and verify ACME issuance for `sso.authDomain`
 
 ## 8. magnetite import wiring
 
@@ -61,7 +61,7 @@ DNS + ACME must land before §3.1's nginx `forceSSL` can obtain a cert.
 ## 11. Gateway-level verification (end-to-end auth deferred to the first consumer)
 
 - [ ] 11.1 Confirm the bespoke `oauth2-proxy-kanidm` unit evaluates and starts (it is a distinct host unit from buildbot's `services.oauth2-proxy`, listens on `127.0.0.1:4181`, and runs `provider = oidc` against kanidm with `--cookie-name=_sso_gateway` and `--cookie-domain=.scientistexperience.net`)
-- [ ] 11.2 Confirm the central auth vhost is present at `auth.scientistexperience.net` with a valid ACME cert and owns the single `/oauth2/callback` redirect URI
+- [ ] 11.2 Confirm the central auth vhost is present at `sso.authDomain` with a valid ACME cert and owns the single `/oauth2/callback` redirect URI
 - [x] 11.3 Confirm buildbot's `services.oauth2-proxy` singleton is unchanged: different provider (GitHub vs OIDC/kanidm), different instance, distinct cookie name (`_oauth2_proxy` vs `_sso_gateway`); no buildbot file edited
 - [x] 11.4 Confirm synapse's kanidm client is unaffected: synapse is a direct kanidm OIDC client (`modules/nixos/matrix.nix:300-320`), never behind oauth2-proxy, and the new client/groups/claimMaps are additive under per-client-isolated `autoRemove = false`
 - [x] 11.5 Note that end-to-end browser auth (a real gated vhost admitting only its `allowedGroups`) is verified by the first consumer's change, which registers `sso.services.<name>`; this change verifies the gateway scaffold only

@@ -23,7 +23,7 @@ Nothing service-specific is in scope here.
 
 Deliver one reusable shared kanidm-OIDC SSO gateway as a `flake.modules.nixos.sso-gateway` module that gates many vhosts behind a single central auth surface with cross-subdomain single-login SSO.
 Define a bespoke `oauth2-proxy-kanidm` systemd unit running `${pkgs.oauth2-proxy}/bin/oauth2-proxy` directly, not buildbot's `services.oauth2-proxy` singleton and not a NixOS container.
-Own a central `auth.scientistexperience.net` subdomain with a single `/oauth2/` surface and a single kanidm redirect URI, backed by one shared kanidm OAuth2 client `sso-gateway`, so the kanidm client stays static as consumers are added.
+Own a central `sso.authDomain` subdomain with a single `/oauth2/` surface and a single kanidm redirect URI, backed by one shared kanidm OAuth2 client `sso-gateway`, so the kanidm client stays static as consumers are added.
 Provide cross-subdomain SSO via a `.scientistexperience.net` cookie under a deliberately distinct cookie name `_sso_gateway`, so buildbot's default-named host-only cookie is never shadowed.
 Authorize per-vhost on kanidm group membership via query-param `allowed_groups`.
 Make a consumer's footprint three declarative lines of `sso.services.<name>` by auto-deriving every kanidm provisioning addition from the union of registered services' allowed groups.
@@ -50,8 +50,8 @@ Alternatives considered: reusing buildbot's `services.oauth2-proxy` (rejected �
 
 ### D2: a central auth subdomain with a single redirect URI and a static shared client
 
-Own a central `auth.scientistexperience.net` subdomain that holds the single `/oauth2/` surface and the single kanidm redirect URI `https://auth.scientistexperience.net/oauth2/callback`, backed by one shared kanidm OAuth2 client `sso-gateway`.
-The gateway flags set `--redirect-url=https://auth.scientistexperience.net/oauth2/callback`.
+Own a central `sso.authDomain` subdomain that holds the single `/oauth2/` surface and the single kanidm redirect URI `https://<sso.authDomain>/oauth2/callback`, backed by one shared kanidm OAuth2 client `sso-gateway`.
+The gateway flags set `--redirect-url=https://<sso.authDomain>/oauth2/callback`.
 
 Rationale: a single redirect URI and a single client keep the kanidm registration static as consumers are added — a new consumer adds an nginx vhost and a group authorization, never a kanidm client edit or a new redirect URI.
 The central auth vhost is the one place the `/oauth2/` flow lives; per-service vhosts only run `auth_request` against it.
@@ -97,7 +97,7 @@ Alternatives considered: a client per service (rejected — fragments login and 
 
 Define `flake.modules.nixos.sso-gateway` exposing:
 
-- `sso.authDomain` (default `auth.scientistexperience.net`),
+- `sso.authDomain` (no default),
 - `sso.cookieDomain` (default `.scientistexperience.net`),
 - `sso.services = attrsOf (submodule { domain; allowedGroups (listOf str); upstream (attrsOf str, location -> proxyPass); })`.
 
@@ -179,7 +179,7 @@ Deploy order:
 
 1. Author `flake.modules.nixos.sso-gateway`: the bespoke `oauth2-proxy-kanidm` unit (D1, D3, D4), the central auth vhost (D2), the per-service vhost emission and `auth_request` wiring (D7), and the auto-derived `services.kanidm.provision` additions (D5, D6).
 2. Wire the shared `sso-gateway` kanidm client plus the `kanidm-oauth2-sso` and `sso-cookie-secret` generators (D8), with the auto-derived group stubs declared before their scopeMaps (D6).
-3. Add the central `auth.scientistexperience.net` Cloudflare DNS record via terranix and obtain its ACME cert (USER-RUN apply via `just terraform plan` and `just terraform apply`).
+3. Add the central `sso.authDomain` Cloudflare DNS record via terranix and obtain its ACME cert (USER-RUN apply via `just terraform plan` and `just terraform apply`).
 4. Import `flake.modules.nixos.sso-gateway` on magnetite.
 5. Run `clan vars generate`/`clan vars check` so the two generators emit their files (USER-RUN).
 6. Deploy magnetite (USER-RUN), pinned to a single chain tip, never a multi-parent development-join `[wip]` (the diamond-wip-deploy-pulls-all-chains hazard).
