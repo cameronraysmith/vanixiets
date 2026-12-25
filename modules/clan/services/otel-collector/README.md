@@ -244,7 +244,7 @@ Nothing imports `schema.nix` by path; import-tree loads it as a flake-parts modu
   The ingress builds one route and one exporter per name, and magnetite's `services.greptimedb.databases` reads the same map, so the schema job creates exactly these databases.
 - `systemdUnits`: systemd unit patterns for the systemd receiver, `.service` units only.
   At most `budget.units` (40) units may match on one host.
-- `budget`: ADR-004's limits, `activeSeries` 8,000, `agentActiveSeries` 2,000, `labelValues` 200, `processNames` 30, `units` 40, `launchdLabels` 30 and `devloopRows` 100,000; `otel-envelope`'s hourly clauses and the agent role's unit-cap assertion both read them.
+- `budget`: ADR-004's limits, `activeSeries` 8,000, `agentActiveSeries` 2,000, `labelValues` 200, `processNames` 30, `processStandingMinutes` 30, `processNamesDaily` 200, `units` 40, `launchdLabels` 30 and `devloopRows` 100,000; `otel-envelope`'s hourly clauses and the agent role's unit-cap assertion both read them.
 - `ownerAliases`: owner name to opaque alias.
   `omnigent-host-<owner>.service` is stored as `omnigent-host-<alias>.service`, so no owner's name becomes a label value.
 - `promotedResourceAttributes`: the resource attributes the store promotes to labels.
@@ -351,7 +351,9 @@ A run there whose UTC minute is `00` (`OTEL_ENVELOPE_MINUTE`, default the minute
 
 - `B1 active-series` fails above `budget.activeSeries` (8,000) series in `fleet` in the last hour.
 - `B2 label-values` fails when a tag column of `fleet`'s physical table, other than `__tsid`, `__table_id` and the three that `B3` bounds per host, has over `budget.labelValues` (200) values within one metric in the last hour.
-- `B3 per-host` fails when a host has over `budget.processNames` (30) `process_executable_name` values, over `OTEL_ENVELOPE_MAX_UNITS` (default `budget.units`, 40) `systemd_unit_name` values other than notifier instances, or over `budget.launchdLabels` (30) `launchd_label` values in the last hour; while no table carries `launchd_label` it prints `otel-envelope: B3 per-host: launchd_label table absent` and skips that count.
+- `B3 per-host` fails when a host has over `budget.processNames` (30) standing `process_executable_name` values, over `budget.processNamesDaily` (200) `process_executable_name` values in the last 24 hours, over `OTEL_ENVELOPE_MAX_UNITS` (default `budget.units`, 40) `systemd_unit_name` values other than notifier instances in the last hour, or over `budget.launchdLabels` (30) `launchd_label` values in the last hour; while no table carries `launchd_label` it prints `otel-envelope: B3 per-host: launchd_label table absent` and skips that count.
+  A name is standing when it was stored in at least `budget.processStandingMinutes` (30) minutes of the last hour.
+  The programs a build runs for a few minutes each therefore count toward the daily limit alone, which also catches a program that takes a new name at each launch once the host's names of the day pass 200; both keep their series, which the memory alerts and the dashboard read.
 - `B4 notifier-instances` fails when an `observability-notify@<unit>.service.service` instance is stored for a host whose `notifiedUnits` lacks `<unit>`.
   Removing a unit from `notifiedUnits` gives one B4 failure episode, up to about 2 h, because the budget run reads the last hour and the other runs carry its failure; a forced budget run (`OTEL_ENVELOPE_FORCE_HOURLY=1`) once the unit's last stored row is over an hour old ends it early (magnetite, `postgresql-collation`, 2026-11-19).
 - `B5 devloop-rows` fails above `budget.devloopRows` (100,000) `devloop` rows in the last 24 hours.

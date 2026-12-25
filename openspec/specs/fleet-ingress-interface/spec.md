@@ -213,14 +213,19 @@ Every agent host SHALL run `otel-envelope` every 5 minutes, failing when its col
 
 ### Requirement: otel-envelope on the ingress host regulates the fleet budget
 
-The ingress host's `otel-envelope` SHALL, once an hour, query the store as `regulator` and fail when `fleet` exceeds 8,000 active series, a label exceeds 200 values outside its per-host bound, a host exceeds 30 process names, 40 unit names other than notifier instances or 30 job labels, or stores a notifier instance outside its notified units, `devloop` exceeds 100,000 rows a day, or a database's retention differs.
+The ingress host's `otel-envelope` SHALL, once an hour, query the store as `regulator` and fail when `fleet` exceeds 8,000 active series, a label exceeds 200 values outside its per-host bound, a host exceeds 30 standing process names, 200 process names in 24 hours, 40 unit names other than notifier instances or 30 job labels, or stores a notifier instance outside its notified units, `devloop` exceeds 100,000 rows a day, or a database's retention differs.
 
-**Discharged by**: `vmTests.x86_64-linux.fleet-ingress`'s budget fixtures on the real store; the operator's drop-in control at deploy.
+**Discharged by**: `vmTests.x86_64-linux.fleet-ingress`'s budget fixtures on the real store; `checks.x86_64-linux.otel-envelope`'s cases over stored process names with their mutants `everyNameStanding` and `dailyNamesIgnored`; the operator's drop-in control at deploy.
 
 #### Scenario: A budget is exceeded in the container test
 
-- **WHEN** `fleet-ingress` writes one synthetic metric with 300 values of one label, 31 process names for one host, a notifier instance for a unit outside the host's list, or alters a database's `ttl`
+- **WHEN** `fleet-ingress` writes one synthetic metric with 300 values of one label, 31 process names for one host in each of 30 minutes, 201 process names for one host in one minute, a notifier instance for a unit outside the host's list, or alters a database's `ttl`
 - **THEN** the envelope's next hourly run fails on that clause
+
+#### Scenario: A host runs builds
+
+- **WHEN** a host stores more than 30 process names within an hour, most of them programs that a build ran for a few minutes each, as in the hour recorded on magnetite that `checks.x86_64-linux.otel-envelope` replays
+- **THEN** the envelope SHALL count as standing only the names stored in at least 30 minutes of the last hour, and its per-host clause passes while those are at most 30 and the host's names of the last 24 hours at most 200
 
 #### Scenario: A queried table is missing
 

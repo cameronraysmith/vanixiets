@@ -118,12 +118,12 @@ The collector's signals about itself SHALL carry no identifier that changes with
 #### Scenario: Per-process memory is bounded by its floor rather than by a count of names
 
 - **WHEN** a host runs processes under many distinct program names, each holding at least the memory floor
-- **THEN** the collector records a series for each of them, because it bounds per-process memory by that floor only and does not itself limit how many distinct process names it stores, and the hourly budget regulator fails once a host stores more than 30 names
+- **THEN** the collector records a series for each of them, because it bounds per-process memory by that floor only and does not itself limit how many distinct process names it stores, and the hourly budget regulator fails once a host stores more than 30 names each in at least 30 minutes of an hour, or more than 200 names in 24 hours, so that programs a build runs for a few minutes do not fail it by themselves
 
 #### Scenario: Distinct process names are counted at first activation
 
 - **WHEN** magnetite has run the collector for an hour after first activation
-- **THEN** the operator counts the distinct process names stored for magnetite and records the count, and a count above 30 is a finding against the declared bound
+- **THEN** the operator counts the distinct process names stored for magnetite in at least 30 minutes of that hour and records the count, and a count above 30 is a finding against the declared bound
 
 #### Scenario: A per-process identifier is turned back on
 

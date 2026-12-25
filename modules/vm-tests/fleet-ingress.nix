@@ -939,17 +939,19 @@
                 return {"key": key, "value": {"stringValue": value}}
 
 
-            def mesh_write(resources):
+            def mesh_write(resources, minutes=1):
                 """One OTLP/HTTP JSON export through otlp/mesh: resources are
-                (resource attributes, metric name, [point attributes]) gauges."""
-                now = str(time.time_ns())
+                (resource attributes, metric name, [point attributes]) gauges,
+                each point written once for each of the last `minutes` minutes."""
+                now = time.time_ns()
                 body = {"resourceMetrics": [
                     {
                         "resource": {"attributes": [attribute("vanixiets.database", "fleet")]
                                      + [attribute(k, v) for k, v in res.items()]},
                         "scopeMetrics": [{"metrics": [{"name": name, "gauge": {"dataPoints": [
-                            {"asInt": "1", "timeUnixNano": now, "attributes": [attribute(k, v) for k, v in point.items()]}
+                            {"asInt": "1", "timeUnixNano": str(now - m * 60 * 10**9), "attributes": [attribute(k, v) for k, v in point.items()]}
                             for point in points
+                            for m in range(minutes)
                         ]}}]}],
                     }
                     for res, name, points in resources
@@ -991,15 +993,25 @@
             stored("SELECT count(*) FROM s4_fixture_wide", 0)
             clean()
 
-            # processNames: 31 process names on one host.
-            mesh_write([
-                ({"host.name": "budgethost", "process.executable.name": f"budget-proc-{i:02d}"}, "process_memory_usage_bytes", [{}])
-                for i in range(31)
-            ])
-            stored("SELECT count(DISTINCT process_executable_name) FROM process_memory_usage_bytes WHERE host_name = 'budgethost'", 31)
-            fails("processNames", ["B3 per-host"], "budgethost process_executable_name 31")
-            admin_sql("DELETE FROM process_memory_usage_bytes WHERE host_name = 'budgethost'")
-            stored("SELECT count(*) FROM process_memory_usage_bytes WHERE host_name = 'budgethost'", 0)
+            # processNames: 31 names on one host, stored in one minute, as a
+            # build's programs are, pass; stored in 30 minutes they fail, as
+            # do 201 in one minute.
+            for count, minutes, detail in (
+                (31, 1, None),
+                (31, 30, "budgethost process_executable_name 31 standing"),
+                (201, 1, "budgethost process_executable_name 201 in 24 h"),
+            ):
+                mesh_write([
+                    ({"host.name": "budgethost", "process.executable.name": f"budget-proc-{i:03d}"}, "process_memory_usage_bytes", [{}])
+                    for i in range(count)
+                ], minutes)
+                stored("SELECT count(*) FROM process_memory_usage_bytes WHERE host_name = 'budgethost'", count * minutes)
+                if detail is None:
+                    clean()
+                else:
+                    fails("processNames", ["B3 per-host"], detail)
+                admin_sql("DELETE FROM process_memory_usage_bytes WHERE host_name = 'budgethost'")
+                stored("SELECT count(*) FROM process_memory_usage_bytes WHERE host_name = 'budgethost'", 0)
             clean()
 
             # notifierOutside: a notifier instance for a unit cinnabar does not notify.
