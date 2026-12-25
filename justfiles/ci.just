@@ -13,7 +13,7 @@ list:
 # Usage: pkgs/by-name/renovate-preview/renovate_preview.py.
 # Preview renovate's decisions: dry run by default, `just ci renovate false` is real.
 renovate dry_run="true":
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#renovate-preview" -- run {{ dry_run }}
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#renovate-preview" -- run {{ dry_run }}
 
 # Examples:
 #   just ci release --help

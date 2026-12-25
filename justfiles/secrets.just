@@ -14,11 +14,11 @@ list:
 
 # Show existing secrets using sops
 show:
-    @{{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- show
+    @{{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- show
 
 # Check secrets are available in sops environment.
 check:
-    @{{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- check
+    @{{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- check
 
 # Edit a sops encrypted file
 edit file:
@@ -34,12 +34,12 @@ run +command:
 
 # Validate all sops encrypted files can be decrypted
 validate:
-    @{{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- validate
+    @{{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- validate
 
 # Update github secrets for repo from environment variables
 [positional-arguments]
 ghsecrets repo=github_repo:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- ghsecrets "$@"
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- ghsecrets "$@"
 
 # Re-apply .sops.yaml's creation rules to every file in the legacy secrets/ tree
 # (sops updatekeys). Run after changing an anchor or a rule's recipients; then
@@ -47,7 +47,7 @@ ghsecrets repo=github_repo:
 # (sops/, vars/) is maintained with clan commands, not this recipe.
 [doc("Re-apply .sops.yaml's creation rules to every file in the legacy secrets/ tree (sops updatekeys); the secrets guide's procedure for changing recipients and rotating keys uses it")]
 update-all-keys:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- update-all-keys
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- update-all-keys
 
 # Usage: just secrets provision-bridge-key <sops-identity> [bw-item-name]
 # Examples:
@@ -56,4 +56,4 @@ update-all-keys:
 [doc("Encrypt a user's Bitwarden-derived age key to the NixOS bridge recipients (secrets/bridge/<identity>-age-key.enc), for home-manager key delivery on NixOS")]
 [positional-arguments]
 provision-bridge-key identity bw_item=("sops-" + identity + "-user-ssh"):
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- provision-bridge-key "$@"
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- provision-bridge-key "$@"

@@ -8,7 +8,7 @@ just publish --print-body <change> [lead-file]
 just rebuild-join [--no-restack] <join>
 ```
 
-The recipes run the apps as of `origin/main`, `nix run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- …` (and `#rebuild-join`), because `nix run .#publish` evaluates the flake from the shared working tree, where another session's half-written uncommitted file can break evaluation.
+The recipes run the apps as of `origin/main`, `nix run ".?rev=$(git rev-parse origin/main)#publish" -- …` (and `#rebuild-join`), because `nix run .#publish` evaluates the flake from the shared working tree, where another session's half-written uncommitted file can break evaluation.
 Run `jj git fetch` first when `origin/main` may be stale.
 
 `publish` runs in the checkout, in this order:
