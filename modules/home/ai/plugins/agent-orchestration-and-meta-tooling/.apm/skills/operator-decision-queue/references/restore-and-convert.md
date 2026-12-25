@@ -6,13 +6,19 @@ These are the only two cases in which the queue file is replaced, and a session 
 ## Restoring from history
 
 Restore only on the human's word.
-Copy the history file they chose over the queue, take a history copy, and tell them to reopen the queue.
+First copy the damaged queue into its history: it may hold marks that no history file has.
+Then copy the history file they chose over the queue and take a history copy again.
+Compare the two copies, tell the human which marks and replies the restored queue lacks, and tell them to reopen it.
 
 ```bash
 session=north                                   # this session's name, lower case
 chosen=20261201-140500                          # the history file the human chose
-cp "logs/todo/$session/$chosen.md" "logs/todo/$session.md" &&
-  cp "logs/todo/$session.md" "logs/todo/$session/$(date +%Y%m%d-%H%M%S).md"
+saved=$(date +%Y%m%d-%H%M%S)
+cp "logs/todo/$session.md" "logs/todo/$session/$saved.md" &&
+  sleep 1 &&                                    # so that the second copy gets a name of its own
+  cp "logs/todo/$session/$chosen.md" "logs/todo/$session.md" &&
+  cp "logs/todo/$session.md" "logs/todo/$session/$(date +%Y%m%d-%H%M%S).md" &&
+  diff "logs/todo/$session/$saved.md" "logs/todo/$session.md"   # status 1: they differ, as expected
 ```
 
 ## Converting a queue kept behind a link
