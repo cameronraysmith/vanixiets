@@ -52,8 +52,9 @@
 # `none` deletes it; a 409 `key_conflict` with partial effects, a 500
 # `outcome_unknown`, a 200 that is not an append commit, a request that times
 # out and an unreadable token each exit 1 and keep it. A 400 `@card`
-# violation with effects `unknown`, the answer omnigraph 0.16.0 gives a
-# replayed seed with edges under a `@card` maximum, exits 1, keeps the marker
+# violation, the answer omnigraph gives a replayed seed with edges under a
+# `@card` maximum, exits 1 with effects `none` (0.18.1) and `unknown`
+# (0.16.0) alike, keeps the marker
 # and prints the graph, the marker and the systemd-run command that clears
 # it; `--clear-pending` deletes the marker without a load, on both backends.
 # Every load is `mode=append` on `main` and carries the bearer token, the HTTP
@@ -184,7 +185,8 @@
       s3Seed = mkSeed s3Root;
 
       # The server's load route, answering each request as the mode file
-      # says: ok, conflict, conflict-partial, unknown, not-append or hang.
+      # says: ok, conflict, conflict-partial, card-none, card-unknown, unknown,
+      # not-append or hang.
       loadStub = pkgs.writeText "load-stub.py" ''
         import json, os, sys, time
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -207,9 +209,11 @@
                 return 409, {"error": "node type 'Person' already has id 'ada'", "code": "conflict",
                              "disposition": {"effects": "partial", "action": "refresh"},
                              "key_conflict": {"entity_kind": "node", "type_name": "Person", "entity_id": "ada"}}
-            if mode == "card":
+            if mode in ("card-none", "card-unknown"):
+                effects = mode.removeprefix("card-")
                 return 400, {"error": "@card violation on edge OwnedBy: source 'ada' has 2 edges (max 1)",
-                             "code": "bad_request", "disposition": {"effects": "unknown", "action": "reconcile"}}
+                             "code": "bad_request",
+                             "disposition": {"effects": effects, "action": "fix" if effects == "none" else "reconcile"}}
             return 500, {"error": "the write's outcome is unknown", "code": "outcome_unknown",
                          "disposition": {"effects": "unknown", "action": "inspect"}}
 
@@ -677,10 +681,11 @@
               expect_pending_kept
             done
 
-            # A replay refused as a @card violation with effects unknown names
-            # the graph, the marker and the command that clears it.
-            for backend in local s3; do
-              seed_setup "seed: $backend card refusal" "$backend" card present
+            # A replay refused as a @card violation names the graph, the marker
+            # and the command that clears it, whatever effects it reports.
+            for refusal in local:card-none local:card-unknown s3:card-none; do
+              backend=''${refusal%%:*}
+              seed_setup "seed: $backend ''${refusal#*:} refusal" "$backend" "''${refusal#*:}" present
               run_seed
               expect_rc 1
               expect_one_load

@@ -389,8 +389,8 @@ in
   #                                         earlier attempt committed and its
   #                                         answer was lost): delete the
   #                                         marker, exit 0
-  #   a refusal with effects unknown        exit 1, keep the marker, and name
-  #                                         the graph, the marker and the
+  #   a refusal with effects unknown, or    exit 1, keep the marker, and name
+  #   a `@card` violation                   the graph, the marker and the
   #                                         command that clears it once a
   #                                         person has checked the graph holds
   #                                         its seed
@@ -399,12 +399,14 @@ in
   #   that cannot be read)
   #
   # A replay meets key_conflict only when the server checks keys before
-  # anything else. omnigraph 0.16.0 checks edge cardinality first: replaying a
+  # anything else. omnigraph checks edge cardinality first: replaying a
   # seed that writes edges under a `@card` maximum (at most one edge of a type
   # per source, say) into a graph that already holds it is refused with
-  # `400 bad_request`, a `@card` violation, and effects `unknown`, though the
-  # graph does not change, and the load API takes no idempotency key that
-  # would return the first result instead. Such a seed's unit therefore stays
+  # `400 bad_request` and a `@card` violation, with effects `unknown` from
+  # 0.16.0 and `none` from 0.18.1, and the load API takes no idempotency key
+  # that would return the first result instead. The violation reads the same
+  # for a seed that breaks the maximum by itself, so it does not prove that
+  # the graph holds the seed. Such a seed's unit therefore stays
   # failed after a committed load whose answer was lost, until a person checks
   # the graph and clears the marker with the command the unit prints:
   # `<this program> --clear-pending` run through `systemd-run` with the unit's
@@ -527,12 +529,13 @@ in
             && jq -e '(.key_conflict | type == "object") and .disposition.effects == "none"' "$response" >/dev/null 2>&1; then
             delete_marker "$marker"
             say "graph $graph already holds the seed (append refused with key_conflict: $(jq -r '.error // .message // empty' "$response")); deleted $marker"
-          elif jq -e '.disposition.effects == "unknown"' "$response" >/dev/null 2>&1; then
+          elif jq -e '.disposition.effects == "unknown"
+              or ((.error | type == "string") and (.error | startswith("@card violation")))' "$response" >/dev/null 2>&1; then
             cat -- "$response" >&2
             printf '\n' >&2
             cat >&2 <<EOF
           ${name}: the load into graph $graph answered HTTP $code: $(jq -r '.error // .message // empty' "$response")
-          The server cannot say whether the load changed anything. The pending marker
+          This does not say whether an earlier load committed. The pending marker
           $marker
           is kept, so the next start loads again. A seed that writes edges under a
           @card maximum is refused this way at every start once the graph holds it,

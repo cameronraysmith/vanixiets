@@ -932,9 +932,9 @@ in
                       commits the seed, or, when an earlier load committed it,
                       is refused. That refusal is the `key_conflict` above,
                       except for a seed that writes edges under a `@card`
-                      maximum: omnigraph 0.16.0 refuses its replay as a `@card`
-                      violation with effects `unknown`, so its unit fails at
-                      every start. The unit then prints the graph, the marker
+                      maximum: omnigraph refuses its replay as a `@card`
+                      violation, so its unit fails at every start. The unit
+                      then prints the graph, the marker
                       and the command that clears it, to run as root once the
                       graph's snapshot shows it holds the seed.
 

@@ -22,7 +22,7 @@
 #      deletes the marker and the graph does not change;
 #   4. with the marker of cookbook-company-brain put back over its seeded
 #      graph, whose seed writes edges under a `@card` maximum, the load is
-#      refused with effects `unknown`; the unit fails, keeps the marker and
+#      refused as a `@card` violation; the unit fails, keeps the marker and
 #      prints the command that clears it, the graph does not change, and that
 #      command deletes the marker;
 #   5. the seed actor's token reads nothing.
