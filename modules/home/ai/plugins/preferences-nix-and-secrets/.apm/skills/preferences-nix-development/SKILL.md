@@ -17,6 +17,7 @@ description: >
 | Read | For |
 |---|---|
 | [references/dendritic-module-composition.md](references/dendritic-module-composition.md) | a file that fails to load under `modules/`, module validity, discovery from several roots |
+| [references/crate2nix-workspaces.md](references/crate2nix-workspaces.md) | setting up a Cargo workspace, or one whose checks are slow, or pass when they should fail |
 | [references/pinned-boundaries.md](references/pinned-boundaries.md) | a derivation that patches or extends an upstream it cannot test in a build, such as an out-of-tree kernel module |
 
 What to check, and what evaluation costs, is in `preferences-nix-checks-architecture`; CI is in `preferences-nix-ci-cd-integration`.
