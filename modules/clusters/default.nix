@@ -41,6 +41,12 @@ let
             description = "The key that signs that cache's paths.";
           };
         };
+        k3s = mkOption {
+          type = types.package;
+          default = pkgs.k3s;
+          defaultText = lib.literalExpression "pkgs.k3s";
+          description = "The k3s that the nodes run, and that judges the cluster's objects. A cluster sets it in its own module, not on a host.";
+        };
         bootstrap = mkOption {
           type = files;
           default = { };
@@ -88,7 +94,7 @@ let
         rendered = mkOption {
           type = types.package;
           readOnly = true;
-          description = "All manifests: `git`, the repository's files, and `k3s`, those that k3s applies itself.";
+          description = "All manifests: `git`, the repository's files, and `k3s`, those that k3s applies itself. Building it fails unless k3s accepts them.";
         };
       };
 
@@ -101,12 +107,29 @@ let
             unit: u: lib.mapAttrs' (file: lib.nameValuePair "${unit}/${file}") u.files
           ) config.units
         );
-        rendered = pkgs.linkFarm "cluster-files" {
-          git = config.files;
-          k3s = pkgs.linkFarm "k3s-manifests" (
-            lib.mapAttrs' (name: lib.nameValuePair "${name}.yaml") config.bootstrap
-          );
-        };
+        rendered =
+          let
+            judge = pkgs.writeShellApplication {
+              name = "judge-objects";
+              runtimeInputs = [
+                pkgs.jq
+                config.k3s
+                pkgs.util-linux
+                pkgs.yq-go
+              ];
+              text = builtins.readFile ./judge-objects.sh;
+            };
+            manifests = pkgs.linkFarm "cluster-files" {
+              git = config.files;
+              k3s = pkgs.linkFarm "k3s-manifests" (
+                lib.mapAttrs' (name: lib.nameValuePair "${name}.yaml") config.bootstrap
+              );
+            };
+          in
+          pkgs.runCommand "cluster-files" { nativeBuildInputs = [ judge ]; } ''
+            judge-objects ${manifests}
+            ln -s ${manifests} $out
+          '';
       };
     };
 
@@ -145,6 +168,7 @@ in
         networking.firewall.allowedTCPPorts = [ 10250 ] ++ lib.optional server 6443;
         services.k3s = {
           enable = true;
+          package = config.vanixiets.cluster.k3s;
           images = pinnedImages pkgs ../kubernetes/images.json;
           manifests = lib.mkIf server (
             lib.mapAttrs (_: source: { inherit source; }) config.vanixiets.cluster.bootstrap

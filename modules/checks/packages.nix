@@ -89,10 +89,12 @@
             package-claude-sandbox-setup.class = "small";
             package-cluster-from-git-files = {
               class = "medium";
+              reason = "it starts k3s to judge the objects: 16 s and about 500 MB of memory on Pyrite; no run of nixbot's yet";
               measured = false;
             };
             package-cluster-local-files = {
               class = "medium";
+              reason = "it starts k3s to judge the objects: 19 s and about 500 MB of memory on Pyrite; no run of nixbot's yet";
               measured = false;
             };
             package-comin.class = "small";
