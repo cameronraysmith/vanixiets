@@ -18,6 +18,10 @@ mod nixidy 'justfiles/nixidy.just'
 [group('modules')]
 mod k3d 'justfiles/k3d.just'
 
+[doc('Test the NixOS clusters in virtual machines on this computer, a Mac or Linux with kvm: test, up')]
+[group('modules')]
+mod cluster 'justfiles/cluster.just'
+
 [doc('Preview Renovate and release packages: renovate, release, release-package, list-packages-json')]
 [group('modules')]
 mod ci 'justfiles/ci.just'

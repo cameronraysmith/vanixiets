@@ -208,6 +208,7 @@ in
               cases,
             }:
             nixosLib.runTest {
+              imports = [ flake.lib.clusterVisit ];
               hostPkgs = pkgs;
               node.pkgs = guestPkgs;
               inherit name;

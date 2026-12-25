@@ -87,6 +87,10 @@
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
             package-claude-sandbox-setup.class = "small";
+            package-cluster-test = {
+              class = "medium";
+              measured = false;
+            };
             package-cluster-from-git-files = {
               class = "medium";
               reason = "it starts k3s to judge the objects: 16 s and about 500 MB of memory on Pyrite; no run of nixbot's yet";
@@ -279,6 +283,10 @@
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
             package-claude-sandbox-setup.class = "small";
+            package-cluster-test = {
+              class = "medium";
+              measured = false;
+            };
             package-comin.class = "small";
             package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";

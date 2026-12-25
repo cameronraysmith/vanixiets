@@ -69,6 +69,15 @@ Preview Renovate and release packages: renovate, release, release-package, list-
 | `just ci release-package` | `package [--dry-run]` | Release a package with semantic-release; --dry-run runs semantic-release's own --dry-run with the production plugins, so GITHUB_TOKEN is still required. Releases otherwise run only in the release-packages effect on pushes to main, which calls the release flake app directly |
 | `just ci renovate` | `dry_run="true"` | Preview renovate's decisions: dry run by default, `just ci renovate false` is real. |
 
+## cluster
+
+Test the NixOS clusters in virtual machines on this computer, a Mac or Linux with kvm: test, up
+
+| Recipe | Parameters | Description |
+|--------|------------|-------------|
+| `just cluster test` | `cluster *FLAGS` | Run a cluster test (local, from-git, from-git-cilium, from-git-stream) on the computer one sits at, a Mac or Linux with kvm; shows the cases as they pass, keeps the whole output under logs/cluster/; --again runs a test that has passed |
+| `just cluster up` | `cluster` | Start a cluster test's machines, leave them running until Ctrl-C, and print how to reach kubectl, a shell on the server and the database's page |
+
 ## docs
 
 Build, test and deploy the documentation site and its diagrams: build, test, deploy-preview, topology-generate, ...

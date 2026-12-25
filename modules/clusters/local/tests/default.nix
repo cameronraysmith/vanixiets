@@ -23,6 +23,7 @@ let
   serverAddress = "192.168.1.3";
   url = "http://${serverAddress}:8080";
   domain = "${serverAddress}.sslip.io";
+  visitDomain = "127.0.0.1.sslip.io";
   keys = "/var/lib/cluster-keys";
   parts = [
     "flux"
@@ -47,8 +48,6 @@ in
           class = "large";
           reason = "two nodes start k3s, Cilium and every unit of the cluster before the first request";
           guestMemoryMiB = 5120;
-          # Only x86_64-linux has a run.
-          measured = system == "x86_64-linux";
         };
       };
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -102,6 +101,55 @@ in
         in
         {
           ${name} = nixosLib.runTest {
+            imports = [ flake.lib.clusterVisit ];
+            # `just cluster up` serves the names on the loopback address of the
+            # computer that runs the machines, where its browser finds them.
+            interactive.nodes.server = {
+              virtualisation.forwardPorts = [
+                {
+                  host = {
+                    address = "127.0.0.1";
+                    port = 8443;
+                  };
+                  guest.port = 8443;
+                }
+              ];
+              # A connection from outside the nodes' network does not reach the
+              # gateway reliably through port 443 of the server; one that the
+              # server itself makes does.
+              networking.firewall.allowedTCPPorts = [ 8443 ];
+              systemd.sockets.pages = {
+                wantedBy = [ "sockets.target" ];
+                listenStreams = [ "8443" ];
+              };
+              systemd.services.pages.serviceConfig.ExecStart =
+                "${guestPkgs.systemd}/lib/systemd/systemd-socket-proxyd ${serverAddress}:443";
+              vanixiets.cluster =
+                { writeObjects, ... }:
+                {
+                  gateway.domain = lib.mkForce visitDomain;
+                  # Inside the cluster, step-ca checks the names at the gateway.
+                  bootstrap.coredns-custom = lib.mkForce (
+                    writeObjects "coredns-custom.yaml" [
+                      {
+                        apiVersion = "v1";
+                        kind = "ConfigMap";
+                        metadata = {
+                          name = "coredns-custom";
+                          namespace = "kube-system";
+                        };
+                        data."sslip.server" = ''
+                          ${visitDomain}:53 {
+                              template IN A ${visitDomain} {
+                                  answer "{{ .Name }} 60 IN A ${serverAddress}"
+                              }
+                          }
+                        '';
+                      }
+                    ]
+                  );
+                };
+            };
             hostPkgs = pkgs;
             node.pkgs = guestPkgs;
             inherit name;
