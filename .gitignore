@@ -61,6 +61,7 @@ terraform/.terraform-deploy-key
 terraform/.gcp-terraform-deploy-key
 terraform/result
 terraform/tfplan
+terraform/.terraform.tfstate.lock.info
 
 # Deployment logs
 *.log
