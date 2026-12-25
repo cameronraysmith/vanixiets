@@ -1,6 +1,7 @@
 # checks.x86_64-linux.fleet-converge-health: comin's post-deployment command
 # beside the real rollback watcher armed as fleet-converge-gate arms it, with
-# stand-ins for comin, systemctl and launchctl, a file: URL for the cache and a
+# stand-ins for comin, systemctl and launchctl, a file: URL for the cache, in
+# one case a server that refuses urllib's User-Agent as Cloudflare does, and a
 # local repository for the forge, in one case one that refuses an anonymous read.
 # A pass confirms the watcher and appends one convergence line; a wrong
 # closure, a deployment comin does not record as done, a record naming
@@ -16,7 +17,8 @@
 # nothing of, since it changes a switch inhibitor of the running system, is
 # rejected with the command that takes it. The mutants startUpFirst,
 # lineBeforeStartUp, refusalIgnored, lineAfterFailure, unbounded,
-# inhibitorsUnread, everyUnchanged, fromAnySystem and withoutCredential each fail their case.
+# inhibitorsUnread, everyUnchanged, fromAnySystem, withoutCredential and
+# defaultAgent each fail their case.
 # It also builds ./_fleet-converge-signers.nix, the restart of comin for a
 # changed allowed-signers list.
 {
@@ -61,6 +63,23 @@ in
       '';
       token = "fixture-token";
       privateForge = import ./_private-forge.nix { inherit pkgs; };
+      refusingCache = pkgs.writeText "refusing-cache.py" ''
+        import http.server, os, sys
+
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                refused = self.headers.get("User-Agent", "").startswith("Python-urllib")
+                self.send_response(403 if refused else 200)
+                self.end_headers()
+
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        with open(sys.argv[1] + ".new", "w") as f:
+            f.write(str(server.server_port))
+        os.rename(sys.argv[1] + ".new", sys.argv[1])
+        server.serve_forever()
+      '';
       movedSource = import ./_moved-source.nix {
         inherit config lib withSystem;
         credential = "${pkgs.writeText "fixture-token" token}";
@@ -97,6 +116,10 @@ in
         lineAfterFailure = mutant "lineAfterFailure" "fleet_converge_health" stepFailed (
           lib.removeSuffix "            return 1\n" stepFailed
         );
+        defaultAgent =
+          mutant "defaultAgent" "fleet_converge_health"
+            ", headers={\"User-Agent\": \"fleet-converge-health\"}"
+            "";
         withoutCredential =
           mutant "withoutCredential" "fleet_converge_health" ", **probe[\"environment\"]}"
             "}";
@@ -435,6 +458,17 @@ in
               passes
             }
 
+            cacheRefusesTheDefaultAgent() {
+              setup "a cache that refuses urllib's User-Agent" nixos
+              ${lib.getExe pkgs.python3} ${refusingCache} "$r/port" 2>/dev/null &
+              cache=$!
+              for _ in $(seq 50); do [ -s "$r/port" ] && break; sleep 0.1; done
+              jq --arg url "http://127.0.0.1:$(cat "$r/port")/nix-cache-info" '.probes.cache = $url' "$r/health.json" >"$r/h" && mv "$r/h" "$r/health.json"
+              judge
+              kill "$cache"
+              passes
+            }
+
             unreachableForge() {
               setup "unreachable forge" nixos
               rm -r "$r/forge.git"
@@ -610,7 +644,7 @@ in
 
             for run in passing windowEnded failedUnit cominRecordsTheDeploymentAsFailed \
               darwinCominRecordsTheDeploymentAsFailed cominGivesNoStatus cominGivesAnotherStatus wrongClosure \
-              unreachableCache cacheBackWithinTheSettle unreachableForge privateForge collectorDown \
+              unreachableCache cacheBackWithinTheSettle cacheRefusesTheDefaultAgent unreachableForge privateForge collectorDown \
               recordNamesAnotherClosure holdForAnotherClosureAfterTheActivation cominStatusNeverAnswers failedBeforeTheArm \
               failedSinceTheArm darwinPass darwinFailedJobNoSnapshot darwinFailedBeforeTheArm \
               darwinFailedSinceTheArm darwinExitStatusChangedSinceTheArm darwinRunningJobFailedBefore \
@@ -625,6 +659,7 @@ in
             apart mutantFails lineAfterFailure ${mutants.lineAfterFailure} "a line was appended" startUpFails fails "no space"
             apart mutantFails unbounded ${mutants.unbounded} "the health check took" startUpFails hangs "did not end"
             apart mutantFails withoutCredential ${mutants.withoutCredential} "the forge (${movedSource.source.address}) does not answer" privateForge
+            apart mutantFails defaultAgent ${mutants.defaultAgent} "the cache" cacheRefusesTheDefaultAgent
             withoutNixEnv() { unit=$TMPDIR/unit-without-nix-env passing; }
             apart mutantFails unitWithoutNixEnv ${self'.packages.fleet-converge-health} "nix-env could not run" withoutNixEnv
             apart mutantFails inhibitorsUnread ${mutants.inhibitorsUnread} "wrong reason: the running system is" needsRestart
