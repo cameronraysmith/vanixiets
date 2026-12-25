@@ -14,10 +14,11 @@
 # query returns every input series otherwise, and SystemdUnitFailed writes
 # its literal dot as `[.]`, because GreptimeDB 1.2.1 rejects `\.` in
 # double-quoted and backtick strings, so no expression may contain a
-# backslash. SystemdUnitFailed excludes the union of every host's
-# notifiedUnits in `hosts`, flake.lib.observabilityHosts by default, so the
-# notifier and the rule never report one failure twice on any host (S4
-# design D9).
+# backslash. SystemdUnitFailed leaves out, on each collecting NixOS host,
+# the notifiedUnits of that host's own row in `hosts`,
+# flake.lib.observabilityHosts by default, so a failure its host reports
+# itself is not reported twice, and the same unit failing on a host that
+# does not report it is.
 #
 # StoreQueryFailing and RuleSignalMissing have no expression: transition.jq
 # raises them, and they are listed so their `for` lives in this one table.
@@ -43,9 +44,11 @@
 # allow-listed label unloaded; its two arms select disjoint labels, because
 # the probe writes all four states for every label, so a kept-alive label
 # unloaded, running 0 and unloaded 1, is one instance, not two (tasks.md
-# 8.3a). LaunchdJobFailed excludes the darwin hosts'
-# notifiedUnits as org.nixos.<unit>, which post their own notices, so one
-# failure is reported once; a kept-alive job's abnormal last exit stays
+# 8.3a). LaunchdJobFailed leaves out, on each collecting darwin host, the
+# notifiedUnits of that host's own row, as org.nixos.<unit>, which post
+# their own notices, so one failure is reported once and the same job
+# failing on a host that does not notify it is reported; a kept-alive job's
+# abnormal last exit stays
 # launchd's last exit while the relaunched job runs, so its arm counts it
 # only while the job's run count rose in the last 30 min, and the instance
 # resolves once the job has run that long (CAM-92). `alwaysOn` lists the
@@ -212,24 +215,13 @@ in
       fsRatio = ''sum by (host_name, mountpoint) (system_filesystem_usage_bytes{state="used"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes)'';
       poolRatio = "max by (host_name, zpool) (vanixiets_zpool_capacity_ratio)";
       poolAdvice = "zfs list -o space on the host shows which datasets hold the pool, with their snapshots, reservations and children, and the Fleet hosts view's pool capacity panel shows its history";
-      # Each dot written [.], as notifiedRegex below.
+      # Each dot written [.], which needs no escape in a PromQL string.
       launchdRegex =
         labels: lib.concatMapStringsSep "|" (builtins.replaceStrings [ "." ] [ "[.]" ]) labels;
       keptAlive = launchdRegex (
         lib.unique (
           lib.concatMap config.flake.lib.launchdKeptAlive (
             builtins.attrNames (lib.filterAttrs (_: h: h.platform == "darwin") hosts)
-          )
-        )
-      );
-      selfNotified = launchdRegex (
-        map (unit: "org.nixos.${unit}") (
-          lib.unique (
-            lib.naturalSort (
-              lib.concatMap (h: h.notifiedUnits) (
-                builtins.attrValues (lib.filterAttrs (_: h: h.platform == "darwin") hosts)
-              )
-            )
           )
         )
       );
@@ -394,13 +386,59 @@ in
         }
       ];
 
-      units = lib.unique (
-        lib.naturalSort (lib.concatMap (h: h.notifiedUnits) (builtins.attrValues hosts))
-      );
-      notifiedRegex =
+      # A rule's per-host exclusion: `arm` rendered for each distinct list of
+      # notified units among hostNames, the hosts whose agent installs the
+      # notifier, and for every other host with no units, each given its
+      # matcher on host_name. The arms' hosts are disjoint, so a failure is
+      # one instance, and joined they stay one query of the store.
+      perNotifier =
+        hostNames: arm:
+        let
+          unitsOf = name: lib.unique (lib.naturalSort collecting.${name}.notifiedUnits);
+          units = lib.concatMap unitsOf hostNames;
+          anyOf = lib.concatStringsSep "|";
+          groups = builtins.attrValues (builtins.groupBy (name: anyOf (unitsOf name)) hostNames);
+        in
         assert lib.assertMsg (lib.all (unit: builtins.match "[A-Za-z0-9_-]+" unit != null) units)
           "fleetAlertRules: notified unit names must match [A-Za-z0-9_-]+, so the exclusion needs no escape; got ${builtins.toJSON units}";
-        "(${lib.concatStringsSep "|" units})[.]service";
+        lib.concatStringsSep " or " (
+          map (names: arm ''host_name=~"${anyOf names}"'' (unitsOf (builtins.head names))) groups
+          ++ [ (arm ''host_name!~"${anyOf hostNames}"'' [ ]) ]
+        );
+      unitFailedExpr = perNotifier nixosHosts (
+        host: units:
+        ''systemd_unit_state{systemd_unit_active_state="failed", ${host}${
+          lib.optionalString (
+            units != [ ]
+          ) '', systemd_unit_name!~"(${lib.concatStringsSep "|" units})[.]service"''
+        }} == 1''
+      );
+      # The first arms judge a job by its last exit alone; the second, over
+      # the kept-alive jobs, only while the job's launch count rose.
+      jobFailedExpr =
+        let
+          labelsOf = map (unit: "org.nixos.${unit}");
+          exits =
+            matchersOf:
+            perNotifier darwinHosts (
+              host: units: "launchd_job_last_exit_code{${host}, ${matchersOf units}} != 0"
+            );
+          byExit = exits (
+            units:
+            ''launchd_label!~"${
+              lib.concatStringsSep "|" (
+                lib.optional (units != [ ]) (launchdRegex (labelsOf units)) ++ [ keptAlive ]
+              )
+            }"''
+          );
+          relaunched = exits (
+            units:
+            ''launchd_label=~"${keptAlive}"${
+              lib.optionalString (units != [ ]) '', launchd_label!~"${launchdRegex (labelsOf units)}"''
+            }''
+          );
+        in
+        "${byExit} or ((${relaunched}) and on (host_name, launchd_label) increase(launchd_job_runs_total[30m]) > 0)";
 
       # A window opens on one ISO weekday, or on every day with `daily`.
       rule =
@@ -544,10 +582,10 @@ in
         }
         {
           alert = "LaunchdJobFailed";
-          expr = ''launchd_job_last_exit_code{launchd_label!~"${selfNotified}|${keptAlive}"} != 0 or (launchd_job_last_exit_code{launchd_label=~"${keptAlive}", launchd_label!~"${selfNotified}"} != 0 and on (host_name, launchd_label) increase(launchd_job_runs_total[30m]) > 0)'';
+          expr = jobFailedExpr;
           for = "5m";
           severity = "warning";
-          annotations.summary = "A launchd job's last exit was not clean";
+          annotations.summary = "A launchd job whose failures its host does not report itself did not exit cleanly";
           presence = [ (presence darwinHosts "launchd_job_last_exit_code") ];
         }
         {
@@ -618,10 +656,10 @@ in
         }
         {
           alert = "SystemdUnitFailed";
-          expr = ''systemd_unit_state{systemd_unit_active_state="failed", systemd_unit_name!~"${notifiedRegex}"} == 1'';
+          expr = unitFailedExpr;
           for = "5m";
           severity = "warning";
-          annotations.summary = "A unit the failure notifier does not report has failed";
+          annotations.summary = "A unit whose failures this host's notifier does not report has failed";
           presence = [ (presence nixosHosts "systemd_unit_state") ];
         }
         {
