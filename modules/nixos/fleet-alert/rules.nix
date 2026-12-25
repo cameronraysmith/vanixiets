@@ -363,7 +363,7 @@ in
           laptops = inList "host_name" (map (r: r.name) (lib.filter (r: r.laptop) converging));
           hosts = inList "host" (map (r: r.name) converging);
         };
-      # The daily window of the convergence topic's two lists.
+      # The daily window of ConvergenceHeldOrWaiting and ReleaseAwaited.
       convergenceMorning = {
         zone = "America/New_York";
         daily = true;
@@ -1159,9 +1159,10 @@ in
           severity = "warning";
           annotations.summary = "This server refuses the current release: the release expects a machine key, the key the server opens its secrets with, that the server does not have. It keeps running what it has. If you replaced this server's key on purpose, run `just host update-ask <server>` from your Mac with a root key plugged in, which installs the key main names. If nobody replaced it, first find out who changed sops/machines/<server>/key.json in the repository. This ends once the server has taken a release";
         }
-        # The merges to main that no release contains, one post to the
-        # convergence topic each morning, from release-record's newest reading
-        # of the forge within a day. That program leaves the count null before
+        # The merges to main that no release contains, one post each morning to
+        # the evaluator's topic, since only a person's release ends the wait,
+        # from release-record's newest reading of the forge within a day. At severity info it posts no RESOLVED and leaves the alert
+        # budget alone. That program leaves the count null before
         # the first release, so the rule returns no row then. A day of
         # deploy_head is 96 rows.
         {
@@ -1174,9 +1175,8 @@ in
           ];
           for = "0s";
           severity = "info";
-          topic = config.flake.lib.fleetConvergence.topic;
           window = convergenceMorning;
-          annotations.summary = "Merged changes wait for you to release them; the servers that follow releases take nothing newer until you do. To release the newest, plug in a security key and run `just release` in the vanixiets checkout: it shows what it adds and asks before it signs. If you are waiting on purpose, nothing is needed. This comes once a day while something waits";
+          annotations.summary = "Merged changes wait for `just release`. If you wait on purpose, do nothing.";
         }
         # The head of `deploy` at the newest reading, while it is no release.
         # Its release row can arrive a little after it, since the two travel

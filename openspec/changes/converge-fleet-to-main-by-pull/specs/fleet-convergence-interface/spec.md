@@ -946,15 +946,15 @@ The fleet-alert rule `ConvergenceWaitingForKey`, at warning, SHALL answer a row 
 
 ### Requirement: Built merges that await a release are reported once a day
 
-One fleet-alert rule, `ReleaseAwaited`, SHALL post to `fleet-converge` once a day, at low priority, one line giving the number of commits on `main`'s first-parent line that no release contains and the commit time of the oldest of them, read from the newest row of `devloop.deploy_head` of the last day. It SHALL post nothing when there is none, and nothing before the first release.
+One fleet-alert rule, `ReleaseAwaited`, SHALL post to `fleet-alerts` once a day, at low priority, one line giving the number of commits on `main`'s first-parent line that no release contains and the commit time of the oldest of them, read from the newest row of `devloop.deploy_head` of the last day. It SHALL post nothing when there is none, and nothing before the first release.
 
 **Counted in git**: the collection computes `unreleased` and `unreleased_since` at each reading of `deploy`. Until 2026-12-23 this requirement counted builds on `branch = 'main'`, which does not find `main`'s commits (`A build of main is a succeeded build of main or of a merge-queue batch`).
 
-**Reason**: `ConvergenceBehind` takes a release as its target, so merges that await one raise nothing. Decided on 2026-12-23 as a default the operator can overrule. The rule's name is provisional.
+**Reason**: `ConvergenceBehind` takes a release as its target, so merges that await one raise nothing. The post goes to `fleet-alerts`, not `fleet-converge`, because only the operator's release ends the wait and his phone follows that topic. Decided on 2026-12-23 as a default the operator can overrule. The rule's name is provisional.
 
 #### Scenario: three builds since the newest release
 - **WHEN** `vmTests.x86_64-linux.alert-rule-sql` runs the rule over `deploy_head` rows whose newest gives three unreleased commits and the oldest one's commit time, again over rows whose newest gives none, and again over rows from before any release
-- **THEN** the first answers one row giving three and that time, the other two answer no row, and `checks.x86_64-linux.fleet-alert` posts the first once in its daily window at low priority
+- **THEN** the first answers one row giving three and that time, the other two answer no row, and `checks.x86_64-linux.fleet-alert` posts the first once in its daily window at low priority to `fleet-alerts`
 
 ### Requirement: A build of main is a succeeded build of main or of a merge-queue batch
 

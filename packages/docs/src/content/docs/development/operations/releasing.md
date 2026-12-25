@@ -15,7 +15,7 @@ You release a merged commit by signing it with a steering key, which lives on a 
 You can also deploy a release at once with the [fleet deployer](/development/operations/deploy-delegation/).
 
 **When to release.** Once a week is a good rhythm, and whenever you want a merged change on the servers.
-Every morning something waits, the post `ReleaseAwaited` says how many merges.
+Every morning something waits, the post `ReleaseAwaited` on `fleet-alerts` says how many merges, and since when.
 
 **If you do nothing**, the servers keep what they run, for weeks if need be.
 They get no security updates by this way meanwhile, and the next release grows.
@@ -160,12 +160,12 @@ These come on the ntfy topic `fleet-converge`:
 | `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
 | `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
-| `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
 
-These come with the other fleet alerts:
+These come with the other fleet alerts, on the topic `fleet-alerts`:
 
 | Post | Meaning | Do |
 |---|---|---|
+| `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
 | `ConvergenceBehind` | The server should have the release by now and does not. Nothing holds it. | On the server, run `sudo comin status` and read the end of `/var/log/fleet-converge-gate.log`. If several servers are behind, look first at the last `advance-waves` run on the build service's effects page. Deploying the release brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |
 | `DeployHeadUnverified` | The newest commit on `deploy` is not a release you signed. The servers refuse it. | Release nothing until you know where it came from. Look at the branch's commits on GitHub and the last `advance-deploy` runs. If you have just begun to sign with a new key, deploy magnetite, and the alert ends. |
