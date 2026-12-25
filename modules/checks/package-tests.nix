@@ -24,6 +24,7 @@
         carly-memory-sync = [ "integration" ];
         carly-sessions-copy = [ "integration" ];
         comment-gate = [ "self-test" ];
+        prose-gate = [ "self-test" ];
         find-reference-pdf = [
           "matching"
           "skill"
@@ -134,6 +135,10 @@
             package-ntfy-send-test-token-transport.class = "small";
             package-pi-acp-test-initialize.class = "small";
             package-playwright-cli-test-smoke.class = "small";
+            package-prose-gate-test-self-test = {
+              class = "medium";
+              measured = false;
+            };
             package-pull-request-notes-test-integration.class = "small";
             package-reader-reencryption-test-apply-public-halves = {
               class = "medium";
@@ -208,6 +213,10 @@
             package-ntfy-send-test-token-transport.class = "medium";
             package-pi-acp-test-initialize.class = "small";
             package-playwright-cli-test-smoke.class = "medium";
+            package-prose-gate-test-self-test = {
+              class = "medium";
+              measured = false;
+            };
             package-pull-request-notes-test-integration.class = "small";
             package-reader-reencryption-test-apply-public-halves = {
               class = "medium";

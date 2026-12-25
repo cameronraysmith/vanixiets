@@ -285,6 +285,22 @@ class Publish(Scratch):
         self.assertEqual(self.remote_refs(), before)
         self.assertEqual(self.gh_calls(), [])
 
+    def test_prose_gate_blocks_before_anything_is_pushed(self):
+        change = self.new_change("main@origin", "docs: add y\n", "y.md", "It is a robust parser.\n")
+        before = self.remote_refs()
+        result = self.publish(change, "feature", "docs: add y")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"PROSE_GATE_BLOCKED {self.commit_of(change)[:12]} docs: add y\ny.md:1: Overused: ", result.stderr)
+        self.assertEqual(self.remote_refs(), before)
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_both_gates_report_in_one_run(self):
+        change = self.new_change("main@origin", "feat(y): add y\n", "y.py", "x = 1  # A robust restart (stage 2).\n")
+        result = self.publish(change, "feature", "feat(y): add y")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("COMMENT_GATE_BLOCKED ", result.stderr)
+        self.assertIn("PROSE_GATE_BLOCKED ", result.stderr)
+
     def test_comment_gate_passes_a_clean_comment(self):
         change = self.new_change("main@origin", "feat(y): add y\n", "y.py", "x = 1  # The socket opens late.\n")
         result = self.publish("--hold", change, "feature", "feat(y): add y")

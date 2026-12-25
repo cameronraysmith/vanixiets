@@ -64,7 +64,8 @@ Inside a running exchange, where the reader has the situation in front of them, 
 
 ## What to take out
 
-Repair what is there, not what a list of words flags; a single match proves nothing.
+Repair what is there: a list of words finds phrases, not unclear thoughts, so a text without a match can still be bad.
+Where a repository has a prose gate, one match on a new or edited line stops the commit: reword the sentence, or record an exception with its reason where the word is the exact one.
 
 - **Staging**: an announcement of the next sentence, a question the writer answers himself, a one-line verdict that repeats the paragraph, a closing summary or moral.
 - **Not X but Y** where nobody claimed X, and objections nobody raised.

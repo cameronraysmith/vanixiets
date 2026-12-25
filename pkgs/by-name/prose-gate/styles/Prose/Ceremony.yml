@@ -1,0 +1,26 @@
+# `Slop.Ceremony` without `in other words` and `effectively,`, and with `Note
+# that` only at the start of a sentence: `a note that` names a note.
+extends: existence
+message: "'%s' only announces the point: keep the point."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '(?-i:\bNote)\s+that\b'
+  - '\bPlease\s+note\b'
+  - '\bit.s\s+worth\s+noting\b'
+  - '\bit\s+is\s+worth\s+noting\b'
+  - '\bit.s\s+important\s+to\s+(?:note|remember|understand|recognize)\b'
+  - '\bit\s+is\s+important\s+to\s+(?:note|remember|understand|recognize)\b'
+  - '\bunder\s+the\s+hood\b'
+  - '\bbehind\s+the\s+scenes\b'
+  - '\bat\s+a\s+high\s+level\b'
+  - '\bsimply\s+put\b'
+  - '\bin\s+essence\b'
+  - '\bessentially,'
+  - '\bconceptually,'
+  - '\bthat\s+is\s+to\s+say\b'
+  - '\bput\s+(?:simply|differently|another\s+way)\b'
+  - '\bto\s+be\s+clear\b'
+  - '\b(?:bear|keep)\s+in\s+mind\b'
+  - '\bas\s+(?:mentioned|noted)\s+(?:above|earlier|previously)\b'

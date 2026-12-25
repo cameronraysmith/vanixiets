@@ -759,18 +759,9 @@ def self_test(fixtures):
     return 1 if failures else 0
 
 
-def main(argv):
-    if shutil.which("uncomment") is None or shutil.which("git") is None:
-        print("comment-gate: git and uncomment must be on PATH", file=sys.stderr)
-        return 2
-    if argv[:1] == ["self-test"]:
-        default = os.environ.get("COMMENT_GATE_FIXTURES") or os.path.join(os.path.dirname(os.path.realpath(__file__)), "fixtures")
-        try:
-            return self_test(argv[1] if len(argv) > 1 else default)
-        except (GateError, OSError) as exc:
-            print(f"comment-gate: self-test could not complete: {exc}", file=sys.stderr)
-            return 2
-    ap = argparse.ArgumentParser(prog="comment-gate", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def parse_args(prog, description, argv):
+    """The arguments of a gate, or the exit status to stop with."""
+    ap = argparse.ArgumentParser(prog=prog, description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--staged", action="store_true")
     mode.add_argument("--hook", action="store_true")
@@ -782,33 +773,54 @@ def main(argv):
     try:
         args = ap.parse_args(argv)
     except SystemExit as exc:
-        return 2 if exc.code else 0
+        return None, 2 if exc.code else 0
     if args.head and not args.base or args.file and not args.base:
-        print("comment-gate: --head and --file need --base", file=sys.stderr)
+        print(f"{prog}: --head and --file need --base", file=sys.stderr)
+        return None, 2
+    return args, None
+
+
+def select(prog, args, root):
+    """The staged, base, head and pathspec arguments of collect_change that args ask for."""
+    pathspec = list(args.pathspec)
+    if args.file:
+        pathspec = [repo_path(root, args.file)]
+    base, head = args.base, args.head
+    if args.rev:
+        head = resolve_rev(root, args.rev)
+        base = f"{head}^"
+    if args.staged and jj_change_unseen(root):
+        raise GateError(f"this jj checkout stages nothing in git's index, so the hook cannot see the change; judge it with `just {prog} <change>`")
+    staged = args.staged
+    if args.hook:
+        literal = [":(literal)" + repo_path(root, p) for p in args.pathspec]
+        if is_jj_checkout(root) and index_matches_head(root):
+            staged, base, pathspec = False, "HEAD", literal
+        else:
+            staged, pathspec = True, literal
+    return staged, base, head, pathspec
+
+
+def main(argv):
+    if shutil.which("uncomment") is None or shutil.which("git") is None:
+        print("comment-gate: git and uncomment must be on PATH", file=sys.stderr)
         return 2
+    if argv[:1] == ["self-test"]:
+        default = os.environ.get("COMMENT_GATE_FIXTURES") or os.path.join(os.path.dirname(os.path.realpath(__file__)), "fixtures")
+        try:
+            return self_test(argv[1] if len(argv) > 1 else default)
+        except (GateError, OSError) as exc:
+            print(f"comment-gate: self-test could not complete: {exc}", file=sys.stderr)
+            return 2
+    args, status = parse_args("comment-gate", __doc__, argv)
+    if args is None:
+        return status
+    if args.hook and not args.pathspec:
+        print("comment-gate: no files named, nothing judged", file=sys.stderr)
+        return 0
     try:
         root = git(["rev-parse", "--show-toplevel"], os.getcwd()).strip()
-        pathspec = list(args.pathspec)
-        if args.file:
-            pathspec = [repo_path(root, args.file)]
-        base, head = args.base, args.head
-        if args.rev:
-            head = resolve_rev(root, args.rev)
-            base = f"{head}^"
-        if args.staged and jj_change_unseen(root):
-            print("comment-gate: this jj checkout stages nothing in git's index, so the hook cannot see the change; judge it with `just comment-gate <change>`", file=sys.stderr)
-            return 2
-        staged = args.staged
-        if args.hook and not args.pathspec:
-            print("comment-gate: no files named, nothing judged", file=sys.stderr)
-            return 0
-        if args.hook:
-            literal = [":(literal)" + repo_path(root, p) for p in args.pathspec]
-            if is_jj_checkout(root) and index_matches_head(root):
-                staged, base, pathspec = False, "HEAD", literal
-            else:
-                staged, pathspec = True, literal
-        findings, change = run_gate(root, staged, base, head, pathspec)
+        findings, change = run_gate(root, *select("comment-gate", args, root))
     except GateError as exc:
         print(f"comment-gate: could not complete: {exc}", file=sys.stderr)
         return 2
