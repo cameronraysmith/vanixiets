@@ -11,7 +11,7 @@ A request that names no commit will then deploy the newest release instead of th
 :::
 
 A merge changes no server.
-You release a merged commit by signing it with a steering key, which lives on a security key, and pyrite, cinnabar and magnetite then take it by themselves, one after another.
+You release a merged commit by signing it with a steering key, which lives on a security key, and pyrite, cinnabar and magnetite then take it by themselves, all at once.
 You can also deploy a release at once with the [fleet deployer](/development/operations/deploy-delegation/).
 
 **When to release.** Once a week is a good rhythm, and whenever you want a merged change on the servers.
@@ -26,7 +26,7 @@ They get no security updates by this way meanwhile, and the next release grows.
 2. Plug in one security key and run `just release`.
 3. Read the list. Pressing Enter stops here with nothing signed, so this is also how to look at what waits.
 4. Type `yes`, enter the key's FIDO2 PIN and touch the key.
-5. Nothing more. Within about two hours all three servers run it; the page `fleet-convergence` in Perses shows how far they are, and a server that refuses it posts why.
+5. Nothing more. Each server takes it within minutes, once its own rules allow; the page `fleet-convergence` in Perses shows how far they are, and a server that refuses it posts why.
 
 | You want to | Go to |
 |---|---|
@@ -47,12 +47,9 @@ They get no security updates by this way meanwhile, and the next release grows.
    ```bash
    just release              # the newest merged commit that was built
    just release <commit>     # that commit instead
-   just release --all        # to every server at once; also takes a commit
    ```
 
-   Without `--all` the servers take the release one after another, so a fault stops at the first one: use it whenever nothing presses.
-   With `--all` every server takes it as soon as it can and none has tried it first: use it for an urgent fix, or for a change the servers must agree on.
-   The choice is part of what you sign, so the text above the question says which of the two it is, and changing it means signing again.
+   Every server takes the release as soon as it can, and none has tried it first.
 
 3. Read the list. It shows every commit the release adds to the current one, the newest first.
    Updates made by Renovate and the flake updater come last, and only the newest 15 of them are shown.
@@ -75,31 +72,18 @@ gh api repos/cameronraysmith/vanixiets/commits/deploy --jq .commit.message
 ```
 
 The `Main:` line names the released commit.
-A second line, `Servers: all at once`, marks a release made with `--all`.
+The second line, `Servers: all at once`, is part of every release.
 
 ### When each server takes it
 
-This is the order without `--all`.
-
 | Server | Takes the release |
 |---|---|
-| pyrite | first, on mains power, once its screen is locked or nobody has used it for 30 minutes |
-| cinnabar | after pyrite has taken it and passed its check, at the next hourly step |
-| magnetite | after cinnabar has taken it and passed its check, at the next hourly step, and once no build is running or waiting |
+| pyrite | on mains power, once its screen is locked or nobody has used it for 30 minutes |
+| cinnabar | as soon as it sees it |
+| magnetite | once no build is running or waiting |
 
-The hourly step runs at five minutes past the hour, so a server follows the one before it within about an hour.
-To go faster, log in to the build service's effects page and click **run** beside `advance-waves` once the server before has taken the release; it is known there within five minutes.
-A pyrite that was switched off before the release holds up the others only until it has been silent for 24 hours.
-pyrite is alone in the first place, so cinnabar is then the first server to take the release, and nothing has tried it before.
-Any other silent server holds them up until you act: start it, deploy the release to it, or take it out of `enrolled`.
-The same goes for a pyrite that last reported after the release was signed: it may have hung on it, or merely gone to sleep before its turn.
-`ConvergenceBehind` then names the servers that wait, and the last `advance-waves` run on the build service's effects page names the silent one.
-A server that rejected a release stops the ones after it.
-
-With `--all` no server waits for another, not even for one that rejected this release or an earlier one.
-Each still keeps its own rules: pyrite waits until nobody uses it and it is on mains power, magnetite until no build is running or waiting.
+No server waits for another, not even for one that rejected this release or an earlier one.
 Posts from the other servers may be lost while cinnabar switches, because it runs ntfy.
-If the build service has already moved `deploy`, `--all` comes too late for that release: deploy it to the servers that wait, as [below](#deploy-a-release-now).
 
 After it takes a release, a server checks itself for about a minute: no newly failed unit, telemetry running, GitHub and the binary cache reachable.
 A unit that failed only for a moment while the release was switched to does not fail the check, if it works again within a minute and a half after that.
@@ -109,7 +93,7 @@ If it restarts before the check has passed, it also starts the earlier system.
 A release that succeeds posts nothing.
 
 A release may leave a server's system as it is.
-That server then changes nothing and lets the next one have the release, without a health check of its own.
+That server then changes nothing and runs no health check.
 
 ### What does not wait for a release
 
@@ -123,10 +107,10 @@ Deploy the Macs as before, with `just activate` or `just host update-ask <host>`
 
 ### A change two servers must agree on
 
-Servers take a release up to an hour apart, or longer when one is away, so for that time they run different ones.
+Servers take a release minutes apart, or longer when one is away, in use or building, so for that time they run different ones.
 If two servers must agree on a setting or a shared secret, do one of these:
 
-- Use one release with `--all`. A server that is away, in use or building disagrees with the others until it takes the release.
+- Use one release, if they may disagree until the last one has taken it.
 - Use two releases. The first makes both accept the old and the new value. The second drops the old one, once both run the first.
 - Use one release, and deploy it to both at once, as below.
 
@@ -149,7 +133,6 @@ The session gets the log and one result; [Deploy delegation](/development/operat
   ssh fleet-deployer release <server> --session <id>
   ```
 
-- Servers later in the order wait until the hold has ended.
 - Deploy magnetite when no build runs. The deploy can restart the build service.
 
 ## What each post means
@@ -168,7 +151,7 @@ These come with the other fleet alerts, on the topic `fleet-alerts`:
 | Post | Meaning | Do |
 |---|---|---|
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
-| `ConvergenceBehind` | The server should have the release by now and does not. Nothing holds it. | On the server, run `sudo comin status` and read the end of `/var/log/fleet-converge-gate.log`. If several servers are behind, look first at the last `advance-waves` run on the build service's effects page. Deploying the release brings the server up to date meanwhile. |
+| `ConvergenceBehind` | The server should have the release by now and does not. Nothing holds it. | On the server, run `sudo comin status` and read the end of `/var/log/fleet-converge-gate.log`. Deploying the release brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |
 | `DeployHeadUnverified` | The newest commit on `deploy` is not a release you signed. The servers refuse it. | Release nothing until you know where it came from. Look at the branch's commits on GitHub and the last `advance-deploy` runs. If you have just begun to sign with a new key, deploy magnetite, and the alert ends. |
 
@@ -274,12 +257,9 @@ The check asks the binary cache under its own name, `fleet-converge-health`. Tha
 fleet-deploy <server> <commit> --hold 72 --session <id>
 ```
 
-Servers later in the order wait for it, for the length of the hold.
-
 **For longer**, undo its enrolment as described in [Enrol a server](#enrol-a-server).
-The other servers then no longer wait for it.
-pyrite is the exception: it goes first, and the checks fail a change that takes it out while cinnabar or magnetite still follows.
-A pyrite that you switched off before a release needs nothing: the others go on once it has been silent for 24 hours.
+The checks fail a change that takes pyrite out while cinnabar or magnetite still follows.
+A pyrite that is switched off needs nothing: the others do not wait for it.
 
 ## A release that needs a restart
 

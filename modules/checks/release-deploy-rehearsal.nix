@@ -505,7 +505,8 @@ in
               [[ $said = *"ONE AFTER ANOTHER: to pyrite, then cinnabar, then magnetite;"* ]] || fail in-order-replaces-all "$said"
               signed=$(head_of deploy-signed)
               trailer=$'\nServers: all at once'
-              released all-replaces-in-order "$c5" "$r1 $c5" "$signed, a release of main ''${c5:0:12} to one server after another that deploy has not taken yet; this release replaces it" "$c5" --all
+              # The app gives --all itself, so a person's comes second.
+              released all-replaces-in-order "$c5" "$r1 $c5" "$signed, a release of main ''${c5:0:12} to one server after another that deploy has not taken yet; this release replaces it" --all --all "$c5"
               unchanged all-current "is the current release; nothing to release. --all changes nothing about a release that was taken" --all "$c1"
               state "$p1" - -
               released all-first "$c1" "$c1" "the first release" --all
