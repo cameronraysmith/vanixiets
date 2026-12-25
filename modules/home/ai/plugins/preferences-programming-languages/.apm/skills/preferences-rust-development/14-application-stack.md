@@ -26,7 +26,7 @@ Data crosses between them as Arrow and rests in Lance tables, so a table a simul
 Put the server, the command line, the workflows and the embedded databases in one binary when they are deployed together.
 One binary has one version, one configuration and one thing to restart, and a call inside it needs no protocol.
 
-Keep something in its own process when it has a reason to be there: a different language runtime, a different scaling or failure boundary, a dependency whose versions conflict with the binary's, or work that runs on rented machines.
+Keep something in its own process when it has a reason to be there: a different language runtime (Julia called from Python need not be; `preferences-python-development`, `02-interface-to-rust-and-julia.md`), a different scaling or failure boundary, a dependency whose versions conflict with the binary's, or work that runs on rented machines.
 
 ## One catalogue of operations, several interpreters
 
