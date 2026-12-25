@@ -46,6 +46,7 @@
       testSizes.checks =
         let
           packageBuild = "a package check is the package's own build: it cannot be split, it reruns only when the package's inputs change, and a host closure that includes the package needs the same build";
+          onStibnite = "stibnite builds at background priority, where a build of many short processes or small files takes several times as long as on the Linux builder";
         in
         {
           x86_64-linux = {
@@ -176,7 +177,7 @@
             package-ouroboros.class = "small";
             package-ovnfs.class = "small";
             package-perses-bin.class = "small";
-            package-pi-acp.class = "small";
+            package-pi-acp.class = "medium";
             package-pi-agent-extensions.class = "small";
             package-pi-openai-server-compaction.class = "small";
             package-pi-vim.class = "small";
@@ -272,7 +273,10 @@
             package-apm-context-compile.class = "small";
             package-apm-skills-compose.class = "medium";
             package-apm-skills-index.class = "small";
-            package-atomic.class = "medium";
+            package-atomic = {
+              class = "large";
+              reason = "${packageBuild}; it copies, patches and rebuilds an npm dependency tree, and ${onStibnite}";
+            };
             package-atuin-format.class = "small";
             package-bun-deps.class = "small";
             package-buzz-cli = {
@@ -298,13 +302,13 @@
             package-clan-cli.class = "small";
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
-            package-claude-code.class = "small";
+            package-claude-code.class = "medium";
             package-claude-sandbox-setup.class = "small";
             package-cluster-test = {
               class = "medium";
               measured = false;
             };
-            package-comin.class = "small";
+            package-comin.class = "medium";
             package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";
             package-d2 = {
@@ -312,7 +316,7 @@
               reason = packageBuild;
               measured = false;
             };
-            package-darwin-vm-test.class = "small";
+            package-darwin-vm-test.class = "medium";
             package-dbt-fusion.class = "medium";
             package-deno-fmt.class = "small";
             package-dependency-sources.class = "medium";
@@ -339,12 +343,17 @@
             package-icp-cli-bin.class = "small";
             package-impressive.class = "medium";
             package-justfile-reference.class = "small";
-            package-k3d-cluster-config.class = "small";
+            package-k3d-cluster-config.class = "medium";
             package-langfuse-cli.class = "small";
             package-lean-language-server.class = "small";
-            package-likec4.class = "medium";
+            # Past 900 s it leaves the Mac's required checks, and the package
+            # still builds on x86_64-linux, unless its build is made shorter.
+            package-likec4 = {
+              class = "large";
+              reason = "${packageBuild}; it installs a pnpm workspace twice and bundles it with turbo, and ${onStibnite}";
+            };
             package-linear-cli.class = "small";
-            package-live-voice-bridge.class = "small";
+            package-live-voice-bridge.class = "medium";
             package-login-envelope-fingerprints = {
               class = "medium";
               measured = false;
@@ -357,16 +366,19 @@
             package-nix-store-fseventsd.class = "small";
             package-nixidy.class = "medium";
             package-ntfy-send.class = "medium";
-            package-omnigent.class = "medium";
+            package-omnigent = {
+              class = "large";
+              reason = "${packageBuild}; it compiles a Rust extension and builds several Python packages, and ${onStibnite}";
+            };
             package-omnigent-worker-login.class = "medium";
-            package-omnigraph.class = "small";
+            package-omnigraph.class = "medium";
             package-omnigraph-cookbooks.class = "small";
             package-omnigraph-studio.class = "small";
             package-omp-browser-relay-extension.class = "small";
             package-ouroboros.class = "medium";
-            package-ovnfs.class = "small";
-            package-perses-bin.class = "small";
-            package-pi-acp.class = "small";
+            package-ovnfs.class = "medium";
+            package-perses-bin.class = "medium";
+            package-pi-acp.class = "medium";
             package-pi-agent-extensions.class = "medium";
             package-pi-openai-server-compaction.class = "medium";
             package-pi-vim.class = "small";
@@ -382,7 +394,7 @@
               class = "medium";
               measured = false;
             };
-            package-realize-pin.class = "small";
+            package-realize-pin.class = "medium";
             package-record-kernel-module-sources.class = "small";
             package-regenerate-nixkube.class = "small";
             package-release-deploy = {
@@ -393,13 +405,13 @@
               class = "medium";
               measured = false;
             };
-            package-renovate-preview.class = "small";
-            package-repo-sync.class = "small";
+            package-renovate-preview.class = "medium";
+            package-repo-sync.class = "medium";
             package-sandbox-setup.class = "small";
-            package-secret-rotation-report.class = "small";
+            package-secret-rotation-report.class = "medium";
             package-seed-age-key.class = "medium";
-            package-ssh-sk.class = "small";
-            package-stack-land.class = "small";
+            package-ssh-sk.class = "medium";
+            package-stack-land.class = "medium";
             package-tart-guest-agent.class = "medium";
             package-terraform.class = "small";
             package-test-account-reset.class = "small";
@@ -420,20 +432,20 @@
             package-uncomment-bin.class = "small";
             package-update-package.class = "small";
             package-vanixiets-activate.class = "small";
-            package-vanixiets-check.class = "small";
+            package-vanixiets-check.class = "medium";
             package-vanixiets-docs.class = "medium";
             package-vanixiets-docs-deps.class = "medium";
             package-vanixiets-docs-payload.class = "small";
             package-vanixiets-publish.class = "small";
-            package-vanixiets-secrets.class = "small";
+            package-vanixiets-secrets.class = "medium";
             package-wifi-link-watchdog.class = "small";
             package-with-sops-identity.class = "small";
-            package-worktrunk-bin.class = "small";
+            package-worktrunk-bin.class = "medium";
             package-xsra = {
               class = "large";
               reason = packageBuild;
             };
-            package-zen-profile-guard.class = "small";
+            package-zen-profile-guard.class = "medium";
           };
         }
         .${system} or { };

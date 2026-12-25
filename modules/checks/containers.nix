@@ -22,7 +22,7 @@
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         fdContainer-aarch64.class = "small";
         fdContainer-x86_64.class = "small";
-        rgContainer-aarch64.class = "small";
+        rgContainer-aarch64.class = "medium";
         rgContainer-x86_64.class = "small";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {

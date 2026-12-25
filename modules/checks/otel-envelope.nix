@@ -1032,7 +1032,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        otel-envelope.class = "small";
+        otel-envelope.class = "medium";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         otel-envelope =

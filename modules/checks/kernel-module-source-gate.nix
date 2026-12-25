@@ -13,7 +13,7 @@
     { system, pkgs, ... }:
     lib.mkIf (system == "x86_64-linux") {
       testSizes.checks = {
-        kernel-module-source-gate.class = "small";
+        kernel-module-source-gate.class = "medium";
       };
       checks.kernel-module-source-gate =
         let

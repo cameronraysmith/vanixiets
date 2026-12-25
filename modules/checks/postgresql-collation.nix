@@ -111,7 +111,7 @@
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
-        postgresql-collation.class = "small";
+        postgresql-collation.class = "medium";
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         postgresql-collation =

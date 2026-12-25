@@ -8,7 +8,7 @@
     { system, ... }:
     lib.mkIf (system == "x86_64-linux") {
       testSizes.checks = {
-        pyrite-bluetooth.class = "small";
+        pyrite-bluetooth.class = "medium";
       };
       checks.pyrite-bluetooth =
         let
