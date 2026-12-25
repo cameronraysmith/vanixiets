@@ -107,7 +107,7 @@ Five minutes of `rg 'options\.flake\.modules' ~/projects/nix-workspace/flake-par
 By principle: P1 = 21 entries, P2 = 9, P3 = 14, P4 = 3, P5 = 4, no principle = 1 (some entries cite several).
 By severity: HIGH = 7, MEDIUM = 23, LOW = 10, WATCH = 1, RESOLVED = 2.
 
-Severity rubric describes leverage:
+The severity says how much a repair gains:
 - HIGH — replicates a pattern the cluster already proved was wrong, or actively misleads readers
 - MEDIUM — focused tranche; not blocking new work but degrading every change in the area
 - LOW — visible deviation, address opportunistically when touching the area

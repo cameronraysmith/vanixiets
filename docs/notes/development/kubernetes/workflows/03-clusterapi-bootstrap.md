@@ -5,7 +5,7 @@ title: ClusterAPI bootstrap workflow
 # ClusterAPI bootstrap workflow
 
 This workflow covers bootstrapping a Hetzner Kubernetes cluster using ClusterAPI with the Hetzner provider (CAPH).
-A local k3d cluster serves as a temporary management cluster.
+A local k3d cluster is the temporary management cluster.
 After ClusterAPI provisions the Hetzner cluster, a pivot operation transfers management to the cloud cluster, which then becomes self-managing.
 
 ## Architecture overview

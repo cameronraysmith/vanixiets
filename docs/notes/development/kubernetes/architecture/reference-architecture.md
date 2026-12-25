@@ -4,7 +4,7 @@ title: Reference architecture
 
 # Reference architecture
 
-This document provides the comprehensive reference architecture for the vanixiets Kubernetes + Nix development platform.
+This document provides the reference architecture for the vanixiets Kubernetes + Nix development platform.
 It synthesizes all component and workflow documentation into an authoritative reference for the entire system.
 
 ## Table of contents
@@ -447,7 +447,7 @@ ADR-005 documents the decision to use native arm64 locally rather than x86_64 em
 Distribution-level compatibility is more valuable than architecture parity for most development workflows.
 
 *Container image availability*: Modern container images (including Cilium) provide multi-arch support.
-arm64 variants work seamlessly.
+The arm64 variants work.
 
 *Performance*: Native arm64 execution avoids Rosetta overhead (20% performance cost).
 OrbStack container runtime provides 10x faster startup than Docker Desktop.

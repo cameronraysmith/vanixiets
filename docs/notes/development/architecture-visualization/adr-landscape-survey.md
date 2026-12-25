@@ -13,7 +13,7 @@ The repository contains two distinct ADR collections with different conventions.
 Formal ADRs in `docs/development/architecture/adrs/` follow the AMDiRE documentation structure defined in `preferences-documentation`.
 There are 17 ADRs (numbered 0001 through 0021, with gaps).
 These use YAML frontmatter with titles, a categorized index (`index.md`), and a consistent structure of Status, Date, Scope, Related, Context, Decision, Alternatives Considered, Consequences (Positive/Negative/Neutral), Validation Evidence, and References.
-Example: ADR-0019 (clan-core orchestration, 323 lines) demonstrates the full-fidelity pattern including detailed alternative evaluations, nuanced positive/negative/neutral consequence analysis, and both internal and external references.
+Example: ADR-0019 (clan-core orchestration, 323 lines) demonstrates the full-fidelity pattern including detailed alternative evaluations, positive/negative/neutral consequence analysis, and both internal and external references.
 The file naming uses zero-padded numbers with descriptive slugs: `0019-clan-core-orchestration.md`.
 
 Working-note ADRs in `docs/notes/development/kubernetes/decisions/` contain 6 ADRs (ADR-001 through ADR-006).
@@ -51,7 +51,7 @@ They fall into two distinct patterns.
 
 ### Pattern A: numbered chapters
 
-The SKILL.md serves as a navigation hub with a contents table, core principles summary, and cross-references to related skills.
+The SKILL.md is a navigation hub with a contents table, core principles summary, and cross-references to related skills.
 The numbered chapter files contain the full subject matter, organized by topic.
 Each chapter is independently readable.
 
@@ -80,7 +80,7 @@ Pattern B is used when the primary skill is a self-contained workflow or procedu
 
 ### When each pattern applies
 
-Pattern A suits domains with multiple equally-important topics that together form a comprehensive guide.
+Pattern A suits domains with multiple equally-important topics that together form one guide.
 Pattern B suits procedural skills where the SKILL.md contains the workflow and companions are support material.
 The key discriminator is whether the companions are *chapters in a story* (Pattern A) or *appendices to a procedure* (Pattern B).
 

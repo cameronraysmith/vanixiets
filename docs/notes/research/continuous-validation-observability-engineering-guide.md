@@ -4,7 +4,7 @@
 
 Modern software delivery pipelines overwhelmingly terminate at deployment. Code is compiled, tested, packaged, and shipped — and then the engineering organization loses epistemic contact with its own system. **Continuous Validation (CV)** names the missing third stage of the delivery lifecycle: the ongoing, principled verification that a system behaves correctly *for real users, under real conditions, over its entire operational lifetime.* CV subsumes monitoring, telemetry, alerting, incident management, chaos engineering, and SLO governance into a unified discipline with the same architectural weight that unit testing (CI) and deployment automation (CD) have achieved.
 
-This document provides the theoretical foundations, key frameworks, essential references, and practical architectural guidance for treating observability as load-bearing infrastructure from day one.
+This document provides the theoretical foundations, key frameworks, essential references, and practical architectural guidance for treating observability as infrastructure the system depends on from day one.
 
 ---
 

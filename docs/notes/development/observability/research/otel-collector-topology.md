@@ -77,7 +77,7 @@ F18.
 cognee is the precedent for mesh-only ingest carrying a build-time no-public-bind assertion over a ZeroTier-prefix predicate (`vanixiets@da74672e5:modules/nixos/cognee.nix:26-27,172-186`), and that predicate is reusable verbatim as a collector regulator.
 
 F19.
-That assertion is load-bearing rather than decorative because `net.ipv6.ip_nonlocal_bind` is set to 1 on magnetite (`vanixiets@da74672e5:modules/machines/nixos/magnetite/default.nix:437`), which makes a wrong public bind silent.
+That assertion is necessary rather than decorative because `net.ipv6.ip_nonlocal_bind` is set to 1 on magnetite (`vanixiets@da74672e5:modules/machines/nixos/magnetite/default.nix:437`), which makes a wrong public bind silent.
 
 F20.
 Public ingress also has an existing shape: `sso-gateway` registers a `forceSSL` plus `enableACME` vhost behind one shared oauth2-proxy keyed by kanidm groups (`vanixiets@da74672e5:modules/nixos/sso-gateway.nix:288-306,500`).

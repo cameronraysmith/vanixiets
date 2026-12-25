@@ -1,6 +1,6 @@
 # CI documentation execution coverage audit
 
-This document captures the findings from a comprehensive audit of documentation code snippets against CI test coverage, conducted on 2025-12-04.
+This document captures the findings from an audit of documentation code snippets against CI test coverage, conducted on 2025-12-04.
 
 > **Correction (2026-09-28):** the CI described below is the GitHub Actions pipeline as audited on 2025-12-04 and no longer exists.
 > `ci.yaml`, `deploy-docs.yaml`, `package-test.yaml`, and `package-release.yaml` are gone or archived under `.github/deprecated/`; nixbot now builds `checks.x86_64-linux` and runs the deploy effects.

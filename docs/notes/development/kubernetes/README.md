@@ -23,7 +23,7 @@ For production deployment:
 
 | Document | Path | Description |
 |----------|------|-------------|
-| Reference architecture | [architecture/reference-architecture.md](architecture/reference-architecture.md) | Comprehensive system architecture with diagrams and design principles |
+| Reference architecture | [architecture/reference-architecture.md](architecture/reference-architecture.md) | System architecture with diagrams and design principles |
 | NixOS k3s server | [components/nixos-k3s-server.md](components/nixos-k3s-server.md) | k3s NixOS module configuration |
 | Cilium CNI | [components/cilium-cni.md](components/cilium-cni.md) | Cilium container networking setup |
 | step-ca TLS | [components/step-ca-tls.md](components/step-ca-tls.md) | Local certificate authority for development |
