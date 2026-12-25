@@ -1,6 +1,6 @@
 ---
 name: preferences-prose-clarity
-description: The one standard for prose, for a reader who knows only the text in front of them. Use when writing or editing any prose, such as documentation, code comments, commit messages, reports, PR descriptions or AGENTS.md files; when putting a question, a decision or an action to a person; when reviewing text for clarity or AI-writing patterns; when calibrating the certainty of claims; or when making the smallest safe repair to someone else's text.
+description: The one standard for prose, for a reader who knows only the text in front of them. Use when writing or editing any prose, such as documentation, code comments, commit messages, reports, PR descriptions or AGENTS.md files; when putting a question, a decision or an action to a person; when reviewing whether a text is clear or shows AI-writing patterns; when calibrating the certainty of claims; or when making the smallest safe repair to someone else's text.
 ---
 
 # Prose clarity
@@ -69,7 +69,7 @@ Repair what is there, not what a list of words flags; a single match proves noth
 - **Staging**: an announcement of the next sentence, a question the writer answers himself, a one-line verdict that repeats the paragraph, a closing summary or moral.
 - **Not X but Y** where nobody claimed X, and objections nobody raised.
 - **Groups of three** filled up for the sound, and paragraphs that all make the same move.
-- **Inflation**: significance, sales words, borrowed authority ("experts say"), stock words such as "crucial", "robust", "landscape", and "serves as" for "is".
+- **Inflation**: significance, sales words, borrowed authority ("experts say"), stock words such as `crucial`, `robust`, `landscape`, and `serves as` for `is`.
 - **Metaphor in place of the thing**, and tools or data that "want", "decide" or "tell": say what happens and who does it.
 - **Formatting as decoration**: bold on every noun, headings the first sentence repeats, bullets for what is not a list, dashes as the only connector.
 - **Leftovers of a chat**: praise, offers, remarks about the model.

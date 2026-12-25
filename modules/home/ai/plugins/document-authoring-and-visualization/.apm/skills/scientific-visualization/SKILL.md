@@ -21,7 +21,7 @@ Which tool draws it is decided in `preferences-architecture-diagramming`; how to
 | What | Limit |
 |---|---|
 | Colors that stand for categories | At most about 10, fewer on varied backgrounds |
-| Unfamiliar categories, colors or symbols to keep in mind at once | About 4; beyond that split into panels, separate in space or filter |
+| Unfamiliar categories, colors or symbols to hold in memory at once | About 4; beyond that split into panels, separate in space or filter |
 | Distance between elements that belong together | At most 5 degrees of visual angle, about 4.4 cm at a reading distance of 50 cm |
 | Contrast of text with its background | At least 4.5:1, or 3:1 from 18 pt, or 14 pt bold (WCAG 2.2) |
 | Contrast of a line, symbol or area that carries meaning with what adjoins it | At least 3:1 (WCAG 2.2), except for the colors of a ramp that shows a measurement, such as in a heat map |

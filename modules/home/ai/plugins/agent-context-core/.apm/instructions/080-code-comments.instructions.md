@@ -10,4 +10,4 @@ Never write how the code came to be, what was tried or measured, who decided, wh
 Where a repository has a comment gate, it judges the comments each commit adds for such ids, dates, measurements, `logs/` paths, history or section banners, and the repository's publishing tool refuses a commit it blocks.
 
 Writing a comment is strict; deleting one is careful: remove noise comments from our own code on sight, never touch vendored, generated or upstream-mirrored trees, and keep an existing comment you are unsure of and ask.
-`preferences-style-and-conventions` §"Code comments" has examples and the full load-bearing list; `preferences-comment-cleanup` runs removals.
+`preferences-style-and-conventions` §"Code comments" has examples and the full protected list; `preferences-comment-cleanup` runs removals.

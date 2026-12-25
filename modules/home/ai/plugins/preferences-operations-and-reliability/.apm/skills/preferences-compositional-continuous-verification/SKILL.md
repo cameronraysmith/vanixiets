@@ -18,7 +18,7 @@ description: >
 > The regulator must contain a model of the artifact it regulates (per Conant–Ashby), must itself be regulated against vacuity (integrity), and must be jointly sufficient with its peers to span every artifact in the system (traceability) and every declared bin within each envelope (adequacy).
 > This commitment is operationalized via hermetic, content-addressed, graph-structured regulators that compose into a single closure operator over the system's full build and runtime graph, so that "is the system approximately correct?" reduces to a single command that succeeds or fails deterministically against pinned inputs.
 
-The thesis turns on four load-bearing terms.
+The thesis turns on four terms.
 An *operating envelope* is the declared set of conditions under which the artifact is committed to behaving correctly, made first-class as a structured artifact rather than left implicit in the regulator's assertions.
 A *regulator* is an automated process whose job is to sample the artifact's actual behavior and compare it against the envelope; per the Conant–Ashby theorem every good regulator necessarily contains a model of what "working" means for its target, and CCV asks that the model be explicit rather than silently encoded.
 A *closure operator* is the single composed evaluation of every regulator over the whole repository graph against pinned inputs — `nix flake check` in the canonical realization — whose deterministic pass-or-fail outcome is what "the system is approximately correct" reduces to.
