@@ -235,6 +235,10 @@ in
           deploy = "release $m1 signer";
           ends = deployedAt "m1";
         };
+        atOnce = {
+          deploy = "release $m1 signer 'Servers: all at once'";
+          ends = deployedAt "m1";
+        };
         older = {
           deploy = "release $m2 signer";
           request = "$m1";
@@ -1989,10 +1993,11 @@ in
             done
             side=$(gate_git commit-tree "$m1^{tree}" -p "$m1" -m side)
             # The two set $release to a head for `deploy`: one that carries a
-            # commit, signed when a key is named, and a signed one that names none.
+            # commit, signed when a key is named, with a third argument as its
+            # second trailer, and a signed one that names none.
             release() {
               release=$(gate_git -c gpg.format=ssh -c user.signingkey="$gate/''${2:-}" \
-                commit-tree ''${2:+-S} "$1^{tree}" -p "$1" -m "deploy: main $1" -m "Main: $1")
+                commit-tree ''${2:+-S} "$1^{tree}" -p "$1" -m "deploy: main $1" -m "Main: $1''${3:+$'\n'$3}")
             }
             nameless() {
               release=$(gate_git -c gpg.format=ssh -c user.signingkey="$gate/signer" commit-tree -S "$m1^{tree}" -p "$m1" -m nameless)

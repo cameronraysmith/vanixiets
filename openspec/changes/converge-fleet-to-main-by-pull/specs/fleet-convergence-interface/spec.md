@@ -116,11 +116,35 @@ When no `deploy-proposed` branch exists, `advance-deploy` run for a pushed commi
 
 ### Requirement: Each deploy commit carries main's tree and names its main commit
 
-A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`, which SHALL be its only trailer. The release command SHALL create no other shape, and `advance-deploy` SHALL move `deploy` to no other.
+A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`. The one trailer it MAY carry besides, after it, is `Servers: all at once`. The release command SHALL create no other shape, and `advance-deploy` SHALL move `deploy` to no other.
 
 #### Scenario: a forward release
 - **WHEN** `checks.release-deploy-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit, and `checks.advance-deploy-rehearsal` runs the scheduled program on the result
 - **THEN** `deploy` advances to a commit with that tree, those parents and that trailer alone
+
+### Requirement: A release goes to every server at once only when its signer chose so
+
+The release command SHALL add the trailer `Servers: all at once` only when run with `--all`, and SHALL say before it asks for `yes` which of the two ways the release goes, naming the converging hosts in wave order. For a release that carries it, `advance-deploy` SHALL move `deploy` and every wave ref to it in one atomic push without force, creating a wave ref that does not exist, and SHALL move nothing when a wave ref is not behind it on its first-parent line. For any other release it SHALL move `deploy` alone.
+
+**Reason**: the choice gives up the order of the waves, in which a fault stops at the first host. It is part of the signed message, so nobody can add or remove it after the signature.
+
+**Commentary**: a rejection by one host then holds up no other. Every host keeps its own gate and health check. A release of the same commit handed in the other way replaces the one on `deploy-signed` until `deploy` has moved; after that the command refuses to release the commit again. With one atomic push `deploy` stands at such a release without the wave refs only after a person moved one or the plan gained a wave, and `advance-waves` then moves them in order.
+
+#### Scenario: a release to all servers at once
+- **WHEN** `checks.advance-deploy-rehearsal` runs the move for such a release with one wave ref at an earlier release, one behind it or missing, and with no `deploy` branch
+- **THEN** `deploy` and every wave ref stand at it, a second run moves nothing, and `advance-waves` finds every wave ref at `deploy`; the mutants that ignore the trailer, move `deploy` alone, or read the trailer before the signature fail the check
+
+#### Scenario: a wave ref is not behind the release
+- **WHEN** the same check runs with a wave ref beside the release, with one ahead of it, and with one that another run moves beside it just before the push
+- **THEN** no branch moves
+
+#### Scenario: the choice is changed after the signature
+- **WHEN** the head of `deploy-signed` is a signed release to which the trailer was added, or from which it was removed, with its signature kept
+- **THEN** the signature does not verify and nothing moves
+
+#### Scenario: the same commit is released the other way
+- **WHEN** `checks.release-deploy-rehearsal` runs the command with `--all` while `deploy-signed` holds a release of the same commit without it, and the other way round, before `deploy` moved
+- **THEN** the command says what it replaces and hands in the new release; run again the same way, it says the release is already handed in
 
 ### Requirement: A release is one steering-key signature on one deploy commit
 

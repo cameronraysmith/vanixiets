@@ -179,6 +179,13 @@ in
         accepting = {
           accept = true;
         };
+        # A release that every server takes at once.
+        accepting-at-once = {
+          set.generation = base.generation // {
+            message = message "Servers: all at once";
+          };
+          accept = true;
+        };
         hold-active = {
           record = baseRecord ++ [ (hold "2026-11-30T13:00:00.000Z" m1) ];
           code = "hold";

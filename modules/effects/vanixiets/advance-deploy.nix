@@ -10,6 +10,8 @@ let
   inherit (config.flake.lib.fleetConvergence)
     signers
     allowedSignersText
+    waves
+    branchOf
     source
     sourceSlug
     ;
@@ -49,6 +51,7 @@ in
                 remote=${lib.escapeShellArg source.address}
                 slug=${lib.escapeShellArg sourceSlug}
                 allowed_signers=${allowedSigners}
+                wave_branches=(${lib.escapeShellArgs (lib.drop 1 (lib.imap1 (k: _: branchOf k) waves))})
                 ${builtins.readFile ./github-app-token.sh}
                 ${builtins.readFile ./advance-deploy.sh}
               '';

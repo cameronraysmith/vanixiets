@@ -3,7 +3,7 @@ with a steering key.
 
 Usage:
   release-deploy --remote URL --allowed-signers FILE [--updates-by EMAIL]...
-                 [--key HANDLE] [COMMIT]
+                 [--server NAME]... [--all] [--key HANDLE] [COMMIT]
 
 Run by a person at a workstation. It takes COMMIT, or the newest main commit
 `deploy-proposed` names, prints it with what it adds to the current release,
@@ -13,6 +13,12 @@ without the merge commits, whose number it gives; commits whose author has an
 as parents, the `deploy` head and the commit, or the commit alone for the
 first release), signs it, verifies it against FILE, and pushes it to
 `deploy-signed`. advance-deploy starts on that push and moves `deploy` there.
+
+Without --all the servers, each --server in the order of the waves, take the
+release one after another. With it the release carries one more trailer, and
+every server takes it as soon as it can. A release already handed in for the
+same commit in the other way is replaced; one that `deploy` holds already is
+the current release, and --all changes nothing about it.
 
 Refused, with nothing signed: a commit that was not proposed, one that is not
 on main, one that does not descend from the released main commit, and a key
@@ -146,18 +152,22 @@ def verifies(commit, allowed_signers):
     return True
 
 
+def way(at_once):
+    return "to all servers at once" if at_once else "to one server after another"
+
+
 def waiting(signed, head, allowed_signers):
-    """What deploy-signed holds: the Main: commit of a release deploy has not
-    taken yet, or None, and a line that says so."""
+    """What deploy-signed holds: require_release's answer for a release deploy
+    has not taken yet, or None, and a line that says so."""
     if signed is None:
         return None, "nothing"
     if signed == head:
         return None, "the current release"
     try:
-        main = require_release(signed, head, allowed_signers)
+        main, at_once = require_release(signed, head, allowed_signers)
     except Refusal as e:
         return None, f"{signed}, which cannot be released ({' '.join(str(e).split())}); this release replaces it"
-    return main, f"{signed}, a release of main {main[:12]} that {DEPLOY} has not taken yet; this release replaces it on the branch, but its signature stays good: whoever can push may hand it in again until {DEPLOY} moves"
+    return (main, at_once), f"{signed}, a release of main {main[:12]} {way(at_once)} that {DEPLOY} has not taken yet; this release replaces it on the branch, but its signature stays good: whoever can push may hand it in again until {DEPLOY} moves"
 
 
 def steering_key(given, allowed_signers, private):
@@ -218,7 +228,11 @@ def hand_in(new, signed, head):
     raise Refusal(f"the push to {SIGNED} failed: {pushed.stderr.strip()}")
 
 
-def release(remote, allowed_signers, machines, given, asked, private):
+def names(servers, last):
+    return f"{', '.join(servers[:-1])} {last} {servers[-1]}" if len(servers) > 1 else servers[0]
+
+
+def release(remote, allowed_signers, machines, servers, at_once, given, asked, private):
     require_signer(allowed_signers)
     clone(remote, private)
     head, signed, line = fetch_branch(DEPLOY), fetch_branch(SIGNED), fetch_branch(PROPOSED)
@@ -228,12 +242,12 @@ def release(remote, allowed_signers, machines, given, asked, private):
     main = choose(asked, proposed)
     current = released_main(head)
     if main == current:
-        say(f"release-deploy: main {main[:12]} is the current release; nothing to release")
+        say(f"release-deploy: main {main[:12]} is the current release; nothing to release{'. --all changes nothing about a release that was taken: deploy it to the servers that wait' if at_once else ''}")
         return 0
     require_releasable(main, current, proposed)
     handed_in, holds = waiting(signed, head, allowed_signers)
-    if handed_in == main:
-        say(f"release-deploy: a release of main {main[:12]} is already handed in as {signed[:12]}; {DEPLOY} has not taken it yet")
+    if handed_in == (main, at_once):
+        say(f"release-deploy: a release of main {main[:12]} {way(at_once)} is already handed in as {signed[:12]}; {DEPLOY} has not taken it yet")
         return 0
 
     say(f"Release main {main}")
@@ -250,8 +264,15 @@ def release(remote, allowed_signers, machines, given, asked, private):
             say(f"  WARNING: the {DEPLOY} head is signed by none of the steering keys, so no host took it")
         say_added(f"{current[:12]}..{main[:12]}", machines)
     say(f"  {SIGNED} holds {holds}")
+    if at_once:
+        say(f"  TO ALL AT ONCE: to {names(servers, 'and')} at once; none of them has tried it first.")
+        say("    Each takes it as soon as its own rules allow, whether or not another rejects this release or rejected an earlier one.")
+        question = "All servers take this commit at once. Type yes to sign it: "
+    else:
+        say(f"  ONE AFTER ANOTHER: to {', then '.join(servers)}; each only once the one before took it and passed its check.")
+        question = "The servers take this commit one after another. Type yes to sign it: "
     try:
-        answer = input("Every converging host takes this commit once released. Type yes to sign it: ")
+        answer = input(question)
     except EOFError:
         answer = ""
         say()
@@ -260,11 +281,11 @@ def release(remote, allowed_signers, machines, given, asked, private):
 
     key, name = steering_key(given, allowed_signers, private)
     say(f"Signing with {name}: enter the security key's FIDO2 PIN if asked, then touch the key when it blinks.")
-    new = signed_copy(deploy_commit(main, head), key, private)
+    new = signed_copy(deploy_commit(main, head, at_once), key, private)
     require_release(new, head, allowed_signers)
     say(f"The signature verifies. Handing in {new[:12]}.")
     hand_in(new, signed, head)
-    say(f"release-deploy: main {main[:12]} is released as {new[:12]} on {SIGNED}; advance-deploy starts on this push and moves {DEPLOY} to it")
+    say(f"release-deploy: main {main[:12]} is released {way(at_once)} as {new[:12]} on {SIGNED}; advance-deploy starts on this push and moves {DEPLOY}{' and every wave branch' if at_once else ''} to it")
     return 0
 
 
@@ -273,6 +294,8 @@ def main():
     parser.add_argument("--remote", required=True, help="repository to release in")
     parser.add_argument("--allowed-signers", required=True, help="allowed-signers file of the steering keys")
     parser.add_argument("--updates-by", action="append", default=[], metavar="EMAIL", help="author address of a program that merges updates; its commits are listed last")
+    parser.add_argument("--server", action="append", required=True, metavar="NAME", help="a server that follows releases, in the order they take one")
+    parser.add_argument("--all", action="store_true", help="every server takes the release as soon as it can, instead of one after another")
     parser.add_argument("--key", help="handle file of the steering key; read from the security key when not given")
     parser.add_argument("commit", nargs="?", help="proposed main commit; the newest when not given")
     args = parser.parse_args()
@@ -281,7 +304,7 @@ def main():
         signal.signal(number, signal.default_int_handler)
     with tempfile.TemporaryDirectory(prefix="release-deploy.") as private:
         try:
-            return release(args.remote, args.allowed_signers, args.updates_by, key, args.commit, private)
+            return release(args.remote, args.allowed_signers, args.updates_by, args.server, args.all, key, args.commit, private)
         except Refusal as e:
             print(f"release-deploy: {e}; nothing was handed in", file=sys.stderr)
             return 1
