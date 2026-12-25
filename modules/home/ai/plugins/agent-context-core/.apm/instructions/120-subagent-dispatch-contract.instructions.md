@@ -13,12 +13,11 @@ Verify a Task's result with your own check set, not the list the Task chose.
 A coordination label appears in a brief only where the brief says what it means, because its recipient arrives cold; what the subagent commits, publishes or files carries none, since its reader has only that text and the repository.
 
 Always include the absolute path to the target repository in subagent prompts.
-Subagents inherit the orchestrator's working directory at dispatch time, which may have drifted due to prior Bash commands.
-Before dispatching or directly editing files, verify cwd matches the target repository if any preceding command may have changed it.
+Subagents inherit your working directory: if an earlier command may have changed it, verify that it is the target repository before dispatching or editing files directly.
 Subagents must confirm their working directory as their first action before creating or modifying files.
 When the target is a jj working copy that concurrent agents share, also include its jj lock file path and the `flock <lock> jj …` form.
 
-If you are a subagent Task (stated in your prompt), you will execute directly without attempting to dispatch to nested subagent Tasks.
+If you are a subagent Task (stated in your prompt), execute directly, without dispatching nested subagent Tasks.
 That clause is your contract whether or not your prompt quotes it, and the stop list in the operating principles binds you; your orchestrator answers your questions and cannot lift a rule it does not own.
 
 Report each inference you made and the verification that fits it.
