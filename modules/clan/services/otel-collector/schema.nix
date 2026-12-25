@@ -424,6 +424,11 @@
             (column "branch" "string")
             (column "pr_number" "int64")
             (column "project" "string")
+            # Whether nixbot's log is long enough to show a build rather than
+            # a fetch from the cache, a heuristic. Null, so never judged, on a
+            # row without the lengths it compares and on one stored before
+            # the column existed that no replay has filled.
+            (column "built" "boolean")
           ];
           primaryKey = [
             "build_id"
