@@ -14,6 +14,20 @@ A merge changes no server.
 You release a merged commit by signing it with a steering key, which lives on a security key, and pyrite, cinnabar and magnetite then take it by themselves, one after another.
 You can also deploy a release at once with the [fleet deployer](/development/operations/deploy-delegation/).
 
+**When to release.** Once a week is a good rhythm, and whenever you want a merged change on the servers.
+Every morning something waits, the post `ReleaseAwaited` says how many merges.
+
+**If you do nothing**, the servers keep what they run, for weeks if need be.
+They get no security updates by this way meanwhile, and the next release grows.
+
+**The normal path:**
+
+1. Lock pyrite's screen and leave it on mains power.
+2. Plug in one security key and run `just release`.
+3. Read the list. Pressing Enter stops here with nothing signed, so this is also how to look at what waits.
+4. Type `yes`, enter the key's FIDO2 PIN and touch the key.
+5. Nothing more. Within about two hours all three servers run it; the page `fleet-convergence` in Perses shows how far they are, and a server that refuses it posts why.
+
 | You want to | Go to |
 |---|---|
 | put merged work on the servers | [Release](#release) |
@@ -43,13 +57,12 @@ You can also deploy a release at once with the [fleet deployer](/development/ope
 3. Read the list. It shows every commit the release adds to the current one, the newest first.
    Updates made by Renovate and the flake updater come last, and only the newest 15 of them are shown.
    If a line starts with `CHANGES KEYS OR WHO MAY RELEASE`, look at the changes to the files it names before you go on.
-   The first release has nothing to compare with, so it shows only the number of commits and the newest one.
 4. Type `yes`. Anything else stops, with nothing signed.
-5. Enter the key's PIN when asked, and touch the key when it blinks. The PIN is asked for once more at the start, to read the key.
+5. Enter the key's FIDO2 PIN when asked, not its PIV or OpenPGP one, and touch the key when it blinks. The PIN is asked for twice: to read the key, and to sign.
 
 The last line says `is released as … on deploy-signed`.
 The build service then checks the signature and moves the branch `deploy`, which the servers read.
-It starts on your push and usually needs a few minutes. If it missed the push, it looks again every hour, on the hour.
+It starts on your push and usually needs a minute. If it missed the push, it looks again every hour, on the hour.
 
 A release covers every merge up to its commit. You cannot leave one out of the middle.
 You may skip merges at the end by naming an older commit, but never one older than the current release.
@@ -75,6 +88,7 @@ This is the order without `--all`.
 | magnetite | after cinnabar has taken it and passed its check, at the next hourly step, and once no build is running or waiting |
 
 The hourly step runs at five minutes past the hour, so a server follows the one before it within about an hour.
+To go faster, log in to the build service's effects page and click **run** beside `advance-waves` once the server before has taken the release; it is known there within five minutes.
 A pyrite that was switched off before the release holds up the others only until it has been silent for 24 hours.
 pyrite is alone in the first place, so cinnabar is then the first server to take the release, and nothing has tried it before.
 Any other silent server holds them up until you act: start it, deploy the release to it, or take it out of `enrolled`.
@@ -237,6 +251,19 @@ The server does not take the same release twice, so `ConvergenceBehind` may fire
 An older generation opens its secrets with the machine key of its time.
 A server's key file keeps the current key and the one before it.
 Once a key is no longer in that file, generations from its time start without their secrets, so go back by a release instead.
+
+## A change to the health check
+
+A server judges a release with the health check it already runs, and keeps using it until comin restarts.
+A release restarts comin by itself. A deploy with the fleet deployer or by hand does not.
+So a repair of the health check cannot arrive by a release that the faulty check would reject:
+
+1. Merge it, and deploy it to pyrite alone.
+2. On pyrite, as root, run `systemctl restart comin`.
+3. If the change touches what the check asks an outside address, try that request from pyrite. No test in the repository asks the real addresses.
+4. Do the same on cinnabar, then on magnetite, and release that commit or a newer one.
+
+The check asks the binary cache under its own name, `fleet-converge-health`. That it gets an answer does not show that Nix, which asks under another name, gets one.
 
 ## Take one server out
 
