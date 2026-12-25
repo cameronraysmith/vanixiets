@@ -66,6 +66,10 @@ let
           "(rule, normal(match)) not in {a[1:] for a in allowed}";
       test = "test_exception_allows_one_phrase_in_one_file";
     };
+    hides-the-path-from-vale = {
+      program = mutant "hides-the-path-from-vale" ''"{i}/{d.path}"'' ''"{i}/{os.path.basename(d.path)}"'';
+      test = "test_modals_never_touch_a_specification";
+    };
     passes-over-nothing = {
       program = mutant "passes-over-nothing" "if args.hook and not args.pathspec:" "if False:";
       test = "test_hook_without_files_stops";
@@ -102,7 +106,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     runHook preInstall
     share=$out/share/prose-gate
     mkdir -p $share/styles $out/libexec/prose-gate
-    cp -r styles/Prose ${slop}/styles/Slop $share/styles/
+    cp -r styles/Prose ${slop}/styles/Slop ${slop}/styles/STE $share/styles/
     cp ${slop}/LICENSE $share/LICENSE.vale-llm-slop
     substitute vale.ini $share/vale.ini --subst-var-by styles $share/styles
     cp prose_gate.py $out/libexec/prose-gate/

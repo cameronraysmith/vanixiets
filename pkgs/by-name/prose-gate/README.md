@@ -8,10 +8,15 @@ A line the change does not touch is never judged, so old text stops nobody until
 A moved file is not judged again, except for the lines the move also edits.
 Re-wrapping a paragraph counts as editing its lines.
 
-[Vale](https://vale.sh) reads the text with four rules of [vale-llm-slop](https://github.com/Syntaf/vale-llm-slop) and the eight in `styles/Prose/`.
-Those eight are adapted from the same set (MIT, copyright 2026 Grant Mercer) and leave out phrases that are exact in our texts; each file says which and why.
-`vale.ini` lists the rules, every one an error.
+[Vale](https://vale.sh) reads the text with four rules of [vale-llm-slop](https://github.com/Syntaf/vale-llm-slop) and those in `styles/Prose/`.
+The latter are adapted from the same set (MIT, copyright 2026 Grant Mercer) and leave out phrases that are exact in our texts; each file says which and why.
+`vale.ini` lists the rules: one that is on is an error, and above one that is off stands what has to happen before it is switched on.
 To add a rule, list it there and give it a failing line in `test_prose_gate.py`.
+
+vale-llm-slop also brings twelve rules after Simplified Technical English, the controlled language of the standard ASD-STE100.
+All twelve are switched off.
+`styles/Prose/Shorthand.yml` takes three patterns from one of them, and the twelve word pairs of `styles/Prose/PlainWords.yml` are taken from another, under the same MIT licence.
+Nothing is taken from the text or the word list of the standard, which are under the copyright of its owner, ASD, and passing the gate is no conformance to it.
 
 When a finding is right, reword the sentence.
 When the text names a phrase instead of using it, write the phrase as inline code, which the gate does not read.

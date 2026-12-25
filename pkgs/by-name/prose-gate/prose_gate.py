@@ -37,7 +37,7 @@ PROG = "prose-gate"
 EXCEPTIONS = ".prose-exceptions"
 MARKDOWN = {".md", ".mdx"}
 LEFT_OUT = ("linguist-generated", "linguist-vendored")
-RULE_LINE = re.compile(r"^(\w+)\.(\w+) = error$", re.M)
+RULE_LINE = re.compile(r"^(\w+)\.(\w+) = (error|NO)$", re.M)
 COMMENT_MARK = re.compile(r"^\s*(?:#+!?|//[/!]?|--|/\*\*?|\*/|\*|;+|%+|\"\"\"|''')?\s*")
 COMMENT_END = re.compile(r"\s*(?:\*/|\"\"\"|''')\s*$")
 INLINE_CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")
@@ -56,15 +56,16 @@ class Document:
 
 
 def rules(config):
-    """The names of the rules vale.ini switches on, each of which must have its file."""
+    """The names of the rules vale.ini switches on; every rule it lists must have its file."""
     with open(config) as fh:
         text = fh.read()
     styles = re.search(r"^StylesPath = (.+)$", text, re.M).group(1)
     names = set()
-    for style, name in RULE_LINE.findall(text):
+    for style, name, level in RULE_LINE.findall(text):
         if not os.path.isfile(os.path.join(styles, style, name + ".yml")):
             raise cg.GateError(f"{config}: no rule {style}.{name} in {styles}")
-        names.add(name)
+        if level == "error":
+            names.add(name)
     if not names:
         raise cg.GateError(f"{config}: it switches no rule on")
     return names
@@ -134,8 +135,10 @@ def comment_documents(change):
 def run_vale(config, documents):
     """Vale's findings, per document, as (rule, line, match, message)."""
     with tempfile.TemporaryDirectory(prefix="prose-gate.") as tmp:
-        names = [f"{i}{d.suffix}" for i, d in enumerate(documents)]
+        # The sections of vale.ini select by path; a comment is read as Markdown.
+        names = [f"{i}/{d.path}" + ("" if d.path.endswith(d.suffix) else d.suffix) for i, d in enumerate(documents)]
         for name, document in zip(names, documents):
+            os.makedirs(os.path.dirname(os.path.join(tmp, name)), exist_ok=True)
             with open(os.path.join(tmp, name), "w") as fh:
                 # Vale obeys its switches only in lower case.
                 fh.write(re.sub(r"\bvale\b", "VALE", "\n".join(document.lines)))

@@ -20,6 +20,7 @@ FAILS = {
     "Metaphor": "The guard is load-bearing.",
     "NegativeParallelism": "The queue is not just slow, it is blocked.",
     "Overused": "It is a robust parser.",
+    "PlainWords": "It stops in order to restart.",
     "SelfPraise": "The variable is named for clarity.",
     "Transitions": "Moreover, the host restarts.",
     "Tricolon": "It runs quickly, quietly, and safely.",
@@ -35,6 +36,10 @@ PASSES = [
     "An underscore, the utilization, a holistic review, elevated rights and the leverage it gives.",
     "The daemon stops gracefully and follows best practices.",
     "The word `robust` is quoted.",
+    "A flag, e.g. the first, i.e. the one that decides.",
+    "The host's key, the commit's, and the daemon's.",
+    "The file modules/nixos/ghq.nix, copied by setup-etc.pl to /etc/nix and read if necessary.",
+    "Expand the prior to cover it; verify the utilization.",
 ]
 OLD = "It is a robust parser.\n\nThe host restarts.\n"
 
@@ -165,6 +170,41 @@ class Gate(unittest.TestCase):
         self.commit(**{"a.md": "It restarts.\n"})
         self.assert_incomplete(self.gate(), "no rule Prose.Overusde")
 
+    def switch_on(self, *rules):
+        """A configuration beside the shipped one with the one line of each rule changed."""
+        text = pathlib.Path(CONFIG).read_text()
+        for rule in rules:
+            self.assertEqual(text.split("\n[**/openspec/")[0].count(f"\n{rule} = NO"), 1)
+            text = text.replace(f"\n{rule} = NO", f"\n{rule} = error", 1)
+        config = self.root / "vale.ini"
+        config.write_text(text)
+        self.env["PROSE_GATE_CONFIG"] = str(config)
+
+    def test_every_rule_is_listed_and_switched_on_by_one_line(self):
+        styles = pathlib.Path(CONFIG).parent / "styles"
+        rules = {f"{p.parent.name}.{p.stem}" for style in ("Prose", "STE") for p in (styles / style).glob("*.yml")}
+        listed = set(re.findall(r"^((?:Prose|STE)\.\w+) = (?:error|NO)$", pathlib.Path(CONFIG).read_text(), re.M))
+        self.assertEqual(listed, rules)
+        self.commit(**{"a.md": "The host may restart.\n"})
+        self.assert_findings(self.gate(), [])
+        self.switch_on("STE.Modals")
+        self.assert_findings(self.gate(), [("a.md", 1, "Modals")])
+
+    def test_shorthand_is_off_and_works_when_switched_on(self):
+        self.commit(**{"a.md": "It reads logs, etc.\n\nStop and/or restart it.\n\nThe file setup-etc.pl writes /etc/nix, e.g. there.\n"})
+        self.assert_findings(self.gate(), [])
+        self.switch_on("Prose.Shorthand")
+        self.assert_findings(self.gate(), [("a.md", 1, "Shorthand"), ("a.md", 3, "Shorthand")])
+
+    def test_modals_never_touch_a_specification(self):
+        self.switch_on("STE.Modals")
+        (self.root / "openspec" / "specs" / "x").mkdir(parents=True)
+        text = "The host SHALL restart, and it is a robust host.\n"
+        self.commit(**{"openspec/specs/x/spec.md": text, "a.md": text})
+        self.assert_findings(self.gate(), [
+            ("a.md", 1, "Modals"), ("a.md", 1, "Overused"), ("openspec/specs/x/spec.md", 1, "Overused"),
+        ])
+
     def test_hook_without_files_stops(self):
         self.assert_incomplete(self.gate("--hook"), "names no file")
 
@@ -180,6 +220,13 @@ class Gate(unittest.TestCase):
         result = self.gate()
         self.assert_findings(result, [("c.md", 1, "Overused")])
         self.assertIn("not judged: a.md (generated or vendored), b.py (generated or vendored)", result.stderr)
+
+    def test_misspelled_rule_that_is_off_stops(self):
+        config = self.root / "vale.ini"
+        config.write_text(pathlib.Path(CONFIG).read_text().replace("STE.Gerunds", "STE.Gerund"))
+        self.env["PROSE_GATE_CONFIG"] = str(config)
+        self.commit(**{"a.md": "It restarts.\n"})
+        self.assert_incomplete(self.gate(), "no rule STE.Gerund")
 
     def test_hook_judges_the_named_staged_files(self):
         for name in ("a.md", "b.md"):
