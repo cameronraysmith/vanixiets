@@ -38,7 +38,7 @@
             case "$*" in
               # The recipe's run, from the commit it names, and the program's
               # own, from the clone.
-              "--accept-flake-config run git+file://"*"#clan-update-ask -- "*)
+              "--accept-flake-config run .?rev="*"#clan-update-ask -- "*)
                 ref=''${3#*rev=}
                 echo "recipe ''${ref%%#*}" >>"$FIXTURE/log"
                 shift 4
