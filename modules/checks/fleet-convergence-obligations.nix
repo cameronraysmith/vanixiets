@@ -183,13 +183,13 @@ in
       };
 
       cominOf =
-        class: wave:
+        class:
         {
           remotes = [
             {
               url = d.source.address;
               credentials = [ ];
-              branch = d.branchOf wave;
+              branch = d.releaseBranch;
               operation = if class == "nixos" then "test" else "switch";
               testing = "";
             }
@@ -240,25 +240,21 @@ in
       hostsFacts = {
         magnetite = {
           class = "nixos";
-          wave = 4;
         };
         pyrite = {
           class = "nixos";
-          wave = 1;
         };
         cinnabar = {
           class = "nixos";
-          wave = 2;
         };
         rosegold = {
           class = "darwin";
-          wave = 3;
         };
       };
       factsOf = name: {
         inherit (hostsFacts.${name}) class;
         configurationRevision = null;
-        comin = cominOf hostsFacts.${name}.class hostsFacts.${name}.wave;
+        comin = cominOf hostsFacts.${name}.class;
         activationFiles = [ ];
       };
       hostSigners = signers;
@@ -300,7 +296,6 @@ in
                 isObserveOnly
                 gateWaits
                 ;
-              inherit (hostsFacts.${name}) wave;
               facts =
                 let
                   facts = edit (factsOf name);
@@ -572,7 +567,7 @@ in
           comin = setComin { directory = "elsewhere"; };
         };
         wrong-branch = hostCase "rosegold" "rosegold" {
-          comin = c: c // { remotes = map (r: r // { branch = "deploy"; }) c.remotes; };
+          comin = c: c // { remotes = map (r: r // { branch = "deploy-wave-3"; }) c.remotes; };
         };
         operation-switch = hostCase "pyrite" "pyrite" {
           comin = c: c // { remotes = map (r: r // { operation = "switch"; }) c.remotes; };
@@ -647,7 +642,6 @@ in
               inherit name;
               inherit facts signers;
               isEnrolled = true;
-              wave = d.waveOf d.waves name;
               gate = lib.getExe packages.fleet-converge-gate;
               health = lib.getExe packages.fleet-converge-health;
               signersRestart = lib.getExe packages.fleet-converge-health.signers;
@@ -699,6 +693,12 @@ in
                   ""
                   { sops.defaultSopsFile = "${self.lib.sourceTree}/fleet/flake/secrets.yaml"; } != [ ];
               message = "a flake in a directory: a file named through the source tree is not found";
+            }
+          ]
+          ++ [
+            {
+              assertion = lib.hasInfix " --all " movedReaders."the release command";
+              message = "the release app does not pass --all, so it would announce and sign a release to one server after another";
             }
           ]
           # Every other reader of the source setting, rendered with the changed one.

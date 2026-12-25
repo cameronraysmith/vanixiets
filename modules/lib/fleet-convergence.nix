@@ -139,6 +139,10 @@ let
     if found == [ ] then null else lib.head found + 1;
   branchOf = wave: if wave == 1 then "deploy" else "deploy-wave-${toString wave}";
 
+  # The branch every converging host follows. The waves' branches move with it
+  # and no host reads them.
+  releaseBranch = "deploy";
+
   # The order of `waves` with the named hosts removed and empty waves dropped.
   without =
     names: ws: lib.filter (w: w != [ ]) (map (w: lib.sort lib.lessThan (lib.subtractLists names w)) ws);
@@ -289,7 +293,6 @@ let
       name,
       facts,
       isEnrolled,
-      wave,
       signers,
       gate,
       health,
@@ -326,14 +329,14 @@ let
               source.credential != null && !lib.elem source.credential r.credentials
             ) "${name}'s comin remote lacks the source's credential ${source.credential}"
             ++ lib.optional (
-              wave != null && r.branch != branchOf wave
-            ) "${name}'s comin follows ${r.branch}, not ${branchOf wave} (wave ${toString wave})"
+              r.branch != releaseBranch
+            ) "${name}'s comin follows ${r.branch}, not ${releaseBranch}"
             ++
               lib.optional (nixos && r.operation != operation)
                 "${name}'s comin deploys ${r.branch} with the operation ${r.operation}, not ${operation}, so a release would be the system it starts from before it is confirmed"
             ++
               lib.optional (r.testing != "")
-                "${name}'s comin follows the testing branch ${r.testing}, whose signed head it would deploy ahead of its wave's branch"
+                "${name}'s comin follows the testing branch ${r.testing}, whose signed head it would deploy ahead of ${releaseBranch}"
         )
         ++ lib.optional (
           c.directory != source.directory
@@ -548,7 +551,6 @@ let
       inherit name signers;
       facts = factsOf name hostConfig;
       isEnrolled = lib.elem name enrolled;
-      wave = waveOf waves name;
       gate = lib.getExe packages.fleet-converge-gate;
       health = lib.getExe packages.fleet-converge-health;
       signersRestart = lib.getExe packages.fleet-converge-health.signers;
@@ -690,8 +692,8 @@ in
       healthConfigEtc
       postConfigEtc
       plan
-      waveOf
       branchOf
+      releaseBranch
       planProblems
       parseNixConfig
       hostProblems
