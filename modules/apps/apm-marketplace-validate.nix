@@ -21,6 +21,7 @@
     {
       pkgs,
       lib,
+      config,
       ...
     }:
     {
@@ -31,7 +32,8 @@
             name = "apm-marketplace-validate";
             runtimeInputs = [
               pkgs.apm
-              pkgs.git # repo root + local git-backed marketplace `git show <ref>:<file>`
+              pkgs.git # local git-backed marketplace `git show <ref>:<file>`
+              config.packages.vanixiets-root
               pkgs.jq
               pkgs.yq-go
               pkgs.coreutils

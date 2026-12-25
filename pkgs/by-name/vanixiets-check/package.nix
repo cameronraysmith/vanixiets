@@ -3,6 +3,7 @@
   writeShellApplication,
   coreutils,
   git,
+  vanixiets-root,
   gnugrep,
   gnused,
   jq,
@@ -19,6 +20,7 @@ writeShellApplication {
   runtimeInputs = [
     coreutils
     git
+    vanixiets-root
     gnugrep
     gnused
     jq

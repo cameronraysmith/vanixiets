@@ -95,7 +95,7 @@ case "${1:-}" in
     ;;
 esac
 
-repo_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
+repo_root=$(vanixiets-root 2>/dev/null || true)
 if [[ -n "$repo_root" ]]; then
   cd "$repo_root"
 fi

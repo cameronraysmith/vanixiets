@@ -121,7 +121,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-repo_root="$(git rev-parse --show-toplevel)"
+repo_root="$(vanixiets-root)"
 cd "${repo_root}"
 
 # guard: refuse to run against anything but this repository's producer
