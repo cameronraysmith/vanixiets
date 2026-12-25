@@ -29,6 +29,7 @@ in
       cookbooks = [
         "agent-ops"
         "beads"
+        "code-graph"
         "company-brain"
         "dev-graph"
         "hardware-program"
@@ -163,28 +164,45 @@ in
           enable = true;
 
           # Every cookbook of the pinned omnigraph-cookbooks as an example
-          # graph, on a root created by omnigraph 0.16 and initialized by the
-          # bootstrap unit. Its name records the storage format its graphs are
-          # created at (flake.lib.omnigraphClusterRoots.name), so it follows
-          # createdAtFormat; a fresh copy at the same format to replay the seeds
-          # takes a revision (`revision = 2;` names cookbooks-f17-r2). The root
-          # lives where vanixiets.omnigraphRootStore says, under the same name.
+          # graph, on a root created by the release createdBy names and
+          # initialized by the bootstrap unit. Its name records the storage
+          # format its graphs are created at
+          # (flake.lib.omnigraphClusterRoots.name), so it follows
+          # createdAtFormat; a fresh copy at the same format to replay the
+          # seeds takes a revision (`revision = 2;` names cookbooks-f20-r2).
+          # The root lives where vanixiets.omnigraphRootStore says, under the
+          # same name.
           storageUri = omnigraphRoots.uriIn omnigraphRootStore (
             omnigraphRoots.name {
               family = "cookbooks";
               inherit (config.services.omnigraph.cluster) createdAtFormat;
             }
           );
-          # omnigraph 0.16.0 writes storage format 17 (`omnigraph version
+          # omnigraph 0.18.1 writes storage format 20 (`omnigraph version
           # --json`, internal_schema.writes). servesFloor is the lowest format
           # the packaged omnigraph reads, and createdBy the release that
           # created the root, whatever release serves it since;
           # checks.omnigraph-format-window holds all three to the binaries.
-          cluster.createdAtFormat = 17;
+          cluster.createdAtFormat = 20;
           cluster.servesFloor = 14;
           cluster.createdBy = {
-            version = "0.16.0";
-            hash = "sha256-mwgPdh49Dsdnmly2DUebouiYK/l5dCCit1zpnCsCl3k=";
+            version = "0.18.1";
+            hash = "sha256-cqXiRLc6WTwJ1ErrfmaBLYrL+ddqMrA+KxCjbfU5oQw=";
+            # Written out rather than taken from `cookbooks`, so that a new
+            # cookbook fails evaluation until the root gets a new revision.
+            graphs = [
+              "cookbook-agent-ops"
+              "cookbook-beads"
+              "cookbook-code-graph"
+              "cookbook-company-brain"
+              "cookbook-dev-graph"
+              "cookbook-hardware-program"
+              "cookbook-health-record"
+              "cookbook-industry-intel"
+              "cookbook-pharma-intel"
+              "cookbook-second-brain"
+              "cookbook-vc-os"
+            ];
           };
 
           s3 = lib.mkIf omnigraphOnR2 {

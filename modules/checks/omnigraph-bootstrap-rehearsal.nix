@@ -37,7 +37,7 @@
 # and an s3:// root gets no local directory.
 #
 # Seed-pending markers, for a bootstrap with the seeded graphs magnetite
-# declares (one per cookbook, ten at the pinned revision), on both backends:
+# declares (one per cookbook), on both backends:
 # the first-initialization branch writes
 # `_omnigraph-markers/<root>.<graph>.seed-pending` for every one of them
 # before the apply runs (so before `.initialized`), and they stay when the

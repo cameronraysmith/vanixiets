@@ -25,17 +25,17 @@ Outside them lie: OmniGraph's lock record and `force-unlock` (A232), ZFS snapsho
 ### Requirement: The root store setting yields the root's location
 
 `flake.lib.omnigraphClusterRoots` SHALL provide `localDirectory = "/var/lib/omnigraph/clusters"` and `uriIn`, mapping `"local"` and a root name to `"<localDirectory>/<root>"`, `"r2"` and a root name to `uri <root>`, and rejecting any other store.
-magnetite's module SHALL declare the internal option `vanixiets.omnigraphRootStore` (`"local"` or `"r2"`), set it from `stores.magnetite`, and derive `services.omnigraph.storageUri` from it with `uriIn`.
+magnetite's module SHALL declare the internal option `vanixiets.omnigraphRootStore` (`"local"` or `"r2"`), set it from `stores.magnetite`, and derive `services.omnigraph.storageUri` from it with `uriIn` and `flake.lib.omnigraphClusterRoots.name`.
 
 #### Scenario: magnetite on its disk
 
 - **WHEN** magnetite's configuration is evaluated with `stores.magnetite = "local"`
-- **THEN** `services.omnigraph.storageUri` is `/var/lib/omnigraph/clusters/cookbooks-f17`
+- **THEN** `services.omnigraph.storageUri` is `/var/lib/omnigraph/clusters/<root>`, where `<root>` is `cookbooks-f` followed by `createdAtFormat`, and by `-r<revision>` when the root has one
 
 #### Scenario: magnetite on R2
 
 - **WHEN** magnetite's configuration is evaluated with `stores.magnetite = "r2"`
-- **THEN** `services.omnigraph.storageUri` is `s3://sciexp/omnigraph/clusters/cookbooks-f17`, as before this change
+- **THEN** `services.omnigraph.storageUri` is `s3://sciexp/omnigraph/clusters/<root>`, with the same `<root>` as on its disk
 
 ### Requirement: One value switches the store, and the local-root units follow it
 
@@ -111,7 +111,23 @@ On an empty local root with no marker, `omnigraph-cluster-bootstrap` SHALL creat
 #### Scenario: the first local start
 
 - **WHEN** magnetite starts with the empty dataset mounted and no marker
-- **THEN** `cookbooks-f17.initialized` exists in the marker directory, no `.seed-pending` marker remains once the seed units finish, and `/readyz` reports 10 served and 10 ready graphs
+- **THEN** `<root>.initialized` exists in the marker directory, no `.seed-pending` marker remains once the seed units finish, and `/readyz` reports as many served and ready graphs as `services.omnigraph.cluster.settings.graphs` declares
+
+### Requirement: A root is served only by a release and with the seeds it was made for
+
+`services.omnigraph.cluster.createdBy` SHALL name the release that created the root and the seeded graphs it was created with.
+Evaluation SHALL fail when a graph with a seed is not among those graphs, and `checks.x86_64-linux.omnigraph-format-window` SHALL fail when the packaged omnigraph does not serve, read and write a root that release created.
+No unit SHALL convert, change or delete a root other than the one `storageUri` names.
+
+#### Scenario: an update that cannot serve the root
+
+- **WHEN** the packaged omnigraph is 0.18.1 and `createdBy` names 0.16.0
+- **THEN** `omnigraph-format-window` fails with the server's refusal
+
+#### Scenario: a cookbook is added to an existing root
+
+- **WHEN** a cookbook is added to magnetite's list and `createdBy.graphs` is unchanged
+- **THEN** evaluating magnetite's `system.build.toplevel` fails, naming the graph and the root's `revision`
 
 ### Requirement: Every omnigraph unit runs as the static user omnigraph
 
@@ -183,7 +199,7 @@ It SHALL run `cluster force-unlock <lock_id>` only in the clearing scenarios bel
 
 #### Scenario: a running direct writer
 
-- **WHEN** the program runs while `omnigraph --target /var/lib/omnigraph/clusters/cookbooks-f17 …` is running
+- **WHEN** the program runs while `omnigraph --target <root> …` is running
 - **THEN** it exits 1 naming that process's pid and executable name, and `lock.json` is unchanged
 
 #### Scenario: a direct writer's lock
@@ -223,7 +239,7 @@ It SHALL run `cluster force-unlock <lock_id>` only in the clearing scenarios bel
 
 #### Scenario: the process scan
 
-- **WHEN** a process whose executable is named `omnigraph` or `omnigraph-server`, and lies under `/nix/store/*-omnigraph-*/bin/` from any version or runs as root or `omnigraph`, has an argument naming the root as `/var/lib/omnigraph/…`, compared with the root after normalising both lexically, without reading the file system (runs of slashes collapsed, `.` segments dropped, a `..` segment taking away the one before it, a trailing slash removed), so that `/var/lib/omnigraph//clusters/x/../cookbooks-f17/` and `file:///var/lib/omnigraph/clusters/cookbooks-f17` name it too; a symbolic link in the argument is not followed
+- **WHEN** a process whose executable is named `omnigraph` or `omnigraph-server`, and lies under `/nix/store/*-omnigraph-*/bin/` from any version or runs as root or `omnigraph`, has an argument naming the root as `/var/lib/omnigraph/…`, compared with the root after normalising both lexically, without reading the file system (runs of slashes collapsed, `.` segments dropped, a `..` segment taking away the one before it, a trailing slash removed), so that for a root `/var/lib/omnigraph/clusters/<name>` the arguments `/var/lib/omnigraph//clusters/x/../<name>/` and `file:///var/lib/omnigraph/clusters/<name>` name it too; a symbolic link in the argument is not followed
 - **THEN** the program refuses, whatever the record says
 
 #### Scenario: another user's executable named omnigraph
@@ -298,7 +314,7 @@ A refusal's message MAY name the root's path, the lock's `lock_id`, `operation`,
 
 #### Scenario: a refusal that names a process
 
-- **WHEN** the program refuses because of a running process whose command line is `omnigraph --target /var/lib/omnigraph/clusters/cookbooks-f17 load --data /tmp/seed.jsonl`
+- **WHEN** the program refuses because of a running process whose command line is `omnigraph --target <root> load --data /tmp/seed.jsonl`
 - **THEN** the message names that process's pid and `omnigraph` and none of its arguments, and the journal holds `pid <pid> runs <exe>: omnigraph --target … load --data /tmp/seed.jsonl`
 
 ### Requirement: A rehearsal holds the recovery's verdicts

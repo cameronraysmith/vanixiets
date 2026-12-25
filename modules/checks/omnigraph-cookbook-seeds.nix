@@ -104,6 +104,45 @@ let
           == [["lk-conflict", "lk-queue"], ["lk-share", "lk-acl"], ["lk-sync-docs", "lk-conflict"]]'';
       }
     ];
+    # code-graph/README.md, "Sample data", and the table of code-graph/seed.md.
+    code-graph =
+      let
+        matchFunction = "src/router/reg-exp-router/`matcher.ts`/match().";
+        routerAdd = "src/`router.ts`/Router#add().";
+        regExpMatches = [
+          "src/router/reg-exp-router/`prepared-router.ts`/PreparedRegExpRouter#match."
+          "src/router/reg-exp-router/`router.ts`/RegExpRouter#match."
+        ];
+        smartRouterMatch = "src/router/smart-router/`router.ts`/SmartRouter#match().";
+      in
+      [
+        {
+          query = "callers";
+          params.symbol = matchFunction;
+          answer = "${slugs "c.symbol"} == ${builtins.toJSON regExpMatches}";
+        }
+        {
+          query = "transitive_callers";
+          params.symbol = matchFunction;
+          answer = "${slugs "c.symbol"} == ${builtins.toJSON (regExpMatches ++ [ smartRouterMatch ])}";
+        }
+        {
+          query = "impact";
+          params.symbol = routerAdd;
+          answer = ''length == 8 and any(.[]; .["c.symbol"] == ${builtins.toJSON smartRouterMatch})'';
+        }
+        {
+          query = "implementers";
+          params.symbol = routerAdd;
+          answer = ''
+            map(.["i.symbol"] | capture("/(?<router>[A-Za-z]+)#add\\(\\)\\.$").router) | sort
+            == ["LinearRouter", "PatternRouter", "PreparedRegExpRouter", "RegExpRouter", "SmartRouter", "TrieRouter"]'';
+        }
+        {
+          query = "most_referenced";
+          answer = ''.[0]["t.symbol"] == "src/`router.ts`/Router#" and .[0].referrers == 19'';
+        }
+      ];
     # company-brain/seed.md, "What the seed demonstrates".
     company-brain = [
       {

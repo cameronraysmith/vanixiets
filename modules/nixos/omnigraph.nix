@@ -340,6 +340,10 @@ in
 
       createdAtFormat = cfg.cluster.createdAtFormat;
       servesFloor = cfg.cluster.servesFloor;
+      # The seeded graphs declared after the root was created.
+      seededLater = lib.optionals (cfg.cluster.createdBy != null) (
+        lib.subtractLists cfg.cluster.createdBy.graphs (lib.attrNames seededGraphs)
+      );
 
       # The seed unit each seed unit waits for: the one of the seeded graph
       # before it in id order, or none for the first.
@@ -1039,6 +1043,15 @@ in
                     type = lib.types.str;
                     description = "SRI hash of that release's x86_64-linux archive.";
                   };
+                  graphs = lib.mkOption {
+                    type = lib.types.listOf lib.types.str;
+                    description = ''
+                      The seeded graphs the root was created with. A seed is
+                      loaded only into a root the bootstrap creates, so
+                      evaluation fails when a graph with a seed is missing
+                      here.
+                    '';
+                  };
                 };
               }
             );
@@ -1295,6 +1308,18 @@ in
               services.omnigraph.cluster.servesFloor and
               services.omnigraph.cluster.createdBy are recorded together: the
               format window checks the packaged omnigraph against all three.
+            '';
+          }
+          {
+            assertion = seededLater == [ ];
+            message = ''
+              services.omnigraph.cluster.graphs declares seeds for graphs the
+              root ${cfg.storageUri} was not created with:
+              ${lib.concatStringsSep ", " seededLater}. The bootstrap neither
+              creates a graph in an existing root nor marks its seed pending.
+              Name a new root (the `revision` of
+              flake.lib.omnigraphClusterRoots.name) and list its graphs in
+              services.omnigraph.cluster.createdBy.graphs.
             '';
           }
           {
