@@ -849,6 +849,10 @@ in
               - state present, marker present: nothing to do.
               - state present, marker absent: an existing root is adopted by
                 writing the marker; nothing is applied.
+                A local root whose creation was cut off before its first
+                deployment completed is instead renamed to
+                `<root>.unfinished-<time>` and created anew; an `s3://` one
+                is refused.
               - state absent, marker absent: first initialization — the
                 `omnigraph-cluster-apply` program runs, and the marker is
                 written only once it converges.

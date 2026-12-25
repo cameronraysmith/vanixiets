@@ -35,6 +35,9 @@
 # anything. First initialization of a local root creates its missing
 # directory (mode 0700) before the apply, leaves an existing one unchanged,
 # and an s3:// root gets no local directory.
+# A root whose creation was cut off, one with a ledger no deployment completed
+# in or a local one with only omnigraph's lock, is not adopted: a local one is
+# renamed with its contents and created anew, an s3:// one is refused.
 #
 # Seed-pending markers, for a bootstrap with the seeded graphs magnetite
 # declares (one per cookbook), on both backends:
@@ -84,6 +87,9 @@
         case "$STUB_STATE" in
           found)
             echo '{"canonical_root":"rehearsal","ledger_id":"01JREHEARSALLEDGER000000000","state_revision":1,"result_revision":1,"next_sequence":2,"lock_id":null,"outstanding_id":null,"lookup":null}'
+            ;;
+          unfinished)
+            echo '{"canonical_root":"rehearsal","ledger_id":"01JREHEARSALLEDGER000000000","state_revision":3,"result_revision":0,"next_sequence":2,"lock_id":"01JREHEARSALLOCK00000000000","outstanding_id":"01JREHEARSALLEDGER000000000:1:01JREHEARSALDEPLOYMENT00000","lookup":null}'
             ;;
           missing)
             echo '{"ok":false,"diagnostics":[{"code":"state_missing","severity":"error","path":"cluster","message":"cluster ledger is missing"}]}'
@@ -494,6 +500,30 @@
             [ "$(cat store/root/sentinel)" = kept ] || fail "the existing root directory's contents were changed"
             ! grep -qF "created the local storage root directory" "$TMPDIR/stdout" \
               || fail "reported creating an existing root directory"
+
+            # A creation that was cut off: a ledger at result revision 0, or
+            # the lock alone. Either is kept beside the root created anew.
+            for left in unfinished missing; do
+              row_setup "local: cut-off creation ($left)" local "$left" absent
+              mkdir -p store/root/__cluster
+              echo held > store/root/__cluster/lock.json
+              STUB_ROOT_DIR="$rowdir/store/root" run_backend
+              expect_rc 0
+              [ "$(cat "$STUB_APPLY_LOG")" = "applied marker=absent pending= root=present" ] \
+                || fail "expected one apply on a new root: $(cat "$STUB_APPLY_LOG")"
+              expect_marker_written first-initialization
+              [ ! -e store/root/__cluster ] || fail "the new root holds what the cut-off creation left"
+              [ "$(cat store/root.unfinished-*/__cluster/lock.json)" = held ] \
+                || fail "what the cut-off creation left was not kept"
+            done
+
+            row_setup "s3: cut-off creation" s3 unfinished absent
+            run_backend
+            expect_rc 1
+            expect_no_apply
+            expect_no_put
+            grep -qF "delete every object under s3://${bucket}/clusters/dev-graph/ and then" "$TMPDIR/stderr" \
+              || fail "the refusal does not name what to delete"
 
             row_setup "s3: remote root never touched locally" s3 missing absent
             run_backend

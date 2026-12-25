@@ -33,6 +33,17 @@ The bootstrap markers sit beside the root, in `clusters/_omnigraph-markers/`, in
 A new local root starts empty: `omnigraph-cluster-bootstrap` finds no marker, creates the root, applies the cluster configuration, and the `omnigraph-seed-<graph>` units load each cookbook's seed once the server serves.
 Nothing is copied from R2.
 
+If the creation is cut off, by a reset of the host for instance, the next start renames what it left to `<root>.unfinished-<time>` and creates the root anew.
+The same happens to a root made by hand in which no deployment has completed: only a root with a completed deployment is adopted.
+The bootstrap does not ask whether a living process still holds the root's lock, so while a first creation or a direct writer runs on a root without its `.initialized` marker, do not start the units.
+Nothing deletes a renamed directory by itself: the operator removes it once the server serves, with `sudo rm -r` on that one path.
+Until then the nightly backup carries it too, since it copies the whole dataset, and it counts towards the dataset's quota.
+A creation cut off on R2 is refused instead, and the refusal names the prefix to delete.
+A seed load that is cut off keeps its `seed-pending` marker and runs again at the next start of the server.
+A release can be confirmed before all seeds are loaded, because the health check looks for failed units and not for finished seeds.
+A seed that fails afterwards leaves its `omnigraph-seed-<graph>` unit failed and its graph without the example data; that belongs to this release and is no new fault.
+No alert reports it, since `SystemdUnitFailed` does not watch the seed units: look at `systemctl --failed` after a release that creates a root.
+
 Print what a host evaluates to:
 
 ```bash

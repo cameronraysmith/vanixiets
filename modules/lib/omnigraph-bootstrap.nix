@@ -29,6 +29,17 @@
 #                                 applyProgram, then write the marker
 #   state absent, marker present  refuse: the root was lost; never apply
 #
+# The first creation of a root can be cut off, by a reset of the host for
+# instance. What it leaves was never served: a ledger whose `result_revision`
+# is 0, since no deployment completed, or no ledger yet but omnigraph's lock.
+# omnigraph refuses to continue either while that lock is held. With no
+# `.initialized` marker, a local root in one of these states is renamed to
+# `<root>.unfinished-<time>`, deleting nothing, and created anew; an s3:// root
+# whose ledger is at 0 is refused, since a prefix cannot be renamed. So only a
+# root with a completed deployment is adopted: one made by hand without any is
+# moved aside too, and a new one seeded. Whether a living process still holds
+# the lock is not asked, so no direct writer may run on the root meanwhile.
+#
 # A failed status call, an unreadable marker or a failed apply exits 1
 # without writing the marker; systemd surfaces the failure, nothing retries.
 #
@@ -313,6 +324,36 @@ in
 
         marker_present=
         probe_marker "$marker"
+
+        # What a first creation that was cut off left behind; see the header.
+        unfinished=false
+        if [ "$marker_present" = false ]; then
+          if [ "$state_found" = true ]; then
+            if jq -e '.result_revision == 0' <<<"$status_output" >/dev/null; then
+              unfinished=true
+            fi
+          ${lib.optionalString (location.kind == "local") ''
+            elif [ -e ${lib.escapeShellArg location.root}/__cluster ]; then
+              unfinished=true
+          ''}
+          fi
+        fi
+        if [ "$unfinished" = true ]; then
+          ${
+            if location.kind == "local" then
+              ''
+                aside=${lib.escapeShellArg location.root}.unfinished-$(date -u +%Y%m%dT%H%M%SZ)
+                mv -T -- ${lib.escapeShellArg location.root} "$aside"
+                state_found=false
+                say "the creation of $storage_uri was cut off before its first deployment completed; moved what it left to $aside, which nothing reads and which can be deleted"
+              ''
+            else
+              ''
+                err "the creation of $storage_uri was cut off before its first deployment completed; delete every object under ''${storage_uri%/}/ and then: systemctl restart omnigraph-cluster-bootstrap; $nothing_done"
+                exit 1
+              ''
+          }
+        fi
 
         if [ "$state_found" = true ] && [ "$marker_present" = true ]; then
           say "cluster state and marker $marker present; nothing to do"

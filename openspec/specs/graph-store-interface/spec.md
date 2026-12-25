@@ -113,6 +113,16 @@ On an empty local root with no marker, `omnigraph-cluster-bootstrap` SHALL creat
 - **WHEN** magnetite starts with the empty dataset mounted and no marker
 - **THEN** `<root>.initialized` exists in the marker directory, no `.seed-pending` marker remains once the seed units finish, and `/readyz` reports as many served and ready graphs as `services.omnigraph.cluster.settings.graphs` declares
 
+### Requirement: A creation that was cut off is not adopted
+
+With no marker, `omnigraph-cluster-bootstrap` SHALL rename a local root whose ledger is at `result_revision` 0, or which holds `__cluster` and no ledger, to `<root>.unfinished-<time>` with its contents and create the root anew.
+It SHALL refuse an `s3://` root whose ledger is at 0, naming the prefix to delete.
+
+#### Scenario: a creation that was cut off
+
+- **WHEN** the first apply of a local root is killed after it wrote `__cluster/lock.json`, before or after the first graph, and the bootstrap runs again
+- **THEN** it exits 0 with a new root and its marker, `omnigraph-server` starts on that root, and `<root>.unfinished-<time>` holds what the killed apply left
+
 ### Requirement: A root is served only by a release and with the seeds it was made for
 
 `services.omnigraph.cluster.createdBy` SHALL name the release that created the root and the seeded graphs it was created with.
