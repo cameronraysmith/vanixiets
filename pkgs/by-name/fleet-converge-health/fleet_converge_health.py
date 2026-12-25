@@ -83,7 +83,9 @@ def answers(probe, timeout):
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout,
             )
             return asked.returncode == 0
-        with urllib.request.urlopen(probe, timeout=timeout):
+        # Cloudflare, which serves the cache, refuses urllib's own User-Agent.
+        request = urllib.request.Request(probe, headers={"User-Agent": "fleet-converge-health"})
+        with urllib.request.urlopen(request, timeout=timeout):
             return True
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
