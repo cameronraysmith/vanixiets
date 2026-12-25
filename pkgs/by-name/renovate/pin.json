@@ -1,7 +1,7 @@
 {
   "name": "renovate",
-  "version": "45.51.1",
-  "realizedVersion": "45.51.1",
+  "version": "45.51.2",
+  "realizedVersion": "45.51.2",
   "source": {
     "githubRelease": {
       "owner": "renovatebot",
@@ -18,7 +18,7 @@
             "repo": "renovate"
           }
         },
-        "hash": "sha256-tF10Tu6cpjgNjpytmq8+U4TD4QsjBbwDG+7PsbyV4fs=",
+        "hash": "sha256-y5sWwGEpvlPzhp/ewnTEXYa9ooErkNs2BUX7tPTa2DQ=",
         "depsHash": {
           "none": {}
         }
@@ -29,7 +29,7 @@
         "fetcher": {
           "derived": {}
         },
-        "hash": "sha256-v8MldrCLwXTnXcKgeZwacZ/UEDWn5xU5nqpO4SH/OXU=",
+        "hash": "sha256-OdGR8zKWtOUi1vn+RTdc4Eq4CVa3I1EGsAymd8vQIPE=",
         "depsHash": {
           "none": {}
         }
