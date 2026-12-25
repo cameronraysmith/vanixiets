@@ -139,8 +139,12 @@ let
       "checks.x86_64-linux.fx-two" = "medium";
       # nine runs of 10 s and one of 3,700 s
       "checks.x86_64-linux.fx-hour" = "small";
-      # two runs of 100 s and one row under 1 s
-      "checks.x86_64-linux.fx-floor-grown" = "small";
+      # two builds of 100 s and one download of 4 s
+      "checks.x86_64-linux.fx-two-built" = "small";
+      # three builds of 100 s beside four downloads of 4 s
+      "checks.x86_64-linux.fx-masked" = "small";
+      # three runs of 100 s that do not say whether they were builds
+      "checks.x86_64-linux.fx-unrecorded" = "small";
       # three runs of 30 s beside three cached rows of 400 s
       "checks.x86_64-linux.fx-cached" = "small";
       # three runs of 30 s beside three failed rows of 400 s
@@ -161,8 +165,10 @@ let
         {
           # three runs of 30 s
           "checks.aarch64-darwin.fx-unmeasured" = "medium";
-          # two runs of 30 s and two rows under 1 s
-          "checks.aarch64-darwin.fx-floor" = "medium";
+          # two builds of 30 s and two downloads of 4 s
+          "checks.aarch64-darwin.fx-downloads" = "medium";
+          # three builds of 0.4 s
+          "checks.x86_64-linux.fx-quick" = "medium";
           # three runs of 3,700 s
           "checks.x86_64-linux.fx-both" = "medium";
         };
@@ -177,13 +183,14 @@ let
     alert: rules: lib.findFirst (r: r.alert == alert) (throw "alert-rule-sql: no ${alert} rule") rules;
   sizeRule = ruleIn "CheckOutgrewItsClass" (rulesOver sizeChecks);
   readyRule = ruleIn "ChecksReadyToClassify" (rulesOver sizeChecks);
-  # The same checks with only fx-floor, which has two runs, unmeasured.
+  # The same checks with only fx-downloads, which has two builds, unmeasured.
   noneReadyRule = ruleIn "ChecksReadyToClassify" (
     rulesOver (
       sizeChecks
       // {
         "checks.aarch64-darwin.fx-unmeasured".class = "medium";
         "checks.x86_64-linux.fx-both".class = "medium";
+        "checks.x86_64-linux.fx-quick".class = "medium";
       }
     )
   );
@@ -400,13 +407,13 @@ in
             SIZE_ROWS = []
 
 
-            def runs(attr, seconds, days_ago=1, project="cameronraysmith/vanixiets", status="succeeded", cached=False):
+            def runs(attr, seconds, days_ago=1, project="cameronraysmith/vanixiets", status="succeeded", cached=False, built=True):
                 """One ci_attribute row per duration, each its own build, finished days_ago days ago."""
                 for duration in seconds:
                     ago = days_ago * 86400 + (len(SIZE_ROWS) if days_ago else 0)
                     SIZE_ROWS.append(
                         f"({1000 + len(SIZE_ROWS)}, '{attr}', '{attr.split('.')[1]}', '{status}', {str(cached).lower()}, false, "
-                        f"'{at(ago + duration)}', '{at(ago)}', '{project}')"
+                        f"{'NULL' if built is None else str(built).lower()}, '{at(ago + duration)}', '{at(ago)}', '{project}')"
                     )
 
 
@@ -423,8 +430,14 @@ in
             runs("checks.x86_64-linux.fx-old", [420] * 3, days_ago=32)
             runs("checks.x86_64-linux.fx-today", [420] * 3, days_ago=0)
             runs("checks.aarch64-darwin.fx-unmeasured", [30] * 3)
-            runs("checks.aarch64-darwin.fx-floor", [30, 30, 0.4, 0.9])
-            runs("checks.x86_64-linux.fx-floor-grown", [100, 100, 0.9])
+            runs("checks.aarch64-darwin.fx-downloads", [30] * 2)
+            runs("checks.aarch64-darwin.fx-downloads", [4] * 2, built=False)
+            runs("checks.x86_64-linux.fx-quick", [0.4] * 3)
+            runs("checks.x86_64-linux.fx-two-built", [100] * 2)
+            runs("checks.x86_64-linux.fx-two-built", [4], built=False)
+            runs("checks.x86_64-linux.fx-masked", [100] * 3)
+            runs("checks.x86_64-linux.fx-masked", [4] * 4, built=False)
+            runs("checks.x86_64-linux.fx-unrecorded", [100] * 3, built=None)
             runs("checks.x86_64-linux.fx-both", [3700] * 3)
             READY_EXTRA = [f"checks.x86_64-linux.fx-ready-{i:02d}" for i in range(1, ${toString readyExtra} + 1)]
             for attr in READY_EXTRA:
@@ -434,7 +447,7 @@ in
             sql(
                 "admin",
                 'INSERT INTO "ci_attribute" ("build_id", "attr", "system", "status", "cached", "abandoned", '
-                '"started_at", "finished_at", "project") VALUES ' + ", ".join(SIZE_ROWS),
+                '"built", "started_at", "finished_at", "project") VALUES ' + ", ".join(SIZE_ROWS),
             )
             sql("admin", "ADMIN flush_table('ci_attribute')")
             assert rows('SELECT count(*) FROM "ci_attribute"') == [[len(SIZE_ROWS)]]
@@ -445,6 +458,8 @@ in
                  "median 420.0 s, slowest 420.0 s, 3 runs in the 30 days before today, which give large"],
                 ["checks.x86_64-linux.fx-hour", "small", 60, "a run over an hour",
                  "median 10.0 s, slowest 3700.0 s, 10 runs in the 30 days before today, which give small"],
+                ["checks.x86_64-linux.fx-masked", "small", 60, "median over its limit",
+                 "median 100.0 s, slowest 100.0 s, 3 runs in the 30 days before today, which give medium"],
             ]
 
 
@@ -463,7 +478,8 @@ in
                     "limitOff": ("'medium', 300, true", "'medium', 3000, true"),
                     "atLimit": ("r.median_s > l.limit_s", "r.median_s >= l.limit_s"),
                     "minimumTwo": ("r.runs >= 3", "r.runs >= 2"),
-                    "noFloor": (" AND finished_at - started_at >= INTERVAL '1 second'", ""),
+                    "noBuiltFilter": (" AND built", ""),
+                    "unrecordedCounted": (" AND built", " AND coalesce(built, true)"),
                     "noCachedFilter": (" AND NOT cached", ""),
                     "noStatusFilter": ("status = 'succeeded' AND ", ""),
                     "noProjectFilter": ("project = 'cameronraysmith/vanixiets' AND ", ""),
@@ -499,6 +515,7 @@ in
             READY_LINES = [
                 ready_line("checks.aarch64-darwin.fx-unmeasured", "30.0", 3, "small"),
                 ready_line("checks.x86_64-linux.fx-both", "3700.0", 3, "over enormous"),
+                ready_line("checks.x86_64-linux.fx-quick", "0.4", 3, "small"),
             ]
             ALL_READY = sorted(READY_LINES + [ready_line(attr, "5.0", 3, "small") for attr in READY_EXTRA])
             MANY_LINES = ALL_READY[:25] + [f"and {len(ALL_READY) - 25} more"]
@@ -532,7 +549,8 @@ in
                 unmeasured = in_list + READY.split(in_list, 1)[1].split(")", 1)[0] + ")"
                 for name, query, expected, old, new in [
                     ("minimumTwo", READY, READY_LINES, "r.runs >= 3", "r.runs >= 2"),
-                    ("noFloor", READY, READY_LINES, " AND finished_at - started_at >= INTERVAL '1 second'", ""),
+                    ("noBuiltFilter", READY, READY_LINES, " AND built", ""),
+                    ("floorKept", READY, READY_LINES, " AND built", " AND built AND finished_at - started_at >= INTERVAL '1 second'"),
                     # The scan over every declared check, as CheckOutgrewItsClass's.
                     ("measuredListed", READY, READY_LINES, unmeasured, every_check),
                     ("noHaving", NONE_READY, None, " HAVING count(*) > 0", ""),
