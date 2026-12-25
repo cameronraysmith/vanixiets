@@ -11,6 +11,23 @@ A person whose product account has a passkey on the device at hand SHALL be able
 - **WHEN** a person signs out of a product and opens it again
 - **THEN** choosing the passkey signs them in to the same product account, and nothing was typed
 
+### Requirement: One sign-in serves every app
+
+A person who is signed in SHALL open a further app of the same server without typing or being asked for the passkey, and signing out SHALL end the person's sessions in every app they opened in it.
+
+**Discharged by**: `sign-in-server-interface` requirement `The runtime test signs people in`.
+**Trust boundary**: each app has to end its own session when the server's message arrives.
+
+#### Scenario: a second app
+
+- **WHEN** a person signed in at one app opens another
+- **THEN** the other has them signed in as the same product account
+
+#### Scenario: signing out
+
+- **WHEN** the person signs out, at the server or at one of the apps
+- **THEN** neither app has them signed in, and another person's session goes on
+
 ### Requirement: People register themselves where registration is open
 
 Where registration is open, a person SHALL be able to make a product account with their e-mail address and register a passkey through the one-time link they receive. Where it is closed, nobody SHALL be able to register themselves, as long as no administrator has let an upstream provider make product accounts by itself.

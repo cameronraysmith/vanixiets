@@ -190,6 +190,8 @@ def prepare(instance):
         for client in instance["clients"]
     ]
     (bootstrap / "clients.json").write_text(json.dumps(clients))
+    # Rauthy makes those that are missing, and leaves the people in the others.
+    (bootstrap / "groups.json").write_text(json.dumps([{"name": group} for group in instance["groups"]]))
     (bootstrap / "managed.json").write_text(json.dumps({"clients": instance["removedClients"]}))
 
     first = first_start_file(instance)

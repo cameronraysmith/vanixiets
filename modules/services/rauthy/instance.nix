@@ -58,6 +58,29 @@ let
               type = types.nonEmptyListOf types.str;
               description = "Addresses that may receive a sign-in code.";
             };
+            backchannel_logout_uri = mkOption {
+              # `nullOr` would let an app say nothing.
+              type = types.either types.str (types.enum [ false ]);
+              description = "Address where the app takes the server's message that a person's session ended, and ends its own. Without a default, because an app that says `false` keeps people signed in after they signed out elsewhere.";
+              example = "https://app.example.org/backchannel-logout";
+            };
+            restricted = mkOption {
+              type = types.bool;
+              default = false;
+              description = "Whether only people in a group `<id>:…` may sign in to the app. The server gets the group `<id>:member`, and an administrator puts people into it. Every group that begins with `<id>:` admits. Such an app's id has no dot and at most 57 characters, because a group's name has no dot and 64.";
+            };
+            restrict_group_prefix = mkOption {
+              type = types.nullOr (types.enum [ ]);
+              default = null;
+              visible = false;
+              description = "Rauthy's own key, refused here: it admits by the beginning of a group's name, so `app` would admit the people of `app2`. `restricted` sets it with a colon, which no id has.";
+            };
+            scim = mkOption {
+              type = types.nullOr (types.enum [ ]);
+              default = null;
+              visible = false;
+              description = "Rauthy's own key, refused here: it sends the app the server's accounts, also those `restricted` keeps out, and its token would stand in the store.";
+            };
           };
           config = lib.mapAttrs (_: lib.mkDefault) {
             enabled = true;
@@ -281,6 +304,12 @@ let
               "smtp_password"
             ]
         ++ [
+          # Rauthy's default ties each cookie to this one name and to TLS; the
+          # other values loosen it.
+          [
+            "access"
+            "cookie_mode"
+          ]
           # Keys and a password that would stand in the store.
           [
             "bootstrap"
@@ -307,8 +336,25 @@ let
         lib.throwIf (found != [ ])
           "vanixiets.rauthy, ${config.domain}: `settings` sets ${
             lib.concatMapStringsSep ", " lib.showOption found
-          }, which the module or its options `mail`, `domain` and `encryptionKey` set, or which would be a secret in the store."
+          }, which the module or its options `mail`, `domain` and `encryptionKey` decide, or which would be a secret in the store."
           settings;
+
+      # The ids Rauthy itself accepts at its start. A colon in one would let the
+      # people of a restricted app into another.
+      refuseIds =
+        clients:
+        let
+          found = lib.attrNames (
+            lib.filterAttrs (
+              id: client:
+              builtins.match (if client.restricted then "[a-zA-Z0-9_-]{2,57}" else "[a-zA-Z0-9._-]{2,256}") id
+              == null
+            ) clients
+          );
+        in
+        lib.throwIf (found != [ ])
+          "vanixiets.rauthy, ${config.domain}: the client ids ${lib.concatStringsSep ", " found} are not 2 to 256 letters, digits, `.`, `_` and `-`, or, where `restricted`, 2 to 57 without a dot."
+          clients;
 
       render =
         place:
@@ -339,12 +385,20 @@ let
               removeAttrs client [
                 "enable"
                 "confidential"
+                "restricted"
+                "scim"
                 "secret"
               ]
               // {
                 inherit id;
+                backchannel_logout_uri =
+                  if client.backchannel_logout_uri == false then null else client.backchannel_logout_uri;
+                restrict_group_prefix = if client.restricted then "${id}:" else null;
               }
             ) registered;
+            groups = map (id: "${id}:member") (
+              lib.attrNames (lib.filterAttrs (_: client: client.restricted) registered)
+            );
             removedClients = lib.attrNames (lib.filterAttrs (_: client: !client.enable) config.clients);
           };
         };
@@ -378,8 +432,9 @@ let
         clients = mkOption {
           type = types.attrsOf (types.submodule clientOptions);
           default = { };
+          apply = refuseIds;
           description = "Apps that sign people in here, by client id, in the format of Rauthy's `clients.json`. They are applied at every start.";
-          example = lib.literalExpression ''{ app = { redirect_uris = [ "https://app.example.org/callback" ]; client_uri = "https://app.example.org"; }; }'';
+          example = lib.literalExpression ''{ app = { redirect_uris = [ "https://app.example.org/callback" ]; backchannel_logout_uri = "https://app.example.org/backchannel-logout"; client_uri = "https://app.example.org"; }; }'';
         };
         settings = mkOption {
           type = types.submodule { freeformType = toml.type; };

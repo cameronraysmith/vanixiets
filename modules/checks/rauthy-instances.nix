@@ -41,7 +41,10 @@
       one = {
         domain = "auth.example.org";
         administrator = "ada@example.org";
-        clients.app.redirect_uris = [ "https://app.example.org/callback" ];
+        clients.app = {
+          redirect_uris = [ "https://app.example.org/callback" ];
+          backchannel_logout_uri = false;
+        };
       };
       other = {
         domain = "auth.example.net";
@@ -49,7 +52,10 @@
         port = 8190;
         encryptionKey = "2";
         olderEncryptionKeys = [ "1" ];
-        clients.app.redirect_uris = [ "https://app.example.net/callback" ];
+        clients.app = {
+          redirect_uris = [ "https://app.example.net/callback" ];
+          backchannel_logout_uri = false;
+        };
         mail = {
           server = "mail.example.net";
           username = "rauthy";
@@ -166,8 +172,44 @@
           good.encryptionKey = "3";
         };
         noReturnAddress = {
-          bad.clients.app = { };
-          good.clients.app.redirect_uris = [ "https://app.example.org/" ];
+          bad.clients.app = removeAttrs one.clients.app [ "redirect_uris" ];
+          good.clients.app = one.clients.app;
+        };
+        silentAboutSignOut = {
+          bad.clients.app = removeAttrs one.clients.app [ "backchannel_logout_uri" ];
+          good.clients.app = one.clients.app;
+        };
+        groupOfAnotherApp = {
+          bad.clients.app = one.clients.app // {
+            restrict_group_prefix = "app";
+          };
+          good.clients.app = one.clients.app // {
+            restricted = true;
+          };
+        };
+        idWithColon = {
+          bad.clients."app:member" = one.clients.app;
+          good.clients."app.member" = one.clients.app;
+        };
+        restrictedIdWithDot = {
+          bad.clients."app.one" = one.clients.app // {
+            restricted = true;
+          };
+          good.clients.app-one = one.clients.app // {
+            restricted = true;
+          };
+        };
+        accountsSentToAnApp = {
+          bad.clients.app = one.clients.app // {
+            scim = {
+              base_uri = "https://app.example.org/scim";
+              bearer_token = "x";
+              sync_groups = false;
+            };
+          };
+          good.clients.app = one.clients.app // {
+            scim = null;
+          };
         };
         secretInStore = {
           bad.clients.app = one.clients.app // {
@@ -184,6 +226,10 @@
         apiKeySecretInStore = {
           bad.settings.bootstrap.api_key_secret = "x";
           good.settings.bootstrap.generated_secrets_ttl = "1m";
+        };
+        looserCookies = {
+          bad.settings.access.cookie_mode = "danger-insecure";
+          good.settings.access.session_validate_ip = true;
         };
         copies = {
           bad.settings.cluster.nodes = [ "1 a b" ];

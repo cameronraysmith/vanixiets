@@ -152,12 +152,30 @@ For a link the command SHALL send a mail to the account's owner, and for `restor
 
 ### Requirement: Apps are declared in Rauthy's format
 
-`clients.<id>` SHALL be written to Rauthy's `clients.json` with the module's defaults for the keys the host leaves unset, and a client with `confidential` true SHALL get the secret `rauthy-<name>-client-<id>`. A client with `enable = false` SHALL be deleted from the server at the next start.
+`clients.<id>` SHALL be written to Rauthy's `clients.json` with the module's defaults for the keys the host leaves unset, and a client with `confidential` true SHALL get the secret `rauthy-<name>-client-<id>`. A client with `enable = false` SHALL be deleted from the server at the next start. Evaluation SHALL fail for a client that does not say its `backchannel_logout_uri`, which is an address or `false`.
 
 #### Scenario: an app is removed
 
 - **WHEN** a registered client gets `enable = false` and the unit restarts
 - **THEN** the server refuses its sign-in requests
+
+### Requirement: An app can be restricted to a group of its own
+
+A client with `restricted = true` SHALL admit only people in a group whose name begins with its id and a colon. The server SHALL have the group `<id>:member` after its start, and no start SHALL change who is in a group. The key `restrict_group_prefix` SHALL be refused in the configuration.
+
+#### Scenario: a person is put into the group and taken out
+
+- **WHEN** a person who is signed in opens a restricted app before, while and after an administrator has them in its group
+- **THEN** the app gets a token only while they are in it, and with the scope `groups` the token names the group
+
+### Requirement: Nothing of one app works for another
+
+A code, a secret or an address of one client SHALL be refused for another, and a token SHALL name the client it was made for as its `aud`.
+
+#### Scenario: an app uses what belongs to another
+
+- **WHEN** an app redeems a code with the secret of another, or a code made for another
+- **THEN** the server refuses it, and accepts the same request with the app's own code and secret
 
 ### Requirement: An encryption key is added and never regenerated
 
@@ -235,7 +253,7 @@ Each night at 02:15 UTC `rauthy-<name>-deletions.service` SHALL add these lines,
 
 ### Requirement: The runtime test signs people in
 
-`vmTests.x86_64-linux.rauthy` SHALL run the module's instance, three apps, an OpenID provider, a mail server that requires TLS and a password, and a browser with virtual passkeys, and SHALL fail when any scenario of `product-account-sign-in` does not hold. It SHALL be run on a new version of the package before that version is deployed.
+`vmTests.x86_64-linux.rauthy` SHALL run the module's instance, four apps, an OpenID provider, a mail server that requires TLS and a password, and a browser with virtual passkeys, and SHALL fail when any scenario of `product-account-sign-in` does not hold. It SHALL be run on a new version of the package before that version is deployed.
 
 **Trust boundary**: it shows one browser engine and stand-ins for provider and mail server. It does not show a real passkey, provider, mail server or certificate.
 

@@ -55,7 +55,7 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
   | `stateDirectory` | `/var/lib/rauthy-<name>` | The one directory with the server's state. |
   | `backupDirectory` | read-only | Where the nightly copies are (D10). |
 
-- **What cannot be written.** The types leave no spelling for: open registration without mail; a mail server without a sender or an operator; a server without a key in use; an app without a return address; an app's secret in the store. A confidential app's secret follows from its declaration. There is no option for a number of copies, because two servers must never write one database. A key in `settings` that the module or another option sets is refused with a message, since `settings` as a whole has no type. What Rauthy itself refuses at its start with a clear message is not typed again. `checks.x86_64-linux.rauthy-instances` tries each case beside a legal twin.
+- **What cannot be written.** The types leave no spelling for: open registration without mail; a mail server without a sender or an operator; a server without a key in use; an app without a return address, or silent about signing out; a restriction to a group that another app's people may be in; an app's secret in the store. A confidential app's secret follows from its declaration. There is no option for a number of copies, because two servers must never write one database. A key in `settings` that the module or another option sets is refused with a message, since `settings` as a whole has no type. What Rauthy itself refuses at its start with a clear message is not typed again. `checks.x86_64-linux.rauthy-instances` tries each case beside a legal twin.
 - **Consequence**: Upstream providers, colours and the logo are not set from Nix. They can only be sent over the API, which would take an API key that never expires and can change how people sign in (D7). An administrator sets them once on the administration page; they are in the database and so in the backup. A provider's client secret is then entered on that page and is not a `vanixiets.secrets` entry.
 - **nixpkgs' modular services** have the same idea: a service as a module of its own, which systemd or another manager renders. They have no users, state directories or secrets yet, and those are most of what this service needs, so this change does not use them. It stays near them where that costs nothing: the module class is `service`, and the instance knows no host. Should they gain those parts, `nixos.nix` is the file that shrinks.
 - **Alternatives considered**: one NixOS module, in which the rules for settings, clients and secrets would be tied to units and nginx; typed options for providers, colours and logo, which need a permanent API key.
@@ -142,12 +142,36 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
   ```nix
   vanixiets.rauthy.<name>.clients.app = {
     redirect_uris = [ "https://app.example.org/callback" ];
+    backchannel_logout_uri = "https://app.example.org/backchannel-logout";
     client_uri = "https://app.example.org";
   };
   ```
 
   Defaults: authorization code with PKCE, refresh tokens, the scopes `openid profile email`, EdDSA signatures. An app is confidential by default: the module declares its secret, `rauthy-<name>-client-<id>`, whose file the app's module reads.
 - Rauthy applies the file at every start (`bootstrap.reconcile`). A client removed from Nix stays registered. `clients.<id>.enable = false` deletes it from the server; the entry can be dropped afterwards.
+- **What a further app supplies.** One server serves any number of apps, and one sign-in opens all of them:
+
+  | What | Where | |
+  |---|---|---|
+  | Its id | `clients.<id>` | It stands in the app's tokens as `aud`, and the app must refuse a token with another. |
+  | Return address | `redirect_uris` | Required. |
+  | Logout address | `backchannel_logout_uri` | Required; `false` for an app that has none, such as one on a person's device. |
+  | Address after signing out | `post_logout_redirect_uris` | If the app has a button to sign out. |
+  | Its own address | `client_uri` | Shown on the sign-in page. |
+  | Scopes | `scopes` | Only if `openid profile email` is not enough; `groups` tells the app all of the person's groups, also those of other apps. |
+  | For some people only | `restricted = true` | Then the group is `<id>:member`; the id has no dot and at most 57 characters. |
+  | In the app | | It reads its secret from `rauthy-<name>-client-<id>`, or sets `confidential = false`; it keeps the token's `sid` with its session and takes the logout message. |
+
+  Nobody touches the other apps, the accounts, the passkeys, the server's name, DNS or certificate, or the administration page, except to put people into the group of a restricted app. The new secret is generated and gets its entry in the rotation registry; the deploy restarts the server, a few seconds in which nobody can sign in, and sessions outlast it.
+- **Signing out** at the server or at any app ends the person's session at the server, and Rauthy sends each app they opened in it a signed message with the session's `sid`; the app has to end its own session. An app that does not answer gets the message again every 60 to 90 seconds, up to 100 times, and then the operator an event (read). Three things send no message (read): a session at the server that expires, a disabled account, and a person taken out of a group. After the last two an administrator ends the person's sessions on the administration page, which does.
+- **Who may use which app.** `restricted` lets only people in a group `<id>:…` sign in. Rauthy itself compares the beginning of a group's name, so `app` would admit the group of `app2`; the module writes the colon and refuses the raw key and every id with a colon. The server makes the group at its start and never changes who is in it: people are not managed in Nix. An administrator puts them in by hand, and may make further groups such as `<id>:editor`, which admit too.
+  - **When to use it**: for an app that is closed to most people who have an account, such as an internal one. A person without the group reads "Missing group assignment for this login" and has to ask an administrator.
+  - **When not**: for what a person may do in an app, or has paid for. That belongs in the app's own database, by `sub`: the app can change it at once and by itself, while a group is changed by hand and reaches the app only with the next token.
+  - **Every group that begins with `<id>:` admits.** Never make one for people to keep out, such as `app:blocked`.
+  - **A group outlives its app.** Whoever gives a removed app's id to a new one starts with the old members; empty or delete the group first.
+  - **Who is in a group** is written in Rauthy's database only. The administration page shows it under Groups, at the group, and at each person; the nightly copy holds it, Nix and Git do not.
+  - **For the app's author**: taking somebody out stops new sign-ins and the next refresh of a token (the refresh is read, not tried), so an app that asks for new tokens notices within 30 minutes, the life of a token unless the app sets another. An app with a session of its own keeps the person until that session ends, and the server cannot say when: give it an end, or have an administrator end the person's sessions, which reaches the app at its logout address.
+  - **No other key of a client gets round `restricted`** (read in 0.38.5): Rauthy looks at the group wherever it gives an app a person's tokens or lets them through, at sign-in, refresh, the device flow, token exchange and forward authentication. `scim` admits nobody, but sends the app the server's accounts, those kept out included; the module refuses it.
 
 ### D9: Secrets
 
@@ -216,7 +240,7 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
 
 ### D13: The runtime test
 
-- **Choice**: `vmTests.x86_64-linux.rauthy`, three systemd-nspawn containers, which need far less memory than virtual machines: the server at `auth.example.org`; `world`, with three apps, an OpenID server standing in for Google and a mail server that asks for a password over TLS; and `people`, with Chromium and virtual passkeys. The certificates come from an authority made for the test.
+- **Choice**: `vmTests.x86_64-linux.rauthy`, three systemd-nspawn containers, which need far less memory than virtual machines: the server at `auth.example.org`; `world`, with four apps, each at its own address and with its own secret, an OpenID server standing in for Google and a mail server that asks for a password over TLS; and `people`, with Chromium and virtual passkeys. The certificates come from an authority made for the test.
 - `vmTests.x86_64-linux.rauthy-mesh` runs an instance at a name with reach `mesh` in three containers. A member signs in with a passkey, and the browser holds no cookie that another name of the domain would receive. A page of another name of the domain, open in the same browser, sends requests that would make new signing keys and end the session, by form and by `fetch`: the browser sends the session along, and Rauthy refuses each; from Rauthy's own page the same request is refused without the page's token and done with it. An outsider gets the same refusal on every path tried, whether it exists or not, with forged addresses too, and Rauthy receives no connection from it; a member who comes by the public address gets it as well. Port 80 answers the ACME challenge, and otherwise one redirect that names no path. No log of the server holds a one-time link, whoever opened it, with or without TLS, and with Rauthy down.
 - What the cases do to the server itself, such as restart, restore, link and backup, goes through named functions in `modules/vm-tests/rauthy.nix`; `rauthy/cases.py` holds the cases and knows no systemd. A test of another rendering supplies the same functions.
 - **Cases**:
@@ -226,7 +250,8 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
   3. Every way to a password is refused by the server: behind the link, on the account page with a passkey's proof, by the administrator.
   4. The provider's account: signs in, adds a passkey, signs in with it alone; loses it and is locked out although the provider vouches for it; signs in after the administrator deleted it. The other account does the same and gets a new link. A second passkey works after the first is lost. The mail about the deletion arrives.
   5. What an app learns and what it cannot, and the fresh passkey, as described below.
-  6. A code for one app is refused to another, and an app's request with another app's address is refused.
+  6. Somebody signed in at one app opens another without a press or a question for the passkey. Each refuses the other's token. A code for one app is refused to another, also with a borrowed secret, and an app with another's secret is refused; with its own it is accepted. An app's request with another app's address is refused.
+     Then: signing out, at the server and at one app, ends the sessions in both and nobody else's. And a restricted app refuses a person until an administrator puts them into its group, tells it the group, and refuses them again afterwards, while the session it had goes on.
   7. Sessions outlast a restart.
   8. A forged `X-Real-IP` does not reach Rauthy.
   9. An administrator deletes one account and a person their own; both are listed, a refused deletion, a forged line and a broken line are not. A copy that is no database is refused, and the server goes on with its own. The state directory is deleted and an earlier copy restored: the person signs in with the old passkey, the app is still registered, tokens signed before still verify, and both deleted accounts are named as back.
@@ -236,7 +261,7 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
   13. A link, a restore and `forbid-passwords` each leave their line and their mail; with the mail server down the link is still printed, and the line says that no mail went out. An administrator made since the backup gets the mail about the restore that removed them. The line is written also when the mail library refuses an address. Without a terminal there is no link, and `deletions` names no address.
   14. `restore` is not led out of the state directory by a link the server's user planted there, and what runs as that user keeps none of root's groups.
   15. No secret is in the journal, a unit or the configuration, and a planted one is found.
-- **What it does not show**: the two timers, at 02:00 and 02:15 UTC; that copies older than three days go; that the ports are closed to other machines, beyond the listening addresses; a first start that fails at another step than the second; Rauthy's limits on repeated attempts; an upgrade from one release to the next with a filled database; and what the header of the test names.
+- **What it does not show**: the two timers, at 02:00 and 02:15 UTC; that copies older than three days go; that the ports are closed to other machines, beyond the listening addresses; a first start that fails at another step than the second; an app that is down when somebody signs out; Rauthy's limits on repeated attempts; an upgrade from one release to the next with a filled database; and what the header of the test names.
 
 ## Questions about sign-in
 
