@@ -38,6 +38,12 @@ let
   quote = name: ''"${name}"'';
   sqlLiteral = text: "'${lib.replaceStrings [ "'" ] [ "''" ] text}'";
 
+  # The bytes Nix's shortest announcement of a build adds to the store path it
+  # names. nixbot's log of an attribute opens with one when Nix had anything
+  # to build for it, and holds only the upload's line when Nix fetched the
+  # output; checks.x86_64-linux.devloop-queries compares it with Nix's own.
+  buildNoticeBytes = builtins.stringLength "this derivation will be built:\n  \n";
+
   # Columns taken from the OTLP record's Timestamp, nanoseconds since the
   # epoch (src/servers/src/otlp/logs.rs:153-156), rather than from a string
   # attribute: the journal's __REALTIME_TIMESTAMP (design D7).
@@ -75,6 +81,13 @@ let
         status = "a.status";
         cached = "a.cached";
         abandoned = "(a.status = 'ignored_failure' AND a.error IS NOT DISTINCT FROM ${sqlLiteral abandonMarker})";
+        # A heuristic on the length of nixbot's log: whether it is long
+        # enough to name the attribute's derivation as one to build. A fetch
+        # that Nix announces is as long, so a query for builds also excludes
+        # `cached`. nixbot stores 0 for a log it has no size of, so a build
+        # whose log it lost reads false, as a download. Null, never false,
+        # where a length to compare is missing, and such a row is not judged.
+        built = "(a.log_size >= octet_length(a.drv_path) + ${toString buildNoticeBytes})";
         drv_path = "a.drv_path";
         outputs_out = "a.outputs ->> 'out'";
         started_at = "a.started_at";
@@ -165,6 +178,7 @@ let
         "finished_at"
         "eval_wall_ms"
         "eval_alloc_bytes"
+        "log_size"
       ];
       projects = [
         "id"
@@ -910,6 +924,7 @@ in
   flake.lib.devloopCollection = {
     inherit
       abandonMarker
+      buildNoticeBytes
       postgresqlMajor
       darwinVmTestRecordsRoot
       darwinVmTestPassedDir

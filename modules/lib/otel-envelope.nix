@@ -75,10 +75,15 @@
 #   metrics is within it for each, so only a column above it is grouped by
 #   metric; an agent table is named `agent.<table>`.
 # - B3 per-host: a host with over budget.processNames
-#   process_executable_name values, over OTEL_ENVELOPE_MAX_UNITS (default
-#   budget.units) systemd_unit_name values other than notifier instances, or
-#   over budget.launchdLabels launchd_label values in the last hour; the
-#   launchd count is skipped, with a note, while no table carries that label.
+#   process_executable_name values standing, stored in at least
+#   budget.processStandingMinutes minutes of the last hour, or over
+#   budget.processNamesDaily of them at all in the last 24 h, over
+#   OTEL_ENVELOPE_MAX_UNITS (default budget.units) systemd_unit_name values
+#   other than notifier instances, or over budget.launchdLabels
+#   launchd_label values in the last hour; the launchd count is skipped,
+#   with a note, while no table carries that label. A build runs dozens of
+#   programs for a few minutes each; only the daily limit counts those, and
+#   names that change with each launch once the host passes it.
 # - B4 notifier-instances: an `observability-notify@<unit>.service.service`
 #   instance stored for a host whose `notifiedUnits` lacks `<unit>`.
 # - B5 devloop-rows: over budget.devloopRows rows in devloop's tables with a
@@ -291,8 +296,13 @@ let
         ''}
         verdict "B2 label-values"
 
-        if query "$tmp/processes" "SELECT host_name, count(DISTINCT process_executable_name) FROM fleet.process_memory_usage_bytes WHERE $hour GROUP BY host_name"; then
-          problems+=$(awk -F '\t' '$2 > ${toString limits.processNames} { printf "%s process_executable_name %s; ", $1, $2 }' "$tmp/processes")
+        # mutant: everyNameStanding
+        if query "$tmp/standing" "SELECT host_name, sum(CASE WHEN minutes >= ${toString limits.processStandingMinutes} THEN 1 ELSE 0 END) FROM (SELECT host_name, process_executable_name, count(DISTINCT date_trunc('minute', greptime_timestamp)) AS minutes FROM fleet.process_memory_usage_bytes WHERE $hour GROUP BY host_name, process_executable_name) AS names GROUP BY host_name"; then
+          problems+=$(awk -F '\t' '$2 > ${toString limits.processNames} { printf "%s process_executable_name %s standing; ", $1, $2 }' "$tmp/standing")
+        fi
+        if query "$tmp/daily" "SELECT host_name, count(DISTINCT process_executable_name) FROM fleet.process_memory_usage_bytes WHERE greptime_timestamp > now() - INTERVAL '24 hours' GROUP BY host_name"; then
+          # mutant: dailyNamesIgnored
+          problems+=$(awk -F '\t' '$2 > ${toString limits.processNamesDaily} { printf "%s process_executable_name %s in 24 h; ", $1, $2 }' "$tmp/daily")
         fi
         if query "$tmp/units" "SELECT host_name, count(DISTINCT systemd_unit_name) FROM (SELECT host_name, systemd_unit_name FROM fleet.systemd_unit_state WHERE $hour UNION ALL SELECT host_name, systemd_unit_name FROM fleet.systemd_service_restarts_total WHERE $hour) AS u WHERE systemd_unit_name NOT LIKE 'observability-notify@%' GROUP BY host_name"; then
           problems+=$(awk -F '\t' -v max="$max_units" '$2 > max + 0 { printf "%s systemd_unit_name %s; ", $1, $2 }' "$tmp/units")

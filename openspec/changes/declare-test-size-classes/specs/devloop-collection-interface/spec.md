@@ -147,3 +147,31 @@ Over the same day, the reconcile SHALL exit non-zero when the count of `/var/log
 
 - **WHEN** the burn-rule case loads `ci_build` with 10 pull-request builds of which 2 waited over an hour, then 9 of which 2 did, then 10 of which 1 did with a rerun row of a fast build that waited over an hour, and runs the rule's SQL each time
 - **THEN** only the first returns a row
+
+## ADDED Requirements
+
+### Requirement: The attribute query derives built from the length of nixbot's log
+
+The attribute query SHALL compute `built`, a heuristic on the length of nixbot's log, as `log_size >= octet_length(drv_path) + <buildNoticeBytes>`, and `devloop.ci_attribute` SHALL carry it as a nullable boolean.
+A fetch that Nix announces has as long a log, so a query for builds SHALL also require `cached` false.
+
+**Definition**: `<buildNoticeBytes>` is `flake.lib.devloopCollection.buildNoticeBytes`, the bytes Nix's announcement of one build adds to the derivation's path.
+
+**Discharged by**: `checks.x86_64-linux.devloop-queries`, over a log as long as the shortest announcement of the row's build, one a byte shorter and one of the upload's line alone, with the mutants `builtIgnoresPath` and `builtExcludesShortest`, and its comparison of `buildNoticeBytes` with what the fleet's Nix prints for a build.
+
+#### Scenario: A build, a shorter log and a download
+
+- **WHEN** the check's fixtures hold a row whose log is exactly as long as the announcement of its build, one whose log is a byte shorter and one whose log is 18 bytes
+- **THEN** only the first returns `built` as `true`
+
+### Requirement: A row without the lengths built compares is not judged
+
+Where a length `built` compares is null, `built` SHALL be null and never false, and no rule SHALL judge the row; a row stored before the column existed stays so for good once nixbot no longer holds it to replay.
+A build whose log nixbot lost, or whose size it did not record, has `log_size` 0, the column's default, and SHALL count as a download, with `built` false.
+
+**Discharged by**: `checks.x86_64-linux.devloop-queries`, over a build stored without a log size and a row without a derivation, with the mutant `builtNullReadsFalse`; `vmTests.x86_64-linux.alert-rule-sql`, whose mutant `unrecordedCounted` counts the rows with a null `built`.
+
+#### Scenario: A lost log and a row that cannot be compared
+
+- **WHEN** the check's fixtures hold a build stored without a log size and a row with a log of 1,000 bytes and no derivation
+- **THEN** the first returns `built` as `false` and the second returns it empty, which the store holds as null

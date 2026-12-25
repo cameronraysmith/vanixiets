@@ -9,8 +9,9 @@ Usage: classify-ready
 Run from the repository root. Prints every gated check declared
 `measured = false` in this working copy (flake.lib.checkSizeDeclarations),
 with its runs from the telemetry store on magnetite, read as obs-query does:
-this repository's uncached successful runs of at least 1 s in the 30 whole
-UTC days before today, the runs fleet-alert's ChecksReadyToClassify judges.
+this repository's successful builds, without the runs that fetched the check
+from the cache, in the 30 whole UTC days before today, the runs fleet-alert's
+ChecksReadyToClassify judges.
 
 Columns: the check's attribute; its declared class; its run count; the
 median of those runs, the median of its newest five and its slowest run, in
@@ -55,7 +56,7 @@ if [ -z "$in_list" ]; then
 fi
 
 # The filters of modules/nixos/fleet-alert/rules.nix's sizeRuns.
-sql="SELECT attr, count(*) AS runs, median(d) AS median_s, median(CASE WHEN rn <= 5 THEN d END) AS newest_s, max(d) AS slowest_s FROM (SELECT attr, d, row_number() OVER (PARTITION BY attr ORDER BY finished_at DESC) AS rn FROM (SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d, finished_at FROM ci_attribute WHERE attr IN ($in_list) AND project = 'cameronraysmith/vanixiets' AND status = 'succeeded' AND NOT cached AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now()) AND finished_at - started_at >= INTERVAL '1 second') AS runs) AS ranked GROUP BY attr"
+sql="SELECT attr, count(*) AS runs, median(d) AS median_s, median(CASE WHEN rn <= 5 THEN d END) AS newest_s, max(d) AS slowest_s FROM (SELECT attr, d, row_number() OVER (PARTITION BY attr ORDER BY finished_at DESC) AS rn FROM (SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d, finished_at FROM ci_attribute WHERE attr IN ($in_list) AND project = 'cameronraysmith/vanixiets' AND status = 'succeeded' AND NOT cached AND built AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now())) AS runs) AS ranked GROUP BY attr"
 answer=$("$OBS_QUERY" sql devloop "$sql")
 
 jq -r --argjson declared "$declared" --argjson limits "$limits" '

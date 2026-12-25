@@ -290,12 +290,12 @@ in
         lib.assertMsg (seconds autoFlushInterval < gap)
           "fleetAlertRules: ${alert}'s window opens at ${pad (earliest / 60)}:${pad (lib.mod earliest 60)}Z at the earliest, ${toString gap} s after midnight UTC, and the store's auto-flush interval ${autoFlushInterval} (${toString (seconds autoFlushInterval)} s) must be shorter, so the rows it reads are flushed";
       # The runs both size rules judge, one row per run with its seconds as
-      # `d`, from the scan `inList` filters: this repository's uncached
-      # successful runs of at least 1 s (nixbot marks no row in which
-      # nothing was built) in the 30 whole UTC days before today.
+      # `d`, from the scan `inList` filters: this repository's successful
+      # builds in the 30 whole UTC days before today. `built` leaves out the
+      # runs that fetched the output from the cache, and rows without it.
       sizeRuns =
         inList:
-        "SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE ${inList} AND project = '${sourceSlug}' AND status = 'succeeded' AND NOT cached AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now()) AND finished_at - started_at >= INTERVAL '1 second'";
+        "SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE ${inList} AND project = '${sourceSlug}' AND status = 'succeeded' AND NOT cached AND built AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now())";
       # The class a median falls in, by flake.lib.testSizeLimits.
       classOf =
         column:
@@ -1010,7 +1010,7 @@ in
           window =
             assert flushFits "CheckOutgrewItsClass" sizeWindow;
             sizeWindow;
-          annotations.summary = "A check's builds on nixbot no longer fit its declared size class: condition names whether its median is over its class limit or a run took over an hour, and the value gives the median, slowest run and run count of its uncached builds of at least 1 s in the 30 whole UTC days before today, and the class that median gives. Reclassify it in its testSizes entry with the measurement, split it, or remove time its purpose does not need (the preferences-nix-checks-architecture skill's references/test-sizes.md); a median above 900 s takes it off the gate";
+          annotations.summary = "A check's builds on nixbot no longer fit its declared size class: condition names whether its median is over its class limit or a run took over an hour, and the value gives the median, slowest run and run count of its builds, without the runs that fetched it from the cache, in the 30 whole UTC days before today, and the class that median gives. Reclassify it in its testSizes entry with the measurement, split it, or remove time its purpose does not need (the preferences-nix-checks-architecture skill's references/test-sizes.md); a median above 900 s takes it off the gate";
         }
         # The checks declared `measured = false` that sizeRuns gives three
         # runs, listed once a week in one post: a reminder to classify, not
@@ -1044,7 +1044,7 @@ in
             in
             assert flushFits "ChecksReadyToClassify" monday;
             monday;
-          annotations.summary = "Checks declared without a measurement (measured = false) that now have three uncached builds of at least 1 s in the 30 whole UTC days before today: one line each with its declared class, median, run count and the class that median gives. Run `just nix classify-ready` for the table with each entry's file and line, set each entry to the class its median gives and remove measured = false, with the measurement in the commit message (modules/README.md, Size classes)";
+          annotations.summary = "Checks declared without a measurement (measured = false) that now have three builds, without the runs that fetched them from the cache, in the 30 whole UTC days before today: one line each with its declared class, median, run count and the class that median gives. Run `just nix classify-ready` for the table with each entry's file and line, set each entry to the class its median gives and remove measured = false, with the measurement in the commit message (modules/README.md, Size classes)";
         }
         # declare-test-size-classes design D10, D11, D13: a runtime test's
         # cost over time, judged on the weekly run's records in

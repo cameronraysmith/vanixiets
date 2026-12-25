@@ -1,12 +1,12 @@
 ---
 title: Fleet observability and CCV feedback-loop charter
-status: charter v31
-date: 2026-11-08
+status: charter v32
+date: 2026-12-25
 ---
 
 # Fleet observability and CCV feedback-loop charter
 
-Charter version: v31.
+Charter version: v32.
 A revision is a version bump with a dated entry under "Revision history"; the text of an earlier version is never edited in place.
 
 ## Objective
@@ -434,3 +434,8 @@ A research unit that meets ambiguity returns it in its questions section; the or
   - The probe is unchanged (O3 rejected), so `launchd_job_last_exit_code` still states launchd's last exit as found.
   - The nix follow-up (design D4): when a nix release carrying NixOS/nix#16517 reaches nixpkgs, `modules/system/nix-package.nix` moves from `nixVersions.nix_2_35` to `nixVersions.latest`; nix is not built in the fleet.
   - Amended in place: ADR-009's status line, its `LaunchdJobFailed` row, Consequences and Q10's resolution; `components/fleet-alert.md` (:28, :88); and the operator runbook's `LaunchdJobFailed` row and "Clearing a crashed kept-alive job".
+
+- v32 (2026-12-25): the bound on process names per host counts lasting names apart from a day's names; no earlier text is edited beyond the status, date and version lines, and this charter's D1–D9, the requirements and the acceptance criteria are unchanged.
+  - ADR-004's cap of 30 `process_executable_name` values per host applies to standing names, those stored in at least 30 minutes of one hour, and a second cap of 200 applies to all the names a host stores in 24 h; `otel-envelope`'s `B3` judges both, because a cap of 30 on every name of an hour also failed on the programs that magnetite's builds run for a few minutes.
+  - Nothing collected changes, so the memory alerts and the fleet dashboard still name a build program that grew.
+  - Amended in place: ADR-004's status line, the `fleet` row of its budget table, Rationale, Consequences and R4.2; `components/otel-collector.md`'s ADR-004, budget and R4.2 entries; and the operator runbook's `B3 per-host` row.

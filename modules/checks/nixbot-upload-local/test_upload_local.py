@@ -85,6 +85,9 @@ async def run(
     async def statuses(*_args: object, **_kwargs: object) -> list[object]:
         return []
 
+    async def no_linked_commits(*_args: object, **_kwargs: object) -> list[object]:
+        return []
+
     monkeypatch.setattr(db, "complete_attribute", complete)
     monkeypatch.setattr(db, "aggregate_build", aggregate)
     monkeypatch.setattr(q, "attribute_statuses", statuses)
@@ -107,7 +110,7 @@ async def run(
         uploaders=[uploader],
         post_process_skipped=noop,
         reporter=SimpleNamespace(build_finished=noop),
-        finish_linked=noop,
+        finish_linked=no_linked_commits,
         release_run=lambda _build_id: None,
     )
     event = SimpleNamespace(

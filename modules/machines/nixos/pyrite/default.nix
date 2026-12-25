@@ -6,7 +6,12 @@
 let
   # Capture outer config for use in imports
   flakeModules = config.flake.modules.nixos;
-  inherit (config.flake.lib) tern workerAccountsOn;
+  inherit (config.flake.lib)
+    tern
+    workerAccountsOn
+    zfsBootInvariants
+    zfsBootInvariantUnit
+    ;
 in
 {
   # Export host module to flake namespace
@@ -68,6 +73,13 @@ in
         # srvos's server profile carries these on other hosts; pyrite takes only the
         # GitHub, GitLab and sourcehut host keys, not the profile.
         "${inputs.srvos}/shared/common/well-known-hosts.nix"
+        {
+          systemd.services = lib.listToAttrs (
+            map (
+              invariant: lib.nameValuePair invariant.unit (zfsBootInvariantUnit pkgs.zfs invariant)
+            ) zfsBootInvariants.pyrite
+          );
+        }
       ]
       ++ (with flakeModules; [
         base

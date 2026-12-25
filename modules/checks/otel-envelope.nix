@@ -19,6 +19,15 @@
 # with it fails B1. The cases budgetBreachCarried, budgetBreachCleared,
 # budgetRunStale and budgetFreshState run the `budgetStore` variant against
 # the stub's store on OTEL_ENVELOPE_NOW's clock (review F1).
+# budgetBuildHour, budgetDesktopHour, budgetStanding* and budgetNames* run it
+# over stored process names. fixtures/store/ holds two hours, each name with
+# the minutes it was stored in: build-hour.json, recorded on magnetite while
+# it built, passes; desktop-hour.json, whose names each stay for most of the
+# hour, fails. The second is not a recorded hour. It is made from a saved
+# listing of stibnite's points per name, before darwin's memory floor was
+# raised, by spreading each name's points evenly over 681 scrapes, the count
+# that most often recurs in it, and its names are replaced by numbers. One
+# name over either limit of B3 fails.
 # vmTests.x86_64-linux.fleet-ingress runs the unit itself on a real store,
 # and the budget's clauses there.
 { self, lib, ... }:
@@ -445,6 +454,19 @@
           from = ''if [ "$series" -gt ${toString self.lib.otelCollectorSchema.budget.agentActiveSeries} ]; then'';
           to = "if false; then";
         };
+        # B3 counting every name of the hour, a build's programs included.
+        everyNameStanding = {
+          case = "budgetBuildHour";
+          variants = budgetVariants;
+          from = "minutes >= ${toString self.lib.otelCollectorSchema.budget.processStandingMinutes} ";
+          to = "minutes >= 1 ";
+        };
+        dailyNamesIgnored = {
+          case = "budgetNamesAt201";
+          variants = budgetVariants;
+          from = ''{ printf "%s process_executable_name %s in 24 h; ", $1, $2 }'';
+          to = "{ }";
+        };
         # The exemption is for Langfuse's exporter alone, and for its failed
         # sends alone (design D16).
         sendFailedExemptAnyExporter = {
@@ -540,6 +562,7 @@
           pids=()
         }
         trap stop_stubs EXIT
+        export STUB_HOURS="$fixtures/store"
 
         # run VARIANT STATE FIXTURE|down up|down EXIT: one run; the
         # telemetry stub serves FIXTURE (none if `down`), the target stub
@@ -814,6 +837,34 @@
             && grep -q '^otel-envelope: B1 active-series: FAIL 2001 series in agent over the last hour, above 2000$' "$work/out" \
             && [ "$(grep -c ': FAIL' "$work/out")" = 1 ]
         }
+        # processNames STORE EXIT: a budget run over STORE's process names.
+        processNames() {
+          at 0 "$1" "$(mktemp -d)" "$2"
+        }
+        case_budgetBuildHour() {
+          processNames build-hour 0 && grep -q '^otel-envelope: B3 per-host: ok$' "$work/out"
+        }
+        case_budgetDesktopHour() {
+          processNames desktop-hour 1 \
+            && grep -q '^otel-envelope: B3 per-host: FAIL electrum process_executable_name 50 standing$' "$work/out" \
+            && [ "$(grep -c ': FAIL' "$work/out")" = 1 ]
+        }
+        case_budgetStandingAt30() {
+          processNames standing30 0
+        }
+        case_budgetStandingAt31() {
+          processNames standing31 1 \
+            && grep -q '^otel-envelope: B3 per-host: FAIL electrum process_executable_name 31 standing$' "$work/out" \
+            && [ "$(grep -c ': FAIL' "$work/out")" = 1 ]
+        }
+        case_budgetNamesAt200() {
+          processNames names200 0
+        }
+        case_budgetNamesAt201() {
+          processNames names201 1 \
+            && grep -q '^otel-envelope: B3 per-host: FAIL electrum process_executable_name 201 in 24 h$' "$work/out" \
+            && [ "$(grep -c ': FAIL' "$work/out")" = 1 ]
+        }
 
         # stibnite's envelope (darwin): its two targets, its exporters and C5.
         case_darwinHealthy() {
@@ -1006,6 +1057,12 @@
         "budgetFreshState"
         "budgetAgentAt2000"
         "budgetAgentAt2001"
+        "budgetBuildHour"
+        "budgetDesktopHour"
+        "budgetStandingAt30"
+        "budgetStandingAt31"
+        "budgetNamesAt200"
+        "budgetNamesAt201"
         "darwinHealthy"
         "darwinOtlpRefused"
         "c5ProcessResidentOver"

@@ -286,9 +286,10 @@ In Chromium, a directly opened video stayed at `readyState` 0 under the sandboxe
 Operational prerequisite: nixbot's GitHub App needs the repository permission `Pull requests: Read and write` to post the comment.
 nixbot caches installation tokens for 48 minutes (`nixbot/nixbot/forge/github.py:153-154`), so a permission change takes effect only once the cached token expires or nixbot restarts.
 
+A pull request head that reuses a successful build receives `nixbot/effects` with `nix-eval` and `nix-build`, once that build's effects have settled (`modules/nixos/nixbot-shared-build-effects.patch`); the exception, a nixbot restart while it waits, is in `packages/docs/src/content/docs/about/contributing/ci-cd-setup.md`.
+
 Observed nixbot status behaviour, recorded rather than patched:
 
-- a pull request head that reuses a build receives `nix-eval` and `nix-build` but no `nixbot/effects` summary, so the required check never reports; push a real change or rebase rather than a head whose tree was already built;
 - a status POST that timed out (`httpx.ReadTimeout`) was applied by GitHub about six minutes later, creating a `nix-build` run in progress after the build had completed; restarting the build in nixbot's UI posted a fresh terminal run.
 
 Not yet verified live:
