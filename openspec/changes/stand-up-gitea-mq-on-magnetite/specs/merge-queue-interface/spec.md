@@ -3,11 +3,17 @@
 ### Requirement: A distinct hostname is served over TLS to a loopback listener
 
 The machine SHALL serve the merge queue at one hostname of its own, distinct from the build services', with a certificate obtained for that hostname, and SHALL forward requests to the queue's listener bound to the loopback address on a port no other service on the host binds.
+It SHALL answer connections from outside the tincr mesh with the refusal of `flake.modules.nixos.base-web-reach`, except the request `POST /webhook/github` written exactly so, and SHALL serve the queue's metrics at the loopback listener only.
 
 #### Scenario: A request arrives for the queue's hostname
 
-- **WHEN** a request arrives for the merge queue's hostname on the host's public interface
-- **THEN** it is answered over a connection secured by a certificate issued for that hostname and forwarded to the queue's loopback listener
+- **WHEN** a request arrives for the merge queue's hostname from a mesh member
+- **THEN** it is answered over a connection secured by a certificate issued for that hostname and forwarded to the queue's loopback listener, unless it asks for `/metrics`, which gets 404
+
+#### Scenario: A request arrives from outside the mesh
+
+- **WHEN** a request for the merge queue's hostname arrives from outside the mesh
+- **THEN** a `POST` to `/webhook/github` is forwarded to the queue's loopback listener, and every other method, path or spelling of that path gets the refusal without a connection to the queue
 
 #### Scenario: The listener's port is read
 

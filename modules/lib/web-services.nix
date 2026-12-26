@@ -68,7 +68,6 @@ in
         "accounts.scientistexperience.net"
         "git.scientistexperience.net"
         "matrix.scientistexperience.net"
-        "mq.scientistexperience.net"
         "niks3.scientistexperience.net"
         "nixbot.scientistexperience.net"
         "obs.scientistexperience.net"
@@ -82,6 +81,13 @@ in
       "auth.scientistexperience.net" = {
         host = "magnetite";
         reach = "mesh";
+      };
+      # GitHub delivers its events here from changing public addresses;
+      # gitea-mq checks each one's signature.
+      "mq.scientistexperience.net" = {
+        host = "magnetite";
+        reach = "mesh";
+        publicRequests = [ "POST /webhook/github" ];
       };
     };
 

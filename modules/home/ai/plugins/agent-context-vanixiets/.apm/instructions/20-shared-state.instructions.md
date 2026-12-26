@@ -5,7 +5,7 @@ description: vanixiets shared state — landing and publishing, the shared jj ch
 ## Version control
 
 The default branch is `main`.
-Landing runs through gitea-mq at https://mq.scientistexperience.net.
+Landing runs through gitea-mq at https://mq.scientistexperience.net, which answers only the tincr mesh.
 `.github/mergify.yml` retains pull-request rules only (self-assign, label-triggered approval) and no queue rules; Mergify no longer lands anything.
 Approving a PR does not land it: no ruleset requires review, and the enqueue signal is the merge authorization.
 For an ordinary trunk-based PR, enqueue with `gh pr merge <PR> --auto --rebase`; for a registered stack, label the topmost intended PR `merge-queue` and never enable auto-merge on any member.

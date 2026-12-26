@@ -600,6 +600,7 @@ The word covers what nginx serves with a certificate and nothing else: a virtual
 `everyone` changes nothing in nginx.
 `mesh` makes `flake.modules.nixos.base-web-reach` (`nixos/web-reach.nix`), which every NixOS host imports, write the refusal into the virtual host, ahead of every location; the service's module writes only its locations.
 `publicRequests` in the entry lists the requests a `mesh` service answers from everywhere, each a method and a path that must match exactly as the client wrote them, because nginx forwards the client's own spelling of the path; the service has to authenticate them itself.
+The merge queue at `mq.scientistexperience.net` has one, `POST /webhook/github`, whose signature gitea-mq checks.
 Changing `mesh` to `everyone` publishes the service to the internet; review its sign-in, rate limits and backup first.
 `mesh` says which machine connects, not which person: agents, and every process on the server itself, count as inside, so the service keeps its own sign-in.
 Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback and ZeroTier, on purpose, because it guards scrapes.
@@ -695,6 +696,7 @@ nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.gitea-mq-reach               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
@@ -968,6 +970,14 @@ The ACME challenge on port 80 stays open to him, and a connection he sends on th
 It also establishes that `web-reach-probe` tells the refusing service from the open one and finds a public record that names another server.
 Run it before merging a change to `nixos/web-reach.nix`, to `pkgs/by-name/web-reach-probe`, or to how nixpkgs renders nginx virtual hosts.
 It stands a second VLAN in for the mesh, so it establishes nothing about tincr, real certificates, or how a Mac or a phone resolves the name.
+
+### `gitea-mq-reach`
+
+`gitea-mq-reach`, a medium test not yet measured, runs three systemd-nspawn containers: nginx with `flake.modules.nixos.base-web-reach` in front of the real gitea-mq as `flake.modules.nixos.gitea-mq` configures it, a mesh member and an outsider.
+It establishes that the outsider gets the refusal for every page and every other spelling of the webhook's path, without a connection to gitea-mq, that his `POST /webhook/github` reaches gitea-mq, which answers 401 unless the signature is right, that the member gets the page, and that `/metrics` answers at the loopback listener only.
+The same requests go to three weakened copies of the refusal, and the test fails unless they get through there.
+Run it before merging a change to `nixos/gitea-mq.nix` or `nixos/web-reach.nix`, or a new gitea-mq.
+It reaches no GitHub, so it establishes nothing about real deliveries.
 
 ### `alert-rule-sql`
 

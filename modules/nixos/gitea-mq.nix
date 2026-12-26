@@ -33,6 +33,9 @@
 # asks GitHub which rulesets apply to the default branch and to the queue's
 # gitea-mq/ merge branches and adds the bypass to those alone, leaving the
 # deploy rulesets as they are; it never removes the App from a ruleset.
+# Who may reach the queue's page and which request of GitHub's passes is in
+# flake.fleet.webServices (lib/web-services.nix). The queue's check on a pull
+# request links to the page, so outside the mesh that link shows the refusal.
 # github.repos adds repositories to the installations; github.allowedOwners
 # filters them. Owners match whole and without regard to case, and an empty
 # list serves every installation. An owner missing from the list stops the
@@ -139,7 +142,11 @@
       services.nginx.virtualHosts.${domain} = {
         forceSSL = true;
         enableACME = true;
-        locations."/".proxyPass = "http://${listen}";
+        locations = {
+          "/".proxyPass = "http://${listen}";
+          # Whoever scrapes them does so on the host, at the listener.
+          "= /metrics".return = "404";
+        };
       };
 
       assertions =
