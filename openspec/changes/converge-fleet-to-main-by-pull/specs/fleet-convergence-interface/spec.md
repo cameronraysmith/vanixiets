@@ -462,6 +462,32 @@ The gate SHALL refuse a generation whose `Main:` commit a rejected line on the h
 - **WHEN** the gate check judges a generation whose `Main:` commit has a rejected line
 - **THEN** the gate refuses
 
+### Requirement: The gate refuses a release that is not a proposed commit of main
+
+The gate SHALL refuse a generation unless its deploy commit has exactly the files of its `Main:` commit, that commit is on the source's `main`, and the first-parent line of `deploy-proposed`, without `main`'s own commits, names it, each as comin's repository on the host shows it. When one of the three cannot be read there, the gate SHALL refuse with `unproven`. None of these refusals SHALL append a line to the deploy record, and the gate SHALL judge the generation again at its next run.
+
+**Reason**: the signature says who released a commit, not what. These rules hold on the host whatever program made the release or moved the branch. comin fetches every branch at once, and a release is made only after its commit is on `main` and proposed, so all three arrive with the release; a branch that is behind looks like one without the commit, which is why no such refusal is final. A release with other files can never be accepted, but a rejected line would name its `Main:` commit, which is a good one and may be released again.
+
+#### Scenario: a release with other files
+- **WHEN** the gate check judges a deploy commit that carries another tree than its `Main:` commit
+- **THEN** the gate refuses it with `other-files`; a mutant that does not compare the trees accepts and fails the check
+
+#### Scenario: a branch that comin has not fetched far enough, or not at all
+- **WHEN** the gate check judges a release whose commit `main`, or `deploy-proposed`, does not hold as last fetched, then with that branch missing, and again once the branch is there
+- **THEN** it refuses with `off-main`, `unproposed` and `unproven`, writes nothing to the record, and accepts at the end; mutants that take the commit off `main`, the unproposed one or the unread branch, and one that records the refusal as a rejection, each fail the check
+
+#### Scenario: a commit of main names a commit in its message
+- **WHEN** a commit of `main` below the first proposal carries a `Main:` trailer that names an unproposed commit, and the gate check judges a release of that commit
+- **THEN** the gate refuses with `unproposed`
+
+#### Scenario: a release on a commit that is no release
+- **WHEN** the gate check judges a release whose first parent is an unsigned commit on `deploy`
+- **THEN** the gate accepts it as it would without that commit
+
+#### Scenario: other files are posted at once
+- **WHEN** the gate check judges a release with other files under a hold, then again five minutes and two hours later
+- **THEN** the first judgement posts once at high priority, naming the release and its `Main:` commit, and the later ones post nothing; mutants that wait an hour, name the hold instead, or post at default priority fail the check
+
 ### Requirement: The gate accepts on a laptop only when idle on AC power
 
 On a host tagged `laptop`, the gate SHALL refuse unless the host is on AC power and the console has been idle for at least 1800 s. A console SHALL count as idle at once while no session is active on it, while its active session is locked (logind's `LockedHint`), and while its active session is a login screen (`Class` `greeter`). Only the active session of the seat `seat0` SHALL be read, so a login over SSH neither keeps a locked desktop in use nor makes an unlocked one idle.
@@ -924,7 +950,7 @@ On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHA
 
 ### Requirement: Outcomes are posted to the topic the operator follows
 
-The watcher SHALL post each rejected line once to `fleet-alerts` at high priority, after the rollback. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps; never on an observe-only host, nor for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
+The watcher SHALL post each rejected line once to `fleet-alerts` at high priority, after the rollback. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps, and a refusal with `other-files` once per generation at the first judgement, at high priority, with the release's and its `Main:` commit's ids, whatever else refuses it; never on an observe-only host, nor for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
 
 #### Scenario: a rejection is posted
 - **WHEN** a converging host appends a rejected line in `vmTests.x86_64-linux.fleet-convergence`, with the recording `ntfy-send` on the target node

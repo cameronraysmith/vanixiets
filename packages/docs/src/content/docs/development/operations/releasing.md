@@ -142,7 +142,7 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 | Post | Meaning | Do |
 |---|---|---|
 | `<server> rejected main …` (high) | The release failed its check there. The server is back on its earlier system and never takes that commit again. | Read the reason in the post. Merge a fix or a revert, and release it. If the reason says `switch inhibitor`, see [A release that needs a restart](#a-release-that-needs-a-restart). |
-| `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
+| `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. With high priority and the word `other-files` it comes at once: the release is not what it says. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
 | `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
@@ -162,6 +162,9 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `needs-push` | One deploy. The server has no record of which commit it runs, for example after a reinstall. | Deploy the release with the fleet deployer, or run `just host update-ask <server>`. Once is enough. |
 | `machine-key` | Its key. The release names a machine key the server does not have. | If you replaced the key, run `just host update-ask <server>` with a root key plugged in. If nobody did, find out who changed `sops/machines/<server>/key.json` before anything else. The fleet deployer refuses such a commit too, so it cannot help here. |
 | `machine-key-unknown` | A key that can be compared. Either the server's own key file or the release's `key.json` cannot be read. It does not pass by itself. | See [below](#machine-key-unknown). |
+| `off-main`, `unproposed` | The commit on `main`, or on `deploy-proposed`, as the server last fetched them. It looks again every 5 minutes. | Wait 10 minutes. If it goes on, find out how that release was made, and release a proposed commit. |
+| `unproven` | Those branches, which it cannot read in its own copy of the repository. It looks again every 5 minutes. | If it goes on, look at `sudo comin status` on the server. |
+| `other-files` | A newer release. This one does not hold the files of the commit it names. It is posted at once, with high priority. | Release nothing until you know how it was made. `just release` never makes one like it. Then release the commit again. |
 | `rejected` | A newer release. This one failed here before. | Merge a fix or a revert, and release it. |
 | `backward` | A release that contains what it runs. The server runs a newer commit than the release, usually after a hand deploy. | Release that commit or a newer one. |
 | `watcher`, `activating`, `deploying` | The end of a deploy that is under way. | Wait. A watcher ends by itself; the post says how to end one that does not. |
@@ -169,6 +172,11 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `laptop-active`, `laptop-battery` | A locked screen or 30 idle minutes, on mains power (pyrite only). | Lock pyrite's screen and leave it plugged in, or deploy the release. |
 | `record` | A deploy record it can read. | See [A server started from an older generation](#a-server-started-from-an-older-generation). |
 | `observe-only` | Nothing. It only watches releases for now. | See [Enrol a server](#enrol-a-server). |
+
+`deploy-proposed` is the servers' only record that a commit was green.
+Only the App may write that branch, and GitHub's rule forbids moving it back or deleting it: keep that rule.
+Every commit proposed there counts, not only the newest.
+If that branch or `main` is ever started anew, sign the release again.
 
 ### No word, only `ConvergenceBehind`
 
