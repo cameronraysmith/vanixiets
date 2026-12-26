@@ -26,19 +26,41 @@ A new storage location on a disk SHALL start empty and be filled by seeding each
 ### Requirement: The storage location is chosen per host, and switching back serves what the bucket held
 
 Each host SHALL have exactly one storage location for its graph data, either its own disk or a bucket, chosen by one setting of that host, and both locations SHALL be reachable under the same graph data name.
-Switching a host back to the bucket SHALL serve the graph data the bucket held when the host left it; changes made while serving from the disk SHALL NOT follow.
+Switching a host back to the bucket SHALL serve the graph data the bucket holds under the current graph data name, as it stood when the host left it, or, when the bucket holds none of that name, new graph data filled from the seeds; changes made while serving from the disk SHALL NOT follow.
 
-**Discharged by**: `graph-store-interface` requirements `The root store setting yields the root's location`, `R2 settings apply only to an R2 root`, `Every omnigraph unit runs as the static user omnigraph` and `The state directory survives the moves between stores and generations`; relies on A236 and A241.
+**Discharged by**: `graph-store-interface` requirements `The root store setting yields the root's location`, `R2 settings apply only to an R2 root`, `Every omnigraph unit runs as the static user omnigraph`, `The state directory survives the moves between stores and generations` and `The bootstrap creates and seeds the local root`; relies on A236 and A241.
 
 #### Scenario: switching back to the bucket
 
-- **WHEN** magnetite's setting is changed back to the bucket after a week of serving from its disk
+- **WHEN** magnetite served from the bucket, moved to its disk, and is changed back a week later with the same graph data name
 - **THEN** the graph store serves the graph data as it stood in the bucket on the day magnetite left it, and none of that week's changes
+
+#### Scenario: switching to a bucket without graph data of that name
+
+- **WHEN** magnetite's setting is changed to the bucket and the bucket holds graph data only under an earlier graph data name
+- **THEN** the graph store serves new graph data, each example graph loaded once from its seed, and the earlier graph data in the bucket is unchanged
 
 #### Scenario: only one location is served
 
 - **WHEN** magnetite's configuration is evaluated with either setting
 - **THEN** the graph store is configured with exactly one storage location
+
+### Requirement: An update that cannot serve the graph data starts new graph data
+
+When a release of the graph store cannot serve a host's graph data, an update to that release SHALL be refused before deploy until it also gives the host a new graph data name, under which each example graph is loaded once from its seed.
+Such an update SHALL NOT convert, change or delete the earlier graph data; only the operator removes it.
+
+**Discharged by**: `graph-store-interface` requirements `A root is served only by a release and with the seeds it was made for` and `The bootstrap creates and seeds the local root`.
+
+#### Scenario: an update alone
+
+- **WHEN** an update brings a release that refuses the graph data on magnetite's disk and keeps the graph data name
+- **THEN** the update is refused before deploy
+
+#### Scenario: an update with a new name
+
+- **WHEN** magnetite is deployed with such a release and a new graph data name
+- **THEN** the graph store serves every example graph from its seed, and the earlier graph data is still on the disk, unchanged
 
 ### Requirement: One setting switches the storage location
 

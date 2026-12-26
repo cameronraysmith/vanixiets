@@ -5,7 +5,8 @@
 # it was created with, and `omnigraph upgrade` refuses cluster graphs):
 #   1. point services.omnigraph.storageUri at a new root and set
 #      services.omnigraph.cluster.createdAtFormat to the format the packaged
-#      omnigraph writes (`omnigraph version --json`, internal_schema.writes).
+#      omnigraph writes (`omnigraph version --json`, internal_schema.writes),
+#      and services.omnigraph.cluster.createdBy to the packaged release.
 #      A root in the `sciexp` bucket is named by
 #      flake.lib.omnigraphClusterRoots.name from that format, `<family>-f<N>`
 #      (modules/lib/omnigraph-cluster-roots.nix); a deliberate fresh copy at
@@ -339,6 +340,10 @@ in
 
       createdAtFormat = cfg.cluster.createdAtFormat;
       servesFloor = cfg.cluster.servesFloor;
+      # The seeded graphs declared after the root was created.
+      seededLater = lib.optionals (cfg.cluster.createdBy != null) (
+        lib.subtractLists cfg.cluster.createdBy.graphs (lib.attrNames seededGraphs)
+      );
 
       # The seed unit each seed unit waits for: the one of the seeded graph
       # before it in id order, or none for the first.
@@ -844,6 +849,10 @@ in
               - state present, marker present: nothing to do.
               - state present, marker absent: an existing root is adopted by
                 writing the marker; nothing is applied.
+                A local root whose creation was cut off before its first
+                deployment completed is instead renamed to
+                `<root>.unfinished-<time>` and created anew; an `s3://` one
+                is refused.
               - state absent, marker absent: first initialization — the
                 `omnigraph-cluster-apply` program runs, and the marker is
                 written only once it converges.
@@ -932,9 +941,9 @@ in
                       commits the seed, or, when an earlier load committed it,
                       is refused. That refusal is the `key_conflict` above,
                       except for a seed that writes edges under a `@card`
-                      maximum: omnigraph 0.16.0 refuses its replay as a `@card`
-                      violation with effects `unknown`, so its unit fails at
-                      every start. The unit then prints the graph, the marker
+                      maximum: omnigraph refuses its replay as a `@card`
+                      violation, so its unit fails at every start. The unit
+                      then prints the graph, the marker
                       and the command that clears it, to run as root once the
                       graph's snapshot shows it holds the seed.
 
@@ -987,12 +996,14 @@ in
               root, and the only way forward is a new root. The
               `omnigraph-format-window` check fails when this format is outside
               the range the packaged binary reads, and the configuration warns
-              while it equals {option}`servesFloor`.
+              while it equals {option}`servesFloor`. A format the binary reads
+              does not suffice: {option}`createdBy` covers the cluster ledger.
 
               To recreate an example-data root: point
-              {option}`services.omnigraph.storageUri` at a new root and set
+              {option}`services.omnigraph.storageUri` at a new root, set
               this to the format the packaged omnigraph writes
-              (`omnigraph version --json`, `internal_schema.writes`), then
+              (`omnigraph version --json`, `internal_schema.writes`) and
+              {option}`createdBy` to the packaged release, then
               deploy. A root in the `sciexp` bucket is named
               `<family>-f<format>` from this value by
               `flake.lib.omnigraphClusterRoots.name`, and a deliberate fresh
@@ -1020,6 +1031,47 @@ in
               the binary's. While {option}`createdAtFormat` equals it, the next
               omnigraph release that raises the floor will no longer open the
               root, and evaluating the configuration warns so.
+            '';
+          };
+
+          createdBy = lib.mkOption {
+            type = lib.types.nullOr (
+              lib.types.submodule {
+                options = {
+                  version = lib.mkOption {
+                    type = lib.types.str;
+                    example = "0.18.1";
+                    description = "The omnigraph release.";
+                  };
+                  hash = lib.mkOption {
+                    type = lib.types.str;
+                    description = "SRI hash of that release's x86_64-linux archive.";
+                  };
+                  graphs = lib.mkOption {
+                    type = lib.types.listOf lib.types.str;
+                    description = ''
+                      The seeded graphs the root was created with. A seed is
+                      loaded only into a root the bootstrap creates, so
+                      evaluation fails when a graph with a seed is missing
+                      here.
+                    '';
+                  };
+                };
+              }
+            );
+            default = null;
+            description = ''
+              The omnigraph release that created
+              {option}`services.omnigraph.storageUri`: a fact about the existing
+              root, changed only together with the root's URI, never by an
+              update of the packaged omnigraph.
+
+              A release can refuse a root although it reads the graphs'
+              storage format, because the cluster ledger beside them has a
+              version of its own: omnigraph 0.18 serves no cluster that 0.17
+              or earlier created. The `omnigraph-format-window` check creates
+              a small root with this release and fails when the packaged
+              omnigraph-server does not serve it.
             '';
           };
         };
@@ -1252,11 +1304,26 @@ in
         )
         ++ [
           {
-            assertion = (createdAtFormat == null) == (servesFloor == null);
+            assertion =
+              (createdAtFormat == null) == (servesFloor == null)
+              && (createdAtFormat == null) == (cfg.cluster.createdBy == null);
             message = ''
-              services.omnigraph.cluster.createdAtFormat and
-              services.omnigraph.cluster.servesFloor are recorded together: the
-              format window compares the one with the other.
+              services.omnigraph.cluster.createdAtFormat,
+              services.omnigraph.cluster.servesFloor and
+              services.omnigraph.cluster.createdBy are recorded together: the
+              format window checks the packaged omnigraph against all three.
+            '';
+          }
+          {
+            assertion = seededLater == [ ];
+            message = ''
+              services.omnigraph.cluster.graphs declares seeds for graphs the
+              root ${cfg.storageUri} was not created with:
+              ${lib.concatStringsSep ", " seededLater}. The bootstrap neither
+              creates a graph in an existing root nor marks its seed pending.
+              Name a new root (the `revision` of
+              flake.lib.omnigraphClusterRoots.name) and list its graphs in
+              services.omnigraph.cluster.createdBy.graphs.
             '';
           }
           {

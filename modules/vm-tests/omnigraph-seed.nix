@@ -22,7 +22,7 @@
 #      deletes the marker and the graph does not change;
 #   4. with the marker of cookbook-company-brain put back over its seeded
 #      graph, whose seed writes edges under a `@card` maximum, the load is
-#      refused with effects `unknown`; the unit fails, keeps the marker and
+#      refused as a `@card` violation; the unit fails, keeps the marker and
 #      prints the command that clears it, the graph does not change, and that
 #      command deletes the marker;
 #   5. the seed actor's token reads nothing.
@@ -138,8 +138,12 @@
                   assert status == "200", f"{method} {graph}{path}: {status} {body}"
                   return json.loads(body)
 
-              def manifest_version(graph):
-                  return admin_json("GET", graph, "/snapshot")["graph_manifest_version"]
+              def content(graph):
+                  """The graph's commits and entity counts. Not its manifest version, which each server start raises by claiming the graph."""
+                  commits = [c["graph_commit_id"] for c in admin_json("GET", graph, "/commits")["commits"]]
+                  assert commits, f"{graph} lists no commits"
+                  datasets = admin_json("GET", graph, "/snapshot")["datasets"]
+                  return commits, [d["entity_count"] for d in datasets]
 
               def cursor():
                   """The journal's position now, so a case reads only what follows it."""
@@ -171,7 +175,8 @@
                       assert f"loaded {entities} entities into graph {graph}" in journal, journal
                       rows = admin_json("POST", graph, f"/queries/{expected['question']}", {"params": {}})["rows"]
                       assert len(rows) == expected["rows"], rows
-                      seeded[graph] = manifest_version(graph)
+                      seeded[graph] = content(graph)
+                      assert sum(seeded[graph][1]) == int(entities), seeded[graph]
                   first_done = unit_time(FIRST, "ExecMainExitTimestampMonotonic")
                   second_started = unit_time(SECOND, "ExecMainStartTimestampMonotonic")
                   assert 0 < first_done <= second_started, (first_done, second_started)
@@ -186,7 +191,7 @@
                           timeout=300,
                       )
                   for graph in SEEDED:
-                      assert manifest_version(graph) == seeded[graph]
+                      assert content(graph) == seeded[graph], (content(graph), seeded[graph])
 
               with subtest("a key conflict counts as an earlier, committed seed"):
                   after = cursor()
@@ -195,14 +200,14 @@
                   journal = seed_journal(FIRST, after)
                   assert "already holds the seed" in journal, journal
                   machine.succeed(f"test ! -e {pending(FIRST)}")
-                  assert manifest_version(FIRST) == seeded[FIRST]
+                  assert content(FIRST) == seeded[FIRST]
 
               with subtest("a @card refusal keeps the marker and names the command that clears it"):
                   after = cursor()
                   machine.succeed(f"echo '{{}}' > {pending(SECOND)}")
                   machine.fail(f"systemctl restart omnigraph-seed-{SECOND}.service")
                   machine.succeed(f"test -e {pending(SECOND)}")
-                  assert manifest_version(SECOND) == seeded[SECOND]
+                  assert content(SECOND) == seeded[SECOND]
                   journal = seed_journal(SECOND, after)
                   assert "@card violation" in journal, journal
                   assert pending(SECOND) in journal, journal
@@ -212,7 +217,7 @@
                   assert command.startswith("systemd-run ") and command.endswith(" --clear-pending"), command
                   machine.succeed(command)
                   machine.succeed(f"test ! -e {pending(SECOND)}")
-                  assert manifest_version(SECOND) == seeded[SECOND]
+                  assert content(SECOND) == seeded[SECOND]
 
               with subtest("the seed actor reads nothing"):
                   # The server refuses the seed actor's query as for a graph

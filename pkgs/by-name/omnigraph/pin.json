@@ -1,7 +1,7 @@
 {
   "name": "omnigraph",
-  "version": "0.16.0",
-  "realizedVersion": "0.16.0",
+  "version": "0.18.1",
+  "realizedVersion": "0.18.1",
   "source": {
     "githubRelease": {
       "owner": "ModernRelay",
@@ -27,9 +27,9 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-mwgPdh49Dsdnmly2DUebouiYK/l5dCCit1zpnCsCl3k=",
-          "aarch64-linux": "sha256-mAMOO9uIQ3ZaVW/dz5JpBLreTPqj46/9Mk/NnpmZBlE=",
-          "aarch64-darwin": "sha256-85i7/RwA0CKb9sjKUKM9gkXprgUMpV4R81Xbf8pJQeg="
+          "x86_64-linux": "sha256-cqXiRLc6WTwJ1ErrfmaBLYrL+ddqMrA+KxCjbfU5oQw=",
+          "aarch64-linux": "sha256-eXS6R0x/DoGefhqZnS0VjTODJ6Hl2imc93vIyE8QR40=",
+          "aarch64-darwin": "sha256-TGA8ERVqaoNNEj1di4D0KCyK0JhnQMrN7xQ4+MdP9nw="
         }
       }
     },
@@ -41,7 +41,7 @@
             "repo": "omnigraph"
           }
         },
-        "hash": "sha256-csGHgabZhx6UUUEqge/4Hpx0F9NI+jCZrR+4pK/bEpk=",
+        "hash": "sha256-la4KrVOpRZQ3CZidnqwwnYIkrWg9YJIAtEnsQjsxNhI=",
         "depsHash": {
           "none": {}
         }
