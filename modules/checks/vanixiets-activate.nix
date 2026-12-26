@@ -161,6 +161,8 @@
             nativeBuildInputs = [
               activateRev
               appNix
+              # For the mutants, which bash runs without the package's PATH.
+              vanixiets-root
               pkgs.git
             ];
           }
@@ -230,6 +232,8 @@
               git -C "$WORK" tag -f v1 "$A" > /dev/null
               echo dirty > "$WORK/f"
               echo dirty > "$WORK/uncommitted"
+              mkdir -p "$WORK/modules/lib"
+              touch "$WORK/modules/lib/_fleet-source.nix"
             }
             # untouched: the working copy's branch, HEAD and edits are as fresh left them.
             untouched() {
