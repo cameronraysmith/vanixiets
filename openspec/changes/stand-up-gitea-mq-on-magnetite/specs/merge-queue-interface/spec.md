@@ -23,10 +23,10 @@ It SHALL answer connections from outside the tincr mesh with the refusal of `fla
 ### Requirement: The four landing settings are evaluated values guarded by an assertion
 
 The machine's evaluated configuration SHALL carry the queue's batch maximum as `20`, its up-to-date shortcut as enabled, its configured fallback required checks as exactly `nixbot/nix-eval`, `nixbot/nix-build`, `nixbot/effects`, and `orbifold/commits`, and no override of the merge label on the queue's unit, and SHALL refuse to evaluate when the merged configuration differs from those values.
-For `cameronraysmith/vanixiets` the configured fallback is not the operative required set: the queue consults it only when the forge names no required check, and the ruleset requirement below keeps the forge's set non-empty.
+For a repository whose ruleset names required checks the configured fallback is not the operative required set: the queue consults it only when the forge names no required check, and the ruleset requirement below keeps the forge's set non-empty.
 For a private repository to which the forge's plan refuses branch rules, the queue SHALL require the configured fallback, and SHALL recognise that case by the forge's own refusal of the plan alone; any other failed lookup SHALL queue nothing.
-The ruleset is authoritative, and the fallback SHALL hold its three required external contexts so an empty forge list cannot silently weaken the gate.
-`orbifold/commits` is posted for `sciexp/orbifold` alone, so `cameronraysmith/vanixiets` SHALL NOT wait for it while the forge names its checks, and SHALL land nothing should the forge's list be empty.
+Where a ruleset exists it is authoritative, and the fallback SHALL hold the build service's three contexts so an empty forge list cannot silently weaken the gate.
+For `sciexp/orbifold`, the one repository the queue serves, the forge's plan refuses branch rules, so the fallback is its gate, and it holds `orbifold/commits`, which is posted for that repository.
 Requiring `nixbot/effects` SHALL remain coupled to default-branch `nixbot.toml::effects_on_pull_requests = true` and a non-empty effect set; an empty set returns before `effects_started` in nixbot's `nixbot/nixbot/effects_run.py::enqueue_effects`, leaving the required context unposted and a PR blocked indefinitely.
 
 #### Scenario: The evaluated options are read
@@ -87,9 +87,9 @@ Each forge credential the merge queue uses SHALL reach it as a systemd credentia
 The forge application the merge queue acts through SHALL hold repository permissions Contents read and write, Administration read, Checks read and write, Pull requests read and write, Commit statuses read, and Metadata read, SHALL subscribe to exactly `check_run`, `pull_request`, and `status`, and SHALL be a registration distinct from the build service's.
 Administration is held for reading alone, because the permission applies in every repository the application is installed on, and writing would let the queue change any setting or ruleset there.
 Without reading it the queue cannot look up a branch's classic protection and queues nothing.
-In consequence the queue SHALL NOT be relied on to repair the forge's settings: on `cameronraysmith/vanixiets` the operator keeps `allow_auto_merge` enabled and the application a bypass actor on each ruleset of the default branch, and adds it by hand to a new one.
+In consequence the queue SHALL NOT be relied on to repair the forge's settings: the operator keeps `allow_auto_merge` enabled where the forge's plan offers it, and the application a bypass actor on each ruleset of a served default branch, and adds it by hand to a new one.
 GitHub automatically delivers `installation` and `installation_repositories` to every App; these cannot be subscribed to and SHALL NOT be required in the API `events` array.
-The application SHALL be installed on `cameronraysmith/vanixiets` and `sciexp/orbifold` alone, and the machine SHALL name both in `github.repos` as additive explicit registration, not an exclusion filter, and their owners in `github.allowedOwners`.
+The application SHALL be installed on `sciexp/orbifold` alone of the repositories of `sciexp`, and the machine SHALL name that repository in `github.repos` as additive explicit registration, not an exclusion filter, and `sciexp` alone in `github.allowedOwners`, so that the queue serves no repository of another owner on which the application is still installed.
 Installation scope supplies confinement and is externally maintained forge state, not a restriction enforced by this NixOS configuration.
 Before deployment authorization, verification SHALL establish this installation scope through complete enumeration of all App installations and the repositories available to each, with pagination where applicable, or equivalent complete operator-page evidence.
 The target-repository installation endpoint alone cannot establish exclusivity; missing or incomplete evidence SHALL prevent deployment authorization.
@@ -101,17 +101,18 @@ The target-repository installation endpoint alone cannot establish exclusivity; 
 
 #### Scenario: The application is installed more broadly than intended
 
-- **WHEN** the forge application is installed on any repository beyond `cameronraysmith/vanixiets` and `sciexp/orbifold`
-- **THEN** the installation boundary is violated and deployment authorization is withheld, because installation discovery adds those repositories independently of `github.repos`; the explicit list does not filter them out
+- **WHEN** the forge application is installed on any repository of `sciexp` beyond `sciexp/orbifold`
+- **THEN** the installation boundary is violated and deployment authorization is withheld, because installation discovery adds a listed owner's repositories independently of `github.repos`; the explicit list does not filter them out
 
 ### Requirement: The default branch is governed by two rulesets
 
-The default branch of `cameronraysmith/vanixiets` SHALL be governed by two rulesets: one maintained by the operator, requiring deletion protection, non-fast-forward protection, and all three of the build service's check contexts; and one that the queue's startup setup created while the application could write Administration, requiring only the queue's own status.
+Where the forge's plan offers a served repository branch rules, its default branch SHALL be governed by two rulesets: one maintained by the operator, requiring deletion protection, non-fast-forward protection, and all three of the build service's check contexts; and one requiring only the queue's own status.
 Neither SHALL require linear history, no classic branch protection SHALL govern the branch, the queue's forge application SHALL be a bypass actor on both rulesets, and the repository's `allow_auto_merge` setting SHALL be enabled.
+`sciexp/orbifold` is offered none, so nothing at the forge refuses a push to its default branch: the queue lands there only what its configured list passes, and a push past the queue is reported after the fact, not prevented.
 
 #### Scenario: The rulesets are read on the forge
 
-- **WHEN** the default branch's rulesets are read through the forge's API after the queue has started
+- **WHEN** the default branch's rulesets of a repository that has them are read through the forge's API after the queue has started
 - **THEN** two rulesets govern it, the operator's naming all three build-service contexts and the queue's naming only its own status pinned to the queue's application, the queue's application is a bypass actor on both, no rule requires linear history, and the branch's classic protection is absent
 
 #### Scenario: The queue's startup setup runs
@@ -174,7 +175,7 @@ This capability SHALL state what its properties guarantee and what they do not, 
 #### Scenario: The properties above are read as a set
 
 - **WHEN** the properties of this capability are read as a set
-- **THEN** what they establish is that the queue is reached at its own hostname over its own certificate through a loopback listener, that its four landing settings are fixed at evaluation and visible at runtime, that its database and role are its own, that its credentials exist only as activation-resolved systemd credentials, that its forge application holds exactly the stated set, that the default branch is governed by the operator's ruleset naming all three build-service contexts and the queue's own ruleset naming only its status, that the queue maintains its own delivery endpoint, and that what runs is a consequence of the host's declared configuration
+- **THEN** what they establish is that the queue is reached at its own hostname over its own certificate through a loopback listener, that its four landing settings are fixed at evaluation and visible at runtime, that its database and role are its own, that its credentials exist only as activation-resolved systemd credentials, that its forge application holds exactly the stated set, that a served default branch is governed by the operator's ruleset naming all three build-service contexts and the queue's own ruleset naming only its status where the forge's plan offers rulesets, and by the queue's configured list alone where it does not, that the queue maintains its own delivery endpoint, and that what runs is a consequence of the host's declared configuration
 
 #### Scenario: A guarantee about who can enqueue is sought from this capability
 

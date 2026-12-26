@@ -18,10 +18,7 @@ let
   # pushes tags in the ordinary course.
   tagReported = [ "sciexp/orbifold" ];
   # GitHub's repository id, which nixbot's journal gives, to owner/name.
-  repositories = {
-    "807284872" = "cameronraysmith/vanixiets";
-    "1509024564" = "sciexp/orbifold";
-  };
+  repositories."1509024564" = "sciexp/orbifold";
 in
 {
   flake.lib.queueBypassProbe = {
