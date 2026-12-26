@@ -44,9 +44,3 @@ attribute = "checks"
 # build only replayed the effect statuses and main never ran them itself
 # (nixbot/after_build.py `_effects`).
 effects_on_pull_requests = false
-
-# Also build a push to deploy-signed, the hand-in of a signed release. The
-# build shares the released main commit's and exists for its build_finished
-# event, which runs advance-deploy from main's tip
-# (modules/effects/vanixiets/effects.nix). No onPush effect runs for it.
-build_branches = ["deploy-signed"]

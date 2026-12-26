@@ -1,5 +1,5 @@
-# release-deploy: signs a proposed main commit with a steering key and hands
-# it in on `deploy-signed`. `just release` runs it through the app of the same
+# release-deploy: signs a proposed main commit with a steering key and pushes
+# it to `deploy`. `just release` runs it through the app of the same
 # name (modules/apps/release-deploy.nix). It imports advance-deploy's git
 # steps. checks.x86_64-linux.release-deploy-rehearsal runs it, and mutants
 # built from `programText`, against local bare repositories, with `openssh`
@@ -35,7 +35,7 @@ symlinkJoin {
       }
   '';
   meta = {
-    description = "Sign a proposed main commit with a steering key and hand it in as a release";
+    description = "Sign a proposed main commit with a steering key and push it as a release";
     license = lib.licenses.mit;
     mainProgram = "release-deploy";
   };

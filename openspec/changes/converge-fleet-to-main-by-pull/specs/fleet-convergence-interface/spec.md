@@ -24,7 +24,7 @@ This capability SHALL claim nothing about:
 
 ### Requirement: No effect holds a signing key
 
-`flake.herculesCI` SHALL declare `advance-deploy` under lock `advance-deploy`, as an onPush effect for `main` and as a scheduled effect, with the secrets `FLAKE_UPDATER_APP_ID` and `FLAKE_UPDATER_PRIVATE_KEY` and no other. No effect SHALL declare a secret named `DEPLOY_SIGNING_KEY`, and `advance-deploy` SHALL NOT sign a commit.
+`flake.herculesCI` SHALL declare `advance-deploy` under lock `advance-deploy`, as an onPush effect for `main` alone, with the secrets `FLAKE_UPDATER_APP_ID` and `FLAKE_UPDATER_PRIVATE_KEY` and no other. No effect SHALL declare a secret named `DEPLOY_SIGNING_KEY`, and `advance-deploy` SHALL NOT sign a commit.
 
 **Reason**: a key that an effect holds signs without a person, so a merge would become a deploy, which the behavioral requirement `A merge alone changes no host` forbids. The secret `DEPLOY_SIGNING_KEY` was planned and never created.
 
@@ -54,82 +54,72 @@ Run by its onPush trigger for a pushed commit *C*, `advance-deploy` SHALL push t
 - **WHEN** `checks.advance-deploy-rehearsal` runs the onPush program for a descendant of the current `Main:` commit of `deploy-proposed`
 - **THEN** `deploy-proposed` advances by one unsigned commit with that tree, those parents and that trailer alone, and `deploy` is where it was
 
-### Requirement: Only the advance effect moves the deploy branch, and only forward
+### Requirement: The release command moves the deploy branch, and only forward
 
-`advance-deploy`'s move SHALL fast-forward `deploy`, without force, to the head *S* of `deploy-signed` only when *S* verifies against `flake.lib.fleetConvergence.signers`, has the shape of a release commit, names as `Main:` a commit that `deploy-proposed` proposed and that is an ancestor of `main` as just fetched, that descends from the `Main:` commit of the newest release on `deploy`, and has as first parent the current `deploy` head. Otherwise it SHALL move nothing and say which rule refused.
+The release command SHALL push the release commit it signed to `deploy`, with the person's own forge credentials, without any force, and only when `deploy` as it is then is an ancestor of that commit. Otherwise it SHALL push nothing and say why. No effect SHALL push to `deploy`.
 
-**Reason for the ancestor of main**: `deploy-proposed` is unsigned, so whoever can push to it could propose a commit of his own.
+**Reason**: the signature says who released, and each host's gate checks what the release is (`The gate refuses a release that is not a proposed commit of main`), so a program between the two protected nothing the hosts do not check themselves. A release takes effect at the touch, also while the build service is down.
 
-**Reason**: the effect holds no key, so it cannot make a release; it only carries one the operator signed. Its checks keep a signature, however it was obtained, from releasing anything but a `main` commit the build service built.
+#### Scenario: a release is pushed
+- **WHEN** `checks.release-deploy-rehearsal` runs the command with a stand-in key for a proposed commit
+- **THEN** `deploy` is at the signed release, and a second run releases nothing
 
-#### Scenario: a release is handed in
-- **WHEN** `checks.advance-deploy-rehearsal` runs the scheduled program with, on `deploy-signed`, a release commit for a proposed commit, signed by a stand-in key that the allowed-signers file lists
-- **THEN** `deploy` advances to that commit, and a second run moves nothing
+#### Scenario: deploy moves while the key is awaited
+- **WHEN** the rehearsal moves `deploy` between the printing and the push to a commit the release does not stand on, in a repository without a rule against force
+- **THEN** the command pushes nothing and says so; a mutant that asks nothing and forces its push overwrites the branch and fails the check
 
-#### Scenario: a hand-in that is not a release
-- **WHEN** the head of `deploy-signed` is unsigned, is signed by a key the file does not list, carries a tree other than its `Main:` commit's, names a `Main:` commit that was not proposed, names a proposed one that is not an ancestor of `main`, does not descend from the newest release's, or does not have the current `deploy` head as its first parent
-- **THEN** each leaves `deploy` where it was, and the run says which rule refused; a mutant that does not compare with `main` moves `deploy` to the commit off `main` and fails the check
+#### Scenario: the forge refuses the push
+- **WHEN** a rule of the repository refuses the push in the rehearsal
+- **THEN** the command gives the forge's reason and says that nothing was released
 
-### Requirement: The move runs on the hand-in, from main's code
+#### Scenario: the command is stopped during the push
+- **WHEN** the rehearsal stops the command once the forge holds the release and before git says so
+- **THEN** the command does not say that nothing was released, and the next run says that the release is the current one
 
-nixbot SHALL build a push to `deploy-signed`, and the end of that build SHALL run the move as the newest commit of `main` declares it, so that only code from `main` holds the App's key; `effects_branches` SHALL stay empty. A scheduled run of the move every hour SHALL be the fallback.
+### Requirement: A proposal another run overtook is made once more
 
-**Reason**: a release should move `deploy` when it is handed in, not at the next hour. `effects_branches` would run the pushed branch's own code with the App's key. A hand-in has a `main` commit's tree, so its push shares a build `main` made, which nixbot as locked delivers under `main`'s name; `modules/nixos/nixbot-pushed-branch.patch` delivers it under the branch that was pushed.
+`advance-deploy` SHALL push a proposal without force, and SHALL try one whose push was refused once more on the head then read.
 
-**Built in part**: the patch, in the commit `feat(nixbot): deliver a finished build under the pushed branch`, is merged and was deployed on magnetite on 2026-12-23 at 18:05. `build_branches` and the effect's triggers are declared with the effect (task 3.2).
+**Reason**: runs for two merges can overlap, and the proposal that lost may be the newer merge's, which nothing else would propose until the next merge.
 
-#### Scenario: a push that shares another branch's build
-- **WHEN** nixbot's delivery tests run with the patch, for a push to a branch whose tree another branch's push already built
-- **THEN** the finished build is delivered under the pushed branch, for matching, for superseding and in the payload
+#### Scenario: another run moves the branch just before the push
+- **WHEN** `checks.x86_64-linux.advance-deploy-rehearsal` lets another run move `deploy-proposed` between a run's reading and its push
+- **THEN** the proposal is made once more on the new head, and a mutant that forces its push fails the rehearsal
 
-#### Scenario: a hand-in moves deploy without waiting for the hour
-- **WHEN** the operator hands in a release on `deploy-signed` after the effect is declared (task 3.4)
-- **THEN** the run that moves `deploy` is one started by that push's finished build, it ran the effect of `main`'s newest commit, and `nixbot.toml` on `main` names no branch in `effects_branches`
+### Requirement: Only the operator and the effect's App may push to the deploy branch, and nobody back
 
-### Requirement: Overlapping runs of an advance effect move nothing twice
+The rulesets SHALL admit pushes to `deploy` from the operator and the effect's App alone, and to `deploy-proposed` from the App alone. They SHALL forbid force pushes and deletion of both, with no exception for anyone.
 
-`advance-deploy` SHALL move a branch by one push without force, so that a run another run overtook is refused and moves nothing. A proposal whose push was refused SHALL be tried once more on the head then read.
-
-**Reason**: nixbot applies no lock to scheduled runs, so a scheduled run can overlap another run of the same effect. The proposal that lost may be the newer merge's, which nothing else would propose until the next merge.
-
-#### Scenario: another run moves the branches just before the push
-- **WHEN** `checks.x86_64-linux.advance-deploy-rehearsal` lets another run move the branch between a run's reading and its push
-- **THEN** the overtaken run moves nothing, the overtaken proposal is made once more on the new head, and a mutant that forces its push fails the rehearsal
-
-### Requirement: Only the effect's App pushes to the deploy branch
-
-The rulesets on `deploy` SHALL admit pushes from the effect's App alone, and SHALL forbid force pushes and deletion.
-
-**Reason for no deletion**: among others, with no `deploy` branch the first release ever signed would pass the move again as a first release.
+**Reason**: comin refuses a branch that was moved back or made anew, until it is started again on each host. An unsigned commit on top of `deploy` holds nothing up (`A commit on deploy that is no release holds up no release`), so what the operator's forge credential alone can do there is to be a nuisance, never to release.
 
 #### Scenario: the operator's own push to deploy
-- **WHEN** a signed release commit is pushed to `deploy` with the operator's forge credentials
-- **THEN** the forge refuses the push
+- **WHEN** the operator's forge credentials push a commit on top of `deploy`, and then an older commit with force
+- **THEN** the forge takes the first and refuses the second
 
 ### Requirement: The first proposal and the first release create their branches
 
-When no `deploy-proposed` branch exists, `advance-deploy` run for a pushed commit *C* SHALL push it as a new branch whose only commit has *C*'s tree, *C* as its only parent and the trailer `Main: <C>`. When no `deploy` branch exists, its scheduled run SHALL push `deploy` as a new branch at a release commit whose only parent is its `Main:` commit, under the same checks as any other release.
+When no `deploy-proposed` branch exists, `advance-deploy` run for a pushed commit *C* SHALL push it as a new branch whose only commit has *C*'s tree, *C* as its only parent and the trailer `Main: <C>`. When no `deploy` branch exists, the release command SHALL push it as a new branch at a release commit whose only parent is its `Main:` commit, under the same rules as any other release.
 
 #### Scenario: the first runs
-- **WHEN** `checks.advance-deploy-rehearsal` runs the onPush program against a bare repository with neither branch, and then the scheduled program with a signed release of that commit on `deploy-signed`
+- **WHEN** `checks.advance-deploy-rehearsal` runs the onPush program against a bare repository with neither branch, and `checks.release-deploy-rehearsal` the release command against one with no `deploy`
 - **THEN** `deploy-proposed` exists with one unsigned commit of *C*'s tree, parent *C* and trailer `Main: <C>`, and `deploy` exists at the signed release commit, whose only parent is *C*
 
 ### Requirement: Each deploy commit carries main's tree and names its main commit
 
-A release commit for *C*, the only kind of commit the release command and `advance-deploy` put on `deploy`, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`. The one trailer it MAY carry besides, after it, is `Servers: all at once`. The release command SHALL create no other shape, and `advance-deploy` SHALL move `deploy` to no other.
+A release commit for *C*, the only kind of commit the release command puts on `deploy`, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`. The one trailer it MAY carry besides, after it, is `Servers: all at once`. The release command SHALL create no other shape.
 
 #### Scenario: a forward release
-- **WHEN** `checks.release-deploy-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit, and `checks.advance-deploy-rehearsal` runs the scheduled program on the result
+- **WHEN** `checks.release-deploy-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit
 - **THEN** `deploy` advances to a commit with that tree, those parents and that trailer alone
 
 ### Requirement: A commit on deploy that is no release holds up no release
 
-The newest release on `deploy` SHALL be the newest commit, along every parent and without `main`'s own commits, that verifies against `flake.lib.fleetConvergence.signers` and names one `Main:` commit. The release command, the move, the fleet deployer and the record of releases SHALL pass by any other commit there, whatever it names and whichever of its parents comes first. The release command SHALL list the commits it passes by, and SHALL release on top of them, also when the newest release already names the same `main` commit. When no commit on `deploy` verifies, the release command SHALL say that it sees no release and cannot tell whether the commit is older than what the hosts run, and MAY release; the fleet deployer SHALL refuse.
+The newest release on `deploy` SHALL be the newest commit, along every parent and without `main`'s own commits, that verifies against `flake.lib.fleetConvergence.signers` and names one `Main:` commit. The release command, the fleet deployer and the record of releases SHALL pass by any other commit there, whatever it names and whichever of its parents comes first. The release command SHALL list the commits it passes by, and SHALL release on top of them, also when the newest release already names the same `main` commit. When no commit on `deploy` verifies, the release command SHALL say that it sees no release and cannot tell whether the commit is older than what the hosts run, and MAY release; the fleet deployer SHALL refuse.
 
 **Reason**: comin refuses such a commit and takes the next release on top of it, without a restart. It refuses a branch that was moved back, so moving `deploy` back to be rid of the commit would do the harm the commit cannot. A release's tree is its `Main:` commit's, so it carries nothing of what it stands on.
 
 #### Scenario: a stray commit hides the newer release behind an older one
-- **WHEN** `deploy`'s head is an unsigned commit that names the newest commit of `main` and whose first parent is the older of two releases, its second the newer, and the rehearsals run the release command, the move and the record of releases on it
+- **WHEN** `deploy`'s head is an unsigned commit that names the newest commit of `main` and whose first parent is the older of two releases, its second the newer, and the rehearsals run the release command and the record of releases on it
 - **THEN** each takes the newer release for the newest: a release of its commit or a later one goes on top, one of an earlier commit is refused, and the record holds each release once; mutants that believe the stray commit, or follow first parents alone, fail
 
 #### Scenario: no commit verifies
@@ -142,19 +132,25 @@ The newest release on `deploy` SHALL be the newest commit, along every parent an
 
 ### Requirement: A release goes to every server at once
 
-Every converging host SHALL follow `deploy`, and `advance-deploy` SHALL move no other branch for a release. The release command SHALL name the converging hosts before it asks for `yes`. A release's message SHALL be `deploy: main <sha>` and the trailer `Main: <sha>` alone.
+Every converging host SHALL follow `deploy`, and the release command SHALL move no other branch. The release command SHALL name the converging hosts before it asks for `yes`. A release's message SHALL be `deploy: main <sha>` and the trailer `Main: <sha>` alone.
 
-**Commentary**: a rejection by one host holds up no other. Every host keeps its own gate, health check and rollback, and what a fault in a release costs is that every host may meet it before one has shown it. `deploy` holds releases with a second trailer, `Servers: all at once`; `advance-deploy` takes no new one, and a release on top of one is taken.
+**Commentary**: a rejection by one host holds up no other. Every host keeps its own gate, health check and rollback, and what a fault in a release costs is that every host may meet it before one has shown it. `deploy` holds releases with a second trailer, `Servers: all at once`; the release command makes no new one, and releases on top of one.
 
 #### Scenario: a release carries a second trailer
-- **WHEN** `checks.advance-deploy-rehearsal` runs the move for a signed release with a second trailer, and for a release whose first parent carries one
-- **THEN** the first moves nothing and the second moves `deploy`
+- **WHEN** `checks.release-deploy-rehearsal` runs the command while the newest release carries a second trailer
+- **THEN** it takes that release for the current one and releases on top of it
 
 ### Requirement: A release is one steering-key signature on one deploy commit
 
-A person at a workstation SHALL start the release command. It SHALL create a release commit only for a commit that `deploy-proposed` proposed, that is an ancestor of `main` as just fetched and that descends from the `Main:` commit of the newest release on `deploy`, sign that one commit with a steering key as an SSH signature in namespace `git`, verify it against `flake.lib.fleetConvergence.signers`, and push it to `deploy-signed`. It SHALL first print the commit and the merges it adds.
+A person at a workstation SHALL start the release command. It SHALL create a release commit only for a commit that `deploy-proposed` proposed, that is an ancestor of `main` as just fetched and that descends from the `Main:` commit of the newest release on `deploy`, sign that one commit with a steering key as an SSH signature in namespace `git`, verify it against `flake.lib.fleetConvergence.signers`, and push it to `deploy`. It SHALL first print the commit and the merges it adds.
 
 **Reason**: one signature releases its `Main:` commit and every merge before it, to every host: not one per merge, and not one per host, since every host follows the same branch.
+
+Given the commit the caller has worked out `main` must be at, the command SHALL refuse unless `main` is that commit or an ancestor of it, and SHALL list and accept only commits in that commit's history.
+
+#### Scenario: main is not what the caller expects
+- **WHEN** the rehearsal names a commit `main` stands beside, and then, with a proposal of a commit outside the named commit's history on top of a good one, `main`'s own
+- **THEN** the first is refused, and the second passes the outside commit by, says so, and releases the good one; a mutant that does not compare `main` and one that offers the outside commit each fail
 
 #### Scenario: one touch releases several merges
 - **WHEN** three merges were proposed since the current release, and the operator runs the release command once and gives the PIN and one touch
@@ -986,7 +982,7 @@ The dev-loop collection on magnetite SHALL copy into `devloop.release` one row p
 
 The dev-loop collection on magnetite SHALL record the head of `deploy` in `devloop.deploy_head` at each run. The fleet-alert rule `DeployHeadUnverified`, at warning, SHALL answer a row naming that head while the newest recorded head has no row in `devloop.release`.
 
-**Reason**: `advance-deploy` verifies a hand-in before it moves `deploy`, so a head that is no release means that the effect, the App's key or the forge misbehaved. comin refuses such a head at fetch and no gate runs, so no host reports it. It ends with the next release, which goes on top of the commit. Decided at the review of this revision on 2026-12-21; it restores what the operator's approval of 2026-12-04 rested on, that an unsigned head on `deploy` is surfaced.
+**Reason**: the release command pushes only what it signed, so a head that is no release means that something else used the operator's forge credential or the App's key, or that the forge misbehaved. comin refuses such a head at fetch and no gate runs, so no host reports it. It ends with the next release, which goes on top of the commit. Decided at the review of this revision on 2026-12-21; it restores what the operator's approval of 2026-12-04 rested on, that an unsigned head on `deploy` is surfaced.
 
 #### Scenario: an unsigned head above two releases
 - **WHEN** `vmTests.x86_64-linux.devloop-ingest` runs the collection and then the rule against a fixture repository whose `deploy` holds two release commits and, above them, an unsigned head

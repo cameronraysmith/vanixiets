@@ -1270,7 +1270,7 @@ in
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "The newest commit on the branch deploy, where servers take their releases from, is not a release you signed. Nothing to do now: servers that follow releases refuse this commit and keep what they run, and your next just release lists it and goes on top of it, which ends this. Do not move the branch back. If this is still here, or back, after that release, something keeps writing to the branch: only nixbot's advance-deploy job can, so look at ${repositoryUrl}/commits/deploy and at its last runs on nixbot's effects page. If you just started signing with a new security key, deploy magnetite: this then ends by itself too";
+          annotations.summary = "The newest commit on the branch deploy, where servers take their releases from, is not a release you signed. Nothing to do now: servers that follow releases refuse this commit and keep what they run, and your next just release lists it and goes on top of it, which ends this. Do not move the branch back. If this is still here, or back, after that release, something keeps writing to the branch: only your GitHub credential and nixbot's App can, so look at ${repositoryUrl}/commits/deploy and at your GitHub security log. If you just started signing with a new security key, deploy magnetite: this then ends by itself too";
         }
         # A login a collecting NixOS host's sshd accepted by a method other
         # than a public key, or with a key the declared set
