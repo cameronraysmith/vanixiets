@@ -50,13 +50,18 @@ let
           diff.submodule = "log"; # Show commit log in diffs, not just hashes
           # User modules should override user.name and user.email
           core.editor = "nvim";
-          # Clear system helpers, then: sops-managed store first, osxkeychain fallback (Darwin only)
+          # The empty entry clears the helper that git's own package sets.
+          # git reports every accepted credential to all helpers, so
+          # osxkeychain beside a delivered ~/.git-credentials only raises
+          # macOS password prompts. A home without that file keeps it.
           credential.helper = lib.mkIf personal (
             [
               ""
               "store --file ${config.home.homeDirectory}/.git-credentials"
             ]
-            ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ "osxkeychain" ]
+            ++ lib.optionals (
+              pkgs.stdenv.hostPlatform.isDarwin && !((config.sops.secrets or { }) ? git-credentials)
+            ) [ "osxkeychain" ]
           );
           github = lib.mkIf (personal && flake.users.${config.home.username}.meta.githubUser != null) {
             user = flake.users.${config.home.username}.meta.githubUser;
