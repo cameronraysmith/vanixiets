@@ -1595,7 +1595,7 @@
           # cinnabar, fx-awake and fx-released fire, the rule rendered with
           # nothing enrolled returns no row, and each mutant changes the
           # answer.
-          convergenceFixture = {
+          convergenceFixture = self.lib.nixbotBuilds.onlyIn "cameronraysmith/vanixiets" {
             hosts = [
               "fx-laptop"
               "fx-awake"

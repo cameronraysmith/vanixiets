@@ -124,7 +124,10 @@
 #   ConvergenceBehind renders every host of the plan with its holding
 #   time and converging only when enrolled and not observe-only, and the
 #   mutants convergenceLongerHolding, convergenceHostDropped and
-#   convergenceEnrollmentIgnored must each fail.
+#   convergenceEnrollmentIgnored must each fail. Rendered for a
+#   followed repository, a built one and one of `builtBefore` it reads the
+#   builds of each under its own check names; the mutants convergenceBuilderIgnored,
+#   convergencePrefixDropped and convergenceFormerForgotten must each fail.
 # - dailyListRenderClause: ConvergenceHeldOrWaiting posts at
 #   priority low, its window opens every day, and it reads only the
 #   converging hosts' rows, none with nothing enrolled; the mutants
@@ -2308,7 +2311,7 @@
           ends = s: builtins.length (lib.splitString s expr) - 1;
           tuples = ends ", true)" + ends ", false)";
           inList = lib.splitString ", " (
-            builtins.head (lib.splitString ")" (lib.last (lib.splitString "WHERE attr IN (" expr)))
+            builtins.head (lib.splitString ")" (lib.elemAt (lib.splitString "WHERE attr IN (" expr) 1))
           );
         in
         map (n: "no VALUES tuple ${tuple n}") (lib.filter (n: !lib.hasInfix (tuple n) expr) names)
@@ -2788,9 +2791,11 @@
           ordered = lib.filter (lib.flip builtins.hasAttr convergencePlan) self.lib.fleetConvergence.hosts;
           convergingNames = lib.filter converging ordered;
           clauses = [
-            "WHERE ${
-              inList "attr" (map (n: convergencePlan.${n}.attr) convergingNames)
-            } AND outputs_out IS NOT NULL"
+            "WHERE ${inList "attr" (map (n: convergencePlan.${n}.attr) convergingNames)} AND ${
+              lib.optionalString (
+                lib.length (self.lib.nixbotBuilds.repositoriesOf convergence) > 1
+              ) "project = '${convergence.sourceSlug}' AND "
+            }outputs_out IS NOT NULL"
             "WHERE ${
               inList "host_name" (lib.filter (n: convergencePlan.${n}.laptop) convergingNames)
             } AND greptime_timestamp"
@@ -2811,10 +2816,63 @@
         enrolled = convergenceDeployed.hosts;
         observeOnly = [ ];
       };
+      # The servers follow one repository, nixbot builds another, and it built a
+      # third before.
+      convergenceMoved = convergenceAllEnrolled // {
+        sourceSlug = "example/followed";
+        built = {
+          slug = "example/builder";
+          attrPrefix = "member-";
+        };
+        builtBefore = [
+          {
+            slug = "example/former";
+            attrPrefix = "";
+          }
+        ];
+      };
+      convergenceBuilderFindings =
+        change:
+        let
+          expr = convergenceExprOf (convergenceMoved // change);
+          names =
+            prefix:
+            lib.concatMapStringsSep ", " (
+              n:
+              "'${
+                lib.replaceStrings [ "-linux." "-darwin." ] [ "-linux.${prefix}" "-darwin.${prefix}" ]
+                  convergencePlan.${n}.attr
+              }'"
+            ) convergenceDeployed.hosts;
+          reads =
+            slug: prefix: "WHERE attr IN (${names prefix}) AND project = '${slug}' AND outputs_out IS NOT NULL";
+        in
+        map (c: "no clause ${builtins.toJSON c}") (
+          lib.filter (c: !lib.hasInfix c expr) [
+            "WHERE project IN ('example/followed', 'example/builder', 'example/former') AND"
+            (reads "example/followed" "")
+            (reads "example/builder" "member-")
+            (reads "example/former" "")
+          ]
+        );
       convergenceActual =
         convergenceFindings convergenceDeployed (ruleNamed "ConvergenceBehind").expr
-        ++ convergenceFindings convergenceAllEnrolled (convergenceExprOf convergenceAllEnrolled);
+        ++ convergenceFindings convergenceAllEnrolled (convergenceExprOf convergenceAllEnrolled)
+        ++ convergenceBuilderFindings { };
       convergenceMutants = {
+        convergenceBuilderIgnored = convergenceBuilderFindings {
+          built = {
+            slug = "example/followed";
+            attrPrefix = "";
+          };
+        };
+        convergencePrefixDropped = convergenceBuilderFindings {
+          built = {
+            slug = "example/builder";
+            attrPrefix = "";
+          };
+        };
+        convergenceFormerForgotten = convergenceBuilderFindings { builtBefore = [ ]; };
         convergenceLongerHolding = convergenceFindings convergenceDeployed (
           mutateText "convergenceLongerHolding" "'checks.x86_64-linux.nixos-magnetite', 14400"
             "'checks.x86_64-linux.nixos-magnetite', 28800"

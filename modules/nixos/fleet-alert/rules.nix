@@ -99,8 +99,33 @@ let
   # which TernAttachWithUndeclaredKey judges and the sshd rules leave out. A
   # row with no method stays with the sshd rules.
   ternMethods = "('tern', 'tern-unparsed')";
+  inherit (config.flake.lib.nixbotBuilds) attributeScan projectIn repositoriesOf;
+  # The runs both size rules judge, one row per run with its seconds as `d`:
+  # the successful builds of the checks in `attrs` in the 30 whole UTC days
+  # before today. `built` leaves out the runs that fetched the output from the
+  # cache, and rows without it.
+  checkRuns =
+    convergence: extra: attrs:
+    attributeScan convergence {
+      inherit attrs;
+      columns =
+        name: "${name} AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d${extra}";
+      where =
+        project:
+        "${project} AND status = 'succeeded' AND NOT cached AND built AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now())";
+    };
 in
 {
+  # The runs ChecksReadyToClassify judges, with their time, for
+  # `just nix classify-ready`.
+  flake.lib.unmeasuredCheckRuns =
+    let
+      sizes = config.flake.lib.checkSizes;
+    in
+    checkRuns config.flake.lib.fleetConvergence ", finished_at" (
+      builtins.filter (name: !sizes.${name}.measured) (builtins.attrNames sizes)
+    );
+
   flake.lib.fleetAlertRules =
     {
       lib,
@@ -236,14 +261,12 @@ in
 
       # declare-test-size-classes design D10: every gated check's declared
       # class, its limit and whether a run measured it, as the VALUES list
-      # CheckOutgrewItsClass and ChecksReadyToClassify join on; the checks'
-      # names as the IN list CheckOutgrewItsClass's scan filters on, and the
-      # unmeasured checks' names, `false` when there is none, as
+      # CheckOutgrewItsClass and ChecksReadyToClassify join on; the names
+      # CheckOutgrewItsClass's scan filters on, and the unmeasured ones, as
       # ChecksReadyToClassify's. Names are quoted without escaping.
       checkLimits =
         let
           names = builtins.attrNames checkSizes;
-          quoted = ns: lib.concatMapStringsSep ", " (n: "'${n}'") ns;
           unmeasured = builtins.filter (n: !checkSizes.${n}.measured) names;
         in
         assert lib.assertMsg (lib.all (n: builtins.match "[A-Za-z0-9._+-]+" n != null) names)
@@ -258,9 +281,9 @@ in
               toString config.flake.lib.testSizeLimits.${e.class}
             }, ${lib.boolToString e.measured})"
           ) names;
-          names = "attr IN (${quoted names})";
-          unmeasured = if unmeasured == [ ] then "false" else "attr IN (${quoted unmeasured})";
+          inherit names unmeasured;
         };
+      sizeRuns = checkRuns convergence "";
       # The weekly list holds at most this many checks, one line each, and
       # then says how many more there are, so one post stays under ntfy's
       # 4,096-byte message limit, past which it arrives as an attachment.
@@ -288,13 +311,6 @@ in
           "fleetAlertRules: ${alert}'s window zone ${window.zone} has no largest UTC offset in zoneMaxOffset";
         lib.assertMsg (seconds autoFlushInterval < gap)
           "fleetAlertRules: ${alert}'s window opens at ${pad (earliest / 60)}:${pad (lib.mod earliest 60)}Z at the earliest, ${toString gap} s after midnight UTC, and the store's auto-flush interval ${autoFlushInterval} (${toString (seconds autoFlushInterval)} s) must be shorter, so the rows it reads are flushed";
-      # The runs both size rules judge, one row per run with its seconds as
-      # `d`, from the scan `inList` filters: this repository's successful
-      # builds in the 30 whole UTC days before today. `built` leaves out the
-      # runs that fetched the output from the cache, and rows without it.
-      sizeRuns =
-        inList:
-        "SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE ${inList} AND project = '${sourceSlug}' AND status = 'succeeded' AND NOT cached AND built AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now())";
       # The class a median falls in, by flake.lib.testSizeLimits.
       classOf =
         column:
@@ -349,7 +365,16 @@ in
             r:
             "('${r.name}', '${r.attr}', ${toString r.holding}, ${lib.boolToString r.laptop}, ${lib.boolToString r.converging})"
           ) rows;
-          attrs = inList "attr" (map (r: r.attr) converging);
+          # The systems nixbot built for the converging hosts.
+          outputs = attributeScan convergence {
+            attrs = map (r: r.attr) converging;
+            columns =
+              name: "build_id, ${name} AS attr, commit_sha, outputs_out, to_unixtime(finished_at) AS built";
+            where =
+              project:
+              lib.optionalString (lib.length (repositoriesOf convergence) > 1) "${project} AND "
+              + "outputs_out IS NOT NULL AND finished_at >= now() - INTERVAL '30 days'";
+          };
           laptops = inList "host_name" (map (r: r.name) (lib.filter (r: r.laptop) converging));
           hosts = inList "host" (map (r: r.name) converging);
         };
@@ -362,7 +387,6 @@ in
       };
       # A stored time as a person reads it in a post.
       utcMinute = column: "to_char(${column}, '%Y-%m-%d %H:%M UTC')";
-      inherit (config.flake.lib.fleetConvergence) sourceSlug;
       inherit (config.flake.lib) queueBypassProbe queueDeliveryProbe webServices;
       repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.source.address;
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
@@ -1143,8 +1167,8 @@ in
           language = "sql";
           expr = lib.concatStringsSep " " [
             "WITH h AS (SELECT host, attr, holding_s, laptop FROM (VALUES ${convergenceHosts.values}) AS v (host, attr, holding_s, laptop, converging) WHERE converging),"
-            "landed AS (SELECT build_id FROM ci_build WHERE project = '${sourceSlug}' AND (branch = 'main' OR branch LIKE 'gitea-mq/batch/%') AND pr_number IS NULL AND status = 'succeeded' AND finished_at >= now() - INTERVAL '30 days'),"
-            "builds AS (SELECT c.attr, c.commit_sha, c.outputs_out, c.built FROM (SELECT build_id, CAST(attr AS STRING) AS attr, commit_sha, outputs_out, to_unixtime(finished_at) AS built FROM ci_attribute WHERE ${convergenceHosts.attrs} AND outputs_out IS NOT NULL AND finished_at >= now() - INTERVAL '30 days') AS c JOIN landed AS l ON l.build_id = c.build_id JOIN h ON h.attr = c.attr),"
+            "landed AS (SELECT build_id FROM ci_build WHERE ${projectIn convergence "project"} AND (branch = 'main' OR branch LIKE 'gitea-mq/batch/%') AND pr_number IS NULL AND status = 'succeeded' AND finished_at >= now() - INTERVAL '30 days'),"
+            "builds AS (SELECT c.attr, c.commit_sha, c.outputs_out, c.built FROM (${convergenceHosts.outputs}) AS c JOIN landed AS l ON l.build_id = c.build_id JOIN h ON h.attr = c.attr),"
             "reported AS (SELECT host, attr, m FROM (SELECT host, attr, m, holding_s, row_number() OVER (PARTITION BY host ORDER BY m DESC) AS rn FROM (SELECT DISTINCT r.host, h.attr, h.holding_s, r.m FROM (SELECT CAST(host_name AS STRING) AS host, to_unixtime(date_trunc('minute', greptime_timestamp)) AS m FROM fleet.system_memory_usage_bytes WHERE ${convergenceHosts.laptops} AND greptime_timestamp >= now() - INTERVAL '30 days') AS r JOIN h ON h.host = r.host WHERE h.laptop) AS minutes) AS ranked WHERE rn * 60 = holding_s),"
             "cutoff AS (SELECT host, attr, to_unixtime(now()) - holding_s AS cut FROM h WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported),"
             ''releases AS (SELECT "commit", position, to_unixtime(ts) AS released FROM release),''

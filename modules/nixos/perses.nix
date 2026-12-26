@@ -40,6 +40,14 @@ let
   oldView = "= /projects/fleet/dashboards/devloop";
   oldViewReturn = "301 /projects/fleet/dashboards/change-flow$is_args$args";
 
+  inherit (flakeLib.nixbotBuilds)
+    nameIn
+    onlyIn
+    projectIn
+    repositoriesOf
+    slugsOf
+    ;
+
   persesServingFailures =
     {
       settings,
@@ -234,8 +242,9 @@ let
   # The hosts of the fleet-convergence view's servers table, as the two
   # fragments its query must hold: a VALUES row per host with the hours within
   # which it takes a release (ConvergenceBehind's holding time), whether it is
-  # a laptop and what keeps it from following releases, and the machine checks
-  # the builds are read for. A Mac is shown once it is enrolled.
+  # a laptop and what keeps it from following releases, and the condition on
+  # the machine checks the builds are read for. A Mac is shown once it is
+  # enrolled.
   persesConvergenceHosts =
     {
       hosts,
@@ -244,7 +253,7 @@ let
       laptops,
       machineSystems,
       ...
-    }:
+    }@plan:
     let
       shown = name: !(lib.hasSuffix "-darwin" machineSystems.${name}) || lib.elem name enrolled;
       state =
@@ -263,12 +272,22 @@ let
           let
             class = if lib.hasSuffix "-darwin" machineSystems.${name} then "darwin" else "nixos";
           in
-          "'checks.${machineSystems.${name}}.${class}-${name}'";
+          "checks.${machineSystems.${name}}.${class}-${name}";
       }) (lib.filter shown hosts);
     in
     {
       values = "(VALUES ${lib.concatMapStringsSep ", " (r: r.values) rows}) AS h";
-      attrs = "IN (${lib.concatMapStringsSep ", " (r: r.attr) rows})";
+      attrs =
+        let
+          repositories = repositoriesOf plan;
+          of =
+            repository:
+            ''a."attr" IN (${lib.concatMapStringsSep ", " (r: "'${nameIn repository r.attr}'") rows})'';
+        in
+        if lib.length repositories == 1 then
+          of (lib.head repositories)
+        else
+          "(${lib.concatMapStringsSep " OR " (r: ''(a."project" = '${r.slug}' AND ${of r})'') repositories})";
     };
   # The fragments above the view's servers query does not hold.
   persesConvergenceFailures =
@@ -277,12 +296,56 @@ let
       query = (lib.head dashboard.spec.panels.servers.spec.queries).spec.plugin.spec.query;
     in
     lib.filter (fragment: !(lib.hasInfix fragment query)) (
-      lib.attrValues (persesConvergenceHosts plan)
+      lib.attrValues (persesConvergenceHosts (asCommitted plan))
     );
+  # The one repository whose builds the committed views read, whatever the
+  # plan names.
+  committedSlug = "cameronraysmith/vanixiets";
+  asCommitted = onlyIn committedSlug;
+  # A committed view's text with the builds of the plan's repositories in place
+  # of those of the one it is committed with: in its queries and in the names it
+  # says it counts.
+  persesViewText =
+    plan: text:
+    let
+      # A fragment of a query as the view's JSON holds it.
+      inJSON = fragment: lib.removeSuffix "\"" (lib.removePrefix "\"" (builtins.toJSON fragment));
+      prefixes = lib.remove "" (map (r: r.attrPrefix) (repositoriesOf plan));
+      views = map persesConvergenceHosts [
+        (asCommitted plan)
+        plan
+      ];
+      replaced = [
+        {
+          from = "\"project\" = '${committedSlug}'";
+          to = projectIn plan "\"project\"";
+        }
+        {
+          from = (lib.head views).attrs;
+          to = (lib.last views).attrs;
+        }
+        {
+          from = "[.](nixos|darwin)-";
+          to = "[.]${
+            lib.optionalString (prefixes != [ ]) "(${lib.concatStringsSep "|" prefixes})?"
+          }(nixos|darwin)-";
+        }
+        {
+          from = "${committedSlug} builds";
+          to = "${lib.concatStringsSep " and " (slugsOf plan)} builds";
+        }
+      ];
+    in
+    lib.replaceStrings (map (r: inJSON r.from) replaced) (map (r: inJSON r.to) replaced) text;
 in
 {
   flake.lib = {
-    inherit persesServingFailures persesConvergenceHosts persesConvergenceFailures;
+    inherit
+      persesServingFailures
+      persesConvergenceHosts
+      persesConvergenceFailures
+      persesViewText
+      ;
   };
 
   flake.modules.nixos.perses =
@@ -298,19 +361,30 @@ in
       port = 8095;
       # Copied by content, so the configuration and the restart trigger change
       # only when a resource file does, not with every commit of the flake.
-      resources = builtins.path {
-        path = ./perses/resources;
-        name = "perses-resources";
-      };
+      committed = lib.mapAttrs (file: _: builtins.readFile (./perses/resources + "/${file}")) (
+        builtins.readDir ./perses/resources
+      );
+      texts = lib.mapAttrs (_: persesViewText cfg.convergence) committed;
+      resources =
+        if texts == committed then
+          builtins.path {
+            path = ./perses/resources;
+            name = "perses-resources";
+          }
+        else
+          pkgs.runCommand "perses-resources" { } ''
+            mkdir $out
+            ${lib.concatStrings (
+              lib.mapAttrsToList (file: text: "cp ${pkgs.writeText file text} $out/${file}\n") texts
+            )}
+          '';
       curated = flakeLib.persesCuratedArchives pkgs pkgs.perses-bin;
       servingFailures = persesServingFailures {
         inherit (config.services.perses) settings listenAddress port;
         unit = config.systemd.services.perses;
         vhost = config.services.nginx.virtualHosts.${domain};
         client = config.services.kanidm.provision.systems.oauth2.perses or { };
-        resources = map (f: lib.importJSON (resources + "/${f}")) (
-          lib.attrNames (builtins.readDir resources)
-        );
+        resources = map builtins.fromJSON (lib.attrValues texts);
       };
     in
     {
@@ -323,6 +397,16 @@ in
           failures its native login, its lack of a provider and plain HTTP
           explain; every other clause still holds there.
         '';
+      };
+
+      options.vanixiets.perses.convergence = lib.mkOption {
+        type = lib.types.raw;
+        internal = true;
+        default = flakeLib.fleetConvergence // {
+          inherit (flakeLib) machineSystems;
+        };
+        defaultText = lib.literalExpression "flake.lib.fleetConvergence";
+        description = "The convergence plan whose repositories' builds the views read. Only a test sets it.";
       };
 
       config = {

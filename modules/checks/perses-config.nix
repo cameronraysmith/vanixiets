@@ -334,6 +334,61 @@ let
     macEnrolled.enrolled = convergencePlan.enrolled ++ [ "argentum" ];
     laptopChanged.laptops = [ ];
   };
+  # The views' texts for other repositories name the one they are committed with
+  # only beside the others, so a query that counts builds and spells its
+  # condition another way is found before a switch leaves it behind.
+  committedSlug = "cameronraysmith/vanixiets";
+  switchedPlan = convergencePlan // {
+    sourceSlug = "example/followed";
+    builtBefore = [
+      {
+        slug = committedSlug;
+        attrPrefix = "";
+      }
+    ];
+    built = {
+      slug = "example/builder";
+      attrPrefix = "member-";
+    };
+  };
+  committedOnly =
+    text:
+    let
+      left =
+        lib.replaceStrings
+          [
+            "'example/followed', 'example/builder', '${committedSlug}'"
+            "example/followed and example/builder and ${committedSlug} builds"
+            (lib.replaceStrings [ "\"" ] [ "\\\"" ]
+              (config.flake.lib.persesConvergenceHosts switchedPlan).attrs
+            )
+          ]
+          [
+            ""
+            ""
+            ""
+          ]
+          (config.flake.lib.persesViewText switchedPlan text);
+    in
+    lib.hasInfix committedSlug left;
+  viewTexts = lib.mapAttrs (file: _: builtins.readFile (../nixos/perses/resources + "/${file}")) (
+    builtins.readDir ../nixos/perses/resources
+  );
+  serversText = viewTexts."dashboard-fleet-convergence.json";
+  viewMutants = lib.mapAttrs (_: change: change serversText) {
+    otherSpelling = lib.replaceStrings [ "\"project\\\" = '" ] [ "\"project\\\"='" ];
+    checkMissing = lib.replaceStrings [ ".nixos-magnetite'," ] [ ".nixos-magnetite2'," ];
+  };
+  viewAccepted = lib.filterAttrs (_: text: text != serversText && !switchedServers text) viewMutants;
+  # Whether a switch leaves the servers query without its checks' condition for
+  # each repository, or with a condition on the committed one alone.
+  switchedServers =
+    text:
+    committedOnly text
+    || !lib.hasInfix (config.flake.lib.persesConvergenceHosts switchedPlan).attrs (
+      (lib.head (builtins.fromJSON (config.flake.lib.persesViewText switchedPlan text))
+        .spec.panels.servers.spec.queries).spec.plugin.spec.query
+    );
   clausesCovered = lib.unique (map clauseOf (lib.attrNames mutants));
 in
 {
@@ -365,6 +420,15 @@ in
             }";
           assert lib.assertMsg (convergenceAccepted == { })
             "perses-config: the servers query is accepted for another convergence plan: ${builtins.toJSON (lib.attrNames convergenceAccepted)}";
+          assert lib.assertMsg (lib.filterAttrs (_: committedOnly) viewTexts == { })
+            "perses-config: with another repository built, these views would still read the committed repository's builds alone; write the condition as \"project\" = '<slug>': ${
+              builtins.toJSON (lib.attrNames (lib.filterAttrs (_: committedOnly) viewTexts))
+            }";
+          assert lib.assertMsg (!switchedServers serversText)
+            "perses-config: the servers query does not read each repository's machine checks when nixbot builds another";
+          assert lib.assertMsg
+            (viewAccepted == { } && lib.all (t: t != serversText) (lib.attrValues viewMutants))
+            "perses-config: a servers query a switch would leave behind is accepted: ${builtins.toJSON (lib.attrNames viewAccepted)}";
           pkgs.runCommand "perses-config" { passthru = { inherit failures valid mutants; }; } ''
             ${lib.concatStrings (
               lib.mapAttrsToList (

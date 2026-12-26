@@ -101,6 +101,25 @@ def fleet_convergence_fixture(now):
     ]
 
 
+def fleet_convergence_switched_build(now):
+    """A build of main by the repository nixbot builds after a switch.
+
+    It holds cv-stray's system and a new one for cv-held, under the names that
+    repository's flake gives the checks.
+    """
+    ts = f"to_timestamp({now - CV_HOUR})"
+    commit = "e5" * 20
+    return [
+        'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "branch", "project", "commit_sha") VALUES '
+        f"(9201, {ts}, {ts}, {ts}, 'succeeded', 'main', 'example/builder', '{commit}')",
+        'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "outputs_out", "finished_at", "commit_sha", "branch", "project") VALUES '
+        + ", ".join(
+            f"(9201, 'checks.x86_64-linux.member-nixos-{host}', 'succeeded', '{cv_store(host, system)}', {ts}, '{commit}', 'main', 'example/builder')"
+            for host, system in (("cv-stray", "stray"), ("cv-held", "s5"))
+        ),
+    ]
+
+
 def fleet_convergence_expected(now):
     """Host to on_newest, runs, why, main_commit and builds_behind, release 2 being newest."""
     c = {n: sha[:12] for n, sha in CV_COMMITS.items()}
