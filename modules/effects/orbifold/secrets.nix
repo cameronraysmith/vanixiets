@@ -1,21 +1,31 @@
-# The secrets file nixbot gives the effects of github:sciexp/orbifold: two SSH
-# keys for the public repository sciexp/ironstar, whose main those effects
-# write. projection-deploy-key-ironstar signs the commits that go out and is
-# registered as a signing key of sciexp-bot. projection-push-key-ironstar is the
-# repository's deploy key and only pushes. They are two because GitHub refused
-# as a deploy key a key that is registered as a signing key (observed once, not
-# documented). Both public halves are committed, for registering at the forge.
-# GitHub takes a deploy key for one repository only, hence a pair of generators
-# for each, with the repository's name in them.
+# The secrets file nixbot gives the effects of github:sciexp/orbifold: SSH keys
+# for the public repositories whose main those effects write.
+# projection-deploy-key-ironstar signs all commits that go out, as sciexp-bot.
+# projection-push-key-<repository> only pushes, one for each, since GitHub takes
+# a deploy key for one repository only and refused one that is registered as a
+# signing key (observed once, not documented). The public halves are committed,
+# for registering at the forge.
 { lib, ... }:
 let
-  published = [ "ironstar" ];
+  # Both generators for ironstar. vanixiets has the first alone, whose key was
+  # made before the two were told apart: it pushes, and signs nothing.
+  keyed = [
+    "ironstar"
+    "vanixiets"
+  ];
+  pushKeyed = [ "ironstar" ];
   joiner = "nixbot-secrets-orbifold";
 
   # nixbot takes one file for each repository whose effects it runs, so a unit
   # joins these before nixbot starts: a name for each, and the generator whose
   # `secrets` it is.
-  joined.ironstar = pushKeyOf "ironstar";
+  joined = {
+    ironstar = pushKeyOf "ironstar";
+    vanixiets = keyOf "vanixiets";
+  };
+
+  # Entries that the effects ask for under another name than their file has.
+  names.${keyOf "vanixiets"} = pushKeyOf "vanixiets";
 
   # The joining program gives each entry the condition isDefaultBranch, which
   # keeps it from the run of a pushed tag. A push to main, an event of a pull
@@ -33,8 +43,21 @@ let
   keyOf = repository: "projection-deploy-key-${repository}";
   pushKeyOf = repository: "projection-push-key-${repository}";
   forEach =
-    nameOf: f:
-    lib.genAttrs' published (repository: lib.nameValuePair (nameOf repository) (f repository));
+    repositories: nameOf: f:
+    lib.genAttrs' repositories (repository: lib.nameValuePair (nameOf repository) (f repository));
+  # systemd loads a joined file as a credential, which PID 1 reads as root, so
+  # the default root owner suffices.
+  secretsFile =
+    generator:
+    {
+      secret = true;
+    }
+    // lib.optionalAttrs (lib.elem generator (lib.attrValues joined)) {
+      restartUnits = [
+        "${joiner}.service"
+        "nixbot.service"
+      ];
+    };
 in
 {
   flake.modules.nixos.effects-orbifold-secrets =
@@ -46,9 +69,9 @@ in
     }:
     {
       vanixiets.secrets =
-        forEach keyOf (repository: {
+        forEach keyed keyOf (repository: {
           files = {
-            secrets.secret = true;
+            secrets = secretsFile (keyOf repository);
             "ssh.id_ed25519.pub".secret = false;
           };
 
@@ -72,20 +95,12 @@ in
             rm "$out/ssh.id_ed25519"
           '';
         })
-        // forEach pushKeyOf (repository: {
+        // forEach pushKeyed pushKeyOf (repository: {
           dependencies = [ (keyOf repository) ];
 
           files = {
-            # This key and the signing key above it, in one file. systemd
-            # loads it as a credential, which PID 1 reads as root, so the
-            # default root owner suffices.
-            secrets = {
-              secret = true;
-              restartUnits = [
-                "${joiner}.service"
-                "nixbot.service"
-              ];
-            };
+            # This key and the signing key above it, in one file.
+            secrets = secretsFile (pushKeyOf repository);
             "ssh.id_ed25519.pub".secret = false;
           };
 
@@ -127,7 +142,7 @@ in
           LoadCredential = lib.mapAttrsToList (
             name: generator: "${name}:${config.vanixiets.secrets.${generator}.files.secrets.path}"
           ) joined;
-          ExecStart = "${lib.getExe pkgs.join-effect-secrets} /run/${joiner}/secrets.json ${pkgs.writeText "exceptions.json" (builtins.toJSON exceptions)} ${
+          ExecStart = "${lib.getExe pkgs.join-effect-secrets} /run/${joiner}/secrets.json ${builtins.toFile "exceptions.json" (builtins.toJSON exceptions)} ${builtins.toFile "names.json" (builtins.toJSON names)} ${
             lib.concatMapStringsSep " " (name: "%d/${name}") (lib.attrNames joined)
           }";
           PrivateNetwork = true;
@@ -137,17 +152,17 @@ in
       };
     };
 
-  # The joined file holds the signing key too, so replacing either key makes
-  # the file anew.
+  # ironstar's second file holds the signing key too, so replacing either key
+  # makes that file anew.
   flake.secretRotation.secrets = lib.mapAttrs' (name: lib.nameValuePair "vars:${name}") (
-    forEach keyOf (repository: {
+    forEach keyed keyOf (repository: {
       origin = "generated";
       place = "github-cameron";
       procedure = "regenerate-and-mirror";
       class = "forge-token";
-      mirrors = [ "vars:${pushKeyOf repository}" ];
+      mirrors = lib.optional (lib.elem repository pushKeyed) "vars:${pushKeyOf repository}";
     })
-    // forEach pushKeyOf (repository: {
+    // forEach pushKeyed pushKeyOf (repository: {
       origin = "generated";
       place = "github-cameron";
       procedure = "regenerate-and-mirror";

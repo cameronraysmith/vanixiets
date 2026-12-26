@@ -9,8 +9,8 @@ fail() {
   exit 1
 }
 
-# refused <words of the message> <exceptions> <file>...: no output, and nothing
-# quoted.
+# refused <words of the message> <exceptions> <names> <file>...: no output, and
+# nothing quoted.
 refused() {
   words=$1
   shift
@@ -44,25 +44,41 @@ echo '{"a": {"condition": true, "reason": "r"}}' >exception-for-a
 echo '{"nowhere": {"condition": true, "reason": "r"}, "b": {"condition": true, "reason": "r"}}' >unused
 
 umask 022
-"$join" "$out" none a b null || fail "refused good files"
+"$join" "$out" none none a b null || fail "refused good files"
 [ "$(jq -cS . "$out")" = '{"a":{"condition":"isDefaultBranch","data":{"privateKey":"value-a\n"}},"b":{"condition":"isDefaultBranch","data":{"privateKey":"value-b"}},"i":{"condition":"isDefaultBranch","data":{"privateKey":"value-i"}}}' ] || fail "joined otherwise"
 [ "$(stat -c %a "$out")" = 600 ] || fail "others may read the output"
-"$join" "$out" none b || fail "refused one good file"
+"$join" "$out" none none b || fail "refused one good file"
 [ "$(jq -c 'keys' "$out")" = '["b"]' ] || fail "kept an entry of the last run"
-"$join" "$out" two-exceptions a b branch || fail "refused two exceptions"
+"$join" "$out" two-exceptions none a b branch || fail "refused two exceptions"
 [ "$(jq -c 'map_values(.condition)' "$out")" = '{"a":"isDefaultBranch","b":true,"j":{"isBranch":"x"}}' ] || fail "gave other conditions than the exceptions say"
 
-refused "more than one file has the entry a" none a b a-again
-refused "absent is missing or unreadable" none a absent
-for bad in cut list empty two nothing; do
-  refused "$bad is not one JSON object with entries" none a "$bad"
+echo '{"a": "z"}' >a-as-z
+echo '{"a": "b"}' >a-as-b
+echo '{"nowhere": "z", "a": "y"}' >name-unused
+echo '{"a": 1}' >name-number
+echo '{"a": ""}' >name-empty
+echo '{"z": {"condition": true, "reason": "r"}}' >exception-for-z
+
+"$join" "$out" none a-as-z a b || fail "refused a new name"
+[ "$(jq -cS . "$out")" = '{"b":{"condition":"isDefaultBranch","data":{"privateKey":"value-b"}},"z":{"condition":"isDefaultBranch","data":{"privateKey":"value-a\n"}}}' ] || fail "named otherwise"
+
+refused "more than one entry would be a" none none a b a-again
+refused "more than one entry would be b" none a-as-b a b
+refused "name-unused names what no file has: nowhere" none name-unused a b
+refused "another condition than expected has the entry z" exception-for-z a-as-z a b
+for bad in absent cut list two nothing name-number name-empty; do
+  refused "$bad does not give each entry a name" none "$bad" a b
 done
-refused "no file to join" none
-refused "no JSON object is the entry h" none a bare
-refused "unused names what no file has: nowhere" unused a b
-refused "another condition than expected has the entry j" none a branch
-refused "another condition than expected has the entry k" none a false
-refused "another condition than expected has the entry a" exception-for-a a b
+refused "absent is missing or unreadable" none none a absent
+for bad in cut list empty two nothing; do
+  refused "$bad is not one JSON object with entries" none none a "$bad"
+done
+refused "no file to join" none none
+refused "no JSON object is the entry h" none none a bare
+refused "unused names what no file has: nowhere" unused none a b
+refused "another condition than expected has the entry j" none none a branch
+refused "another condition than expected has the entry k" none none a false
+refused "another condition than expected has the entry a" exception-for-a none a b
 for bad in absent cut list two nothing no-reason no-condition empty-reason; do
-  refused "$bad does not give each exception a condition and a reason" "$bad" a b
+  refused "$bad does not give each exception a condition and a reason" "$bad" none a b
 done

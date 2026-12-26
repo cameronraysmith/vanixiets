@@ -18,6 +18,8 @@ let
         coreutils
         jq
       ];
+      # jq's variables stand in single quotes.
+      excludeShellChecks = [ "SC2016" ];
       inherit text;
       meta = {
         description = "Join nixbot secrets files into one and give each entry a condition";
@@ -38,8 +40,11 @@ let
     several-documents = without "length == 1 and (.[0] | type == \"object\" and length" "(.[0] | type == \"object\" and length";
     stale-kept = without "rm -f \"$out\"\n" "";
     readable-by-others = without "umask 077\n" "";
-    first-file-alone = without "  add | with" "  .[0] | with";
-    condition-not-added = without "with_entries(.value.condition = expected(.key))" "with_entries(.)";
+    first-file-alone = without "def entries: .[] |" "def entries: .[0] |";
+    condition-not-added = without "[entries | .value.condition = expected(.key)]" "[entries]";
+    names-ignored = without " | .key |= ($names[0][.] // .)" "";
+    names-unchecked = without "all(.[]; type == \"string\" and length > 0)" "true";
+    unnamed-accepted = without "[ -z \"$unnamed\" ]" "true";
     exceptions-ignored = without "if $exceptions[0] | has($name)" "if false";
     shapeless-accepted = without "[ -z \"$shapeless\" ]" "true";
     unused-accepted = without "[ -z \"$unused\" ]" "true";
