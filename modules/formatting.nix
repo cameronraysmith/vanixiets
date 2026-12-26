@@ -34,7 +34,13 @@
       pre-commit.settings = {
         package = pkgs.prek;
         hooks.treefmt.enable = true;
-        hooks.gitleaks.enable = true;
+        # gitleaks' own staged scan stops at the first warning git writes and
+        # still passes; this one parses git's diff before gitleaks sees it.
+        hooks.gitleaks = {
+          enable = true;
+          entry = lib.getExe' self'.packages.vanixiets-publish "scan-staged-secrets";
+          args = [ ];
+        };
         hooks.comment-gate = {
           enable = true;
           name = "comment-gate";

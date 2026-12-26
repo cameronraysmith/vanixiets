@@ -52,5 +52,16 @@ Both commands take the checkout's jj lock (flock(2) on `$VANIXIETS_JJ_LOCK`, `/t
 nixbot evaluates and builds every pull request, treefmt runs as a check, and `--auto` enqueues only once the required checks `nixbot/nix-eval`, `nixbot/nix-build` and `nixbot/effects` pass, so a failing change stops in the queue rather than on `main`.
 Run `just comment-gate <change>` and `just prose-gate <change>` on each commit before publishing, and `prek run --files <paths>` on your own paths, when you want that feedback earlier.
 
-`passthru.tests.self-test` (`checks.<system>.package-vanixiets-publish-test-self-test`) runs `test_publish.py`: the body and the reference scan against `fixtures/`, and both commands against a scratch jj checkout of a local remote with `fake_gh.py` as `gh` and the two gates the package wraps.
-It then runs one test against each mutant of `publish.py` in `package.nix`, each with one property of the gates' place removed (every gate or the prose gate skipped, run after the push, run on the tip only, or a gate that cannot finish taken as passing), and fails unless that test fails on an assertion.
+The package also holds `scan-staged-secrets`, the prek hook `gitleaks` (`modules/formatting.nix`).
+It scans the lines the index adds to `HEAD` with gitleaks and the staged `.gitleaks.toml`, prints `SECRET_FOUND <path>:<line>: <rule>` without the secret, and fails with `SECRET_SCAN_FAILED` when the scan did not finish.
+gitleaks' own `git --staged` mode stops at the first warning git writes to standard error, such as one about a pattern in `.gitattributes`, and then reports no leaks with exit status 0.
+So `secret_scan.py` reads git's diff itself and gives gitleaks plain files, each ending in a planted token.
+A missing token fails the scan, whether gitleaks skipped the file or the configuration silences the token's rule, unless `.gitleaks.toml` or gitleaks' defaults allow the file's path; such a file is named.
+A path pattern beginning with `^` allows nothing, because the scan puts a directory before each path.
+
+A false finding is allowed by `gitleaks:allow` on its line or by an entry in `.gitleaks.toml`.
+`.gitleaksignore` does not count here, on purpose, unlike in the flake's `gitleaks` check: a renamed file adds all its lines, so an old finding listed only there is reported again, and the remedy is the mark on its line.
+A binary file is scanned as text and may be refused for a pattern in its bytes, and the remedy is an allowed path in `.gitleaks.toml`.
+
+`passthru.tests.self-test` (`checks.<system>.package-vanixiets-publish-test-self-test`) runs `test_publish.py`: the body and the reference scan against `fixtures/`, and both commands against a scratch jj checkout of a local remote with `fake_gh.py` as `gh` and the two gates the package wraps, and the hook against a scratch git repository.
+It then runs one test against each mutant of `publish.py` or `secret_scan.py` in `package.nix`, each with one property removed (a gate skipped, run after the push, or taken as passing when it cannot finish; a scan that a git warning cuts short), and fails unless that test fails on an assertion.
