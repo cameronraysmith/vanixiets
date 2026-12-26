@@ -6,7 +6,7 @@ sidebar:
 ---
 
 Magnetite carries one Nix CI build service, [nixbot](https://github.com/Mic92/nixbot), served at `nixbot.scientistexperience.net`.
-It is one service that evaluates with a bundled nix-eval-jobs and builds through the host's nix daemon, and it serves both of the fleet's GitHub repositories, `cameronraysmith/vanixiets` and `sciexp/ironstar`.
+It is one service that evaluates with a bundled nix-eval-jobs and builds through the host's nix daemon, and it serves the GitHub repositories `sciexp/orbifold` and `sciexp/ironstar`.
 It replaced [buildbot-nix](https://github.com/nix-community/buildbot-nix), which no longer runs anywhere in the fleet.
 
 ## How the service is composed
@@ -33,7 +33,9 @@ It is set by hand on the forge and is not something the machine can assert or re
 `services.nixbot.github.topic` is null.
 Its default, `build-with-buildbot`, performs a one-shot import of every repository carrying that topic against an empty database.
 
-`services.nixbot.github.repoAllowlist` names the two repositories explicitly, and `checks.x86_64-linux.nixbot-wiring` asserts that the allowlist admits both.
+`services.nixbot.github.repoAllowlist` names the repositories explicitly.
+vanixiets is on it under its old and its new name, `cameronraysmith/vanixiets` and `sciexp/vanixiets`, but nixbot does not build it: it is written from `sciexp/orbifold`, whose builds cover it.
+Its project is disabled in nixbot's database at every start of the service, and stays listed because nixbot deletes a disabled project it no longer finds, with its builds and logs (`modules/nixos/nixbot.nix`).
 
 ## Verdicts and the merge queue
 

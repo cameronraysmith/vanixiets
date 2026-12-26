@@ -9,7 +9,7 @@
 # the name off the evaluated unit, so it exercises nixbot's own module code
 # rather than a transcription of it. It also pins the facts that span modules
 # or upstream behaviour: the unit's memory/OOM knob set, the binary-cache
-# uploader set, that nixbot serves both GitHub repositories, that every
+# uploader set, that the allowlist admits both GitHub repositories, that every
 # declared effect secret is read by some trigger unless it is a signing
 # secret whose holder effect is not yet declared, which the check's output
 # names on every build, that nixbot evaluates and builds exactly
@@ -202,7 +202,8 @@
               readUndeclared = secretRuleCase [ ] { release = readingOnMain [ "GITHUB_TOKEN" ]; };
             };
 
-            # nixbot serves both repositories.
+            # Admitted is not built: vanixiets' project is disabled
+            # (modules/nixos/nixbot.nix) and keeps its record by staying listed.
             nixbotAdmitsVanixiets = nixbotAdmits "cameronraysmith/vanixiets";
             nixbotAdmitsIronstar = nixbotAdmits "sciexp/ironstar";
 
@@ -262,7 +263,6 @@
             # so nixbot loads a credential for each and their effects run
             # rather than stopping at a missing-secret guard.
             effectsCredentialNames = [
-              "effects-secret__github_colon_cameronraysmith_slash_vanixiets"
               "effects-secret__github_colon_sciexp_slash_ironstar"
               "effects-secret__github_colon_sciexp_slash_orbifold"
             ];

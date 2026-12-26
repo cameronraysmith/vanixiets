@@ -78,14 +78,19 @@ let
   # dashboards count its builds beside the followed repository's
   # (flake.lib.nixbotBuilds).
   built = {
-    slug = sourceSlug;
-    attrPrefix = "";
+    slug = "sciexp/orbifold";
+    attrPrefix = "vanixiets-";
   };
   # The repositories nixbot built this flake in before, each a value `built`
   # had. The store keeps builds under the name their repository had, so a
   # change of `built`, or of an address that changes `sourceSlug`, puts the
   # value left behind here for as long as its builds are read, 30 days.
-  builtBefore = [ ];
+  builtBefore = [
+    {
+      slug = "cameronraysmith/vanixiets";
+      attrPrefix = "";
+    }
+  ];
   # A path of the flake, from the repository's top.
   inSource =
     path:

@@ -288,6 +288,8 @@ In particular the key is in the run's sandbox for the whole run, in nixbot's rea
 
 ## Dependency updates
 
+Renovate's unit on magnetite is switched off, because it writes to the public repository, which is written from `sciexp/orbifold`; what follows describes it as it runs when `services.renovate.enable` is true.
+
 [Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads its repository configuration from `.github/renovate.json`.
 It acts as its own GitHub App, `vanixiets-renovate`, installed on this repository only.
 Each run's privileged `ExecStartPre` mints a one-hour installation token from the App's private key, the `renovate-github-app-secret-key` clan vars generator on magnetite, and the key itself never reaches Renovate's process; `RuntimeMaxSec` stops a run at 55 minutes, before the token expires.
