@@ -139,6 +139,16 @@
       # flake.modules.nixos.nix-daemon-probe on every host running the
       # daemon (flake.lib.nixDaemonWorkers).
       "nix_daemon_busy_worker_age_seconds"
+      # GitHub's last accepted delivery to the merge queue, which
+      # MergeQueueDeaf reads: written to the textfile collector by
+      # flake.modules.nixos.queue-delivery-probe on magnetite.
+      config.flake.lib.queueDeliveryProbe.seriesName
+      # The last push to main past the merge queue, which
+      # MainMovedOutsideQueue reads: written to the textfile collector by
+      # flake.modules.nixos.queue-bypass-probe on magnetite.
+      config.flake.lib.queueBypassProbe.seriesName
+      # Journal lines that probe could not read, which QueueJournalUnread reads.
+      config.flake.lib.queueBypassProbe.unreadSeriesName
     ]
     ++ lib.optionals (
       config.flake.lib.meshWebServices != { }

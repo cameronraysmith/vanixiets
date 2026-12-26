@@ -18,7 +18,9 @@
 }:
 let
   inherit
-    ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "omnigraph-studio"; })
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+      name = "omnigraph-studio";
+    })
     pin
     pinPlan
     ;

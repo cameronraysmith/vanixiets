@@ -74,6 +74,10 @@ in
   # would not run: the shared-build-effects patch gives each such commit the
   # effects step under its own branch. It rewrites lines that the
   # gated-reuse-effects-summary patch adds, so it applies after that one.
+  # Neither gave such a commit's onEvent effects their run: a pull request
+  # sharing a build got no build_finished, so a required status set by one
+  # never came and the queue waited for ever. The shared-build-events patch
+  # delivers the events to each sharing head once, after the two before it.
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
   #
@@ -89,6 +93,7 @@ in
     ./nixbot-upload-local-outputs.patch
     ./nixbot-pushed-branch.patch
     ./nixbot-shared-build-effects.patch
+    ./nixbot-shared-build-events.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with
@@ -118,7 +123,6 @@ in
       # evaluates with (services.nixbot.packages.nix-eval-jobs below).
       imports = [
         flakeModules.magnetite-memory-budget
-        flakeModules.fleet-converge-observations
         (
           {
             lib,
@@ -372,12 +376,6 @@ in
       # extra evaluation arguments, so the setting is scoped to its unit.
       systemd.services.nixbot.environment.NIX_CONFIG = "allow-import-from-derivation = false";
 
-      # advance-waves' observations, written on this host by
-      # fleet-converge-observations.service, reach the effect read-only. bwrap
-      # aborts on a missing source, so the bind comes only with the writer,
-      # whose tmpfiles rule creates the directory.
-      services.nixbot.effects.extraSandboxPaths = lib.optional config.services.fleet-converge-observations.enable flakeLib.fleetConvergeObservations.directory;
-
       # Names the evaluator in each `evaluation finished` record
       # (nixbot-evaluation-record.patch) as "<evaluator> <version>": a wrapped
       # evaluator's `unwrapped.evaluator`, or nix-eval-jobs for nixbot's own.
@@ -400,6 +398,29 @@ in
       services.nixbot.packages.nix-eval-jobs = lib.mkIf config.services.nixEvalLock.enable (
         config.services.nixEvalLock.wrap config.vanixiets.nixbot.ietsEvaluator
       );
+
+      # nixbot builds and runs effects for a repository while its row in
+      # `projects` is enabled. Taking its name off repoAllowlist does not stop
+      # that: it only ends the row's updates (nixbot/repos.py), and events are
+      # matched by GitHub's repository id, which a transfer keeps. So the row
+      # named here is set at each start, over the web page's switch. A name
+      # must stay on the allowlist while its row is disabled: discovery deletes
+      # a disabled row it no longer finds, and its builds and logs with it.
+      systemd.services.nixbot.serviceConfig.ExecStartPre =
+        let
+          vanixiets = {
+            id = "807284872";
+            enabled = true;
+          };
+        in
+        "${lib.getExe' config.services.postgresql.package "psql"} -X -q -v ON_ERROR_STOP=1 -h /run/postgresql -d nixbot -f ${pkgs.writeText "nixbot-project-enabled.sql" ''
+          SELECT to_regclass('projects') IS NOT NULL AS migrated \gset
+          \if :migrated
+          UPDATE projects SET enabled = ${lib.boolToString vanixiets.enabled}, updated_at = now()
+          WHERE forge = 'github' AND forge_repo_id = '${vanixiets.id}'
+            AND enabled <> ${lib.boolToString vanixiets.enabled};
+          \endif
+        ''}";
 
       services.nixbot.packages.nixbot =
         options.services.nixbot.packages.nixbot.default.overridePythonAttrs

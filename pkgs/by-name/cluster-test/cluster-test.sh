@@ -59,7 +59,7 @@ case $(uname -sm) in
   *) die "the tests run on a Mac with Apple silicon or on x86_64 Linux" ;;
 esac
 
-root=$(git rev-parse --show-toplevel) || die "run this in a checkout of the repository"
+root=$(vanixiets-root) || die "run this in a checkout of the repository"
 cd "$root"
 mkdir -p logs/cluster
 log=logs/cluster/$name-$(date +%Y%m%d-%H%M%S).log

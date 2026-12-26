@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# Resolves repo root via git rev-parse --show-toplevel.
 set -euo pipefail
 
 case "${1:-}" in
@@ -24,7 +23,7 @@ EOF
     ;;
 esac
 
-repo_root=$(git rev-parse --show-toplevel)
+repo_root=$(vanixiets-root)
 cd "$repo_root/packages"
 
 shopt -s nullglob

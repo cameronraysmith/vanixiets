@@ -11,6 +11,10 @@
 # host lacks, which ends when the key is there and not at a push; a replaced
 # key beside the earlier one; files re-encrypted without a change of key; a
 # key file or key.json that cannot be read; a host with no attributed commit.
+# Over the same repository: a release with other files than its Main: commit,
+# a commit that main or deploy-proposed does not hold as last fetched, which
+# writes nothing and is accepted once a fetch brings it, a branch that is
+# missing, and a release on a commit that is none.
 # The rows of _machine-key-rule.nix are the deployer's check's too.
 # No output may hold an identity. keyMutants names the mutant of each rule.
 # Then the gate runs whole, on the PATH of its unit and no other program,
@@ -31,7 +35,8 @@
 # priority after an hour, not before, not again, and tried again after a
 # failed post; the file survives a restart that empties /run and /tmp, an
 # acceptance removes it, and an observe-only host keeps none and posts
-# nothing. Each of those has a mutant that fails with its message.
+# nothing. A release with other files is posted at once, once, at high
+# priority, whatever else refuses it. Each of those has a mutant that fails with its message.
 # A pending generation waits while another watcher runs, and none is armed;
 # this generation's own watcher is replaced, and one left behind for a release
 # comin never took is ended, while one whose release comin has, or whose host
@@ -152,6 +157,9 @@ in
           descends.${m1} = true;
           heldKeys = [ "age1fixture" ];
           namedKeys = [ "age1fixture" ];
+          ownFiles = true;
+          onMain = true;
+          proposed = true;
           watchers = [ ];
         };
         generation = {
@@ -979,6 +987,45 @@ in
             case = "rule";
             says = "emptyKeyJson: accepted, not machine-key";
           };
+          otherFilesTaken = {
+            from = [ "trees[0].stdout == trees[1].stdout if" ];
+            to = [ "True if" ];
+            case = "otherTree";
+            says = "otherTree: accepted, not other-files";
+          };
+          offMainTaken = {
+            from = [ "{0: True, 1: False}" ];
+            to = [ "{0: True, 1: True}" ];
+            case = "mainBehind";
+            says = "mainBehind: accepted, not off-main";
+          };
+          unproposedTaken = {
+            from = [ "any(main_of(m) == main for" ];
+            to = [ "any(main_of(m) for" ];
+            case = "proposedBehind";
+            says = "proposedBehind: accepted, not unproposed";
+          };
+          mainsMessagesRead = {
+            from = [ '', "--not", MAIN)'' ];
+            to = [ ")" ];
+            case = "namedOnMain";
+            says = "namedOnMain: accepted, not unproposed";
+          };
+          unreadTaken = {
+            from = [ "if facts.get(name) is None]" ];
+            to = [ "if False]" ];
+            case = "proposedMissing";
+            says = "proposedMissing: accepted, not unproven";
+          };
+          # A branch not fetched yet condemns the release for good.
+          behindRejected = {
+            from = [ "                refuse(code, text)\n" ];
+            to = [
+              "                refuse(code, text)\n                result[\"append\"].append({\"host\": host, \"kind\": \"rejected\", \"rejected\": deploy, \"commit\": main, \"reason\": code})\n"
+            ];
+            case = "mainBehind";
+            says = "mainBehind: the record changed";
+          };
           # The gate itself, whose package lacks age.
           withoutAge = {
             from = [ ];
@@ -1012,8 +1059,8 @@ in
           says = "posted under an hour";
         };
         repost = {
-          from = [ ''if held["posted"] or (now'' ];
-          to = [ "if (now" ];
+          from = [ ''if held["posted"] or (not urgent'' ];
+          to = [ "if (not urgent" ];
           says = "posted a second time";
         };
         keptOnAccept = {
@@ -1027,7 +1074,7 @@ in
           says = "an observe-only host posted";
         };
         noRetry = {
-          from = [ "            state = held\n" ];
+          from = [ "            state = {**state, \"posted\": False}\n" ];
           to = [ "" ];
           says = "the failed post was not tried again";
         };
@@ -1035,6 +1082,21 @@ in
           from = [ "    if codes and codes <= LAPTOP_CODES:\n        return None, None\n" ];
           to = [ "" ];
           says = "a laptop in use posted";
+        };
+        otherFilesWaits = {
+          from = [ "(not urgent and lasted" ];
+          to = [ "(lasted" ];
+          says = "other files were not posted at once";
+        };
+        otherFilesBehind = {
+          from = [ ''(urgent or result["refusals"])[0]'' ];
+          to = [ ''result["refusals"][0]'' ];
+          says = "wrong post of other files";
+        };
+        otherFilesQuiet = {
+          from = [ ''"high" if urgent else "default"'' ];
+          to = [ ''"default"'' ];
+          says = "wrong post of other files";
         };
       };
     in
@@ -1149,6 +1211,10 @@ in
             headD=$head
             git -C "$work" update-ref refs/heads/deploy "$head"
             git clone -q --bare "$work" "$TMPDIR/comin.git"
+            # The branches as comin's fetch leaves them. The line of deploy
+            # heads has the form of the proposals'.
+            git -C "$TMPDIR/comin.git" update-ref refs/remotes/origin/main "$D"
+            git -C "$TMPDIR/comin.git" update-ref refs/remotes/origin/deploy-proposed "$headD"
 
             # repo_case NAME HOST ATTRIBUTED HEAD: the fixture and record of
             # HOST pending deploy head HEAD, attributed to ATTRIBUTED by a
@@ -1277,8 +1343,62 @@ in
               verdict unattributedNotHeld needs-push,machine-key
               waiting_for unattributedNotHeld "$B" needs-push machine-key
             }
+            # proof NAME HEAD: the case NAME of HEAD, judged against a copy of
+            # comin's repository, $seen, whose branches the case changes.
+            proof() {
+              cat "$TMPDIR/keys/new" >"$TMPDIR/$1.key"
+              repo_case "$1" cinnabar "$A" "$2"
+              seen=$TMPDIR/$1.git
+              rm -rf "$seen"
+              cp -r "$TMPDIR/comin.git" "$seen"
+              jq --arg seen "$seen" '.repository = $seen' "$TMPDIR/$1.fixture.json" >"$TMPDIR/$1.json"
+              mv "$TMPDIR/$1.json" "$TMPDIR/$1.fixture.json"
+            }
+            # B's release with a file of C's tree.
+            otherTree() {
+              proof otherTree "$(git -C "$work" commit-tree "$C^{tree}" -p "$headA" -p "$B" -m "deploy: main $B" -m "Main: $B")"
+              git -C "$seen" fetch -q "$work" "$(jq -r .generation.deploy "$TMPDIR/otherTree.fixture.json")"
+              verdict otherTree other-files
+              unchanged otherTree
+            }
+            # behind NAME BRANCH AT WANT: BRANCH of comin's repository is at AT,
+            # or missing for `-`: WANT, which writes nothing, and accepted
+            # once a fetch brought the branch.
+            behind() {
+              proof "$1" "$headB"
+              now_at=$(git -C "$seen" rev-parse "refs/remotes/origin/$2")
+              if [ "$3" = - ]; then git -C "$seen" update-ref -d "refs/remotes/origin/$2"
+              else git -C "$seen" update-ref "refs/remotes/origin/$2" "$3"; fi
+              verdict "$1" "$4"
+              unchanged "$1"
+              git -C "$seen" update-ref "refs/remotes/origin/$2" "$now_at"
+              verdict "$1" accepted
+            }
+            mainBehind() { behind mainBehind main "$A" off-main; }
+            proposedBehind() { behind proposedBehind deploy-proposed "$headA" unproposed; }
+            mainMissing() { behind mainMissing main - unproven; }
+            proposedMissing() { behind proposedMissing deploy-proposed - unproven; }
+            # A commit of main whose message names B, below the first proposal.
+            namedOnMain() {
+              proof namedOnMain "$headB"
+              git -C "$seen" update-ref refs/remotes/origin/main "$(git -C "$seen" commit-tree "$D^{tree}" -p "$D" -m landed -m "Main: $B")"
+              landed=$(git -C "$seen" rev-parse refs/remotes/origin/main)
+              git -C "$seen" update-ref refs/remotes/origin/deploy-proposed \
+                "$(git -C "$seen" commit-tree "$landed^{tree}" -p "$landed" -m "deploy: main $landed" -m "Main: $landed")"
+              verdict namedOnMain unproposed
+              unchanged namedOnMain
+            }
+            # B's release on a commit that is no release.
+            onStray() {
+              stray=$(git -C "$work" commit-tree "$C^{tree}" -p "$headA" -m stray)
+              onStrayHead=$(deploy_head "$B" "$stray")
+              proof onStray "$onStrayHead"
+              git -C "$seen" fetch -q "$work" "$onStrayHead"
+              verdict onStray accepted
+              unchanged onStray
+            }
             GATE=$packaged
-            for case in rule inDirectory notHeld pushed replaced otherFiles unattributed unattributedNotHeld; do
+            for case in otherTree mainBehind proposedBehind mainMissing proposedMissing namedOnMain onStray rule inDirectory notHeld pushed replaced otherFiles unattributed unattributedNotHeld; do
               "$case" >"$TMPDIR/key.log" 2>&1
               if [ -s "$TMPDIR/key.log" ]; then
                 cat "$TMPDIR/key.log"
@@ -1385,8 +1505,8 @@ in
             esac
             refusal_judge() {
               jq --arg record "$4" --arg now "$3" --argjson observe "$2" --arg root "$REFUSAL_ROOT" --arg refusal "$REFUSAL" \
-                --argjson laptop "''${5:-false}" '
-                .record = $record | .now = $now | .config.observeOnly = $observe
+                --argjson laptop "''${5:-false}" --argjson own "''${6:-true}" '
+                .record = $record | .now = $now | .config.observeOnly = $observe | .facts.ownFiles = $own
                 | .config.refusal = $root + $refusal | .config.refusalPostAfter = ${toString rendered.refusalPostAfter}
                 | .config.post = $root + ${builtins.toJSON rendered.post}
                 | if $laptop then .config.laptop = true | .facts.idleSeconds = 0 | .facts.onAC = true else . end
@@ -1445,6 +1565,18 @@ in
               refusal_judge "$gate" false 2026-11-30T20:00:01.000Z "$REFUSAL_ROOT/clear.jsonl" true
               [ "$(sent)" = "$before" ] || echo "refusal: a laptop in use posted"
               [ ! -e "$REFUSAL_ROOT$REFUSAL" ] || echo "refusal: a laptop in use kept a refusal file"
+              # Other files, beside a hold.
+              rm -f "$REFUSAL_ROOT/posts"
+              refusal_judge "$gate" false 2026-11-30T23:00:00.000Z "$held" false false
+              [ "$(sent)" = 1 ] || echo "refusal: other files were not posted at once"
+              refusal_judge "$gate" false 2026-11-30T23:05:00.000Z "$held" false false
+              refusal_judge "$gate" false 2026-12-01T01:00:00.000Z "$held" false false
+              [ "$(sent)" -le 1 ] || echo "refusal: other files were posted a second time"
+              jq -se --arg deploy "${builtins.substring 0 12 base.generation.deploy}" 'length == 1 and (.[0]
+                | any(.args[]; . == "Priority: high")
+                and (.message | contains("other-files: \($deploy) has other files than its main 222222222222")))' \
+                "$REFUSAL_ROOT/posts" >/dev/null 2>&1 \
+                || echo "refusal: wrong post of other files: $(cat "$REFUSAL_ROOT/posts" 2>/dev/null)"
             }
             refusal_sequence fleet-converge-gate ${rendered.refusal} >"$TMPDIR/refusal.log"
             if [ -s "$TMPDIR/refusal.log" ]; then cat "$TMPDIR/refusal.log"; failed=1; fi
@@ -1456,7 +1588,7 @@ in
               cp ${clearRecord} "$REFUSAL_ROOT/advised.jsonl"
               chmod +w "$REFUSAL_ROOT/advised.jsonl"
               for at in 2026-11-30T21:00:00.000Z 2026-11-30T22:00:01.000Z; do
-                jq --arg now "$at" --arg record "$REFUSAL_ROOT/advised.jsonl" ".now = \$now | .record = \$record | .config.laptop = false | $1" \
+                jq --arg now "$at" --arg record "$REFUSAL_ROOT/advised.jsonl" ".now = \$now | .record = \$record | .config.laptop = false | .facts.ownFiles = true | $1" \
                   "$REFUSAL_ROOT/idle.json" >"$REFUSAL_ROOT/fixture.json"
                 fleet-converge-gate --judge "$REFUSAL_ROOT/fixture.json" >/dev/null
               done
@@ -1506,11 +1638,15 @@ in
             git -C "$TMPDIR/live-repo" add -A
             git -C "$TMPDIR/live-repo" commit -q -m live
             live_main=$(git -C "$TMPDIR/live-repo" rev-parse HEAD)
-            jq --arg repo "$TMPDIR/live-repo" --arg message "deploy: main $live_main
+            live_head=$(git -C "$TMPDIR/live-repo" commit-tree "$live_main^{tree}" -p "$live_main" -m "deploy: main $live_main" -m "Main: $live_main")
+            git -C "$TMPDIR/live-repo" update-ref refs/remotes/origin/main "$live_main"
+            git -C "$TMPDIR/live-repo" update-ref refs/remotes/origin/deploy-proposed "$live_head"
+            jq --arg repo "$TMPDIR/live-repo" --arg head "$live_head" --arg message "deploy: main $live_main
 
             Main: $live_main" '
                 .builder.repository_path = $repo
                 | .store.generations[0].source.git.selected_commit_msg = $message
+                | .store.generations[0].source.git.selected_commit_id = $head
                 | .fetcher.git_repository_status.remotes[0].main.commit_msg = $message
               ' ${cominState} >"$TMPDIR/comin-state.json"
             # The live host runs one system and starts from another.

@@ -6,7 +6,8 @@
 # are what the commit gives. Take commits from nixkube's branch `tested`: only
 # those have a published image. An entry of the images files without `hashes`
 # gets them, by the digest it names.
-cd "$(git rev-parse --show-toplevel)/modules/kubernetes"
+root=$(vanixiets-root)
+cd "$root/modules/kubernetes"
 commit=${1:-$(sed -n '1s/.*nixkube //p' nixkube/nixkube.yaml)}
 
 # pin NAME TAG DIGEST: the image's entry.

@@ -46,6 +46,8 @@ in
         zt-dns
         nixbot
         gitea-mq
+        queue-bypass-probe
+        queue-delivery-probe
         renovate
         gitea
         sso-gateway
@@ -298,17 +300,13 @@ in
             perses-password = [ "perses" ];
             # Sorted, because `actual` is naturalSorted: the regulators that
             # read the store, devloop-reconcile, fleet-alert,
-            # greptimedb-envelope and otel-envelope's hourly budget, and
-            # fleet-converge-observations while it is enabled.
-            regulator-password = lib.naturalSort (
-              [
-                "devloop-reconcile"
-                "fleet-alert"
-                "greptimedb-envelope"
-                "otel-envelope"
-              ]
-              ++ lib.optional config.services.fleet-converge-observations.enable "fleet-converge-observations"
-            );
+            # greptimedb-envelope and otel-envelope's hourly budget.
+            regulator-password = [
+              "devloop-reconcile"
+              "fleet-alert"
+              "greptimedb-envelope"
+              "otel-envelope"
+            ];
           };
           credentialSource = entry: lib.concatStringsSep ":" (lib.drop 1 (lib.splitString ":" entry));
           holdersOf =

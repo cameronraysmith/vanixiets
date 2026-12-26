@@ -8,7 +8,7 @@
 # so the check is on one system.
 { self, lib, ... }:
 let
-  caches = import ../../lib/caches.nix;
+  caches = self.lib.caches;
   nixConfig = (import ../../flake.nix).nixConfig or { };
   compare =
     what: flakeName: flakeList: cachesList:

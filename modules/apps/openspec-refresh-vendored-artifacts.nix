@@ -8,6 +8,7 @@
     {
       pkgs,
       lib,
+      config,
       ...
     }:
     {
@@ -24,7 +25,8 @@
               pkgs.fd
               pkgs.ripgrep
               pkgs.gnused
-              pkgs.git # repo root via git rev-parse; the asset rewrite targets the worktree
+              pkgs.git
+              config.packages.vanixiets-root # the asset rewrite targets the worktree
             ];
             text = builtins.readFile ./openspec-refresh-vendored-artifacts.sh;
           }

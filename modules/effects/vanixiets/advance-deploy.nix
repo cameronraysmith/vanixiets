@@ -1,7 +1,7 @@
 # advance-deploy-effect: the advance-deploy effect's program, an App token
 # narrowed to contents write and then pkgs/by-name/advance-deploy. No effect
-# in ./effects.nix runs it. Declaring it needs the rulesets on deploy,
-# deploy-wave-* and deploy-proposed in place, a main trigger with the
+# in ./effects.nix runs it. Declaring it needs the rulesets on deploy and
+# deploy-proposed in place, a main trigger with the
 # argument `propose`, a schedule trigger with `move`, whose runs may overlap
 # (./registry.nix). It holds the App's two secrets and no signing key.
 { config, lib, ... }:
@@ -10,8 +10,6 @@ let
   inherit (config.flake.lib.fleetConvergence)
     signers
     allowedSignersText
-    waves
-    branchOf
     source
     sourceSlug
     ;
@@ -51,7 +49,6 @@ in
                 remote=${lib.escapeShellArg source.address}
                 slug=${lib.escapeShellArg sourceSlug}
                 allowed_signers=${allowedSigners}
-                wave_branches=(${lib.escapeShellArgs (lib.drop 1 (lib.imap1 (k: _: branchOf k) waves))})
                 ${builtins.readFile ./github-app-token.sh}
                 ${builtins.readFile ./advance-deploy.sh}
               '';

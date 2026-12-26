@@ -3,8 +3,8 @@
 # effect's program (modules/effects/vanixiets/advance-deploy.nix) runs it with
 # the App's token; checks.x86_64-linux.advance-deploy-rehearsal runs it, and
 # mutants built from `programText` and `branchText`, against local bare
-# repositories. Its git steps are ./deploy_branch.py, which release-deploy and
-# advance-waves import too through `passthru.branchModule`.
+# repositories. Its git steps are ./deploy_branch.py, which the
+# other programs around `deploy` import through `passthru.branchModule`.
 {
   lib,
   writers,

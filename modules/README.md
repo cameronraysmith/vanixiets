@@ -6,6 +6,7 @@ created: 2026-08-25
 ## Nix module tree
 
 Every `.nix` file under this directory is a flake-parts module, discovered automatically by `import-tree` rather than listed in an import set. `import-tree` skips a path with an underscore at the start of any part; `checks/structure/skipped-paths.nix` names each such path with its reason, and a new one without an entry fails the gate.
+Nix code outside this directory stands only in the places the same check names, such as `pkgs/`; a `.nix` file anywhere else in the repository fails the gate.
 A module assigns `deferredModule` values into class-organised namespaces, `flake.modules.nixos.*`, `flake.modules.darwin.*` and `flake.modules.homeManager.*`, and host compositions import those named modules.
 
 Adding a file is enough to activate it: there is no registration step, so a file placed in this tree takes effect on the next evaluation whether or not that was intended.
@@ -140,7 +141,7 @@ What the commands below report is what the fleet description composes at a commi
 ## Host registry
 
 Each fleet member is one typed record, `flake.fleet.hosts.<name>` (`lib/hosts.nix`); `flake.lib.hosts` is its read-only alias.
-A record declares `system` (null for a phone), endpoints, deploy user, services, ZeroTier address, memory, `nixClassic`, `machineCheck`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
+A record declares `system` (null for a phone), endpoints, public addresses, deploy user, services, ZeroTier address, memory, `nixClassic`, `machineCheck`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
 A Mac's record may also carry `sshClientVersion`, the version `/usr/bin/ssh -V` printed on that Mac (default null; a NixOS host leaves it null and its homes read the packaged openssh's version); a home renders the post-quantum `KexAlgorithms` (`home/core/ssh.nix`) only when its host's client is 9.9 or later, since an older ssh refuses every connection on reading those names, and `checks.x86_64-linux.ssh-pq-kex` tests that judge.
 To turn it on for a newly measured Mac, set `sshClientVersion` in its record to what `/usr/bin/ssh -V` prints there, for example `"10.5p1"`.
 Derived from it: `class`, `fqdn`, `address`, `targetHost`, `memoryGiB`, `enrolled` (its clan machine key is committed), `cloud` (from `flake.lib.cloudMachines`) and `primaryUser`.
@@ -455,6 +456,7 @@ A session still doing `exec 9</tmp/cam124-build.lock; flock 9` and `nix-build-lo
 Such a session appears in the waiting line only as a build whose process is not visible, and it checks no pressure, so new sessions use the command.
 
 Only builds started through the command take the lock; nixbot's builds, builds dispatched to the host as a remote builder and `nix build --store ssh-ng://…` from another host go to its daemon directly.
+So does `just host repair`, on purpose: a repair of magnetite or pyrite does not wait for the build lock, and may run beside a build that holds it.
 `checks.x86_64-linux.nix-build-lock-rehearsal` (`checks/nix-build-lock-rehearsal.nix`) runs the wrapper against a stub build and a pressure fixture.
 
 ## Gated checks that need no runtime host
@@ -598,6 +600,8 @@ Every virtual host that nginx serves with a certificate has an entry in `flake.f
 The word covers what nginx serves with a certificate and nothing else: a virtual host without one, or another program's port, is outside it.
 `everyone` changes nothing in nginx.
 `mesh` makes `flake.modules.nixos.base-web-reach` (`nixos/web-reach.nix`), which every NixOS host imports, write the refusal into the virtual host, ahead of every location; the service's module writes only its locations.
+`publicRequests` in the entry lists the requests a `mesh` service answers from everywhere, each a method and a path that must match exactly as the client wrote them, because nginx forwards the client's own spelling of the path; the service has to authenticate them itself.
+The merge queue at `mq.scientistexperience.net` has one, `POST /webhook/github`, whose signature gitea-mq checks.
 Changing `mesh` to `everyone` publishes the service to the internet; review its sign-in, rate limits and backup first.
 `mesh` says which machine connects, not which person: agents, and every process on the server itself, count as inside, so the service keeps its own sign-in.
 Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback and ZeroTier, on purpose, because it guards scrapes.
@@ -693,6 +697,7 @@ nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.gitea-mq-reach               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
@@ -750,7 +755,8 @@ The three `vmTests.aarch64-linux` tests are declared medium with `measured = fal
 `flake.lib.enormousTests` lists the enormous x86_64-linux tests, `devloop-ingest-reconcile` and `fleet-ingress-outage`.
 
 Every check on the gated systems declares its class in `testSizes.checks` beside its definition, and a module that generates check names (`packages.nix`, `package-tests.nix`, `home.nix`, `machines.nix`, `devshells.nix`, `containers.nix`, `vm-test-evaluates.nix`) declares a literal set keyed by the generated names; the class is the median of the nixbot runs that built the check, over 30 days when there are three, otherwise over all its runs, and a check with fewer than three runs is medium with `measured = false`.
-The telemetry store's `devloop.ci_attribute` holds nixbot's attribute records with a `project` column, and a query there filters `project = 'cameronraysmith/vanixiets'`, because another project's checks share names such as `treefmt` and `gitleaks`.
+The telemetry store's `devloop.ci_attribute` holds nixbot's attribute records with a `project` column, and a query there filters on `project`, because another project's checks share names such as `treefmt` and `gitleaks`.
+The builds that count for this flake are those of the repository the servers follow (`flake.lib.fleetConvergence.source`) and of the one nixbot builds (`flake.lib.fleetConvergence.built`, with the prefix its flake puts before the check names), and of those `flake.lib.fleetConvergence.builtBefore` lists, the repositories nixbot built it in earlier; `flake.lib.nixbotBuilds` renders the condition for the alert rules, the Perses views and `just nix classify-ready`, and with one repository in all three it is `project = 'cameronraysmith/vanixiets'`.
 For one check, the median is taken over its rows with `status = 'succeeded'`, `NOT cached` and `built`, in the 30 days before the query when there are at least three, otherwise over all its rows when there are at least three; a check with fewer is declared `measured = false`.
 `built` leaves out the runs in which Nix fetched the check's output from the cache, which nixbot records as uncached successes of a few seconds: it is true when nixbot's log of the attribute (`build_attributes.log_size`) is long enough to hold Nix's announcement of the build, and `cached` leaves out the fetches Nix announces, whose logs are as long.
 A fetch that Nix announces and nixbot does not mark `cached` still counts as a build.
@@ -914,7 +920,7 @@ What they establish: the header of `modules/vm-tests/devloop-ingest.nix`, and al
 - `PullRequestQueueWaitBurn`'s query returns a row only for its firing fixture;
 - `IetsEvaluationUnhealthy`'s query returns a row for each killed or crashed iets evaluation record and none for a clean one;
 - runtime-test result lines written to the weekly run's file reach `runtime_test_result`, and `RuntimeTestCostDrift` and `EnormousTestStale` return exactly their firing fixtures;
-- `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its wave's target, the laptop behind after a day of reporting and the host whose hold a release named, and no row with nothing released, with later builds that no release contains, or when rendered with nothing enrolled; it counts as builds of `main` those of merge-queue batches, and not a pull request's, another branch's, another project's or a cancelled one;
+- `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its target, the laptop behind after a day of reporting and the host whose hold a release named, and no row with nothing released, with later builds that no release contains, or when rendered with nothing enrolled; it counts as builds of `main` those of merge-queue batches, and not a pull request's, another branch's, another project's or a cancelled one;
 - the releases on a fixture `deploy` reach `release` once each and its unsigned head does not, and `DeployHeadUnverified` returns that head until a release is the head;
 - the three documented questions return their fixture answers.
 
@@ -967,13 +973,21 @@ It also establishes that `web-reach-probe` tells the refusing service from the o
 Run it before merging a change to `nixos/web-reach.nix`, to `pkgs/by-name/web-reach-probe`, or to how nixpkgs renders nginx virtual hosts.
 It stands a second VLAN in for the mesh, so it establishes nothing about tincr, real certificates, or how a Mac or a phone resolves the name.
 
+### `gitea-mq-reach`
+
+`gitea-mq-reach`, a medium test not yet measured, runs three systemd-nspawn containers: nginx with `flake.modules.nixos.base-web-reach` in front of the real gitea-mq as `flake.modules.nixos.gitea-mq` configures it, a mesh member and an outsider.
+It establishes that the outsider gets the refusal for every page and every other spelling of the webhook's path, without a connection to gitea-mq, that his `POST /webhook/github` reaches gitea-mq, which answers 401 unless the signature is right, that the member gets the page, and that `/metrics` answers at the loopback listener only.
+The same requests go to three weakened copies of the refusal, and the test fails unless they get through there.
+Run it before merging a change to `nixos/gitea-mq.nix` or `nixos/web-reach.nix`, or a new gitea-mq.
+It reaches no GitHub, so it establishes nothing about real deliveries.
+
 ### `alert-rule-sql`
 
 `alert-rule-sql`, a small test on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
 Run it before merging a change to any SQL alert rule, to `SecretValueEndsSoon` or `SecretValueEnded`, which it runs as PromQL over constants, or to the GreptimeDB package or its version.
 It takes every SQL rule from the rule table by its `language`, and fails one whose plan lets this store version return a group in several rows, each with part of its count.
-It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, and `SshLoginRecordSilent`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
+It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent` and `MergeQueueDeaf`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
 Its script takes 9 to 14 s on Pyrite.
 
 ### `tuwunel-server-name-guard`

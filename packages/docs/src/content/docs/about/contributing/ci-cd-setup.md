@@ -90,7 +90,10 @@ A held pull request is approved with its check run's button.
 ## Landing
 
 gitea-mq tests batches of queued pull requests and lands a batch by fast-forwarding `main` to the exact tested commit.
-Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, installed on this repository with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
+Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, for this repository and `sciexp/orbifold`, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
+That page answers only devices in the fleet's private tincr network, so the link of the `gitea-mq` check on a pull request shows everybody else a refusal; the check's own text on GitHub gives the state of the queue entry.
+A Mac or NixOS host gets the refusal too until its next activation after the page became private, which gives it the page's private address, and a phone gets it whenever it is not connected to that network.
+From outside, the server accepts only GitHub's deliveries, `POST /webhook/github`, whose signature gitea-mq checks (`modules/lib/web-services.nix`).
 `gh-queue-open-prs` evaluates every open PR against the ruleset-derived required set and enqueues the green ones in bulk; `gh-queue-open-prs -n` reports without acting.
 The resulting push to `main` reuses the batch's build, and nixbot then runs the effects for that commit.
 
@@ -334,7 +337,7 @@ Inputs that track a branch are refreshed one pull request per input by the sched
 
 ### Package pins
 
-A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream (a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`), the hash of every artifact it fetches, and the companion files that move with the version; `lib/pins.nix` evaluates the pin into the fetches the package builds from.
+A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream (a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`), the hash of every artifact it fetches, and the companion files that move with the version; `modules/lib/_pins.nix` evaluates the pin into the fetches the package builds from.
 Renovate's `custom.jsonata` manager matches `pkgs/by-name/**/pin.json`, so adding a pin is all it takes for Renovate to track a package; there is no list to maintain.
 Packages without a pin keep their `update.sh` updater, or have none, and Renovate never touches them; [Bumping a package](/development/operations/bump-procedure/) covers both routes.
 

@@ -1,7 +1,9 @@
 # A deploy target for checks.x86_64-linux.fleet-deploy-request: `ssh` is the
 # request command's sshCommand. It runs the command it is given, with the
 # host's paths moved into $HOME/target (HOME is the request's state directory)
-# and stand-ins for systemd, launchd, Nix and sudo, whose state is files there:
+# and stand-ins for systemd, launchd, Nix and sudo, whose state is files there.
+# `clock` runs a program that waits on the target, so no outcome depends on how
+# fast a command is answered. The files:
 #
 #   current, profile, boot   the running system, the system profile (links)
 #                            and the system the boot entry names
@@ -16,7 +18,7 @@
 #   switch.lock              switch-to-configuration's own lock
 #   fail                     the step that fails: `arm`, `before`, `after` or
 #                            `unreadable` of the activation, `profile`, `boot`,
-#                            or `boot-hangs`, a boot entry that takes 20 s
+#                            or `boot-hangs`, a boot entry that never ends
 #   after                    record lines the activation leaves behind
 #   hooks/<when>             run before the command that arms, activates or
 #                            makes the start-up system (before-arm,
@@ -24,8 +26,11 @@
 #                            that appended a hold, read the record or read its
 #                            last hold (after-append, after-read,
 #                            after-hold-read)
+#   never                    a hook makes it, so that its command gets no
+#                            answer; `comin` being `hangs` does so for comin
+#   waited                   the seconds comin-idle-wait waited, by `clock`
 #   commands                 every command, and the events ARMED, DEPLOY,
-#                            CONFIRM, SET and BOOT
+#                            CONFIRM, REJECT, SET and BOOT
 {
   pkgs,
   lib,
@@ -55,7 +60,10 @@ let
       test) exec ${activate} "$system" ;;
       boot)
         [ "$(cat "$STATE/fail")" != boot ] || exit 1
-        [ "$(cat "$STATE/fail")" != boot-hangs ] || sleep 20
+        if [ "$(cat "$STATE/fail")" = boot-hangs ]; then
+          echo $$ >"$STATE/hung"
+          exec sleep 3600
+        fi
         echo "BOOT $system" >>"$STATE/commands"
         echo "$system" >"$STATE/boot"
         ;;
@@ -88,6 +96,11 @@ let
             ;;
           *) exit 1 ;;
         esac
+        ;;
+      --reject)
+        echo "REJECT $*" >>"$STATE/commands"
+        ln -sfn "$(readlink -f "$STATE/previous")" "$STATE/current"
+        rm -f "$STATE/units/fleet-deploy-watch-$1"
         ;;
       *) exit 2 ;;
     esac
@@ -126,20 +139,19 @@ let
         esac
       '')
       # The switch's unit outlives the call and does not inherit the caller's
-      # lock, as systemd's; `show` tells how it goes. A unit waited for is
-      # stopped after RuntimeMaxSec, which systemd-run reports as 1.
+      # lock, as systemd's; `show` tells how it goes: running once, then how
+      # it ended. A unit waited for is stopped only when it hangs, after
+      # RuntimeMaxSec, which systemd-run reports as 1; without that limit the
+      # command never answers.
       (pkgs.writeShellScriptBin "systemd-run" ''
-        unit= limit= grace=
+        unit= limit=
         while :; do
           case $1 in
             --unit) unit=$2; shift 2 ;;
             --unit=*) unit=''${1#--unit=}; shift ;;
             -E) case $2 in *=*) export "$2" ;; esac; shift 2 ;;
             -p)
-              case $2 in
-                RuntimeMaxSec=*) limit=''${2#*=} ;;
-                TimeoutStopSec=*) grace=''${2#*=} ;;
-              esac
+              case $2 in RuntimeMaxSec=*) limit=''${2#*=} ;; esac
               shift 2
               ;;
             --) shift; break ;;
@@ -153,13 +165,18 @@ let
             ${armed}
             touch "$STATE/units/$unit"
             ;;
-          fleet-deploy-switch-*) { "$@"; echo $? >"$STATE/switched"; } >/dev/null 2>&1 9>&- & ;;
+          fleet-deploy-switch-*) { "$@"; echo $? >"$STATE/ending"; mv "$STATE/ending" "$STATE/ended-$unit"; } >/dev/null 2>&1 9>&- & ;;
           *)
             exec 9>&-
-            [ -n "$limit" ] || exec "$@"
-            timeout -k "$grace" "$limit" "$@"
-            status=$?
-            case $status in 124 | 137) exit 1 ;; *) exit "$status" ;; esac
+            "$@" &
+            while kill -0 $! 2>/dev/null && [ ! -s "$STATE/hung" ]; do sleep 0.1; done
+            if [ -s "$STATE/hung" ]; then
+              [ -n "$limit" ] && sleep "$limit" || touch "$STATE/never"
+              kill "$(cat "$STATE/hung")"
+              wait
+              exit 1
+            fi
+            wait $!
             ;;
         esac
       '')
@@ -173,8 +190,15 @@ let
           "stop fleet-deploy-watch-"*) rm -f "$STATE"/units/$2 ;;
           "stop fleet-deploy-switch-"*) ;;
           "show -p ActiveState -p SubState fleet-deploy-switch-"*)
-            case $(cat "$STATE/switched" 2>/dev/null || echo running) in
-              running) echo ActiveState=active; echo SubState=running ;;
+            ended=$STATE/ended-$6
+            if [ ! -e "$ended" ] && [ ! -e "$STATE/asked-$6" ]; then
+              touch "$STATE/asked-$6"
+              echo ActiveState=active
+              echo SubState=running
+              exit
+            fi
+            until [ -e "$ended" ]; do sleep 0.1; done
+            case $(cat "$ended") in
               0) echo ActiveState=active; echo SubState=exited ;;
               *) echo ActiveState=failed; echo SubState=failed ;;
             esac
@@ -185,9 +209,52 @@ let
       '')
     ];
   };
+  # clock <program> <argument>...: the program with the time it waits
+  # injected: a sleep takes none and counts as passed, and a time limit ends
+  # only a command the target never answers (status 98). A command without a
+  # limit gets its answer in the end. WAITED names a file for the seconds.
+  clock = pkgs.writers.writePython3 "fixture-clock" { flakeIgnore = [ "E501" ]; } ''
+    import os
+    import runpy
+    import subprocess
+    import sys
+    import time
+
+    answered = subprocess.run
+    passed = 0
+
+
+    def sleep(seconds):
+        global passed
+        passed += seconds
+
+
+    def run(command, timeout=None, **options):
+        done = answered(command, **options)
+        if done.returncode != 98:
+            return done
+        if timeout is not None:
+            sleep(timeout)
+            raise subprocess.TimeoutExpired(command, timeout)
+        return answered(command, **{**options, "env": {**(options.get("env") or os.environ), "ANSWERS": "1"}})
+
+
+    time.sleep, time.monotonic, subprocess.run = sleep, lambda: passed, run
+    sys.argv = sys.argv[1:]
+    try:
+        runpy.run_path(sys.argv[0], run_name="__main__")
+    finally:
+        if "WAITED" in os.environ:
+            with open(os.environ["WAITED"], "w") as f:
+                f.write(f"{passed}\n")
+  '';
 in
 {
-  inherit system;
+  inherit system clock;
+  # idleWait <comin-idle-wait> <argument>...: that program under `clock`.
+  idleWait = pkgs.writeShellScript "fixture-idle-wait" ''
+    WAITED=$HOME/target/waited exec ${clock} "$@"
+  '';
   agePackage = "${pkgs.age}";
   # The deployer's own `nix`, for a darwin target's source.
   nix = pkgs.writeShellScriptBin "nix" ''
@@ -203,7 +270,10 @@ in
     printf '%s\n' "$command" >>"$STATE/commands"
     case $command in
       true) exit 0 ;;
-      *"comin status --json"*) exec ${deployingHost.status} "$STATE" "$STATE/commands" "$command" ;;
+      *"comin status --json"*)
+        [ "$(cat "$STATE/comin")" != hangs ] || exit 98
+        exec ${deployingHost.status} "$STATE" "$STATE/commands" "$command"
+        ;;
       "readlink -f /run/current-system") [ ! -e "$STATE/unreadable" ] || exit 255 ;;
     esac
     before= after=
@@ -225,7 +295,13 @@ in
       ]
     }
     hook() { [ ! -x "$STATE/hooks/$1" ] || "$STATE/hooks/$1"; }
+    silent() {
+      [ -e "$STATE/never" ] || return 1
+      rm "$STATE/never"
+      [ -z "''${ANSWERS:-}" ]
+    }
     [ -z "$before" ] || hook "before-$before"
+    if silent; then exit 98; fi
     command=''${command//\/run\/current-system/$STATE/current}
     command=''${command//\/nix\/var\/nix\/profiles\/system/$STATE/profile}
     command=''${command//\/var\/log\/deploy-record.jsonl/$STATE/record}
@@ -236,6 +312,7 @@ in
     command=''${command//\/run\/fleet-deploy/$STATE/watch}
     bash -c "$command"
     status=$?
+    if silent; then exit 98; fi
     [ -z "$after" ] || hook "after-$after"
     exit "$status"
   '';

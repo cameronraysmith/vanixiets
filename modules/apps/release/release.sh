@@ -25,7 +25,7 @@
 #   RELEASE_REPO_ROOT    absolute path to the working tree's repo root.
 #                        Required in the bwrap sandbox (no .git bind-mount;
 #                        `git rev-parse --show-toplevel` would fail).
-#                        Fallback: git rev-parse --show-toplevel || pwd.
+#                        Fallback: vanixiets-root || pwd.
 # Optional (git identity; env-first, NO .git/config writes — bwrap mounts
 # /nix/store ro-bind, so `git config user.email …` would fail to lock
 # .git/config). git honours these natively without any config write.
@@ -71,7 +71,7 @@ emit_release_info() {
     # Monorepo tag convention (semantic-release-monorepo):
     # <package.json name>-vX.Y.Z, e.g. @vanixiets/docs-v0.7.0.
     local repo_root package_name
-    repo_root="${RELEASE_REPO_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+    repo_root="${RELEASE_REPO_ROOT:-$(vanixiets-root 2>/dev/null || pwd)}"
     package_name=$(jq -r .name "${repo_root}/${package_path}/package.json")
     latest_tag=$(git tag --list "${package_name}-v*" --sort=-v:refname 2>/dev/null | head -1 || true)
   else
@@ -153,7 +153,7 @@ fi
 # release-packages sets RELEASE_REPO_ROOT="$PWD" so this branch resolves
 # without invoking git. Local-shell callers leave RELEASE_REPO_ROOT unset,
 # exercising the git fallback against the live worktree.
-repo_root="${RELEASE_REPO_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+repo_root="${RELEASE_REPO_ROOT:-$(vanixiets-root 2>/dev/null || pwd)}"
 cd "$repo_root"
 
 if [ ! -d "$package_path" ]; then

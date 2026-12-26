@@ -113,7 +113,7 @@ Build, test and deploy the documentation site and its diagrams: build, test, dep
 
 ## host
 
-Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootstrap, bootstrap-verify
+Activate and bootstrap hosts: darwin, os, home, update-ask, repair, upgrade-cask, bootstrap, bootstrap-verify
 
 | Recipe | Parameters | Description |
 |--------|------------|-------------|
@@ -124,6 +124,7 @@ Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootst
 | `just host darwin-vm-test-bake` | `*FLAGS` | Make vanixiets-darwin-base, the suspended base darwin clone tests clone; --disk-size GB, --flake PATH |
 | `just host home` | `username *FLAGS` | Activate home-manager configuration; --main activates a clean clone of origin/main instead of the working copy, and --rev REV a clean clone of the branch, tag, pr/N or commit id REV fetched from origin, refusing a commit not on main unless --unmerged is given and one from before the post-quantum re-encryption of the secrets; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
 | `just host os` | `hostname *FLAGS` | Activate NixOS configuration; --main activates a clean clone of origin/main instead of the working copy, and --rev REV a clean clone of the branch, tag, pr/N or commit id REV fetched from origin, refusing a commit not on main unless --unmerged is given and one from before the post-quantum re-encryption of the secrets; nh flags such as --dry (preview), --ask (confirm) and --verbose pass through |
+| `just host repair` | `host commit *FLAGS` | Put a commit of this clone on one NixOS server when the forge, the build service or the private network is down: built on the server, reached at its public or ZeroTier address (--address overrides), returned when it is worse than before; it uploads no secret and needs no root key |
 | `just host test-account-reset-app` | `app` | Reset one application state on a logged-out test account, by flake.testAccountAppResets name |
 | `just host test-account-reset-home` |  | Empty the home of a logged-out test account except its key, and recreate the stock folders |
 | `just host test-account-shell` | `*ARGS` | Start a shell for a test account without the host shell contributions; --report prints what the host still gives it, -c runs one command |
@@ -211,6 +212,7 @@ Read, edit and rotate the sops secrets: show, check, edit, get, run, validate, g
 | `just secrets edit` | `file` | Edit a sops encrypted file |
 | `just secrets get` | `key` | Show specific secret value from shared secrets |
 | `just secrets ghsecrets` | `repo=github_repo` | Update github secrets for repo from environment variables |
+| `just secrets keys` |  | Write a page of all recorded keys to logs/keys.md, made anew each time; nothing is decrypted |
 | `just secrets provision-bridge-key` | `identity bw_item=("sops-" + identity + "-user-ssh")` | Encrypt a user's Bitwarden-derived age key to the NixOS bridge recipients (secrets/bridge/&lt;identity&gt;-age-key.enc), for home-manager key delivery on NixOS |
 | `just secrets run` | `+command` | Run command with all shared secrets as environment variables |
 | `just secrets show` |  | Show existing secrets using sops |

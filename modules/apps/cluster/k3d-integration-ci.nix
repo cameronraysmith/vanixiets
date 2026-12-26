@@ -28,7 +28,12 @@
 { ... }:
 {
   perSystem =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      config,
+      ...
+    }:
     {
       apps.k3d-integration-ci = {
         type = "app";
@@ -39,6 +44,7 @@
               pkgs.bash
               pkgs.coreutils
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.gnugrep
               pkgs.nix
               pkgs.rsync

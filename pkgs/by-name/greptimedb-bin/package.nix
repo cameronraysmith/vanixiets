@@ -23,7 +23,9 @@
 }:
 let
   inherit
-    ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "greptimedb-bin"; })
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+      name = "greptimedb-bin";
+    })
     pin
     pinPlan
     ;

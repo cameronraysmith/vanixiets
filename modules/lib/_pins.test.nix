@@ -1,4 +1,4 @@
-# nix-unit cases for lib/pins.nix, run by checks.x86_64-linux.pin-contract
+# nix-unit cases for lib/_pins.nix, run by checks.x86_64-linux.pin-contract
 # (modules/checks/pin-contract.nix). Each malformed fixture is a valid one with
 # a single defect, and must fail naming the package and the option path.
 # `packagePins` holds the `passthru.pin` of every package with a pin.json, and

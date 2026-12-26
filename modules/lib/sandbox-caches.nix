@@ -1,9 +1,9 @@
 # The two caches of lib/caches.nix the sandbox setup apps
 # (modules/apps/sandbox-setup.nix) substitute from, and their keys, in
 # lib/caches.nix's order. `hosts` is ordered, the fleet cache first.
-{ lib, ... }:
+{ config, lib, ... }:
 let
-  caches = import ../../lib/caches.nix;
+  caches = config.flake.lib.caches;
   hosts = [
     "cache.scientistexperience.net"
     "cache.nixos.org"

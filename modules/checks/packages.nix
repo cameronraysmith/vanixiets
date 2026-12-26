@@ -52,7 +52,6 @@
           x86_64-linux = {
             apm-deps.class = "small";
             package-advance-deploy.class = "small";
-            package-advance-waves.class = "small";
             package-agent-context-sizes = {
               class = "medium";
               measured = false;
@@ -119,9 +118,9 @@
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "small";
-            package-fleet-converge-observations.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
+            package-fleet-repair.class = "small";
             package-flux-web-ui = {
               class = "medium";
               measured = false;
@@ -147,6 +146,7 @@
             package-impressive.class = "small";
             package-justfile-reference.class = "small";
             package-k3d-cluster-config.class = "small";
+            package-key-table.class = "small";
             package-langfuse-cli.class = "small";
             package-lean-language-server.class = "small";
             package-likec4.class = "medium";
@@ -182,11 +182,23 @@
             package-pi-openai-server-compaction.class = "small";
             package-pi-vim.class = "small";
             package-playwright-cli.class = "small";
+            package-propose-published = {
+              class = "medium";
+              measured = false;
+            };
             package-prose-gate = {
               class = "medium";
               measured = false;
             };
             package-pull-request-notes.class = "small";
+            package-queue-bypass-probe = {
+              class = "medium";
+              measured = false;
+            };
+            package-queue-delivery-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-quarto-bin.class = "small";
             package-rauthy = {
               class = "large";
@@ -220,6 +232,10 @@
             package-seed-age-key.class = "small";
             package-ssh-sk.class = "small";
             package-stack-land.class = "small";
+            package-vanixiets-root = {
+              class = "small";
+              measured = false;
+            };
             package-stencil-tern = {
               class = "medium";
               measured = false;
@@ -264,7 +280,6 @@
           };
           aarch64-darwin = {
             package-advance-deploy.class = "small";
-            package-advance-waves.class = "small";
             package-agent-context-sizes = {
               class = "medium";
               measured = false;
@@ -330,9 +345,9 @@
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "medium";
-            package-fleet-converge-observations.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
+            package-fleet-repair.class = "small";
             package-ghq-shared.class = "small";
             package-ghq-sync.class = "small";
             package-git-xet.class = "medium";
@@ -348,6 +363,7 @@
             package-impressive.class = "medium";
             package-justfile-reference.class = "small";
             package-k3d-cluster-config.class = "medium";
+            package-key-table.class = "small";
             package-langfuse-cli.class = "small";
             package-lean-language-server.class = "small";
             # Past 900 s it leaves the Mac's required checks, and the package
@@ -387,11 +403,23 @@
             package-pi-openai-server-compaction.class = "medium";
             package-pi-vim.class = "small";
             package-playwright-cli.class = "medium";
+            package-propose-published = {
+              class = "medium";
+              measured = false;
+            };
             package-prose-gate = {
               class = "medium";
               measured = false;
             };
             package-pull-request-notes.class = "small";
+            package-queue-bypass-probe = {
+              class = "medium";
+              measured = false;
+            };
+            package-queue-delivery-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-quarto-bin.class = "medium";
             package-radicle-desktop.class = "medium";
             package-reader-reencryption = {
@@ -416,6 +444,10 @@
             package-seed-age-key.class = "medium";
             package-ssh-sk.class = "medium";
             package-stack-land.class = "medium";
+            package-vanixiets-root = {
+              class = "small";
+              measured = false;
+            };
             package-tart-guest-agent.class = "medium";
             package-terraform.class = "small";
             package-test-account-reset.class = "small";

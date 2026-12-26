@@ -114,37 +114,54 @@
             unqueried = lib.subtractLists changeFlowQueries (lib.attrNames changeFlowExpected);
             # The servers table's hosts, as committed and over a plan whose
             # hosts each show one case of the fixture.
-            convergencePlan = self.lib.fleetConvergence // {
-              inherit (self.lib) machineSystems;
-            };
-            convergenceFixture = rec {
-              waves = [
-                [ "cv-laptop" ]
-                [
-                  "cv-tip"
-                  "cv-now"
-                  "cv-same"
-                  "cv-line"
-                  "cv-late"
-                  "cv-stray"
-                  "cv-held"
-                  "cv-push"
-                  "cv-key"
-                  "cv-rejected"
-                  "cv-apart"
-                ]
-                [ "cv-watch" ]
-                [ "cv-turn" ]
+            convergencePlan =
+              self.lib.nixbotBuilds.onlyIn "cameronraysmith/vanixiets" self.lib.fleetConvergence
+              // {
+                inherit (self.lib) machineSystems;
+              };
+            convergenceFixture = convergencePlan // rec {
+              hosts = [
+                "cv-laptop"
+                "cv-tip"
+                "cv-now"
+                "cv-same"
+                "cv-line"
+                "cv-late"
+                "cv-stray"
+                "cv-held"
+                "cv-push"
+                "cv-key"
+                "cv-rejected"
+                "cv-apart"
+                "cv-watch"
+                "cv-turn"
               ];
-              enrolled = lib.remove "cv-apart" (lib.concatLists waves);
+              enrolled = lib.remove "cv-apart" hosts;
               observeOnly = [ "cv-watch" ];
               laptops = [ "cv-laptop" ];
-              machineSystems = lib.genAttrs (lib.concatLists waves) (_: "x86_64-linux");
+              machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
             };
             convergenceHosts = {
               committed = self.lib.persesConvergenceHosts convergencePlan;
               fixture = self.lib.persesConvergenceHosts convergenceFixture;
+              switched = self.lib.persesConvergenceHosts (convergenceFixture // moved);
+              switchedPlan = self.lib.persesConvergenceHosts (convergencePlan // moved);
             };
+            # The servers follow another address and nixbot builds another
+            # repository than the one the older builds are stored under.
+            moved = {
+              sourceSlug = "example/followed";
+              built = {
+                slug = "example/builder";
+                attrPrefix = "member-";
+              };
+              builtBefore = [ convergencePlan.built ];
+            };
+            switchedView = builtins.fromJSON (
+              self.lib.persesViewText (convergencePlan // moved) (
+                builtins.readFile (resourcesDir + "/dashboard-fleet-convergence.json")
+              )
+            );
             committedSql = readJSON resourcesDir "globaldatasource-sql.json";
             openSql = readJSON ./perses-greptimedb "globaldatasource-sql-open.json";
             # Kanidm is absent, so its client is copied from magnetite for the
@@ -292,6 +309,8 @@
                   };
                 };
 
+                # The cases expect the committed views.
+                vanixiets.perses.convergence = convergencePlan;
                 vanixiets.perses.acceptedServingFailures = [
                   "2: native login must be disabled"
                   "3: exactly one OIDC provider must be configured"
@@ -309,7 +328,7 @@
               PROMOTE = "${lib.concatStringsSep ";" schema.promotedResourceAttributes}"
               DASHBOARDS = json.loads(${builtins.toJSON (builtins.toJSON dashboards)})
               CV_FRAGMENTS = json.loads(${builtins.toJSON (builtins.toJSON convergenceHosts)})
-              CV_HOSTS = json.loads(${builtins.toJSON (builtins.toJSON (lib.concatLists convergenceFixture.waves))})
+              CV_HOSTS = json.loads(${builtins.toJSON (builtins.toJSON convergenceFixture.hosts)})
               CHANGE_FLOW_EXPECTED = json.loads(${builtins.toJSON (builtins.toJSON changeFlowExpected)})
               # Every fleet dashboard the module provisions, from its resource files.
               PROVISIONED = json.loads(${builtins.toJSON (builtins.toJSON fleetNames)})
@@ -883,6 +902,10 @@
                       for name, panel in DASHBOARDS["fleet-convergence"]["spec"]["panels"].items()
                   }
                   servers = view["servers"]
+                  # One host of the fixture is not due yet.
+                  due = CV_FRAGMENTS["fixture"]
+                  assert "('cv-turn', 4, " in due["values"], due
+                  due["values"] = due["values"].replace("('cv-turn', 4, ", "('cv-turn', 8, ")
                   for part in ("values", "attrs"):
                       assert CV_FRAGMENTS["committed"][part] in servers, part
                       servers = servers.replace(CV_FRAGMENTS["committed"][part], CV_FRAGMENTS["fixture"][part])
@@ -931,6 +954,35 @@
                       changed = by_host(servers.replace(old, new)).get(host_changed)
                       assert changed != expected_hosts[host_changed], f"mutant {name} accepted: {changed}"
                       print(f"mutant {name} rejected: {host_changed} reads {changed}")
+                  # nixbot builds another repository: the stored builds still
+                  # count, and its own under the names its flake gives them.
+                  switched = json.loads(${builtins.toJSON (builtins.toJSON (lib.head switchedView.spec.panels.servers.spec.queries).spec.plugin.spec.query)})
+                  for part in ("values", "attrs"):
+                      assert CV_FRAGMENTS["switchedPlan"][part] in switched, part
+                      switched = switched.replace(CV_FRAGMENTS["switchedPlan"][part], CV_FRAGMENTS["switched"][part])
+                  switched = switched.replace("('cv-turn', 4, ", "('cv-turn', 8, ")
+                  got_hosts = by_host(switched)
+                  assert got_hosts == expected_hosts, got_hosts
+                  for statement in fleet_convergence_switched_build(now):
+                      store_sql(statement, "devloop", netrc="collector")
+                  held = expected_hosts["cv-held"]
+                  after_switch = {
+                      **expected_hosts,
+                      "cv-stray": ("newer", f"no release, main {'e5' * 6}", "", "e5" * 6, "0"),
+                      "cv-held": (*held[:4], str(int(held[4]) + 1)),
+                  }
+                  got_hosts = by_host(switched)
+                  assert got_hosts == after_switch, json.dumps({h: (r, after_switch.get(h)) for h, r in got_hosts.items() if r != after_switch.get(h)}, indent=1)
+                  assert by_host(servers) == expected_hosts, "the followed repository's builds alone know the new system"
+                  for name, old, new in (
+                      ("builderNameShown", "(member-)?", ""),
+                      ("builderUnread", "IN ('example/followed', 'example/builder', 'cameronraysmith/vanixiets')", "IN ('example/followed', 'cameronraysmith/vanixiets')"),
+                      ("formerUnread", "IN ('example/followed', 'example/builder', 'cameronraysmith/vanixiets')", "IN ('example/followed', 'example/builder')"),
+                      ("anyRepositoryName", """a."project" = 'example/builder' AND a."attr" IN""", """a."project" = 'example/other' AND a."attr" IN"""),
+                  ):
+                      assert old in switched, f"mutant {name} finds nothing to replace"
+                      assert by_host(switched.replace(old, new)) != after_switch, f"mutant {name} accepted"
+                      print(f"mutant {name} rejected")
                   by_clock = view_rows(view["release"].replace('ORDER BY "position" DESC', 'ORDER BY "ts" DESC'))
                   for head, minutes, count, shown in (("r2", 20, 3, "a release you signed"), ("ee" * 20, 5, 0, f"NOT a release you signed: {'ee' * 6}")):
                       store_sql(

@@ -9,7 +9,12 @@ let
 in
 {
   perSystem =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      config,
+      ...
+    }:
     {
       apps.eval-cost = {
         type = "app";
@@ -20,6 +25,7 @@ in
               pkgs.coreutils
               pkgs.gawk
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.jq
             ];
             runtimeEnv.NIX_STOCK = lib.getExe (flakeLib.fleetNix pkgs);

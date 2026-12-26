@@ -1,8 +1,8 @@
 # flake.lib.fleetConvergence: which hosts converge to the vetted `deploy`
-# branch by pulling it with comin, in which order, and the judge of each
-# host's convergence settings.
+# branch by pulling it with comin, and the judge of each host's convergence
+# settings.
 #
-# `hosts` and `waves` are the whole plan; `enrolled` is how far it has gone.
+# `hosts` is the whole plan; `enrolled` is how far it has gone.
 # A host joins `enrolled` in the commit that enables comin on it, so every
 # machine check stays green before and after. `observeOnly` hosts run comin
 # with the gate refusing everything.
@@ -27,15 +27,6 @@ let
   inventory = config.flake.clan.inventory.machines;
 
   hosts = fleetDeployer.targets;
-  waves = [
-    [
-      "argentum"
-      "pyrite"
-    ]
-    [ "cinnabar" ]
-    [ "rosegold" ]
-    [ "magnetite" ]
-  ];
   enrolled = [
     "pyrite"
     "cinnabar"
@@ -49,7 +40,8 @@ let
   signers = steeringKeys;
 
   laptops = lib.filter (name: lib.elem "laptop" config.flake.lib.hosts.${name}.tags) hosts;
-  lastHost = "magnetite";
+  # The host the build service runs on, whose gate waits for its builds.
+  buildHost = "magnetite";
 
   # Read back through the flake, so a check can render every reader below with
   # another source.
@@ -77,10 +69,23 @@ let
         GIT_SSH_COMMAND = "ssh -i ${lib.escapeShellArg source.credential} -o IdentitiesOnly=yes -o BatchMode=yes";
       }
   );
-  # `<owner>/<repository>`, as the forge and the build service name it.
+  # The followed repository's `<owner>/<repository>`, as its forge names it.
   sourceSlug = lib.head (
     builtins.match ".*[/:]([^/:]+/[^/]+)" (lib.removeSuffix ".git" source.address)
   );
+  # The repository nixbot builds, which need not be the one the servers follow,
+  # and what its flake puts before this flake's check names. The alerts and the
+  # dashboards count its builds beside the followed repository's
+  # (flake.lib.nixbotBuilds).
+  built = {
+    slug = sourceSlug;
+    attrPrefix = "";
+  };
+  # The repositories nixbot built this flake in before, each a value `built`
+  # had. The store keeps builds under the name their repository had, so a
+  # change of `built`, or of an address that changes `sourceSlug`, puts the
+  # value left behind here for as long as its builds are read, 30 days.
+  builtBefore = [ ];
   # A path of the flake, from the repository's top.
   inSource =
     path:
@@ -119,52 +124,17 @@ let
   # token: the one the operator's phone follows, the alert evaluator's.
   topic = "fleet-alerts";
 
-  # The waves as the spec orders them. `waves` is judged against this list, so
-  # a change to either alone fails the machine checks.
-  plan = [
-    [
-      "argentum"
-      "pyrite"
-    ]
-    [ "cinnabar" ]
-    [ "rosegold" ]
-    [ "magnetite" ]
-  ];
-
-  waveOf =
-    waves: name:
-    let
-      found = lib.filter (i: lib.elem name (lib.elemAt waves i)) (lib.range 0 (lib.length waves - 1));
-    in
-    if found == [ ] then null else lib.head found + 1;
-  branchOf = wave: if wave == 1 then "deploy" else "deploy-wave-${toString wave}";
-
-  # The branch every converging host follows. The waves' branches move with it
-  # and no host reads them.
+  # The branch every converging host follows.
   releaseBranch = "deploy";
 
-  # The order of `waves` with the named hosts removed and empty waves dropped.
-  without =
-    names: ws: lib.filter (w: w != [ ]) (map (w: lib.sort lib.lessThan (lib.subtractLists names w)) ws);
-
   # Judge of the plan's data:
-  # - every host of `hosts` in exactly one wave, and no other name in a wave;
-  # - the last wave exactly [ lastHost ];
-  # - the other hosts in the plan's order, blaming each host whose removal
-  #   restores it; judged only when every host is in exactly one wave;
   # - `enrolled` and `observeOnly` within `hosts`;
-  # - the first wave with a converging host (enrolled, not observe-only) is
-  #   the first wave, since a wave with none passes deploy's head to the next
-  #   at once and that wave would converge without waiting for any host;
   # - `signers` exactly `steeringKeys`, so a signer is declared nowhere else;
   # - `source` exactly `sourceFile`, so the hand deploy reads the repository the
   #   hosts read, and its credential presented to https:// or SSH alone.
   planProblems =
     {
       hosts,
-      waves,
-      plan,
-      lastHost,
       enrolled,
       observeOnly,
       signers,
@@ -173,53 +143,11 @@ let
       sourceFile,
     }:
     let
-      counts = name: lib.length (lib.filter (lib.elem name) waves);
-      membership = lib.concatMap (
-        name:
-        let
-          n = counts name;
-        in
-        lib.optional (n == 0) "${name} is in no wave"
-        ++ lib.optional (n > 1) "${name} is in ${toString n} waves"
-      ) hosts;
-      strangers = lib.subtractLists hosts (lib.unique (lib.concatLists waves));
-      last = lib.optionals (waves != [ ]) (lib.last waves);
-      lastProblems = lib.optional (
-        lib.elem lastHost hosts && last != [ lastHost ]
-      ) "${lastHost} is not alone in the last wave";
-      others = lib.remove lastHost hosts;
-      ordered = without [ lastHost ] waves == without [ lastHost ] plan;
-      blamed = lib.filter (
-        name: without [ lastHost name ] waves == without [ lastHost name ] plan
-      ) others;
-      orderProblems = lib.optionals (membership == [ ] && strangers == [ ] && !ordered) (
-        if blamed == [ ] then
-          [ "the waves are not in the order ${builtins.toJSON plan}" ]
-        else
-          map (
-            name: "${name} is in wave ${toString (waveOf waves name)}, not wave ${toString (waveOf plan name)}"
-          ) blamed
-      );
       outside =
         what: names:
         map (name: "${name} is ${what} but not a converging host") (lib.subtractLists hosts names);
-      convergingIn = lib.filter (name: lib.elem name enrolled && !lib.elem name observeOnly);
-      leading = lib.findFirst (i: convergingIn (lib.elemAt waves i) != [ ]) null (
-        lib.range 0 (lib.length waves - 1)
-      );
-      leadProblems = lib.optionals (leading != null && leading > 0) (
-        map (
-          name:
-          "${name} converges in wave ${toString (leading + 1)} while no earlier wave has a converging host, so its wave would converge without waiting for any host"
-        ) (convergingIn (lib.elemAt waves leading))
-      );
     in
-    membership
-    ++ map (name: "${name} is in a wave but not a converging host") strangers
-    ++ lastProblems
-    ++ orderProblems
-    ++ leadProblems
-    ++ outside "enrolled" enrolled
+    outside "enrolled" enrolled
     ++ outside "observe-only" observeOnly
     ++
       lib.optional (signers != steeringKeys)
@@ -596,7 +524,7 @@ let
     keyJson = inSource "sops/machines/${name}/key.json";
     laptop = lib.elem name laptops;
     observeOnly = lib.elem name observeOnly;
-    nixbotMetrics = if name == lastHost then nixbotMetrics else null;
+    nixbotMetrics = if name == buildHost then nixbotMetrics else null;
     idleSeconds = 1800;
     record = "/var/log/deploy-record.jsonl";
     log = "/var/log/fleet-converge-gate.log";
@@ -666,18 +594,18 @@ in
   flake.lib.fleetConvergence = {
     inherit
       hosts
-      waves
       enrolled
       observeOnly
       operator
       signers
       laptops
-      lastHost
       cominAuth
       sourceEnvironment
       cominUnitIdentity
       cominUnitVariable
       sourceSlug
+      built
+      builtBefore
       inSource
       principal
       allowedSignersEtc
@@ -691,8 +619,6 @@ in
       gateConfigEtc
       healthConfigEtc
       postConfigEtc
-      plan
-      branchOf
       releaseBranch
       planProblems
       parseNixConfig
@@ -707,9 +633,6 @@ in
     problems = planProblems {
       inherit
         hosts
-        waves
-        plan
-        lastHost
         enrolled
         observeOnly
         steeringKeys

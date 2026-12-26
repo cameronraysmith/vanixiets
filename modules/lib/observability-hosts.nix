@@ -100,12 +100,15 @@
               "postgresqlBackup-niks3"
               "postgresqlBackup-nixbot"
               "postgresqlBackup-omnigent"
+              "queue-bypass-probe"
+              "queue-delivery-probe"
               "r2-usage"
               "rauthy-main-backup-check"
               "release-record"
               "restic-backups-omnigraph"
               "restic-backups-postgresql"
             ]
+            ++ config.flake.lib.omnigraphSeedUnits
             # The boot oneshots of magnetite's ZFS invariants, sorted.
             ++ lib.sort lib.lessThan (
               map (invariant: invariant.unit) config.flake.lib.zfsBootInvariants.magnetite

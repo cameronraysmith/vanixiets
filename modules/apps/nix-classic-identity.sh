@@ -30,6 +30,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 repo=$(git rev-parse --show-toplevel)
+# Where the flake lies in the repository, empty at its top.
+root=$(vanixiets-root)
+directory=$(git -C "$root" rev-parse --show-prefix)
 [ -n "$rev" ] || rev=$(git -C "$repo" rev-parse HEAD)
 rev=$(git -C "$repo" rev-parse --verify "$rev^{commit}")
 
@@ -39,7 +42,8 @@ trap 'rm -rf "$tmp"' EXIT
 # see the same tree, revision included.
 git clone --quiet --shared --no-checkout "$repo" "$tmp/src"
 git -C "$tmp/src" checkout --quiet --detach "$rev"
-src=$tmp/src
+src=$tmp/src/$directory
+src=${src%/}
 # The wrapper evaluates with iets only where its marker exists; both
 # evaluators run under this config home so they read the same user files.
 mkdir -p "$tmp/config/nix-classic"

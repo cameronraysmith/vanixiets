@@ -30,7 +30,8 @@ Before adding a setting and a check for "every host", read the option's default:
 - **A source no wider than it reads**, so an unrelated change does not rebuild it.
 - **A description, where one exists.** Many, particularly those built through `mkStructuralCheck` in `validation.nix`, carry a `passthru.meta.description` naming what they validate, but this is not universal — files such as `package-tests.nix`, `aeneas-toolchain.nix`, and `home.nix` define checks without that field, so consult the file directly rather than assuming the annotation is present.
 
-`checks.gitleaks` (`security.nix`) scans the whole flake source tree with `gitleaks detect --no-git`, so it covers any newly committed file, not only staged diffs.
+`checks.gitleaks` (`security.nix`) scans the whole flake source tree with gitleaks through `secret_scan.py` of the publish package, so it covers any newly committed file, not only staged diffs.
+gitleaks alone skips a file with `.xz`, `.br` or the like in its name, `x.browser.ts` included, and misses a secret that lies across the point where it splits a long file; the check first scans planted tokens of both kinds and fails unless each is found.
 
 ## Commands
 

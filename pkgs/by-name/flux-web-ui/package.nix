@@ -27,7 +27,8 @@
   fetchFromGitHub,
 }:
 let
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "flux-web-ui"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "flux-web-ui"; })
     pin
     pinPlan
     ;

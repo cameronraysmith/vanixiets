@@ -6,7 +6,12 @@
 { ... }:
 {
   perSystem =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      config,
+      ...
+    }:
     {
       apps.k3d-test-coverage = {
         type = "app";
@@ -19,6 +24,7 @@
               pkgs.findutils
               pkgs.gawk
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.gnugrep
               pkgs.gnused
               pkgs.jq

@@ -8,7 +8,7 @@ just publish --print-body <change> [lead-file]
 just rebuild-join [--no-restack] <join>
 ```
 
-The recipes run the apps as of `origin/main`, `nix run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- …` (and `#rebuild-join`), because `nix run .#publish` evaluates the flake from the shared working tree, where another session's half-written uncommitted file can break evaluation.
+The recipes run the apps as of `origin/main`, `nix run ".?rev=$(git rev-parse origin/main)#publish" -- …` (and `#rebuild-join`), because `nix run .#publish` evaluates the flake from the shared working tree, where another session's half-written uncommitted file can break evaluation.
 Run `jj git fetch` first when `origin/main` may be stale.
 
 `publish` runs in the checkout, in this order:
@@ -17,7 +17,13 @@ Run `jj git fetch` first when `origin/main` may be stale.
 2. It stops when a commit of the change beyond `main@origin` has a conflict.
 3. It signs the commits in `main@origin..<change>` that are yours (`mine()`) and unsigned with `jj sign`, and stops if any stays unsigned; nothing is pushed unsigned.
    Signing rewrites those commits, so jj rebases their descendants in the join.
-4. It resolves the change to one commit id, and stops when the title, the lead file or any commit message the pull request carries cites another GitHub repository's issue, pull request or discussion by number or link.
+4. It resolves the change to one commit id, and scans with gitleaks what the push and the pull request would make public: the message and the added lines of every commit in `main@origin..<change>`, so a secret that a later commit removes is found too, and the title, the branch name and the generated body.
+   A merge commit is compared with its first parent.
+   It stops with `SECRET_FOUND <commit> <path>:<line>: <rule>`, never the secret, or with `SECRET_SCAN_FAILED` when gitleaks is missing, fails, writes an error line or skips a file, or when the commits scanned are not the ones git would push.
+   No flag skips it: a false finding is allowed by `gitleaks:allow` on its line or by the `.gitleaks.toml` of the published commit, as described under `scan-staged-secrets` below, which has the same scanner.
+   When a commit it carries changes `.gitleaks.toml`, the pull request's body starts with a line that says so, also in a pull request that is already open.
+   The scan does not search file names or author names, and does not unpack archives.
+   It then stops when the title, the lead file or any commit message the pull request carries cites another GitHub repository's issue, pull request or discussion by number or link.
    It then runs the comment gate (`pkgs/by-name/comment-gate`, built from the same flake revision as the publish app) on each commit in `main@origin..<change>`, merge commits excepted, against its first parent, and stops with `COMMENT_GATE_BLOCKED <commit> <subject>` and the gate's blocking findings for each commit that has any, or with `COMMENT_GATE_FAILED` when the gate cannot finish, before anything is pushed.
    Commits already on the remote branch but not on `main` are judged too, because the pull request lands them; a merge commit is not, because its diff against its first parent repeats the commits it merges, which are judged themselves.
    So a published branch carrying an older blocked commit cannot be updated until that commit is fixed, since every commit not yet on `main` is judged again; the fix is a rewritten branch, which `publish` refuses as `NOT_FAST_FORWARD`, so publish the fixed commits under a new branch.
@@ -30,7 +36,7 @@ Run `jj git fetch` first when `origin/main` may be stale.
    Commit bodies therefore stay wrapped at 72 columns.
 7. It enqueues with `gh pr merge <PR> --auto --rebase --match-head-commit <sha>` and prints `PR=<number> <url>` and `ENQUEUED`; `--hold` opens the pull request without enqueueing, and `--wait` then polls once a minute until it is `MERGED` (exit 0), `CLOSED` (exit 1), or a required check (`gh pr checks --required`) has failed or been cancelled, when it prints `CHECK_FAILED <name> <url>` for each, disables auto-merge with `gh pr merge --disable-auto` so the queue does not take it later, and exits 1; skipped and neutral checks are not failures, and it gives up after three hours.
 
-A stop prints its reason (`CONFLICT`, `SIGN_FAILED`, `FOREIGN_REFERENCE`, `COMMENT_GATE_BLOCKED`, `COMMENT_GATE_FAILED`, `PROSE_GATE_BLOCKED`, `PROSE_GATE_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `PUSH_MISMATCH`, `CHECK_FAILED`) on standard error and exits 1.
+A stop prints its reason (`CONFLICT`, `SIGN_FAILED`, `SECRET_FOUND`, `SECRET_SCAN_FAILED`, `FOREIGN_REFERENCE`, `COMMENT_GATE_BLOCKED`, `COMMENT_GATE_FAILED`, `PROSE_GATE_BLOCKED`, `PROSE_GATE_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `PUSH_MISMATCH`, `CHECK_FAILED`) on standard error and exits 1.
 
 `rebuild-join <join>` takes the join's change id and, under the lock, fetches and then:
 
@@ -48,9 +54,21 @@ Both commands take the checkout's jj lock (flock(2) on `$VANIXIETS_JJ_LOCK`, `/t
 `publish` and `rebuild-join` also hold an exclusive publishing lock (`$VANIXIETS_PUBLISH_LOCK`, `/tmp/vanixiets-publish.lock` by default, or `--publish-lock <path>`), so two sessions' publishes and restacks run one after the other, the waiting one naming the holder's pid every 30 s; `--print-body` does not take it.
 `rebuild-join` holds it for its whole run and `publish` until it has enqueued or held the pull request; `--wait` polls for the merge after releasing it, so a publish waiting for the queue does not hold up other sessions' publishes.
 
-`publish` runs the comment gate and the prose gate itself, but does not evaluate the flake, run the other prek hooks or wait for the checks before enqueueing.
+`publish` runs the secret scan, the comment gate and the prose gate itself, but does not evaluate the flake, run the other prek hooks or wait for the checks before enqueueing.
 nixbot evaluates and builds every pull request, treefmt runs as a check, and `--auto` enqueues only once the required checks `nixbot/nix-eval`, `nixbot/nix-build` and `nixbot/effects` pass, so a failing change stops in the queue rather than on `main`.
 Run `just comment-gate <change>` and `just prose-gate <change>` on each commit before publishing, and `prek run --files <paths>` on your own paths, when you want that feedback earlier.
 
-`passthru.tests.self-test` (`checks.<system>.package-vanixiets-publish-test-self-test`) runs `test_publish.py`: the body and the reference scan against `fixtures/`, and both commands against a scratch jj checkout of a local remote with `fake_gh.py` as `gh` and the two gates the package wraps.
-It then runs one test against each mutant of `publish.py` in `package.nix`, each with one property of the gates' place removed (every gate or the prose gate skipped, run after the push, run on the tip only, or a gate that cannot finish taken as passing), and fails unless that test fails on an assertion.
+The package also holds `scan-staged-secrets`, the prek hook `gitleaks` (`modules/formatting.nix`).
+It scans the lines the index adds to `HEAD` with gitleaks and the staged `.gitleaks.toml`, prints `SECRET_FOUND <path>:<line>: <rule>` without the secret, and fails with `SECRET_SCAN_FAILED` when the scan did not finish.
+gitleaks' own `git --staged` mode stops at the first warning git writes to standard error, such as one about a pattern in `.gitattributes`, and then reports no leaks with exit status 0.
+So `secret_scan.py` reads git's diff itself and gives gitleaks plain files, each ending in a planted token.
+A missing token fails the scan, whether gitleaks skipped the file or the configuration silences the token's rule, unless `.gitleaks.toml` or gitleaks' defaults allow the file's path; such a file is named.
+A path pattern beginning with `^` allows nothing, because the scan puts a directory before each path.
+
+A false finding is allowed by `gitleaks:allow` on its line or by an entry in `.gitleaks.toml`.
+`.gitleaksignore` does not count here, on purpose, unlike in the flake's `gitleaks` check: a renamed file adds all its lines, so an old finding listed only there is reported again, and the remedy is the mark on its line.
+`secret_scan.py --tree <directory>` is that check's scan (`modules/checks/security.nix`): every file of the directory, with its `.gitleaks.toml` and, there only, the `path:rule:line` entries of its `.gitleaksignore`.
+A binary file is scanned as text and may be refused for a pattern in its bytes, and the remedy is an allowed path in `.gitleaks.toml`.
+
+`passthru.tests.self-test` (`checks.<system>.package-vanixiets-publish-test-self-test`) runs `test_publish.py`: the body and the reference scan against `fixtures/`, and both commands against a scratch jj checkout of a local remote with `fake_gh.py` as `gh` and the two gates the package wraps, and the hook against a scratch git repository.
+It then runs one test against each mutant of `publish.py` or `secret_scan.py` in `package.nix`, each with one property removed (a gate skipped, run after the push, or taken as passing when it cannot finish; a scan that a git warning cuts short), and fails unless that test fails on an assertion.

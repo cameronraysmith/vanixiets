@@ -619,17 +619,23 @@ in
                 return deployer.succeed("git -C /srv/work rev-parse HEAD").strip()
 
             deploy_head = None
+            proposal_head = None
 
             def advance(main, trailers="", key="/root/deploy-key"):
-                """A deploy commit signed by `key` with main's tree, after the current head."""
-                global deploy_head
+                """A deploy commit signed by `key` with main's tree, after the
+                current head, pushed with a proposal of main."""
+                global deploy_head, proposal_head
                 message = f"deploy: main {main}\n\nMain: {main}\n{trailers}"
                 parents = (f"-p {deploy_head} " if deploy_head else "") + f"-p {main}"
                 deploy_head = deployer.succeed(
                     f"cd /srv/work && printf %s {shlex.quote(message)} > /tmp/message"
                     f" && git -c gpg.format=ssh -c user.signingkey={key} commit-tree -S {main}^{{tree}} {parents} -F /tmp/message"
                 ).strip()
-                deployer.succeed(f"git -C /srv/work push -q origin {deploy_head}:refs/heads/deploy")
+                after = f"-p {proposal_head} " if proposal_head else ""
+                proposal_head = deployer.succeed(
+                    f"git -C /srv/work commit-tree {main}^{{tree}} {after}-p {main} -m 'deploy: main {main}' -m 'Main: {main}'"
+                ).strip()
+                deployer.succeed(f"git -C /srv/work push -q origin {proposal_head}:refs/heads/deploy-proposed {deploy_head}:refs/heads/deploy")
                 return deploy_head
 
             def request(command, expect):

@@ -55,6 +55,10 @@ Gated patterns (each returns permissionDecision "ask"):
     kubectl apply/create/delete/exec
     helm install/upgrade/uninstall
 
+  Deploys that a person answers for
+    just host update-ask|repair *
+    nix run ...#clan-update-ask|#fleet-repair, and either program by name
+
   Remote access
     ssh *
     scp *
@@ -340,6 +344,16 @@ if [ -z "$REASON" ]; then
 fi
 if [ -z "$REASON" ]; then
   cmd_match 'helm (install|upgrade|uninstall)\s' && REASON="helm release mutation"
+fi
+
+# Both log in as root on a server with the person's login key and activate a
+# system there, so they are the person's to start, never permitted with a NOTICE.
+if [ -z "$REASON" ]; then
+  if cmd_match 'just\s([^;&|]*\s)?(host|host::)\s*(update-ask|repair)(\s|$)' \
+    || cmd_match 'nix(-stock)?\s([^;&|]*\s)?run\s[^;&|]*#(clan-update-ask|fleet-repair)\b' \
+    || cmd_match '(\S*/)?(clan-update-ask|fleet-repair)(\s|$)'; then
+    REASON="a deploy by hand is the person's to run"
+  fi
 fi
 
 # --- Remote access ---

@@ -9,7 +9,7 @@ Usage: classify-ready
 Run from the repository root. Prints every gated check declared
 `measured = false` in this working copy (flake.lib.checkSizeDeclarations),
 with its runs from the telemetry store on magnetite, read as obs-query does:
-this repository's successful builds, without the runs that fetched the check
+this flake's successful builds, without the runs that fetched the check
 from the cache, in the 30 whole UTC days before today, the runs fleet-alert's
 ChecksReadyToClassify judges.
 
@@ -45,18 +45,13 @@ fi
 declared=$("$nix_bin" eval --json --no-warn-dirty .#lib.checkSizeDeclarations)
 limits=$("$nix_bin" eval --json --no-warn-dirty .#lib.testSizeLimits)
 
-# The names become an SQL IN list quoted without escaping, as the rule's are.
-in_list=$(jq -r '
-  [to_entries[] | select(.value.measured == false) | .key]
-  | if all(test("^[A-Za-z0-9._+-]+$")) then map("'"'"'\(.)'"'"'") | join(", ")
-    else error("a check name needs escaping") end' <<<"$declared")
-if [ -z "$in_list" ]; then
+if [ "$(jq 'any(.[]; .measured == false)' <<<"$declared")" = false ]; then
   echo "No gated check is declared measured = false."
   exit 0
 fi
+runs=$("$nix_bin" eval --raw --no-warn-dirty .#lib.unmeasuredCheckRuns)
 
-# The filters of modules/nixos/fleet-alert/rules.nix's sizeRuns.
-sql="SELECT attr, count(*) AS runs, median(d) AS median_s, median(CASE WHEN rn <= 5 THEN d END) AS newest_s, max(d) AS slowest_s FROM (SELECT attr, d, row_number() OVER (PARTITION BY attr ORDER BY finished_at DESC) AS rn FROM (SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d, finished_at FROM ci_attribute WHERE attr IN ($in_list) AND project = 'cameronraysmith/vanixiets' AND status = 'succeeded' AND NOT cached AND built AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now())) AS runs) AS ranked GROUP BY attr"
+sql="SELECT attr, count(*) AS runs, median(d) AS median_s, median(CASE WHEN rn <= 5 THEN d END) AS newest_s, max(d) AS slowest_s FROM (SELECT attr, d, row_number() OVER (PARTITION BY attr ORDER BY finished_at DESC) AS rn FROM ($runs) AS runs) AS ranked GROUP BY attr"
 answer=$("$OBS_QUERY" sql devloop "$sql")
 
 jq -r --argjson declared "$declared" --argjson limits "$limits" '

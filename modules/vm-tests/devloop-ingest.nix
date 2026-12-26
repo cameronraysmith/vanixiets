@@ -1595,30 +1595,25 @@
           # cinnabar, fx-awake and fx-released fire, the rule rendered with
           # nothing enrolled returns no row, and each mutant changes the
           # answer.
-          convergenceFixture = {
-            waves = [
-              [
-                "fx-laptop"
-                "fx-awake"
-                "fx-asleep"
-              ]
-              [
-                "cinnabar"
-                "fx-held"
-                "fx-released"
-                "fx-waiting"
-                "fx-key"
-                "fx-batch"
-              ]
-              [ "fx-observer" ]
-              [ "magnetite" ]
+          convergenceFixture = self.lib.nixbotBuilds.onlyIn "cameronraysmith/vanixiets" {
+            hosts = [
+              "fx-laptop"
+              "fx-awake"
+              "fx-asleep"
+              "cinnabar"
+              "fx-held"
+              "fx-released"
+              "fx-waiting"
+              "fx-key"
+              "fx-batch"
+              "fx-observer"
             ];
             laptops = [
               "fx-laptop"
               "fx-awake"
               "fx-asleep"
             ];
-            enrolled = lib.concatLists convergenceFixture.waves;
+            enrolled = convergenceFixture.hosts;
             observeOnly = [ "fx-observer" ];
           };
           convergenceExprOf =
@@ -1627,7 +1622,7 @@
               (throw "devloop-ingest: no ConvergenceBehind rule")
               (self.lib.fleetAlertRules {
                 inherit lib convergence;
-                machineSystems = lib.genAttrs (lib.concatLists convergenceFixture.waves) (_: "x86_64-linux") // {
+                machineSystems = lib.genAttrs convergenceFixture.hosts (_: "x86_64-linux") // {
                   fx-laptop = "aarch64-darwin";
                 };
               }).rules
@@ -1670,7 +1665,6 @@
                 "fx-waiting": "checks.x86_64-linux.nixos-fx-waiting",
                 "fx-key": "checks.x86_64-linux.nixos-fx-key",
                 "fx-batch": "checks.x86_64-linux.nixos-fx-batch",
-                "magnetite": "checks.x86_64-linux.nixos-magnetite",
                 "fx-laptop": "checks.aarch64-darwin.darwin-fx-laptop",
                 "fx-awake": "checks.x86_64-linux.nixos-fx-awake",
                 "fx-asleep": "checks.x86_64-linux.nixos-fx-asleep",
@@ -1747,7 +1741,7 @@
                 )
 
 
-            for host in ("cinnabar", "fx-held", "fx-released", "fx-waiting", "fx-key", "magnetite"):
+            for host in ("cinnabar", "fx-held", "fx-released", "fx-waiting", "fx-key"):
                 line(host, 39 * HOUR, "activation", closure=system(host, 40))
             for host in ("fx-awake", "fx-asleep", "fx-observer"):
                 line(host, 59 * HOUR, "activation", closure=system(host, 60))
@@ -1842,7 +1836,7 @@
                 "newestByClock": ("ORDER BY r.position DESC", "ORDER BY r.released DESC"),
                 "waitingAnyCommit": (" AND r.position >= t.position WHERE w.kind = 'waiting'", " WHERE w.kind = 'waiting'"),
                 "anyClosureLine": ("d.closure IS NOT NULL AND d.kind IN ('activation', 'converged')", "d.closure IS NOT NULL"),
-                "flatHolding": ("'checks.x86_64-linux.nixos-magnetite', 28800", "'checks.x86_64-linux.nixos-magnetite', 14400"),
+                "longerHolding": ("'checks.x86_64-linux.nixos-cinnabar', 14400", "'checks.x86_64-linux.nixos-cinnabar', 28800"),
                 "laptopWallClock": (" WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported", ""),
                 "noBranchFilter": ("(branch = 'main' OR branch LIKE 'gitea-mq/batch/%')", "true"),
                 "mainBranchOnly": (" OR branch LIKE 'gitea-mq/batch/%'", ""),

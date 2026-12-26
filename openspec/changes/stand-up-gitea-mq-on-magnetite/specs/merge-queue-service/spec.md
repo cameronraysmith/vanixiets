@@ -2,13 +2,13 @@
 
 ### Requirement: A merge queue is reachable at its own hostname
 
-The fleet SHALL provide a merge queue on the host that runs its build service, reachable at a hostname distinct from the build service's and served with a certificate for that hostname, so that a person can reach the queue's dashboard and the forge can deliver to it.
+The fleet SHALL provide a merge queue on the host that runs its build service, reachable at a hostname distinct from the build service's and served with a certificate for that hostname, so that a person on a device in the fleet's private network can reach the queue's dashboard and the forge can deliver to it.
 
 **Discharged by**: `merge-queue-interface` requirement `A distinct hostname is served over TLS to a loopback listener`, resting on world assumption `A10 — A hostname that resolves to a host and is reachable can obtain a certificate, and issuance is rate-limited`.
 
 #### Scenario: A person opens the queue's hostname
 
-- **WHEN** a person opens `mq.scientistexperience.net` after the host's configuration has been activated
+- **WHEN** a person opens `mq.scientistexperience.net` from a device in the private network after the host's configuration has been activated
 - **THEN** the merge queue answers at that hostname over a connection accepted without a certificate warning, and `nixbot.scientistexperience.net` continues to answer independently
 
 #### Scenario: The queue's hostname does not resolve

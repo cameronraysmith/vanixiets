@@ -3,11 +3,17 @@
 ### Requirement: A distinct hostname is served over TLS to a loopback listener
 
 The machine SHALL serve the merge queue at one hostname of its own, distinct from the build services', with a certificate obtained for that hostname, and SHALL forward requests to the queue's listener bound to the loopback address on a port no other service on the host binds.
+It SHALL answer connections from outside the tincr mesh with the refusal of `flake.modules.nixos.base-web-reach`, except the request `POST /webhook/github` written exactly so, and SHALL serve the queue's metrics at the loopback listener only.
 
 #### Scenario: A request arrives for the queue's hostname
 
-- **WHEN** a request arrives for the merge queue's hostname on the host's public interface
-- **THEN** it is answered over a connection secured by a certificate issued for that hostname and forwarded to the queue's loopback listener
+- **WHEN** a request arrives for the merge queue's hostname from a mesh member
+- **THEN** it is answered over a connection secured by a certificate issued for that hostname and forwarded to the queue's loopback listener, unless it asks for `/metrics`, which gets 404
+
+#### Scenario: A request arrives from outside the mesh
+
+- **WHEN** a request for the merge queue's hostname arrives from outside the mesh
+- **THEN** a `POST` to `/webhook/github` is forwarded to the queue's loopback listener, and every other method, path or spelling of that path gets the refusal without a connection to the queue
 
 #### Scenario: The listener's port is read
 
@@ -16,20 +22,32 @@ The machine SHALL serve the merge queue at one hostname of its own, distinct fro
 
 ### Requirement: The four landing settings are evaluated values guarded by an assertion
 
-The machine's evaluated configuration SHALL carry the queue's batch maximum as `20`, its up-to-date shortcut as enabled, its configured fallback required checks as exactly `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`, and no override of the merge label on the queue's unit, and SHALL refuse to evaluate when the merged configuration differs from those values.
-The configured fallback is not the operative required set: the queue consults it only when the forge names no required check, and the ruleset requirement below keeps the forge's set non-empty.
-The ruleset is authoritative, and the fallback SHALL match its three required external contexts so an empty forge list cannot silently weaken the gate.
+The machine's evaluated configuration SHALL carry the queue's batch maximum as `20`, its up-to-date shortcut as enabled, its configured fallback required checks as exactly `nixbot/nix-eval`, `nixbot/nix-build`, `nixbot/effects`, and `orbifold/commits`, and no override of the merge label on the queue's unit, and SHALL refuse to evaluate when the merged configuration differs from those values.
+For `cameronraysmith/vanixiets` the configured fallback is not the operative required set: the queue consults it only when the forge names no required check, and the ruleset requirement below keeps the forge's set non-empty.
+For a private repository to which the forge's plan refuses branch rules, the queue SHALL require the configured fallback, and SHALL recognise that case by the forge's own refusal of the plan alone; any other failed lookup SHALL queue nothing.
+The ruleset is authoritative, and the fallback SHALL hold its three required external contexts so an empty forge list cannot silently weaken the gate.
+`orbifold/commits` is posted for `sciexp/orbifold` alone, so `cameronraysmith/vanixiets` SHALL NOT wait for it while the forge names its checks, and SHALL land nothing should the forge's list be empty.
 Requiring `nixbot/effects` SHALL remain coupled to default-branch `nixbot.toml::effects_on_pull_requests = true` and a non-empty effect set; an empty set returns before `effects_started` in nixbot's `nixbot/nixbot/effects_run.py::enqueue_effects`, leaving the required context unposted and a PR blocked indefinitely.
 
 #### Scenario: The evaluated options are read
 
 - **WHEN** the queue's options are read from the host's evaluated configuration
-- **THEN** the batch maximum is `20`, the up-to-date shortcut is enabled, the configured fallback required checks are exactly the three build-service contexts, and the unit's environment carries no merge-label attribute
+- **THEN** the batch maximum is `20`, the up-to-date shortcut is enabled, the configured fallback required checks are exactly the three build-service contexts and `orbifold/commits`, and the unit's environment carries no merge-label attribute
 
 #### Scenario: Another module forces a different value
 
 - **WHEN** any module forces one of the three options to another value, or sets a merge-label attribute on the unit's environment
 - **THEN** evaluation of the host's configuration fails with a message naming the setting
+
+#### Scenario: The forge's plan refuses branch rules
+
+- **WHEN** GitHub answers the lookup of a repository's branch rules with 403 and "Upgrade to GitHub Pro or make this repository public to enable this feature."
+- **THEN** a pull request lands only with every configured context green, and the log names the repository once per start
+
+#### Scenario: The lookup of branch rules fails otherwise
+
+- **WHEN** that lookup fails with a missing permission, a rate limit or a server error
+- **THEN** nothing is queued or landed on the strength of the configured fallback
 
 #### Scenario: The unit's environment is read on the host
 
@@ -66,11 +84,14 @@ Each forge credential the merge queue uses SHALL reach it as a systemd credentia
 
 ### Requirement: The forge application holds exactly the queue's permission and event set
 
-The forge application the merge queue acts through SHALL hold repository permissions Contents read and write, Administration read and write, Checks read and write, Pull requests read and write, Commit statuses read, and Metadata read, SHALL subscribe to exactly `check_run`, `pull_request`, and `status`, and SHALL be a registration distinct from the build service's.
+The forge application the merge queue acts through SHALL hold repository permissions Contents read and write, Administration read, Checks read and write, Pull requests read and write, Commit statuses read, and Metadata read, SHALL subscribe to exactly `check_run`, `pull_request`, and `status`, and SHALL be a registration distinct from the build service's.
+Administration is held for reading alone, because the permission applies in every repository the application is installed on, and writing would let the queue change any setting or ruleset there.
+Without reading it the queue cannot look up a branch's classic protection and queues nothing.
+In consequence the queue SHALL NOT be relied on to repair the forge's settings: on `cameronraysmith/vanixiets` the operator keeps `allow_auto_merge` enabled and the application a bypass actor on each ruleset of the default branch, and adds it by hand to a new one.
 GitHub automatically delivers `installation` and `installation_repositories` to every App; these cannot be subscribed to and SHALL NOT be required in the API `events` array.
-The application SHALL be installed on `cameronraysmith/vanixiets` alone, and the machine SHALL retain `github.repos = [ "cameronraysmith/vanixiets" ]` as additive explicit registration, not an exclusion filter.
+The application SHALL be installed on `cameronraysmith/vanixiets` and `sciexp/orbifold` alone, and the machine SHALL name both in `github.repos` as additive explicit registration, not an exclusion filter, and their owners in `github.allowedOwners`.
 Installation scope supplies confinement and is externally maintained forge state, not a restriction enforced by this NixOS configuration.
-Before deployment authorization, verification SHALL establish the one-repository installation scope through complete enumeration of all App installations and the repositories available to each, with pagination where applicable, or equivalent complete operator-page evidence.
+Before deployment authorization, verification SHALL establish this installation scope through complete enumeration of all App installations and the repositories available to each, with pagination where applicable, or equivalent complete operator-page evidence.
 The target-repository installation endpoint alone cannot establish exclusivity; missing or incomplete evidence SHALL prevent deployment authorization.
 
 #### Scenario: The application is read on the forge
@@ -80,23 +101,23 @@ The target-repository installation endpoint alone cannot establish exclusivity; 
 
 #### Scenario: The application is installed more broadly than intended
 
-- **WHEN** the forge application is installed on any repository beyond `cameronraysmith/vanixiets`
-- **THEN** the one-repository boundary is violated and deployment authorization is withheld, because installation discovery adds those repositories independently of `github.repos`; the explicit list does not filter them out
+- **WHEN** the forge application is installed on any repository beyond `cameronraysmith/vanixiets` and `sciexp/orbifold`
+- **THEN** the installation boundary is violated and deployment authorization is withheld, because installation discovery adds those repositories independently of `github.repos`; the explicit list does not filter them out
 
 ### Requirement: The default branch is governed by two rulesets
 
-The managed repository's default branch SHALL be governed by two rulesets: one maintained by the operator, requiring deletion protection, non-fast-forward protection, and all three of the build service's check contexts; and one created and owned by the queue's own startup setup, requiring only the queue's own status.
-Neither SHALL require linear history, no classic branch protection SHALL govern the branch, the queue's forge application SHALL be a bypass actor on the operator's ruleset, and the repository's `allow_auto_merge` setting SHALL be left as the queue sets it.
+The default branch of `cameronraysmith/vanixiets` SHALL be governed by two rulesets: one maintained by the operator, requiring deletion protection, non-fast-forward protection, and all three of the build service's check contexts; and one that the queue's startup setup created while the application could write Administration, requiring only the queue's own status.
+Neither SHALL require linear history, no classic branch protection SHALL govern the branch, the queue's forge application SHALL be a bypass actor on both rulesets, and the repository's `allow_auto_merge` setting SHALL be enabled.
 
 #### Scenario: The rulesets are read on the forge
 
 - **WHEN** the default branch's rulesets are read through the forge's API after the queue has started
-- **THEN** two rulesets govern it, the operator's naming all three build-service contexts and the queue's naming only its own status pinned to the queue's application, the queue's application is a bypass actor on the operator's ruleset, no rule requires linear history, and the branch's classic protection is absent
+- **THEN** two rulesets govern it, the operator's naming all three build-service contexts and the queue's naming only its own status pinned to the queue's application, the queue's application is a bypass actor on both, no rule requires linear history, and the branch's classic protection is absent
 
 #### Scenario: The queue's startup setup runs
 
 - **WHEN** the queue starts and performs its repository setup
-- **THEN** it creates its own ruleset if none by that name exists, adds itself as a bypass actor on the operator's ruleset, and leaves `allow_auto_merge` enabled, without editing the operator's rules
+- **THEN** GitHub refuses its changes to the repository's settings and rulesets, the queue logs each refusal as a warning and starts, and the rulesets, their bypass actors and `allow_auto_merge` stay as the operator keeps them
 
 #### Scenario: The operator optionally pre-created a disabled queue ruleset
 

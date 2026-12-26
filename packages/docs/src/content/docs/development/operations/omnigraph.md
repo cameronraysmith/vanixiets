@@ -42,7 +42,7 @@ A creation cut off on R2 is refused instead, and the refusal names the prefix to
 A seed load that is cut off keeps its `seed-pending` marker and runs again at the next start of the server.
 A release can be confirmed before all seeds are loaded, because the health check looks for failed units and not for finished seeds.
 A seed that fails afterwards leaves its `omnigraph-seed-<graph>` unit failed and its graph without the example data; that belongs to this release and is no new fault.
-No alert reports it, since `SystemdUnitFailed` does not watch the seed units: look at `systemctl --failed` after a release that creates a root.
+Each seed unit is among magnetite's notified units, so its failure posts `FAILED omnigraph-seed-<graph>.service on magnetite` to `fleet-alerts`.
 
 Print what a host evaluates to:
 

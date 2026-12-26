@@ -70,7 +70,7 @@
 # RuntimeTestCostDrift, EnormousTestStale, ConvergenceBehind,
 # ConvergenceHeldOrWaiting, ConvergenceWaitingForKey, ReleaseAwaited,
 # DeployHeadUnverified, SshLoginWithUndeclaredKey,
-# TernAttachWithUndeclaredKey and SshLoginRecordSilent read
+# TernAttachWithUndeclaredKey, SshLoginRecordSilent and MergeQueueDeaf read
 # devloop's ci_build, eval_run, ci_attribute, runtime_test_result,
 # deploy_record, release, deploy_head and login_event in SQL, which promtool
 # cannot parse;
@@ -99,8 +99,33 @@ let
   # which TernAttachWithUndeclaredKey judges and the sshd rules leave out. A
   # row with no method stays with the sshd rules.
   ternMethods = "('tern', 'tern-unparsed')";
+  inherit (config.flake.lib.nixbotBuilds) attributeScan projectIn repositoriesOf;
+  # The runs both size rules judge, one row per run with its seconds as `d`:
+  # the successful builds of the checks in `attrs` in the 30 whole UTC days
+  # before today. `built` leaves out the runs that fetched the output from the
+  # cache, and rows without it.
+  checkRuns =
+    convergence: extra: attrs:
+    attributeScan convergence {
+      inherit attrs;
+      columns =
+        name: "${name} AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d${extra}";
+      where =
+        project:
+        "${project} AND status = 'succeeded' AND NOT cached AND built AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now())";
+    };
 in
 {
+  # The runs ChecksReadyToClassify judges, with their time, for
+  # `just nix classify-ready`.
+  flake.lib.unmeasuredCheckRuns =
+    let
+      sizes = config.flake.lib.checkSizes;
+    in
+    checkRuns config.flake.lib.fleetConvergence ", finished_at" (
+      builtins.filter (name: !sizes.${name}.measured) (builtins.attrNames sizes)
+    );
+
   flake.lib.fleetAlertRules =
     {
       lib,
@@ -116,7 +141,7 @@ in
       # design D11).
       enormousTests ? config.flake.lib.enormousTests,
       # Parameters so devloop-ingest's convergenceRule case can render
-      # ConvergenceBehind over fixture hosts: the wave plan, `enrolled`,
+      # ConvergenceBehind over fixture hosts: `hosts`, `enrolled`,
       # `observeOnly` and `laptops` of flake.lib.fleetConvergence, and each
       # host's system.
       convergence ? config.flake.lib.fleetConvergence,
@@ -236,14 +261,12 @@ in
 
       # declare-test-size-classes design D10: every gated check's declared
       # class, its limit and whether a run measured it, as the VALUES list
-      # CheckOutgrewItsClass and ChecksReadyToClassify join on; the checks'
-      # names as the IN list CheckOutgrewItsClass's scan filters on, and the
-      # unmeasured checks' names, `false` when there is none, as
+      # CheckOutgrewItsClass and ChecksReadyToClassify join on; the names
+      # CheckOutgrewItsClass's scan filters on, and the unmeasured ones, as
       # ChecksReadyToClassify's. Names are quoted without escaping.
       checkLimits =
         let
           names = builtins.attrNames checkSizes;
-          quoted = ns: lib.concatMapStringsSep ", " (n: "'${n}'") ns;
           unmeasured = builtins.filter (n: !checkSizes.${n}.measured) names;
         in
         assert lib.assertMsg (lib.all (n: builtins.match "[A-Za-z0-9._+-]+" n != null) names)
@@ -258,9 +281,9 @@ in
               toString config.flake.lib.testSizeLimits.${e.class}
             }, ${lib.boolToString e.measured})"
           ) names;
-          names = "attr IN (${quoted names})";
-          unmeasured = if unmeasured == [ ] then "false" else "attr IN (${quoted unmeasured})";
+          inherit names unmeasured;
         };
+      sizeRuns = checkRuns convergence "";
       # The weekly list holds at most this many checks, one line each, and
       # then says how many more there are, so one post stays under ntfy's
       # 4,096-byte message limit, past which it arrives as an attachment.
@@ -288,13 +311,6 @@ in
           "fleetAlertRules: ${alert}'s window zone ${window.zone} has no largest UTC offset in zoneMaxOffset";
         lib.assertMsg (seconds autoFlushInterval < gap)
           "fleetAlertRules: ${alert}'s window opens at ${pad (earliest / 60)}:${pad (lib.mod earliest 60)}Z at the earliest, ${toString gap} s after midnight UTC, and the store's auto-flush interval ${autoFlushInterval} (${toString (seconds autoFlushInterval)} s) must be shorter, so the rows it reads are flushed";
-      # The runs both size rules judge, one row per run with its seconds as
-      # `d`, from the scan `inList` filters: this repository's successful
-      # builds in the 30 whole UTC days before today. `built` leaves out the
-      # runs that fetched the output from the cache, and rows without it.
-      sizeRuns =
-        inList:
-        "SELECT CAST(attr AS STRING) AS attr, CAST(finished_at - started_at AS BIGINT) / 1000000.0 AS d FROM ci_attribute WHERE ${inList} AND project = '${sourceSlug}' AND status = 'succeeded' AND NOT cached AND built AND finished_at >= date_trunc('day', now()) - INTERVAL '30 days' AND finished_at < date_trunc('day', now())";
       # The class a median falls in, by flake.lib.testSizeLimits.
       classOf =
         column:
@@ -304,9 +320,9 @@ in
         "CASE WHEN ${column} <= ${toString l.small} THEN 'small' WHEN ${column} <= ${toString l.medium} THEN 'medium' WHEN ${column} <= ${toString l.large} THEN 'large' WHEN ${column} <= ${toString l.enormous} THEN 'enormous' ELSE 'over enormous' END";
 
       # ConvergenceBehind's host table: one VALUES tuple per host of the
-      # wave plan with its machine check, its holding time in seconds (2 h
-      # times its wave number, or for a laptop 24 h of reporting) and
-      # whether it converges, enrolled and not observe-only. A host that
+      # plan with its machine check, its holding time in seconds (4 h, or for
+      # a laptop 24 h of reporting) and whether it converges, enrolled and not
+      # observe-only. A host that
       # does not converge stays listed, so the holding times are rendered
       # and checked before any host is enrolled. The converging hosts, their
       # machine checks and laptops are also rendered as IN lists, `false`
@@ -315,14 +331,13 @@ in
       convergenceHosts =
         let
           inherit (convergence)
-            waves
+            hosts
             enrolled
             observeOnly
             laptops
             ;
-          names = lib.concatLists waves;
           row =
-            wave: name:
+            name:
             let
               system = machineSystems.${name};
               class = if lib.hasSuffix "-darwin" system then "darwin" else "nixos";
@@ -331,10 +346,10 @@ in
             {
               inherit name laptop;
               attr = "checks.${system}.${class}-${name}";
-              holding = if laptop then 86400 else 7200 * wave;
+              holding = if laptop then 86400 else 14400;
               converging = lib.elem name enrolled && !lib.elem name observeOnly;
             };
-          rows = lib.concatLists (lib.imap1 (wave: map (row wave)) waves);
+          rows = map row hosts;
           converging = lib.filter (r: r.converging) rows;
           inList =
             column: values:
@@ -343,14 +358,23 @@ in
             else
               "${column} IN (${lib.concatMapStringsSep ", " (v: "'${v}'") values})";
         in
-        assert lib.assertMsg (names != [ ] && lib.all (n: builtins.match "[a-z0-9-]+" n != null) names)
-          "fleetAlertRules: the convergence waves must name hosts matching [a-z0-9-]+, so the VALUES list needs no escape; got ${builtins.toJSON waves}";
+        assert lib.assertMsg (hosts != [ ] && lib.all (n: builtins.match "[a-z0-9-]+" n != null) hosts)
+          "fleetAlertRules: the converging hosts' names must match [a-z0-9-]+, so the VALUES list needs no escape; got ${builtins.toJSON hosts}";
         {
           values = lib.concatMapStringsSep ", " (
             r:
             "('${r.name}', '${r.attr}', ${toString r.holding}, ${lib.boolToString r.laptop}, ${lib.boolToString r.converging})"
           ) rows;
-          attrs = inList "attr" (map (r: r.attr) converging);
+          # The systems nixbot built for the converging hosts.
+          outputs = attributeScan convergence {
+            attrs = map (r: r.attr) converging;
+            columns =
+              name: "build_id, ${name} AS attr, commit_sha, outputs_out, to_unixtime(finished_at) AS built";
+            where =
+              project:
+              lib.optionalString (lib.length (repositoriesOf convergence) > 1) "${project} AND "
+              + "outputs_out IS NOT NULL AND finished_at >= now() - INTERVAL '30 days'";
+          };
           laptops = inList "host_name" (map (r: r.name) (lib.filter (r: r.laptop) converging));
           hosts = inList "host" (map (r: r.name) converging);
         };
@@ -363,7 +387,7 @@ in
       };
       # A stored time as a person reads it in a post.
       utcMinute = column: "to_char(${column}, '%Y-%m-%d %H:%M UTC')";
-      inherit (config.flake.lib.fleetConvergence) sourceSlug;
+      inherit (config.flake.lib) queueBypassProbe queueDeliveryProbe webServices;
       repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.source.address;
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
       # 5); the evaluator substitutes the firing host for <host>.
@@ -1106,6 +1130,20 @@ in
         # plan or exceeds the limit. Whether a host reports is the
         # evaluator's job, not the query's: rows are labelled host_name, and
         # the evaluator holds the instance of a host that is not reporting.
+        # What the host runs comes from the deploy record and what it should
+        # run from the releases on `deploy`, never from its comin, which shows
+        # no error when the branch it follows is not moved or is gone.
+        # magnetite is judged by the evaluator it runs itself, so a magnetite
+        # that stays behind is judged by the rule of the system it runs. A host
+        # that is behind and silent is not named here: RuleSignalMissing names
+        # an always-on one, AlertEvaluatorSilent, from cinnabar, a silent
+        # magnetite, and nothing a laptop.
+        # Every server is due after 4 h. Only a wait for a push deploy or for a
+        # machine key writes a `waiting` line, which excludes the host here and
+        # puts it on the daily list. A host whose gate waits for running builds
+        # or for a laptop's user writes none, so it is named here once due,
+        # and never on the daily list, whose silence does not mean that
+        # nothing waits.
         # A release counts as older than the holding time by its commit time,
         # which the signer's machine set: a clock that is ahead delays the
         # alert by as much, one that is behind brings it forward, and
@@ -1129,8 +1167,8 @@ in
           language = "sql";
           expr = lib.concatStringsSep " " [
             "WITH h AS (SELECT host, attr, holding_s, laptop FROM (VALUES ${convergenceHosts.values}) AS v (host, attr, holding_s, laptop, converging) WHERE converging),"
-            "landed AS (SELECT build_id FROM ci_build WHERE project = '${sourceSlug}' AND (branch = 'main' OR branch LIKE 'gitea-mq/batch/%') AND pr_number IS NULL AND status = 'succeeded' AND finished_at >= now() - INTERVAL '30 days'),"
-            "builds AS (SELECT c.attr, c.commit_sha, c.outputs_out, c.built FROM (SELECT build_id, CAST(attr AS STRING) AS attr, commit_sha, outputs_out, to_unixtime(finished_at) AS built FROM ci_attribute WHERE ${convergenceHosts.attrs} AND outputs_out IS NOT NULL AND finished_at >= now() - INTERVAL '30 days') AS c JOIN landed AS l ON l.build_id = c.build_id JOIN h ON h.attr = c.attr),"
+            "landed AS (SELECT build_id FROM ci_build WHERE ${projectIn convergence "project"} AND (branch = 'main' OR branch LIKE 'gitea-mq/batch/%') AND pr_number IS NULL AND status = 'succeeded' AND finished_at >= now() - INTERVAL '30 days'),"
+            "builds AS (SELECT c.attr, c.commit_sha, c.outputs_out, c.built FROM (${convergenceHosts.outputs}) AS c JOIN landed AS l ON l.build_id = c.build_id JOIN h ON h.attr = c.attr),"
             "reported AS (SELECT host, attr, m FROM (SELECT host, attr, m, holding_s, row_number() OVER (PARTITION BY host ORDER BY m DESC) AS rn FROM (SELECT DISTINCT r.host, h.attr, h.holding_s, r.m FROM (SELECT CAST(host_name AS STRING) AS host, to_unixtime(date_trunc('minute', greptime_timestamp)) AS m FROM fleet.system_memory_usage_bytes WHERE ${convergenceHosts.laptops} AND greptime_timestamp >= now() - INTERVAL '30 days') AS r JOIN h ON h.host = r.host WHERE h.laptop) AS minutes) AS ranked WHERE rn * 60 = holding_s),"
             "cutoff AS (SELECT host, attr, to_unixtime(now()) - holding_s AS cut FROM h WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported),"
             ''releases AS (SELECT "commit", position, to_unixtime(ts) AS released FROM release),''
@@ -1146,7 +1184,7 @@ in
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "This server should have taken a release by itself by now, and still runs something older. Nobody holds it back and it waits for nothing. On the server, read `sudo comin status` and the end of /var/log/fleet-converge-gate.log: they say whether fetching, building or accepting the release failed, or whether comin is stopped. If several servers are behind, read the last advance-waves run on nixbot's effects page first. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise a deploy of the release with the fleet deployer brings it up to date meanwhile";
+          annotations.summary = "This server should have taken a release by itself by now, and still runs something older. No hold, no missing push deploy and no missing machine key keeps it back. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power; the end of /var/log/fleet-converge-gate.log on the server says so. Otherwise that log and `sudo comin status` say whether fetching, building or accepting the release failed, or whether comin is stopped. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise a deploy of the release with the fleet deployer brings it up to date meanwhile";
         }
         # The daily list of converging hosts a hold or a wait keeps from
         # converging, one fleet-wide post each morning. The value is the
@@ -1154,7 +1192,8 @@ in
         # inside the window posts no second time; an
         # empty list returns no row. A held host is listed with its newest
         # hold that is neither released nor expired, which can be older than a
-        # released one, as fleet-converge-gate reads it. A host waits from its newest waiting line
+        # released one, as fleet-converge-gate reads it; one that fleet-repair set
+        # names the commit the server was repaired from. A host waits from its newest waiting line
         # until a later converged line. A wait for a push deploy also ends at
         # a later hold followed by an activation of that hold's closure, as
         # fleet-converge-gate judges it; a wait for a machine key does not,
@@ -1165,18 +1204,18 @@ in
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
-            ''WITH record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "by", "release", "commit", "until", waiting, ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
-            ''held AS (SELECT host, "by", "commit", "until" FROM (SELECT o.host, o."by", o."commit", o."until", row_number() OVER (PARTITION BY o.host ORDER BY o.ts DESC) AS rn FROM record AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.kind = 'hold' AND o."until" > now() AND r.host IS NULL) AS active WHERE rn = 1),''
+            ''WITH record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "by", "session", "release", "commit", "until", waiting, ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
+            ''held AS (SELECT host, "by", "session", "commit", "until" FROM (SELECT o.host, o."by", o."session", o."commit", o."until", row_number() OVER (PARTITION BY o.host ORDER BY o.ts DESC) AS rn FROM record AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.kind = 'hold' AND o."until" > now() AND r.host IS NULL) AS active WHERE rn = 1),''
             ''waits AS (SELECT host, "commit", waiting, ts FROM (SELECT host, "commit", waiting, ts, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'waiting') AS newest WHERE rn = 1),''
             "ended AS (SELECT w.host FROM waits AS w JOIN record AS c ON c.host = w.host AND c.kind = 'converged' AND c.ts > w.ts UNION SELECT w.host FROM waits AS w JOIN record AS h ON h.host = w.host AND h.kind = 'hold' AND h.ts > w.ts JOIN record AS a ON a.host = h.host AND a.kind = 'activation' AND a.ts > h.ts AND a.closure = h.closure WHERE w.waiting = 'needs-push'),"
             ''waiting AS (SELECT w.host, w."commit", w.waiting FROM waits AS w LEFT JOIN ended AS e ON e.host = w.host WHERE e.host IS NULL),''
-            ''lines AS (SELECT concat(host, ' is held by ', "by", ' at ', substr("commit", 1, 12), ' until ', ${utcMinute ''"until"''}) AS line FROM held UNION ALL SELECT concat(host, CASE WHEN waiting = 'machine-key' THEN ' waits for its machine key, named by main ' ELSE ' waits for a push deploy of main ' END, substr("commit", 1, 12)) AS line FROM waiting)''
+            ''lines AS (SELECT concat(host, ' is held by ', "by", CASE WHEN "session" LIKE 'repair %' THEN concat(' on a repair by hand of ', substr("session", 8), ',') ELSE NULL END, ' at ', substr("commit", 1, 12), ' until ', ${utcMinute ''"until"''}) AS line FROM held UNION ALL SELECT concat(host, CASE WHEN waiting = 'machine-key' THEN ' waits for its machine key, named by main ' ELSE ' waits for a push deploy of main ' END, substr("commit", 1, 12)) AS line FROM waiting)''
             "SELECT string_agg(line, chr(10) ORDER BY line) AS value FROM lines HAVING count(*) > 0"
           ];
           for = "0s";
           severity = "info";
           window = convergenceMorning;
-          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. To end it earlier, the session that set it runs `ssh fleet-deployer release <server> --session <id>`; to end it yourself with a security key, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
+          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. On a repair by hand: end it once a release exists that contains the repair, not earlier. To end it earlier, the session that set it runs `ssh fleet-deployer release <server> --session <id>`; to end it yourself with a security key, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
         }
         # A wait for a machine key, from a converging host's newest waiting
         # line until a later converged line; no hold, activation or push
@@ -1340,6 +1379,57 @@ in
           for = "1h";
           severity = "warning";
           annotations.summary = "This host sent host memory in the last 24 h and the store received no accepted-login row from it in that time, so SshLoginWithUndeclaredKey cannot see its logins. On the host, journalctl -u sshd.service -g '^Accepted ' --since -1d counts its logins; if there are some, read the collector's journal for journald/sshd-login (sudo journalctl -u opentelemetry-collector --since -1d | grep sshd-login) and compare sshd's line with flake.lib.sshLoginRecord's expression";
+        }
+        # queue-bypass-probe writes the time of the last such push, one series
+        # per repository. In 11 days each of 273 pushes to this repository's
+        # main had its landing in the queue's journal, so any without one is
+        # somebody's own push. 162 of the landings were pull requests that
+        # already contained main and so had no batch commit of their own; the
+        # queue logs those in the same line. None was a native stack, which
+        # GitHub merges into commits the queue does not name; the probe takes
+        # a push within 5 min of such a landing for the queue's. A day is
+        # enough for the one post.
+        {
+          alert = "MainMovedOutsideQueue";
+          expr = "time() - ${queueBypassProbe.seriesName} < 86400";
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "The branch main of the repository below moved to the commit below without the merge queue, in the last 24 h: somebody pushed or merged there directly, so that commit may not have passed the required checks. If it was you, nothing needs doing; otherwise see who pushed it under https://github.com/<repository>/activity?ref=main";
+        }
+        # A changed log format of nixbot or gitea-mq must not read as quiet.
+        {
+          alert = "QueueJournalUnread";
+          expr = "max_over_time(${queueBypassProbe.unreadSeriesName}[1h]) > 0";
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "queue-bypass-probe could not read some lines of nixbot's or gitea-mq's journal in the last hour, so MainMovedOutsideQueue may miss a push or report one of the queue's own. On magnetite, sudo journalctl -u queue-bypass-probe --since -2h shows the lines; most likely an update changed the program's log format, and pkgs/by-name/queue-bypass-probe must follow";
+        }
+        # nixbot posts a status for every build, and GitHub then delivers it to
+        # the queue: in 11 days of nginx's log each of 904 finished builds of
+        # this repository had an accepted delivery within 8 s, while the
+        # longest quiet time between deliveries was 7.5 h. So builds without a
+        # delivery after them show a deaf queue, and a night without builds
+        # shows nothing. Two builds 10 min apart are asked for, so a delivery
+        # lost while nginx or the queue restarts is not enough. The builds of
+        # every repository the queue serves count.
+        {
+          alert = "MergeQueueDeaf";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "SELECT '${
+              webServices."mq.scientistexperience.net".host
+            }' AS host_name, concat(CAST(count(*) AS STRING), ' builds finished since the last accepted delivery') AS value"
+            "FROM ci_build"
+            "WHERE project IN (${
+              lib.concatMapStringsSep ", " (r: "'${r}'") (lib.attrValues queueBypassProbe.repositories)
+            }) AND finished_at >= now() - INTERVAL '7 days'"
+            "AND date_part('epoch', finished_at) > (SELECT max(greptime_value) FROM fleet.${queueDeliveryProbe.seriesName} WHERE greptime_timestamp >= now() - INTERVAL '15 minutes')"
+            "HAVING date_part('epoch', max(finished_at)) - date_part('epoch', min(finished_at)) >= 600"
+          ];
+          for = "10m";
+          severity = "warning";
+          annotations.summary = "nixbot finished builds of a repository the merge queue serves, but the queue has accepted no delivery from GitHub since, so it learns of enqueued pull requests and finished checks only from its own polling, up to 15 min late. On magnetite, sudo journalctl -u nginx --since -1d | grep /webhook/github shows how the deliveries are answered: 403 is nginx's refusal (publicRequests in modules/lib/web-services.nix), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again";
         }
         {
           alert = "StoreQueryFailing";

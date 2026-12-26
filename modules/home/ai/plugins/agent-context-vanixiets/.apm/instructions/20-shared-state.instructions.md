@@ -5,8 +5,8 @@ description: vanixiets shared state — landing and publishing, the shared jj ch
 ## Version control
 
 The default branch is `main`.
-Landing runs through gitea-mq at https://mq.scientistexperience.net.
-`.github/mergify.yml` retains pull-request rules only (self-assign, label-triggered approval) and no queue rules; Mergify no longer lands anything.
+Landing runs through gitea-mq at https://mq.scientistexperience.net, which answers only the tincr mesh.
+`.github/mergify.yml` has pull-request rules only (self-assign, label-triggered approval); Mergify lands nothing.
 Approving a PR does not land it: no ruleset requires review, and the enqueue signal is the merge authorization.
 For an ordinary trunk-based PR, enqueue with `gh pr merge <PR> --auto --rebase`; for a registered stack, label the topmost intended PR `merge-queue` and never enable auto-merge on any member.
 Agents publish a jj change as a trunk-based PR with `just publish <change> <bookmark> <title> [lead-file]`, which runs the publish app as of `origin/main`; it runs the comment and prose gates on each commit the PR carries, refuses with nothing pushed when one blocks, then pushes the change, opens the PR with a body generated from its commits and enqueues it (`pkgs/by-name/vanixiets-publish/README.md`).

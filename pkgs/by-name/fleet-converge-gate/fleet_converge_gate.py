@@ -45,8 +45,9 @@ watchCommand replace comin and the watcher, for
 checks.x86_64-linux.fleet-converge-gate only.
 
 A refusal of one generation is kept in the file `refusal`, which outlives a
-reboot, and posted once it has lasted `refusalPostAfter` seconds, through the
-ntfy client the file `post` names; an accepted generation removes the file,
+reboot, and posted once it has lasted `refusalPostAfter` seconds, or at once
+when no later run can accept it, through the ntfy client the file `post`
+names; an accepted generation removes the file,
 and an observe-only host keeps none and posts nothing.
 """
 
@@ -75,6 +76,11 @@ START_COMMAND = {
 SUBMIT_POLL = 0.5
 # The longest a comin call made under the record's lock may take.
 COMIN_TIMEOUT = 5
+# Where comin's repository holds the source's branches. One fetch brings them
+# all, so the release's Main: commit and its proposal, which are there before
+# the release is made, arrive with it. A branch deleted at the source stays.
+MAIN = "refs/remotes/origin/main"
+PROPOSED = "refs/remotes/origin/deploy-proposed"
 COMIN_FAILURES = (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, AttributeError)
 # The keys each deploy record line kind carries: (required, optional).
 KINDS = {
@@ -208,7 +214,11 @@ def decide(config, facts, generation, entries_or_error, now):
                 descends from or equals sha), heldKeys (the public halves of
                 the identities in the host's key file, or None when they cannot
                 be derived), namedKeys (the machine keys the Main: commit names
-                for the host, or None when its file cannot be shown), and,
+                for the host, or None when its file cannot be shown),
+                ownFiles, onMain and proposed (whether the release has exactly
+                the Main: commit's files, and whether that commit is on main
+                and on deploy-proposed as comin last fetched them, each None
+                when it cannot be read), and,
                 after an evaluation on darwin, pressureLevel and swapouts
     generation  {uuid, deploy, message} or None when nothing is pending
     entries     read_record's result, or an Unreadable
@@ -267,6 +277,24 @@ def decide(config, facts, generation, entries_or_error, now):
             refuse("activating", "another activation runs on the host")
         if any(kind == "rejected" and line["commit"] == main for kind, line, _ in entries):
             refuse("rejected", f"main {main[:12]} was rejected on this host")
+        # comin builds only what a listed key signed, so an unsigned commit
+        # never comes here. The signature says who released, not what: these
+        # say that the release is a proposed commit of main and nothing else.
+        # A branch comin has not fetched yet looks like one without the
+        # commit, so none is recorded as rejected. Nor are other files: a
+        # rejected line names the Main: commit, which is a good one and may
+        # be released again.
+        proofs = {
+            "other-files": ("ownFiles", f"{deploy[:12]} has other files than its main {main[:12]}"),
+            "off-main": ("onMain", f"{main[:12]} is not on main as last fetched"),
+            "unproposed": ("proposed", f"{main[:12]} is not on deploy-proposed as last fetched"),
+        }
+        unread = [name for name, _ in proofs.values() if facts.get(name) is None]
+        if unread:
+            refuse("unproven", f"comin's repository cannot show for main {main[:12]}: {', '.join(unread)}")
+        for code, (name, text) in proofs.items():
+            if facts.get(name) is False:
+                refuse(code, text)
         attributed = attributed_commit(entries)
         if attributed is None:
             if main != facts.get("headMain"):
@@ -420,10 +448,27 @@ def pending_generation(state):
     return {"uuid": uuid, "deploy": "", "message": ""}
 
 
-def repository_facts(repo, main, entries, key_json):
-    """What the git repository `repo` tells about the Main: commit `main`: the
-    machine keys its file `key_json` names, None when that cannot be shown, and
-    whether it descends from the host's attributed commit."""
+def proven_facts(git, deploy, main):
+    """Whether the release `deploy` has exactly the files of its Main: commit
+    `main`, and whether that commit is on main and on the line of
+    deploy-proposed, each None when the repository cannot tell. The line is
+    read without main's own commits, whose messages anyone who lands one
+    writes."""
+    trees = [git("rev-parse", "--verify", "--quiet", f"{commit}^{{tree}}") for commit in (deploy, main)]
+    on_main = git("merge-base", "--is-ancestor", main, MAIN).returncode
+    proposals = git("log", "--first-parent", "-z", "--format=%B", PROPOSED, "--not", MAIN)
+    return {
+        "ownFiles": trees[0].stdout == trees[1].stdout if all(t.returncode == 0 for t in trees) else None,
+        "onMain": {0: True, 1: False}.get(on_main),
+        "proposed": any(main_of(m) == main for m in proposals.stdout.split("\0")) if proposals.returncode == 0 else None,
+    }
+
+
+def repository_facts(repo, deploy, main, entries, key_json):
+    """What the git repository `repo` tells about the release `deploy` and its
+    Main: commit `main`: what proven_facts reads, the machine keys its file
+    `key_json` names, None when that cannot be shown, and whether it descends
+    from the host's attributed commit."""
     git = lambda *a: run("git", "-C", repo, *a, check=False)  # noqa: E731
     shown = git("show", f"{main}:{key_json}")
     try:
@@ -431,6 +476,7 @@ def repository_facts(repo, main, entries, key_json):
     except (ValueError, KeyError, TypeError):
         named = None
     facts = {"namedKeys": named}
+    facts.update(proven_facts(git, deploy, main))
     if isinstance(entries, Unreadable):
         return facts
     attributed = attributed_commit(entries)
@@ -513,7 +559,7 @@ def host_facts(config, state, generation, entries, measured):
         facts["watchers"] = [w for w in watchers if w != own]
     main = main_of(generation.get("message"))
     if main and repo:
-        facts.update(repository_facts(repo, main, entries, config["keyJson"]))
+        facts.update(repository_facts(repo, generation["deploy"], main, entries, config["keyJson"]))
     facts["heldKeys"] = held_keys(config["keyFile"])
     # The newest head of the followed branch comin fetched, from its one remote.
     status = (state.get("fetcher") or {}).get("git_repository_status") or {}
@@ -575,7 +621,7 @@ def judge_fixture(path):
     main = main_of((fixture.get("generation") or {}).get("message"))
     if main and fixture.get("repository"):
         config = fixture["config"]
-        facts = {**facts, **repository_facts(fixture["repository"], main, entries, config["keyJson"]), "heldKeys": held_keys(config["keyFile"])}
+        facts = {**facts, **repository_facts(fixture["repository"], fixture["generation"]["deploy"], main, entries, config["keyJson"]), "heldKeys": held_keys(config["keyFile"])}
     result = decide(fixture["config"], facts, fixture.get("generation"), entries, now)
     with open(record, "a") as f:
         for line in result["append"]:
@@ -590,6 +636,10 @@ REFUSAL_HINTS = {
     "hold": "It converges once the hold expires or the session that set it runs `ssh fleet-deployer release {host}`.",
     "watcher": "It converges once no rollback watcher runs.",
     "activating": "It converges once that activation has ended.",
+    "unproven": "It judges again every 5 minutes. If it goes on, read `comin status` and the branches origin/main and origin/deploy-proposed in comin's repository on {host}.",
+    "off-main": "It judges again every 5 minutes, after comin's next fetch. If it goes on, find out who signed that release, and release a commit of main.",
+    "unproposed": "It judges again every 5 minutes, after comin's next fetch. If it goes on, see whether the commit was built and proposed, and release one that was.",
+    "other-files": "No later run accepts it. Find out how that release was made before you sign another; the next release replaces it.",
     "needs-push": "Push-deploy it (just host update-ask {host}), which attributes a commit to it; it then converges.",
     "machine-key": "If its key was replaced on purpose, `just host update-ask {host}` with a root key installs the one main names; "
                    "otherwise find who changed {key_json}. A deploy by the fleet deployer refuses it too.",
@@ -602,14 +652,19 @@ REFUSAL_HINTS = {
 # behind for long is ConvergenceBehind's to report.
 LAPTOP_CODES = {"laptop-active", "laptop-battery"}
 
+# The refusal no fetch and no wait can heal, and the sign of a tampered
+# release: posted at once and at high priority, ahead of any other.
+URGENT_CODE = "other-files"
+
 
 def refusal_step(config, held, generation, result, now):
     """The refusal state after this judgement and the post it calls for.
 
     held is the state the last judgement left, {uuid, deploy, main, since,
     posted}, or None. Returns (state, post): a state of None removes the
-    file, and post is None or {title, message}, due once a refusal of one
-    generation has lasted refusalPostAfter seconds and not yet posted. A
+    file, and post is None or {title, message, priority}, due once per
+    generation: at once for URGENT_CODE, otherwise after refusalPostAfter
+    seconds of refusal. A
     judgement whose every refusal is a LAPTOP_CODES one keeps no state.
     """
     if generation is None:
@@ -621,11 +676,13 @@ def refusal_step(config, held, generation, result, now):
         return None, None
     if held is None or held.get("uuid") != generation["uuid"]:
         main = main_of(generation.get("message"))
-        return {"uuid": generation["uuid"], "deploy": generation["deploy"], "main": main, "since": format_ts(now), "posted": False}, None
-    if held["posted"] or (now - parse_ts(held["since"])).total_seconds() <= config["refusalPostAfter"]:
+        held = {"uuid": generation["uuid"], "deploy": generation["deploy"], "main": main, "since": format_ts(now), "posted": False}
+    urgent = [refusal for refusal in result["refusals"] if refusal[0] == URGENT_CODE]
+    lasted = (now - parse_ts(held["since"])).total_seconds()
+    if held["posted"] or (not urgent and lasted <= config["refusalPostAfter"]):
         return held, None
     host = config["host"]
-    code, text = result["refusals"][0]
+    code, text = (urgent or result["refusals"])[0]
     main = (held["main"] or "?")[:12]
     hint = REFUSAL_HINTS.get(code, "Read `comin status` on {host}.").format(
         host=host, key_file=config["keyFile"], key_json=config["keyJson"])
@@ -635,7 +692,8 @@ def refusal_step(config, held, generation, result, now):
         f"{host} has refused generation {held['uuid']} (main {main}) since {held['since']}: {code}: {text}. "
         f"{hint} Log: /var/log/fleet-converge-gate.log on {host}."
     )
-    return {**held, "posted": True}, {"title": f"{host} refuses main {main}", "message": message}
+    return {**held, "posted": True}, {
+        "title": f"{host} refuses main {main}", "message": message, "priority": "high" if urgent else "default"}
 
 
 def track_refusal(config, generation, result, now):
@@ -650,10 +708,10 @@ def track_refusal(config, generation, result, now):
         held = None
     state, post = refusal_step(config, held, generation, result, now)
     if post is not None:
-        failed = send_post(config["post"], post["title"], post["message"], "default")
+        failed = send_post(config["post"], post["title"], post["message"], post["priority"])
         if failed is not None:
-            log(config, [f"fleet-converge-gate: {config['host']}: could not post the lasting refusal ({type(failed).__name__}); the next run tries again"])
-            state = held
+            log(config, [f"fleet-converge-gate: {config['host']}: could not post the refusal ({type(failed).__name__}); the next run tries again"])
+            state = {**state, "posted": False}
     if state is None:
         try:
             os.remove(path)
@@ -807,7 +865,7 @@ def record_unchanged(config):
     `"activated": false`, since nothing was activated or checked for it.
 
     comin submits no such generation, so without this line nothing on the host
-    would name the release, and the waves after this host would wait for it.
+    would name the release.
     comin's last deployment must have ended and have its own convergence line,
     and the host must run its system and start from it. That line and not
     comin's status says that it was confirmed: comin keeps a release as failed
@@ -826,8 +884,7 @@ def record_unchanged(config):
     another system. Everything decide refuses for is refused here too, but
     for the rules that keep an activation away from a person or a build: this
     activates nothing. ConvergenceBehind reads systems, so for such a refusal
-    it does not name this host, which runs the release's system, but the
-    hosts of later waves that wait behind it."""
+    it does not name this host, which runs the release's system."""
     with open(config["record"] + ".lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:

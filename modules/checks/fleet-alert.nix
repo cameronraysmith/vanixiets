@@ -121,10 +121,13 @@
 #   magnetite's deployed configuration holds the real set, no placeholder,
 #   and Gitea's account as the one exemption.
 # - convergenceRenderClause:
-#   ConvergenceBehind renders every host of the wave plan with its holding
+#   ConvergenceBehind renders every host of the plan with its holding
 #   time and converging only when enrolled and not observe-only, and the
-#   mutants convergenceFlatHolding, convergenceHostDropped and
-#   convergenceEnrollmentIgnored must each fail.
+#   mutants convergenceLongerHolding, convergenceHostDropped and
+#   convergenceEnrollmentIgnored must each fail. Rendered for a
+#   followed repository, a built one and one of `builtBefore` it reads the
+#   builds of each under its own check names; the mutants convergenceBuilderIgnored,
+#   convergencePrefixDropped and convergenceFormerForgotten must each fail.
 # - dailyListRenderClause: ConvergenceHeldOrWaiting posts at
 #   priority low, its window opens every day, and it reads only the
 #   converging hosts' rows, none with nothing enrolled; the mutants
@@ -2308,7 +2311,7 @@
           ends = s: builtins.length (lib.splitString s expr) - 1;
           tuples = ends ", true)" + ends ", false)";
           inList = lib.splitString ", " (
-            builtins.head (lib.splitString ")" (lib.last (lib.splitString "WHERE attr IN (" expr)))
+            builtins.head (lib.splitString ")" (lib.elemAt (lib.splitString "WHERE attr IN (" expr) 1))
           );
         in
         map (n: "no VALUES tuple ${tuple n}") (lib.filter (n: !lib.hasInfix (tuple n) expr) names)
@@ -2729,7 +2732,7 @@
           '';
 
       # ConvergenceBehind's host table holds one tuple per host of
-      # flake.lib.fleetConvergence.waves with the spec's holding time,
+      # flake.lib.fleetConvergence.hosts with the spec's holding time,
       # converging only when enrolled and not observe-only, and its IN
       # lists name exactly the converging machine checks and laptops, or
       # are `false`, so with nothing enrolled the query reads no row. Each
@@ -2758,7 +2761,7 @@
         };
         magnetite = {
           attr = "checks.x86_64-linux.nixos-magnetite";
-          holding = 28800;
+          holding = 14400;
           laptop = false;
         };
       };
@@ -2785,14 +2788,14 @@
               "false"
             else
               "${column} IN (${lib.concatMapStringsSep ", " (v: "'${v}'") values})";
-          ordered = lib.filter (lib.flip builtins.hasAttr convergencePlan) (
-            lib.concatLists self.lib.fleetConvergence.waves
-          );
+          ordered = lib.filter (lib.flip builtins.hasAttr convergencePlan) self.lib.fleetConvergence.hosts;
           convergingNames = lib.filter converging ordered;
           clauses = [
-            "WHERE ${
-              inList "attr" (map (n: convergencePlan.${n}.attr) convergingNames)
-            } AND outputs_out IS NOT NULL"
+            "WHERE ${inList "attr" (map (n: convergencePlan.${n}.attr) convergingNames)} AND ${
+              lib.optionalString (
+                lib.length (self.lib.nixbotBuilds.repositoriesOf convergence) > 1
+              ) "project = '${convergence.sourceSlug}' AND "
+            }outputs_out IS NOT NULL"
             "WHERE ${
               inList "host_name" (lib.filter (n: convergencePlan.${n}.laptop) convergingNames)
             } AND greptime_timestamp"
@@ -2813,19 +2816,72 @@
         enrolled = convergenceDeployed.hosts;
         observeOnly = [ ];
       };
+      # The servers follow one repository, nixbot builds another, and it built a
+      # third before.
+      convergenceMoved = convergenceAllEnrolled // {
+        sourceSlug = "example/followed";
+        built = {
+          slug = "example/builder";
+          attrPrefix = "member-";
+        };
+        builtBefore = [
+          {
+            slug = "example/former";
+            attrPrefix = "";
+          }
+        ];
+      };
+      convergenceBuilderFindings =
+        change:
+        let
+          expr = convergenceExprOf (convergenceMoved // change);
+          names =
+            prefix:
+            lib.concatMapStringsSep ", " (
+              n:
+              "'${
+                lib.replaceStrings [ "-linux." "-darwin." ] [ "-linux.${prefix}" "-darwin.${prefix}" ]
+                  convergencePlan.${n}.attr
+              }'"
+            ) convergenceDeployed.hosts;
+          reads =
+            slug: prefix: "WHERE attr IN (${names prefix}) AND project = '${slug}' AND outputs_out IS NOT NULL";
+        in
+        map (c: "no clause ${builtins.toJSON c}") (
+          lib.filter (c: !lib.hasInfix c expr) [
+            "WHERE project IN ('example/followed', 'example/builder', 'example/former') AND"
+            (reads "example/followed" "")
+            (reads "example/builder" "member-")
+            (reads "example/former" "")
+          ]
+        );
       convergenceActual =
         convergenceFindings convergenceDeployed (ruleNamed "ConvergenceBehind").expr
-        ++ convergenceFindings convergenceAllEnrolled (convergenceExprOf convergenceAllEnrolled);
+        ++ convergenceFindings convergenceAllEnrolled (convergenceExprOf convergenceAllEnrolled)
+        ++ convergenceBuilderFindings { };
       convergenceMutants = {
-        convergenceFlatHolding = convergenceFindings convergenceDeployed (
-          mutateText "convergenceFlatHolding" "'checks.x86_64-linux.nixos-magnetite', 28800"
-            "'checks.x86_64-linux.nixos-magnetite', 14400"
+        convergenceBuilderIgnored = convergenceBuilderFindings {
+          built = {
+            slug = "example/followed";
+            attrPrefix = "";
+          };
+        };
+        convergencePrefixDropped = convergenceBuilderFindings {
+          built = {
+            slug = "example/builder";
+            attrPrefix = "";
+          };
+        };
+        convergenceFormerForgotten = convergenceBuilderFindings { builtBefore = [ ]; };
+        convergenceLongerHolding = convergenceFindings convergenceDeployed (
+          mutateText "convergenceLongerHolding" "'checks.x86_64-linux.nixos-magnetite', 14400"
+            "'checks.x86_64-linux.nixos-magnetite', 28800"
             (ruleNamed "ConvergenceBehind").expr
         );
         convergenceHostDropped =
           let
             dropped = convergenceDeployed // {
-              waves = lib.filter (w: w != [ ]) (map (lib.remove "rosegold") convergenceDeployed.waves);
+              hosts = lib.remove "rosegold" convergenceDeployed.hosts;
             };
           in
           convergenceFindings convergenceDeployed (convergenceExprOf dropped);
@@ -2846,7 +2902,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) convergenceMutants))
           }";
         pkgs.runCommand "fleet-alert-convergence-render-clause" { } ''
-          echo ${lib.escapeShellArg "ok: ConvergenceBehind renders the holding times of ${builtins.toJSON self.lib.fleetConvergence.waves}, converging ${builtins.toJSON (lib.subtractLists convergenceDeployed.observeOnly convergenceDeployed.enrolled)}"}
+          echo ${lib.escapeShellArg "ok: ConvergenceBehind renders the holding times of ${builtins.toJSON self.lib.fleetConvergence.hosts}, converging ${builtins.toJSON (lib.subtractLists convergenceDeployed.observeOnly convergenceDeployed.enrolled)}"}
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head convergenceMutants.${n}}"}
           '') (builtins.attrNames convergenceMutants)}
@@ -2865,7 +2921,7 @@
         let
           converging = lib.filter (
             n: lib.elem n convergence.enrolled && !lib.elem n convergence.observeOnly
-          ) (lib.concatLists convergence.waves);
+          ) convergence.hosts;
           clause =
             if converging == [ ] then
               "FROM deploy_record WHERE false)"
@@ -2937,7 +2993,7 @@
           head = r.DeployHeadUnverified;
           converging = lib.filter (
             n: lib.elem n convergence.enrolled && !lib.elem n convergence.observeOnly
-          ) (lib.concatLists convergence.waves);
+          ) convergence.hosts;
           keyClause =
             if converging == [ ] then
               "FROM deploy_record WHERE false)"
