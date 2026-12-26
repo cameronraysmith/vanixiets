@@ -124,25 +124,16 @@ in
     in
     {
       vanixiets.secrets.vanixiets-effects-secrets = {
-        files = {
-          secrets = {
-            secret = true;
-
-            # nixbot's unit runs as "nixbot" and never opens the file itself:
-            # systemd loads it as a credential, which PID 1 reads as root before
-            # re-exposing a copy to the service user, so the default root owner
-            # suffices.
-
-            # clan-vars plumbs restartUnits through to sops-nix's restartUnits,
-            # which keys the unit's restartTriggers on the encrypted blob hash
-            # so the next deploy refreshes the credential snapshot the service
-            # took at unit start.
-            restartUnits = [ "nixbot.service" ];
+        # Kept in the repository and delivered to no host: nixbot runs no
+        # effect for this repository.
+        files =
+          lib.mapAttrs' (_: secret: lib.nameValuePair secret.prompt { deploy = false; }) effectSecrets
+          // {
+            secrets = {
+              secret = true;
+              deploy = false;
+            };
           };
-        }
-        # component secrets kept in repo for rotation management, but only the
-        # composed secrets file deploys to the nixbot host.
-        // lib.mapAttrs' (_: secret: lib.nameValuePair secret.prompt { deploy = false; }) effectSecrets;
 
         prompts = lib.mapAttrs' (
           name: secret:
@@ -180,14 +171,6 @@ in
             } > "$out/secrets"
         '';
       };
-
-      # The key is forge-prefixed, unlike the allowlist entry in
-      # modules/nixos/nixbot.nix. nixbot substitutes ":" and "/" to derive the
-      # systemd credential name it looks the file up under, so a mismatch here
-      # delivers no secrets at all and every effect stops at its own
-      # missing-secret guard — indistinguishable from not wiring it.
-      services.nixbot.effects.perRepoSecretFiles."github:cameronraysmith/vanixiets" =
-        config.vanixiets.secrets.vanixiets-effects-secrets.files.secrets.path;
     };
 
   flake.secretRotation.secrets = {

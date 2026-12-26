@@ -90,7 +90,8 @@ A held pull request is approved with its check run's button.
 ## Landing
 
 gitea-mq tests batches of queued pull requests and lands a batch by fast-forwarding `main` to the exact tested commit.
-Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, for this repository and `sciexp/orbifold`, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
+Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, which serves `sciexp/orbifold` alone, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
+vanixiets is changed there and written to its public repository from there, so a pull request opened in the public repository is not landed by the queue.
 That page answers only devices in the fleet's private tincr network, so the link of the `gitea-mq` check on a pull request shows everybody else a refusal; the check's own text on GitHub gives the state of the queue entry.
 A Mac or NixOS host gets the refusal too until its next activation after the page became private, which gives it the page's private address, and a phone gets it whenever it is not connected to that network.
 From outside, the server accepts only GitHub's deliveries, `POST /webhook/github`, whose signature gitea-mq checks (`modules/lib/web-services.nix`).
@@ -287,6 +288,8 @@ When nixbot fires the schedule, how its sandbox isolates a run, GitHub's token s
 In particular the key is in the run's sandbox for the whole run, in nixbot's read-only secrets file even after the program drops its own copies, and nixbot scopes secrets per repository rather than per effect, so any effect declared on `main` could name them; the per-trigger `secrets` list is a convention that review enforces.
 
 ## Dependency updates
+
+Renovate's unit on magnetite is switched off, because it writes to the public repository, which is written from `sciexp/orbifold`; what follows describes it as it runs when `services.renovate.enable` is true.
 
 [Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads its repository configuration from `.github/renovate.json`.
 It acts as its own GitHub App, `vanixiets-renovate`, installed on this repository only.

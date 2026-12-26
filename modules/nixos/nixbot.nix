@@ -78,6 +78,14 @@ in
   # sharing a build got no build_finished, so a required status set by one
   # never came and the queue waited for ever. The shared-build-events patch
   # delivers the events to each sharing head once, after the two before it.
+  #
+  # A pushed tag runs the tagged commit's own effects, and the commit need
+  # not be on main. nixbot asks a secret's `condition` only for an effect
+  # that declares a secretsMap, so an effect without one could read a secret
+  # limited to the default branch: the secret-conditions patch asks it for
+  # every effect. Its log line then also names a pushed tag, which
+  # queue-bypass-probe reads.
+  #
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
   #
@@ -94,6 +102,7 @@ in
     ./nixbot-pushed-branch.patch
     ./nixbot-shared-build-effects.patch
     ./nixbot-shared-build-events.patch
+    ./nixbot-secret-conditions.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with
@@ -113,6 +122,19 @@ in
       pkgs,
       ...
     }:
+    let
+      # GitHub's repository id, which its rename and transfer keep. The
+      # repository is written from sciexp/orbifold, whose builds cover its
+      # content, so nixbot neither builds it nor runs effects for it.
+      vanixiets = {
+        id = "807284872";
+        names = [
+          "cameronraysmith/vanixiets"
+          "sciexp/vanixiets"
+        ];
+        enabled = false;
+      };
+    in
     {
       # The host nixbot evaluates on also measures what competes with those
       # evaluations for its memory (CAM-111 design D11), which is why the
@@ -251,7 +273,10 @@ in
           # included, is uploaded to a cache that anyone can read; nixbot
           # hides only a private repository's pages and logs.
           repoAllowlist = [
+            # Never built, listed under both names for its record alone
+            # (ExecStartPre below).
             "cameronraysmith/vanixiets"
+            "sciexp/vanixiets"
             "sciexp/ironstar"
             "sciexp/orbifold"
           ];
@@ -407,12 +432,6 @@ in
       # must stay on the allowlist while its row is disabled: discovery deletes
       # a disabled row it no longer finds, and its builds and logs with it.
       systemd.services.nixbot.serviceConfig.ExecStartPre =
-        let
-          vanixiets = {
-            id = "807284872";
-            enabled = true;
-          };
-        in
         "${lib.getExe' config.services.postgresql.package "psql"} -X -q -v ON_ERROR_STOP=1 -h /run/postgresql -d nixbot -f ${pkgs.writeText "nixbot-project-enabled.sql" ''
           SELECT to_regclass('projects') IS NOT NULL AS migrated \gset
           \if :migrated
@@ -421,6 +440,15 @@ in
             AND enabled <> ${lib.boolToString vanixiets.enabled};
           \endif
         ''}";
+
+      assertions = [
+        {
+          assertion =
+            !vanixiets.enabled
+            && lib.all (name: lib.elem name config.services.nixbot.github.repoAllowlist) vanixiets.names;
+          message = "nixbot: sciexp/vanixiets is written from sciexp/orbifold and must never be built or run effects of its own, so its project stays disabled; both of its names must stay on repoAllowlist, or nixbot deletes the project with its builds and logs.";
+        }
+      ];
 
       services.nixbot.packages.nixbot =
         options.services.nixbot.packages.nixbot.default.overridePythonAttrs

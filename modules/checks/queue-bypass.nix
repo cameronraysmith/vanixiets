@@ -23,22 +23,36 @@
       mutants = {
         before-first-landing = without "elif repository in state[\"served\"]:" "else:";
         pull-requests-too = without "event[\"pr\"] is None and " "";
-        any-branch = without "event[\"branch\"] == \"main\" and " "";
+        any-branch = without "tag is None and event[\"branch\"] == \"main\"" "tag is None";
+        tag-as-branch = without "tag is None and event[\"branch\"]" "event[\"branch\"]";
+        tags-everywhere = without " and repository in tagged" "";
+        tags-forgotten = without "state.get(\"tags\", [])" "[]";
         unsettled = without "at <= until" "at <= now";
         stacks-unknown = without "if STACK in line:" "if False:";
         unread-uncounted = without "{len(unread)}" "0";
       };
       rulesYaml = (self.lib.fleetAlertRules { inherit lib; }).yaml;
-      alert = "MainMovedOutsideQueue";
-      labels = {
-        host_name = "magnetite";
-        repository = "acme/served";
-        commit = "c";
+      # Both alerts judge the age of a series; the test gives each its labels.
+      ages = {
+        MainMovedOutsideQueue = {
+          series = queueBypassProbe.seriesName;
+          labels.repository = "acme/served";
+        };
+        TagPushed = {
+          series = queueBypassProbe.tagSeriesName;
+          labels = {
+            repository = "acme/served";
+            tag = "v1";
+          };
+        };
       };
-      at = eval_time: exp_alerts: {
-        inherit eval_time exp_alerts;
-        alertname = alert;
-      };
+      labelsOf =
+        case:
+        case.labels
+        // {
+          host_name = "magnetite";
+          commit = "c";
+        };
       test = pkgs.writeText "queue-bypass-test.yaml" (
         builtins.toJSON {
           rule_files = [ "${pkgs.writeText "queue-bypass-rules.yaml" rulesYaml}" ];
@@ -46,27 +60,35 @@
           tests = [
             {
               interval = "1m";
-              input_series = [
-                {
-                  series = "${queueBypassProbe.seriesName}{${
-                    lib.concatStringsSep "," (lib.mapAttrsToList (k: v: "${k}=\"${v}\"") labels)
-                  }}";
-                  values = "0x1500";
-                }
-              ];
-              alert_rule_test = [
-                (at "23h" [
+              input_series = lib.mapAttrsToList (_: case: {
+                series = "${case.series}{${
+                  lib.concatStringsSep "," (lib.mapAttrsToList (k: v: "${k}=\"${v}\"") (labelsOf case))
+                }}";
+                values = "0x1500";
+              }) ages;
+              alert_rule_test = lib.concatLists (
+                lib.mapAttrsToList (alertname: case: [
                   {
-                    exp_labels = labels // {
-                      severity = "warning";
-                    };
-                    exp_annotations =
-                      (lib.findFirst (r: r.alert == alert) null (lib.head (builtins.fromJSON rulesYaml).groups).rules)
-                      .annotations;
+                    eval_time = "23h";
+                    inherit alertname;
+                    exp_alerts = [
+                      {
+                        exp_labels = labelsOf case // {
+                          severity = "warning";
+                        };
+                        exp_annotations =
+                          (lib.findFirst (r: r.alert == alertname) null (lib.head (builtins.fromJSON rulesYaml).groups).rules)
+                          .annotations;
+                      }
+                    ];
                   }
-                ])
-                (at "24h10m" [ ])
-              ];
+                  {
+                    eval_time = "24h10m";
+                    inherit alertname;
+                    exp_alerts = [ ];
+                  }
+                ]) ages
+              );
             }
           ];
         }

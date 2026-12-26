@@ -1396,13 +1396,24 @@ in
           severity = "warning";
           annotations.summary = "The branch main of the repository below moved to the commit below without the merge queue, in the last 24 h: somebody pushed or merged there directly, so that commit may not have passed the required checks. If it was you, nothing needs doing; otherwise see who pushed it under https://github.com/<repository>/activity?ref=main";
         }
+        # nixbot runs the effects a tagged commit declares, whether or not the
+        # commit was ever on main, and gives them a token that can write check
+        # results and comments. Such a run could mark any commit as passed, the
+        # checks the merge queue waits for included.
+        {
+          alert = "TagPushed";
+          expr = "time() - ${queueBypassProbe.tagSeriesName} < 86400";
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "The tag below was pushed to the repository below in the last 24 h, and nixbot runs the effects its commit declares, even if that commit never passed the merge queue. If it was you, nothing needs doing; otherwise see who pushed it under https://github.com/<repository>/activity, and read what the commit's effects did in nixbot's build of it";
+        }
         # A changed log format of nixbot or gitea-mq must not read as quiet.
         {
           alert = "QueueJournalUnread";
           expr = "max_over_time(${queueBypassProbe.unreadSeriesName}[1h]) > 0";
           for = "0s";
           severity = "warning";
-          annotations.summary = "queue-bypass-probe could not read some lines of nixbot's or gitea-mq's journal in the last hour, so MainMovedOutsideQueue may miss a push or report one of the queue's own. On magnetite, sudo journalctl -u queue-bypass-probe --since -2h shows the lines; most likely an update changed the program's log format, and pkgs/by-name/queue-bypass-probe must follow";
+          annotations.summary = "queue-bypass-probe could not read some lines of nixbot's or gitea-mq's journal in the last hour, so MainMovedOutsideQueue may miss a push or report one of the queue's own, and TagPushed may miss a tag. On magnetite, sudo journalctl -u queue-bypass-probe --since -2h shows the lines; most likely an update changed the program's log format, and pkgs/by-name/queue-bypass-probe must follow";
         }
         # nixbot posts a status for every build, and GitHub then delivers it to
         # the queue: in 11 days of nginx's log each of 904 finished builds of

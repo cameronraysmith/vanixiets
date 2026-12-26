@@ -248,7 +248,8 @@ Run one now with `nbo schedule run flake-update flake-update -f` or `nbo schedul
 
 ## Dependency updates
 
-Renovate runs on magnetite every hour at 17 minutes past, as the GitHub App `vanixiets-renovate`, and opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
+Renovate's unit on magnetite is switched off, because it writes to the public repository, which is written from `sciexp/orbifold`.
+When it is on, it runs every hour at 17 minutes past, as the GitHub App `vanixiets-renovate`, and opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
 The flake inputs that track a branch are refreshed instead by the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update).
 
 Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request per package, on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.

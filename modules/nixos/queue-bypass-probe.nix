@@ -5,22 +5,29 @@
 # pull request with the content of a closed one takes over that one's build,
 # which then reads as a build of a push to main. QueueJournalUnread reports
 # lines of either journal the probe cannot read, and HostProbeStale a probe
-# that writes nothing.
+# that writes nothing. The same journal of nixbot names each pushed tag, which
+# the probe writes for TagPushed.
 { config, lib, ... }:
 let
   schema = config.flake.lib.otelCollectorSchema;
   seriesName = "vanixiets_queue_outside_push_timestamp_seconds";
   unreadSeriesName = "vanixiets_queue_bypass_unread_lines";
+  tagSeriesName = "vanixiets_tag_push_timestamp_seconds";
   writer = "queue-bypass";
+  # nixbot runs a tagged commit's effects, and in this repository nobody
+  # pushes tags in the ordinary course.
+  tagReported = [ "sciexp/orbifold" ];
   # GitHub's repository id, which nixbot's journal gives, to owner/name.
-  repositories = {
-    "807284872" = "cameronraysmith/vanixiets";
-    "1509024564" = "sciexp/orbifold";
-  };
+  repositories."1509024564" = "sciexp/orbifold";
 in
 {
   flake.lib.queueBypassProbe = {
-    inherit seriesName unreadSeriesName repositories;
+    inherit
+      seriesName
+      unreadSeriesName
+      tagSeriesName
+      repositories
+      ;
   };
 
   flake.modules.nixos.queue-bypass-probe =
@@ -36,8 +43,9 @@ in
           assertion = lib.all (name: lib.elem name schema.nodeExporterKeep) [
             seriesName
             unreadSeriesName
+            tagSeriesName
           ];
-          message = "queue-bypass-probe: nodeExporterKeep must keep ${seriesName} and ${unreadSeriesName}, or their alerts never see them.";
+          message = "queue-bypass-probe: nodeExporterKeep must keep ${seriesName}, ${unreadSeriesName} and ${tagSeriesName}, or their alerts never see them.";
         }
         {
           assertion =
@@ -54,7 +62,7 @@ in
         path = [ config.systemd.package ];
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = "${lib.getExe pkgs.queue-bypass-probe} ${repositoriesFile} \${STATE_DIRECTORY}/state.json ${directory}/${writer}.prom";
+          ExecStart = "${lib.getExe pkgs.queue-bypass-probe} ${repositoriesFile} \${STATE_DIRECTORY}/state.json ${directory}/${writer}.prom ${lib.escapeShellArgs tagReported}";
           StateDirectory = "queue-bypass-probe";
           TimeoutStartSec = "3min";
           User = node.user;

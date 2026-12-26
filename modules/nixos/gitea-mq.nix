@@ -20,12 +20,8 @@
 #
 # The original G2 edit added nixbot/nix-eval beside nixbot/nix-build; the
 # operator later added nixbot/effects so landing waits for effects to finish.
-# gitea-mq prefers the non-empty forge-required list, so requiredChecks below
-# is an inactive fallback for vanixiets and the gate of a repository whose plan
-# offers no rulesets. It holds all three contexts for both, since an empty
-# forge list must not silently weaken the landing gate, and orbifold/commits,
-# which only sciexp/orbifold gets: vanixiets does not wait for it, and with an
-# empty forge list would land nothing until its ruleset is back.
+# gitea-mq prefers the non-empty forge-required list. sciexp/orbifold's plan
+# offers no rulesets, so requiredChecks below are its gate.
 # Pull-request and batch builds, where effects are gated off, still post
 # nixbot/effects: they build the dependencies of every gated onPush effect
 # and every onEvent/onSchedule effect as checks (nixbot effect_checks.py
@@ -90,14 +86,10 @@
           appId = 4875422;
           privateKeyFile = gen.gitea-mq-github-app-secret-key.files."key.pem".path;
           webhookSecretFile = gen.gitea-mq-github-webhook-secret.files."secret".path;
-          repos = [
-            "cameronraysmith/vanixiets"
-            "sciexp/orbifold"
-          ];
-          allowedOwners = [
-            "cameronraysmith"
-            "sciexp"
-          ];
+          repos = [ "sciexp/orbifold" ];
+          # The App may still be installed on cameronraysmith/vanixiets; without
+          # its owner here the queue leaves that repository alone.
+          allowedOwners = [ "sciexp" ];
         };
         batchMax = 20;
         skipQueueIfUpToDate = true;
