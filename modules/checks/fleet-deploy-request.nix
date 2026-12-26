@@ -19,7 +19,8 @@
 # Waits: it activates only once one read finds no rollback watcher running and
 # then comin with nothing in progress; comin absent or not running is idle,
 # and busy, unreadable or unanswered throughout ends busy, an unanswered read
-# within the wait plus the probe timeout.
+# within the wait plus the probe timeout. What it waits, there and for the
+# start-up step, is counted by the fixture's clock and takes no time.
 # Watcher: the command that arms reads the running and the start-up system on
 # the target, finds the request's hold active and stops no other watcher; a
 # unit that ended failed is named in the first line and cleared. The command
@@ -193,6 +194,7 @@ in
       # What a deploy other than the request's activates.
       laterClosure = fixtureTarget.system "later";
       program = "${self'.packages.fleet-deploy-request}/bin/.fleet-deploy-request-wrapped";
+      idleWait = lib.getExe self'.packages.comin-idle-wait;
       token = "fixture-token";
       privateForge = import ./_private-forge.nix { inherit pkgs; };
       movedSource = import ./_moved-source.nix {
@@ -334,7 +336,7 @@ in
         | length == 1
           and (.[0] | .host == $host and .by == "op" and .commit == $head and .closure == "${deployedClosure}"
             and .session == (if $session == "" then null else $session end)
-            and ((.until | t) - (.ts | t) - $hours * 3600 | if . < 0 then -. else . end) <= 5)
+            and ((.until | t) - (.ts | t) - $hours * 3600 | . <= 1 and . >= -1 - $took))
       '';
       deployConfig = pkgs.writeText "fleet-deploy-deploy-fixture.json" (
         builtins.toJSON {
@@ -451,11 +453,11 @@ in
       releaseOwn = ''
         ${append} --file "$STATE/record" "{\"host\":\"alpha\",\"kind\":\"release\",\"release\":\"${ownHold}\",\"by\":\"root on alpha\"}"
       '';
-      # Another activation holds its lock well past the commands that try it.
+      # Another activation holds its lock past the end of the case.
       switching = ''
         exec 8>"$STATE/switch.lock"
         flock -n 8
-        sleep 10 </dev/null >/dev/null 2>&1 &
+        sleep 3600 </dev/null >/dev/null 2>&1 &
       '';
       switchingOutcome = ''.outcome == "busy" and (.id as $id | .reason == "another activation is running on root@alpha (it holds /run/nixos/switch-to-configuration.lock), so nothing was activated; hold \($id) is released")'';
       # Cases a mutant of the program must fail, each also run against the
@@ -540,7 +542,7 @@ in
         stepSilent = {
           description = "a start-up step whose connection never answers ends the request";
           class = "nixos";
-          hooks.before-start-up = "sleep 20";
+          hooks.before-start-up = ''touch "$STATE/never"'';
           status = 6;
           startsFrom = previousClosure;
           outcome = ''.outcome == "failed" and .reason == "root@alpha runs ${deployedClosure}, confirmed and healthy, but the step that makes it the start-up system gave no answer within 8 s, so whether root@alpha starts from it is unknown"'';
@@ -624,10 +626,45 @@ in
           outcome = ''.outcome == "deployed"'';
           also = ''[ -e "$t/units/fleet-deploy-watch-ffffffffffff" ]'';
         };
+        cominUnreadable = {
+          description = "an unreadable comin status is busy, not idle";
+          comin = "unreadable";
+          reads = 4;
+          waited = 12;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.reason | contains("an unreadable comin status")) and (.reason | endswith("is released"))'';
+        };
+        # A comin holding its lock: the one read ends after probeTimeout plus
+        # cominWait, 13 s, not 30 s after the probe.
+        cominSilent = {
+          description = "a comin status that never answers ends busy within the wait";
+          comin = "hangs";
+          waited = 13;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.reason | contains("an unanswered comin status")) and (.reason | endswith("is released"))'';
+        };
       };
       stepOf = "self.start_from(machine, target, closure, startup)";
       watcherCheck = ''f"systemctl is-active --quiet {self.watcher} || exit {NO_WATCHER}; "'';
       mutants = [
+        {
+          name = "takes an unreadable comin status for idle";
+          case = setAside.cominUnreadable;
+          idleWait = true;
+          from = ''${"        "}return "an unreadable comin status"'';
+          to = "        return None";
+          shows = "grep -qx DEPLOY \"$t/commands\"";
+        }
+        {
+          name = "reads comin past the wait";
+          case = setAside.cominSilent;
+          idleWait = true;
+          from = "min(MARGIN, left)";
+          to = "MARGIN";
+          shows = "[ \"$(cat \"$t/waited\")\" = 31 ]";
+        }
         {
           name = "makes the system the start-up system before the settle period";
           case = setAside.rolledBack;
@@ -922,7 +959,7 @@ in
           {
             description = "comin busy throughout ends busy and releases its own hold";
             comin = "1000";
-            reads = null;
+            reads = 4;
             status = 4;
             activates = false;
             outcome = ''.outcome == "busy" and (.reason | contains("a build and a deployment")) and (.id as $id | .reason | endswith("hold \($id) is released"))'';
@@ -940,24 +977,6 @@ in
             busy = cominState { status = "running"; };
             reads = 2;
             outcome = ''.outcome == "deployed"'';
-          }
-          {
-            description = "an unreadable comin status is busy, not idle";
-            comin = "unreadable";
-            reads = null;
-            status = 4;
-            activates = false;
-            outcome = ''.outcome == "busy" and (.reason | contains("an unreadable comin status")) and (.reason | endswith("is released"))'';
-          }
-          {
-            # A comin holding its lock: the one read ends after the fixture's
-            # probeTimeout plus its cominWait, 13 s, not 30 s after the probe.
-            description = "a comin status that never answers ends busy within the wait";
-            comin = "hangs";
-            status = 4;
-            activates = false;
-            within = 20;
-            outcome = ''.outcome == "busy" and (.reason | contains("an unanswered comin status")) and (.reason | endswith("is released"))'';
           }
           {
             description = "a deploy command failing before activation releases its own hold";
@@ -989,7 +1008,7 @@ in
             description = "a generation comin keeps about to deploy ends busy";
             comin = "1000";
             busy = cominState { pending = true; };
-            reads = null;
+            reads = 4;
             status = 4;
             activates = false;
             outcome = ''.outcome == "busy" and (.reason | contains("a pending deployment in progress"))'';
@@ -1161,7 +1180,7 @@ in
           boots ? startsFrom,
           also ? "true",
           fail ? "",
-          within ? null,
+          waited ? null,
           cominWait ? 12,
           watcher ? null,
           watcherState ? "active",
@@ -1174,7 +1193,7 @@ in
           host = if class == "nixos" then "alpha" else "beta";
         in
         ''
-          # A read of the target must answer within the fixture's waits.
+          # For the builder's sake: no outcome depends on how many run at once.
           while [ "$(jobs -rp | wc -l)" -ge 16 ]; do sleep 0.1; done
           (
           failed=0
@@ -1198,15 +1217,25 @@ in
             "$TMPDIR/deploy-config.json" >"$c/config.json"
           program=${program}
           ${lib.optionalString (mutant != null) ''
-            cp ${program} "$c/program"
+            cp ${if mutant.idleWait or false then idleWait else program} "$c/program"
             chmod +w "$c/program"
             ${mutate "deploys/${toString index}/program" mutant}
-            program=$c/program
+            ${
+              if mutant.idleWait or false then
+                ''
+                  mkdir "$c/bin"
+                  printf '#!%s\nexec %s %s "$@"\n' ${pkgs.runtimeShell} ${fixtureTarget.idleWait} "$c/program" >"$c/bin/comin-idle-wait"
+                  chmod +x "$c/bin/comin-idle-wait"
+                  export PATH=$c/bin:$PATH
+                ''
+              else
+                "program=$c/program"
+            }
           ''}
           set +e
           start=$SECONDS
           FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND=${lib.escapeShellArg command} \
-            "$program" op >"$c/out" 2>"$c/err"
+            ${fixtureTarget.clock} "$program" op >"$c/out" 2>"$c/err"
           status=$?
           took=$((SECONDS - start))
           line=$(tail -n 1 "$c/state/requests.jsonl")
@@ -1214,7 +1243,7 @@ in
           holds=$?
           id=$(jq -r .id <<<"$line")
           jq -s -e --arg host ${host} --arg id "$id" --arg head "$head" --arg session ${lib.escapeShellArg session} \
-            --argjson hours ${toString hours} -f ${holdCheck} "$t/record" >/dev/null
+            --argjson hours ${toString hours} --argjson took "$took" -f ${holdCheck} "$t/record" >/dev/null
           held=$?
           # A request that did not activate releases its own hold, once.
           releases=$(jq -c --arg id "$id" 'select(.kind == "release" and .release == $id and .by == "op")' "$t/record" | wc -l)
@@ -1254,7 +1283,7 @@ in
             || [ "$armed" != 0 ] || [ "$started" != 0 ] || [ "$also" != 0 ] \
             || [ "$releases" != ${if released then "1" else "0"} ] ${
               lib.optionalString (reads != null) ''|| [ "$reads" != ${toString reads} ]''
-            } ${lib.optionalString (within != null) ''|| [ "$took" -gt ${toString within} ]''}; then
+            } ${lib.optionalString (waited != null) ''|| [ "$(cat "$t/waited")" != ${toString waited} ]''}; then
             failed=1
           fi
           ${
@@ -1290,7 +1319,7 @@ in
       # reads first finds no hold twice, and both activate.
       meet = file: ''
         echo >>"$STATE/${file}"
-        for _ in $(seq 50); do
+        for _ in $(seq 6000); do
           [ "$(wc -l <"$STATE/${file}")" -lt 2 ] || break
           sleep 0.1
         done
@@ -1313,9 +1342,9 @@ in
         for who in a b; do
           mkdir -p "$c/$who"
           ln -s "$t" "$c/$who/target"
-          jq --arg c "$c/$who" '.stateDir = $c | .runDir = $c + "/run" | .lockWait = 10' "$TMPDIR/deploy-config.json" >"$c/$who.json"
+          jq --arg c "$c/$who" '.stateDir = $c | .runDir = $c + "/run" | .lockWait = 600' "$TMPDIR/deploy-config.json" >"$c/$who.json"
           ( FLEET_DEPLOY_CONFIG=$c/$who.json SSH_ORIGINAL_COMMAND="deploy alpha --session $who" \
-              "$c/program" op >"$c/$who.out" 2>&1; echo $? >"$c/$who.status" ) &
+              ${fixtureTarget.clock} "$c/program" op >"$c/$who.out" 2>&1; echo $? >"$c/$who.status" ) &
         done
         wait
         activations=$(grep -cx DEPLOY "$t/commands" || true)
@@ -1549,14 +1578,20 @@ in
             program=$TMPDIR/release-mutant
           ''}
           ${lib.optionalString locked ''
-            ( flock -x 9; sleep 2 ) 9>>"$TMPDIR/deploy-run/lock/beta" &
+            rm -f "$TMPDIR/locked" "$TMPDIR/unlock"
+            (
+              flock -x 9
+              touch "$TMPDIR/locked"
+              until [ -e "$TMPDIR/unlock" ]; do sleep 0.1; done
+            ) 9>>"$TMPDIR/deploy-run/lock/beta" &
             locker=$!
-            sleep 0.5
+            until [ -e "$TMPDIR/locked" ]; do sleep 0.1; done
           ''}
           set +e
-          SSH_ORIGINAL_COMMAND=${lib.escapeShellArg command} "$program" ${key} >/dev/null
+          SSH_ORIGINAL_COMMAND=${lib.escapeShellArg command} ${fixtureTarget.clock} "$program" ${key} >/dev/null
           status=$?
           ${lib.optionalString locked ''
+            touch "$TMPDIR/unlock"
             wait "$locker"
           ''}
           line=$(tail -n 1 "$TMPDIR/deploy-state/requests.jsonl")
@@ -1817,7 +1852,7 @@ in
         pkgs.runCommand "fleet-deploy-request"
           {
             nativeBuildInputs = [
-              self'.packages.comin-idle-wait
+              (pkgs.writeShellScriptBin "comin-idle-wait" ''exec ${fixtureTarget.idleWait} ${idleWait} "$@"'')
               self'.packages.fleet-deploy-request
               fixtureTarget.nix
               pkgs.git
@@ -1895,7 +1930,7 @@ in
               jq --arg c "$c" '.stateDir = $c + "/state" | .runDir = $c + "/run" | .source.address = $c + "/forge"' \
                 "$TMPDIR/deploy-config.json" >"$c/config.json"
               status=0
-              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" "$1" op >"$c/out" 2>&1 || status=$?
+              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" ${fixtureTarget.clock} "$1" op >"$c/out" 2>&1 || status=$?
               line=$(tail -n 1 "$c/state/requests.jsonl")
               activated=$(grep -cx DEPLOY "$t/commands" || true)
               if [ "$3" = true ]; then
@@ -1942,6 +1977,10 @@ in
             git clone --quiet --bare "$work" "$TMPDIR/private/forge.git"
             ${lib.getExe privateForge} 8177 "$TMPDIR/private" ${token} 2>/dev/null &
             private=$!
+            until (exec 3<>/dev/tcp/127.0.0.1/8177) 2>/dev/null; do
+              kill -0 "$private"
+              sleep 0.1
+            done
             # from_source <name> <program>: a deploy from it; $line is its record.
             from_source() {
               c=$TMPDIR/source-$1
@@ -1951,7 +1990,7 @@ in
               jq --arg c "$c" --argjson source ${lib.escapeShellArg (builtins.toJSON movedSource.deployer.requestConfig.source)} '
                 .stateDir = $c + "/state" | .runDir = $c + "/run" | .source = $source | .resolveCommand = "${resolveInTree}"
               ' "$TMPDIR/deploy-config.json" >"$c/config.json"
-              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" "$2" op >"$c/out" 2>&1 || true
+              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" ${fixtureTarget.clock} "$2" op >"$c/out" 2>&1 || true
               line=$(tail -n 1 "$c/state/requests.jsonl")
             }
             from_source program ${program}
@@ -2022,7 +2061,7 @@ in
                 | .sshCommand = $c + "/ssh" | .resolveCommand = "${resolveInTree}"
                 | .requireRelease = $require | .allowedSigners = $signers
               ' "$TMPDIR/deploy-config.json" >"$c/config.json"
-              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="''${4% }" "$2" op >"$c/out" 2>&1 || true
+              FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="''${4% }" ${fixtureTarget.clock} "$2" op >"$c/out" 2>&1 || true
               line=$(tail -n 1 "$c/state/requests.jsonl")
             }
             ${lib.concatStrings (lib.mapAttrsToList releaseCase releaseCases)}
