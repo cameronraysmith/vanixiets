@@ -1,0 +1,284 @@
+diff --git a/internal/forge/forge.go b/internal/forge/forge.go
+index 3a14cb9..3dfd7da 100644
+--- a/internal/forge/forge.go
++++ b/internal/forge/forge.go
+@@ -20,6 +20,10 @@ var ErrNotFastForward = errors.New("forge: not a fast-forward")
+ // exists. Callers treat it as "already gone" and never retry it.
+ var ErrNotFound = errors.New("forge: not found")
+ 
++// ErrNoBranchRules is returned by GetRequiredChecks when the forge offers no
++// branch rules for the repository at all, unlike a branch that has none.
++var ErrNoBranchRules = errors.New("forge: branch rules unavailable for this repository")
++
+ // PushDeniedError is returned by FastForward when the push is rejected by
+ // branch protection / ruleset. Carries the forge's message so the user gets
+ // an actionable hint (e.g. which whitelist to add the token user to).
+diff --git a/internal/github/forge.go b/internal/github/forge.go
+index 4fee38a..780de38 100644
+--- a/internal/github/forge.go
++++ b/internal/github/forge.go
+@@ -142,12 +142,30 @@ func (f *githubForge) MirrorCheck(ctx context.Context, owner, name, sha, checkCo
+ 	return f.upsertCheckRun(ctx, owner, name, sha, checkContext, status, concl, c.Description, c.TargetURL)
+ }
+ 
++// planLimitMessage is GitHub's 403 for rulesets and branch protection on a
++// private repository whose owner, a person or an organisation, is on the Free
++// plan. Compared whole, so that a changed text stops the queue there and does
++// not open it.
++const planLimitMessage = "Upgrade to GitHub Pro or make this repository public to enable this feature."
++
++// planLacksBranchRules matches that answer only. A missing permission is a 403
++// with another message, and go-github gives rate limits their own error types.
++func planLacksBranchRules(err error) bool {
++	var ghErr *gh.ErrorResponse
++	return errors.As(err, &ghErr) && ghErr.Response != nil &&
++		ghErr.Response.StatusCode == http.StatusForbidden && ghErr.Message == planLimitMessage
++}
++
+ func (f *githubForge) GetRequiredChecks(ctx context.Context, owner, name, branch string) ([]string, error) {
+ 	c, err := f.app.ClientForRepo(owner, name)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	rules, _, err := c.Repositories.GetRulesForBranch(ctx, owner, name, branch, nil)
++	if planLacksBranchRules(err) {
++		// Classic protection is behind the same plan limit.
++		return nil, fmt.Errorf("%w: %w", forge.ErrNoBranchRules, err)
++	}
+ 	if err != nil {
+ 		return nil, err
+ 	}
+diff --git a/internal/github/ghfake/server.go b/internal/github/ghfake/server.go
+index 161b781..76bfe7e 100644
+--- a/internal/github/ghfake/server.go
++++ b/internal/github/ghfake/server.go
+@@ -113,6 +113,9 @@ type Repo struct {
+ 	// RulesForBranchFails[branch] makes /rules/branches/{b} answer 500.
+ 	RulesForBranchFails map[string]bool
+ 
++	// RulesError, when set, answers every ruleset and protection request.
++	RulesError http.HandlerFunc
++
+ 	// ProtectionChecks[branch] feeds classic branch protection; absent
+ 	// branches answer 404 like unprotected ones.
+ 	ProtectionChecks map[string][]string
+@@ -1004,6 +1007,10 @@ func (s *Server) hProtectionChecks(w http.ResponseWriter, r *http.Request) {
+ 	if !ok {
+ 		return
+ 	}
++	if rp.RulesError != nil {
++		rp.RulesError(w, r)
++		return
++	}
+ 	b := r.PathValue("b")
+ 	s.mu.Lock()
+ 	checks, protected := rp.ProtectionChecks[b]
+@@ -1020,6 +1027,10 @@ func (s *Server) hRulesForBranch(w http.ResponseWriter, r *http.Request) {
+ 	if !ok {
+ 		return
+ 	}
++	if rp.RulesError != nil {
++		rp.RulesError(w, r)
++		return
++	}
+ 	b := r.PathValue("b")
+ 	s.mu.Lock()
+ 	defer s.mu.Unlock()
+@@ -1083,6 +1094,10 @@ func (s *Server) hListRulesets(w http.ResponseWriter, r *http.Request) {
+ 	if !ok {
+ 		return
+ 	}
++	if rp.RulesError != nil {
++		rp.RulesError(w, r)
++		return
++	}
+ 	s.mu.Lock()
+ 	defer s.mu.Unlock()
+ 	writeJSON(w, 200, rp.Rulesets)
+@@ -1093,6 +1108,10 @@ func (s *Server) hCreateRuleset(w http.ResponseWriter, r *http.Request) {
+ 	if !ok {
+ 		return
+ 	}
++	if rp.RulesError != nil {
++		rp.RulesError(w, r)
++		return
++	}
+ 	var rs Ruleset
+ 	_ = json.NewDecoder(r.Body).Decode(&rs)
+ 	rs.ID = s.nextID()
+diff --git a/internal/github/plan_test.go b/internal/github/plan_test.go
+new file mode 100644
+index 0000000..ca46a1f
+--- /dev/null
++++ b/internal/github/plan_test.go
+@@ -0,0 +1,48 @@
++package github_test
++
++import (
++	"errors"
++	"fmt"
++	"net/http"
++	"testing"
++
++	"github.com/Mic92/gitea-mq/internal/forge"
++	"github.com/Mic92/gitea-mq/internal/monitor"
++)
++
++func TestForge_GetRequiredChecks_forbidden(t *testing.T) {
++	const plan = "Upgrade to GitHub Pro or make this repository public to enable this feature."
++	for _, tc := range []struct {
++		name, message, docs, remaining string
++		noRules                        bool
++	}{
++		{"plan", plan, "https://docs.github.com/rest/repos/rules#get-rules-for-a-branch", "4000", true},
++		{"permission", "Resource not accessible by integration", "https://docs.github.com/rest/repos/rules#get-rules-for-a-branch", "4000", false},
++		{"primary rate limit", "API rate limit exceeded", "", "0", false},
++		{"secondary rate limit", "You have exceeded a secondary rate limit", "https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits", "4000", false},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			srv, f := newTestForge(t)
++			srv.Repo("org", "app").RulesError = func(w http.ResponseWriter, _ *http.Request) {
++				w.Header().Set("Content-Type", "application/json")
++				w.Header().Set("X-RateLimit-Remaining", tc.remaining)
++				w.WriteHeader(http.StatusForbidden)
++				_, _ = fmt.Fprintf(w, `{"message":%q,"documentation_url":%q}`, tc.message, tc.docs)
++			}
++			_, err := f.GetRequiredChecks(t.Context(), "org", "app", "main")
++			if err == nil || errors.Is(err, forge.ErrNoBranchRules) != tc.noRules {
++				t.Fatalf("err = %v, want ErrNoBranchRules: %v", err, tc.noRules)
++			}
++			got, err := monitor.ResolveRequiredChecks(t.Context(), f, "org", "app", "main", []string{"ci"})
++			if tc.noRules != (err == nil && len(got) == 1 && got[0] == "ci") {
++				t.Errorf("configured list: got %v, %v", got, err)
++			}
++			if got, err := monitor.ResolveRequiredChecks(t.Context(), f, "org", "app", "main", nil); err == nil {
++				t.Errorf("empty list: got %v, want an error", got)
++			}
++			if err := f.EnsureRepoSetup(t.Context(), "org", "app", forge.SetupConfig{}); tc.noRules && err != nil {
++				t.Errorf("EnsureRepoSetup: %v", err)
++			}
++		})
++	}
++}
+diff --git a/internal/integration/github_plan_test.go b/internal/integration/github_plan_test.go
+new file mode 100644
+index 0000000..07af24e
+--- /dev/null
++++ b/internal/integration/github_plan_test.go
+@@ -0,0 +1,79 @@
++package integration_test
++
++import (
++	"net/http"
++	"testing"
++	"time"
++
++	"github.com/Mic92/gitea-mq/internal/batch"
++	githubpkg "github.com/Mic92/gitea-mq/internal/github"
++	"github.com/Mic92/gitea-mq/internal/github/ghfake"
++	"github.com/Mic92/gitea-mq/internal/poller"
++	"github.com/Mic92/gitea-mq/internal/queue"
++	"github.com/Mic92/gitea-mq/internal/testutil"
++)
++
++// A labelled PR lands on the configured checks where the plan has no rules,
++// and nothing is queued when no check is configured.
++func TestGithub_PlanWithoutBranchRules(t *testing.T) {
++	for _, checks := range [][]string{{"ci"}, nil} {
++		srv := ghfake.New()
++		t.Cleanup(srv.Close)
++		srv.AddRepo("org", "app")
++		srv.AddInstallation(100, "org/app")
++		repo := srv.Repo("org", "app")
++		repo.RulesError = func(w http.ResponseWriter, _ *http.Request) {
++			w.Header().Set("Content-Type", "application/json")
++			w.WriteHeader(http.StatusForbidden)
++			_, _ = w.Write([]byte(`{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`))
++		}
++		srv.AddPR("org", "app", ghfake.PR{Number: 1, BaseRef: "main", HeadSHA: "sha1", Labels: []string{"merge-queue"}})
++		repo.LabelEvents = map[int64][]ghfake.LabelEvent{1: {{Actor: "alice", Label: "merge-queue"}}}
++		repo.Permissions = map[string]string{"alice": "write"}
++		green := []*ghfake.CheckRun{{Name: "ci", Status: "completed", Conclusion: "success"}}
++		repo.CheckRuns["sha1"] = green
++		repo.BehindBy["sha1...main"], repo.BehindBy["main...sha1"] = 1, 1
++
++		ctx := t.Context()
++		app, err := githubpkg.NewApp(1, testutil.GithubAppKey(), srv.URL+"/api/v3")
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := app.Refresh(ctx); err != nil {
++			t.Fatal(err)
++		}
++		f := githubpkg.NewForge(app, "")
++		svc := queue.NewService(testutil.TestDB(t))
++		dbRepo, _ := svc.GetOrCreateRepo(ctx, "github", "org", "app")
++		eng := &batch.Engine{
++			Forge: f, Queue: svc, Owner: "org", Repo: "app", RepoID: dbRepo.ID, MergeLabel: "merge-queue",
++			BatchMax: 20, FallbackChecks: checks, MergedPollInterval: 1, MergedPollAttempts: 1,
++		}
++		deps := &poller.Deps{
++			Forge: f, Queue: svc, RepoID: dbRepo.ID, Owner: "org", Repo: "app", MergeLabel: "merge-queue",
++			FallbackChecks: checks, SuccessTimeout: time.Minute, CheckTimeout: time.Hour, Batch: eng,
++		}
++		res, err := poller.PollOnce(ctx, deps)
++		t.Logf("checks=%v enqueued=%v errors=%v", checks, res.Enqueued, res.Errors)
++		if err != nil {
++			t.Fatal(err)
++		}
++		live, _ := svc.GetLiveBatch(ctx, dbRepo.ID, "main")
++		if checks == nil {
++			if live != nil || len(res.Enqueued) != 0 || len(res.Errors) == 0 {
++				t.Fatalf("queued without a configured check: %+v", res)
++			}
++			continue
++		}
++		if live == nil {
++			t.Fatalf("no batch: %+v", res)
++		}
++		repo.CheckRuns[live.BranchSha.String] = green
++		if _, err := poller.PollOnce(ctx, deps); err != nil {
++			t.Fatal(err)
++		}
++		if repo.Refs["main"] != live.BranchSha.String || repo.PRs[1].State != "closed" {
++			t.Fatalf("not landed: main=%q pr=%+v", repo.Refs["main"], repo.PRs[1])
++		}
++	}
++}
+diff --git a/internal/monitor/monitor.go b/internal/monitor/monitor.go
+index adc8ea0..a768b6b 100644
+--- a/internal/monitor/monitor.go
++++ b/internal/monitor/monitor.go
+@@ -4,8 +4,10 @@ package monitor
+ 
+ import (
+ 	"context"
++	"errors"
+ 	"fmt"
+ 	"log/slog"
++	"sync"
+ 	"time"
+ 
+ 	"github.com/gobwas/glob"
+@@ -53,11 +55,21 @@ const (
+ 	CheckFailure
+ )
+ 
++// saidNoRules holds the repositories for which the log has said, since the
++// start, that the configured checks decide and not the forge's rules.
++var saidNoRules sync.Map
++
+ // ResolveRequiredChecks determines which check contexts are required for a
+ // target branch: forge-reported required checks first, falling back to config,
+ // then to "any single success suffices" (empty list).
+ func ResolveRequiredChecks(ctx context.Context, f forge.Forge, owner, repo, targetBranch string, fallback []string) ([]string, error) {
+ 	checks, err := f.GetRequiredChecks(ctx, owner, repo, targetBranch)
++	if errors.Is(err, forge.ErrNoBranchRules) && len(fallback) > 0 {
++		if _, said := saidNoRules.LoadOrStore(owner+"/"+repo, true); !said {
++			slog.Warn("forge offers no branch rules, configured checks are required", "repo", owner+"/"+repo, "checks", fallback)
++		}
++		return fallback, nil
++	}
+ 	if err != nil {
+ 		return nil, fmt.Errorf("get required checks for %s: %w", targetBranch, err)
+ 	}

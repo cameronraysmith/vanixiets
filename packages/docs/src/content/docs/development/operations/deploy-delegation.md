@@ -54,6 +54,9 @@ A Mac whose configuration has a `launchd.user.agents` entry activates only while
 A Mac's activation restarts its tincr daemon whenever its mesh host files change, and clan runs that activation in the foreground of the ssh session, so a remote deploy of a Mac whose change touches its mesh host files goes over a path outside the mesh, the Mac's LAN address set as its `HostName` in `~/.ssh/custom_config`, with ssh keep-alives (`ServerAliveInterval`).
 `hand` is a reserved session name that no request may use.
 
+`just host repair <host> <commit>` puts a commit of a clone on a NixOS server without the deployer, the forge or the mesh ([Break-glass recovery](/development/operations/break-glass-recovery/#repair-a-server-from-a-clone-on-your-disk)).
+Its hold stays for 72 h, names the last commit attributed to the server as `commit`, and has the session `repair <first 12 digits of its own commit>`, which no request can name, since a session id holds no space.
+
 | Exit | Outcome | Meaning |
 |---|---|---|
 | 0 | deployed | the host runs the commit's configuration, answers, and reports no failed unit or job, and a NixOS host starts from it |

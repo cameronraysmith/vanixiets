@@ -73,7 +73,7 @@ in
                   base-web-reach
                   (meshInterface "server")
                 ];
-                vanixiets.webReach.meshOnly = [ "app.test" ];
+                vanixiets.webReach.meshOnly."app.test" = [ ];
                 security.acme = {
                   acceptTerms = true;
                   defaults = {

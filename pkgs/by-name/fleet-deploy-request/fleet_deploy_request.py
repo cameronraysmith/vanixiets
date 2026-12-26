@@ -326,6 +326,7 @@ class Deployer:
         try:
             self.append(machine, target, {"host": machine, "kind": "release", "release": self.id,
                                           "by": self.requester})
+            self.until = 0
             note = f"hold {self.id} is released"
         except Outcome:
             note = f"hold {self.id} could not be released and stays until it expires"
@@ -945,9 +946,7 @@ class Deployer:
         elif closures[-1] != closure:
             problems.append("the newest activation line in the deploy record names another closure")
         if cls == "nixos":
-            failed = self.ssh(target, "systemctl --failed --no-legend --plain", capture_output=True, text=True)
-            units = [line.split()[0] for line in failed.stdout.splitlines() if line.strip()]
-            problems += [f"failed unit {u}" for u in units]
+            problems += [f"failed unit {u}" for u in self.failed_units(target)]
         else:
             jobs = self.ssh(target, "sudo launchctl list", capture_output=True, text=True)
             for line in jobs.stdout.splitlines()[1:]:
@@ -955,6 +954,70 @@ class Deployer:
                 if len(parts) == 3 and parts[2].startswith("org.nixos.") and parts[1] not in ("0", "-"):
                     problems.append(f"launchd job {parts[2]} last exited {parts[1]}")
         return problems
+
+    def failed_units(self, target: str) -> list[str]:
+        failed = self.ssh(target, "systemctl --failed --no-legend --plain", capture_output=True, text=True)
+        return [line.split()[0] for line in failed.stdout.splitlines() if line.strip()]
+
+    def judge(self, machine: str, target: str, closure: str, previous: str, startup: str) -> None:
+        """Confirm the activated system and check its health; raise unless both
+        hold."""
+        if not (self.reachable(target) and self.confirm(machine, target)):
+            say("the target is not confirmed; reading whether its watcher returns it")
+            raise self.await_rollback(machine, target, previous, closure)
+        problems = self.health(machine, target, closure)
+        if problems:
+            # Neither released nor disarmed, on purpose: the system keeps
+            # running for the session to repair, so its hold must keep
+            # comin away, and the confirmation ended the watcher.
+            raise Outcome("unhealthy", "; ".join(problems) + self.not_start_up(machine, target, closure, startup))
+
+    def carry_out(self, request: dict, entry: dict, commit: str, ref: str, tree: str, target: str,
+                  closure: str, warned: list[str]) -> tuple[str, str]:
+        """Hold the target, activate the closure under a rollback watcher,
+        judge it and make it the start-up system."""
+        machine = request["machine"]
+        # The hold comes first, so comin's gate accepts nothing new while
+        # the deployer waits for what comin already started.
+        self.hold(machine, target, request, commit, closure)
+        entry["hold"] = self.id
+        try:
+            self.give_way(machine, target)
+            self.await_comin(machine, target)
+            slot = self.slot(self.config["lockWait"])
+            if slot is None:
+                raise Outcome("busy", "every deploy slot stayed taken")
+            source = self.prepare(ref, tree, machine, target, closure)
+            previous, startup = self.arm(machine, target, closure, warned)
+            entry["previous"] = previous
+            if not self.deploy(ref, machine, target, closure, source):
+                self.disarm(machine, target)
+                # A switch can fail after the activation relinked the
+                # system, and a release after an activation would let
+                # comin revert it.
+                running = self.running(target)
+                if running == closure:
+                    restart = self.not_start_up(machine, target, closure, startup)
+                    raise KeepsHold("failed", f"the deploy command failed, but {target} runs {closure}; "
+                                              f"hold {self.id} stays; health not checked{restart}")
+                if running is None:
+                    raise KeepsHold("failed", f"the deploy command failed, and the running system of {target} "
+                                              f"could not be read; hold {self.id} stays; health not checked")
+                raise Outcome("failed", "the deploy command failed")
+        except Exception as e:  # noqa: BLE001 - the hold is released whatever ended the request
+            self.disarm(machine, target)
+            if isinstance(e, KeepsHold):
+                raise
+            raise self.release_own(machine, target, e if isinstance(e, Outcome)
+                                   else Outcome("failed", f"{type(e).__name__}: {e}"))
+        slot.close()
+        say(f"activated; settling {self.config['settle']} s")
+        time.sleep(self.config["settle"])
+        self.judge(machine, target, closure, previous, startup)
+        if self.config["targets"][machine]["class"] == "darwin":
+            return "deployed", f"{machine} runs {closure}"
+        self.start_from(machine, target, closure, startup)
+        return "deployed", f"{machine} runs {closure} and starts from it"
 
     # -- the request ---------------------------------------------------------
     def handle(self, request: dict, entry: dict) -> tuple[str, str]:
@@ -1006,55 +1069,7 @@ class Deployer:
             host_lock = self.lock(self.run_dir / "lock" / machine, self.config["lockWait"])
             if host_lock is None:
                 raise Outcome("busy", f"another deploy of {machine} held the lock for {self.config['lockWait']} s")
-            # The hold comes first, so comin's gate accepts nothing new while
-            # the deployer waits for what comin already started.
-            self.hold(machine, target, request, commit, closure)
-            entry["hold"] = self.id
-            try:
-                self.give_way(machine, target)
-                self.await_comin(machine, target)
-                slot = self.slot(self.config["lockWait"])
-                if slot is None:
-                    raise Outcome("busy", "every deploy slot stayed taken")
-                source = self.prepare(ref, tree, machine, target, closure)
-                previous, startup = self.arm(machine, target, closure, warned)
-                entry["previous"] = previous
-                if not self.deploy(ref, machine, target, closure, source):
-                    self.disarm(machine, target)
-                    # A switch can fail after the activation relinked the
-                    # system, and a release after an activation would let
-                    # comin revert it.
-                    running = self.running(target)
-                    if running == closure:
-                        restart = self.not_start_up(machine, target, closure, startup)
-                        raise KeepsHold("failed", f"the deploy command failed, but {target} runs {closure}; "
-                                                  f"hold {self.id} stays; health not checked{restart}")
-                    if running is None:
-                        raise KeepsHold("failed", f"the deploy command failed, and the running system of {target} "
-                                                  f"could not be read; hold {self.id} stays; health not checked")
-                    raise Outcome("failed", "the deploy command failed")
-            except Exception as e:  # noqa: BLE001 - the hold is released whatever ended the request
-                self.disarm(machine, target)
-                if isinstance(e, KeepsHold):
-                    raise
-                raise self.release_own(machine, target, e if isinstance(e, Outcome)
-                                       else Outcome("failed", f"{type(e).__name__}: {e}"))
-            slot.close()
-            say(f"activated; settling {self.config['settle']} s")
-            time.sleep(self.config["settle"])
-            if not (self.reachable(target) and self.confirm(machine, target)):
-                say("the target is not confirmed; reading whether its watcher returns it")
-                raise self.await_rollback(machine, target, previous, closure)
-            problems = self.health(machine, target, closure)
-            if problems:
-                # Neither released nor disarmed, on purpose: the system keeps
-                # running for the session to repair, so its hold must keep
-                # comin away, and the confirmation ended the watcher.
-                raise Outcome("unhealthy", "; ".join(problems) + self.not_start_up(machine, target, closure, startup))
-            if self.config["targets"][machine]["class"] == "darwin":
-                return "deployed", f"{machine} runs {closure}"
-            self.start_from(machine, target, closure, startup)
-            return "deployed", f"{machine} runs {closure} and starts from it"
+            return self.carry_out(request, entry, commit, ref, tree, target, closure, warned)
         finally:
             run(["git", "-C", str(self.mirror), "worktree", "remove", "--force", tree],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

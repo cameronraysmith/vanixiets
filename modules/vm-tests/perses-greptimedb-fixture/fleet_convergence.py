@@ -69,7 +69,7 @@ def fleet_convergence_fixture(now):
         until = fields.get("until")
         record.append(
             f"('{host}', {cv_text(kind)}, {cv_text(closure)}, {cv_text(commit and CV_COMMITS[commit])}, {cv_text(generation)}, "
-            f"{cv_text(fields.get('hold'))}, {cv_text(fields.get('release'))}, {cv_text(fields.get('by'))}, "
+            f"{cv_text(fields.get('hold'))}, {cv_text(fields.get('release'))}, {cv_text(fields.get('by'))}, {cv_text(fields.get('session'))}, "
             f"{'NULL' if until is None else t(-until)}, {cv_text(fields.get('waiting'))}, {cv_text(fields.get('reason'))}, {t(hours_ago)})"
         )
 
@@ -80,7 +80,7 @@ def fleet_convergence_fixture(now):
     line("cv-now", 3, None, closure=cv_store("cv-now", "s3"), generation="43")
     line("cv-line", 3, "converged", closure=cv_store("cv-line", "line"), commit=3)
     # An older hold stands under a newer, released one.
-    line("cv-held", 2, "hold", commit=1, hold="cv-1", by="ada", until=20)
+    line("cv-held", 2, "hold", commit=1, hold="cv-1", by="ada", session="repair 0123456789ab", until=20)
     line("cv-held", 1.5, "hold", commit=2, hold="cv-2", by="bob", until=21)
     line("cv-held", 1, "release", release="cv-2", by="bob")
     line("cv-late", 30, "hold", commit=2, hold="cv-3", by="ada", until=-6)
@@ -96,7 +96,7 @@ def fleet_convergence_fixture(now):
         + ", ".join(builds),
         'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "outputs_out", "finished_at", "commit_sha", "branch", "pr_number", "project") VALUES '
         + ", ".join(outputs),
-        'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "generation", "hold", "release", "by", "until", "waiting", "reason", "ts") VALUES '
+        'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "generation", "hold", "release", "by", "session", "until", "waiting", "reason", "ts") VALUES '
         + ", ".join(record),
     ]
 
@@ -115,7 +115,7 @@ def fleet_convergence_expected(now):
         "cv-line": ("yes", second, "", "unknown", "unknown"),
         "cv-late": ("no", f"no release, main {c[2]}", late, c[2], "2"),
         "cv-stray": ("no", stray, late, "unknown", "unknown"),
-        "cv-held": ("no", first, f"held by ada at main {c[1]} until {cv_minute(now, -20)}", c[1], "3"),
+        "cv-held": ("no", first, f"held by ada on a repair by hand of 0123456789ab, at main {c[1]} until {cv_minute(now, -20)}", c[1], "3"),
         "cv-push": ("no", first, f"waits for a push deploy of main {c[3]}", c[1], "3"),
         "cv-key": ("no", first, f"waits for its machine key, named by main {c[3]}", c[1], "3"),
         "cv-rejected": ("no", first, "rejected it: unit demo failed", c[1], "3"),
@@ -143,6 +143,7 @@ FLEET_CONVERGENCE_MUTANTS = {
     "convergedLineIgnored": ('coalesce(c."position" >= n."position", false)', "false", "cv-line"),
     "releasedHoldCounted": (' AND e."host" IS NULL', "", "cv-held"),
     "expiredHoldCounted": (' AND d."until" > now()', "", "cv-late"),
+    "repairUnnamed": ("""WHEN o."session" LIKE 'repair %' THEN""", "WHEN false THEN", "cv-held"),
     "endedWaitCounted": (' AND v."host" IS NULL', "", "cv-line"),
     "anyRejection": (' ON n."commit" = d."commit"', " ON true", "cv-late"),
     "turnIgnored": ('z."age_h" < z."hours"', "false", "cv-turn"),

@@ -8,6 +8,7 @@
   writers,
   makeWrapper,
   symlinkJoin,
+  runCommand,
   git,
   openssh,
   nix,
@@ -19,6 +20,12 @@ let
   unwrapped = writers.writePython3Bin "fleet-deploy-request" {
     flakeIgnore = [ "E501" ];
   } (builtins.readFile ./fleet_deploy_request.py);
+  # What fleet-repair imports, whose steps on the server are this program's.
+  modules = runCommand "fleet-deploy-request-modules" { } ''
+    mkdir $out
+    cp ${./fleet_deploy_request.py} $out/fleet_deploy_request.py
+    cp ${advance-deploy.branchModule}/deploy_branch.py $out/
+  '';
 in
 symlinkJoin {
   name = "fleet-deploy-request";
@@ -38,6 +45,7 @@ symlinkJoin {
         ]
       }
   '';
+  passthru = { inherit modules; };
   meta = {
     description = "Forced command of the fleet deployer: deploy a merged commit to one allowed host";
     license = lib.licenses.mit;

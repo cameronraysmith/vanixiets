@@ -6,6 +6,11 @@
 # a server of its own for the redirect and the ACME challenge; a service with
 # onlySSL brings that server itself.
 #
+# A service's publicRequests are compared with the method and $request_uri, the
+# path as the client wrote it. nginx chooses a location by the decoded and
+# resolved path but forwards the client's spelling, so an exception by $uri or
+# by location would pass spellings that the service reads as another page.
+#
 # Limits. The check of a shared backend reads the locations' proxyPass and
 # text; it does not see a proxy_pass in a server's free text, through a named
 # upstream or by a variable. The refusal has to stand first in the server's
@@ -22,17 +27,29 @@ let
     "If it is on, this device may not have its newest configuration yet: update it, then reload."
   ];
 
-  guard = ''
-    if ($vanixiets_outside_mesh) {
-      return 418;
-    }
-    error_page 418 =403 @vanixiets_mesh_only;
-    location @vanixiets_mesh_only {
-      default_type text/plain;
-      add_header Cache-Control no-store always;
-      return 403 "${refusal}";
-    }
-  '';
+  # The refusal, with the requests it lets through (publicRequests).
+  guardFor =
+    publicRequests:
+    lib.optionalString (publicRequests != [ ]) ''
+      set $vanixiets_request "$request_method $request_uri";
+      set $vanixiets_refused $vanixiets_outside_mesh;
+    ''
+    + lib.concatMapStrings (request: ''
+      if ($vanixiets_request = "${request}") {
+        set $vanixiets_refused 0;
+      }
+    '') publicRequests
+    + ''
+      if (${if publicRequests == [ ] then "$vanixiets_outside_mesh" else "$vanixiets_refused"}) {
+        return 418;
+      }
+      error_page 418 =403 @vanixiets_mesh_only;
+      location @vanixiets_mesh_only {
+        default_type text/plain;
+        add_header Cache-Control no-store always;
+        return 403 "${refusal}";
+      }
+    '';
 
   # Sets the variable the guard reads. tincr only:
   # flake.lib.nginxMetricsLocation also admits loopback and ZeroTier, on
@@ -71,12 +88,12 @@ let
       )
     );
 
-  # `reaches` is name -> reach for one host's services, `virtualHosts` and
+  # `services` is one host's part of flake.fleet.webServices, `virtualHosts` and
   # `httpConfig` that host's evaluated services.nginx.virtualHosts and
   # services.nginx.appendHttpConfig.
   problems =
     {
-      reaches,
+      services,
       virtualHosts,
       httpConfig,
     }:
@@ -91,20 +108,21 @@ let
       serverName = key: vhost: if (vhost.serverName or null) == null then key else vhost.serverName;
       declared =
         key: vhost:
-        reaches ? ${key}
+        services ? ${key}
         && serverName key vhost == key
-        && lib.all (alias: (reaches.${alias} or null) == reaches.${key}) (vhost.serverAliases or [ ]);
-      isMesh = key: (reaches.${key} or null) == "mesh";
+        && lib.all (alias: (services.${alias} or null) == services.${key}) (vhost.serverAliases or [ ]);
+      isMesh = key: (services.${key}.reach or null) == "mesh";
       others = lib.filterAttrs (key: _: !isMesh key) virtualHosts;
-      meshNames = lib.filter isMesh (lib.attrNames reaches);
+      meshNames = lib.filter isMesh (lib.attrNames services);
     in
     lib.optional (
       meshNames != [ ] && !lib.hasInfix outsideMesh httpConfig
     ) "nginx's configuration does not say which connections come from outside the mesh"
     ++ lib.concatMap (
       key:
-      lib.optional (!lib.hasPrefix guard (virtualHosts.${key}.extraConfig or ""))
-        "the virtual host of the mesh service `${key}` does not begin by refusing connections from outside the mesh"
+      lib.optional
+        (!lib.hasPrefix (guardFor services.${key}.publicRequests) (virtualHosts.${key}.extraConfig or ""))
+        "the virtual host of the mesh service `${key}` does not begin by refusing connections from outside the mesh, except for its publicRequests"
     ) meshNames
     ++ lib.concatLists (
       lib.mapAttrsToList (
@@ -128,7 +146,7 @@ in
 {
   flake.lib.webReach = {
     inherit
-      guard
+      guardFor
       outsideMesh
       problems
       refusal
@@ -140,9 +158,7 @@ in
     failures =
       name: hostConfig:
       lib.optionals hostConfig.services.nginx.enable (problems {
-        reaches = lib.mapAttrs (_: service: service.reach) (
-          lib.filterAttrs (_: service: service.host == name) webServices
-        );
+        services = lib.filterAttrs (_: service: service.host == name) webServices;
         inherit (hostConfig.services.nginx) virtualHosts;
         httpConfig = hostConfig.services.nginx.appendHttpConfig;
       });
@@ -151,26 +167,26 @@ in
   flake.modules.nixos.base-web-reach =
     { config, ... }:
     let
-      names = config.vanixiets.webReach.meshOnly;
+      inherit (config.vanixiets.webReach) meshOnly;
     in
     {
       options.vanixiets.webReach.meshOnly = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
+        type = lib.types.attrsOf (lib.types.listOf lib.types.str);
         internal = true;
-        default = lib.attrNames (
+        default = lib.mapAttrs (_: service: service.publicRequests) (
           lib.filterAttrs (_: service: service.host == config.networking.hostName) meshWebServices
         );
         defaultText = "the host's `mesh` entries in flake.fleet.webServices";
-        description = "The virtual hosts that refuse connections from outside the mesh. Only a runtime test sets it; a service is declared in flake.fleet.webServices.";
+        description = "The virtual hosts that refuse connections from outside the mesh, each with its publicRequests. Only a runtime test sets it; a service is declared in flake.fleet.webServices.";
       };
 
-      config.services.nginx = lib.mkIf (names != [ ]) {
+      config.services.nginx = lib.mkIf (meshOnly != { }) {
         appendHttpConfig = outsideMesh;
-        virtualHosts = lib.genAttrs names (name: {
+        virtualHosts = lib.mapAttrs (name: publicRequests: {
           enableACME = true;
           forceSSL = !config.services.nginx.virtualHosts.${name}.onlySSL;
-          extraConfig = lib.mkBefore guard;
-        });
+          extraConfig = lib.mkBefore (guardFor publicRequests);
+        }) meshOnly;
       };
     };
 }

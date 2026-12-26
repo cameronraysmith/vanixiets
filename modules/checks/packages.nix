@@ -120,6 +120,7 @@
             package-fleet-converge-health.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
+            package-fleet-repair.class = "small";
             package-flux-web-ui = {
               class = "medium";
               measured = false;
@@ -190,6 +191,14 @@
               measured = false;
             };
             package-pull-request-notes.class = "small";
+            package-queue-bypass-probe = {
+              class = "medium";
+              measured = false;
+            };
+            package-queue-delivery-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-quarto-bin.class = "small";
             package-rauthy = {
               class = "large";
@@ -338,6 +347,7 @@
             package-fleet-converge-health.class = "medium";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
+            package-fleet-repair.class = "small";
             package-ghq-shared.class = "small";
             package-ghq-sync.class = "small";
             package-git-xet.class = "medium";
@@ -402,6 +412,14 @@
               measured = false;
             };
             package-pull-request-notes.class = "small";
+            package-queue-bypass-probe = {
+              class = "medium";
+              measured = false;
+            };
+            package-queue-delivery-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-quarto-bin.class = "medium";
             package-radicle-desktop.class = "medium";
             package-reader-reencryption = {

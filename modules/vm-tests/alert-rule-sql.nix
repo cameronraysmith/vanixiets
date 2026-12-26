@@ -44,7 +44,9 @@
 # returns exactly the collecting NixOS hosts with host memory and no login
 # row in 24 h. TernAttachWithUndeclaredKey returns exactly the attaches
 # whose key its own set does not hold for that host and account, and the
-# sshd rules none of them. Each mutant changes the answer by exactly what
+# sshd rules none of them. MergeQueueDeaf returns one row when builds of the
+# queue's repositories finished at least 10 min apart since the last accepted delivery,
+# and none for one build or without a recent reading. Each mutant changes the answer by exactly what
 # its condition decides.
 #
 # SecretValueEndsSoon and SecretValueEnded, in PromQL over constants and no
@@ -255,6 +257,7 @@ let
   loginRule = loginRuleOver { };
   judgedRule = loginRuleOver { loginJudgedFrom = judgedStart; };
   silentRule = ruleIn "SshLoginRecordSilent" (self.lib.fleetAlertRules { inherit lib; }).rules;
+  deafRule = ruleIn "MergeQueueDeaf" (self.lib.fleetAlertRules { inherit lib; }).rules;
   attachRule =
     ruleIn "TernAttachWithUndeclaredKey"
       (self.lib.fleetAlertRules ({ inherit lib; } // loginArgs)).rules;
@@ -568,12 +571,12 @@ in
             RECORD = []
 
 
-            def line(host, hours_ago, kind, commit=None, hold=None, release=None, until=None, waiting=None, by=None, closure=None):
+            def line(host, hours_ago, kind, commit=None, hold=None, release=None, until=None, waiting=None, by=None, closure=None, session=None):
                 def text(value):
                     return "NULL" if value is None else f"'{value}'"
                 RECORD.append(
                     f"('{host}', {text(kind)}, {text(closure)}, {text(commit)}, {text(hold)}, {text(release)}, "
-                    f"{text(None if until is None else at(-until * HOUR))}, {text(waiting)}, {text(by)}, '{at(hours_ago * HOUR)}')"
+                    f"{text(None if until is None else at(-until * HOUR))}, {text(waiting)}, {text(by)}, {text(session)}, '{at(hours_ago * HOUR)}')"
                 )
 
 
@@ -582,7 +585,7 @@ in
                      "fx-held-under", "fx-held-twice")
             for host in HOSTS:
                 line(host, 2000, "activation", closure=f"/nix/store/old-{host}")
-            line("fx-held", 2, "hold", commit=COMMIT["a"], hold="h-held", until=20, by="sess-a")
+            line("fx-held", 2, "hold", commit=COMMIT["a"], hold="h-held", until=20, by="sess-a", session="repair 0123456789ab")
             line("fx-released", 3, "hold", commit=COMMIT["b"], hold="h-released", until=20, by="sess-b")
             line("fx-released", 2, "release", release="h-released", by="sess-b")
             line("fx-expired", 30, "hold", commit=COMMIT["c"], hold="h-expired", until=-6, by="sess-c")
@@ -621,7 +624,7 @@ in
             line("fx-other", 2, "hold", commit=COMMIT["a"], hold="h-other", until=20, by="sess-e")
             sql(
                 "admin",
-                'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
+                'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "session", "ts") VALUES '
                 + ", ".join(RECORD),
             )
             assert rows('SELECT count(*) FROM "deploy_record"') == [[len(RECORD)]]
@@ -652,7 +655,7 @@ in
                 got = listed(DAILY)
                 print(f"ConvergenceHeldOrWaiting: {got}", flush=True)
                 assert got == [
-                    f"fx-held is held by sess-a at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
+                    f"fx-held is held by sess-a on a repair by hand of 0123456789ab, at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
                     f"fx-held-twice is held by sess-l at {COMMIT['b'][:12]} until {minute(-21 * HOUR)}",
                     f"fx-held-under is held by sess-i at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
                     f"fx-key waits for its machine key, named by main {COMMIT['e'][:12]}",
@@ -676,6 +679,7 @@ in
                     "plainActivationEnds": ("c.kind = 'converged'", "c.kind IN ('converged', 'activation')"),
                     "anyActivationAfterHold": (" AND a.closure = h.closure", ""),
                     "keyWaitEndsAtPush": (" WHERE w.waiting = 'needs-push'", ""),
+                    "repairUnnamed": ("WHEN \"session\" LIKE 'repair %' THEN", "WHEN false THEN"),
                     "waitUnnamed": ("WHEN waiting = 'machine-key' THEN", "WHEN false THEN"),
                     "legacyLineNotActivation": ("coalesce(kind, 'activation')", "kind"),
                     "thirtyDayBound": ("FROM deploy_record WHERE host IN (", "FROM deploy_record WHERE ts >= now() - INTERVAL '30 days' AND host IN ("),
@@ -1191,7 +1195,7 @@ in
                 behind_build(7100, "fb-pushed", "9", "eight-fb-pushed", 49)
                 sql(
                     "admin",
-                    'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
+                    'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "session", "ts") VALUES '
                     + ", ".join(RECORD),
                 )
                 sql("admin", 'DELETE FROM "release"')
@@ -1262,6 +1266,57 @@ in
                 'INSERT INTO "runtime_test_result" ("host", "test", "class", "limit_s", "outcome", "script_ms", "finished_at") VALUES '
                 f"('pyrite', 'fx-test', 'small', 60, 'passed', 1000, '{at(HOUR)}')",
             )
+
+            DEAF = json.loads(${builtins.toJSON (builtins.toJSON deafRule.expr)})
+            assert ${builtins.toJSON deafRule.database} == "devloop", "MergeQueueDeaf is not on devloop"
+            DELIVERIES = "${self.lib.queueDeliveryProbe.seriesName}"
+            fleet_sql(
+                f"CREATE TABLE IF NOT EXISTS {DELIVERIES} (host_name STRING, greptime_value DOUBLE, "
+                "greptime_timestamp TIMESTAMP TIME INDEX, PRIMARY KEY (host_name))"
+            )
+
+
+            def delivered(seconds_ago, read_ago=60):
+                """The probe's newest reading: the last delivery that long ago, or never."""
+                fleet_sql(f"DELETE FROM {DELIVERIES}")
+                value = 0 if seconds_ago is None else NOW - seconds_ago
+                fleet_sql(f"INSERT INTO {DELIVERIES} (host_name, greptime_value, greptime_timestamp) VALUES ('magnetite', {value}, '{at(read_ago)}')")
+
+
+            with subtest("MergeQueueDeaf returns the builds finished since the last delivery once two lie 10 min apart"):
+                sql(
+                    "admin",
+                    'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "project") VALUES '
+                    + ", ".join(
+                        f"({build}, '{at(ago + 60)}', '{at(ago + 60)}', '{at(ago)}', 'succeeded', '{project}')"
+                        for build, ago, project in (
+                            (9001, 3 * HOUR, "cameronraysmith/vanixiets"),
+                            (9002, 3 * HOUR - 300, "cameronraysmith/vanixiets"),
+                            (9003, 2 * HOUR, "sciexp/orbifold"),
+                            (9004, HOUR, "sciexp/ironstar"),
+                        )
+                    ),
+                )
+                three = [["magnetite", "3 builds finished since the last accepted delivery"]]
+                delivered(4 * HOUR)
+                got = rows(DEAF)
+                print(f"MergeQueueDeaf: {got}", flush=True)
+                assert got == three, got
+                rejects("deafAnyDelivery", DEAF, "SELECT max(greptime_value)", "SELECT max(greptime_value) + 86400", rows, three)
+                delivered(2.5 * HOUR)
+                assert rows(DEAF) == [], rows(DEAF)
+                rejects("deafOneBuild", DEAF, ">= 600", ">= 0", rows, [])
+                rejects("deafAnyProject", DEAF, "project IN ('sciexp/orbifold', 'cameronraysmith/vanixiets') AND ", "", rows, [])
+                delivered(4 * HOUR)
+                rejects("deafVanixietsOnly", DEAF, "'sciexp/orbifold', ", "", rows, three)
+                delivered(HOUR)
+                assert rows(DEAF) == [], rows(DEAF)
+                delivered(None)
+                assert len(rows(DEAF)) == 1, rows(DEAF)
+                delivered(4 * HOUR, read_ago=HOUR)
+                assert rows(DEAF) == [], rows(DEAF)
+                rejects("deafOldReading", DEAF, " WHERE greptime_timestamp >= now() - INTERVAL '15 minutes'", "", rows, [])
+                delivered(4 * HOUR)
 
             with subtest("no SQL rule's plan reads a table in partitions that split its groups"):
                 for rule in SQL_RULES:

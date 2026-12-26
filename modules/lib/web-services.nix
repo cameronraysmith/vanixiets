@@ -40,6 +40,19 @@ in
               rate limits and backup first.
             '';
           };
+          publicRequests = lib.mkOption {
+            type = types.listOf (types.strMatching "[A-Z]+ (/[A-Za-z0-9_-]+)+");
+            default = [ ];
+            example = [ "POST /webhook/github" ];
+            description = ''
+              The requests a `mesh` service answers from any connection, each
+              a method and a path; for `everyone` they change nothing. A
+              request matches only when it is written exactly so: another
+              method, a query string or another spelling of the path is
+              refused. The service itself has to authenticate each of them,
+              because nginx lets anyone send it.
+            '';
+          };
         };
       }
     );
@@ -55,7 +68,6 @@ in
         "accounts.scientistexperience.net"
         "git.scientistexperience.net"
         "matrix.scientistexperience.net"
-        "mq.scientistexperience.net"
         "niks3.scientistexperience.net"
         "nixbot.scientistexperience.net"
         "obs.scientistexperience.net"
@@ -69,6 +81,13 @@ in
       "auth.scientistexperience.net" = {
         host = "magnetite";
         reach = "mesh";
+      };
+      # GitHub delivers its events here from changing public addresses;
+      # gitea-mq checks each one's signature.
+      "mq.scientistexperience.net" = {
+        host = "magnetite";
+        reach = "mesh";
+        publicRequests = [ "POST /webhook/github" ];
       };
     };
 

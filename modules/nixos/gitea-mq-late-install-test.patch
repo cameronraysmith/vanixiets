@@ -1,0 +1,269 @@
+diff --git a/internal/integration/github_two_repos_test.go b/internal/integration/github_two_repos_test.go
+new file mode 100644
+index 0000000..c6d31f7
+--- /dev/null
++++ b/internal/integration/github_two_repos_test.go
+@@ -0,0 +1,263 @@
++package integration_test
++
++import (
++	"bytes"
++	"context"
++	"fmt"
++	"log/slog"
++	"net/http"
++	"net/http/httptest"
++	"slices"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++
++	gh "github.com/google/go-github/v84/github"
++
++	"github.com/Mic92/gitea-mq/internal/batch"
++	"github.com/Mic92/gitea-mq/internal/discovery"
++	"github.com/Mic92/gitea-mq/internal/forge"
++	githubpkg "github.com/Mic92/gitea-mq/internal/github"
++	"github.com/Mic92/gitea-mq/internal/github/ghfake"
++	"github.com/Mic92/gitea-mq/internal/poller"
++	"github.com/Mic92/gitea-mq/internal/queue"
++	"github.com/Mic92/gitea-mq/internal/registry"
++	"github.com/Mic92/gitea-mq/internal/testutil"
++	"github.com/Mic92/gitea-mq/internal/webhook"
++)
++
++// syncBuffer is a log the pollers' goroutines may write while a test reads it.
++type syncBuffer struct {
++	mu sync.Mutex
++	b  bytes.Buffer
++}
++
++func (s *syncBuffer) Write(p []byte) (int, error) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.b.Write(p)
++}
++
++func (s *syncBuffer) String() string {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.b.String()
++}
++
++// Two configured repos under two owners. The queue serves the one whose
++// installation exists while the App is not installed at the other's owner, and
++// takes up the other, whose plan has no branch rules, on GitHub's installation
++// event, without a restart. The configured list names one check more than the
++// first repo's rules: the second lands only with it, the first never waits.
++func TestGithub_SecondRepoInstalledWhileRunning(t *testing.T) {
++	const secret = "gh-hook-secret"
++	checks := []string{"nixbot/nix-eval", "nixbot/nix-build", "nixbot/effects"}
++	configuredChecks := append(slices.Clone(checks), "acme/commits")
++	required := map[string][]string{"alice": checks, "acme": configuredChecks}
++	var logs syncBuffer
++	prev := slog.Default()
++	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
++	t.Cleanup(func() { slog.SetDefault(prev) })
++	ctx := t.Context()
++	srv := ghfake.New()
++	t.Cleanup(srv.Close)
++	client := srv.Client()
++
++	for _, r := range [][2]string{{"alice", "public"}, {"acme", "private"}} {
++		repo := srv.AddRepo(r[0], r[1])
++		srv.AddPR(r[0], r[1], ghfake.PR{Number: 1, BaseRef: "main", HeadSHA: "sha1", Labels: []string{"merge-queue"}})
++		repo.LabelEvents = map[int64][]ghfake.LabelEvent{1: {{Actor: "alice", Label: "merge-queue"}}}
++		repo.Permissions = map[string]string{"alice": "write"}
++		for _, c := range required[r[0]] {
++			repo.CheckRuns["sha1"] = append(repo.CheckRuns["sha1"], &ghfake.CheckRun{Name: c, Status: "completed", Conclusion: "success"})
++		}
++		repo.BehindBy["sha1...main"], repo.BehindBy["main...sha1"] = 1, 1
++	}
++	srv.Repo("alice", "public").RequiredChecks["main"] = checks
++	srv.Repo("acme", "private").RulesError = func(w http.ResponseWriter, _ *http.Request) {
++		w.Header().Set("Content-Type", "application/json")
++		w.WriteHeader(http.StatusForbidden)
++		_, _ = w.Write([]byte(`{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`))
++	}
++	srv.AddInstallation(100, "alice/public")
++
++	app, err := githubpkg.NewApp(1, testutil.GithubAppKey(), srv.URL+"/api/v3")
++	if err != nil {
++		t.Fatal(err)
++	}
++	app.AllowOwners([]string{"alice", "acme"})
++	forges := forge.NewSet()
++	forges.Register(githubpkg.NewForge(app, ""))
++	svc := queue.NewService(testutil.TestDB(t))
++	reg := registry.New(ctx, &registry.Deps{
++		Forges: forges, Queue: svc, FallbackChecks: configuredChecks, MergeLabel: "merge-queue", BatchMax: 20,
++		PollInterval: time.Hour, IdlePollInterval: time.Hour, CheckTimeout: time.Hour, SuccessTimeout: time.Minute,
++	})
++	trigger := make(chan struct{}, 1)
++	deps := &discovery.Deps{
++		Sources:  []discovery.Source{{Kind: forge.KindGithub, List: githubpkg.InstallationSource(app)}},
++		Registry: reg, Trigger: trigger,
++		ExplicitRepos: []forge.RepoRef{
++			{Forge: forge.KindGithub, Owner: "alice", Name: "public"},
++			{Forge: forge.KindGithub, Owner: "acme", Name: "private"},
++		},
++	}
++	if err := app.Refresh(ctx); err != nil {
++		t.Fatal(err)
++	}
++	discovery.DiscoverOnce(ctx, deps)
++	go discovery.Run(ctx, deps, time.Hour)
++	hooks := webhook.GithubHandler([]byte(secret), reg, svc, func() { trigger <- struct{}{} })
++
++	deliver := func(event, body string) {
++		t.Helper()
++		req := httptest.NewRequest(http.MethodPost, "/webhook/github", strings.NewReader(body))
++		req.Header.Set("Content-Type", "application/json")
++		req.Header.Set("X-GitHub-Event", event)
++		req.Header.Set("X-Hub-Signature-256", "sha256="+webhook.ComputeSignature([]byte(body), secret))
++		w := httptest.NewRecorder()
++		hooks.ServeHTTP(w, req)
++		if w.Code != http.StatusOK {
++			t.Fatalf("%s: %d %s", event, w.Code, w.Body)
++		}
++	}
++	mainOf := func(owner, name string) string {
++		t.Helper()
++		ref, _, err := client.Git.GetRef(ctx, owner, name, "heads/main")
++		if err != nil {
++			t.Fatal(err)
++		}
++		return ref.GetObject().GetSHA()
++	}
++	repoID := func(owner, name string) int64 {
++		t.Helper()
++		m, ok := reg.Lookup("github:" + owner + "/" + name)
++		if !ok {
++			t.Fatalf("%s/%s is not managed", owner, name)
++		}
++		return m.RepoID
++	}
++	// batch pokes the repo's poller until the queue has pushed a batch branch.
++	batch := func(owner, name string) string {
++		t.Helper()
++		for range 200 {
++			if b, _ := svc.GetLiveBatch(ctx, repoID(owner, name), "main"); b != nil && b.BranchSha.String != "" {
++				return b.BranchSha.String
++			}
++			deliver("pull_request", fmt.Sprintf(`{"action":"labeled","repository":{"name":%q,"owner":{"login":%q}}}`, name, owner))
++			time.Sleep(20 * time.Millisecond)
++		}
++		t.Fatalf("%s/%s: no batch", owner, name)
++		return ""
++	}
++	report := func(ctx context.Context, owner, name, sha, check string) {
++		t.Helper()
++		if _, _, err := client.Checks.CreateCheckRun(ctx, owner, name, gh.CreateCheckRunOptions{
++			Name: check, HeadSHA: sha, Status: gh.Ptr("completed"), Conclusion: gh.Ptr("success"),
++		}); err != nil {
++			t.Fatal(err)
++		}
++		deliver("check_run", fmt.Sprintf(`{"action":"completed","check_run":{"name":%q,"status":"completed","conclusion":"success","head_sha":%q},"repository":{"name":%q,"owner":{"login":%q}}}`, check, sha, name, owner))
++	}
++	lands := func(owner, name string) {
++		t.Helper()
++		sha := batch(owner, name)
++		for _, c := range required[owner] {
++			if got := mainOf(owner, name); got != "sha-main" {
++				t.Fatalf("%s/%s: main moved to %s before %s", owner, name, got, c)
++			}
++			report(ctx, owner, name, sha, c)
++		}
++		for range 200 {
++			if mainOf(owner, name) == sha {
++				return
++			}
++			time.Sleep(20 * time.Millisecond)
++		}
++		t.Fatalf("%s/%s: %s did not land", owner, name, sha)
++	}
++
++	lands("alice", "public")
++
++	deliver("pull_request", `{"action":"labeled","repository":{"name":"private","owner":{"login":"acme"}}}`)
++	if e, _ := svc.ListActiveEntries(ctx, repoID("acme", "private")); len(e) != 0 {
++		t.Fatalf("queued without an installation: %+v", e)
++	}
++
++	srv.AddInstallation(200, "acme/private")
++	deliver("installation", `{"action":"created"}`)
++	lands("acme", "private")
++
++	const configured = "configured checks are required"
++	if got := strings.Count(logs.String(), configured+"\" repo=acme/private"); got != 1 {
++		t.Errorf("%d warnings that the configured checks gate acme/private, want 1", got)
++	}
++	if strings.Contains(logs.String(), configured+"\" repo=alice/public") {
++		t.Error("the configured checks gate alice/public, whose branch rules GitHub answers")
++	}
++}
++
++// A repo whose rules GitHub suddenly answers with an empty list waits for the
++// configured checks: a batch green in all its former ones does not land.
++func TestGithub_EmptiedRulesRequireConfiguredChecks(t *testing.T) {
++	former, configured := []string{"ci"}, []string{"ci", "acme/commits"}
++	ctx := t.Context()
++	srv := ghfake.New()
++	t.Cleanup(srv.Close)
++	repo := srv.AddRepo("org", "app")
++	srv.AddInstallation(100, "org/app")
++	repo.RequiredChecks["main"] = former
++	srv.AddPR("org", "app", ghfake.PR{Number: 1, BaseRef: "main", HeadSHA: "sha1", Labels: []string{"merge-queue"}})
++	repo.LabelEvents = map[int64][]ghfake.LabelEvent{1: {{Actor: "alice", Label: "merge-queue"}}}
++	repo.Permissions = map[string]string{"alice": "write"}
++	ci := &ghfake.CheckRun{Name: "ci", Status: "completed", Conclusion: "success"}
++	repo.CheckRuns["sha1"] = []*ghfake.CheckRun{ci}
++	repo.BehindBy["sha1...main"], repo.BehindBy["main...sha1"] = 1, 1
++
++	app, err := githubpkg.NewApp(1, testutil.GithubAppKey(), srv.URL+"/api/v3")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := app.Refresh(ctx); err != nil {
++		t.Fatal(err)
++	}
++	f := githubpkg.NewForge(app, "")
++	svc := queue.NewService(testutil.TestDB(t))
++	dbRepo, err := svc.GetOrCreateRepo(ctx, "github", "org", "app")
++	if err != nil {
++		t.Fatal(err)
++	}
++	eng := &batch.Engine{
++		Forge: f, Queue: svc, Owner: "org", Repo: "app", RepoID: dbRepo.ID, MergeLabel: "merge-queue",
++		BatchMax: 20, FallbackChecks: configured, MergedPollInterval: 1, MergedPollAttempts: 1,
++	}
++	deps := &poller.Deps{
++		Forge: f, Queue: svc, RepoID: dbRepo.ID, Owner: "org", Repo: "app", MergeLabel: "merge-queue",
++		FallbackChecks: configured, SuccessTimeout: time.Minute, CheckTimeout: time.Hour, Batch: eng,
++	}
++	poll := func() {
++		t.Helper()
++		if _, err := poller.PollOnce(ctx, deps); err != nil {
++			t.Fatal(err)
++		}
++	}
++	poll()
++	live, err := svc.GetLiveBatch(ctx, dbRepo.ID, "main")
++	if err != nil || live == nil {
++		t.Fatalf("no batch on the forge's own list: %v", err)
++	}
++	sha := live.BranchSha.String
++
++	repo.RequiredChecks["main"] = nil
++	repo.CheckRuns[sha] = []*ghfake.CheckRun{ci}
++	poll()
++	if got := repo.Refs["main"]; got != "sha-main" {
++		t.Fatalf("main moved to %s without the configured check", got)
++	}
++	repo.CheckRuns[sha] = append(repo.CheckRuns[sha], &ghfake.CheckRun{Name: "acme/commits", Status: "completed", Conclusion: "success"})
++	poll()
++	if got := repo.Refs["main"]; got != sha {
++		t.Fatalf("main = %s, want the batch %s with every configured check green", got, sha)
++	}
++}

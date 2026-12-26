@@ -44,7 +44,8 @@
       magnetite.services = [
         # modules/nixos/gitea.nix
         (https "gitea" [ "git.scientistexperience.net" ])
-        # modules/nixos/gitea-mq.nix
+        # modules/nixos/gitea-mq.nix; outside the mesh nginx answers only
+        # GitHub's webhook.
         (https "gitea-mq" [ "mq.scientistexperience.net" ])
         # modules/nixos/greptimedb.nix
         (meshOnly "greptimedb")

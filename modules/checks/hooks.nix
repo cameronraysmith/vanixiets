@@ -118,6 +118,22 @@
             "ask shred -u secrets.env"
             "ask gh workflow run ci.yml"
             "ask kubectl delete pod foo"
+
+            # A deploy by hand is the person's, by recipe, app or program;
+            # reading about one, or a neighbouring recipe, is not.
+            "ask just host update-ask magnetite"
+            "ask just host repair cinnabar 0123abc"
+            "ask just host::repair cinnabar 0123abc"
+            "ask cd /some/clone && just host repair cinnabar HEAD --address 192.0.2.7"
+            "ask just --justfile /some/clone/justfile host repair cinnabar HEAD"
+            "ask nix run .#fleet-repair -- cinnabar HEAD"
+            "ask nix-stock --accept-flake-config run .#clan-update-ask -- magnetite"
+            "ask fleet-repair cinnabar HEAD"
+            "ask result/bin/fleet-repair cinnabar HEAD"
+            "allow just host darwin stibnite --dry"
+            "allow just --list host"
+            "allow rg -n 'just host repair' packages/docs"
+            "allow nix build .#fleet-repair"
           ];
         in
         pkgs.runCommand "hook-gate-dangerous-commands"
