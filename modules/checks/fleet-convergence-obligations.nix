@@ -134,8 +134,6 @@ in
         "the release command" = programOf ../apps/release-deploy.nix "release-deploy";
         "the advance-deploy effect" =
           programOf ../effects/vanixiets/advance-deploy.nix "advance-deploy-effect";
-        "the advance-waves effect" =
-          programOf ../effects/vanixiets/advance-waves.nix "advance-waves-effect";
       };
       other = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tFixtureOther other steering";
       software = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureSoftwareKeyFixtureSoftwareKeyF software";
@@ -154,8 +152,6 @@ in
       ];
       planArgs = {
         inherit hosts;
-        inherit (d) plan lastHost;
-        waves = d.plan;
         enrolled = [ ];
         observeOnly = hosts;
         inherit signers;
@@ -345,76 +341,6 @@ in
         plan-credential-in-clear = planCase "http://forge.example/o/r.git" (
           credentialTo "http://forge.example/o/r.git"
         );
-        plan-magnetite-not-alone-last = planCase "magnetite" {
-          waves = [
-            [
-              "argentum"
-              "pyrite"
-            ]
-            [ "cinnabar" ]
-            [
-              "magnetite"
-              "rosegold"
-            ]
-          ];
-        };
-        plan-magnetite-earlier = planCase "magnetite" {
-          waves = [
-            [
-              "argentum"
-              "pyrite"
-            ]
-            [ "magnetite" ]
-            [ "cinnabar" ]
-            [ "rosegold" ]
-          ];
-        };
-        plan-argentum-after-cinnabar = planCase "argentum" {
-          waves = [
-            [ "pyrite" ]
-            [ "cinnabar" ]
-            [
-              "argentum"
-              "rosegold"
-            ]
-            [ "magnetite" ]
-          ];
-        };
-        plan-rosegold-first = planCase "rosegold" {
-          waves = [
-            [
-              "argentum"
-              "pyrite"
-              "rosegold"
-            ]
-            [ "cinnabar" ]
-            [ "magnetite" ]
-          ];
-        };
-        plan-host-in-two-waves = planCase "pyrite" {
-          waves = [
-            [
-              "argentum"
-              "pyrite"
-            ]
-            [
-              "cinnabar"
-              "pyrite"
-            ]
-            [ "rosegold" ]
-            [ "magnetite" ]
-          ];
-        };
-        plan-host-in-none = planCase "cinnabar" {
-          waves = [
-            [
-              "argentum"
-              "pyrite"
-            ]
-            [ "rosegold" ]
-            [ "magnetite" ]
-          ];
-        };
         plan-enrolled-not-converging = planCase "stibnite" { enrolled = [ "stibnite" ]; };
         plan-signer-apart-from-steering-keys = planCase "meta.steeringKeys" {
           signers = signers ++ [ other ];
@@ -422,14 +348,7 @@ in
         plan-steering-key-left-out = planCase "meta.steeringKeys" {
           signers = [ steeringKey ];
         };
-        plan-converging-after-empty-wave = planCase "cinnabar" {
-          enrolled = [
-            "argentum"
-            "cinnabar"
-          ];
-          observeOnly = lib.remove "cinnabar" hosts;
-        };
-        plan-converging-first-wave = planCase null {
+        plan-enrolled-accepted = planCase null {
           enrolled = [
             "cinnabar"
             "pyrite"
@@ -693,12 +612,6 @@ in
                   ""
                   { sops.defaultSopsFile = "${self.lib.sourceTree}/fleet/flake/secrets.yaml"; } != [ ];
               message = "a flake in a directory: a file named through the source tree is not found";
-            }
-          ]
-          ++ [
-            {
-              assertion = lib.hasInfix " --all " movedReaders."the release command";
-              message = "the release app does not pass --all, so it would announce and sign a release to one server after another";
             }
           ]
           # Every other reader of the source setting, rendered with the changed one.

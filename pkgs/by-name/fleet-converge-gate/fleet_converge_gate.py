@@ -865,7 +865,7 @@ def record_unchanged(config):
     `"activated": false`, since nothing was activated or checked for it.
 
     comin submits no such generation, so without this line nothing on the host
-    would name the release, and the waves after this host would wait for it.
+    would name the release.
     comin's last deployment must have ended and have its own convergence line,
     and the host must run its system and start from it. That line and not
     comin's status says that it was confirmed: comin keeps a release as failed
@@ -884,8 +884,7 @@ def record_unchanged(config):
     another system. Everything decide refuses for is refused here too, but
     for the rules that keep an activation away from a person or a build: this
     activates nothing. ConvergenceBehind reads systems, so for such a refusal
-    it does not name this host, which runs the release's system, but the
-    hosts of later waves that wait behind it."""
+    it does not name this host, which runs the release's system."""
     with open(config["record"] + ".lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:

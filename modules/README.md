@@ -915,7 +915,7 @@ What they establish: the header of `modules/vm-tests/devloop-ingest.nix`, and al
 - `PullRequestQueueWaitBurn`'s query returns a row only for its firing fixture;
 - `IetsEvaluationUnhealthy`'s query returns a row for each killed or crashed iets evaluation record and none for a clean one;
 - runtime-test result lines written to the weekly run's file reach `runtime_test_result`, and `RuntimeTestCostDrift` and `EnormousTestStale` return exactly their firing fixtures;
-- `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its wave's target, the laptop behind after a day of reporting and the host whose hold a release named, and no row with nothing released, with later builds that no release contains, or when rendered with nothing enrolled; it counts as builds of `main` those of merge-queue batches, and not a pull request's, another branch's, another project's or a cancelled one;
+- `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its target, the laptop behind after a day of reporting and the host whose hold a release named, and no row with nothing released, with later builds that no release contains, or when rendered with nothing enrolled; it counts as builds of `main` those of merge-queue batches, and not a pull request's, another branch's, another project's or a cancelled one;
 - the releases on a fixture `deploy` reach `release` once each and its unsigned head does not, and `DeployHeadUnverified` returns that head until a release is the head;
 - the three documented questions return their fixture answers.
 

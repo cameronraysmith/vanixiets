@@ -52,7 +52,6 @@
           x86_64-linux = {
             apm-deps.class = "small";
             package-advance-deploy.class = "small";
-            package-advance-waves.class = "small";
             package-agent-context-sizes = {
               class = "medium";
               measured = false;
@@ -119,7 +118,6 @@
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "small";
-            package-fleet-converge-observations.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-flux-web-ui = {
@@ -183,6 +181,10 @@
             package-pi-openai-server-compaction.class = "small";
             package-pi-vim.class = "small";
             package-playwright-cli.class = "small";
+            package-propose-published = {
+              class = "medium";
+              measured = false;
+            };
             package-prose-gate = {
               class = "medium";
               measured = false;
@@ -269,7 +271,6 @@
           };
           aarch64-darwin = {
             package-advance-deploy.class = "small";
-            package-advance-waves.class = "small";
             package-agent-context-sizes = {
               class = "medium";
               measured = false;
@@ -335,7 +336,6 @@
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "medium";
-            package-fleet-converge-observations.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-ghq-shared.class = "small";
@@ -393,6 +393,10 @@
             package-pi-openai-server-compaction.class = "medium";
             package-pi-vim.class = "small";
             package-playwright-cli.class = "medium";
+            package-propose-published = {
+              class = "medium";
+              measured = false;
+            };
             package-prose-gate = {
               class = "medium";
               measured = false;

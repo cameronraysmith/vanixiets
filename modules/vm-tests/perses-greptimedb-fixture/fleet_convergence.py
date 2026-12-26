@@ -119,7 +119,7 @@ def fleet_convergence_expected(now):
         "cv-push": ("no", first, f"waits for a push deploy of main {c[3]}", c[1], "3"),
         "cv-key": ("no", first, f"waits for its machine key, named by main {c[3]}", c[1], "3"),
         "cv-rejected": ("no", first, "rejected it: unit demo failed", c[1], "3"),
-        "cv-turn": ("no", first, "released 5.0 h ago; its turn comes within 8 h", c[1], "3"),
+        "cv-turn": ("no", first, "released 5.0 h ago; due within 8 h", c[1], "3"),
         "cv-laptop": (
             "no",
             first,

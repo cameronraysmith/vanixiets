@@ -1,8 +1,8 @@
-"""The git steps advance-deploy, release-deploy and advance-waves share: a
-partial bare clone of main, reading and fetching a branch of the remote, the
-Main: trailer of a deploy commit, making a deploy commit, what makes a commit
-a release, how far a branch is behind one, the signature check comin makes, and a push without force. Each
-step raises Refusal on failure, and git runs with GIT_DIR set by clone.
+"""The git steps the programs around `deploy` share: a partial bare clone of
+main, reading and fetching a branch of the remote, the Main: trailer of a
+deploy commit, making a deploy commit, what makes a commit a release, the
+signature check comin makes, and a push without force. Each step raises
+Refusal on failure, and git runs with GIT_DIR set by clone.
 """
 
 import os
@@ -15,10 +15,6 @@ TRAILER = re.compile(r"^([A-Za-z-]+):[ \t]*(.*?)[ \t]*$")
 DEPLOY = "deploy"
 PROPOSED = "deploy-proposed"
 SIGNED = "deploy-signed"
-# The trailer of a release that every server takes as soon as it can. Without
-# it the servers take the release one after another. It is part of the signed
-# message, so nobody can add or remove it afterwards.
-ALL_AT_ONCE = "Servers: all at once"
 
 
 class Refusal(Exception):
@@ -63,17 +59,17 @@ def main_of(commit):
     return named_main(out("log", "-1", "--format=%B", commit))
 
 
-def message_of(main, at_once=False):
-    return f"deploy: main {main}\n\nMain: {main}" + (f"\n{ALL_AT_ONCE}" if at_once else "")
+def message_of(main):
+    return f"deploy: main {main}\n\nMain: {main}"
 
 
-def deploy_commit(main, head, at_once=False):
+def deploy_commit(main, head):
     """An unsigned deploy commit of main's tree on head, or the first one
     when head is None."""
     args = ["commit-tree", f"{main}^{{tree}}"]
     for parent in [main] if head is None else [head, main]:
         args += ["-p", parent]
-    return out(*args, "-m", message_of(main, at_once))
+    return out(*args, "-m", message_of(main))
 
 
 def proposed_mains(head):
@@ -116,15 +112,12 @@ def require_releasable(main, current, proposed):
 
 def require_release(commit, head, allowed_signers):
     """The Main: commit of commit, a signed release on deploy's head (None
-    before the first release), and whether every server takes it at once;
-    raises Refusal naming the rule it breaks. Its message is one of
-    message_of's two, to the letter."""
+    before the first release); raises Refusal naming the rule it breaks. Its
+    message is message_of's to the letter."""
     require_verified(commit, allowed_signers, f"{commit[:12]} does not verify against {allowed_signers}")
     main = main_of(commit)
-    message = out("log", "-1", "--format=%B", commit)
-    at_once = message == message_of(main, True)
-    if main is None or not at_once and message != message_of(main):
-        raise Refusal(f"{commit[:12]} does not carry a release's message, whose trailers are one Main: and at most `{ALL_AT_ONCE}` after it")
+    if main is None or out("log", "-1", "--format=%B", commit) != message_of(main):
+        raise Refusal(f"{commit[:12]} does not carry a release's message, whose only trailer is one Main:")
     parents = out("log", "-1", "--format=%P", commit).split()
     if head is not None and parents[:1] != [head]:
         raise Refusal(f"{commit[:12]} is not on the deploy head {head[:12]}, which must be its first parent")
@@ -132,35 +125,7 @@ def require_release(commit, head, allowed_signers):
         raise Refusal(f"{commit[:12]} has other parents than {'its Main: commit alone' if head is None else 'the deploy head and its Main: commit'}")
     if out("rev-parse", f"{commit}^{{tree}}") != out("rev-parse", f"{main}^{{tree}}"):
         raise Refusal(f"{commit[:12]} carries another tree than its Main: commit {main[:12]}")
-    return main, at_once
-
-
-def deploy_line(source):
-    """The releases on source's first-parent line, newest first, as (commit,
-    Main: commit, committer time), and the commit naming no Main: that ends
-    the line, or None."""
-    releases = []
-    for entry in filter(None, git("log", "-z", "--first-parent", "--format=%H %ct%n%B", source).stdout.split("\0")):
-        head, _, message = entry.partition("\n")
-        commit, made = head.split()
-        main = named_main(message)
-        if main is None:
-            return releases, commit
-        releases.append((commit, main, int(made)))
-    return releases, None
-
-
-def candidates(line, end, target, branch, source_branch):
-    """The releases of the line ahead of target, newest first. A target that
-    is neither on the line nor its end is refused."""
-    found = []
-    for release in line:
-        if release[0] == target:
-            return found
-        found.append(release)
-    if target not in (None, end):
-        raise Refusal(f"{branch} {target[:12]} is not on {source_branch}'s first-parent line; a person must move {branch}")
-    return found
+    return main
 
 
 def require_signer(allowed_signers):
@@ -207,9 +172,8 @@ def require_verified(commit, allowed_signers, refusal):
         raise Refusal(f"{refusal}: {verified.stderr.strip()}")
 
 
-def push(updates):
-    """Sets each branch to its commit on the remote in one atomic push
-    without force, so a branch that moved meanwhile refuses them all. Two
-    runs can overlap, since nixbot applies no lock to scheduled ones; the one
-    that comes second loses here."""
-    git("push", "--quiet", "--atomic", "origin", *(f"{commit}:refs/heads/{branch}" for branch, commit in updates.items()))
+def push(branch, commit):
+    """Sets branch to commit on the remote without force, so a branch that
+    moved meanwhile refuses it. Two runs can overlap, since nixbot applies no
+    lock to scheduled ones; the one that comes second loses here."""
+    git("push", "--quiet", "origin", f"{commit}:refs/heads/{branch}")
