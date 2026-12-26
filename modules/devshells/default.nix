@@ -182,7 +182,6 @@ in
           inputs'.nix2container.packages.skopeo-nix2container
           pkgs.just
           (flakeLib.withFleetNix pkgs "nh" pkgs.nh)
-          pkgs.omnix
           pkgs.nix-output-monitor
           pkgs.dix
           self'.packages.nix-fast-build
