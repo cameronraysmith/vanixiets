@@ -1313,7 +1313,7 @@ in
                 line("fb-stranded", 2, "activation", closure="/nix/store/eleven-fb-stranded")
                 sql(
                     "admin",
-                    'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
+                    'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "session", "ts") VALUES '
                     + ", ".join(RECORD),
                 )
                 moved_on = [row for row in behind if row[0] != "fb-stranded"]
