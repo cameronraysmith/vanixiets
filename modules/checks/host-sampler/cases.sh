@@ -18,9 +18,27 @@ fail() {
 printf 'some avg10=1.50 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.50 avg60=0.00 avg300=0.00 total=1\n' > root/proc/pressure/memory
 cp root/proc/pressure/memory root/proc/pressure/io
 printf 'some avg10=7.25 avg60=0.00 avg300=0.00 total=1\n' > root/proc/pressure/cpu
-printf 'MemTotal: 100 kB\nMemAvailable: 4000 kB\nActive(file): 30 kB\nInactive(file): 12 kB\nAnonPages: 900 kB\nSUnreclaim: 77 kB\n' > root/proc/meminfo
-printf 'pswpin 11\npswpout 22\n' > root/proc/vmstat
-printf 'cpu  1 2 3 4 5 6 7 8 9 10\ncpu0 1 2 3 4 5 6 7 8 9 10\n' > root/proc/stat
+printf 'MemTotal: 100 kB\nMemFree: 55 kB\nMemAvailable: 4000 kB\nActive(file): 30 kB\nInactive(file): 12 kB\nAnonPages: 900 kB\nSUnreclaim: 77 kB\n' > root/proc/meminfo
+cat > root/proc/vmstat <<'EOF'
+pswpin 11
+pswpout 22
+allocstall_dma 0
+allocstall_dma32 1
+allocstall_normal 20
+allocstall_movable 300
+allocstall_device 0
+pgsteal_kswapd 31
+pgsteal_direct 32
+pgscan_kswapd 33
+pgscan_direct 34
+pgscan_direct_throttle 35
+compact_migrate_scanned 41
+compact_free_scanned 42
+compact_stall 43
+compact_fail 44
+compact_success 45
+EOF
+printf 'cpu  1 2 3 4 5 6 7 8 9 10\ncpu0 1 2 3 4 5 6 7 8 9 10\nprocesses 51\nprocs_running 52\nprocs_blocked 53\n' > root/proc/stat
 printf 'size                            4    600\nc                               4    800\n' > root/proc/spl/kstat/zfs/arcstats
 printf '100 50 4096 0 8192 0 0 0 0\n' > root/sys/block/zram0/mm_stat
 cat > post <<EOF
@@ -56,8 +74,9 @@ import json, sys
 s = next(json.loads(l) for l in open(sys.argv[1]) if json.loads(l)["k"] == "s")
 assert s["v"] == 1 and s["h"] == "testhost" and s["b"] == "0001", s
 assert s["psi"] == {"memory": [1.5, 0.5], "io": [1.5, 0.5], "cpu": [7.25, None]}, s["psi"]
-assert s["mem"] == [4000, 900, 42, 77], s["mem"]
+assert s["mem"] == [4000, 900, 42, 77, 55], s["mem"]
 assert s["arc"] == [600, 800] and s["zram"] == 4096 and s["swap"] == [11, 22] and s["steal"] == 8, s
+assert s["reclaim"] == [321, 34, 32, 33, 35] and s["compact"] == [43, 44, 41] and s["tasks"] == [52, 53], s
 assert isinstance(s["rt"], float) and s["late"] < 1000, s
 EOF
 [ "$(status '["silent"]')" = False ] || fail "a host sending samples is reported silent"

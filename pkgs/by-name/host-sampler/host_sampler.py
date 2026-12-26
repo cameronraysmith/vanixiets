@@ -38,10 +38,19 @@ from 0 in each run), t (sender epoch seconds) and late (ms the loop woke
 after its schedule). The rest are null when their source is absent:
   ping    seconds since PID 1 last pinged its watchdog
   psi     {memory, io, cpu}: [some avg10, full avg10]
-  mem     [MemAvailable, AnonPages, Active+Inactive(file), SUnreclaim] kB
+  mem     [MemAvailable, AnonPages, Active+Inactive(file), SUnreclaim,
+          MemFree] kB
   arc     [size, c] bytes
   zram    memory used by zram0, bytes
   swap    [pswpin, pswpout] pages since boot
+  reclaim [allocstall over all zones, pgscan_direct, pgsteal_direct,
+          pgscan_kswapd, pgscan_direct_throttle] since boot: how often a
+          process had to reclaim memory itself, the pages it scanned and
+          freed, the pages the kernel's reclaim thread scanned, and how
+          often a process was made to wait for that thread
+  compact [compact_stall, compact_fail, compact_migrate_scanned] since boot:
+          direct compactions, those that failed, and pages scanned
+  tasks   [procs_running, procs_blocked] now
   daemon  [memory.current, memory.swap.current, high events] of the cgroup
   steal   steal ticks since boot, all cpus
   builds  entries in the builds directory
@@ -138,10 +147,10 @@ def fields(text, names):
 
 
 def meminfo(root):
-    m = fields(read(f"{root}/proc/meminfo"), {"MemAvailable", "AnonPages", "Active(file)", "Inactive(file)", "SUnreclaim"})
+    m = fields(read(f"{root}/proc/meminfo"), {"MemAvailable", "AnonPages", "Active(file)", "Inactive(file)", "SUnreclaim", "MemFree"})
     if not m:
         return None
-    return [m.get("MemAvailable"), m.get("AnonPages"), m.get("Active(file)", 0) + m.get("Inactive(file)", 0), m.get("SUnreclaim")]
+    return [m.get("MemAvailable"), m.get("AnonPages"), m.get("Active(file)", 0) + m.get("Inactive(file)", 0), m.get("SUnreclaim"), m.get("MemFree")]
 
 
 def arcstats(root):
@@ -161,17 +170,40 @@ def zram(root):
     return int(text.split()[2]) if text else None
 
 
+SWAP = ("pswpin", "pswpout")
+ALLOCSTALL = ("allocstall_dma", "allocstall_dma32", "allocstall_normal", "allocstall_movable", "allocstall_device")
+SCAN = ("pgscan_direct", "pgsteal_direct", "pgscan_kswapd", "pgscan_direct_throttle")
+COMPACT = ("compact_stall", "compact_fail", "compact_migrate_scanned")
+VMSTAT = frozenset(SWAP + ALLOCSTALL + SCAN + COMPACT)
+
+
 def vmstat(root):
-    m = fields(read(f"{root}/proc/vmstat"), {"pswpin", "pswpout"})
-    return [m.get("pswpin"), m.get("pswpout")] if m else None
+    """The swap, reclaim and compact values, from one read of /proc/vmstat."""
+    m = fields(read(f"{root}/proc/vmstat"), VMSTAT)
+
+    def values(names):
+        return [m.get(n) for n in names] if any(n in m for n in names) else None
+
+    stalls = [m[n] for n in ALLOCSTALL if n in m]
+    scan = values(SCAN)
+    return {
+        "swap": values(SWAP),
+        "reclaim": [sum(stalls) if stalls else None, *(scan or [None] * len(SCAN))] if stalls or scan else None,
+        "compact": values(COMPACT),
+    }
 
 
-def steal(root):
+def stat(root):
+    """The steal and tasks values, from one read of /proc/stat."""
     text = read(f"{root}/proc/stat")
     if not text:
-        return None
+        return {"steal": None, "tasks": None}
     parts = text.splitlines()[0].split()
-    return int(parts[8]) if parts[0] == "cpu" and len(parts) > 8 else None
+    m = fields(text, {"procs_running", "procs_blocked"})
+    return {
+        "steal": int(parts[8]) if parts[0] == "cpu" and len(parts) > 8 else None,
+        "tasks": [m.get("procs_running"), m.get("procs_blocked")] if m else None,
+    }
 
 
 def daemon(cgroup):
@@ -281,8 +313,8 @@ def send(args):
             "v": VERSION, "h": args.host, "b": boot, "n": state["n"],
             "t": round(time.time(), 3), "late": int(late * 1000), "ping": ping,
             "psi": pressure(args.root), "mem": meminfo(args.root), "arc": arcstats(args.root),
-            "zram": zram(args.root), "swap": vmstat(args.root), "daemon": daemon(args.daemon_cgroup),
-            "steal": steal(args.root), "builds": slow.builds, "procs": slow.procs, "free": slow.free,
+            "zram": zram(args.root), **vmstat(args.root), "daemon": daemon(args.daemon_cgroup),
+            **stat(args.root), "builds": slow.builds, "procs": slow.procs, "free": slow.free,
         })
         state["n"] += 1
         due = due + 1 if late < 1 else now + 1
