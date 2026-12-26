@@ -1,6 +1,6 @@
 # Body of the advance-deploy effect program (./advance-deploy.nix), which
 # prepends the commit identity, the repository as $remote and $slug, the
-# allowed-signers file, the later waves' branches and ./github-app-token.sh. argv: propose --rev <commit>,
+# allowed-signers file and ./github-app-token.sh. argv: propose --rev <commit>,
 # for the run on a push to main, or move, for the scheduled run. It
 # mints an App token narrowed to contents write and runs advance-deploy
 # against the repository with it, the token reaching git as a header through
@@ -18,7 +18,7 @@ case "${1-}" in
     ;;
   move)
     [ $# = 1 ] || usage
-    run=(move --allowed-signers "$allowed_signers" "${wave_branches[@]/#/--wave-branch=}")
+    run=(move --allowed-signers "$allowed_signers")
     ;;
   *) usage ;;
 esac

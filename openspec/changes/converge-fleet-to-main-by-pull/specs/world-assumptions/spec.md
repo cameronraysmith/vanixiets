@@ -14,7 +14,6 @@ The corpus SHALL provide one designation record for each term the `fleet-converg
 | vetted commit | — | a merged commit at which the build service built every host's configuration under the required checks and the binary cache holds the result, and which the operator has released | shared |
 | convergence | — | a host coming, by its own action, to run the configuration of the newest vetted commit it may take | shared |
 | development hold | — | a person's mark on one host, set by a deploy through the deployer, asking that convergence leave the host alone until released or expired | shared |
-| wave | — | one of the ordered groups of hosts that take a vetted commit only after the group before it took it and stayed healthy | shared |
 | release | of a commit | the operator's act of admitting a merged commit that the build service built to the fleet: one signature, made with a steering key, on the commit that carries that commit's tree to the hosts | shared |
 | release | of a hold | a requester's or the person steering's act of ending a development hold before it expires | shared |
 | steering key | — | a key of a person's that a hardware security key holds and uses only after its PIN was entered, so that no session of any account can use it without that PIN; each use is also meant to take a touch of the security key | shared |

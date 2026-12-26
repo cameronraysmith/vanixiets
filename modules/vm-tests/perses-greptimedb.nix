@@ -118,28 +118,26 @@
               inherit (self.lib) machineSystems;
             };
             convergenceFixture = rec {
-              waves = [
-                [ "cv-laptop" ]
-                [
-                  "cv-tip"
-                  "cv-now"
-                  "cv-same"
-                  "cv-line"
-                  "cv-late"
-                  "cv-stray"
-                  "cv-held"
-                  "cv-push"
-                  "cv-key"
-                  "cv-rejected"
-                  "cv-apart"
-                ]
-                [ "cv-watch" ]
-                [ "cv-turn" ]
+              hosts = [
+                "cv-laptop"
+                "cv-tip"
+                "cv-now"
+                "cv-same"
+                "cv-line"
+                "cv-late"
+                "cv-stray"
+                "cv-held"
+                "cv-push"
+                "cv-key"
+                "cv-rejected"
+                "cv-apart"
+                "cv-watch"
+                "cv-turn"
               ];
-              enrolled = lib.remove "cv-apart" (lib.concatLists waves);
+              enrolled = lib.remove "cv-apart" hosts;
               observeOnly = [ "cv-watch" ];
               laptops = [ "cv-laptop" ];
-              machineSystems = lib.genAttrs (lib.concatLists waves) (_: "x86_64-linux");
+              machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
             };
             convergenceHosts = {
               committed = self.lib.persesConvergenceHosts convergencePlan;
@@ -309,7 +307,7 @@
               PROMOTE = "${lib.concatStringsSep ";" schema.promotedResourceAttributes}"
               DASHBOARDS = json.loads(${builtins.toJSON (builtins.toJSON dashboards)})
               CV_FRAGMENTS = json.loads(${builtins.toJSON (builtins.toJSON convergenceHosts)})
-              CV_HOSTS = json.loads(${builtins.toJSON (builtins.toJSON (lib.concatLists convergenceFixture.waves))})
+              CV_HOSTS = json.loads(${builtins.toJSON (builtins.toJSON convergenceFixture.hosts)})
               CHANGE_FLOW_EXPECTED = json.loads(${builtins.toJSON (builtins.toJSON changeFlowExpected)})
               # Every fleet dashboard the module provisions, from its resource files.
               PROVISIONED = json.loads(${builtins.toJSON (builtins.toJSON fleetNames)})
@@ -883,6 +881,10 @@
                       for name, panel in DASHBOARDS["fleet-convergence"]["spec"]["panels"].items()
                   }
                   servers = view["servers"]
+                  # One host of the fixture is not due yet.
+                  due = CV_FRAGMENTS["fixture"]
+                  assert "('cv-turn', 4, " in due["values"], due
+                  due["values"] = due["values"].replace("('cv-turn', 4, ", "('cv-turn', 8, ")
                   for part in ("values", "attrs"):
                       assert CV_FRAGMENTS["committed"][part] in servers, part
                       servers = servers.replace(CV_FRAGMENTS["committed"][part], CV_FRAGMENTS["fixture"][part])

@@ -72,7 +72,6 @@ gh api repos/cameronraysmith/vanixiets/commits/deploy --jq .commit.message
 ```
 
 The `Main:` line names the released commit.
-The second line, `Servers: all at once`, is part of every release.
 
 ### When each server takes it
 
@@ -83,6 +82,11 @@ The second line, `Servers: all at once`, is part of every release.
 | magnetite | once no build is running or waiting |
 
 No server waits for another, not even for one that rejected this release or an earlier one.
+
+`ConvergenceBehind` names a server that has not taken a release after 4 hours, or pyrite after 24 hours switched on.
+That includes a server that still waits for running builds or for its user to leave: neither is on the daily list of waiting servers, so a morning without that list does not mean that nothing waits.
+Only a server that is held, or that waits for a push deploy or for its machine key, is on that list instead.
+
 Posts from the other servers may be lost while cinnabar switches, because it runs ntfy.
 
 After it takes a release, a server checks itself for about a minute: no newly failed unit, telemetry running, GitHub and the binary cache reachable.
@@ -146,7 +150,7 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 | `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
-| `ConvergenceBehind` | The server should have the release by now and does not. Nothing holds it. | On the server, run `sudo comin status` and read the end of `/var/log/fleet-converge-gate.log`. Deploying the release brings the server up to date meanwhile. |
+| `ConvergenceBehind` | The server should have the release by now and does not. No hold, missing push deploy or missing machine key keeps it back. | On the server, read the end of `/var/log/fleet-converge-gate.log`. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power. Otherwise run `sudo comin status` too. Deploying the release brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |
 | `DeployHeadUnverified` | The newest commit on `deploy` is not a release you signed. The servers refuse it. | Release nothing until you know where it came from. Look at the branch's commits on GitHub and the last `advance-deploy` runs. If you have just begun to sign with a new key, deploy magnetite, and the alert ends. |
 
@@ -261,7 +265,6 @@ fleet-deploy <server> <commit> --hold 72 --session <id>
 ```
 
 **For longer**, undo its enrolment as described in [Enrol a server](#enrol-a-server).
-The checks fail a change that takes pyrite out while cinnabar or magnetite still follows.
 A pyrite that is switched off needs nothing: the others do not wait for it.
 
 ## A release that needs a restart

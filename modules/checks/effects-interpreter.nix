@@ -369,7 +369,6 @@ in
         scheduleSecretsMap.CLOUDFLARE_API_TOKEN = "CLOUDFLARE_API_TOKEN";
         liveSchedules = [
           "advance-deploy"
-          "advance-waves"
         ]
         ++ flakeUpdateNames;
         # hercules-ci-effects' typed `when` option normalises the declared
@@ -596,10 +595,6 @@ in
               "FLAKE_UPDATER_APP_ID"
               "FLAKE_UPDATER_PRIVATE_KEY"
             ]);
-        advance-waves.schedule = [
-          "FLAKE_UPDATER_APP_ID"
-          "FLAKE_UPDATER_PRIVATE_KEY"
-        ];
         pull-request-notes.main = [
           "FLAKE_UPDATER_APP_ID"
           "FLAKE_UPDATER_PRIVATE_KEY"

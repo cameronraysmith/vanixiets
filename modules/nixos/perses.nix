@@ -238,7 +238,7 @@ let
   # the builds are read for. A Mac is shown once it is enrolled.
   persesConvergenceHosts =
     {
-      waves,
+      hosts,
       enrolled,
       observeOnly,
       laptops,
@@ -255,21 +255,16 @@ let
           "watches releases and takes none"
         else
           "";
-      rows = lib.concatLists (
-        lib.imap1 (
-          wave: names:
-          map (name: {
-            values = "('${name}', ${
-              toString (if lib.elem name laptops then 24 else 2 * wave)
-            }, ${lib.boolToString (lib.elem name laptops)}, '${state name}')";
-            attr =
-              let
-                class = if lib.hasSuffix "-darwin" machineSystems.${name} then "darwin" else "nixos";
-              in
-              "'checks.${machineSystems.${name}}.${class}-${name}'";
-          }) (lib.filter shown names)
-        ) waves
-      );
+      rows = map (name: {
+        values = "('${name}', ${
+          toString (if lib.elem name laptops then 24 else 4)
+        }, ${lib.boolToString (lib.elem name laptops)}, '${state name}')";
+        attr =
+          let
+            class = if lib.hasSuffix "-darwin" machineSystems.${name} then "darwin" else "nixos";
+          in
+          "'checks.${machineSystems.${name}}.${class}-${name}'";
+      }) (lib.filter shown hosts);
     in
     {
       values = "(VALUES ${lib.concatMapStringsSep ", " (r: r.values) rows}) AS h";
