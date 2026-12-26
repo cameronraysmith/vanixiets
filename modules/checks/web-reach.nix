@@ -17,7 +17,9 @@
         };
       };
       valid = {
-        "app.test" = certified "http://127.0.0.1:9000";
+        "app.test" = certified "http://127.0.0.1:9000" // {
+          extraConfig = self.lib.webReach.guard;
+        };
         "open.test" = certified "http://127.0.0.1:9001";
         "scrape-loopback".locations."/metrics".proxyPass = "http://unix:/run/open/web.sock";
       };
@@ -111,11 +113,32 @@
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         web-reach-obligations = self.lib.mkJudgeCheck pkgs {
           name = "web-reach-obligations";
-          judge = { virtualHosts, ... }: self.lib.webReach.problems { inherit reaches virtualHosts; };
+          judge =
+            {
+              virtualHosts,
+              httpConfig ? self.lib.webReach.outsideMesh,
+              ...
+            }:
+            self.lib.webReach.problems { inherit reaches virtualHosts httpConfig; };
           cases = {
             accepted = {
               virtualHosts = valid;
               problems = 0;
+            };
+            refusalMissing = {
+              virtualHosts = lib.recursiveUpdate valid { "app.test".extraConfig = "access_log off;"; };
+              problems = 1;
+            };
+            refusalNotFirst = {
+              virtualHosts = lib.recursiveUpdate valid {
+                "app.test".extraConfig = "return 200;\n" + self.lib.webReach.guard;
+              };
+              problems = 1;
+            };
+            outsideUndefined = {
+              virtualHosts = valid;
+              httpConfig = "geo $realip_remote_addr $vanixiets_outside_mesh { default 0; }";
+              problems = 1;
             };
             certificateWithoutEntry = {
               virtualHosts = valid // {

@@ -29,12 +29,48 @@ Evaluation SHALL fail for: open registration without mail, a mail server without
 
 ### Requirement: The server listens on the loopback interface only
 
-`rauthy-<name>.service` SHALL listen on 127.0.0.1 only, at `port` and the next two ports, and the nginx virtual host `domain` SHALL proxy to `port`, setting `X-Real-IP` and `X-Forwarded-For` to the address of the connection and clearing `X-Forwarded-Host`, `X-Forwarded-Port` and `Forwarded`. The module SHALL refuse, by an assertion, a virtual host that answers without TLS. The virtual host SHALL carry no rule about who may reach it.
+`rauthy-<name>.service` SHALL listen on 127.0.0.1 only, at `port` and the next two ports, and the nginx virtual host `domain` SHALL proxy to `port`, setting `X-Real-IP` and `X-Forwarded-For` to the address of the connection and clearing `X-Forwarded-Host`, `X-Forwarded-Port` and `Forwarded`. The module SHALL refuse, by an assertion, a virtual host that answers without TLS. The module SHALL give the virtual host no rule about who may reach it.
 
 #### Scenario: a client sends the headers itself
 
 - **WHEN** a request to the virtual host carries `X-Real-IP: 192.0.2.9` and `X-Forwarded-For: 192.0.2.9`
 - **THEN** `/auth/v1/whoami` answers with the address of the connection
+
+### Requirement: No log of nginx holds a one-time link
+
+The virtual host `domain` SHALL write no access log but the line for a deleted account, and SHALL log errors from `crit` only. Port 80 SHALL be answered by the virtual host `rauthy-<name>-http`, which SHALL write no access log, SHALL answer the ACME challenge, and SHALL redirect everything else to `https://<domain>/` without naming the path asked for.
+
+#### Scenario: a link is opened
+
+- **WHEN** somebody opens a one-time link, with `https://` or `http://`, while Rauthy runs or while it is down
+- **THEN** neither the journal nor nginx's log directory holds the link
+
+### Requirement: An instance with reach `mesh` answers the mesh only
+
+When `domain` has the reach `mesh` in `flake.fleet.webServices`, every request with TLS from outside the mesh SHALL get the refusal of `flake.modules.nixos.base-web-reach`, whatever its path and headers and whether the path exists, and SHALL cause no connection to Rauthy. The ACME challenge on port 80 SHALL be answered to everybody. The machine check of the host SHALL fail when the virtual host lacks the refusal.
+
+**Trust boundary**: it says which machine connects, not which person. Every process on a mesh member, and on the server itself, counts as inside.
+
+#### Scenario: an outsider tries
+
+- **WHEN** a machine outside the mesh asks for the sign-in page, a discovery document or an unused one-time link, also with a member's address in `X-Real-IP` or `X-Forwarded-For`
+- **THEN** it gets 403 with the refusal, Rauthy receives nothing, and the link still works for a member
+
+#### Scenario: a member signs in
+
+- **WHEN** a member opens the link, registers a passkey and signs in with it
+- **THEN** the administration page answers
+
+### Requirement: A page of another name cannot use a person's session
+
+A request that changes something and comes from a page of another origin, another name of the same domain included, SHALL be refused although the browser sends the person's session with it.
+
+**Trust boundary**: Rauthy refuses it; the module sets `access.sec_header_block` and the runtime test `rauthy-mesh` shows it with one browser engine.
+
+#### Scenario: a sibling's page sends a request
+
+- **WHEN** a page of another name of the domain sends an administrator's browser to make new signing keys or to sign out, by form or by `fetch` with credentials
+- **THEN** the server answers 400, the keys are the same, and the session goes on
 
 ### Requirement: The settings have safe defaults
 
@@ -116,12 +152,30 @@ For a link the command SHALL send a mail to the account's owner, and for `restor
 
 ### Requirement: Apps are declared in Rauthy's format
 
-`clients.<id>` SHALL be written to Rauthy's `clients.json` with the module's defaults for the keys the host leaves unset, and a client with `confidential` true SHALL get the secret `rauthy-<name>-client-<id>`. A client with `enable = false` SHALL be deleted from the server at the next start.
+`clients.<id>` SHALL be written to Rauthy's `clients.json` with the module's defaults for the keys the host leaves unset, and a client with `confidential` true SHALL get the secret `rauthy-<name>-client-<id>`. A client with `enable = false` SHALL be deleted from the server at the next start. Evaluation SHALL fail for a client that does not say its `backchannel_logout_uri`, which is an address or `false`.
 
 #### Scenario: an app is removed
 
 - **WHEN** a registered client gets `enable = false` and the unit restarts
 - **THEN** the server refuses its sign-in requests
+
+### Requirement: An app can be restricted to a group of its own
+
+A client with `restricted = true` SHALL admit only people in a group whose name begins with its id and a colon. The server SHALL have the group `<id>:member` after its start, and no start SHALL change who is in a group. The key `restrict_group_prefix` SHALL be refused in the configuration.
+
+#### Scenario: a person is put into the group and taken out
+
+- **WHEN** a person who is signed in opens a restricted app before, while and after an administrator has them in its group
+- **THEN** the app gets a token only while they are in it, and with the scope `groups` the token names the group
+
+### Requirement: Nothing of one app works for another
+
+A code, a secret or an address of one client SHALL be refused for another, and a token SHALL name the client it was made for as its `aud`.
+
+#### Scenario: an app uses what belongs to another
+
+- **WHEN** an app redeems a code with the secret of another, or a code made for another
+- **THEN** the server refuses it, and accepts the same request with the app's own code and secret
 
 ### Requirement: An encryption key is added and never regenerated
 
@@ -176,7 +230,7 @@ For each request that deleted an account, by an administrator or by its owner, n
 
 ### Requirement: The list of deletions lies beside the copies
 
-Each night at 02:15 UTC `rauthy-<name>-deletions.service` SHALL add these lines, with their times, to `deletions.txt` in `backupDirectory`, and SHALL remove none. `rauthy-<name> deletions [<unix time>]` SHALL list them from that file and the journal and name each account that exists in the database now.
+Each night at 02:15 UTC `rauthy-<name>-deletions.service` SHALL add these lines, with their times, to `deletions.txt` in `backupDirectory`, SHALL remove none, and SHALL write the time of writing into its first line, `# written <unix time>`. `rauthy-<name> deletions [<unix time>]` SHALL list them from that file and the journal and name each account that exists in the database now.
 
 #### Scenario: the journal is gone
 
@@ -185,7 +239,7 @@ Each night at 02:15 UTC `rauthy-<name>-deletions.service` SHALL add these lines,
 
 ### Requirement: The restore command says what remains
 
-`rauthy-<name> restore <file>`, run as root, SHALL replace the database by the copy, also when the state directory is gone, SHALL return after the server answers, SHALL take in a `deletions.txt` that lies beside the copy, and SHALL print the remaining steps: ending all sessions, and deleting again the accounts it lists as deleted since the copy was made. When the server does not start with the copy, the command SHALL put the former database back, start the server on it, say so, and fail.
+`rauthy-<name> restore <file>`, run as root, SHALL replace the database by the copy, also when the state directory is gone, SHALL return after the server answers, SHALL take in the `deletions.txt` that lies beside the copy, and SHALL print the remaining steps: ending all sessions, and deleting again the accounts it lists as deleted since the copy was made. When the server does not start with the copy, the command SHALL put the former database back, start the server on it, say so, and fail.
 
 #### Scenario: the copy is no database
 
@@ -197,9 +251,18 @@ Each night at 02:15 UTC `rauthy-<name>-deletions.service` SHALL add these lines,
 - **WHEN** the state directory and the journal are gone, and a copy with its `deletions.txt` is restored
 - **THEN** a person signs in with the passkey they had, a token signed before verifies against the server's keys, and the accounts deleted since are printed as back
 
+### Requirement: A restore without a current list of deletions needs the person's word
+
+`rauthy-<name> restore <file>` SHALL change nothing and fail, naming the list, when `deletions.txt` beside the copy is missing or its first line is missing or earlier than the time in the copy's name, unless `--without-deletions` is given.
+
+#### Scenario: the list is from before the copy
+
+- **WHEN** a copy is restored beside which lies a list that was written before the copy
+- **THEN** the command fails, the server runs on as before, and the message names the list and the option
+
 ### Requirement: The runtime test signs people in
 
-`vmTests.x86_64-linux.rauthy` SHALL run the module's instance, three apps, an OpenID provider, a mail server that requires TLS and a password, and a browser with virtual passkeys, and SHALL fail when any scenario of `product-account-sign-in` does not hold. It SHALL be run on a new version of the package before that version is deployed.
+`vmTests.x86_64-linux.rauthy` SHALL run the module's instance, four apps, an OpenID provider, a mail server that requires TLS and a password, and a browser with virtual passkeys, and SHALL fail when any scenario of `product-account-sign-in` does not hold. It SHALL be run on a new version of the package before that version is deployed.
 
 **Trust boundary**: it shows one browser engine and stand-ins for provider and mail server. It does not show a real passkey, provider, mail server or certificate.
 

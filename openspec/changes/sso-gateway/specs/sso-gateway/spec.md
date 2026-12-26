@@ -19,15 +19,15 @@ A single shared unit SHALL gate many vhosts, because oauth2-proxy cannot run mul
 
 ### Requirement: A central auth domain owning a single redirect and a static client
 
-The gateway SHALL own a central auth subdomain `sso.authDomain` (default `auth.scientistexperience.net`) that holds the single `/oauth2/` surface and the single kanidm redirect URI `https://auth.scientistexperience.net/oauth2/callback`, backed by one shared kanidm OAuth2 client `sso-gateway`.
+The gateway SHALL own a central auth subdomain `sso.authDomain`, which the host names and which has no default, that holds the single `/oauth2/` surface and the single kanidm redirect URI `https://<sso.authDomain>/oauth2/callback`, backed by one shared kanidm OAuth2 client `sso-gateway`.
 The central auth subdomain SHALL be served by a dedicated nginx vhost with `forceSSL = true` and `enableACME = true`.
-The gateway SHALL set `--redirect-url=https://auth.scientistexperience.net/oauth2/callback`.
+The gateway SHALL set `--redirect-url=https://<sso.authDomain>/oauth2/callback`.
 Adding a consumer SHALL NOT change the kanidm client or the redirect URI: a new consumer adds an nginx vhost and a group authorization, never a kanidm client edit or a new redirect URI, so the kanidm client stays static as consumers are added.
 
 #### Scenario: the central auth vhost owns the only oauth2 callback
 
 - **WHEN** the gateway is evaluated
-- **THEN** the `auth.scientistexperience.net` vhost (`forceSSL`, `enableACME`) owns the single `/oauth2/` surface and the single redirect URI `https://auth.scientistexperience.net/oauth2/callback`, and no per-service vhost owns its own `/oauth2/` callback
+- **THEN** the `sso.authDomain` vhost (`forceSSL`, `enableACME`) owns the single `/oauth2/` surface and the single redirect URI `https://<sso.authDomain>/oauth2/callback`, and no per-service vhost owns its own `/oauth2/` callback
 
 #### Scenario: adding a consumer leaves the kanidm client static
 
@@ -72,7 +72,7 @@ A single shared `oauth2-proxy-kanidm` instance SHALL enforce a different group p
 
 ### Requirement: Reusable per-service registration auto-deriving the kanidm client config
 
-The configuration SHALL provide a reusable `flake.modules.nixos.sso-gateway` module exposing `sso.authDomain` (default `auth.scientistexperience.net`), `sso.cookieDomain` (default `.scientistexperience.net`), and `sso.services = attrsOf (submodule { domain; allowedGroups = listOf str; upstream = attrsOf str; })` where `upstream` maps nginx `location` paths to `proxyPass` targets.
+The configuration SHALL provide a reusable `flake.modules.nixos.sso-gateway` module exposing `sso.authDomain` (no default), `sso.cookieDomain` (default `.scientistexperience.net`), and `sso.services = attrsOf (submodule { domain; allowedGroups = listOf str; upstream = attrsOf str; })` where `upstream` maps nginx `location` paths to `proxyPass` targets.
 The module SHALL (a) define the bespoke `oauth2-proxy-kanidm` unit, (b) define the central auth vhost (`forceSSL` + `enableACME`), (c) for each registered service emit a `forceSSL`+`enableACME` nginx vhost with the `upstream` locations plus the `auth_request` wiring, and (d) AUTO-DERIVE the `services.kanidm.provision` additions from the union of all registered services' `allowedGroups`: the group stubs (`{ members = []; overwriteMembers = false; }`), the shared `sso-gateway` client's `scopeMaps` per group, and `claimMaps.groups.valuesByGroup` per group.
 Each derived group stub SHALL be declared in `entitiesByName` before any `scopeMap` references it, satisfying the `kanidm.nix:876` referential-integrity assertion.
 For each derived group the client SHALL set `scopeMaps.<group> = ["openid" "email" "profile"]` and `claimMaps.groups = { joinType = "array"; valuesByGroup.<group> = ["<group>"]; }`, so the token's `groups` claim carries clean literal group names that oauth2-proxy's `--allowed-group`/`?allowed_groups=` match exactly; `claimMaps.groups` is a new requirement because synapse uses `scopeMaps` but no `claimMaps`.

@@ -1,0 +1,336 @@
+# On-demand test of a Rauthy instance at a name with reach `mesh`: a member
+# signs in with a passkey, everybody else gets the refusal and reaches nothing
+# of Rauthy, and no log of the server holds a one-time link. VLAN 1 is the
+# public network; VLAN 2 stands in for the tincr mesh with addresses from its
+# real prefix.
+#
+# It does not establish: tincr itself, which vmTests.x86_64-linux.tincr-mesh
+# covers; a public certificate; how a Mac or a phone resolves the name; or what
+# Rauthy does beyond a sign-in, which vmTests.x86_64-linux.rauthy covers.
+{ config, self, ... }:
+let
+  inherit (config.flake.lib) mesh webReach;
+  meshAddressOf = mesh.addressOf mesh.instance;
+  meshInterface = name: {
+    virtualisation.vlans = [
+      1
+      2
+    ];
+    networking.interfaces.eth2.ipv6.addresses = [
+      {
+        address = meshAddressOf name;
+        prefixLength = 64;
+      }
+    ];
+  };
+in
+{
+  perSystem =
+    {
+      pkgs,
+      lib,
+      system,
+      fleetPkgs,
+      ...
+    }:
+    let
+      name = "auth.example.org";
+      # For a browser the same site as `name`.
+      sibling = "pages.example.org";
+      unit = "rauthy-main";
+      secrets = pkgs.runCommand "rauthy-mesh-secrets" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+        mkdir $out
+        openssl rand -base64 32 | tr -d '\n' > $out/encryption-1
+        openssl rand -hex 32 | tr -d '\n' > $out/cluster
+      '';
+      browserPython = pkgs.python3.withPackages (packages: [ packages.playwright ]);
+      chromium = pkgs.playwright-driver.browsers.override {
+        withChromium = false;
+        withFirefox = false;
+        withWebkit = false;
+        withFfmpeg = false;
+        withChromiumHeadlessShell = true;
+      };
+    in
+    {
+      testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
+        rauthy-mesh = {
+          class = "medium";
+          measured = false;
+          reason = "three containers; a browser registers a passkey and signs in, and the server starts twice";
+        };
+      };
+      vmTests = lib.optionalAttrs (system == "x86_64-linux") {
+        rauthy-mesh = pkgs.testers.runNixOSTest {
+          name = "rauthy-mesh";
+          requiredFeatures = {
+            nixos-test = true;
+            uid-range = true;
+          };
+          node.pkgs = lib.mkForce fleetPkgs;
+
+          containers.server = {
+            imports = [
+              self.modules.nixos.base-web-reach
+              self.modules.nixos.rauthy
+              (meshInterface "server")
+            ];
+            system.stateVersion = lib.trivial.release;
+            vanixiets.webReach.meshOnly = [ name ];
+            vanixiets.rauthy.main = {
+              domain = name;
+              administrator = "root@example.org";
+            };
+            systemd.services.${unit}.serviceConfig.LoadCredential = lib.mkOverride 90 [
+              "encryption-1:${secrets}/encryption-1"
+              "cluster:${secrets}/cluster"
+            ];
+            # Unreachable, so nginx keeps the certificate of the local authority.
+            security.acme = {
+              acceptTerms = true;
+              defaults = {
+                email = "test@example.org";
+                server = "https://127.0.0.1:1/directory";
+              };
+            };
+            services.nginx = {
+              # As srvos sets it on the fleet's servers: every request a virtual
+              # host does not log elsewhere is in the journal.
+              commonHttpConfig = "access_log syslog:server=unix:/dev/log;";
+              virtualHosts.other = {
+                default = true;
+                locations."/".return = "200 other";
+              };
+              virtualHosts.${sibling} = {
+                enableACME = true;
+                forceSSL = true;
+                locations."/" = {
+                  return = "200 '<body>written by a stranger'";
+                  extraConfig = "default_type text/html;";
+                };
+              };
+            };
+            networking.firewall.allowedTCPPorts = [
+              80
+              443
+            ];
+            environment.systemPackages = [ pkgs.curl ];
+          };
+
+          containers.member = {
+            imports = [ (meshInterface "member") ];
+            system.stateVersion = lib.trivial.release;
+            environment.systemPackages = [
+              pkgs.curl
+              pkgs.nssTools
+              (pkgs.writeShellScriptBin "browse" ''exec ${lib.getExe browserPython} ${./rauthy/browser.py} run "$1"'')
+            ];
+            # Started once the authority is in its store.
+            systemd.services.browser = {
+              environment.HOME = "/root";
+              script = ''
+                exec ${lib.getExe browserPython} ${./rauthy/browser.py} serve \
+                  "$(echo ${chromium}/chromium_headless_shell-*/*/chrome-headless-shell)" \
+                  --no-sandbox --disable-gpu --disable-dev-shm-usage \
+                  "--host-resolver-rules=MAP ${name} [${meshAddressOf "server"}], MAP ${sibling} [${meshAddressOf "server"}]"
+              '';
+            };
+          };
+
+          containers.outsider = {
+            virtualisation.vlans = [ 1 ];
+            system.stateVersion = lib.trivial.release;
+            environment.systemPackages = [ pkgs.curl ];
+          };
+
+          testScript =
+            { containers, ... }:
+            ''
+              import ipaddress
+              import json
+              import re
+              import shlex
+              from typing import Any
+
+              NAME = "${name}"
+              REFUSAL = ${builtins.toJSON webReach.refusal}
+              PUBLIC = [
+                  "${containers.server.networking.primaryIPAddress}",
+                  "[${containers.server.networking.primaryIPv6Address}]",
+              ]
+              OVERLAY = "[${meshAddressOf "server"}]"
+              MEMBER = "${meshAddressOf "member"}"
+
+
+              def ask(node: Any, address: str, url: str, options: str = "") -> tuple[str, str]:
+                  """The status and body of one request, 000 without an answer."""
+                  _, out = node.execute(
+                      f"curl -sk --max-time 10 -w '\n%{{http_code}}' {options} "
+                      f"--resolve '{NAME}:443:{address}' --resolve '{NAME}:80:{address}' {shlex.quote(url)}"
+                  )
+                  body, _, status = out.rpartition("\n")
+                  return status.strip(), body
+
+
+              def refused(address: str, path: str, options: str = "") -> None:
+                  answer = ask(outsider, address, f"https://{NAME}{path}", options)
+                  assert answer == ("403", REFUSAL), f"{address} {path} {options}: {answer}"
+
+
+              def browse(expression: str) -> Any:
+                  return json.loads(member.succeed(f"browse {shlex.quote(expression)}"))
+
+
+              def connections() -> int:
+                  """How often anything opened a connection to Rauthy."""
+                  return int(server.succeed("iptables -nvxL INPUT 1").split()[0])
+
+
+              def in_logs(text: str) -> bool:
+                  server.succeed("journalctl --sync")
+                  quoted = shlex.quote(text)
+                  return server.execute(f"journalctl -o cat | grep -qF {quoted} || grep -rqsF {quoted} /var/log/nginx")[0] == 0
+
+
+              start_all()
+              server.wait_for_unit("nginx.service")
+              server.wait_for_unit("${unit}.service")
+              server.wait_for_open_port(443)
+              for node in (member, outsider):
+                  node.wait_for_unit("multi-user.target")
+                  node.wait_until_succeeds(f"curl -sk --max-time 2 https://{PUBLIC[1]}/", timeout=30)
+              member.wait_until_succeeds(f"curl -sk --max-time 2 https://{OVERLAY}/", timeout=30)
+
+              shown = server.succeed(
+                  "(sleep 1; echo root@example.org; sleep 1) | script -qec '${unit} link' /dev/null"
+              ).replace("\r", "")
+              found = re.search(r"https://\S+/reset/\S+", shown)
+              assert found, shown
+              link = found.group(0)
+              assert link.startswith(f"https://{NAME}/"), link
+              link_path = link.removeprefix(f"https://{NAME}")
+              link_secret = link_path.split("/reset/")[1].split("?")[0]
+
+              with subtest("an outsider is refused on every path, and nothing of it reaches Rauthy"):
+                  server.succeed("iptables -I INPUT 1 -i lo -p tcp --dport 8180 --syn")
+                  before = connections()
+                  for address in PUBLIC:
+                      for path in (
+                          "/",
+                          "/no-such-page",
+                          "/auth/v1/",
+                          "/auth/v1/no-such-page",
+                          "/auth/v1/account",
+                          "/auth/v1/admin",
+                          "/auth/v1/health",
+                          "/auth/v1/whoami",
+                          "/auth/v1/oidc/authorize?client_id=rauthy",
+                          "/auth/v1/oidc/certs",
+                          "/auth/v1/.well-known/openid-configuration",
+                          "/.well-known/openid-configuration",
+                          "/.well-known/oauth-authorization-server/auth/v1",
+                          "/.well-known/webauthn",
+                          "/.well-known/acme-challenge/token",
+                          link_path,
+                      ):
+                          refused(address, path)
+                      refused(address, "/auth/v1/oidc/token", "-d grant_type=password")
+                      refused(address, "/auth/v1/users/x", "-X DELETE")
+
+              with subtest("a member too is refused at the public address, which its own names must not lead to"):
+                  for address in PUBLIC:
+                      assert ask(member, address, f"https://{NAME}/auth/v1/account") == ("403", REFUSAL), address
+
+              with subtest("an outsider's forged address lets nobody in"):
+                  for address in PUBLIC:
+                      for claimed in (MEMBER, "${meshAddressOf "server"}", "127.0.0.1", "::1"):
+                          for header in ("X-Real-IP: ", "X-Forwarded-For: ", "Forwarded: for="):
+                              refused(address, "/auth/v1/whoami", f"-H '{header}{claimed}'")
+                  assert connections() == before, "an outsider's request reached Rauthy"
+                  status, page = ask(member, OVERLAY, f"https://{NAME}/auth/v1/account")
+                  assert status == "200" and REFUSAL not in page, status
+                  assert connections() > before, "the count does not see a request that reaches Rauthy"
+
+              with subtest("a member's address is the connection's, whatever the member claims"):
+                  forged = "-H 'X-Real-IP: 192.0.2.9' -H 'X-Forwarded-For: 192.0.2.9'"
+                  status, seen = ask(member, OVERLAY, f"https://{NAME}/auth/v1/whoami", forged)
+                  assert status == "200" and "192.0.2.9" not in seen, seen
+                  assert str(ipaddress.ip_address(MEMBER)) in seen, seen
+
+              with subtest("a program on the server itself comes from the server's mesh address"):
+                  status, seen = ask(server, OVERLAY, f"https://{NAME}/auth/v1/whoami")
+                  assert status == "200" and str(ipaddress.ip_address(OVERLAY.strip("[]"))) in seen, seen
+
+              with subtest("a member registers a passkey through the link the outsider tried, and signs in with it"):
+                  authority = server.succeed("cat /var/lib/acme/.minica/cert.pem")
+                  member.succeed(
+                      f"cat > /tmp/ca.pem <<'EOF'\n{authority}\nEOF",
+                      "mkdir -p /root/.pki/nssdb && certutil -d sql:/root/.pki/nssdb -N --empty-password",
+                      "certutil -d sql:/root/.pki/nssdb -A -t C,, -n test -i /tmp/ca.pem",
+                      "systemctl start browser",
+                  )
+                  member.wait_for_open_port(7000)
+                  assert browse(f"root.passkey_from_link({link!r})") == 201
+                  browse("root.sign_in()")
+                  assert browse("root.user('root@example.org')")["email"] == "root@example.org"
+                  # A cookie sent to the other names of the domain has a leading dot.
+                  cookies = browse("[[cookie['name'], cookie['domain']] for cookie in root.context.cookies()]")
+                  assert "__Host-RauthySession" in [cookie for cookie, _ in cookies], cookies
+                  assert all(domain == NAME for _, domain in cookies), cookies
+
+              with subtest("a page of another name of the domain changes nothing with the member's session"):
+                  keys = "sorted(key['kid'] for key in root.do('GET', '/oidc/certs')['keys'])"
+                  before_rotation = browse(keys)
+                  for path in ("/oidc/rotate_jwk", "/oidc/logout"):
+                      for way in ("form", "fetch"):
+                          answer = browse(f"root.from_other_page('https://${sibling}/', {path!r}, {way!r})")
+                          # The browser did send the session; the server refused.
+                          assert answer == [400, True], f"{path} by {way}: {answer}"
+                          assert browse("root.api('GET', '/users')")[0] == 200, f"{path} by {way} ended the session"
+                          assert browse(keys) == before_rotation, f"{path} by {way} made new keys"
+                  # From Rauthy's own page: refused without the page's token, done with it.
+                  own = browse("root.from_other_page(ISSUER + '/account', '/oidc/rotate_jwk', 'fetch')")
+                  assert own == [401, True] and browse(keys) == before_rotation, own
+                  assert browse("root.api('POST', '/oidc/rotate_jwk')")[0] == 200
+                  assert browse(keys) != before_rotation, "the control made no new keys"
+
+              with subtest("on port 80 an outsider gets the ACME challenge, and for every other path one answer that names none"):
+                  server.succeed(
+                      "mkdir -p /var/lib/acme/acme-challenge/.well-known/acme-challenge",
+                      "echo token > /var/lib/acme/acme-challenge/.well-known/acme-challenge/token",
+                      "chmod -R a+rX /var/lib/acme/acme-challenge",
+                  )
+                  for address in PUBLIC:
+                      got = ask(outsider, address, f"http://{NAME}/.well-known/acme-challenge/token")
+                      assert got == ("200", "token\n"), got
+                      target = "-o /dev/null -w '%{redirect_url}'"
+                      for path in ("/", "/auth/v1/account", "/no-such-page", link_path):
+                          sent = outsider.succeed(
+                              f"curl -s {target} --resolve '{NAME}:80:{address}' 'http://{NAME}{path}'"
+                          )
+                          assert sent == f"https://{NAME}/", f"{path}: {sent}"
+
+              with subtest("a one-time link is in no log, whoever opens it, with or without TLS, and with Rauthy down"):
+                  planted = "/auth/v1/users/x/reset/planted-link"
+
+                  def everybody_visits(member_status: str | None) -> None:
+                      status, _ = ask(member, OVERLAY, f"https://{NAME}{planted}")
+                      assert status not in ("000", "403") and member_status in (None, status), status
+                      refused(PUBLIC[0], planted)
+                      for node, address in ((member, OVERLAY), (outsider, PUBLIC[0])):
+                          assert ask(node, address, f"http://{NAME}{planted}")[0] == "301"
+
+                  everybody_visits(None)
+                  server.succeed("systemctl stop ${unit}")
+                  everybody_visits("502")
+                  server.succeed("systemctl start ${unit}")
+                  # A request nginx does log, after the ones above.
+                  outsider.succeed(f"curl -sf http://{PUBLIC[0]}/planted-control")
+                  server.wait_until_succeeds("journalctl -o cat | grep -F planted-control", timeout=30)
+                  assert not in_logs("planted-link"), "a visited link is in a log"
+                  assert not in_logs(link_secret), "the administrator's link is in a log"
+            '';
+        };
+      };
+    };
+}

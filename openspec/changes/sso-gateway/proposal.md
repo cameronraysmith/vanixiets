@@ -23,7 +23,7 @@ The per-service consumer registrations themselves, migrating buildbot off its Gi
 
 **Central auth subdomain with a single redirect and a static client**
 - From: no central auth surface; each gated service would otherwise need its own `/oauth2/` callback and its own kanidm redirect URI.
-- To: a central `auth.scientistexperience.net` subdomain owning the single `/oauth2/` surface and the single kanidm redirect URI `https://auth.scientistexperience.net/oauth2/callback`, with one shared kanidm OAuth2 client `sso-gateway`, so adding a consumer never changes the kanidm client.
+- To: a central `sso.authDomain` subdomain owning the single `/oauth2/` surface and the single kanidm redirect URI `https://<sso.authDomain>/oauth2/callback`, with one shared kanidm OAuth2 client `sso-gateway`, so adding a consumer never changes the kanidm client.
 - Reason: a single redirect URI and a single client keep the kanidm registration static as consumers are added; new consumers only add nginx vhosts and group authorization.
 - Impact: a new central auth vhost (`forceSSL` plus ACME) and one shared kanidm client; the client is never edited per consumer.
 
@@ -60,7 +60,7 @@ The per-service consumer registrations themselves, migrating buildbot off its Gi
 ## Capabilities
 
 ### New Capabilities
-- `sso-gateway`: a reusable shared kanidm-OIDC SSO gateway as a `flake.modules.nixos.sso-gateway` module — one bespoke `oauth2-proxy-kanidm` host unit (not buildbot's `services.oauth2-proxy` singleton, not a container), a central `auth.scientistexperience.net` subdomain with a single `/oauth2/` redirect and one shared kanidm OAuth2 client `sso-gateway`, cross-subdomain SSO via a `.scientistexperience.net` cookie under a distinct `_sso_gateway` name (so buildbot's default-named cookie is never shadowed), per-vhost `allowed_groups` authorization, and a `sso.services.<name>` registration that auto-derives the kanidm group stubs, per-group scopeMaps, and `claimMaps.groups` from the union of registered services; secrets delivered via two clan-vars generators with `restartUnits` on rotation; buildbot and synapse left untouched.
+- `sso-gateway`: a reusable shared kanidm-OIDC SSO gateway as a `flake.modules.nixos.sso-gateway` module — one bespoke `oauth2-proxy-kanidm` host unit (not buildbot's `services.oauth2-proxy` singleton, not a container), a central `sso.authDomain` subdomain with a single `/oauth2/` redirect and one shared kanidm OAuth2 client `sso-gateway`, cross-subdomain SSO via a `.scientistexperience.net` cookie under a distinct `_sso_gateway` name (so buildbot's default-named cookie is never shadowed), per-vhost `allowed_groups` authorization, and a `sso.services.<name>` registration that auto-derives the kanidm group stubs, per-group scopeMaps, and `claimMaps.groups` from the union of registered services; secrets delivered via two clan-vars generators with `restartUnits` on rotation; buildbot and synapse left untouched.
 
 ### Modified Capabilities
 <!-- None. This change introduces a new capability; no existing capability's requirements change. -->

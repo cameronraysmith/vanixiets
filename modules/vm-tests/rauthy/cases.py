@@ -134,14 +134,55 @@ with subtest("4c. a second passkey is a way back that needs nobody"):
     browse("ada.lose_first_device()")
     browse("ada.sign_in()")
 
-with subtest("6. a code belongs to one app and its address"):
-    held = browse("ada.app(press=None, hold=1)")
-    query = urllib.parse.urlencode({key: held[key] for key in ("code", "verifier", "redirect")})
-    _, answer = browse(f"ada.open(APP + '/other/redeem?{query}')")
-    assert json.loads(answer)["status"] >= 400, f"another app redeemed the code: {answer}"
-    page = browse("ada.app_asks(redirect_uri=APP + '/other/callback')")
+with subtest("6. one sign-in opens a second app, and nothing of one app works at the other"):
+    browse("ada.forget()")
+    mine = browse("ada.app()['token']")
+    theirs = browse("ada.app('other', press=None)")
+    assert theirs["claims"]["sub"] == ada and theirs["claims"]["aud"] == "other", theirs
+    for client, token, accepted in (("app", mine, True), ("other", mine, False), ("app", theirs["token"], False)):
+        _, answer = browse(f"ada.open(AT('{client}') + '/accept?token={token}')")
+        assert json.loads(answer)["accepted"] == accepted, f"a token at {client}: {answer}"
+
+    def redeemed(client: str, **more: str) -> int:
+        """The status when a new code for `app` is redeemed by an app, with a secret."""
+        held = browse("ada.app(press=None, hold=1)")
+        query = urllib.parse.urlencode(held | more)
+        return json.loads(browse(f"ada.open(AT('{client}') + '/redeem?{query}')")[1])["status"]
+
+    assert redeemed("app") == 200
+    assert redeemed("other") >= 400, "another app redeemed the code"
+    assert redeemed("other", secret="app") >= 400, "another app redeemed the code with a borrowed secret"
+    assert redeemed("app", secret="other") >= 400, "the secret of another app was accepted"
+    page = browse("ada.app_asks(redirect_uri=AT('other') + '/callback')")
     assert "code" not in json.loads(page) if page.startswith("{") else True, page
     assert browse("ada.page.url").startswith("https://auth.example.org/"), "sent to another app's address"
+
+with subtest("6a. signing out ends the sessions in every app, and nobody else's"):
+    browse("root.sign_in()")
+    browse("root.app(press=None)")
+    for sign_out in ("ada.sign_out()", "ada.app_sign_out()"):
+        browse("ada.app(press=None)" if browse("ada.signed_in_at('app')") else "ada.app()")
+        browse("ada.app('other', press=None)")
+        assert browse("[ada.signed_in_at('app'), ada.signed_in_at('other')]") == [True, True]
+        browse(sign_out)
+        assert browse("[ada.signed_in_at('app'), ada.signed_in_at('other')]") == [False, False], sign_out
+        assert "claims" not in browse("ada.app_asks('other')"), "the server still has the session"
+    assert browse("root.signed_in_at('app')"), "somebody else was signed out"
+
+with subtest("6b. an app for some people admits those an administrator put into its group"):
+    browse("ada.app()")
+    page = browse("ada.app_asks('closed')")
+    assert "Missing group assignment" in page, f"admitted without the group: {page}"
+    browse("root.sign_in()")
+    browse("root.join('ada@example.org', ['closed:member'])")
+    claims = browse("ada.app('closed', press=None, scope='openid groups')['claims']")
+    assert (claims["sub"], claims["groups"]) == (ada, ["closed:member"]), claims
+    assert "groups" not in browse("ada.app('other', press=None, scope='openid groups')['claims']")
+    browse("root.join('ada@example.org', [])")
+    page = browse("ada.app_asks('closed')")
+    assert "Missing group assignment" in page, f"admitted after leaving the group: {page}"
+    # What the group does not do: end a session the app has already.
+    assert browse("ada.signed_in_at('closed')")
 
 with subtest("7. sessions outlast a restart"):
     restart()
@@ -206,7 +247,10 @@ with subtest("10. a second encryption key, another cluster secret and a removed 
     mailed("eve@example.org", r"restored a backup of auth.example.org on the server \(done\)")
     browse("ada.sign_in()")
     assert browse("ada.app(press=None)['claims']['sub']") == ada
-    restore(new_copy)
+    # The list beside this copy is from before it was made.
+    refused = server.fail(command(f"restore {new_copy} 2>&1"))
+    assert "is older than the copy" in refused and "--without-deletions" in refused, refused
+    restore(f"--without-deletions {new_copy}")
     browse("root.sign_in()")
     browse("ada.sign_in()")
     assert browse("ada.app(press=None)['claims']['sub']") == ada

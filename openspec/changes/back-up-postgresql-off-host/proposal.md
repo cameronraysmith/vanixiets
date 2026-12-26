@@ -41,6 +41,17 @@ Decisions tagged `D<n>` are developed in `design.md`. The operator settled Q50 t
 - A container test uses the real module: dump, back up to a local restic repository, drop, restore, then compare row counts. It includes a sentinel row that the dump-after-backup bug would lose (D12).
 - A restore runbook in the operations docs, exercised once from a workstation using only the repository's vars (D13).
 
+**Rauthy's accounts join the run (P6)**
+- The same run uploads the newest copy that each Rauthy server writes of itself, with its version and its list of deleted accounts, into the same repository, encrypted before that for the root and recovery keys alone (D18).
+- A copy that is missing, stale or damaged is left out, everything else is uploaded, and the run fails and names the server. A missing or old list fails the run too, but the accounts are uploaded.
+- The staleness alert names the part without a new copy: PostgreSQL or one server.
+- A container test restores it, and the off-host drill opens it with its key.
+
+**Kanidm's accounts join the run (P7)**
+- The same run uploads Kanidm's newest online backup, with the Kanidm version that restores it (D17), under the same rules as Rauthy's copies, and the staleness alert names it as its own part.
+- Kanidm keeps no list of deleted accounts, so a restore cannot name those it brings back.
+- A container test and the off-host drill restore it.
+
 **Not now, recorded (P5)**
 - No WAL archiving or PITR (D1): a failing archive fills `pg_wal`.
 - No `clan backups` provider for restic (D14).
@@ -60,10 +71,10 @@ Decisions tagged `D<n>` are developed in `design.md`. The operator settled Q50 t
 ### New Capabilities
 - `database-backup` (stratum: `behavioral`): every unparked service's data on a fleet host is copied off the host every night, with a recovery point of at most 24 h, kept by a retention schedule, readable only with secrets the operator can reach without that host, restorable by a tested procedure, and reported to the operator when a copy fails or is overdue.
 - `database-backup-interface` (stratum: `interface`): the dump units, their dataset, the restic job (repository, paths, prepare step, retention, check), the success timestamp series and its textfile, the `PostgresqlBackupStale` rule, the notified units, the vars generators, the R2 bucket resource, the restore container test, and the obligation and fixture check that pin them.
-  Trust boundary: this machine declares the units, job, rule and resources, and judges the evaluated configuration and a restore inside a test container. It does not guarantee that R2 keeps what restic wrote, that the operator keeps the identity that decrypts the vars, that a dump restores into a future PostgreSQL major, or that systemd runs the timer on the real host. The staleness alert is the runtime evidence for the last of these.
+  Trust boundary: this machine declares the units, job, rule and resources, and judges the evaluated configuration and a restore inside a test container. It does not guarantee that R2 keeps what restic wrote, that the operator keeps the identity that decrypts the vars, that a dump restores into a future PostgreSQL major, that Kanidm writes its backup within half an hour, or that systemd runs the timer on the real host. The staleness alert is the runtime evidence for the last two of these.
 
 ### Modified Capabilities
-- `world-assumptions` (stratum: `world`): A160 to A166 record per-database dump consistency, what a plain-SQL dump carries and how it restores, restic's encryption and password custody, R2 keeping objects until a credential deletes them, the WAL archive failure mode behind Q50, ZFS snapshots sharing the pool's fate, and that the six services' file state lies outside PostgreSQL. `Grounded vocabulary for behavioral requirements` gains `service data`, `service login`, `database instance`, `parked service`, `backup run`, `off-host copy`, `backup storage`, `recovery point`, `restore` and `local rollback`, each with one sense.
+- `world-assumptions` (stratum: `world`): A160 to A166 record per-database dump consistency, what a plain-SQL dump carries and how it restores, restic's encryption and password custody, R2 keeping objects until a credential deletes them, the WAL archive failure mode behind Q50, ZFS snapshots sharing the pool's fate, and that the six services' file state lies outside PostgreSQL; A741 and A742 record what Kanidm restores and how it reports it, and that it writes its backup in time. `Grounded vocabulary for behavioral requirements` gains `service data`, `service login`, `database instance`, `parked service`, `backup run`, `off-host copy`, `backup storage`, `recovery point`, `restore`, `local rollback` and `identity data`, each with one sense.
 
 ## Impact
 

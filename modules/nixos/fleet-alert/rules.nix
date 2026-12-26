@@ -700,11 +700,13 @@ in
           annotations.summary = "A PostgreSQL database's recorded collation version differs from the system library's, so its text indexes may be stale; on the host run, as postgres, psql -d <datname> -c 'REINDEX DATABASE \"<datname>\"' -c 'ALTER DATABASE \"<datname>\" REFRESH COLLATION VERSION' (runbook in modules/nixos/fleet-alert/rules.nix)";
         }
         # back-up-postgresql-off-host design D11: restic-backups-postgresql
-        # (flake.modules.nixos.postgresql-backup) records the time of each run
-        # whose backup, prune and check all succeeded, and
-        # postgresql-backup-metric publishes it to the textfile collector
-        # every minute, seeding it with its first run's time when no record
-        # exists, so a host that never completes a backup ages too. 36 h is
+        # (flake.modules.nixos.postgresql-backup) records, for PostgreSQL and
+        # for each service that writes its own copy, the time of the last run
+        # that uploaded a complete copy of it and whose prune and check
+        # succeeded, under the label `part`, and postgresql-backup-metric
+        # publishes the times to the textfile collector every minute, seeding
+        # each with its first run's time, so a part that is never copied ages
+        # too. So the alert names the part, and the others are current. 36 h is
         # one missed night plus margin for the 15 min randomized delay and a
         # slow run. A failed run is reported by its unit's notice; this rule
         # reports runs that do not happen. No presence selector: the host
@@ -716,7 +718,7 @@ in
           expr = "time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600";
           for = "10m";
           severity = "warning";
-          annotations.summary = "No PostgreSQL backup has succeeded on this host for over 36 h; check restic-backups-postgresql's journal and timer (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
+          annotations.summary = "The last complete off-host copy of the part named below is over 36 h old; a part of this host without this alert has a newer one. For part postgresql check restic-backups-postgresql's journal and timer, for any other part <part>-backup-check's journal first (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
         }
         # omnigraph-probe (flake.modules.nixos.omnigraph-probe) writes
         # omnigraph-server's readiness every minute: 0 while /readyz answers

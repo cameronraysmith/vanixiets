@@ -35,7 +35,7 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
 
   | Option of the description | Default | Meaning |
   |---|---|---|
-  | `domain` | none | The server's name, `auth.<organisation's domain>`. It can never change: passkeys are bound to it, and every app knows people by an issuer made from it. |
+  | `domain` | none | The server's name, `auth.<organisation's domain>`. Choose the final one: passkeys are bound to it, and every app knows people by an issuer made from it (D7). |
   | `administrator` | none | E-mail address of the first administrator (D7). |
   | `mail` | null | The mail server: `server`, `username`, `from`, `operator`, and `registration`, `closed` or `open`. |
   | `encryptionKey`, `olderEncryptionKeys` | `"1"`, `[ ]` | The number of the key in use, and those that only decrypt (D9). |
@@ -55,7 +55,7 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
   | `stateDirectory` | `/var/lib/rauthy-<name>` | The one directory with the server's state. |
   | `backupDirectory` | read-only | Where the nightly copies are (D10). |
 
-- **What cannot be written.** The types leave no spelling for: open registration without mail; a mail server without a sender or an operator; a server without a key in use; an app without a return address; an app's secret in the store. A confidential app's secret follows from its declaration. There is no option for a number of copies, because two servers must never write one database. A key in `settings` that the module or another option sets is refused with a message, since `settings` as a whole has no type. What Rauthy itself refuses at its start with a clear message is not typed again. `checks.x86_64-linux.rauthy-instances` tries each case beside a legal twin.
+- **What cannot be written.** The types leave no spelling for: open registration without mail; a mail server without a sender or an operator; a server without a key in use; an app without a return address, or silent about signing out; a restriction to a group that another app's people may be in; an app's secret in the store. A confidential app's secret follows from its declaration. There is no option for a number of copies, because two servers must never write one database. A key in `settings` that the module or another option sets is refused with a message, since `settings` as a whole has no type. What Rauthy itself refuses at its start with a clear message is not typed again. `checks.x86_64-linux.rauthy-instances` tries each case beside a legal twin.
 - **Consequence**: Upstream providers, colours and the logo are not set from Nix. They can only be sent over the API, which would take an API key that never expires and can change how people sign in (D7). An administrator sets them once on the administration page; they are in the database and so in the backup. A provider's client secret is then entered on that page and is not a `vanixiets.secrets` entry.
 - **nixpkgs' modular services** have the same idea: a service as a module of its own, which systemd or another manager renders. They have no users, state directories or secrets yet, and those are most of what this service needs, so this change does not use them. It stays near them where that costs nothing: the module class is `service`, and the instance knows no host. Should they gain those parts, `nixos.nix` is the file that shrinks.
 - **Alternatives considered**: one NixOS module, in which the rules for settings, clients and secrets would be tied to units and nginx; typed options for providers, colours and logo, which need a permanent API key.
@@ -76,8 +76,13 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
 
 ### D4: nginx in front
 
-- **Choice**: a virtual host with `enableACME`, `forceSSL` and one location that proxies to the port, as the other services have. It overwrites `X-Real-IP` with the address of the connection. Rauthy reads that header first, trusts it only from 127.0.0.1, and ties sessions, limits and blocks to it, so nothing a client sends may reach it.
+- **Choice**: a virtual host with `enableACME`, `onlySSL` and one location that proxies to the port, as the other services have. It overwrites `X-Real-IP` with the address of the connection. Rauthy reads that header first, trusts it only from 127.0.0.1, and ties sessions, limits and blocks to it, so nothing a client sends may reach it.
 - The host needs no nginx-wide proxy settings for this; the location sets its own headers.
+- **No log of nginx holds an address asked for**, because an address can be a one-time link that is still unused, and the telemetry collects nginx's journal:
+  - The access log has only the line for a deleted account (D10). A request that the refusal of D12 answers leaves none.
+  - The error log takes only `crit` and worse for this virtual host. While Rauthy is down it would otherwise take the address of every request. nginx then no longer says that Rauthy does not answer; Rauthy's own unit does. What remains names an address too, but comes only when the host itself has run out of something, such as open files.
+  - Port 80 is a virtual host of its own, `rauthy-<name>-http`, without an access log, that answers the ACME challenge and sends everything else to `https://<domain>/`, whatever path was asked for. nixpkgs' `forceSSL` would make that server too, but it takes no settings: it gives back the path, and the host's own access log would have every link opened with `http://`. The price is that a link typed with `http://` ends on the first page and has to be opened again with `https://`; the links that `link` prints have it.
+  - Rauthy itself logs no address of a request that only reads (read).
 
 ### D5: What is on and what is off
 
@@ -111,10 +116,17 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
 - **Why the unit's main process is our helper.** It writes the secrets file, checks, and then becomes Rauthy. systemd looks only at the main process when it decides whether to repeat a start (documented for `RestartPreventExitStatus`), so a check in `ExecStartPre` could not end the attempts. What only a person can put right ends with status 78, which `RestartPreventExitStatus` names.
 - **Every start looks at the policy again**, in the database, before Rauthy runs. When an administrator has changed it, or an account has a password, the unit stays down and names the command that puts it right: `rauthy-<name> forbid-passwords` sets the policy, removes the passwords, prints whose they were and starts the server. A change therefore holds until the next start at the longest, not for ever; a check while the server runs would need a permanent key. One limit: the command writes to the database directly, so if Rauthy ever rebuilds the database from its log, what the command wrote is undone, and the next start refuses again.
 - The built-in account gets a hash that belongs to no known password, so no password is made up or printed.
-- The administrator is an account without a password. `rauthy-<name> link`, run as root on the host, asks for the account's address and prints the account's newest one-time link. With a mail server the same link is also mailed. The link is valid for three days; the administrator opens it and registers a passkey.
+- The administrator is an account without a password. `rauthy-<name> link`, run as root on the host, asks for the account's address and prints the account's newest one-time link. With a mail server the same link is also mailed. This first link is valid for three days; the administrator opens it and registers a passkey.
 - **Two consequences of `link`**:
   - It reads the link from Rauthy's database, whose layout Rauthy does not promise to keep. Only the runtime test guards it.
   - Whoever is root on the host can get a sign-in link for anybody's account: ask for a link on the sign-in page, or delete the passkey in the database, and read the link. Root can read the whole database in any case; the command makes it easy.
+- **Another name.** Passkeys belong to `domain`. After a change none works, and Rauthy makes no link for an account that has one, so an only administrator is locked out. An administrator account made before the change and left without a passkey gets in: `link` prints its link under the new name, and it deletes the dead passkeys of the others, who then ask for a link. Accounts keep their ids; apps see a new issuer. That account is an open door for three days for whoever can run `link`, so it is deleted after the move. This was tried once with 0.38.5, and no test repeats it.
+- **What an administrator meets on the page** (walked by hand once, with 0.38.5):
+  - Adding a person works by clicking, for an ordinary account and for an administrator.
+  - The first link of a new account is valid for three days. A link made after a lost passkey, with "Send Reset E-Mail" on the person's entry, is valid for 30 minutes; without a mail server the button only makes the link, and `link` prints it.
+  - Deleting a passkey ends no session. For a stolen device the administrator also ends the person's sessions, on the tab Logout.
+- **An account whose first link nobody used in time is deleted**, the first administrator's included (read, and tried with 0.38.5). At each start and every six hours Rauthy deletes every account that has no passkey, password or provider and an expired unused link. Asking for a new link on the sign-in page then says that a request has been sent, but there is no account and no link, and a restart does not bring the administrator back. As long as nobody has an account, the way out is a fresh start: stop the unit, empty the state directory, start it. The secrets stay, and the new link is again valid for three days. For anybody else an administrator adds the person again.
+- **Nobody gets the role `rauthy_admin:<group>`.** Its holder can put any ordinary account into the group they administer, and then disable it, delete its passkeys and take it over; only accounts with an administrator role are safe from it (tried with 0.38.5, and documented by Rauthy). Rauthy has no switch for this, and the module cannot refuse it, because roles are in the database and set on the administration page.
 - **Each use of the command is seen.** That root can take a link cannot be prevented, so `link`, `restore` and `forbid-passwords` each leave two traces, `link` before it prints the link:
   - a line in the host's journal under `rauthy_used_<name>`: the command, the account's number for a link, who ran it (the login that `sudo` does not change, otherwise `SUDO_USER`, otherwise `unknown`), how it ended, and what became of the mail. No address and no link.
   - a mail, in English or, for an account whose language is German, in German: for a link to the account's owner, with what to do if they did not ask for it; for the other two to the administrators, those from before the command and those after it, because a restore removes an administrator made since the backup. Without a mail server, or when it does not answer, the command goes on, says so, and the line says it too.
@@ -130,12 +142,36 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
   ```nix
   vanixiets.rauthy.<name>.clients.app = {
     redirect_uris = [ "https://app.example.org/callback" ];
+    backchannel_logout_uri = "https://app.example.org/backchannel-logout";
     client_uri = "https://app.example.org";
   };
   ```
 
   Defaults: authorization code with PKCE, refresh tokens, the scopes `openid profile email`, EdDSA signatures. An app is confidential by default: the module declares its secret, `rauthy-<name>-client-<id>`, whose file the app's module reads.
 - Rauthy applies the file at every start (`bootstrap.reconcile`). A client removed from Nix stays registered. `clients.<id>.enable = false` deletes it from the server; the entry can be dropped afterwards.
+- **What a further app supplies.** One server serves any number of apps, and one sign-in opens all of them:
+
+  | What | Where | |
+  |---|---|---|
+  | Its id | `clients.<id>` | It stands in the app's tokens as `aud`, and the app must refuse a token with another. |
+  | Return address | `redirect_uris` | Required. |
+  | Logout address | `backchannel_logout_uri` | Required; `false` for an app that has none, such as one on a person's device. |
+  | Address after signing out | `post_logout_redirect_uris` | If the app has a button to sign out. |
+  | Its own address | `client_uri` | Shown on the sign-in page. |
+  | Scopes | `scopes` | Only if `openid profile email` is not enough; `groups` tells the app all of the person's groups, also those of other apps. |
+  | For some people only | `restricted = true` | Then the group is `<id>:member`; the id has no dot and at most 57 characters. |
+  | In the app | | It reads its secret from `rauthy-<name>-client-<id>`, or sets `confidential = false`; it keeps the token's `sid` with its session and takes the logout message. |
+
+  Nobody touches the other apps, the accounts, the passkeys, the server's name, DNS or certificate, or the administration page, except to put people into the group of a restricted app. The new secret is generated and gets its entry in the rotation registry; the deploy restarts the server, a few seconds in which nobody can sign in, and sessions outlast it.
+- **Signing out** at the server or at any app ends the person's session at the server, and Rauthy sends each app they opened in it a signed message with the session's `sid`; the app has to end its own session. An app that does not answer gets the message again every 60 to 90 seconds, up to 100 times, and then the operator an event (read). Three things send no message (read): a session at the server that expires, a disabled account, and a person taken out of a group. After the last two an administrator ends the person's sessions on the administration page, which does.
+- **Who may use which app.** `restricted` lets only people in a group `<id>:…` sign in. Rauthy itself compares the beginning of a group's name, so `app` would admit the group of `app2`; the module writes the colon and refuses the raw key and every id with a colon. The server makes the group at its start and never changes who is in it: people are not managed in Nix. An administrator puts them in by hand, and may make further groups such as `<id>:editor`, which admit too.
+  - **When to use it**: for an app that is closed to most people who have an account, such as an internal one. A person without the group reads "Missing group assignment for this login" and has to ask an administrator.
+  - **When not**: for what a person may do in an app, or has paid for. That belongs in the app's own database, by `sub`: the app can change it at once and by itself, while a group is changed by hand and reaches the app only with the next token.
+  - **Every group that begins with `<id>:` admits.** Never make one for people to keep out, such as `app:blocked`.
+  - **A group outlives its app.** Whoever gives a removed app's id to a new one starts with the old members; empty or delete the group first.
+  - **Who is in a group** is written in Rauthy's database only. The administration page shows it under Groups, at the group, and at each person; the nightly copy holds it, Nix and Git do not.
+  - **For the app's author**: taking somebody out stops new sign-ins and the next refresh of a token (the refresh is read, not tried), so an app that asks for new tokens notices within 30 minutes, the life of a token unless the app sets another. An app with a session of its own keeps the person until that session ends, and the server cannot say when: give it an end, or have an administrator end the person's sessions, which reaches the app at its logout address.
+  - **No other key of a client gets round `restricted`** (read in 0.38.5): Rauthy looks at the group wherever it gives an app a person's tokens or lets them through, at sign-in, refresh, the device flow, token exchange and forward authentication. `scim` admits nobody, but sends the app the server's accounts, those kept out included; the module refuses it.
 
 ### D9: Secrets
 
@@ -148,7 +184,7 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
   | `rauthy-<name>-client-<id>` | generated | regenerate; the app and Rauthy are to be restarted together, because the old one ends at once |
   | `rauthy-<name>-smtp` | hidden prompt | enter the new one; declared only when `mail` is set |
 
-- **Registry**: the entries carry the instance's name, so they come with the host that declares it. `flake.lib.rauthy.secretRotation` makes them, and the check of D2 holds them equal to the secrets the module declares. No host imports the module in this change, so none is registered; a host that lacks them fails the fleet obligation `secret-rotation-entries`.
+- **Registry**: the entries carry the instance's name, so they come with the host that declares it. `flake.lib.rauthy.secretRotation` makes them, and the check of D2 holds them equal to the secrets the module declares. A host that lacks them fails the fleet obligation `secret-rotation-entries`.
 - **Replacing the encryption key** (read, and in Rauthy's documentation): Rauthy takes several keys and encrypts with the one marked active. So a replacement is a new number as `encryptionKey`, the former one in `olderEncryptionKeys`, a deploy, and an administrator who rewrites the stored values under Config, Encryption Keys.
 - **Regenerating one is refused in three places**:
   1. The generator makes a key only while none is committed. After that its script prints why and fails.
@@ -160,13 +196,13 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
 ### D10: Backup and restore
 
 - **Choice**: Rauthy writes a consistent copy of its database while it runs, each night at 02:00 UTC, into `backupDirectory`. A copy gets its final name, `backup_node_1_<unix time>.sqlite`, only when complete (read). An encrypted backup job of the host takes the newest one from there; Rauthy deletes copies older than three days. This module adds no job.
-- **The check of the newest copy** (there, fresh, whole) belongs to the job that uploads it, as for Kanidm's copy in `modules/nixos/postgresql-backup.nix`, where a bad copy is left out, the other services are uploaded, and the run ends as failed. That form is not in `main` yet. Rauthy's check follows it, and must exist before a host depends on these copies.
+- **Off the host**: `modules/nixos/postgresql-backup.nix` uploads the newest copy and `deletions.txt` of every instance on a host that has it, encrypted for the root and recovery keys alone, after a check that they are there, fresh and whole. A bad copy is left out, a copy whose list is missing or old is uploaded all the same, and either ends the run as failed once everything else is uploaded (D18 of `back-up-postgresql-off-host`). A host without PostgreSQL has no such job, and its machine check refuses an instance there.
 - A copy holds every e-mail address in the clear and passkeys' public halves; client secrets and signing keys in it are encrypted with the key of D9. **A restore needs that key**, which lies with the other secrets in the repository.
 - **Deletions are recorded outside the database.** nginx writes one line to the host's journal for each account that was deleted, by an administrator or by its owner: tag `rauthy_deleted_<name>`, text the account's id and whether its owner or an administrator deleted it, no address and no name. It cannot say which administrator, since nginx does not know who is signed in. The command takes only lines that nginx's own unit wrote, since any account on the host can write under the tag, and skips and counts what is no such line. It writes only when the server answered that the deletion happened; Rauthy's own log has the same line for refused requests, so it cannot be used. The virtual host writes no other access log.
-  - Each night at 02:15 UTC, after the copy, `rauthy-<name>-deletions.service` adds the journal's lines with their times to `deletions.txt` in `backupDirectory`. It only adds, so neither a rotated journal nor a new host empties the list. The host's encrypted job takes the file along with the copy.
+  - Each night at 02:15 UTC, after the copy, `rauthy-<name>-deletions.service` adds the journal's lines with their times to `deletions.txt` in `backupDirectory`. The first line says when the list was written, because copying or unpacking changes a file's time. It only adds, so neither a rotated journal nor a new host empties the list. The host's encrypted job takes the file along with the copy.
   - What this does not cover: when the host is lost, the deletions since the last encrypted run; and a request that some process on the host sends to the loopback port, past nginx, with an administrator's session.
   - `rauthy-<name> deletions [<unix time>]` lists them from that file and the journal, and says of each whether the account is back.
-- `rauthy-<name> restore <file>` stops the server, hands Rauthy the file for one start, and waits until it answers. The former database is kept aside until then. When the server does not start with the copy, the command puts the former one back, starts the server on it, says so and fails. What the command does in the state directory it does as the server's user, so that a link planted there cannot lead root to other files. It also works with an empty state directory, and takes in a `deletions.txt` that lies beside the copy. It ends by printing what remains to be done:
+- `rauthy-<name> restore <file>` stops the server, hands Rauthy the file for one start, and waits until it answers. The former database is kept aside until then. When the server does not start with the copy, the command puts the former one back, starts the server on it, says so and fails. What the command does in the state directory it does as the server's user, so that a link planted there cannot lead root to other files. It also works with an empty state directory, and takes in the `deletions.txt` that lies beside the copy. When that list is missing, or by its first line older than the copy's name says the copy is, it changes nothing and says so, because deleted accounts could come back unnamed; `--without-deletions` is the person's word to go on. It ends by printing what remains to be done:
   1. As an administrator, press "Invalidate All Sessions": sessions ended since the copy was made are valid again.
   2. Delete the accounts again that were deleted since; it prints them, and the command that lists them.
 
@@ -198,12 +234,14 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
 
 ### D12: Who may reach the address
 
-- **Choice**: not in this module. The virtual host answers everybody who reaches nginx. A separate change gives every web service one value at the host that says who may reach it, and it comes first: no host with a public address imports this module before.
-- **What this module gives it**: one virtual host named by `domain`, and no access rule that could contradict it.
+- **Choice**: not in this module. The virtual host answers everybody who reaches nginx. On a host of this fleet `flake.fleet.webServices` says it, with one value per name, `mesh` or `everyone`, and an instance without an entry fails its host's check.
+- **What this module gives it**: one virtual host with a certificate, named by `domain`, and no access rule that could contradict it.
+- **With `mesh`**, `modules/nixos/web-reach.nix` writes the refusal into that virtual host, ahead of every location, so nothing an outsider sends reaches Rauthy. Both set `enableACME`; the refusal takes `onlySSL` from this module. It judges the address of the connection and no header. The host's machine check fails when the refusal is missing from the virtual host. On port 80 everybody gets the ACME challenge, and for every other path the same redirect.
 
 ### D13: The runtime test
 
-- **Choice**: `vmTests.x86_64-linux.rauthy`, three systemd-nspawn containers, which need far less memory than virtual machines: the server at `auth.example.org`; `world`, with three apps, an OpenID server standing in for Google and a mail server that asks for a password over TLS; and `people`, with Chromium and virtual passkeys. The certificates come from an authority made for the test.
+- **Choice**: `vmTests.x86_64-linux.rauthy`, three systemd-nspawn containers, which need far less memory than virtual machines: the server at `auth.example.org`; `world`, with four apps, each at its own address and with its own secret, an OpenID server standing in for Google and a mail server that asks for a password over TLS; and `people`, with Chromium and virtual passkeys. The certificates come from an authority made for the test.
+- `vmTests.x86_64-linux.rauthy-mesh` runs an instance at a name with reach `mesh` in three containers. A member signs in with a passkey, and the browser holds no cookie that another name of the domain would receive. A page of another name of the domain, open in the same browser, sends requests that would make new signing keys and end the session, by form and by `fetch`: the browser sends the session along, and Rauthy refuses each; from Rauthy's own page the same request is refused without the page's token and done with it. An outsider gets the same refusal on every path tried, whether it exists or not, with forged addresses too, and Rauthy receives no connection from it; a member who comes by the public address gets it as well. Port 80 answers the ACME challenge, and otherwise one redirect that names no path. No log of the server holds a one-time link, whoever opened it, with or without TLS, and with Rauthy down.
 - What the cases do to the server itself, such as restart, restore, link and backup, goes through named functions in `modules/vm-tests/rauthy.nix`; `rauthy/cases.py` holds the cases and knows no systemd. A test of another rendering supplies the same functions.
 - **Cases**:
   0. A first start whose second step fails: nothing listens, also after the retries; with an empty directory it starts.
@@ -212,7 +250,8 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
   3. Every way to a password is refused by the server: behind the link, on the account page with a passkey's proof, by the administrator.
   4. The provider's account: signs in, adds a passkey, signs in with it alone; loses it and is locked out although the provider vouches for it; signs in after the administrator deleted it. The other account does the same and gets a new link. A second passkey works after the first is lost. The mail about the deletion arrives.
   5. What an app learns and what it cannot, and the fresh passkey, as described below.
-  6. A code for one app is refused to another, and an app's request with another app's address is refused.
+  6. Somebody signed in at one app opens another without a press or a question for the passkey. Each refuses the other's token. A code for one app is refused to another, also with a borrowed secret, and an app with another's secret is refused; with its own it is accepted. An app's request with another app's address is refused.
+     Then: signing out, at the server and at one app, ends the sessions in both and nobody else's. And a restricted app refuses a person until an administrator puts them into its group, tells it the group, and refuses them again afterwards, while the session it had goes on.
   7. Sessions outlast a restart.
   8. A forged `X-Real-IP` does not reach Rauthy.
   9. An administrator deletes one account and a person their own; both are listed, a refused deletion, a forged line and a broken line are not. A copy that is no database is refused, and the server goes on with its own. The state directory is deleted and an earlier copy restored: the person signs in with the old passkey, the app is still registered, tokens signed before still verify, and both deleted accounts are named as back.
@@ -222,7 +261,7 @@ Most of its cases have also passed in that local set-up; the three things 0.38.3
   13. A link, a restore and `forbid-passwords` each leave their line and their mail; with the mail server down the link is still printed, and the line says that no mail went out. An administrator made since the backup gets the mail about the restore that removed them. The line is written also when the mail library refuses an address. Without a terminal there is no link, and `deletions` names no address.
   14. `restore` is not led out of the state directory by a link the server's user planted there, and what runs as that user keeps none of root's groups.
   15. No secret is in the journal, a unit or the configuration, and a planted one is found.
-- **What it does not show**: the two timers, at 02:00 and 02:15 UTC; that copies older than three days go; that the ports are closed to other machines, beyond the listening addresses; a first start that fails at another step than the second; Rauthy's limits on repeated attempts; an upgrade from one release to the next with a filled database; and what the header of the test names.
+- **What it does not show**: the two timers, at 02:00 and 02:15 UTC; that copies older than three days go; that the ports are closed to other machines, beyond the listening addresses; a first start that fails at another step than the second; an app that is down when somebody signs out; Rauthy's limits on repeated attempts; an upgrade from one release to the next with a filled database; and what the header of the test names.
 
 ## Questions about sign-in
 
@@ -252,6 +291,38 @@ One gap stays: whoever has a stolen browser session can remove `prompt=login` fr
 
 So the first day can do without a mailbox as long as registration is closed. Mail is switched on by setting `mail` and entering the password.
 
+### D15: The first server, at its final name and open to the mesh only
+
+- **Choice**: the instance `main` on magnetite, at `auth.scientistexperience.net`, with reach `mesh` (D12). nginx on magnetite ends TLS with a public certificate. No mail, no apps, registration closed.
+- **Why the final name from the start**: passkeys and every app's trust hang on it (D7). Who may reach it is a separate value and can change later without a new passkey.
+- **Nothing depends on the name being secret or only internal.** It is public from the first day: the DNS record and the public log of certificates show it.
+- **The name leads every device that signs in to magnetite's mesh address**, never to the public one, which refuses it. Where that is set, all of it from the entry in `flake.fleet.webServices`:
+
+  | Device | Where |
+  |---|---|
+  | Mac | `/etc/hosts` (`modules/system/mesh-hosts.nix`) has the mesh address, which is IPv6. macOS still asks DNS for an IPv4 address; a cloaking rule in the Mac's own resolver (`modules/system/dnscrypt-proxy.nix`) answers that with nothing. Both come with the activation. |
+  | NixOS host | `/etc/hosts`, by the same module, from which systemd-resolved answers for the whole name. It comes with the deploy. |
+  | Phone | The mesh's resolvers, cinnabar and magnetite (`modules/nixos/mesh-dns.nix`), while its private network is on. They answer AAAA with the mesh address, and A and every other type with nothing, without asking further. With the private network off the phone gets the public address and the refusal. |
+  | A program on a host | The host's `/etc/hosts`, and the program has to come from a mesh address. A process on a member does. So does one on magnetite, whose own entry names its mesh address: the kernel then takes that address as the source too. A container or pod with a network of its own reads another hosts file and comes from its own range, which is outside: on magnetite it gets the refusal, and on another host it gets through only where that host replaces its address by its own mesh address. Such an app has to use the host's network and hosts file, or reach the name through a process on the host. |
+
+  A browser that asks a DNS service of its own can still find the public address; it then meets the refusal.
+- **The other names of the domain are the same site for a browser.** `matrix`, `git` and the others show what strangers wrote, and `SameSite` does not keep their pages from sending requests here with the session of a member who has them open. Rauthy refuses these itself (read in 0.38.5, and tried):
+  - **Every request that a browser marks as coming from another origin**, a sibling name included, gets 400 by its `Sec-Fetch-Site` header (`csrf_protection.rs`); the module sets `access.sec_header_block` by name. Let through are links that a person follows, images, and a list of paths with checks of their own.
+  - **Every request but a GET needs the page's token** in a header (`principal.rs`); without it the session counts as absent. This holds for that list too, so a sibling's page can neither sign somebody in to an app, nor confirm a device, nor sign them out. Registering a passkey checks the token itself.
+  - **The token cannot be read from there.** The request for it is refused, and there is no header that lets another origin read the answer. No page of Rauthy's can be put into a frame.
+  - **A link to `/oidc/logout`** shows a question and ends nothing, unless it carries an ID token of the person. FedCM is off, and its paths refuse (D5).
+  - **What stays**: a browser too old for that header has only the token against it, and a fault in Rauthy's own pages would get past both.
+- **What an outsider learns**: that the name exists, that magnetite serves it, and from the refusal page that it is for devices on a private network. Neither the page nor the certificate says that it is Rauthy or which version. The refusal carries nothing of Rauthy, and its one-time links, discovery documents and keys are refused too.
+- **Before it opens to everyone**: the review that `flake.fleet.webServices` asks for, of sign-in, rate limits and backup. Rauthy's own limits on repeated attempts then matter for the first time, and D13 does not test them.
+- **What it costs**: root on magnetite can take over any account (D7). Every process on a mesh member counts as inside, agents included; they get the sign-in page, not an account. Without mail nobody is told when a link is made. No app depends on this server before its first copy has left magnetite (task 4.1).
+- **An app's server must be in the mesh too**, because it fetches the discovery document, the keys and the tokens from this name.
+- **Accounts**: the server takes any number of them. It begins with the administrator's, and since registration is closed, an administrator adds each further person.
+- **What a further person needs**:
+  1. an account, which an administrator makes on the administration page;
+  2. the link to register a passkey. There is no mail, so somebody who is root on magnetite runs `rauthy-main link` and hands it over in private; the first one is valid for three days;
+  3. a device in the mesh, with the private network on. A Mac or NixOS host must also have been activated since the name was added; until then it resolves the public address and gets the refusal page, which says so. A phone asks the mesh's resolvers and needs no change. The certificate is public, so no device has to trust an authority of ours.
+- **A second administrator** should follow soon after the first. An administrator who has lost every passkey gets a new link only after another administrator has deleted the lost ones.
+
 ## Risks / Trade-offs
 
 - [One person leads Rauthy, it has no version 1.0, and only the newest release is repaired] → the pin is ours to move (D11), and apps speak only OpenID Connect, so another server can take its place; people would then have to link their accounts again.
@@ -266,7 +337,19 @@ So the first day can do without a mailbox as long as registration is closed. Mai
 
 ## Migration Plan
 
-N/A: no host imports the module in this change. A host that does so needs, in this order: the value of D12; the DNS name; the import with the instance's values and its entries in the rotation registry; the generated secrets; the administrator's link; for each upstream provider the switch "Auto-Onboarding", off while registration is closed; an encrypted backup job for `backupDirectory` with the check of D10; and one restore tried on that host.
+magnetite's server (D15) needs, in this order:
+
+1. its two generated secrets, which are in the repository;
+2. the public DNS record, applied, and seen at the zone's own name servers and at two public resolvers **before a release with this server reaches magnetite**. The certificate is issued over it. Without it nginx starts all the same, with a certificate of the host's own, and the other sites go on, but `acme-order-renew-auth.scientistexperience.net.service` fails. When it fails before the switch ends, the switch reports it, the unit's next try is 15 minutes away, and the health check, which waits less, sends magnetite back to its former system and refuses that commit from then on. A resolver that was asked too early can hold "no such name" for the 30 minutes the zone gives such answers. Until magnetite is deployed the name shows an outsider whatever nginx there answers for an unknown name;
+3. the release. cinnabar takes it before magnetite: it asks every minute from outside whether the name is refused, and answers phones. The two alert rules about its answers come with magnetite's own deploy, in which magnetite also starts the server and gets the certificate;
+4. the activation of each Mac and each other NixOS host whose people sign in;
+5. the administrator's link, opened on such a device within three days of the first start. After that the account is gone, and the server needs a fresh start (D7).
+
+**From the first night after the release its accounts are copied off the host, and an account deleted later stays in the weekly and monthly copies for up to about six months.**
+
+To take it back before anybody has a passkey, remove the import, the entry and the record. The state directory stays on the host until somebody deletes it.
+
+Any other host needs, in this order: the value of D12; the DNS name; the import with the instance's values and its entries in the rotation registry; the generated secrets; the administrator's link; for each upstream provider the switch "Auto-Onboarding", off while registration is closed; an encrypted backup job for `backupDirectory` with the check of D10; and one restore tried on that host.
 
 ## Open Questions
 

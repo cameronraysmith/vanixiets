@@ -1,11 +1,18 @@
-"""Three apps and an OpenID provider for modules/vm-tests/rauthy.nix.
+"""Apps, each at an address of its own, and an OpenID provider for modules/vm-tests/rauthy.nix.
 
-web.py app <port> <issuer> <origin> <secrets directory>
+web.py app <port> <issuer> <secrets directory>
+    The app <client> is at https://<client>.example.org.
     /<client>/login?…     sends the browser to the issuer, with the query's
                           parameters added; `hold=1` keeps the code unredeemed
     /<client>/callback    redeems the code, checks signature, issuer, audience
                           and nonce, and shows the ID token's claims
-    /<client>/redeem?…    redeems a held code as <client>; shows the status
+    /<client>/me          whom the app has signed in in this browser, or 401
+    /<client>/redeem?…    redeems a held code as <client>, or with the secret of
+                          the app `secret`; shows the status
+    /<client>/accept?token=…
+                          whether <client> takes an ID token for its own
+    /<client>/backchannel-logout
+                          ends the session the server's signed message names
     /<client>/logout      sends the browser to the issuer's sign-out
     /verify?token=…       checks an earlier ID token against today's keys
 web.py provider <port> <issuer>
@@ -14,6 +21,7 @@ web.py provider <port> <issuer>
 
 import base64
 import hashlib
+import http.cookies
 import json
 import pathlib
 import secrets
@@ -32,11 +40,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
-    def answer(self, status, body, location=None):
+    def answer(self, status, body, location=None, cookie=None):
         data = json.dumps(body).encode()
         self.send_response(status)
         if location:
             self.send_header("Location", location)
+        if cookie:
+            self.send_header("Set-Cookie", f"session={cookie}; Path=/; Secure; HttpOnly")
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -51,9 +61,11 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(500, {"error": repr(error)})
 
 
-def app(issuer, origin, directory):
+def app(issuer, directory):
     pending = {}
     signed_in = {}
+    # The sessions of each app: {(client, sid): sub}.
+    live = {}
 
     def discovery():
         with urllib.request.urlopen(f"{issuer}/.well-known/openid-configuration", timeout=20) as answer:
@@ -61,10 +73,11 @@ def app(issuer, origin, directory):
 
     def verify(token, **options):
         key = jwt.PyJWKClient(discovery()["jwks_uri"]).get_signing_key_from_jwt(token)
-        return jwt.decode(token, key.key, algorithms=["EdDSA"], issuer=discovery()["issuer"], **options)
+        # The clocks of two machines differ a little.
+        return jwt.decode(token, key.key, algorithms=["EdDSA"], issuer=discovery()["issuer"], leeway=10, **options)
 
-    def redeem(client, code, verifier, redirect):
-        secret = pathlib.Path(directory, f"client-{client}").read_text().strip()
+    def redeem(client, code, verifier, redirect, secret=None):
+        secret = pathlib.Path(directory, f"client-{secret or client}").read_text().strip()
         form = {
             "grant_type": "authorization_code",
             "code": code,
@@ -88,6 +101,7 @@ def app(issuer, origin, directory):
                 claims = verify(query["token"], options={"verify_aud": False, "verify_exp": False})
                 return self.answer(200, claims)
             client, action = path
+            origin = f"https://{client}.example.org"
             redirect = f"{origin}/{client}/callback"
             if action == "login":
                 hold = query.pop("hold", None)
@@ -120,9 +134,21 @@ def app(issuer, origin, directory):
                 if claims["nonce"] != nonce:
                     raise ValueError("another nonce")
                 signed_in[client] = tokens["id_token"]
-                return self.answer(200, {"client": client, "token": tokens["id_token"], "claims": claims})
+                live[client, claims["sid"]] = claims["sub"]
+                shown = {"client": client, "token": tokens["id_token"], "claims": claims}
+                return self.answer(200, shown, cookie=claims["sid"])
+            if action == "me":
+                cookies = http.cookies.SimpleCookie(self.headers.get("Cookie", ""))
+                person = live.get((client, cookies["session"].value)) if "session" in cookies else None
+                return self.answer(200 if person else 401, {"sub": person})
+            if action == "accept":
+                try:
+                    verify(query["token"], audience=client)
+                except jwt.InvalidAudienceError:
+                    return self.answer(200, {"accepted": False})
+                return self.answer(200, {"accepted": True})
             if action == "redeem":
-                status, _ = redeem(client, query["code"], query["verifier"], query["redirect"])
+                status, _ = redeem(client, **query)
                 return self.answer(200, {"status": status})
             if action == "logout":
                 parameters = {
@@ -132,6 +158,20 @@ def app(issuer, origin, directory):
                 target = discovery()["end_session_endpoint"]
                 return self.answer(302, {}, f"{target}?{urllib.parse.urlencode(parameters)}")
             raise ValueError(action)
+
+        def do_POST(self):
+            client, action = [part for part in self.path.split("/") if part]
+            form = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            try:
+                message = verify(dict(urllib.parse.parse_qsl(form))["logout_token"], audience=client)
+                if action != "backchannel-logout" or not message["events"] or "nonce" in message:
+                    raise ValueError(message)
+            except Exception as error:
+                return self.answer(400, {"error": repr(error)})
+            for key, person in list(live.items()):
+                if key == (client, message.get("sid")) or (key[0], person) == (client, message.get("sub")):
+                    del live[key]
+            self.answer(200, {})
 
         def do_GET(self):
             if self.path.split("?")[0] == "/bye":
