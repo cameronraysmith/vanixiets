@@ -101,88 +101,92 @@ in
         '') recordedVars}
       '';
 
-      # Evaluate the production registry in isolation: these entries never
-      # register live effects, but exercise its option defaults and onEvent map.
-      fixture = lib.evalModules {
-        specialArgs = { inherit inputs withSystem; };
-        modules = [
-          ../effects/vanixiets/registry.nix
-          {
-            options.flake.lib = lib.mkOption { type = lib.types.attrs; };
-            options.herculesCI = lib.mkOption { type = lib.types.raw; };
-            config = {
-              flake.lib = {
-                inherit (self.lib) effectRunContext vanixietsEffectSecrets;
+      # Evaluate the production registry in isolation.
+      evaluated =
+        effects:
+        lib.evalModules {
+          specialArgs = { inherit inputs withSystem; };
+          modules = [
+            ../effects/vanixiets/registry.nix
+            {
+              options.flake.lib = lib.mkOption { type = lib.types.attrs; };
+              options.herculesCI = lib.mkOption { type = lib.types.raw; };
+              config = {
+                flake.lib = {
+                  inherit (self.lib) effectRunContext vanixietsEffectSecrets;
+                };
+                vanixiets = { inherit effects; };
               };
-              vanixiets.effects = {
-                finished = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.buildFinished = {
-                    lock = "finished";
-                    args = [
-                      "two words"
-                      "$HOME"
-                      "it's literal"
-                      ""
-                    ];
-                    secrets = [ "CLOUDFLARE_API_TOKEN" ];
-                    forgeToken = true;
-                    when = {
-                      permission = "write";
-                      branches = [
-                        "main"
-                        "release/*"
-                      ];
-                      status = [ "succeeded" ];
-                      transition = "fixed";
-                    };
-                  };
-                  triggers.main = {
-                    lock = "main";
-                    secrets = [ "GITHUB_TOKEN" ];
-                  };
-                };
-                defaults = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.buildFinished.lock = "defaults";
-                };
-                omitted = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.pullRequest.lock = "omitted";
-                };
-                scheduled = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.schedule = {
-                    lock = "scheduled";
-                    args = [
-                      "two words"
-                      "$HOME"
-                    ];
-                    secrets = [ "CLOUDFLARE_API_TOKEN" ];
-                    checkout = true;
-                    when = {
-                      minute = 5;
-                      hour = [
-                        1
-                        13
-                      ];
-                      dayOfWeek = [ "Mon" ];
-                    };
-                  };
-                };
-                scheduleDefaults = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.schedule.lock = "scheduleDefaults";
-                };
-              };
+            }
+          ];
+        };
+      # These entries never register live effects, but exercise the registry's
+      # option defaults and onEvent map.
+      fixture = evaluated {
+        finished = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.buildFinished = {
+            lock = "finished";
+            args = [
+              "two words"
+              "$HOME"
+              "it's literal"
+              ""
+            ];
+            secrets = [ "CLOUDFLARE_API_TOKEN" ];
+            forgeToken = true;
+            when = {
+              permission = "write";
+              branches = [
+                "main"
+                "release/*"
+              ];
+              status = [ "succeeded" ];
+              transition = "fixed";
             };
-          }
-        ];
+          };
+          triggers.main = {
+            lock = "main";
+            secrets = [ "GITHUB_TOKEN" ];
+          };
+        };
+        defaults = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.buildFinished.lock = "defaults";
+        };
+        omitted = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.pullRequest.lock = "omitted";
+        };
+        scheduled = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.schedule = {
+            lock = "scheduled";
+            args = [
+              "two words"
+              "$HOME"
+            ];
+            secrets = [ "CLOUDFLARE_API_TOKEN" ];
+            checkout = true;
+            when = {
+              minute = 5;
+              hour = [
+                1
+                13
+              ];
+              dayOfWeek = [ "Mon" ];
+            };
+          };
+        };
+        scheduleDefaults = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.schedule.lock = "scheduleDefaults";
+        };
       };
       fixtureOutputs = fixture.config.herculesCI {
         config.repo = {

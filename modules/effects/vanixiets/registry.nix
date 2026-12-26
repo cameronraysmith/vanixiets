@@ -225,6 +225,11 @@ let
 
   entryModule = {
     options = {
+      enable = lib.mkOption {
+        type = types.bool;
+        default = true;
+        description = "Whether nixbot is given the effect. Its program and rehearsals stay checked either way.";
+      };
       program = lib.mkOption {
         type = types.pathInStore;
         description = "Executable the effect execs, normally a flake app's program.";
@@ -333,7 +338,7 @@ let
   effectsFor =
     kind: rev:
     lib.mapAttrs (mkEffect kind rev) (
-      lib.filterAttrs (_: entry: entry.triggers.${kind} != null) config.vanixiets.effects
+      lib.filterAttrs (_: entry: entry.enable && entry.triggers.${kind} != null) config.vanixiets.effects
     );
 
   requireTrigger =

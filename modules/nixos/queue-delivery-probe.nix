@@ -8,10 +8,7 @@ let
   seriesName = "vanixiets_queue_delivery_last_timestamp_seconds";
   writer = "queue-delivery";
   # The repositories the queue serves, whose builds MergeQueueDeaf counts.
-  repositories = [
-    "cameronraysmith/vanixiets"
-    "sciexp/orbifold"
-  ];
+  repositories = [ "sciexp/orbifold" ];
 in
 {
   flake.lib.queueDeliveryProbe = {

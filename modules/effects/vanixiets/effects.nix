@@ -1,5 +1,10 @@
 # The vanixiets effects, interpreted by ./registry.nix.
 #
+# advance-deploy alone is enabled. This repository is written from
+# sciexp/orbifold, and nixbot runs what the pushed commit declares, so each of
+# the others would act a second time on what comes from there. What follows
+# describes them as they run when enabled.
+#
 # docs is one program in three runs. Its event runs are onEvent effects,
 # which nixbot evaluates from the default branch, so the program comes from
 # main and the pull request contributes data only. pullRequest sets no nixbot
@@ -89,6 +94,7 @@ in
     { config, ... }:
     {
       docs = {
+        enable = false;
         program = config.apps.deploy-docs.program;
         rehearsals = [ config.checks.deploy-docs-rehearsal ];
         triggers =
@@ -119,6 +125,7 @@ in
       };
 
       browser-evidence = {
+        enable = false;
         program = config.apps.publish-evidence.program;
         rehearsals = [ config.checks.publish-evidence-rehearsal ];
         triggers =
@@ -159,6 +166,7 @@ in
       };
 
       release-packages = {
+        enable = false;
         program = config.apps.release-packages.program;
         rehearsals = [ config.checks.release-rehearsal ];
         triggers = {
@@ -176,6 +184,7 @@ in
       };
 
       flake-update = {
+        enable = false;
         program = config.apps.flake-update.program;
         rehearsals = [ config.checks.flake-update-rehearsal ];
         triggers.schedule = {
@@ -194,6 +203,7 @@ in
       };
 
       flake-update-nixpkgs = {
+        enable = false;
         program = config.apps.flake-update-nixpkgs.program;
         rehearsals = [ config.checks.flake-update-rehearsal ];
         triggers.schedule = {
@@ -212,6 +222,7 @@ in
       };
 
       pull-request-notes = {
+        enable = false;
         program = config.apps.pull-request-notes-effect.program;
         rehearsals = [ config.checks.package-pull-request-notes-test-integration ];
         triggers.main = {
