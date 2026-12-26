@@ -23,7 +23,9 @@ then the fixture cases, and exits 1 on any live problem or any fixture case
 whose problems differ from the expected one.
 """
 
+import configparser
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -70,14 +72,100 @@ def encrypted_files(root):
     return sorted(p.relative_to(root).as_posix() for p in files)
 
 
-def header_recipients(path):
+# The header's keys that say nothing about who can open the file.
+PLAIN = {
+    "encrypted_comment_regex",
+    "encrypted_regex",
+    "encrypted_suffix",
+    "lastmodified",
+    "mac",
+    "mac_only_encrypted",
+    "shamir_threshold",
+    "unencrypted_comment_regex",
+    "unencrypted_regex",
+    "unencrypted_suffix",
+    "version",
+}
+
+
+class HeaderError(ValueError):
+    """A file whose sops header does not say, in its `age` list alone, who can open it."""
+
+
+def once(pairs):
+    """A dict of the pairs, refusing a repeated key, whose first value would go unseen."""
+    pairs = list(pairs)
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise ValueError("a key is repeated")
+    return found
+
+
+class YamlLoader(yaml.SafeLoader):
+    pass
+
+
+YamlLoader.add_constructor(
+    "tag:yaml.org,2002:map",
+    lambda loader, node: once((loader.construct_object(k, True), loader.construct_object(v, True)) for k, v in node.value),
+)
+
+
+def unflattened(pairs):
+    """The header of a dotenv or ini file, where sops writes the list entry
+    age[0].recipient as the key `age__list_0__map_recipient`."""
+    meta = {}
+    age = {}
+    for name, value in once(pairs).items():
+        top, *rest = re.split(r"__(?:list|map)_", name)
+        if top == "age" and len(rest) == 2:
+            age.setdefault(rest[0], {})[rest[1]] = value
+        elif rest:
+            meta.setdefault(name if top == "age" else top, []).append(value)
+        else:
+            meta[name] = value
+    return {**meta, "age": list(age.values())} if age else meta
+
+
+def header_of(path):
+    """The sops header, read in the format sops takes from the file's name."""
     text = path.read_text()
+    if path.suffix == ".env":
+        pairs = (line.partition("=")[::2] for line in text.splitlines() if line.startswith("sops_"))
+        return unflattened((name.removeprefix("sops_"), value) for name, value in pairs)
+    if path.suffix == ".ini":
+        parser = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+        parser.optionxform = str
+        parser.read_string(text)
+        return unflattened(parser.items("sops"))
+    if path.suffix in (".yaml", ".yml"):
+        document = yaml.load(text, YamlLoader)
+    else:
+        document = json.loads(text, object_pairs_hook=once)
+    return document.get("sops") if isinstance(document, dict) else None
+
+
+def header_recipients(path):
+    """The recipients in the header's `age` list. Any other way to open the file
+    raises HeaderError: a list of another kind, key groups, or a key unknown here.
+    A recipient is what the header says; the wrapped data key does not prove it.
+    No message quotes the file, which may be a secret left in the clear."""
     try:
-        document = json.loads(text)
-    except json.JSONDecodeError:
-        document = yaml.safe_load(text) or {}
-    meta = (document.get("sops") or {}) if isinstance(document, dict) else {}
-    return {a["recipient"] for a in meta.get("age") or [] if "recipient" in a}
+        meta = header_of(path)
+    except (ValueError, yaml.YAMLError, configparser.Error):
+        raise HeaderError("its sops header cannot be read, or repeats a key") from None
+    if not isinstance(meta, dict) or not meta:
+        raise HeaderError("it has no sops header")
+    others = sorted(str(k) for k, v in meta.items() if v and k != "age" and k not in PLAIN)
+    if others:
+        raise HeaderError(f"its sops header holds {', '.join(others)}, which can name a reader outside the age list")
+    age = meta.get("age")
+    if not isinstance(age, list) or not age:
+        raise HeaderError("its sops header has no age list")
+    for entry in age:
+        if not isinstance(entry, dict) or not isinstance(entry.get("recipient"), str) or entry.keys() - {"recipient", "enc"}:
+            raise HeaderError("its sops header has an age entry that is not one recipient and its wrapped key")
+    return {entry["recipient"] for entry in age}
 
 
 def files_of(entry, files):

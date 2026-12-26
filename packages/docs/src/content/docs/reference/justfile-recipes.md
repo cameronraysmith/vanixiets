@@ -211,6 +211,7 @@ Read, edit and rotate the sops secrets: show, check, edit, get, run, validate, g
 | `just secrets edit` | `file` | Edit a sops encrypted file |
 | `just secrets get` | `key` | Show specific secret value from shared secrets |
 | `just secrets ghsecrets` | `repo=github_repo` | Update github secrets for repo from environment variables |
+| `just secrets keys` |  | Write a page of all recorded keys to logs/keys.md, made anew each time; nothing is decrypted |
 | `just secrets provision-bridge-key` | `identity bw_item=("sops-" + identity + "-user-ssh")` | Encrypt a user's Bitwarden-derived age key to the NixOS bridge recipients (secrets/bridge/&lt;identity&gt;-age-key.enc), for home-manager key delivery on NixOS |
 | `just secrets run` | `+command` | Run command with all shared secrets as environment variables |
 | `just secrets show` |  | Show existing secrets using sops |

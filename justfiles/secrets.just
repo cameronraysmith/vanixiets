@@ -36,6 +36,10 @@ run +command:
 validate:
     @{{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#vanixiets-secrets" -- validate
 
+[doc("Write a page of all recorded keys to logs/keys.md, made anew each time; nothing is decrypted")]
+keys:
+    {{ nix_cmd }} run .#key-table -- logs/keys.md
+
 # Update github secrets for repo from environment variables
 [positional-arguments]
 ghsecrets repo=github_repo:

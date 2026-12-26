@@ -633,6 +633,7 @@ in
       versionFile
       encryptedCopy
       recipientsFile
+      custodianKeys
       ;
   };
 
