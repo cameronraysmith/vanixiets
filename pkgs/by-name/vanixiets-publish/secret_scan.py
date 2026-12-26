@@ -1,12 +1,14 @@
 """Scan added lines and other text with gitleaks, and prove that each was read.
 
 Run as a program, it scans what the git index adds to HEAD: the commit hook.
+With --tree <directory> it scans every file there: the flake's gitleaks check.
 
 gitleaks' git mode runs git itself, stops at the first warning git writes, and
 then reports no leaks with exit status 0. Here git's output is parsed first and
 gitleaks reads plain files, each closed by a planted token it must report.
 """
 
+import argparse
 import collections
 import json
 import os
@@ -17,6 +19,7 @@ import tempfile
 import tomllib
 
 CONFIG = ".gitleaks.toml"
+IGNORE = ".gitleaksignore"
 LEAKS = 10
 # gitleaks reads a file in pieces of 100 kB and can miss a secret that lies
 # across two, so no file it gets is larger and neighbours overlap.
@@ -99,6 +102,37 @@ def added_lines(where, *trees):
     if len(sections) != len(paths):
         raise ScanFailed(f"the diff of {where} shows {len(sections)} files and names {len(paths)}")
     return [Text(where, path, added) for path, added in zip(paths, sections) if added]
+
+
+def tree_files(root):
+    """Return a Text for each file under the directory root; a symbolic link holds its target."""
+    texts = []
+    try:
+        for directory, _, names in os.walk(os.fsencode(root), onerror=_raise):
+            for name in names:
+                path = os.path.join(directory, name)
+                if os.path.islink(path):
+                    data = os.readlink(path)
+                else:
+                    with open(path, "rb") as handle:
+                        data = handle.read()
+                texts.append(Text(root, os.path.relpath(path, os.fsencode(root)), list(enumerate(data.split(b"\n"), 1))))
+    except OSError as error:
+        raise ScanFailed(f"cannot read the files of {root}: {error}") from error
+    return texts
+
+
+def _raise(error):
+    raise error
+
+
+def ignored(root):
+    """Return the `path:rule:line` entries of root's ignore file; its entries for one commit name none of these."""
+    try:
+        with open(os.path.join(root, IGNORE)) as handle:
+            return {line.strip() for line in handle}
+    except FileNotFoundError:
+        return set()
 
 
 def allowed_paths(config):
@@ -220,11 +254,29 @@ def scan(texts, config):
     return list(findings), list(allowed)
 
 
-def main():
+def scan_index():
+    head = _run(["git", "rev-parse", "--verify", "--quiet", "HEAD"]).stdout.decode().strip()
+    texts = [message("the index", ""), *added_lines("the index", head or empty_tree())]
+    return scan(texts, git("cat-file", "blob", f":{CONFIG}"))
+
+
+def scan_tree(root):
     try:
-        head = _run(["git", "rev-parse", "--verify", "--quiet", "HEAD"]).stdout.decode().strip()
-        texts = [message("the index", ""), *added_lines("the index", head or empty_tree())]
-        findings, allowed = scan(texts, git("cat-file", "blob", f":{CONFIG}"))
+        with open(os.path.join(root, CONFIG), "rb") as handle:
+            config = handle.read()
+    except OSError as error:
+        raise ScanFailed(f"cannot read {CONFIG}: {error.strerror}") from error
+    findings, allowed = scan([message(root, ""), *tree_files(root)], config)
+    entries = ignored(root)
+    return [f for f in findings if f"{f.path}:{f.rule}:{f.line}" not in entries], allowed
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Scan staged lines, or a directory, for secrets.")
+    parser.add_argument("--tree", metavar="DIRECTORY", help="scan every file of this directory instead of the staged lines")
+    args = parser.parse_args()
+    try:
+        findings, allowed = scan_tree(args.tree) if args.tree else scan_index()
     except ScanFailed as error:
         print(f"SECRET_SCAN_FAILED {error}", file=sys.stderr)
         return 1

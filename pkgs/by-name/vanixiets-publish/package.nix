@@ -182,6 +182,25 @@ let
         class = "StagedScan";
         test = "test_secret_in_a_file_named_like_an_archive_is_found";
       };
+    tree-scan-passes-over-links =
+      scanMutant "tree-scan-passes-over-links" "data = os.readlink(path)" "continue"
+      // {
+        class = "TreeScan";
+        test = "test_every_file_is_scanned";
+      };
+    tree-scan-ignores-a-whole-file =
+      scanMutant "tree-scan-ignores-a-whole-file" "if f\"{f.path}:{f.rule}:{f.line}\" not in entries"
+        "if not any(f.path in entry for entry in entries)"
+      // {
+        class = "TreeScan";
+        test = "test_an_ignored_finding_passes_and_its_neighbour_does_not";
+      };
+    tree-scan-reads-no-ignore-file =
+      scanMutant "tree-scan-reads-no-ignore-file" "entries = ignored(root)" "entries = set()"
+      // {
+        class = "TreeScan";
+        test = "test_an_ignored_finding_passes_and_its_neighbour_does_not";
+      };
     scan-writes-one-large-file =
       scanMutant "scan-writes-one-large-file" "WINDOW = 90_000" "WINDOW = 90_000_000"
       // {

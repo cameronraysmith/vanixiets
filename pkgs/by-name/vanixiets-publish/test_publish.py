@@ -722,6 +722,44 @@ regexes = ['''^absent$''']
         self.assertIn("SECRET_SCAN_FAILED git cat-file", result.stderr)
 
 
+class TreeScan(unittest.TestCase):
+    """The scan of every file of a directory, as the flake's gitleaks check runs it."""
+
+    def setUp(self):
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.write(".gitleaks.toml", GITLEAKS_TOML)
+        self.write("sub/empty.txt", "")
+
+    def write(self, name, content):
+        (self.root / name).parent.mkdir(exist_ok=True)
+        (self.root / name).write_text(content)
+
+    def scan(self):
+        result = subprocess.run([sys.executable, HERE / "secret_scan.py", "--tree", self.root], text=True, capture_output=True)
+        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        return result
+
+    def test_every_file_is_scanned(self):
+        self.write("sub/x.browser.ts", f"one\nt = {SECRET}\n")
+        self.write("sub/long.json", "." * 124_980 + f" {SECRET} " + "." * 200_000)
+        self.write("allowed/a.txt", SECRET)
+        (self.root / "link").symlink_to(SECRET)
+        result = self.scan()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(sorted(result.stderr.splitlines()), [f"SECRET_FOUND {place}: github-pat" for place in ("link:1", "sub/long.json:1", "sub/x.browser.ts:2")])
+
+    def test_clean_tree_passes(self):
+        self.assertEqual(self.scan().returncode, 0)
+
+    def test_an_ignored_finding_passes_and_its_neighbour_does_not(self):
+        self.write("sub/a.txt", f"{SECRET}\n{SECRET}\n")
+        self.write(".gitleaksignore", f"# known\nsub/a.txt:github-pat:1\n{'0' * 40}:sub/a.txt:github-pat:2\n")
+        result = self.scan()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr, "SECRET_FOUND sub/a.txt:2: github-pat\n")
+
+
 class RebuildJoin(Scratch):
     def test_drops_landed_chains_and_counts_the_rest(self):
         other = self.new_change("main@origin", "feat(y): add y\n", "y.txt", "y\n")

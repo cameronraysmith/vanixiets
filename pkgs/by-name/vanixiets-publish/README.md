@@ -67,6 +67,7 @@ A path pattern beginning with `^` allows nothing, because the scan puts a direct
 
 A false finding is allowed by `gitleaks:allow` on its line or by an entry in `.gitleaks.toml`.
 `.gitleaksignore` does not count here, on purpose, unlike in the flake's `gitleaks` check: a renamed file adds all its lines, so an old finding listed only there is reported again, and the remedy is the mark on its line.
+`secret_scan.py --tree <directory>` is that check's scan (`modules/checks/security.nix`): every file of the directory, with its `.gitleaks.toml` and, there only, the `path:rule:line` entries of its `.gitleaksignore`.
 A binary file is scanned as text and may be refused for a pattern in its bytes, and the remedy is an allowed path in `.gitleaks.toml`.
 
 `passthru.tests.self-test` (`checks.<system>.package-vanixiets-publish-test-self-test`) runs `test_publish.py`: the body and the reference scan against `fixtures/`, and both commands against a scratch jj checkout of a local remote with `fake_gh.py` as `gh` and the two gates the package wraps, and the hook against a scratch git repository.
