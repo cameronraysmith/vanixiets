@@ -334,7 +334,7 @@ Inputs that track a branch are refreshed one pull request per input by the sched
 
 ### Package pins
 
-A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream (a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`), the hash of every artifact it fetches, and the companion files that move with the version; `lib/pins.nix` evaluates the pin into the fetches the package builds from.
+A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream (a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`), the hash of every artifact it fetches, and the companion files that move with the version; `modules/lib/_pins.nix` evaluates the pin into the fetches the package builds from.
 Renovate's `custom.jsonata` manager matches `pkgs/by-name/**/pin.json`, so adding a pin is all it takes for Renovate to track a package; there is no list to maintain.
 Packages without a pin keep their `update.sh` updater, or have none, and Renovate never touches them; [Bumping a package](/development/operations/bump-procedure/) covers both routes.
 

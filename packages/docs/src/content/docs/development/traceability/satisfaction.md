@@ -1014,13 +1014,13 @@ Source: `openspec/specs/skill-marketplace-publication-interface/spec.md`.
 
 | Requirement | Stratum | Discharged by (S) | Under (W) | Status |
 |---|---|---|---|---|
-| Each fact about a plugin group is authored once | interface | `lib/plugin-groups.nix`; the `pkgs/by-name/skills-marketplace` evaluation and build assertions | `world-assumptions` A213, A215 | discharged at interface — CAM-122 verify §4; the stray-manifest, unlisted-group and name mutants fail (task 4.3) |
+| Each fact about a plugin group is authored once | interface | `lib/_plugin-groups.nix`; the `pkgs/by-name/skills-marketplace` evaluation and build assertions | `world-assumptions` A213, A215 | discharged at interface — CAM-122 verify §4; the stray-manifest, unlisted-group and name mutants fail (task 4.3) |
 | Both marketplace files are generated from the authored facts and committed unchanged | interface | `pkgs/by-name/skills-marketplace`, `just agents marketplace`, `checks.x86_64-linux.skills-marketplace-drift` | `world-assumptions` A215, A216 | discharged at interface — CAM-122 verify §4; a second run leaves no diff, the description mutant fails printing the difference (tasks 4.4, 4.5, 7.1) |
 | Claude Code installs every Claude entry with exactly its group's skills | interface | `checks.x86_64-linux.claude-marketplace-install` | `world-assumptions` A217 | discharged at interface — CAM-122 verify §4; `total 126` with Claude Code 2.1.330, the validate, missing-source and no-skills mutants fail (task 4.6) |
 | An offline apm consumer installs from a served copy of the repository | interface | `checks.x86_64-linux.apm-marketplace-consumer` | `world-assumptions` A213, A216 | discharged at interface — CAM-122 verify §4; 18 of 22 registered groups installed, the source-typo and deploy-whole mutants fail naming the group (task 5.1) |
 | The composed trees are compared with their sources and recorded hashes | interface | the tree oracle in `pkgs/by-name/apm-skills-compose` over `skills.json` `{names, remote}` | `world-assumptions` A136, A137, A139, A213 | discharged at interface — CAM-122 verify §4; remote-byte and first-party-file mutants fail naming the skill (task 2.5) |
 | The composition installs without frozen mode and leaves no installation id | interface | `apm install --no-frozen`; removal of `$out/.apm-local/installation` | — | discharged at interface — CAM-122 verify §4; `CI=true` fails without the flag, `--rebuild` is deterministic after the removal (tasks 2.2, 2.3) |
-| Group discovery is computed once | interface | `lib/plugin-groups.nix`, read by the compose, the download, home-manager and the generator | — | discharged at interface — CAM-122 verify §4; drvPaths and home generations unchanged on both systems (task 2.1) |
+| Group discovery is computed once | interface | `lib/_plugin-groups.nix`, read by the compose, the download, home-manager and the generator | — | discharged at interface — CAM-122 verify §4; drvPaths and home generations unchanged on both systems (task 2.1) |
 
 ## skill-marketplace-publication
 
