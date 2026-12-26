@@ -87,15 +87,37 @@ def proposed_mains(head):
     raise Refusal(f"{PROPOSED} {head[:12]} is not a line of proposals down to a first one")
 
 
-def released_main(head):
-    """The Main: commit deploy's head releases, None while there is no head;
-    raises Refusal for a head that names none."""
+def newest_releases(head, allowed_signers):
+    """The commits on deploy's line, main left out, that verify and name one
+    Main: commit, without those another of them stands on: one, unless a
+    stray commit joined two. A commit that is no release is passed by,
+    whatever it names and whichever of its parents comes first."""
+    found = []
+    while True:
+        for commit in out("rev-list", "--topo-order", head, "--not", "refs/heads/main", *found).splitlines():
+            try:
+                require_verified(commit, allowed_signers, "")
+            except Refusal:
+                continue
+            if main_of(commit) is not None:
+                found.append(commit)
+                break
+        else:
+            return found
+
+
+def released(head, allowed_signers):
+    """The Main: commit of deploy's newest release, None while it holds none
+    of a listed key, and the commits above it that are no releases. head is
+    deploy's, or None while there is no such branch."""
     if head is None:
-        return None
-    released = main_of(head)
-    if released is None:
-        raise Refusal(f"the {DEPLOY} head {head[:12]} names no single Main: commit; a person must look at it")
-    return released
+        return None, []
+    releases = newest_releases(head, allowed_signers)
+    newest = None
+    for main in map(main_of, releases):
+        if newest is None or is_ancestor(newest, main):
+            newest = main
+    return newest, out("rev-list", head, "--not", "refs/heads/main", *releases).splitlines()
 
 
 def require_releasable(main, current, proposed):

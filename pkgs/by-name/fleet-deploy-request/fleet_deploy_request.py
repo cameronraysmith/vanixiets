@@ -84,7 +84,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from deploy_branch import DEPLOY, Refusal, released_main, require_verified
+from deploy_branch import DEPLOY, Refusal, released
 
 STATUS = {
     "deployed": 0,
@@ -476,20 +476,23 @@ class Deployer:
         return heads[0], heads[1] if len(heads) == 2 else None
 
     def released(self, head: str | None) -> str:
-        """The Main: commit of the newest release, the head of deploy signed
-        by a signer of the configuration this program runs under."""
+        """The Main: commit of the newest release on deploy signed by a signer
+        of the configuration this program runs under. What stands above it
+        without being a release is passed by, as the servers do."""
         if head is None:
             raise Outcome("refused", f"there is no release to deploy from: the source has no branch {DEPLOY}")
         # deploy_branch's git commands find their repository by GIT_DIR, which
         # would misdirect every later git and nix command.
         os.environ["GIT_DIR"] = str(self.mirror)
         try:
-            require_verified(head, self.config["allowedSigners"], f"the head {head[:12]} of {DEPLOY} is not a signed release")
-            return released_main(head)
+            newest, _ = released(head, self.config["allowedSigners"])
         except Refusal as refusal:
             raise Outcome("refused", str(refusal))
         finally:
             del os.environ["GIT_DIR"]
+        if newest is None:
+            raise Outcome("refused", f"{DEPLOY} {head[:12]} holds no release signed by a key this deployer knows")
+        return newest
 
     def gate(self, commit: str | None) -> str:
         head, deploy = self.fetch()
@@ -504,7 +507,7 @@ class Deployer:
         if run(["git", "-C", str(self.mirror), "merge-base", "--is-ancestor", full, head]).returncode != 0:
             raise Outcome("refused", f"{commit} is not merged into main")
         if release and run(["git", "-C", str(self.mirror), "merge-base", "--is-ancestor", full, release]).returncode != 0:
-            raise Outcome("refused", f"{commit} is not released: the newest release {deploy[:12]} carries main {release[:12]}. "
+            raise Outcome("refused", f"{commit} is not released: the newest release is of main {release[:12]}. "
                                      "`just release`, by a person with a steering key, releases a newer commit")
         return full
 

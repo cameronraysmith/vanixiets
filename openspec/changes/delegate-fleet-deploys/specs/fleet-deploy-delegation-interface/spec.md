@@ -353,7 +353,7 @@ No other machine SHALL declare the `fleet-deployer` account or its key service.
 
 ### Requirement: A deploy is refused unless the newest release contains its commit
 
-While `flake.lib.fleetDeployer.requestConfig.requireRelease` is true, `fleet-deploy-request` SHALL fetch `refs/heads/deploy` with `main` and verify its head against the allowed signers of cinnabar's running configuration. It SHALL refuse with status 3 a commit that is neither the head's `Main:` commit nor its ancestor, and every deploy when the head is missing or unverified. A request naming no commit SHALL deploy the head's `Main:` commit. While it is false it SHALL read no release.
+While `flake.lib.fleetDeployer.requestConfig.requireRelease` is true, `fleet-deploy-request` SHALL fetch `refs/heads/deploy` with `main` and find the newest release on it, the newest commit there that verifies against the allowed signers of cinnabar's running configuration and names one `Main:` commit; a commit above it that is no release SHALL be passed by. It SHALL refuse with status 3 a commit that is neither that release's `Main:` commit nor its ancestor, and every deploy when the branch is missing or holds no release. A request naming no commit SHALL deploy the release's `Main:` commit. While it is false it SHALL read no release.
 
 **Built, switched off**: design D16; task 8.3. A commit older than the release's `Main:` commit may be deployed. A source that cannot be read ends the request as failed (6), not refused. The runtime tests on `main` run with the setting false; the change that switches it on was tested with it true (task 8.4).
 
@@ -369,8 +369,8 @@ While `flake.lib.fleetDeployer.requestConfig.requireRelease` is true, `fleet-dep
 - **WHEN** the same check requests a deploy naming no commit while `main` is two commits ahead of the newest release
 - **THEN** the deployed commit is the release's `Main:` commit, not the head of `main`
 
-#### Scenario: the head of deploy is not a release
-- **WHEN** the head of the fixture's `deploy` is unsigned, signed by a key the running configuration does not list, or the branch is missing
+#### Scenario: deploy holds no release
+- **WHEN** the only commit of the fixture's `deploy` is unsigned, signed by a key the running configuration does not list, or names no single `Main:` commit, or the branch is missing
 - **THEN** every deploy request exits 3 naming `deploy`
 
 #### Scenario: signers offered by the deployed commit
