@@ -1,0 +1,605 @@
+Deliver a settled build's events to every head that shares it.
+
+A pull request whose tree is already built, or is being built for
+another branch, takes over that build's statuses but got no
+build_finished; one that joined a running build got no pull_request
+either. An onEvent effect that sets a required status therefore never
+ran for it. Each branch push and pull request head now gets the events
+with its own commit, once.
+
+Event runs had one row per build and effect, so of two heads settling
+together the second replaced the first one's queued run, or was dropped
+while that ran. A sharing head's runs now have a kind of their own,
+`<event>:<head>:<commit>`, like a tag's.
+
+diff --git a/nixbot/after_build.py b/nixbot/after_build.py
+index 14bd75b..90fed6e 100644
+--- a/nixbot/after_build.py
++++ b/nixbot/after_build.py
+@@ -113,7 +113,7 @@ async def _deliveries(
+ ) -> None:
+     refreshed = await q.get_build(o.pool, id_=build.id_)
+     if refreshed is not None:
+-        # A reused build's build_finished went to the context that built it,
+-        # often a PR. A branch push needs its own.
+-        finished = not reused or (event.pr_number is None and event.tag is None)
+-        await o.deliver_events(event, refreshed, finished=finished)
++        # A reused build's build_finished went to the context that built it.
++        # Each other branch push or PR head needs its own.
++        finished = not reused or event.tag is None
++        await o.deliver_events(event, refreshed, finished=finished, shared=reused)
+diff --git a/nixbot/build_reuse.py b/nixbot/build_reuse.py
+index 2dc3bc4..9169504 100644
+--- a/nixbot/build_reuse.py
++++ b/nixbot/build_reuse.py
+@@ -56,7 +56,7 @@ async def attach_linked_event(
+             o.linked_events[build.id_].remove(event)
+         await replay_terminal_status(o, event, current)
+         await o.deliver_tag(event, current, current.status)
+-        await deliver_branch_push(o, event, current)
++        await deliver_shared(o, event, current)
+         await linked_effects(
+             o,
+             event,
+@@ -132,20 +132,20 @@ async def finish_linked(
+             await o.reporter.eval_cancelled(linked, build)
+         await o.reporter.build_finished(linked, build, result)
+         await o.deliver_tag(linked, build, result.status)
+-        await deliver_branch_push(o, linked, build)
++        await deliver_shared(o, linked, build)
+     return events
+ 
+ 
+-async def deliver_branch_push(
++async def deliver_shared(
+     o: Orchestrator, event: ChangeEvent, build: BuildRecord
+ ) -> None:
+-    """The build's build_finished went to the context that started it,
+-    often a PR. A branch push needs its own."""
+-    if event.pr_number is not None or event.tag is not None:
++    """The build's events went to the context that started it. Each other
++    branch push or PR head needs its own."""
++    if event.tag is not None:
+         return
+     refreshed = await builds_q.get_build(o.pool, id_=build.id_)
+     if refreshed is not None:
+-        await o.deliver_events(event, refreshed)
++        await o.deliver_events(event, refreshed, shared=True)
+ 
+ 
+ async def is_ancestor(
+diff --git a/nixbot/db_gen/events.py b/nixbot/db_gen/events.py
+index 77e3dc1..435ac6e 100644
+--- a/nixbot/db_gen/events.py
++++ b/nixbot/db_gen/events.py
+@@ -6,9 +6,11 @@
+ from __future__ import annotations
+ 
+ __all__: collections.abc.Sequence[str] = (
++    "EventEffectPayloadsRow",
+     "QueryResults",
+     "ResetEventEffectRow",
+     "SupersedeEventEffectsRow",
++    "event_effect_payloads",
+     "failed_attr_names",
+     "latest_build_for_pr",
+     "previous_finished_status",
+@@ -40,6 +42,13 @@ class SupersedeEventEffectsRow:
+     name: str
+ 
+ 
++@dataclasses.dataclass()
++class EventEffectPayloadsRow:
++    kind: str
++    status: str
++    payload: str
++
++
+ @dataclasses.dataclass()
+ class ResetEventEffectRow:
+     id_: int
+@@ -71,7 +80,7 @@ WITH cancelled AS (
+     UPDATE effect_runs SET status = 'cancelled', finished_at = now(),
+         error = 'superseded by a newer event'
+     WHERE project_id = $2::bigint
+-      AND kind = $1::text
++      AND split_part(kind, ':', 1) = $1::text
+       AND build_id <> $3::bigint
+       AND status = 'pending'
+       AND ($4::text IS NULL
+@@ -81,17 +90,24 @@ WITH cancelled AS (
+                AND payload->'build'->>'branch' = $6::text
+           ELSE (payload->'pullRequest'->>'number')::bigint = $5::bigint
+           END
+-    RETURNING build_id, name
++    RETURNING build_id, kind, name
+ )
+ UPDATE work_queue w SET status = 'done', finished_at = now()
+ FROM cancelled c
+ WHERE w.kind = 'effect' AND w.status = 'pending'
+   AND (w.payload->>'build_id')::bigint = c.build_id
+-  AND w.payload->>'kind' = $1::text
++  AND w.payload->>'kind' = c.kind
+   AND w.payload->>'name' = c.name
+ RETURNING c.build_id, c.name
+ """
+ 
++EVENT_EFFECT_PAYLOADS: typing.Final[str] = """-- name: EventEffectPayloads :many
++SELECT kind, status, payload FROM effect_runs
++WHERE build_id = $1::bigint AND name = $2::text
++  AND split_part(kind, ':', 1) = $3::text AND payload IS NOT NULL
++ORDER BY id
++"""
++
+ RESET_EVENT_EFFECT: typing.Final[str] = """-- name: ResetEventEffect :one
+ UPDATE effect_runs SET status = 'pending', error = NULL, log_size = 0,
+     log_truncated = FALSE, started_at = now(), finished_at = NULL
+@@ -181,6 +197,13 @@ def supersede_event_effects(conn: ConnectionLike, *, kind: str, project_id: int,
+     return QueryResults(conn, SUPERSEDE_EVENT_EFFECTS, _decode_hook, kind, project_id, build_id, command, pr_number, branch)
+ 
+ 
++def event_effect_payloads(conn: ConnectionLike, *, build_id: int, name: str, kind: str) -> QueryResults[EventEffectPayloadsRow]:
++    def _decode_hook(row: asyncpg.Record) -> EventEffectPayloadsRow:
++        return EventEffectPayloadsRow(kind=row[0], status=row[1], payload=row[2])
++
++    return QueryResults(conn, EVENT_EFFECT_PAYLOADS, _decode_hook, build_id, name, kind)
++
++
+ async def reset_event_effect(conn: ConnectionLike, *, build_id: int, kind: str, name: str) -> ResetEventEffectRow | None:
+     row = await conn.fetchrow(RESET_EVENT_EFFECT, build_id, kind, name)
+     if row is None:
+diff --git a/nixbot/db_gen/web.py b/nixbot/db_gen/web.py
+index b7deebd..a3959ea 100644
+--- a/nixbot/db_gen/web.py
++++ b/nixbot/db_gen/web.py
+@@ -720,12 +720,12 @@ GROUP BY e.status
+ WEB_PROJECT_FAILING_EFFECTS: typing.Final[str] = """-- name: WebProjectFailingEffects :one
+ WITH latest AS (
+     SELECT DISTINCT ON (
+-        CASE WHEN e.kind LIKE 'tag:%' THEN 'tag' ELSE e.kind END,
++        split_part(e.kind, ':', 1),
+         e.name, e.schedule_name
+     ) e.kind, e.name, e.schedule_name, e.status
+     FROM effect_runs e
+     WHERE e.project_id = $1
+-    ORDER BY CASE WHEN e.kind LIKE 'tag:%' THEN 'tag' ELSE e.kind END,
++    ORDER BY split_part(e.kind, ':', 1),
+              e.name, e.schedule_name, e.id DESC
+ ),
+ source_build AS (
+@@ -756,7 +756,7 @@ WHERE l.status IN ('failed', 'dependency_failed')
+   AND (CASE
+            WHEN l.kind = 'push' OR l.kind LIKE 'tag:%' THEN 'push'
+            WHEN l.kind = 'check' THEN split_part(l.name, '.', 1)
+-           ELSE l.kind
++           ELSE split_part(l.kind, ':', 1)
+        END,
+        CASE
+            WHEN l.kind = 'check' THEN substr(l.name, strpos(l.name, '.') + 1)
+diff --git a/nixbot/deliver.py b/nixbot/deliver.py
+index 248f9ab..a392504 100644
+--- a/nixbot/deliver.py
++++ b/nixbot/deliver.py
+@@ -54,6 +54,11 @@ def is_tag_run(kind: str) -> bool:
+     return kind.startswith(f"{TAG_KIND}:")
+ 
+ 
++def base_kind(kind: str) -> str:
++    """The event of an effect_runs.kind, see `Delivery.run_kind`."""
++    return kind.partition(":")[0]
++
++
+ @dataclass
+ class Delivery:
+     """An event to deliver, as stored in the work queue. Only what the
+@@ -79,6 +84,18 @@ class Delivery:
+     # the forge. The orchestrator may report the same one again, e.g. for
+     # a head that reused the build and so has no build record to find.
+     once: bool = False
++    # Another context started the build this head settled with.
++    shared: bool = False
++
++    def run_kind(self) -> str:
++        """effect_runs.kind of this delivery's runs. A head that shares a
++        build gets rows of its own: in one row per build, the next head
++        would replace this one's run while it is queued and be dropped
++        while it is running."""
++        if not self.shared or self.rev is None:
++            return self.kind
++        head = self.branch if self.pr_number is None else f"pr-{self.pr_number}"
++        return f"{self.kind}:{head}:{self.rev}"
+ 
+     def as_payload(self) -> dict[str, Any]:
+         return {k: v for k, v in asdict(self).items() if v is not None}
+@@ -172,15 +189,20 @@ def _settled_for(payload: dict[str, Any]) -> tuple[Any, ...]:
+     return (pr.get("number"), pr.get("headRev"), build.get("branch"), build.get("rev"))
+ 
+ 
+-async def _already_delivered(
+-    s: CIService, build: BuildRecord, kind: str, name: str, payload: dict[str, Any]
+-) -> bool:
+-    row = await q.effect_run(s.pool, build_id=build.id_, kind=kind, name=name)
+-    # A pending row may have lost its work item to a crash. Queueing it
+-    # again is harmless.
+-    if row is None or row.status == "pending" or row.payload is None:
+-        return False
+-    return _settled_for(json.loads(row.payload)) == _settled_for(payload)
++async def _kind_to_run(
++    s: CIService, build: BuildRecord, d: Delivery, name: str, payload: dict[str, Any]
++) -> str | None:
++    """The kind of the row to run, None if this head already had its run,
++    under whichever kind."""
++    if d.once:
++        for row in await ev_q.event_effect_payloads(
++            s.pool, build_id=build.id_, kind=d.kind, name=name
++        ):
++            if _settled_for(json.loads(row.payload)) == _settled_for(payload):
++                # A pending row may have lost its work item to a crash.
++                # Queueing it again is harmless.
++                return row.kind if row.status == "pending" else None
++    return d.run_kind()
+ 
+ 
+ def event_dedup_key(
+@@ -434,7 +456,7 @@ async def _fail_listing(  # noqa: PLR0913
+         )
+ 
+ 
+-async def _match_and_enqueue(  # noqa: PLR0913
++async def _match_and_enqueue(  # noqa: C901, PLR0913
+     s: CIService,
+     d: Delivery,
+     info: RepoInfo,
+@@ -443,14 +465,15 @@ async def _match_and_enqueue(  # noqa: PLR0913
+     payload: dict[str, Any],
+     code_rev: str,
+ ) -> None:
+-    names: list[str] = []
++    queued: list[tuple[str, str]] = []
+     keys: list[str] = []
+     # Effects still running from an earlier event. A /command for one
+     # of them gets a reply instead of silently doing nothing.
+     busy: list[str] = []
+     payload_json = json.dumps(payload)
+     for name, meta in listing.items():
+-        if d.once and await _already_delivered(s, build, d.kind, name, payload):
++        kind = await _kind_to_run(s, build, d, name, payload)
++        if kind is None:
+             continue
+         reason = skip_reason(meta.when, payload)
+         lock = None
+@@ -461,7 +484,7 @@ async def _match_and_enqueue(  # noqa: PLR0913
+         run_id = await ev_q.upsert_event_effect(
+             s.pool,
+             build_id=build.id_,
+-            kind=d.kind,
++            kind=kind,
+             name=name,
+             status="skipped" if reason else "pending",
+             skip_reason=reason,
+@@ -476,12 +499,13 @@ async def _match_and_enqueue(  # noqa: PLR0913
+             continue
+         if reason:
+             continue
+-        names.append(name)
+-        keys.append(event_dedup_key(build.project_id, build.id_, d.kind, name, lock))
+-    if names:
++        queued.append((kind, name))
++        keys.append(event_dedup_key(build.project_id, build.id_, kind, name, lock))
++    for (kind, name), key in zip(queued, keys, strict=True):
+         await wq.enqueue_effect_items(
+-            s.pool, build_id=build.id_, kind=d.kind, names=names, dedup_keys=keys
++            s.pool, build_id=build.id_, kind=kind, names=[name], dedup_keys=[key]
+         )
++    if queued:
+         s.wake_work()
+     if busy and d.command is not None and d.pr_number is not None:
+         try:
+@@ -499,8 +523,8 @@ async def _match_and_enqueue(  # noqa: PLR0913
+         extra={
+             "kind": d.kind,
+             "build_id": build.id_,
+-            "queued": names,
+-            "skipped": len(listing) - len(names),
++            "queued": [name for _kind, name in queued],
++            "skipped": len(listing) - len(queued),
+         },
+     )
+ 
+diff --git a/nixbot/event_effects.py b/nixbot/event_effects.py
+index fc21e3c..c9ad439 100644
+--- a/nixbot/event_effects.py
++++ b/nixbot/event_effects.py
+@@ -20,7 +20,7 @@ from .db_gen import builds as builds_q
+ from .db_gen import events as ev_q
+ from .db_gen import maintenance as q
+ from .db_gen import work_queue as wq
+-from .deliver import TAG_KIND, event_dedup_key, is_tag_run
++from .deliver import TAG_KIND, base_kind, event_dedup_key, is_tag_run
+ from .effects import effect_push_url, effects_context
+ from .executor import failure_excerpt
+ from .gitrepo import GitError, pr_refspec
+@@ -174,7 +174,7 @@ async def _run(
+                         forge=info.forge,
+                         owner=info.owner,
+                         repo=info.repo,
+-                        event=TAG_KIND if tag else row.kind,
++                        event=TAG_KIND if tag else base_kind(row.kind),
+                         effect=row.name,
+                         build_id=build.id_,
+                         sha=row.code_rev,
+@@ -203,7 +203,7 @@ async def _run(
+                     success = await o.effects.run_effect(ctx, row.name, writer.write)
+                 else:
+                     success = await o.effects.run_event_effect(
+-                        ctx, row.kind, row.name, payload, writer.write
++                        ctx, base_kind(row.kind), row.name, payload, writer.write
+                     )
+         except Exception as e:
+             logger.exception(
+diff --git a/nixbot/orchestrator.py b/nixbot/orchestrator.py
+index 8b8023f..8f3b3be 100644
+--- a/nixbot/orchestrator.py
++++ b/nixbot/orchestrator.py
+@@ -468,11 +468,17 @@ class Orchestrator:
+         await build_run.run_build(self, event, build, worktree_path, credentials)
+ 
+     async def deliver_events(
+-        self, event: ChangeEvent, build: BuildRecord, *, finished: bool = True
++        self,
++        event: ChangeEvent,
++        build: BuildRecord,
++        *,
++        finished: bool = True,
++        shared: bool = False,
+     ) -> None:
+         """Queue onEvent deliveries for a settled build. The service
+-        matches them against the default branch (deliver.py). A reused
+-        build (finished=False) already had its build_finished."""
++        matches them against the default branch (deliver.py). A tag
++        reusing a build (finished=False) gets no build_finished. `shared`:
++        another context started the build."""
+         queue = WorkQueue(self.pool)
+         subject = (
+             f"pr-{event.pr_number}"
+@@ -486,12 +492,17 @@ class Orchestrator:
+             "pr_number": event.pr_number,
+             "branch": event.branch if event.pr_number is None else None,
+             "once": True,
++            "shared": shared,
+         }
+         if event.pr_number is not None and build.status == BuildStatus.SUCCEEDED:
+             await queue.enqueue("deliver", key, {"kind": "pull_request", **base})
+         if finished and build.status in (BuildStatus.SUCCEEDED, BuildStatus.FAILED):
+-            previous = await ev_q.previous_finished_status(
+-                self.pool, build_id=build.id_
++            # The history the query finds is that of the build's own context,
++            # which says nothing about a PR that shares the build.
++            previous = (
++                None
++                if shared and event.pr_number is not None
++                else await ev_q.previous_finished_status(self.pool, build_id=build.id_)
+             )
+             failed = await ev_q.failed_attr_names(self.pool, build_id=build.id_)
+             await queue.enqueue(
+diff --git a/nixbot/queries/events.sql b/nixbot/queries/events.sql
+index 8752746..c12a81e 100644
+--- a/nixbot/queries/events.sql
++++ b/nixbot/queries/events.sql
+@@ -29,7 +29,7 @@ WITH cancelled AS (
+     UPDATE effect_runs SET status = 'cancelled', finished_at = now(),
+         error = 'superseded by a newer event'
+     WHERE project_id = sqlc.arg(project_id)::bigint
+-      AND kind = sqlc.arg(kind)::text
++      AND split_part(kind, ':', 1) = sqlc.arg(kind)::text
+       AND build_id <> sqlc.arg(build_id)::bigint
+       AND status = 'pending'
+       AND (sqlc.narg(command)::text IS NULL
+@@ -39,16 +39,24 @@ WITH cancelled AS (
+                AND payload->'build'->>'branch' = sqlc.narg(branch)::text
+           ELSE (payload->'pullRequest'->>'number')::bigint = sqlc.narg(pr_number)::bigint
+           END
+-    RETURNING build_id, name
++    RETURNING build_id, kind, name
+ )
+ UPDATE work_queue w SET status = 'done', finished_at = now()
+ FROM cancelled c
+ WHERE w.kind = 'effect' AND w.status = 'pending'
+   AND (w.payload->>'build_id')::bigint = c.build_id
+-  AND w.payload->>'kind' = sqlc.arg(kind)::text
++  AND w.payload->>'kind' = c.kind
+   AND w.payload->>'name' = c.name
+ RETURNING c.build_id, c.name;
+ 
++-- name: EventEffectPayloads :many
++-- One event effect's rows of a build: the plain kind and those of the
++-- heads that share the build (deliver.py, Delivery.run_kind).
++SELECT kind, status, payload FROM effect_runs
++WHERE build_id = sqlc.arg(build_id)::bigint AND name = sqlc.arg(name)::text
++  AND split_part(kind, ':', 1) = sqlc.arg(kind)::text AND payload IS NOT NULL
++ORDER BY id;
++
+ -- name: ResetEventEffect :one
+ -- UI restart of one event effect: same payload, fresh run.
+ UPDATE effect_runs SET status = 'pending', error = NULL, log_size = 0,
+diff --git a/nixbot/queries/web.sql b/nixbot/queries/web.sql
+index 3f5b2e0..e1ac269 100644
+--- a/nixbot/queries/web.sql
++++ b/nixbot/queries/web.sql
+@@ -317,12 +317,12 @@ GROUP BY e.status;
+ -- its last failure would otherwise count forever.
+ WITH latest AS (
+     SELECT DISTINCT ON (
+-        CASE WHEN e.kind LIKE 'tag:%' THEN 'tag' ELSE e.kind END,
++        split_part(e.kind, ':', 1),
+         e.name, e.schedule_name
+     ) e.kind, e.name, e.schedule_name, e.status
+     FROM effect_runs e
+     WHERE e.project_id = $1
+-    ORDER BY CASE WHEN e.kind LIKE 'tag:%' THEN 'tag' ELSE e.kind END,
++    ORDER BY split_part(e.kind, ':', 1),
+              e.name, e.schedule_name, e.id DESC
+ ),
+ -- The newest default-branch effects pass whose definitions evaluated.
+@@ -361,7 +361,7 @@ WHERE l.status IN ('failed', 'dependency_failed')
+   AND (CASE
+            WHEN l.kind = 'push' OR l.kind LIKE 'tag:%' THEN 'push'
+            WHEN l.kind = 'check' THEN split_part(l.name, '.', 1)
+-           ELSE l.kind
++           ELSE split_part(l.kind, ':', 1)
+        END,
+        CASE
+            WHEN l.kind = 'check' THEN substr(l.name, strpos(l.name, '.') + 1)
+diff --git a/nixbot/tests/test_deliver.py b/nixbot/tests/test_deliver.py
+index b7d4db9..01679f9 100644
+--- a/nixbot/tests/test_deliver.py
++++ b/nixbot/tests/test_deliver.py
+@@ -538,6 +538,104 @@ async def test_build_finished_names_the_pushed_branch(env: dict[str, Any]) -> No
+     assert ran == [("release", "release")]
+ 
+ 
++async def test_heads_sharing_a_build_each_run_once(env: dict[str, Any]) -> None:
++    """A batch, a PR and main settle with one build while its effect is
++    still queued: each runs with its own commit, and none runs again when
++    startup reconciliation settles them all once more."""
++    svc, pool, repo = env["service"], env["service"].pool, env["repo"]
++    env["listings"]["pull_request"] = {}
++    env["listings"]["build_finished"] = {"gate": EventEffectMeta(lock="gate")}
++    build = await builds_q.get_build(pool, id_=env["build_id"])
++    project = await svc.repo_store.by_id(env["project_id"])
++    assert build is not None
++    assert project is not None
++    heads = [env["sha"]]
++    for _ in range(2):
++        git(repo, "commit", "--allow-empty", "-m", "same tree")
++        heads.append(git(repo, "rev-parse", "HEAD").strip())
++    batch_sha, pr_sha, main_sha = heads
++    env["forge"].pr = replace(env["forge"].pr, head_rev=pr_sha)
++    batch = ChangeEvent(
++        repo=repo_info(project), branch="gitea-mq/batch/1", commit_sha=batch_sha
++    )
++
++    async def settle_all() -> None:
++        deliver = svc.orchestrator.deliver_events
++        await deliver(batch, build)
++        await deliver(
++            replace(batch, branch="main", commit_sha=pr_sha, pr_number=7),
++            build,
++            shared=True,
++        )
++        await deliver(
++            replace(batch, branch="main", commit_sha=main_sha), build, shared=True
++        )
++        await svc.drain_work()
++
++    # An effect holding the lock, so that all three wait behind it.
++    await pool.execute(
++        "INSERT INTO work_queue (kind, dedup_key, payload, status, claimed_at)"
++        " VALUES ('effect', $1, '{}'::jsonb, 'running', now())",
++        f"effect-lock-{env['project_id']}-gate",
++    )
++    await settle_all()
++    assert env["ran"] == []
++    await pool.execute("UPDATE work_queue SET status = 'done' WHERE status = 'running'")
++    await svc.drain_work()
++    ran = [
++        (k, n, p["build"]["branch"], p.get("pullRequest", {}).get("number"))
++        for k, n, p, _ in env["ran"]
++    ]
++    assert set(ran) == {
++        ("build_finished", "gate", "gitea-mq/batch/1", None),
++        ("build_finished", "gate", "main", 7),
++        ("build_finished", "gate", "main", None),
++    }
++    assert sorted(p["build"]["rev"] for _k, _n, p, _c in env["ran"]) == sorted(heads)
++
++    await settle_all()
++    assert len(env["ran"]) == len(heads)
++
++
++async def test_newer_build_supersedes_a_shared_heads_effect(
++    env: dict[str, Any],
++) -> None:
++    """The queued effect of a PR head that shared a build is cancelled by
++    the PR's next head like any other."""
++    svc, pool, project_id = env["service"], env["service"].pool, env["project_id"]
++    env["listings"]["pull_request"] = {}
++    env["listings"]["build_finished"] = {"gate": EventEffectMeta(lock="gate")}
++    await pool.execute(
++        "INSERT INTO work_queue (kind, dedup_key, payload, status, claimed_at)"
++        " VALUES ('effect', $1, '{}'::jsonb, 'running', now())",
++        f"effect-lock-{project_id}-gate",
++    )
++    build = await builds_q.get_build(pool, id_=env["build_id"])
++    project = await svc.repo_store.by_id(project_id)
++    assert build is not None
++    assert project is not None
++    event = ChangeEvent(
++        repo=repo_info(project), branch="main", commit_sha=env["sha"], pr_number=7
++    )
++    await svc.orchestrator.deliver_events(event, build, shared=True)
++    await svc.drain_work()
++    assert (await _rows(svc, build.id_))["gate"]["status"] == "pending"
++    newer = await insert_build(
++        pool,
++        project_id,
++        number=24,
++        commit_sha="next",
++        tree_hash="s24",
++        status="succeeded",
++        pr_number=7,
++    )
++    await _finish(svc, env, newer)
++    assert (await _rows(svc, build.id_))["gate"]["status"] == "cancelled"
++    await pool.execute("UPDATE work_queue SET status = 'done' WHERE status = 'running'")
++    await svc.drain_work()
++    assert [p["build"]["number"] for _k, _n, p, _c in env["ran"]] == [24]
++
++
+ async def test_command_while_running_gets_notice(env: dict[str, Any]) -> None:
+     svc, build_id, pool = env["service"], env["build_id"], env["service"].pool
+     forge_repo_id = await pool.fetchval(
+diff --git a/nixbot/tests/test_orchestrator.py b/nixbot/tests/test_orchestrator.py
+index 18e680d..3c27e9c 100644
+--- a/nixbot/tests/test_orchestrator.py
++++ b/nixbot/tests/test_orchestrator.py
+@@ -2310,8 +2310,8 @@ async def build_finished_deliveries(pool: asyncpg.Pool) -> list[dict[str, object
+ async def test_push_reusing_pr_build_delivers_build_finished(
+     pool: asyncpg.Pool, make_env: EnvFactory, upstream: Path
+ ) -> None:
+-    """A branch push reusing a PR's build gets its own build_finished; a
+-    PR reusing a build gets none."""
++    """A branch push reusing a PR's build gets its own build_finished, and
++    so does a PR reusing a build."""
+     pr_sha = add_commit(upstream, "reuse-finished")
+     orchestrator, _, project = await make_env(
+         FakeEvalRunner([mk_job("a")]), FakeExecutor(), name="reuse-finished"
+@@ -2348,14 +2348,16 @@ async def test_push_reusing_pr_build_delivers_build_finished(
+     await orchestrator.handle_change_event(
+         ChangeEvent(repo=project, branch="main", commit_sha=again_sha, pr_number=10)
+     )
+-    assert await build_finished_deliveries(pool) == []
++    [pr_again] = await build_finished_deliveries(pool)
++    assert (pr_again["pr_number"], pr_again["rev"]) == (10, again_sha)
++    assert pr_again["shared"]
+ 
+ 
+ async def test_push_linking_running_pr_build_delivers_build_finished(
+     pool: asyncpg.Pool, make_env: EnvFactory, upstream: Path
+ ) -> None:
+     """A branch push that links to a PR's still running build gets its own
+-    build_finished when it finishes. A PR linking to it gets none."""
++    build_finished when it finishes, and so does a PR linking to it."""
+     pr_sha = add_commit(upstream, "link-running")
+     executor = FakeExecutor(gate=asyncio.Event())
+     orchestrator, _, project = await make_env(
+@@ -2388,7 +2390,9 @@ async def test_push_linking_running_pr_build_delivers_build_finished(
+     assert sorted((d.get("pr_number") or 0, d["rev"]) for d in deliveries) == [
+         (0, main_sha),
+         (9, pr_sha),
++        (10, main_sha),
+     ]
++    assert [d["pr_number"] for d in deliveries if not d["shared"]] == [9]
+ 
+ 
+ async def tag_deliveries(pool: asyncpg.Pool) -> list[dict[str, object]]:
