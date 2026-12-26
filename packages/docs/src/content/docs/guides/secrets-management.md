@@ -156,6 +156,7 @@ For a re-encryption of every file, `with-operator-key replace-keys-and-reencrypt
 3. For each file that lost a recipient, renew its data key: `sops rotate --in-place <file>`. `updatekeys` keeps the old data key, so without this a removed recipient could read values written later. Earlier commits stay readable by their recipients of the time; rotate the credential values themselves if that matters.
 4. A bridge key is generated straight into its file, to the `secrets/bridge/` rule's recipients, and never derived from an SSH key: `age-keygen -pq 2>bridge.pub | sops --config /dev/null encrypt --age <recipients> --filename-override crs58-age-key.enc --input-type binary --output-type json > bridge.enc`, then move `bridge.enc` onto `secrets/bridge/crs58-age-key.enc` and record the public half in `bridge.pub`. `just secrets provision-bridge-key` derives a classical key from a Bitwarden SSH key and is not used for this.
 5. Run `nix build .#checks.x86_64-linux.sops-correspondence` and deploy the hosts that read the changed files.
+6. After replacing a root key or the recovery key, keep the former one until the last off-host copy of Kanidm and Rauthy made for it has expired, about six months after magnetite's deploy. No re-encryption reaches those copies ([Who can read the copies](/development/operations/postgresql-backup/#who-can-read-the-copies)).
 
 A new NixOS machine that uses the bridge needs its anchor in the `secrets/bridge/` rule and `just secrets update-all-keys` before its configuration evaluates.
 

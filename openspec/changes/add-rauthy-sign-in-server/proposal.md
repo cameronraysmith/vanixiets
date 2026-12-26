@@ -10,16 +10,17 @@ Rauthy is a finished OpenID Connect server in Rust with passkeys that need no na
 
 Decisions tagged `D<n>` are in `design.md`.
 
-- **A typed description of the server, and its rendering for NixOS, `flake.modules.nixos.rauthy`** (D1 to D5), one instance per organisation, several on a host if need be: Rauthy as its own user on the loopback interface, a plain nginx virtual host in front, its state in one directory. It names no host and no organisation and depends on no other service of the host. No host imports it in this change.
+- **A typed description of the server, and its rendering for NixOS, `flake.modules.nixos.rauthy`** (D1 to D5), one instance per organisation, several on a host if need be: Rauthy as its own user on the loopback interface, a plain nginx virtual host in front, its state in one directory. It names no host and no organisation and depends on no other service of the host.
 - **No passwords** (D6). Rauthy has no switch for that, so the module gives it a password policy that no password satisfies.
 - **The first administrator without a password** (D7): created at the first start, registers a passkey through a one-time link, which works without a mail server. A first start that fails leaves no server.
 - **Apps as registered clients** (D8), declared in Nix in Rauthy's own format.
 - **Secrets** (D9) as `vanixiets.secrets` entries with their entries in the rotation registry, and a way to replace the encryption key.
 - **Backup and restore** (D10): Rauthy's own nightly copy in one directory for the host's encrypted backup job, a restore command, and a record of deleted accounts outside the database.
 - **A package pin ahead of nixpkgs** (D11), because upstream repairs only its newest release.
-- **A runtime test**, `vmTests.x86_64-linux.rauthy` (D13).
+- **Two runtime tests**, `vmTests.x86_64-linux.rauthy` and `rauthy-mesh` (D13).
+- **The first server** (D15): the instance `main` on magnetite at `auth.scientistexperience.net`, with its public DNS record and certificate, answered to the private mesh only.
 
-Not part of this change: DNS, a certificate, a mailbox, an account at any provider, the import on a host, and the value that decides who may reach the address (D12).
+Not part of this change: a mailbox, an account at any provider, an app, and opening the server to everyone (D12, D15).
 
 ## Capabilities
 
@@ -37,7 +38,7 @@ None.
 
 ## Impact
 
-- New: `modules/services/rauthy/`, `modules/checks/rauthy-instances.nix`, `pkgs/by-name/rauthy/`, `pkgs/by-name/rauthy-instance/`, `modules/vm-tests/rauthy.nix` with its browser script, size-class entries, and a section in `modules/README.md`.
-- Hosts: none until one imports the module.
+- New: `modules/services/rauthy/`, `modules/checks/rauthy-instances.nix`, `pkgs/by-name/rauthy/`, `pkgs/by-name/rauthy-instance/`, `modules/vm-tests/rauthy.nix` with its browser script, `modules/vm-tests/rauthy-mesh.nix`, size-class entries, and a section in `modules/README.md`.
+- Hosts: magnetite runs the server (`modules/machines/nixos/magnetite/rauthy.nix`). cinnabar probes it from outside. Every member's hosts file and the mesh's resolvers get the name, so each Mac changes at its next activation.
 - Upkeep: 21 releases in the twelve months to December 2026, six of them in that December. Each needs its changelog read, the runtime test and a deploy.
 - Build: the package is compiled by this repository's CI for x86_64-linux whenever the pin is ahead of nixpkgs.

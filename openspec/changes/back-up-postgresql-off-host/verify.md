@@ -137,3 +137,28 @@ RESULT: PASSED: all six databases and the roles came back from the off-host copy
 What it leaves open:
 - 7.3: the backup key may not read the bucket's expiry rules (HTTP 403), so their absence is still to be read in the dashboard. The bucket held 98 objects, 1,074,576,210 bytes, at that time.
 - The drill used the backup job's own bucket key, which may also write. The script only reads: restic runs with `--no-lock`.
+
+## 8.2 Kanidm restored from the job's own snapshot
+
+This run was made before each part had its own success time. Then a refused backup left the one recorded time unchanged; now it leaves Kanidm's, and PostgreSQL's advances. The test asserts that and has to run again.
+
+`vmTests.x86_64-linux.kanidm-backup-restore` on Pyrite on 2026-12-24, one systemd-nspawn container with Kanidm 1.12.4, restic 0.20.0, invented accounts and a throwaway repository password: passed, 50.60 s of script.
+- The run with a good backup uploaded `globals.sql`, the newest backup and the version file, and recorded its time.
+- Four faults were planted, each followed by a run of the job. `kanidm-backup-check` named each one: `holds none`, `is 90000 s old`, `is incomplete`, `was written by Kanidm 0.0, and this host runs 1.12.4`. Each run failed after uploading `globals.sql`, with `PostgreSQL's copy is uploaded; Kanidm's is not in it` in its journal and the recorded time unchanged, and the restore from its snapshot lacked the line `Restore Success!`.
+- A cut-short file handed straight to `kanidmd` gave no such line either.
+- After those four runs, `latest --path /var/lib/kanidm-backup/version` found the first run's snapshot. A server on the database restored from it accepted `idm_admin`'s password and returned the person and the membership added after an older backup, and the OAuth2 client with its secret.
+- The runbook's commands then restored the service in place.
+
+`postgresql-backup-restore` and `postgresql-backup-restore-prepare-starts-no-dumps` pass on Pyrite with the changed module, and so do `checks.x86_64-linux.fleet-alert` and `postgresql-backup-obligations`.
+
+It does not show that the real copy restores, that a passkey signs in, or that magnetite writes its backup within half an hour (8.5, 8.6).
+
+## 8.3 The drill's Kanidm part, rehearsed
+
+On stibnite on 2026-12-24, the script's Kanidm step alone, cut from `drill.sh` and run on a backup of invented accounts laid out as restic restores it:
+- whole copy: 5 of 5 judgements pass, with 1 person, 1 OAuth2 client and 34 groups with 47 memberships equal;
+- copy cut short: `FAIL  no snapshot holds a complete Kanidm backup`;
+- version file naming 1.99.0: `FAIL  the repository's nixpkgs has no Kanidm 1.99`;
+- a person and a group's members removed from the second backup: people and groups fail, clients pass.
+
+The step that fetches Kanidm's copy from the bucket has not run; the first drill after a night's run is its first run (8.6).

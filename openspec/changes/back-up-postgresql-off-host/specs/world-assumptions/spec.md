@@ -296,6 +296,7 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | recovery point | — | the age of the newest off-host copy from which a service's data can be restored, and so the most recent work a loss of the host can cost | world-only |
 | restore | — | putting a service's data back from an off-host copy, replacing what the database instance holds for that service | shared |
 | local rollback | — | returning a host's disk to one of its own recent snapshots, which lives on that disk and is lost with it | shared |
+| identity data | — | what the identity provider knows and must keep: the fleet's people, their credentials, the groups they belong to and the applications registered with it | shared |
 
 #### Scenario: The terms with two senses are read
 
@@ -390,4 +391,26 @@ Any requirement relying on this SHALL name it and SHALL lose its discharge once 
 #### Scenario: a full-service restore is expected
 - **WHEN** a restore of magnetite is expected to bring gitea or matrix-synapse back in full from the off-host copies of this capability
 - **THEN** this assumption shows the expectation is unmet: `database-backup` covers service data only, and the file state needs its own backup
+
+### Requirement: A741 — Kanidm restores a backup only with the release series that wrote it, and says so in words
+
+It is true of Kanidm's `kanidmd database restore`, independent of what this fleet builds, that it refuses a backup written by another release series, that it logs `Restore Success!` only after a restore that completed, and that its exit status does not show a failure in every case: it exits 0 when it cannot open the file.
+Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+
+**Evidence**: `restore_server_core` in `server/core/src/lib.rs` and `restore` in `server/lib/src/be/mod.rs` at Kanidm v1.12.4; observed with that version, a missing file exiting 0 and a cut-short file and one of another series exiting 1.
+
+#### Scenario: the line and the restore disagree
+- **WHEN** `kanidmd database restore` logs `Restore Success!` for a database that lacks the backup's accounts, or no longer logs it for one that has them
+- **THEN** this assumption is void, and `database-backup` requirement `Identity data can be restored from an off-host copy` loses its discharge
+
+### Requirement: A742 — Kanidm finishes writing its backup within half an hour
+
+It is true of Kanidm on magnetite that the online backup it starts at 02:00 UTC is complete before the backup run reads it at 02:30 UTC.
+Any requirement relying on this SHALL name it and SHALL lose its discharge once the condition below is observed.
+
+**Evidence**: with a few invented accounts Kanidm 1.12.4 wrote its backup in milliseconds; magnetite's own time is in its `kanidm.service` journal, on the line `Online backup created`.
+
+#### Scenario: the backup is still being written
+- **WHEN** `kanidm-backup-check` refuses a backup as incomplete that Kanidm finishes later that night
+- **THEN** this assumption is void, and `database-backup` requirement `The identity provider's data is copied off its host every night` loses its discharge
 
