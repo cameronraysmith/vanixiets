@@ -206,7 +206,7 @@ A converging host SHALL NOT take by convergence a vetted commit that names for i
 
 ### Requirement: Every convergence outcome is recorded and announced
 
-Every convergence, refusal lasting over an hour, rollback, hold, wait for a push deploy and wait for a machine key SHALL be recorded on its host and posted to the notification service.
+Every convergence, refusal lasting over an hour, release refused for other files than its commit's, rollback, hold, wait for a push deploy and wait for a machine key SHALL be recorded on its host and posted to the notification service.
 
 **Discharged by**: `fleet-convergence-interface` requirements `The deploy record's line kinds`, `The telemetry store keeps every field of the deploy record`, `Outcomes are posted to the topic the operator follows` and `A host waiting for its machine key raises a warning`.
 
