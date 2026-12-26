@@ -2,7 +2,7 @@
 `deploy`.
 
 Usage:
-  advance-deploy propose --remote URL --rev COMMIT
+  advance-deploy propose --remote URL --rev COMMIT [--built-tree TREE]
   advance-deploy move --remote URL --allowed-signers FILE
 
 Both clone main from URL (trees, no blobs), `move` only when there is a
@@ -21,6 +21,10 @@ which no host follows, and leaves `deploy` alone:
 C must be on main. `Main: <C>` is the only trailer. A refused push is tried
 once more on the head then read, since a run for an older commit may have
 come first and no later run would propose C.
+
+With --built-tree, for a main that another program publishes, C must also be
+main's newest commit and carry TREE, the files that were built: a main that
+moved on, or a commit with other files, is refused.
 
 `move` moves `deploy` to the head S of `deploy-signed`, which release-deploy
 writes, when S
@@ -50,6 +54,7 @@ from deploy_branch import (
     git,
     is_ancestor,
     main_of,
+    out,
     proposed_mains,
     push,
     released_main,
@@ -85,10 +90,24 @@ def moved(branch, head, new):
     return f"advance-deploy: {branch} {'created at' if head is None else 'moved from ' + head[:12] + ' to'} {new[:12]}"
 
 
-def propose(remote, commit, private):
+def require_built(commit, tree):
+    """Raises Refusal unless commit is the cloned main's head and has tree."""
+    head = out("rev-parse", "refs/heads/main")
+    if head != commit:
+        raise Refusal(f"main is at {head[:12]}, not at the published {commit[:12]}")
+    carried = out("rev-parse", f"{commit}^{{tree}}")
+    if carried != tree:
+        raise Refusal(f"{commit[:12]} carries other files (tree {carried[:12]}) than were built ({tree[:12]})")
+
+
+def propose(remote, commit, tree, private):
     if not SHA.match(commit):
         raise Refusal(f"--rev {commit!r} is not a full commit id")
+    if tree is not None and not SHA.match(tree):
+        raise Refusal(f"--built-tree {tree!r} is not a full tree id")
     clone(remote, private)
+    if tree is not None:
+        require_built(commit, tree)
     for last in (False, True):
         head = fetch_branch(PROPOSED)
         notice = superseded(commit, head)
@@ -141,6 +160,7 @@ def main():
     proposing = runs.add_parser("propose")
     proposing.add_argument("--remote", required=True)
     proposing.add_argument("--rev", required=True)
+    proposing.add_argument("--built-tree")
     moving = runs.add_parser("move")
     moving.add_argument("--remote", required=True)
     moving.add_argument("--allowed-signers", required=True)
@@ -148,7 +168,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="advance-deploy.") as private:
         try:
             if args.run == "propose":
-                propose(args.remote, args.rev, private)
+                propose(args.remote, args.rev, args.built_tree, private)
             else:
                 move(args.remote, args.allowed_signers, private)
         except Refusal as e:
