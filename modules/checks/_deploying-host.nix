@@ -92,13 +92,12 @@ in
     printf system >$out/domain
     printf fixture.fleet-deploy-watch >$out/label
   '';
-  # `comin` is also `absent`, as when the file is, or `hangs`; `etc` is the
+  # `comin` is also `absent`, as when the file is; `etc` is the
   # host's /etc/fleet-deploy-watch.
   status = pkgs.writeShellScript "deploying-host-status" ''
     export STATE=$1 LOG=$2
     command=''${3#sudo }
     comin=$(cat "$STATE/comin" 2>/dev/null || echo absent)
-    [ "$comin" != hangs ] || exec sleep 60
     program=${programs}/bin/comin
     [ "$comin" != absent ] || program=/absent/comin
     command=''${command//\/run\/current-system\/sw\/bin\/comin/$program}
