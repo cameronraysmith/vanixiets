@@ -258,12 +258,13 @@
             buildTimeoutAboveLongestSuccess = nixbot.buildTimeout > 2955;
           };
           expected = {
-            # Both repositories' secrets files are wired to nixbot's
-            # convention, so nixbot loads a credential for each and their
-            # effects run rather than stopping at a missing-secret guard.
+            # Each repository's secrets file is wired to nixbot's convention,
+            # so nixbot loads a credential for each and their effects run
+            # rather than stopping at a missing-secret guard.
             effectsCredentialNames = [
               "effects-secret__github_colon_cameronraysmith_slash_vanixiets"
               "effects-secret__github_colon_sciexp_slash_ironstar"
+              "effects-secret__github_colon_sciexp_slash_orbifold"
             ];
             memoryAndOomKnobs = [ "MemoryHigh" ];
             inherit (effectSecrets.expected) unreadDeclaredSecrets readUndeclaredSecrets;

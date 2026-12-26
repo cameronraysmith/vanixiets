@@ -65,6 +65,7 @@ in
         ntfy-alerter
         effects-vanixiets-secrets
         effects-ironstar-secrets
+        effects-orbifold-secrets
         shared-reference-tree
         postgresql-backup
         r2-usage
