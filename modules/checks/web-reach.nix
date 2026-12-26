@@ -18,14 +18,28 @@
       };
       valid = {
         "app.test" = certified "http://127.0.0.1:9000" // {
-          extraConfig = self.lib.webReach.guard;
+          extraConfig = self.lib.webReach.guardFor [ ];
+        };
+        "hook.test" = certified "http://127.0.0.1:9003" // {
+          extraConfig = self.lib.webReach.guardFor hook.publicRequests;
         };
         "open.test" = certified "http://127.0.0.1:9001";
         "scrape-loopback".locations."/metrics".proxyPass = "http://unix:/run/open/web.sock";
       };
-      reaches = {
-        "app.test" = "mesh";
-        "open.test" = "everyone";
+      hook = {
+        reach = "mesh";
+        publicRequests = [ "POST /hook" ];
+      };
+      services = {
+        "app.test" = {
+          reach = "mesh";
+          publicRequests = [ ];
+        };
+        "hook.test" = hook;
+        "open.test" = {
+          reach = "everyone";
+          publicRequests = [ ];
+        };
       };
 
       rulesYaml =
@@ -119,7 +133,7 @@
               httpConfig ? self.lib.webReach.outsideMesh,
               ...
             }:
-            self.lib.webReach.problems { inherit reaches virtualHosts httpConfig; };
+            self.lib.webReach.problems { inherit services virtualHosts httpConfig; };
           cases = {
             accepted = {
               virtualHosts = valid;
@@ -131,7 +145,19 @@
             };
             refusalNotFirst = {
               virtualHosts = lib.recursiveUpdate valid {
-                "app.test".extraConfig = "return 200;\n" + self.lib.webReach.guard;
+                "app.test".extraConfig = "return 200;\n" + self.lib.webReach.guardFor [ ];
+              };
+              problems = 1;
+            };
+            undeclaredRequest = {
+              virtualHosts = lib.recursiveUpdate valid {
+                "app.test".extraConfig = self.lib.webReach.guardFor hook.publicRequests;
+              };
+              problems = 1;
+            };
+            declaredRequestRefused = {
+              virtualHosts = lib.recursiveUpdate valid {
+                "hook.test".extraConfig = self.lib.webReach.guardFor [ ];
               };
               problems = 1;
             };

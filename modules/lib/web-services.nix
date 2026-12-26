@@ -40,6 +40,19 @@ in
               rate limits and backup first.
             '';
           };
+          publicRequests = lib.mkOption {
+            type = types.listOf (types.strMatching "[A-Z]+ (/[A-Za-z0-9_-]+)+");
+            default = [ ];
+            example = [ "POST /webhook/github" ];
+            description = ''
+              The requests a `mesh` service answers from any connection, each
+              a method and a path; for `everyone` they change nothing. A
+              request matches only when it is written exactly so: another
+              method, a query string or another spelling of the path is
+              refused. The service itself has to authenticate each of them,
+              because nginx lets anyone send it.
+            '';
+          };
         };
       }
     );

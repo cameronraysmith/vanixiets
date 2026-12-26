@@ -76,7 +76,7 @@ in
               (meshInterface "server")
             ];
             system.stateVersion = lib.trivial.release;
-            vanixiets.webReach.meshOnly = [ name ];
+            vanixiets.webReach.meshOnly.${name} = [ ];
             vanixiets.rauthy.main = {
               domain = name;
               administrator = "root@example.org";

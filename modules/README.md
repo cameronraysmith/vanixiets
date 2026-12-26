@@ -599,6 +599,7 @@ Every virtual host that nginx serves with a certificate has an entry in `flake.f
 The word covers what nginx serves with a certificate and nothing else: a virtual host without one, or another program's port, is outside it.
 `everyone` changes nothing in nginx.
 `mesh` makes `flake.modules.nixos.base-web-reach` (`nixos/web-reach.nix`), which every NixOS host imports, write the refusal into the virtual host, ahead of every location; the service's module writes only its locations.
+`publicRequests` in the entry lists the requests a `mesh` service answers from everywhere, each a method and a path that must match exactly as the client wrote them, because nginx forwards the client's own spelling of the path; the service has to authenticate them itself.
 Changing `mesh` to `everyone` publishes the service to the internet; review its sign-in, rate limits and backup first.
 `mesh` says which machine connects, not which person: agents, and every process on the server itself, count as inside, so the service keeps its own sign-in.
 Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback and ZeroTier, on purpose, because it guards scrapes.
