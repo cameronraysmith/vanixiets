@@ -363,7 +363,7 @@ in
       # A stored time as a person reads it in a post.
       utcMinute = column: "to_char(${column}, '%Y-%m-%d %H:%M UTC')";
       inherit (config.flake.lib.fleetConvergence) sourceSlug;
-      inherit (config.flake.lib) queueDeliveryProbe webServices;
+      inherit (config.flake.lib) queueBypassProbe queueDeliveryProbe webServices;
       repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.source.address;
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
       # 5); the evaluator substitutes the firing host for <host>.
@@ -1354,6 +1354,17 @@ in
           for = "1h";
           severity = "warning";
           annotations.summary = "This host sent host memory in the last 24 h and the store received no accepted-login row from it in that time, so SshLoginWithUndeclaredKey cannot see its logins. On the host, journalctl -u sshd.service -g '^Accepted ' --since -1d counts its logins; if there are some, read the collector's journal for journald/sshd-login (sudo journalctl -u opentelemetry-collector --since -1d | grep sshd-login) and compare sshd's line with flake.lib.sshLoginRecord's expression";
+        }
+        # queue-bypass-probe writes the time of the last such push, one series
+        # per repository. In 11 days each of 273 pushes to this repository's
+        # main had its landing in the queue's journal, so any without one is
+        # somebody's own push. A day is enough for the one post.
+        {
+          alert = "MainMovedOutsideQueue";
+          expr = "time() - ${queueBypassProbe.seriesName} < 86400";
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "The branch main of the repository below moved to the commit below without the merge queue, in the last 24 h: somebody pushed or merged there directly, so that commit may not have passed the required checks. If it was you, nothing needs doing; otherwise see who pushed it under https://github.com/<repository>/activity?ref=main";
         }
         # nixbot posts a status for every build, and GitHub then delivers it to
         # the queue: in 11 days of nginx's log each of 904 finished builds of

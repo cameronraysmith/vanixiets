@@ -143,6 +143,10 @@
       # MergeQueueDeaf reads: written to the textfile collector by
       # flake.modules.nixos.queue-delivery-probe on magnetite.
       config.flake.lib.queueDeliveryProbe.seriesName
+      # The last push to main past the merge queue, which
+      # MainMovedOutsideQueue reads: written to the textfile collector by
+      # flake.modules.nixos.queue-bypass-probe on magnetite.
+      config.flake.lib.queueBypassProbe.seriesName
     ]
     ++ lib.optionals (
       config.flake.lib.meshWebServices != { }

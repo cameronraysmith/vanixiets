@@ -190,6 +190,10 @@
               measured = false;
             };
             package-pull-request-notes.class = "small";
+            package-queue-bypass-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-queue-delivery-probe = {
               class = "medium";
               measured = false;
@@ -406,6 +410,10 @@
               measured = false;
             };
             package-pull-request-notes.class = "small";
+            package-queue-bypass-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-queue-delivery-probe = {
               class = "medium";
               measured = false;
