@@ -18,12 +18,17 @@ if args[:2] == ["pr", "view"]:
     if "state" in args:
         with open(os.path.join(state, "state")) as handle:
             print(handle.read().strip())
+    elif "body" in args:
+        with open(os.path.join(state, "body.md")) as handle:
+            print(handle.read())
     else:
         print("7 https://example.invalid/pull/7")
 elif args[:2] == ["pr", "create"]:
     shutil.copyfile(args[args.index("--body-file") + 1], os.path.join(state, "body.md"))
     with open(pr, "w") as handle:
         handle.write(args[args.index("--head") + 1])
+elif args[:2] == ["pr", "edit"]:
+    shutil.copyfile(args[args.index("--body-file") + 1], os.path.join(state, "body.md"))
 elif args[:2] == ["pr", "merge"]:
     pass
 elif args[:2] == ["pr", "checks"]:

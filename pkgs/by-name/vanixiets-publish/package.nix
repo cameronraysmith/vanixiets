@@ -32,6 +32,7 @@ let
     writeText "publish-mutant-${name}.py" (builtins.replaceStrings from to text);
   mutant = mutantOf source;
   gitleaksDefaults = "${gitleaks.src}/config/gitleaks.toml";
+  scanCall = "    scan_for_secrets(rev, main, dict(zip(commits, descriptions)), shown)\n";
   scanMutant = name: from: to: {
     file = "secret_scan.py";
     program = mutantOf (builtins.readFile ./secret_scan.py) name [ from ] [ to ];
@@ -39,6 +40,89 @@ let
   # Each mutant breaks one property of the gates' place in publish or of the
   # secret scan, and the named test must fail on an assertion against it.
   mutants = {
+    secret-scan-after-push = {
+      program =
+        mutant "secret-scan-after-push"
+          [ scanCall pushCall ]
+          [
+            ""
+            (pushCall + "    " + scanCall)
+          ];
+      test = "test_secret_in_one_commit_of_three_blocks_before_anything_is_pushed";
+    };
+    secret-scan-of-the-net-difference = {
+      program =
+        mutant "secret-scan-of-the-net-difference"
+          [ "added_lines(commit, base, commit)" ]
+          [ "added_lines(commit, main, rev)" ];
+      test = "test_secret_added_and_removed_again_is_found";
+    };
+    secret-scan-skips-messages = {
+      program =
+        mutant "secret-scan-skips-messages"
+          [ "message(commit, description)" ]
+          [ "message(commit, \"\")" ];
+      test = "test_secret_in_a_commit_message_is_found_and_not_printed";
+    };
+    secret-scan-skips-title-and-body = {
+      program =
+        mutant "secret-scan-skips-title-and-body"
+          [ "message(name, text)" ]
+          [ "message(name, \"\")" ];
+      test = "test_secret_in_the_title_or_the_lead_is_found";
+    };
+    secret-scan-skips-merges = {
+      program =
+        mutant "secret-scan-skips-merges"
+          [ "base = parents[0] if parents" ]
+          [ "base = commit if len(parents) > 1 else parents[0] if parents" ];
+      test = "test_secret_only_in_a_merge_commit_is_found";
+    };
+    secret-scan-miscounts = {
+      program = mutant "secret-scan-miscounts" [ "if scanned != set(carried):" ] [ "if False:" ];
+      test = "test_a_commit_the_scan_was_not_given_stops";
+    };
+    secret-scan-stops-at-a-git-warning =
+      scanMutant "secret-scan-stops-at-a-git-warning" "    return result.stdout\n"
+        "    return b\"\" if result.stderr else result.stdout\n"
+      // {
+        test = "test_secret_beside_a_git_warning_is_found";
+      };
+    secret-scan-passes-without-gitleaks =
+      scanMutant "secret-scan-passes-without-gitleaks" "result = _run(\n            [gitleaks,"
+        "if not os.path.exists(gitleaks):\n            return [], []\n        result = _run(\n            [gitleaks,"
+      // {
+        test = "test_missing_gitleaks_stops";
+      };
+    secret-scan-passes-a-failing-gitleaks =
+      scanMutant "secret-scan-passes-a-failing-gitleaks" "if result.returncode != LEAKS:" "if False:"
+      // {
+        test = "test_failing_gitleaks_stops";
+      };
+    secret-scan-reports-its-planted-token =
+      scanMutant "secret-scan-reports-its-planted-token" "if line > last:"
+        "read.add(index)\n        if False:"
+      // {
+        test = "test_clean_stack_is_scanned_and_published";
+      };
+    secret-scan-ignores-the-configuration = {
+      program =
+        mutant "secret-scan-ignores-the-configuration"
+          [ "secret_scan.scan(texts, config)" ]
+          [ "secret_scan.scan(texts, b\"[extend]\\nuseDefault = true\\n\")" ];
+      test = "test_allowed_line_and_path_are_published";
+    };
+    configuration-change-unsaid = {
+      program =
+        mutant "configuration-change-unsaid"
+          [ "body = note + pull_request_body(lead, descriptions)" ]
+          [ "body = pull_request_body(lead, descriptions)" ];
+      test = "test_a_new_pull_request_says_that_the_scan_configuration_changes";
+    };
+    configuration-change-unsaid-later = {
+      program = mutant "configuration-change-unsaid-later" [ "    elif note:\n" ] [ "    elif False:\n" ];
+      test = "test_an_open_pull_request_says_that_the_scan_configuration_changes";
+    };
     scan-stops-at-a-git-warning =
       scanMutant "scan-stops-at-a-git-warning" "    return result.stdout\n"
         "    return b\"\" if result.stderr else result.stdout\n"
@@ -158,6 +242,8 @@ stdenvNoCC.mkDerivation {
       makeWrapper ${lib.getExe python3} $out/bin/$command \
         --add-flags "$out/libexec/vanixiets-publish/publish.py $command" \
         --prefix PATH : ${lib.makeBinPath tools} \
+        --set VANIXIETS_GITLEAKS ${lib.getExe gitleaks} \
+        --set VANIXIETS_GITLEAKS_DEFAULTS $out/share/vanixiets-publish/gitleaks.toml \
         --set VANIXIETS_COMMENT_GATE ${lib.getExe comment-gate} \
         --set VANIXIETS_PROSE_GATE ${lib.getExe prose-gate}
     done

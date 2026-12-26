@@ -139,6 +139,7 @@ class Scratch(unittest.TestCase):
         self.run_(["git", "init", "-q", "--bare", "-b", "main", self.remote])
         self.upstream = self.root / "upstream"
         self.run_(["git", "clone", "-q", self.remote, self.upstream])
+        self.upstream_commit(".gitleaks.toml", GITLEAKS_TOML, "base")
         self.upstream_commit("base.txt", "base\n", "base")
         self.work = self.root / "work"
         self.run_(["jj", "git", "clone", "--colocate", self.remote, self.work], cwd=self.root)
@@ -383,6 +384,121 @@ class Publish(Scratch):
         self.assertIn(f"COMMENT_GATE_FAILED {self.commit_of(self.change)[:12]} feat(x): add x: exit 2: comment-gate: could not complete: uncomment crashed", result.stderr)
         self.assertEqual(self.remote_refs(), before)
         self.assertEqual(self.gh_calls(), [])
+
+    def assert_refused(self, result, *lines):
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for line in lines:
+            if isinstance(line, tuple):
+                line = f"SECRET_FOUND {self.commit_of(line[0])[:12]} {line[1]}"
+            self.assertIn(line, result.stderr)
+        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertEqual(self.remote_refs(), self.refs_before)
+        self.assertEqual(self.gh_calls(), [])
+
+    def publish_refused(self, *args, lines):
+        """Expect a refusal with each of lines, where (change, place) stands for a finding in the change as publish signed it."""
+        self.refs_before = self.remote_refs()
+        self.assert_refused(self.publish(*args), *lines)
+
+    def test_secret_in_one_commit_of_three_blocks_before_anything_is_pushed(self):
+        middle = self.new_change(self.change, "feat(y): add y\n", "y.txt", f"a\nt = {SECRET}\n")
+        top = self.new_change(middle, "feat(z): add z\n", "z.txt", "z\n")
+        found = (middle, "y.txt:2: github-pat\n")
+        self.publish_refused("--hold", top, "feature", "feat(x): add x", lines=[found])
+        self.publish_refused(top, "feature", "feat(x): add x", lines=[found])
+
+    def test_secret_added_and_removed_again_is_found(self):
+        added = self.new_change(self.change, "feat(y): add y\n", "y.txt", f"{SECRET}\n")
+        top = self.new_change(added, "fix(y): clear y\n", "y.txt", "y\n")
+        self.publish_refused(top, "feature", "feat(x): add x", lines=[(added, "y.txt:1: ")])
+
+    def test_secret_in_a_commit_message_is_found_and_not_printed(self):
+        subject = self.new_change(self.change, f"feat(y): add {SECRET}\n", "y.txt", "y\n")
+        top = self.new_change(subject, f"feat(z): add z\n\nSee numtide/iets#359 and {SECRET}\n", "z.txt", "z\n")
+        self.publish_refused(top, "feature", "feat(x): add x", lines=[
+            (subject, "message:1: "), (top, "message:3: "),
+        ])
+
+    def test_secret_in_the_title_or_the_lead_is_found(self):
+        self.publish_refused(self.change, "feature", f"feat(x): {SECRET}", lines=["SECRET_FOUND title message:1: "])
+        lead = self.root / "lead.md"
+        lead.write_text(f"Lead\n{SECRET}\n")
+        self.publish_refused(self.change, "feature", "feat(x): add x", lead, lines=["SECRET_FOUND pull-request body message:1: "])
+
+    def test_secret_only_in_a_merge_commit_is_found(self):
+        other = self.new_change("main@origin", "feat(y): add y\n", "y.txt", "y\n")
+        self.jj("new", self.change, other, "-m", "merge x and y\n")
+        (self.work / "x.txt").write_text(f"{SECRET}\n")
+        self.jj("new")
+        merge = self.jj("log", "-r", "@-", "--no-graph", "-T", "change_id").strip()
+        self.publish_refused(merge, "feature", "feat(x): add x", lines=[(merge, "x.txt:1: ")])
+
+    def test_secret_beside_a_git_warning_is_found(self):
+        attributes, warning = GIT_WARNING
+        (self.work / ".git" / "info").mkdir(exist_ok=True)
+        (self.work / ".git" / "info" / "attributes").write_text(attributes)
+        self.run_(["git", "config", "notes.displayRef", "refs/notes/absent"], cwd=self.work)
+        change = self.new_change("main@origin", "feat(y): add y\n", "y.txt", f"{SECRET}\n")
+        log = self.run_(["git", "log", "-p", "-1", self.commit_of(change)], cwd=self.work)
+        self.assertIn(warning, log.stderr)
+        self.assertIn("notes ref refs/notes/absent is invalid", log.stderr)
+        self.publish_refused(change, "feature", "feat(y): add y", lines=["y.txt:1: github-pat"])
+
+    def test_missing_gitleaks_stops(self):
+        self.env["VANIXIETS_GITLEAKS"] = str(self.root / "absent")
+        self.publish_refused(self.change, "feature", "feat(x): add x", lines=["SECRET_SCAN_FAILED "])
+
+    def test_failing_gitleaks_stops(self):
+        self.env["VANIXIETS_GITLEAKS"] = gitleaks_shim(self.root / "gitleaks", "sys.exit(1)")
+        self.publish_refused(self.change, "feature", "feat(x): add x", lines=["SECRET_SCAN_FAILED gitleaks exited 1"])
+
+    def test_a_commit_the_scan_was_not_given_stops(self):
+        top = self.new_change(self.change, "feat(y): add y\n", "y.txt", "y\n")
+        shim = self.bin_dir / "jj"
+        shim.write_text(
+            "#!/bin/sh\n"
+            f'case "$*" in *--reversed*) "{self.real_jj}" "$@" | tail -n 1;; *) exec "{self.real_jj}" "$@";; esac\n'
+        )
+        shim.chmod(0o755)
+        self.publish_refused(top, "feature", "feat(x): add x", lines=["SECRET_SCAN_FAILED scanned 1 commits, but the push carries 2; nothing pushed"])
+
+    def test_clean_stack_is_scanned_and_published(self):
+        middle = self.new_change(self.change, "feat(y): add y\n", "y.txt", "y\n")
+        top = self.new_change(middle, "feat(z): add z\n", "z.txt", "z\n")
+        result = self.publish(top, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("secret scan: 3 of 3 commits scanned, no secret found\npushed feature at ", result.stdout)
+        self.assertEqual(self.remote_branch("feature"), self.commit_of(top))
+
+    def test_allowed_line_and_path_are_published(self):
+        self.jj("new", "main@origin", "-m", "feat(y): add y\n")
+        (self.work / "y.txt").write_text(f"t = {SECRET}  # gitleaks:allow\n")
+        (self.work / "allowed").mkdir()
+        (self.work / "allowed" / "z.txt").write_text(f"{SECRET}\n")
+        self.jj("new")
+        change = self.jj("log", "-r", "@-", "--no-graph", "-T", "change_id").strip()
+        result = self.publish("--hold", change, "feature", "feat(y): add y")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"secret scan left out in {self.commit_of(change)[:12]}, its path is allowed: allowed/z.txt\n", result.stdout)
+
+    def test_a_new_pull_request_says_that_the_scan_configuration_changes(self):
+        changed = self.new_change(self.change, "chore: allow a path\n", ".gitleaks.toml", GITLEAKS_TOML + "# more\n")
+        top = self.new_change(changed, "chore: allow it no longer\n", ".gitleaks.toml", GITLEAKS_TOML)
+        result = self.publish("--hold", top, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        body = (self.state / "body.md").read_text()
+        self.assertTrue(body.startswith(f"{publish.CONFIG_NOTE}\n\n### feat(x): add x\n"), body)
+        self.assertEqual(self.publish("--print-body", top).stdout, body)
+
+    def test_an_open_pull_request_says_that_the_scan_configuration_changes(self):
+        self.assertEqual(self.publish("--hold", self.change, "feature", "feat(x): add x").returncode, 0)
+        top = self.new_change(self.change, "chore: allow a path\n", ".gitleaks.toml", GITLEAKS_TOML + "# more\n")
+        for _ in range(2):
+            result = self.publish("--hold", top, "feature", "feat(x): add x")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            body = (self.state / "body.md").read_text()
+            self.assertEqual(body.strip(), f"{publish.CONFIG_NOTE}\n\nThe body is wrapped.")
+        self.assertEqual([c[1] for c in self.gh_calls()].count("edit"), 1)
 
     def test_waits_for_the_checkout_lock(self):
         with open(self.env["VANIXIETS_JJ_LOCK"], "a") as lock:
