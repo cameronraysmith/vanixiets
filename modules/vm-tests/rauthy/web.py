@@ -1,5 +1,7 @@
 """Apps, each at an address of its own, and an OpenID provider for modules/vm-tests/rauthy.nix.
 
+modules/vm-tests/matrix-public-paths.nix uses the provider too.
+
 web.py app <port> <issuer> <secrets directory>
     The app <client> is at https://<client>.example.org.
     /<client>/login?…     sends the browser to the issuer, with the query's
@@ -16,7 +18,8 @@ web.py app <port> <issuer> <secrets directory>
     /<client>/logout      sends the browser to the issuer's sign-out
     /verify?token=…       checks an earlier ID token against today's keys
 web.py provider <port> <issuer>
-    signs everybody in as the person named by the last /person?email=…
+    signs everybody in as the person named by the last /person?email=…, whose
+    claims include a `preferred_username` given there
 """
 
 import base64
@@ -190,7 +193,8 @@ def provider(issuer):
 
     def claims():
         email = person["email"]
-        return {
+        named = {name: person[name] for name in ("preferred_username",) if name in person}
+        return named | {
             "sub": hashlib.sha256(email.encode()).hexdigest(),
             "email": email,
             "email_verified": True,

@@ -10,10 +10,10 @@
 #   - coturn: TURN/STUN relay for NAT-traversal fallback
 #   - element-call SPA: Element Call web client served as static assets
 #     with a runtime-substituted config.json
-#   - nginx vhost: single-vhost composition serving SPA at /, Synapse
-#     APIs at /_matrix and /_synapse, lk-jwt-service at /livekit/jwt,
-#     and literal-JSON .well-known/matrix/{server,client} for client
-#     discovery and MSC4143 rtc_foci advertisement
+#   - nginx vhost: single-vhost composition serving SPA at /, the Synapse
+#     paths that clients and the Kanidm sign-in use, lk-jwt-service at
+#     /livekit/jwt, and literal-JSON .well-known/matrix/{server,client}
+#     for client discovery and MSC4143 rtc_foci advertisement
 #
 # Password authentication and shared-secret user provisioning have been
 # removed. The legacy rail consisted of:
@@ -22,10 +22,12 @@
 #   - systemd.services.matrix-synapse-register-users (oneshot)
 #   - services.matrix-synapse.extraConfigFiles entry for the shared secret
 # These were retired in a single deploy together with
-# password_config.enabled = false. Admin recovery for SSO breakage now
-# goes via the synapse admin API
-# (POST /_synapse/admin/v1/reset_password/<user>) which does not depend
-# on the retired secrets.
+# password_config.enabled = false.
+#
+# Synapse's administrator interface answers only on the server itself, at
+# http://127.0.0.1:8008/_synapse/admin, to the access token of a user who is
+# a server administrator. Its reset_password call answers 403 while
+# password_config.enabled is false, so it is no way in when SSO is broken.
 #
 # `vanixiets.secrets` entries are declared inline within this module per the
 # gitea.nix four-part dendritic pattern. The coturn
@@ -48,7 +50,8 @@
 #     both `client` and `federation` resources on localhost, but nginx
 #     exposes only the exact-match `/_matrix/federation/v1/openid/userinfo`
 #     endpoint (required by lk-jwt-service for Element Call OpenID token
-#     validation). All other `/_matrix/federation/` paths return 404,
+#     validation). Every other path under /_matrix/federation, and the
+#     server keys under /_matrix/key, return 404,
 #     federation_domain_whitelist = [ ], enable_registration = false,
 #     password_config.enabled = false (OIDC-only via kanidm).
 {
@@ -67,6 +70,7 @@
     let
       domain = "matrix.scientistexperience.net";
       synapsePort = 8008;
+      synapse = "http://127.0.0.1:${toString synapsePort}";
       lkJwtPort = 8080;
 
       # Element Call SPA overlay. Copies the upstream package and writes
@@ -212,9 +216,7 @@
 
           # Password authentication is disabled. Authentication is OIDC-only
           # via the kanidm IdP; password rotation and the shared-secret
-          # registration oneshot have been retired. Admin recovery for SSO
-          # breakage goes via POST /_synapse/admin/v1/reset_password/<user>,
-          # which does not depend on the retired secrets.
+          # registration oneshot have been retired.
           password_config = {
             enabled = false;
             # Policy block is retained for defense-in-depth: if a future
@@ -484,25 +486,47 @@
             tryFiles = "$uri $uri/ /index.html";
           };
 
-          # Synapse Client-Server API.
-          "/_matrix" = {
-            proxyPass = "http://127.0.0.1:${toString synapsePort}";
-          };
-          # Selectively expose ONLY the federation OpenID userinfo endpoint
-          # (required by lk-jwt-service to validate Element Call OpenID
-          # tokens issued via /openid/request_token). All other federation
-          # paths are denied below. nginx longest-prefix/exact-match rules
-          # ensure the exact-match wins over the deny-prefix.
-          "= /_matrix/federation/v1/openid/userinfo" = {
-            proxyPass = "http://127.0.0.1:${toString synapsePort}";
-          };
-          "/_matrix/federation/" = {
-            extraConfig = "return 404;";
-          };
-          "/_synapse" = {
-            proxyPass = "http://127.0.0.1:${toString synapsePort}";
-          };
+          # Synapse answers at the public name only what is listed here;
+          # everything else under its two prefixes is refused.
+          "/_matrix".extraConfig = "return 404;";
+          "/_synapse".extraConfig = "return 404;";
 
+          # lk-jwt-service validates the OpenID tokens of Element Call
+          # participants here. As below, the path in proxyPass is what
+          # Synapse receives, however the request spelled it.
+          "= /_matrix/federation/v1/openid/userinfo".proxyPass =
+            "${synapse}/_matrix/federation/v1/openid/userinfo";
+
+          # Where Kanidm returns the browser. It is the only page a sign-in
+          # needs while Kanidm is the one identity provider and names the
+          # account; a second provider, confirm_localpart or user consent
+          # adds others under /_synapse/client.
+          "= /_synapse/client/oidc/callback".proxyPass = "${synapse}/_synapse/client/oidc/callback";
+        }
+        # The Client-Server API with its media and fallback sign-in pages.
+        // lib.genAttrs [ "/_matrix/client/" "/_matrix/media/" "/_matrix/static/" ] (_: {
+          # Without a path here nginx forwards the request's own spelling,
+          # which Synapse needs for identifiers holding an encoded slash.
+          proxyPass = synapse;
+          # nginx picks the location after decoding the path and resolving
+          # its dot segments, Synapse routes on the spelling it receives, so
+          # /_synapse/admin/…%2F..%2F..%2F_matrix/client/ would reach the
+          # administrator interface from here.
+          #
+          # Checking only how the request begins assumes that Synapse matches
+          # the path as received, segment by segment, and lets no dot segment,
+          # encoded slash or doubled slash lead out of the prefix it begins
+          # with.
+          #
+          # A request whose path begins with a doubled slash gets 404 here
+          # although it is harmless.
+          extraConfig = ''
+            if ($request_uri !~ "^/_matrix/(client|media|static)/") {
+              return 404;
+            }
+          '';
+        })
+        // {
           # lk-jwt-service: clients POST here to obtain LiveKit room JWTs.
           # Trailing slash on both sides preserves the path remainder.
           "/livekit/jwt/" = {
