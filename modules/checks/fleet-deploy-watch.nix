@@ -281,7 +281,7 @@
             # posting: post.json naming the recorder, as an enrolled host has it.
             posting() {
               mkdir -p "$r/etc/fleet-converge"
-              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-converge"}\n' ${recorder} \
+              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-alerts"}\n' ${recorder} \
                 >"$r/etc/fleet-converge/post.json"
             }
             posts() { if [ -e "$r/posts" ]; then jq -s length "$r/posts"; else echo 0; fi; }
@@ -298,7 +298,7 @@
                 [ "$(posts)" = 1 ] || fail "rejection posted" "$(posts) posts, not 1"
                 jq -e '.back == "yes"' "$r/posts" >/dev/null || fail "rejection posted" "posted before the host was back"
                 jq -e 'any(.args[]; . == "Priority: high")' "$r/posts" >/dev/null || fail "rejection posted" "not posted at high priority"
-                jq -e '.topic == "fleet-converge" and .token == "/fixture/token" and any(.args[]; . == "Title: pyrite rejected main mmmm")
+                jq -e '.topic == "fleet-alerts" and .token == "/fixture/token" and any(.args[]; . == "Title: pyrite rejected main mmmm")
                   and (.message | contains("pyrite") and contains("main mmmm") and contains("failed unit x.service"))' "$r/posts" >/dev/null \
                   || fail "rejection posted" "wrong post: $(cat "$r/posts" 2>/dev/null)"
               fi

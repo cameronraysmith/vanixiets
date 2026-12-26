@@ -137,7 +137,7 @@ The session gets the log and one result; [Deploy delegation](/development/operat
 
 ## What each post means
 
-These come on the ntfy topic `fleet-converge`:
+These come on the ntfy topic `fleet-alerts`, which your phone follows:
 
 | Post | Meaning | Do |
 |---|---|---|
@@ -145,11 +145,6 @@ These come on the ntfy topic `fleet-converge`:
 | `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
 | `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
-
-These come with the other fleet alerts, on the topic `fleet-alerts`:
-
-| Post | Meaning | Do |
-|---|---|---|
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
 | `ConvergenceBehind` | The server should have the release by now and does not. Nothing holds it. | On the server, run `sudo comin status` and read the end of `/var/log/fleet-converge-gate.log`. Deploying the release brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |

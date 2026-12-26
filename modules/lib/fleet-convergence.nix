@@ -116,8 +116,8 @@ let
   postConfigEtc = "fleet-converge/post.json";
   nixbotMetrics = "http://127.0.0.1:9180/metrics";
   # The ntfy topic every convergence outcome is posted to, with the alerter
-  # token.
-  topic = "fleet-converge";
+  # token: the one the operator's phone follows, the alert evaluator's.
+  topic = "fleet-alerts";
 
   # The waves as the spec orders them. `waves` is judged against this list, so
   # a change to either alone fails the machine checks.
