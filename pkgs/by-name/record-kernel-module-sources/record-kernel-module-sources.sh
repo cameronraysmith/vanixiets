@@ -5,7 +5,7 @@ case "${1:-}" in -h | --help) echo "$usage"; exit 0 ;; esac
 # checkout and writes it over that checkout's record. Run only after
 # revalidating as pkgs/kernel-modules/README.md says.
 repo=$(realpath "${1:-.}")
-if [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" != "$repo" ] ||
+if [ "$(cd "$repo" && vanixiets-root 2>/dev/null)" != "$repo" ] ||
   [ ! -f "$repo/pkgs/kernel-modules/README.md" ]; then
   echo "record-kernel-module-sources: $repo is not the root of a vanixiets checkout" >&2
   echo "$usage" >&2

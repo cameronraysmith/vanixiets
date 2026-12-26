@@ -18,6 +18,7 @@
             name = "skills-marketplace-write";
             runtimeInputs = [
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.coreutils
             ];
             # Reached through config.packages: the perSystem pkgs does not

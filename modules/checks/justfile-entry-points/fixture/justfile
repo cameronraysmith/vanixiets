@@ -11,7 +11,7 @@ app *args:
 
 [positional-arguments]
 pinned-app *args:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- "$@"
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#publish" -- "$@"
 
 system-pin:
     nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).treefmt

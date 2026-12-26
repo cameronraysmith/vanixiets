@@ -7,7 +7,7 @@ Usage: eval-cost --attr ATTR --before REV --after REV [--runs N]
                  [--mode drv|keys] [--label LABEL]
 
 Measures the evaluation cost of ATTR at two commits, read through
-git+file://<repo>?rev=<commit>, with the fleet's stock Nix ($NIX_STOCK).
+<repo>?rev=<commit>, with the fleet's stock Nix ($NIX_STOCK).
 Each commit is first evaluated once untimed (the warm-up copies the flake to
 the store); then N rounds (default 2) of before, after, each a fresh process
 with NIX_SHOW_STATS=1, its own NIX_SHOW_STATS_PATH and the evaluation cache
@@ -51,7 +51,7 @@ case $mode in drv | keys) ;; *) die "--mode must be drv or keys" ;; esac
 case $runs in '' | *[!0-9]* | 0) die "--runs must be a positive integer" ;; esac
 [ -n "$label" ] || label=$(printf '%s' "$attr" | tr -c 'A-Za-z0-9_-' '-')
 
-repo=$(git rev-parse --show-toplevel) || die "not in a git repository"
+repo=$(vanixiets-root) || die "not in a git repository"
 before=$(git -C "$repo" rev-parse --verify --quiet "$before^{commit}") || die "--before does not name a commit"
 after=$(git -C "$repo" rev-parse --verify --quiet "$after^{commit}") || die "--after does not name a commit"
 
@@ -87,7 +87,7 @@ others=$(ps -A -o pid= -o command= | awk -v self=$$ '$1 != self && /nix-eval-job
 
 # evaluate COMMIT: one evaluation of ATTR at COMMIT, output discarded.
 evaluate() {
-  local ref="git+file://$repo?rev=$1"
+  local ref="$repo?rev=$1"
   case $mode in
     drv) "$NIX_STOCK" eval --option eval-cache false --raw "$ref#$attr.drvPath" ;;
     keys) "$NIX_STOCK" eval --option eval-cache false --json "$ref#$attr" --apply builtins.attrNames ;;
@@ -95,7 +95,7 @@ evaluate() {
 }
 
 for c in "$before" "$after"; do
-  "$NIX_STOCK" flake metadata "git+file://$repo?rev=$c" >/dev/null 2>>"$tmp/err" ||
+  "$NIX_STOCK" flake metadata "$repo?rev=$c" >/dev/null 2>>"$tmp/err" ||
     { tail -5 "$tmp/err" >&2; die "flake metadata failed at $c"; }
   evaluate "$c" || { tail -5 "$tmp/err" >&2; die "warm-up evaluation failed at $c"; }
 done

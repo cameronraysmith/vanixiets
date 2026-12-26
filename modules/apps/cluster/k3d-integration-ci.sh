@@ -44,7 +44,7 @@ EOF
     ;;
 esac
 
-repo_root=$(git rev-parse --show-toplevel)
+repo_root=$(vanixiets-root)
 cd "$repo_root"
 
 echo "=== Phase 1: Build manifests with local repo URL ==="

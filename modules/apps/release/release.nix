@@ -45,6 +45,7 @@
             runtimeInputs = [
               pkgs.nodejs-slim
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.jq
               pkgs.gnugrep
               pkgs.coreutils

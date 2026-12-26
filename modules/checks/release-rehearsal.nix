@@ -166,7 +166,8 @@
             # it never opts in to semantic-release.
             seed="$TMPDIR/seed"
             git init --quiet -b main "$seed"
-            mkdir -p "$seed/packages/docs/src" "$seed/packages/worker"
+            mkdir -p "$seed/packages/docs/src" "$seed/packages/worker" "$seed/modules/lib"
+            touch "$seed/modules/lib/_fleet-source.nix"
             cp ${../../packages/docs/package.json} "$seed/packages/docs/package.json"
             echo '{"name": "@vanixiets/worker", "private": true}' > "$seed/packages/worker/package.json"
             echo "# docs" > "$seed/packages/docs/src/index.md"
@@ -276,7 +277,8 @@
               local scratch spec
               scratch="$(mktemp -d "$TMPDIR/list.XXXXXX")"
               git init --quiet -b main "$scratch"
-              mkdir -p "$scratch/packages"
+              mkdir -p "$scratch/packages" "$scratch/modules/lib"
+              touch "$scratch/modules/lib/_fleet-source.nix"
               for spec in "$@"; do
                 mkdir -p "$scratch/packages/''${spec%%=*}"
                 printf '%s\n' "''${spec#*=}" > "$scratch/packages/''${spec%%=*}/package.json"

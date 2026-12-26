@@ -70,7 +70,7 @@ topology-generate:
 
 [doc('Regenerate the committed recipe reference, packages/docs/src/content/docs/reference/justfile-recipes.md, from just --dump with the justfile-reference app as of origin/main, rewriting that file in place; justfile-reference-fresh fails until it is committed')]
 reference:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#justfile-reference" -- packages/docs/src/content/docs/reference/justfile-recipes.md
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#justfile-reference" -- packages/docs/src/content/docs/reference/justfile-recipes.md
 
 [doc('Run all documentation tests; nixbot builds them as checks.<system>.package-vanixiets-docs-test-*')]
 [working-directory('packages/docs')]

@@ -75,7 +75,7 @@ activate *FLAGS:
 [group('activation')]
 [positional-arguments]
 release *args:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#release-deploy" -- "$@"
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#release-deploy" -- "$@"
 
 ## nix
 
@@ -135,7 +135,7 @@ drv-diff-rejudge dir allow="":
 [group('agents')]
 [positional-arguments]
 comment-gate rev:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#comment-gate" -- --rev "$1"
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#comment-gate" -- --rev "$1"
 
 # Like comment-gate, it runs as of origin/main; try a change to the gate with
 # `nix run .#prose-gate -- --rev <change>`.
@@ -153,11 +153,11 @@ prose-gate rev:
 [group('agents')]
 [positional-arguments]
 publish +args:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#publish" -- "$@"
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#publish" -- "$@"
 
 # Usage: just rebuild-join [--no-restack] xsywxmsu
 [doc("Restack a development join's chains onto main@origin and rebuild the join, with the app as of origin/main")]
 [group('agents')]
 [positional-arguments]
 rebuild-join +args:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#rebuild-join" -- "$@"
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#rebuild-join" -- "$@"
