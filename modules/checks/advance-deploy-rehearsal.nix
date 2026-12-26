@@ -162,19 +162,33 @@ let
       ];
       fails = [ "off-main-release" ];
     };
-    nameless-deploy-first = {
+    first-parents-read = {
       branch = [
-        "if released is None:"
-        "if False:"
+        ''"rev-list", "--topo-order"''
+        ''"rev-list", "--first-parent", "--topo-order"''
       ];
-      fails = [ "nameless-deploy" ];
+      fails = [ "backwards-on-stray" ];
+    };
+    strays-believed = {
+      branch = [
+        "                continue\n"
+        "                pass\n"
+      ];
+      fails = [
+        "on-stray"
+        "backwards-on-stray"
+      ];
     };
     backwards-moved = {
       branch = [
         "if current is not None and not is_ancestor(current, main):"
         "if False:"
       ];
-      fails = [ "backwards" ];
+      fails = [
+        "backwards"
+        "on-trailered"
+        "backwards-on-stray"
+      ];
     };
   };
 in
@@ -368,6 +382,8 @@ in
               state "$p6" "$trailered" "$on_trailered"
               run move --allowed-signers ${releases}/allowed
               [ "$status $(head_of deploy)" = "0 $on_trailered" ] || fail on-trailered "status $status: $said"
+              state "$p6" "$trailered" "$back_on_trailered"
+              stays on-trailered 1 "does not descend from the released main" move --allowed-signers ${releases}/allowed
               state "$p5" "$forward" "$forward"
               stays move-again 0 "nothing to move" move --allowed-signers ${releases}/allowed
 
@@ -396,8 +412,12 @@ in
               stays first-with-more 1 "has other parents than its Main: commit alone" move --allowed-signers ${releases}/allowed
               state "$pside" "$first" "$off_main"
               stays off-main-release 1 "is not on main, though deploy-proposed names it" move --allowed-signers ${releases}/allowed
-              state "$p5" "$nameless" "$on_nameless"
-              stays nameless-deploy 1 "the deploy head ''${nameless:0:12} names no single Main: commit" move --allowed-signers ${releases}/allowed
+              moves on-nameless "$nameless" "$on_nameless"
+              # A stray commit names main's newest commit, with the older
+              # release as its first parent and the newer as its second.
+              moves on-stray "$stray" "$on_stray"
+              state "$p5" "$stray" "$back_on_stray"
+              stays backwards-on-stray 1 "does not descend from the released main ''${c5:0:12}" move --allowed-signers ${releases}/allowed
               state "$p5" "$forward" "$first"
               stays first-on-deploy 1 "is not on the deploy head ''${forward:0:12}" move --allowed-signers ${releases}/allowed
               state "$p5" "$forward" "$backwards"

@@ -56,7 +56,7 @@ Run by its onPush trigger for a pushed commit *C*, `advance-deploy` SHALL push t
 
 ### Requirement: Only the advance effect moves the deploy branch, and only forward
 
-`advance-deploy`'s move SHALL fast-forward `deploy`, without force, to the head *S* of `deploy-signed` only when *S* verifies against `flake.lib.fleetConvergence.signers`, has the shape of a release commit, names as `Main:` a commit that `deploy-proposed` proposed and that is an ancestor of `main` as just fetched, and has as first parent the current `deploy` head, which names one `Main:` commit. Otherwise it SHALL move nothing and say which rule refused.
+`advance-deploy`'s move SHALL fast-forward `deploy`, without force, to the head *S* of `deploy-signed` only when *S* verifies against `flake.lib.fleetConvergence.signers`, has the shape of a release commit, names as `Main:` a commit that `deploy-proposed` proposed and that is an ancestor of `main` as just fetched, that descends from the `Main:` commit of the newest release on `deploy`, and has as first parent the current `deploy` head. Otherwise it SHALL move nothing and say which rule refused.
 
 **Reason for the ancestor of main**: `deploy-proposed` is unsigned, so whoever can push to it could propose a commit of his own.
 
@@ -67,7 +67,7 @@ Run by its onPush trigger for a pushed commit *C*, `advance-deploy` SHALL push t
 - **THEN** `deploy` advances to that commit, and a second run moves nothing
 
 #### Scenario: a hand-in that is not a release
-- **WHEN** the head of `deploy-signed` is unsigned, is signed by a key the file does not list, carries a tree other than its `Main:` commit's, names a `Main:` commit that was not proposed, names a proposed one that is not an ancestor of `main`, or does not have the current `deploy` head as its first parent; and when the current `deploy` head carries no `Main:` trailer, or two
+- **WHEN** the head of `deploy-signed` is unsigned, is signed by a key the file does not list, carries a tree other than its `Main:` commit's, names a `Main:` commit that was not proposed, names a proposed one that is not an ancestor of `main`, does not descend from the newest release's, or does not have the current `deploy` head as its first parent
 - **THEN** each leaves `deploy` where it was, and the run says which rule refused; a mutant that does not compare with `main` moves `deploy` to the commit off `main` and fails the check
 
 ### Requirement: The move runs on the hand-in, from main's code
@@ -116,11 +116,29 @@ When no `deploy-proposed` branch exists, `advance-deploy` run for a pushed commi
 
 ### Requirement: Each deploy commit carries main's tree and names its main commit
 
-A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`. The one trailer it MAY carry besides, after it, is `Servers: all at once`. The release command SHALL create no other shape, and `advance-deploy` SHALL move `deploy` to no other.
+A release commit for *C*, the only kind of commit the release command and `advance-deploy` put on `deploy`, SHALL have *C*'s tree, the current `deploy` head as first parent, *C* as second parent, and the trailer `Main: <C>`. The one trailer it MAY carry besides, after it, is `Servers: all at once`. The release command SHALL create no other shape, and `advance-deploy` SHALL move `deploy` to no other.
 
 #### Scenario: a forward release
 - **WHEN** `checks.release-deploy-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit, and `checks.advance-deploy-rehearsal` runs the scheduled program on the result
 - **THEN** `deploy` advances to a commit with that tree, those parents and that trailer alone
+
+### Requirement: A commit on deploy that is no release holds up no release
+
+The newest release on `deploy` SHALL be the newest commit, along every parent and without `main`'s own commits, that verifies against `flake.lib.fleetConvergence.signers` and names one `Main:` commit. The release command, the move, the fleet deployer and the record of releases SHALL pass by any other commit there, whatever it names and whichever of its parents comes first. The release command SHALL list the commits it passes by, and SHALL release on top of them, also when the newest release already names the same `main` commit. When no commit on `deploy` verifies, the release command SHALL say that it sees no release and cannot tell whether the commit is older than what the hosts run, and MAY release; the fleet deployer SHALL refuse.
+
+**Reason**: comin refuses such a commit and takes the next release on top of it, without a restart. It refuses a branch that was moved back, so moving `deploy` back to be rid of the commit would do the harm the commit cannot. A release's tree is its `Main:` commit's, so it carries nothing of what it stands on.
+
+#### Scenario: a stray commit hides the newer release behind an older one
+- **WHEN** `deploy`'s head is an unsigned commit that names the newest commit of `main` and whose first parent is the older of two releases, its second the newer, and the rehearsals run the release command, the move and the record of releases on it
+- **THEN** each takes the newer release for the newest: a release of its commit or a later one goes on top, one of an earlier commit is refused, and the record holds each release once; mutants that believe the stray commit, or follow first parents alone, fail
+
+#### Scenario: no commit verifies
+- **WHEN** `deploy` holds only a commit signed by a key that is not listed, as after a steering key was replaced, and the rehearsal runs the release command
+- **THEN** it warns in those words before it asks for `yes`, not with the list of stray commits; a mutant without the warning fails
+
+#### Scenario: a stray commit during a deploy
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys while an unsigned commit that names a newer `main` commit stands on the release
+- **THEN** a request that names no commit deploys the release's commit, and one that names the newer commit is refused
 
 ### Requirement: A release goes to every server at once
 
@@ -134,7 +152,7 @@ Every converging host SHALL follow `deploy`, and `advance-deploy` SHALL move no 
 
 ### Requirement: A release is one steering-key signature on one deploy commit
 
-A person at a workstation SHALL start the release command. It SHALL create a release commit only for a commit that `deploy-proposed` proposed, that is an ancestor of `main` as just fetched and that descends from the current `deploy` head's `Main:` commit, sign that one commit with a steering key as an SSH signature in namespace `git`, verify it against `flake.lib.fleetConvergence.signers`, and push it to `deploy-signed`. It SHALL first print the commit and the merges it adds.
+A person at a workstation SHALL start the release command. It SHALL create a release commit only for a commit that `deploy-proposed` proposed, that is an ancestor of `main` as just fetched and that descends from the `Main:` commit of the newest release on `deploy`, sign that one commit with a steering key as an SSH signature in namespace `git`, verify it against `flake.lib.fleetConvergence.signers`, and push it to `deploy-signed`. It SHALL first print the commit and the merges it adds.
 
 **Reason**: one signature releases its `Main:` commit and every merge before it, to every host: not one per merge, and not one per host, since every host follows the same branch.
 
@@ -956,7 +974,7 @@ A host's target in `ConvergenceBehind` SHALL be the `Main:` commit of the newest
 
 ### Requirement: The telemetry store records each release
 
-The dev-loop collection on magnetite SHALL copy into `devloop.release` one row per commit on the first-parent history of `deploy` that verifies against `flake.lib.fleetConvergence.signers`, holding the release commit, its `Main:` commit, its commit time and its `position`, its place on `deploy` counted from the first, by which releases SHALL be ordered. It SHALL write no row for a commit that does not verify.
+The dev-loop collection on magnetite SHALL copy into `devloop.release` one row per commit of `deploy`, `main`'s own left out, that verifies against `flake.lib.fleetConvergence.signers`, holding the release commit, its `Main:` commit, its commit time and its `position`, the number of `deploy`'s own commits it holds along every parent, by which releases SHALL be ordered. It SHALL write no row for a commit that does not verify.
 
 **Reason**: until the decision of 2026-12-17 a host's target was a `main` build, which the store already held. A release is made outside the build service, so the store needs its own record of it. Decided at the review of this revision on 2026-12-21.
 
@@ -968,7 +986,7 @@ The dev-loop collection on magnetite SHALL copy into `devloop.release` one row p
 
 The dev-loop collection on magnetite SHALL record the head of `deploy` in `devloop.deploy_head` at each run. The fleet-alert rule `DeployHeadUnverified`, at warning, SHALL answer a row naming that head while the newest recorded head has no row in `devloop.release`.
 
-**Reason**: `advance-deploy` verifies a hand-in before it moves `deploy`, so a head that is no release means that the effect, the App's key or the forge misbehaved. comin refuses such a head at fetch and no gate runs, so no host reports it. Decided at the review of this revision on 2026-12-21; it restores what the operator's approval of 2026-12-04 rested on, that an unsigned head on `deploy` is surfaced.
+**Reason**: `advance-deploy` verifies a hand-in before it moves `deploy`, so a head that is no release means that the effect, the App's key or the forge misbehaved. comin refuses such a head at fetch and no gate runs, so no host reports it. It ends with the next release, which goes on top of the commit. Decided at the review of this revision on 2026-12-21; it restores what the operator's approval of 2026-12-04 rested on, that an unsigned head on `deploy` is surfaced.
 
 #### Scenario: an unsigned head above two releases
 - **WHEN** `vmTests.x86_64-linux.devloop-ingest` runs the collection and then the rule against a fixture repository whose `deploy` holds two release commits and, above them, an unsigned head

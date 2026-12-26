@@ -152,9 +152,26 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
 | `ConvergenceBehind` | The server should have the release by now and does not. No hold, missing push deploy or missing machine key keeps it back. | On the server, read the end of `/var/log/fleet-converge-gate.log`. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power. Otherwise run `sudo comin status` too. Deploying the release brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |
-| `DeployHeadUnverified` | The newest commit on `deploy` is not a release you signed. The servers refuse it. | Release nothing until you know where it came from. Look at the branch's commits on GitHub and the last `advance-deploy` runs. If you have just begun to sign with a new key, deploy magnetite, and the alert ends. |
+| `DeployHeadUnverified` | The newest commit on `deploy` is not a release you signed. The servers refuse it. | See [A commit on `deploy` that is not yours](#a-commit-on-deploy-that-is-not-yours). If you have just begun to sign with a new key, deploy magnetite, and the alert ends. |
 
 Every request to the fleet deployer also posts its result to `fleet-deploy`.
+
+## A commit on `deploy` that is not yours
+
+`DeployHeadUnverified` names it. No server runs it, it holds nothing up, and there is nothing to do at once.
+
+Your next `just release` lists every such commit, goes on top of them and carries nothing of their files. The alert then ends.
+To end it sooner, run `just release` without anything new to release: it signs the current commit again.
+
+If the alert is still there after that release, or comes back, something keeps writing to the branch.
+Then find out what: look at the branch's commits on GitHub and the last `advance-deploy` runs. Only that job can write the branch.
+
+Never move `deploy` back to be rid of the commit. The servers would refuse the branch until comin is started again on each.
+
+### No commit on `deploy` is signed by a listed key
+
+`just release` then says that it sees no release and cannot tell whether the commit it offers is older than what the servers run.
+That is expected right after you replaced a steering key. If you replaced none, answer `no` and ask.
 
 ## A server that does not take a release
 

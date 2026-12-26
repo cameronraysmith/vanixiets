@@ -32,8 +32,8 @@ writes, when S
   - carries `Main: <C>` as its only trailer, C's tree, and as parents the
     current `deploy` head and C, or C alone while no `deploy` branch exists;
   - names a C that `deploy-proposed` names, that is on main, and that
-    descends from the Main: commit of the current `deploy` head, which must
-    name one.
+    descends from the Main: commit of the newest release on `deploy`; what
+    stands there without being a release is passed by.
 It ends with exit 0 when there is no `deploy-signed` or `deploy` is already
 at S. A refusal says which rule S breaks, exits 1 and moves nothing.
 """
@@ -57,7 +57,7 @@ from deploy_branch import (
     out,
     proposed_mains,
     push,
-    released_main,
+    released,
     remote_heads,
     require_releasable,
     require_release,
@@ -149,7 +149,7 @@ def move(remote, allowed_signers, private):
     proposed = fetch_branch(PROPOSED)
     if proposed is None:
         raise Refusal(f"{PROPOSED} does not exist, so main {main[:12]} was not proposed")
-    require_releasable(main, released_main(head), proposed_mains(proposed))
+    require_releasable(main, released(head, allowed_signers)[0], proposed_mains(proposed))
     push(DEPLOY, signed)
     print(f"{moved(DEPLOY, head, signed)}, the release of main {main[:12]}")
 

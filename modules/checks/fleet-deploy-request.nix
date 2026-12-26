@@ -250,7 +250,17 @@ in
         newer = {
           deploy = "release $m1 signer";
           request = "$m2";
-          ends = refusedFor "$release[:12]";
+          ends = refusedFor "$m1[:12]";
+        };
+        # A commit that is no release stands on one and names a newer commit.
+        stray = {
+          deploy = "stray";
+          ends = deployedAt "m1";
+        };
+        strayAsked = {
+          deploy = "stray";
+          request = "$m3";
+          ends = refusedFor ''"not released: the newest release is of main"'';
         };
         unmerged = {
           deploy = "release $side signer";
@@ -258,17 +268,17 @@ in
         };
         unsigned = {
           deploy = "release $m3";
-          ends = refusedFor ''" of deploy is not a signed release"'';
+          ends = refusedFor ''" holds no release signed by a key"'';
         };
         # Signed by a key that main's own tree lists.
         offered = {
           deploy = "release $m3 other";
           request = "$m3";
-          ends = refusedFor ''" of deploy is not a signed release"'';
+          ends = refusedFor ''" holds no release signed by a key"'';
         };
         nameless = {
           deploy = "nameless";
-          ends = refusedFor ''"the deploy head"'';
+          ends = refusedFor ''" holds no release signed by a key"'';
         };
         missing = {
           deploy = "true";
@@ -283,14 +293,19 @@ in
       };
       gateMutants = {
         signersOffered = {
-          from = ''self.config["allowedSigners"], f"'';
-          to = ''(Path(self.state / "offered").write_text(output(["git", "show", "refs/heads/main:allowed-signers"])), str(self.state / "offered"))[1], f"'';
+          from = ''released(head, self.config["allowedSigners"])'';
+          to = ''released(head, (Path(self.state / "offered").write_text(output(["git", "show", "refs/heads/main:allowed-signers"])), str(self.state / "offered"))[1])'';
           case = "offered";
         };
         unverified = {
-          from = "            require_verified(head";
-          to = "            (lambda *_: None)(head";
+          from = ''released(head, self.config["allowedSigners"])'';
+          to = ''(__import__("deploy_branch").main_of(head), [])'';
           case = "unsigned";
+        };
+        strayBelieved = {
+          from = ''released(head, self.config["allowedSigners"])'';
+          to = ''(__import__("deploy_branch").main_of(head), [])'';
+          case = "stray";
         };
         missingUnchecked = {
           from = ''if self.config["requireRelease"] else None'';
@@ -2051,6 +2066,10 @@ in
             release() {
               release=$(gate_git -c gpg.format=ssh -c user.signingkey="$gate/''${2:-}" \
                 commit-tree ''${2:+-S} "$1^{tree}" -p "$1" -m "deploy: main $1" -m "Main: $1''${3:+$'\n'$3}")
+            }
+            stray() {
+              release "$m1" signer
+              release=$(gate_git commit-tree "$m3^{tree}" -p "$release" -p "$m3" -m "deploy: main $m3" -m "Main: $m3")
             }
             nameless() {
               release=$(gate_git -c gpg.format=ssh -c user.signingkey="$gate/signer" commit-tree -S "$m1^{tree}" -p "$m1" -m nameless)

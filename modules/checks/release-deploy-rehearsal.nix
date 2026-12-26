@@ -25,7 +25,10 @@ let
         "if current is not None and not is_ancestor(current, main):"
         "if False:"
       ];
-      fails = [ "backwards" ];
+      fails = [
+        "backwards"
+        "stray-backwards"
+      ];
     };
     off-main-allowed = {
       branch = [
@@ -34,12 +37,52 @@ let
       ];
       fails = [ "off-main" ];
     };
-    nameless-deploy-allowed = {
+    strays-believed = {
       branch = [
-        "if released is None:"
-        "if False:"
+        "                continue\n"
+        "                pass\n"
       ];
-      fails = [ "nameless-deploy" ];
+      fails = [
+        "unsigned-deploy"
+        "stray-cleared"
+        "stray-backwards"
+        "other-keys"
+      ];
+    };
+    first-parents-read = {
+      branch = [
+        ''"rev-list", "--topo-order"''
+        ''"rev-list", "--first-parent", "--topo-order"''
+      ];
+      fails = [
+        "stray-backwards"
+        "stray-cleared"
+      ];
+    };
+    stray-left = {
+      program = [
+        "if main == current and not strays:"
+        "if main == current:"
+      ];
+      fails = [ "stray-cleared" ];
+    };
+    stray-unsaid = {
+      program = [
+        "    if current and strays:\n"
+        "    if False:\n"
+      ];
+      fails = [
+        "nameless-deploy"
+        "unsigned-deploy"
+        "stray-cleared"
+      ];
+    };
+    no-release-unsaid = {
+      program = [
+        "        if head:\n            say(f\"  WARNING"
+        "        if False:\n            say(f\"  WARNING"
+      ];
+      fails = [ "other-keys" ];
     };
     unlisted-key-allowed = {
       program = [
@@ -173,7 +216,10 @@ let
         "replaces-foreign"
         "replaces-taken"
         "backwards"
+        "nameless-deploy"
         "unsigned-deploy"
+        "stray-cleared"
+        "other-keys"
         "interrupted-push"
         "proposed-while-reading"
         "batch"
@@ -323,6 +369,10 @@ in
             # A proposal of that commit, shaped as advance-deploy makes one.
             pside=$(commit origin.git "$side" "$side" none "$p5" "$side")
             nameless=$(git -C origin.git commit-tree "$c1^{tree}" -p "$r1" -m "names no main commit")
+            # A commit that is no release names main's newest commit and has
+            # the older release as its first parent, the newer as its second.
+            stray=$(commit origin.git "$c6" "$c6" none "$r1" "$r5" "$c6")
+            lone=$(commit origin.git "$c1" "$c1" unlisted "$c1")
 
             # batch.git: on c1, a merge-queue batch of three pull requests: a
             # person's commit, 17 updates by a machine, and a person's commit
@@ -468,7 +518,7 @@ in
               state "$pside" "$r1" "$r1"
               refused off-main "''${side:0:12} is not on main, though deploy-proposed names it" "yes\n"
               state "$p5" "$nameless" -
-              refused nameless-deploy "names no single Main: commit; a person must look at it" "yes\n"
+              released nameless-deploy "$c5" "$nameless $c5" "WARNING: 1 commit on deploy above the newest release"
 
               state "$p5" "$r1" "$foreign"
               released replaces-foreign "$c5" "$r1 $c5" "$foreign, which cannot be released"
@@ -476,11 +526,13 @@ in
               released replaces-taken "$c6" "$r5 $c6" "$r1, which cannot be released"
               refused backwards "main ''${c3:0:12} does not descend from the released main ''${c5:0:12}" "yes\n" "$c3"
               state "$p5" "$foreign" -
-              run ""
-              case=unsigned-deploy
-              [[ $said = *"is the current release"* ]] || fail unsigned-deploy "$said"
-              state "$p6" "$foreign" -
-              released unsigned-deploy "$c6" "$foreign $c6" "WARNING: the deploy head is signed by none of the steering keys"
+              released unsigned-deploy "$c5" "$foreign $c5" "WARNING: 1 commit on deploy above the newest release"
+              state "$p5" "$stray" -
+              released stray-cleared "$c5" "$stray $c5" "WARNING: 1 commit on deploy above the newest release"
+              refused stray-backwards "main ''${c3:0:12} does not descend from the released main ''${c5:0:12}" "yes\n" "$c3"
+              state "$p5" "$lone" -
+              released other-keys "$c5" "$lone $c5" "WARNING: no commit on deploy is signed by a listed steering key, so this program sees no release"
+              [[ $said != *"above the newest release"* ]] || fail other-keys "$said"
 
               state "$p5" "$r1" "$r1"
               rm "$dir"/device/handles/*; cp keys/unlisted keys/unlisted.pub "$dir/device/handles/"
@@ -635,6 +687,9 @@ in
               nameless=$(git -C "$repository" commit-tree "$c1^{tree}" -p "$first" -m "names no main commit")
               echo "nameless=$nameless on_nameless=$(on "$c5" "$c5" steering "$nameless" "$c5")"
               echo "trailered=$trailered on_trailered=$(on "$c6" "$c6" steering "$trailered" "$c6") p6=$p6"
+              echo "back_on_trailered=$(on "$c3" "$c3" steering "$trailered" "$c3")"
+              stray=$(on "$c6" "$c6" none "$first" "$forward" "$c6")
+              echo "stray=$stray on_stray=$(on "$c5" "$c5" steering "$stray" "$c5") back_on_stray=$(on "$c3" "$c3" steering "$stray" "$c3")"
             } >ids
             mkdir $out
             cp ids allowed $out/

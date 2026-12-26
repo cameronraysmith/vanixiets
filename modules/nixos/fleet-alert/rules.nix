@@ -1270,7 +1270,7 @@ in
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "The newest commit on the branch deploy, where servers take their releases from, is not a release you signed. Only nixbot's advance-deploy job can write that branch, and it checks your signature first, so that job, its GitHub credential or GitHub itself went wrong. Servers that follow releases check the signature too and refuse this commit. Look at ${repositoryUrl}/commits/deploy and at the last advance-deploy runs on nixbot's effects page, and release nothing until you know where the commit came from. If you just started signing with a new security key, deploy magnetite: this then ends by itself";
+          annotations.summary = "The newest commit on the branch deploy, where servers take their releases from, is not a release you signed. Nothing to do now: servers that follow releases refuse this commit and keep what they run, and your next just release lists it and goes on top of it, which ends this. Do not move the branch back. If this is still here, or back, after that release, something keeps writing to the branch: only nixbot's advance-deploy job can, so look at ${repositoryUrl}/commits/deploy and at its last runs on nixbot's effects page. If you just started signing with a new security key, deploy magnetite: this then ends by itself too";
         }
         # A login a collecting NixOS host's sshd accepted by a method other
         # than a public key, or with a key the declared set

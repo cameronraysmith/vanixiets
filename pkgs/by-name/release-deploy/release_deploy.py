@@ -13,6 +13,8 @@ without the merge commits, whose number it gives; commits whose author has an
 as parents, the `deploy` head and the commit, or the commit alone for the
 first release), signs it, verifies it against FILE, and pushes it to
 `deploy-signed`. advance-deploy starts on that push and moves `deploy` there.
+Commits on `deploy` that are no releases are listed and passed by: the new
+release goes on top of them, and may then release the current commit again.
 
 Every server that follows releases, each a --server, takes the release as
 soon as its own rules allow, and none waits for another.
@@ -52,12 +54,11 @@ from deploy_branch import (
     git,
     out,
     proposed_mains,
-    released_main,
+    released,
     remote_head,
     require_releasable,
     require_release,
     require_signer,
-    require_verified,
 )
 
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
@@ -139,14 +140,6 @@ def choose(asked, proposed):
     if found.returncode != 0:
         raise Refusal(f"{asked} names no known commit")
     return found.stdout.strip()
-
-
-def verifies(commit, allowed_signers):
-    try:
-        require_verified(commit, allowed_signers, "")
-    except Refusal:
-        return False
-    return True
 
 
 def waiting(signed, head, allowed_signers):
@@ -233,8 +226,11 @@ def release(remote, allowed_signers, machines, servers, given, asked, private):
         raise Refusal(f"{PROPOSED} does not exist: no main commit was proposed yet")
     proposed = proposed_mains(line)
     main = choose(asked, proposed)
-    current = released_main(head)
-    if main == current:
+    if head:
+        held = commits(int(out("rev-list", "--count", head, "--not", "refs/heads/main")))
+        say(f"Looking for the newest release on {DEPLOY}, which holds {held} of its own; each signature is checked until it is found.")
+    current, strays = released(head, allowed_signers)
+    if main == current and not strays:
         say(f"release-deploy: main {main[:12]} is the current release; nothing to release")
         return 0
     require_releasable(main, current, proposed)
@@ -249,13 +245,17 @@ def release(remote, allowed_signers, machines, servers, given, asked, private):
     if newer:
         say(f"  not the newest: {newer} newer proposed commit{'s stay' if newer > 1 else ' stays'} unreleased")
     if current is None:
-        say(f"  the first release: it covers everything on main up to this commit, {commits(int(out('rev-list', '--count', '--no-merges', main)))} since the repository's first, the newest being")
+        if head:
+            say(f"  WARNING: no commit on {DEPLOY} is signed by a listed steering key, so this program sees no release and cannot say whether this commit is older than what the servers run. That is expected right after a steering key was replaced. If you replaced none, stop here and ask.")
+        say(f"  {'what it adds cannot be listed' if head else 'the first release'}: it covers everything on main up to this commit, {commits(int(out('rev-list', '--count', '--no-merges', main)))} since the repository's first, the newest being")
         say(changes(main, "--no-merges", "-1")[0][0][1])
     else:
         say(f"  on the current release, main {current[:12]} (deploy {head[:12]})")
-        if not verifies(head, allowed_signers):
-            say(f"  WARNING: the {DEPLOY} head is signed by none of the steering keys, so no host took it")
         say_added(f"{current[:12]}..{main[:12]}", machines)
+    if current and strays:
+        say(f"  WARNING: {commits(len(strays))} on {DEPLOY} above the newest release, signed by no steering key or naming no single main commit. No server takes them; this release goes on top and carries nothing of their files:")
+        for commit in strays[:UPDATES_SHOWN]:
+            say("    " + "".join(c if c.isprintable() else "?" for c in out("log", "-1", "--format=%h %cs %an: %s", commit)))
     say(f"  {SIGNED} holds {holds}")
     say(f"  TO {names(servers)}: each takes it as soon as its own rules allow, whether or not another rejects it.")
     try:
