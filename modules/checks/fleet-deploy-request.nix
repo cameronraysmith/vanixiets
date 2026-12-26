@@ -1337,11 +1337,11 @@ in
         ) || failed=1
       '';
       readsFirst = {
-        from = "            self.hold(machine, target, request, commit, closure)\n";
-        to = "            self.give_way(machine, target)\n            self.hold(machine, target, request, commit, closure)\n";
+        from = "        self.hold(machine, target, request, commit, closure)\n";
+        to = "        self.give_way(machine, target)\n        self.hold(machine, target, request, commit, closure)\n";
         and = [
           {
-            from = "                self.give_way(machine, target)\n";
+            from = "            self.give_way(machine, target)\n";
             to = "";
           }
           {
