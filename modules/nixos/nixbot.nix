@@ -74,6 +74,10 @@ in
   # would not run: the shared-build-effects patch gives each such commit the
   # effects step under its own branch. It rewrites lines that the
   # gated-reuse-effects-summary patch adds, so it applies after that one.
+  # Neither gave such a commit's onEvent effects their run: a pull request
+  # sharing a build got no build_finished, so a required status set by one
+  # never came and the queue waited for ever. The shared-build-events patch
+  # delivers the events to each sharing head once, after the two before it.
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
   #
@@ -89,6 +93,7 @@ in
     ./nixbot-upload-local-outputs.patch
     ./nixbot-pushed-branch.patch
     ./nixbot-shared-build-effects.patch
+    ./nixbot-shared-build-events.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with

@@ -36,6 +36,13 @@
 # mutant changes the answer. That it is queried on Mondays only is
 # checks.x86_64-linux.fleet-alert's.
 #
+# The rules that read nixbot's builds, rendered for a build repository of its
+# own (flake.lib.fleetConvergence.built): the builds it made and those the
+# followed repository made count together, each under its own check names, and
+# neither repository's checks are taken for the other's. With the servers
+# following another address too, the former repository's builds count only
+# while `builtBefore` names it.
+#
 # SshLoginWithUndeclaredKey: over a set of its own it returns exactly the
 # logins by an undeclared key, a declared key on another account, host or
 # key type, another method or null fields, received in the last 12 h
@@ -64,6 +71,9 @@
 { self, lib, ... }:
 let
   inherit (self.lib) devloopCollection otelCollectorSchema;
+  # The rules as they read one repository, the one the fixture rows name, so a
+  # change of flake.lib.fleetConvergence's repositories changes no case.
+  plan = self.lib.nixbotBuilds.onlyIn "cameronraysmith/vanixiets" self.lib.fleetConvergence;
   # Fixture convergence: the hosts each case reads, all enrolled but the
   # observer (observe-only) and fx-other.
   hosts = [
@@ -83,12 +93,26 @@ let
     "fx-observer"
     "fx-other"
   ];
-  fixture = self.lib.fleetConvergence // {
+  fixture = plan // {
     inherit hosts;
     enrolled = lib.remove "fx-other" hosts;
     observeOnly = [ "fx-observer" ];
     laptops = [ ];
   };
+  # nixbot building another repository, whose flake prefixes the check names.
+  switched =
+    convergence:
+    convergence
+    // {
+      built = {
+        slug = "example/builder";
+        attrPrefix = "member-";
+      };
+    };
+  # The servers follow a new address too, which the plan does not remember
+  # (`forgotten`) or does (`moved`).
+  forgotten = convergence: switched convergence // { sourceSlug = "example/followed"; };
+  moved = convergence: forgotten convergence // { builtBefore = [ convergence.built ]; };
   # ConvergenceBehind's hosts, each a 4 h holding time.
   behindFixture = fixture // {
     hosts = behindFixture.enrolled;
@@ -114,9 +138,9 @@ let
       }).rules;
   dailyListOf = convergenceRuleOf "ConvergenceHeldOrWaiting";
   keyRuleOf = convergenceRuleOf "ConvergenceWaitingForKey";
-  awaitedRule = convergenceRuleOf "ReleaseAwaited" self.lib.fleetConvergence;
-  headRule = convergenceRuleOf "DeployHeadUnverified" self.lib.fleetConvergence;
-  deployed = dailyListOf self.lib.fleetConvergence;
+  awaitedRule = convergenceRuleOf "ReleaseAwaited" plan;
+  headRule = convergenceRuleOf "DeployHeadUnverified" plan;
+  deployed = dailyListOf plan;
   nobody = convergence: convergence // { enrolled = [ ]; };
   # Throwaway credentials of this test's store only.
   passwords = {
@@ -149,6 +173,8 @@ let
       "checks.x86_64-linux.fx-project" = "small";
       # three runs of 420 s that finished 32 days ago
       "checks.x86_64-linux.fx-old" = "medium";
+      # two runs of 420 s, and two in the repository that builds after a switch
+      "checks.x86_64-linux.fx-moved" = "medium";
       # three runs of 420 s that finished today
       "checks.x86_64-linux.fx-today" = "medium";
     }
@@ -174,10 +200,19 @@ let
     (self.lib.fleetAlertRules {
       inherit lib;
       checkSizes = checkSizesOf checks;
+      convergence = plan;
     }).rules;
   ruleIn =
     alert: rules: lib.findFirst (r: r.alert == alert) (throw "alert-rule-sql: no ${alert} rule") rules;
   sizeRule = ruleIn "CheckOutgrewItsClass" (rulesOver sizeChecks);
+  sizeRuleIn =
+    convergence:
+    ruleIn "CheckOutgrewItsClass"
+      (self.lib.fleetAlertRules {
+        inherit lib;
+        checkSizes = checkSizesOf sizeChecks;
+        inherit convergence;
+      }).rules;
   readyRule = ruleIn "ChecksReadyToClassify" (rulesOver sizeChecks);
   # The same checks with only fx-downloads, which has two builds, unmeasured.
   noneReadyRule = ruleIn "ChecksReadyToClassify" (
@@ -282,21 +317,29 @@ let
       assert rule.language == "promql" && rule.database == "fleet";
       rule.expr
     );
-  sqlRules = map (r: { inherit (r) alert database expr; }) (
-    lib.filter (r: (r.language or "") == "sql")
-      (self.lib.fleetAlertRules (
-        {
-          inherit lib;
-          checkSizes = checkSizesOf sizeChecks;
-          convergence = fixture // {
-            laptops = [ "fx-old-wait" ];
-          };
-          machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
-          loginJudgedFrom = judgedStart;
-        }
-        // loginArgs
-      )).rules
-  );
+  sqlRulesOver =
+    convergence:
+    map (r: { inherit (r) alert database expr; }) (
+      lib.filter (r: (r.language or "") == "sql")
+        (self.lib.fleetAlertRules (
+          {
+            inherit lib;
+            checkSizes = checkSizesOf sizeChecks;
+            inherit convergence;
+            machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
+            loginJudgedFrom = judgedStart;
+          }
+          // loginArgs
+        )).rules
+    );
+  sqlRules =
+    let
+      withLaptop = fixture // {
+        laptops = [ "fx-old-wait" ];
+      };
+    in
+    sqlRulesOver withLaptop ++ sqlRulesOver (switched withLaptop);
+
   # The partitions the store scans and aggregates in, which it otherwise takes
   # from the CPU count; with one, no query can split a group.
   queryParallelism = 4;
@@ -399,6 +442,13 @@ in
                 return datetime.datetime.fromtimestamp(NOW - seconds_ago, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+            def rejects(name, query, old, new, run, expected):
+                assert old in query, f"mutant {name} found nothing to replace"
+                got = run(query.replace(old, new))
+                assert got != expected, f"mutant {name} left the answer {got}"
+                print(f"mutant {name} rejected: {got}", flush=True)
+
+
             SIZE = json.loads(${builtins.toJSON (builtins.toJSON sizeRule.expr)})
             assert ${builtins.toJSON sizeRule.database} == "devloop", "CheckOutgrewItsClass is not on devloop"
             SIZE_ROWS = []
@@ -424,6 +474,10 @@ in
             runs("checks.x86_64-linux.fx-failed", [400] * 3, status="failed")
             runs("checks.x86_64-linux.fx-project", [30] * 3)
             runs("checks.x86_64-linux.fx-project", [400] * 3, project="sciexp/ironstar")
+            runs("checks.x86_64-linux.fx-moved", [420] * 2)
+            runs("checks.x86_64-linux.member-fx-moved", [420] * 2, project="example/builder")
+            # A check of that repository's own, which shares fx-two's name.
+            runs("checks.x86_64-linux.fx-two", [420] * 2, project="example/builder")
             runs("checks.x86_64-linux.fx-old", [420] * 3, days_ago=32)
             runs("checks.x86_64-linux.fx-today", [420] * 3, days_ago=0)
             runs("checks.aarch64-darwin.fx-unmeasured", [30] * 3)
@@ -498,6 +552,27 @@ in
                 got = outgrown(head.replace(dropped, "") + " JOIN (VALUES " + tail)
                 assert got != OUTGROWN, f"mutant inListDropped left the answer {got}"
                 print(f"mutant inListDropped rejected: {[row[0] for row in got]}", flush=True)
+
+            with subtest("CheckOutgrewItsClass counts the builds of both repositories when nixbot builds another"):
+                SIZE_SWITCHED = json.loads(${builtins.toJSON (builtins.toJSON (sizeRuleIn (switched plan)).expr)})
+                moved = ["checks.x86_64-linux.fx-moved", "medium", 300, "median over its limit",
+                         "median 420.0 s, slowest 420.0 s, 4 runs in the 30 days before today, which give large"]
+                both = sorted(OUTGROWN + [moved])
+                got = outgrown(SIZE_SWITCHED)
+                assert got == both, got
+                for name, old, new in (
+                    ("sizePrefixDropped", "'checks.x86_64-linux.member-", "'checks.x86_64-linux."),
+                    ("sizeStoredName", "replace(CAST(attr AS STRING), '.member-', '.')", "CAST(attr AS STRING)"),
+                    ("sizeBuilderUnread", "project = 'example/builder'", "project = 'example/other'"),
+                    ("sizeFollowedUnread", "project = 'cameronraysmith/vanixiets'", "project = 'example/other'"),
+                ):
+                    rejects(name, SIZE_SWITCHED, old, new, outgrown, both)
+                SIZE_MOVED = json.loads(${builtins.toJSON (builtins.toJSON (sizeRuleIn (moved plan)).expr)})
+                SIZE_FORGOTTEN = json.loads(${builtins.toJSON (builtins.toJSON (sizeRuleIn (forgotten plan)).expr)})
+                got = outgrown(SIZE_MOVED)
+                assert got == both, got
+                assert outgrown(SIZE_FORGOTTEN) != both, "mutant sizeFormerForgotten accepted"
+                print("mutant sizeFormerForgotten rejected", flush=True)
 
             READY = json.loads(${builtins.toJSON (builtins.toJSON readyRule.expr)})
             NONE_READY = json.loads(${builtins.toJSON (builtins.toJSON noneReadyRule.expr)})
@@ -696,13 +771,6 @@ in
                 assert got != [], "mutant noHaving left no row"
                 print(f"mutant noHaving rejected: {got}", flush=True)
 
-            def rejects(name, query, old, new, run, expected):
-                assert old in query, f"mutant {name} found nothing to replace"
-                got = run(query.replace(old, new))
-                assert got != expected, f"mutant {name} left the answer {got}"
-                print(f"mutant {name} rejected: {got}", flush=True)
-
-
             BEHIND_DEPLOYED = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" self.lib.fleetConvergence).expr)})
             KEY = json.loads(${builtins.toJSON (builtins.toJSON (keyRuleOf fixture).expr)})
             KEY_NOBODY = json.loads(${builtins.toJSON (builtins.toJSON (keyRuleOf (nobody fixture)).expr)})
@@ -736,6 +804,9 @@ in
             AWAITED = json.loads(${builtins.toJSON (builtins.toJSON awaitedRule.expr)})
             HEAD = json.loads(${builtins.toJSON (builtins.toJSON headRule.expr)})
             BEHIND_NOBODY = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" (nobody behindFixture)).expr)})
+            BEHIND_SWITCHED = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" (switched behindFixture)).expr)})
+            BEHIND_MOVED = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" (moved behindFixture)).expr)})
+            BEHIND_FORGOTTEN = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" (forgotten behindFixture)).expr)})
             BEHIND = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" behindFixture).expr)})
             RELEASE = {n: f"{n}{n + 1}" * 20 for n in range(1, 6)}
 
@@ -1150,19 +1221,19 @@ in
                 )
                 refuse_split_groups("the query grouped by a cast", "devloop", whole)
 
-            def behind_build(build, host, commit, output, hours_ago):
+            def behind_build(build, host, commit, output, hours_ago, project="cameronraysmith/vanixiets", prefix=""):
                 """One host's machine check in a landed build on a merge-queue batch branch."""
                 sql(
                     "admin",
                     'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "branch", "project", "commit_sha") VALUES '
                     f"({build}, '{at(hours_ago * HOUR)}', '{at(hours_ago * HOUR)}', '{at(hours_ago * HOUR)}', 'succeeded', "
-                    f"'gitea-mq/batch/{build}', 'cameronraysmith/vanixiets', '{commit * 40}')",
+                    f"'gitea-mq/batch/{build}', '{project}', '{commit * 40}')",
                 )
                 sql(
                     "admin",
                     'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "outputs_out", "finished_at", "commit_sha", "branch", "project") VALUES '
-                    f"({build}, 'checks.x86_64-linux.nixos-{host}', 'succeeded', '/nix/store/{output}', '{at(hours_ago * HOUR)}', "
-                    f"'{commit * 40}', 'gitea-mq/batch/{build}', 'cameronraysmith/vanixiets')",
+                    f"({build}, 'checks.x86_64-linux.{prefix}nixos-{host}', 'succeeded', '/nix/store/{output}', '{at(hours_ago * HOUR)}', "
+                    f"'{commit * 40}', 'gitea-mq/batch/{build}', '{project}')",
                 )
 
 
@@ -1231,6 +1302,35 @@ in
                     ("behindTargetOnly", ' AND r.position >= t.position)', " AND r.position = t.position)"),
                 ]:
                     rejects(name, BEHIND, old, new, lambda query: sorted(rows(query)), behind)
+
+                # nixbot now builds another repository; the target release's
+                # build is still the followed repository's.
+                assert sorted(rows(BEHIND_SWITCHED)) == behind, "the switch alone changes the answer"
+                behind_build(7200, "fb-stranded", "e", "eleven-fb-stranded", 3, "example/builder", "member-")
+                # A check of that repository's own, which shares a host's name.
+                behind_build(7201, "fb-pushed", "e", "pushed", 3, "example/builder")
+                RECORD.clear()
+                line("fb-stranded", 2, "activation", closure="/nix/store/eleven-fb-stranded")
+                sql(
+                    "admin",
+                    'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
+                    + ", ".join(RECORD),
+                )
+                moved_on = [row for row in behind if row[0] != "fb-stranded"]
+                got = sorted(rows(BEHIND_SWITCHED))
+                assert got == moved_on, got
+                assert [row[0] for row in sorted(rows(BEHIND))] == [row[0] for row in behind], "the followed repository's builds alone know the new system"
+                for name, old, new in (
+                    ("behindPrefixDropped", "'checks.x86_64-linux.member-", "'checks.x86_64-linux."),
+                    ("behindStoredName", "replace(CAST(attr AS STRING), '.member-', '.')", "CAST(attr AS STRING)"),
+                    ("behindBuilderUnread", "IN ('cameronraysmith/vanixiets', 'example/builder')", "IN ('cameronraysmith/vanixiets')"),
+                    ("behindFollowedUnread", "IN ('cameronraysmith/vanixiets', 'example/builder')", "IN ('example/builder')"),
+                ):
+                    rejects(name, BEHIND_SWITCHED, old, new, lambda query: sorted(rows(query)), moved_on)
+                got = sorted(rows(BEHIND_MOVED))
+                assert got == moved_on, got
+                assert sorted(rows(BEHIND_FORGOTTEN)) != moved_on, "mutant behindFormerForgotten accepted"
+                print("mutant behindFormerForgotten rejected", flush=True)
                 # The cases below read these tables with rows of their own.
                 sql("admin", """DELETE FROM "deploy_record" WHERE "host" LIKE 'fb-%'""")
 
