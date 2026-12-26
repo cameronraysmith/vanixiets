@@ -226,6 +226,8 @@
             # commit id, from which both apps are taken.
             top=$PWD repo=$TMPDIR/repo
             git init -q "$repo"
+            mkdir -p "$repo/modules/lib"
+            touch "$repo/modules/lib/_fleet-source.nix"
             git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m first
             first=$(git -C "$repo" rev-parse HEAD)
             git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m second
@@ -234,14 +236,14 @@
 
             run identity 0 identity "x86_64-linux aarch64-darwin" "" 2 commit
             expect identity log <<EOF
-            nix run --accept-flake-config git+file://$repo?rev=$head#nix-eval-jobs-identity -- --rev $head --evaluators commit --workers 2 x86_64-linux aarch64-darwin
-            nix run --accept-flake-config git+file://$repo?rev=$head#nix-classic-identity -- --rev $head
+            nix run --accept-flake-config $repo?rev=$head#nix-eval-jobs-identity -- --rev $head --evaluators commit --workers 2 x86_64-linux aarch64-darwin
+            nix run --accept-flake-config $repo?rev=$head#nix-classic-identity -- --rev $head
             EOF
 
             STUB_IDENTITY_STATUS=1 run identity-rev-fails 1 identity aarch64-darwin "''${first:0:8}" 3 path
             expect identity-rev-fails log <<EOF
-            nix run --accept-flake-config git+file://$repo?rev=$first#nix-eval-jobs-identity -- --rev $first --evaluators path --workers 3 aarch64-darwin
-            nix run --accept-flake-config git+file://$repo?rev=$first#nix-classic-identity -- --rev $first
+            nix run --accept-flake-config $repo?rev=$first#nix-eval-jobs-identity -- --rev $first --evaluators path --workers 3 aarch64-darwin
+            nix run --accept-flake-config $repo?rev=$first#nix-classic-identity -- --rev $first
             EOF
 
             run identity-missing 1 identity aarch64-darwin 0123abcd 2 commit
@@ -259,8 +261,8 @@
 
             run identity-jj-rev 0 identity aarch64-darwin "$first" 2 commit
             expect identity-jj-rev log <<EOF
-            nix run --accept-flake-config git+file://$repo?rev=$first#nix-eval-jobs-identity -- --rev $first --evaluators commit --workers 2 aarch64-darwin
-            nix run --accept-flake-config git+file://$repo?rev=$first#nix-classic-identity -- --rev $first
+            nix run --accept-flake-config $repo?rev=$first#nix-eval-jobs-identity -- --rev $first --evaluators commit --workers 2 aarch64-darwin
+            nix run --accept-flake-config $repo?rev=$first#nix-classic-identity -- --rev $first
             EOF
 
             cd "$top"

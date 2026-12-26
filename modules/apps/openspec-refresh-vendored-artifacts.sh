@@ -58,7 +58,7 @@ done
 # locate the repo via git so the script is location-independent: it can be
 # embedded into a nix store path (the openspec-refresh-vendored-artifacts flake
 # app) and still rewrite the committed skills in the user's worktree.
-repo_root="$(git rev-parse --show-toplevel)"
+repo_root="$(vanixiets-root)"
 generator="${repo_root}/modules/home/ai/openspec/generate-skills.mjs"
 
 # the generated openspec skills are vendored into the planning-and-development

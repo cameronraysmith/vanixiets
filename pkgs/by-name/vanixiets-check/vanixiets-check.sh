@@ -194,9 +194,9 @@ identity() {
   local failed=0 repo sha
   local -a system_list
   read -ra system_list <<<"$systems"
-  repo=$(git rev-parse --show-toplevel)
+  repo=$(vanixiets-root)
   if [ -z "$rev" ]; then
-    if [ -d "$repo/.jj" ]; then
+    if [ -d "$(git -C "$repo" rev-parse --show-toplevel)/.jj" ]; then
       echo "identity: pass the commit to check (for example a change's commit id or origin/main)" >&2
       return 1
     fi
@@ -206,8 +206,8 @@ identity() {
     echo "identity: $rev is not a commit in $repo; fetch it first (git fetch origin <branch>)" >&2
     return 1
   fi
-  nix run --accept-flake-config "git+file://$repo?rev=$sha#nix-eval-jobs-identity" -- --rev "$sha" --evaluators "$evaluators" --workers "$workers" "${system_list[@]}" || failed=1
-  nix run --accept-flake-config "git+file://$repo?rev=$sha#nix-classic-identity" -- --rev "$sha" || failed=1
+  nix run --accept-flake-config "$repo?rev=$sha#nix-eval-jobs-identity" -- --rev "$sha" --evaluators "$evaluators" --workers "$workers" "${system_list[@]}" || failed=1
+  nix run --accept-flake-config "$repo?rev=$sha#nix-classic-identity" -- --rev "$sha" || failed=1
   return "$failed"
 }
 

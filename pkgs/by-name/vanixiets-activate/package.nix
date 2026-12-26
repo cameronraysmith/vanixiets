@@ -3,6 +3,7 @@
   writeShellApplication,
   coreutils,
   git,
+  vanixiets-root,
   nix,
   activationFloor ? (import ../../../modules/lib/secret-rotation/_activation-floor.nix).commit,
 }:
@@ -14,6 +15,7 @@ writeShellApplication {
   runtimeInputs = [
     coreutils
     git
+    vanixiets-root
     nix
   ];
   # Homebrew is the host's (/opt/homebrew/bin/brew) and runs with the host's

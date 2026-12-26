@@ -3,6 +3,7 @@
   writeShellApplication,
   coreutils,
   git,
+  vanixiets-root,
   nix,
 }:
 writeShellApplication {
@@ -10,6 +11,7 @@ writeShellApplication {
   runtimeInputs = [
     coreutils
     git
+    vanixiets-root
     nix
   ];
   text = builtins.readFile ./record-kernel-module-sources.sh;

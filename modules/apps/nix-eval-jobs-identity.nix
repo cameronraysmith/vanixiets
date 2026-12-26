@@ -19,6 +19,7 @@ in
     {
       pkgs,
       lib,
+      config,
       ...
     }:
     {
@@ -31,6 +32,7 @@ in
               pkgs.coreutils
               pkgs.diffutils
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.jq
             ];
             runtimeEnv.NIX_STOCK = lib.getExe (flakeLib.fleetNix pkgs);

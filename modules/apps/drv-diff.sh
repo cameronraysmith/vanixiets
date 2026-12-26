@@ -8,7 +8,7 @@ Usage: drv-diff --before REV --after REV [--allow FILE] [--systems "S..."]
        drv-diff --reuse DIR [--allow FILE]
 
 The cross-revision drvPath oracle. At each of two commits, read through
-git+file://<repo>?rev=<commit> so that only committed trees are seen, it
+<repo>?rev=<commit> so that only committed trees are seen, it
 dumps, without building, a map from attribute name to drvPath for:
   nixos     nixosConfigurations.<h>.config.system.build.toplevel
   darwin    darwinConfigurations.<h>.config.system.build.toplevel
@@ -123,7 +123,7 @@ if [ -n "$reuse" ]; then
   [ -n "$before" ] && [ -n "$after" ] || die "--reuse $reuse: header names no before or after revision"
 else
   [ -n "$before" ] && [ -n "$after" ] || { usage >&2; exit 2; }
-  repo=$(git rev-parse --show-toplevel) || die "not in a git repository"
+  repo=$(vanixiets-root) || die "not in a git repository"
   before=$(git -C "$repo" rev-parse --verify --quiet "$before^{commit}") || die "--before does not name a commit"
   after=$(git -C "$repo" rev-parse --verify --quiet "$after^{commit}") || die "--after does not name a commit"
 fi
@@ -227,7 +227,7 @@ fi
 
 # dump_cfg SET OUTER SUFFIX SIDE COMMIT: one stock `nix eval` per attribute.
 dump_cfg() {
-  local set=$1 outer=$2 suffix=$3 side=$4 ref="git+file://$repo?rev=$5" out n d
+  local set=$1 outer=$2 suffix=$3 side=$4 ref="$repo?rev=$5" out n d
   out=$dir/$set.$side.jsonl
   : >"$out"
   "$NIX_STOCK" eval --json --option eval-cache false "$ref#$outer" --apply builtins.attrNames \
@@ -243,7 +243,7 @@ dump_cfg() {
 
 # dump_jobs SET SIDE COMMIT [--force-recurse]: nix-eval-jobs over SET.
 dump_jobs() {
-  local set=$1 side=$2 ref="git+file://$repo?rev=$3#$1" status=0
+  local set=$1 side=$2 ref="$repo?rev=$3#$1" status=0
   shift 3
   "$jobs_bin" --flake "$ref" "$@" \
     --workers "$workers" --max-memory-size "$mem" \
@@ -267,7 +267,7 @@ dump_jobs() {
       darwin) dump_cfg darwin darwinConfigurations config.system.build.toplevel "$side" "$commit" ;;
       home) dump_cfg home homeConfigurations activationPackage "$side" "$commit" ;;
       checks.*)
-        if present=$("$NIX_STOCK" eval --json --option eval-cache false "git+file://$repo?rev=$commit#checks" \
+        if present=$("$NIX_STOCK" eval --json --option eval-cache false "$repo?rev=$commit#checks" \
           --apply "c: c ? \"${set#checks.}\"" 2>>"$dir/$set.$side.err"); then :; else
           die "$set at $side: could not read which systems have checks (see $dir/$set.$side.err)"
         fi
@@ -294,7 +294,7 @@ size_table_verdicts() {
   hosts=$(jq -rs 'group_by(.attr)[] | select(length == 2 and (map(.error) | any | not) and .[0].drvPath != .[1].drvPath) | .[0].attr' \
     "$dir/nixos.before.jsonl" "$dir/nixos.after.jsonl")
   [ -n "$hosts" ] || return 0
-  if table=$("$NIX_STOCK" eval --json --option eval-cache false "git+file://$repo?rev=$before#lib.checkSizes" 2>>"$err"); then
+  if table=$("$NIX_STOCK" eval --json --option eval-cache false "$repo?rev=$before#lib.checkSizes" 2>>"$err"); then
     case $table in
       *"''"* | *"\${"*)
         echo "lib.checkSizes at before holds '' or \${ and cannot be quoted" >>"$err"
@@ -306,7 +306,7 @@ size_table_verdicts() {
   fi
   while read -r h; do
     t=${EPOCHREALTIME/./}
-    if [ -n "$table" ] && r=$("$NIX_STOCK" eval --json --option eval-cache false "git+file://$repo?rev=$after#nixosConfigurations.\"$h\"" \
+    if [ -n "$table" ] && r=$("$NIX_STOCK" eval --json --option eval-cache false "$repo?rev=$after#nixosConfigurations.\"$h\"" \
       --apply "c: if c.config.services.fleet-alert.evaluator.enable or false then { enabled = true; drvPath = builtins.unsafeDiscardStringContext (c.extendModules { modules = [ { services.fleet-alert.evaluator.checkSizes = builtins.fromJSON ''$table''; } ]; }).config.system.build.toplevel.drvPath; } else { enabled = false; drvPath = null; }" \
       2>>"$err"); then
       jq -c --arg a "$h" '{attr: $a, enabled, drvPath, error: false}' <<<"$r"

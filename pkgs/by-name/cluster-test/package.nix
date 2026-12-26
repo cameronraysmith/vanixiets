@@ -4,6 +4,7 @@
   coreutils,
   curl,
   git,
+  vanixiets-root,
   gnused,
   openssh,
 }:
@@ -14,6 +15,7 @@ writeShellApplication {
     coreutils
     curl
     git
+    vanixiets-root
     gnused
     openssh
   ];

@@ -5,6 +5,7 @@
   runCommand,
   python3,
   git,
+  vanixiets-root,
   nix,
   openssl,
   gh,
@@ -262,6 +263,7 @@ in
   runtimeInputs = [
     python
     git
+    vanixiets-root
     nix
     openssl
     gh
@@ -273,10 +275,10 @@ in
         --registry | --registry=*) exec python3 "$report" "$@" ;;
       esac
     done
-    top=$(git rev-parse --show-toplevel)
+    top=$(vanixiets-root)
     registry=$(mktemp)
     trap 'rm -f "$registry"' EXIT
-    nix --extra-experimental-features 'nix-command flakes' eval --json "git+file://$top#secretRotation" >"$registry"
+    nix --extra-experimental-features 'nix-command flakes' eval --json "$top#secretRotation" >"$registry"
     python3 "$report" --registry "$registry" --tree "$top" "$@"
   '';
   meta = {

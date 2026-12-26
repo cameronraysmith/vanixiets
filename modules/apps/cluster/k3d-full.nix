@@ -7,7 +7,12 @@
 { ... }:
 {
   perSystem =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      config,
+      ...
+    }:
     {
       apps.k3d-full = {
         type = "app";
@@ -19,6 +24,7 @@
               pkgs.coreutils
               pkgs.ctlptl
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.kubectl
               pkgs.nix
             ];

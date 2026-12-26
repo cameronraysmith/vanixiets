@@ -10,7 +10,12 @@ let
 in
 {
   perSystem =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      config,
+      ...
+    }:
     {
       apps.nix-classic-identity = {
         type = "app";
@@ -21,6 +26,7 @@ in
               pkgs.coreutils
               pkgs.diffutils
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.jq
             ];
             runtimeEnv = {

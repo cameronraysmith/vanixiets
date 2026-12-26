@@ -31,7 +31,9 @@
           *) echo "stub uname: unexpected $*" >&2; exit 1 ;;
         esac
       '';
+      vanixiets-root = pkgs.callPackage ../../pkgs/by-name/vanixiets-root/package.nix { };
       activate = pkgs.callPackage ../../pkgs/by-name/vanixiets-activate/package.nix {
+        inherit vanixiets-root;
         nix = stubNix;
         git = stubGit;
         coreutils = stubUname;
@@ -59,6 +61,7 @@
       # id is fixed by its content, author and date.
       floor = "6eb5073ef6322abda6a5b6879b33fd5726113ecb";
       activateRev = pkgs.callPackage ../../pkgs/by-name/vanixiets-activate/package.nix {
+        inherit vanixiets-root;
         nix = appNix;
         activationFloor = floor;
       };
@@ -158,6 +161,8 @@
             nativeBuildInputs = [
               activateRev
               appNix
+              # For the mutants, which bash runs without the package's PATH.
+              vanixiets-root
               pkgs.git
             ];
           }
@@ -227,6 +232,8 @@
               git -C "$WORK" tag -f v1 "$A" > /dev/null
               echo dirty > "$WORK/f"
               echo dirty > "$WORK/uncommitted"
+              mkdir -p "$WORK/modules/lib"
+              touch "$WORK/modules/lib/_fleet-source.nix"
             }
             # untouched: the working copy's branch, HEAD and edits are as fresh left them.
             untouched() {

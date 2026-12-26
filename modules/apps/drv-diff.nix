@@ -15,7 +15,12 @@ let
 in
 {
   perSystem =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      config,
+      ...
+    }:
     {
       apps.drv-diff = {
         type = "app";
@@ -26,6 +31,7 @@ in
               pkgs.coreutils
               pkgs.diffutils
               pkgs.git
+              config.packages.vanixiets-root
               pkgs.jq
             ];
             runtimeEnv = {
