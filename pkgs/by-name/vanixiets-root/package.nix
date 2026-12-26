@@ -22,7 +22,10 @@
     finalAttrs: old: {
       passthru = (old.passthru or { }) // {
         tests.directories =
-          runCommand "vanixiets-root-directories"
+          lib.throwIfNot (builtins.pathExists ../../../modules/lib/_fleet-source.nix)
+            "vanixiets-root finds a checkout by modules/lib/_fleet-source.nix, which is gone; name another file in vanixiets-root.sh"
+            runCommand
+            "vanixiets-root-directories"
             {
               nativeBuildInputs = [
                 finalAttrs.finalPackage
@@ -43,10 +46,11 @@
 
               git init -q holder && mark holder/platform/vanixiets && mkdir holder/apps
               is "in a directory of another repository" "$(cd holder/platform/vanixiets/deep/er && vanixiets-root)" "$here/holder/platform/vanixiets"
-              is "elsewhere in that repository" "$(cd holder/apps && vanixiets-root)" "$here/holder"
+              if (cd holder/apps && vanixiets-root) 2>err; then echo "elsewhere in that repository it succeeds" >&2; exit 1; fi
+              grep -q 'no vanixiets here' err
 
               mark around && git init -q around/clone
-              is "in a repository inside a checkout" "$(cd around/clone && vanixiets-root)" "$here/around/clone"
+              if (cd around/clone && vanixiets-root) 2>/dev/null; then echo "in a repository inside a checkout it succeeds" >&2; exit 1; fi
 
               mkdir none
               if (cd none && vanixiets-root) 2>/dev/null; then echo "outside a repository it succeeds" >&2; exit 1; fi
