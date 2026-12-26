@@ -21,15 +21,18 @@
 # The original G2 edit added nixbot/nix-eval beside nixbot/nix-build; the
 # operator later added nixbot/effects so landing waits for effects to finish.
 # gitea-mq prefers the non-empty forge-required list, so requiredChecks below
-# remains an inactive fallback. It must match all three contexts nonetheless:
+# is an inactive fallback for vanixiets and the gate of a repository whose plan
+# offers no rulesets. It must match all three contexts for both:
 # an empty forge list must not silently weaken the landing gate.
 # Pull-request and batch builds, where effects are gated off, still post
 # nixbot/effects: they build the dependencies of every gated onPush effect
 # and every onEvent/onSchedule effect as checks (nixbot effect_checks.py
 # `discover_checks`). The flake must keep a non-empty effect set, or that
 # context is never posted and landing blocks.
-# Startup setup adds its own second ruleset named gitea-mq carrying only the
-# queue's context, and adds the App as a bypass actor on ours. A local patch
+# With Administration write, startup setup adds its own second ruleset named
+# gitea-mq carrying only the queue's context, and adds the App as a bypass
+# actor on ours. The App holds Administration read, so setup only warns, and a
+# new ruleset on main needs the App added by hand as a bypass actor. A patch
 # asks GitHub which rulesets apply to the default branch and to the queue's
 # gitea-mq/ merge branches and adds the bypass to those alone, leaving the
 # deploy rulesets as they are; it never removes the App from a ruleset.
@@ -38,7 +41,11 @@
 # request links to the page, so outside the mesh that link shows the refusal.
 # github.repos adds repositories to the installations; github.allowedOwners
 # filters them. Owners match whole and without regard to case, and an empty
-# list serves every installation. An owner missing from the list stops the
+# list serves every installation. Of a listed owner the queue serves every
+# repository the App is installed on, whether github.repos names it or not, so
+# the App is installed on the repositories below alone. One it is not yet
+# installed on waits without disturbing the others and is taken up on GitHub's
+# installation event. An owner missing from the list stops the
 # queue for its repositories while the service stays up, so the assertions
 # below refuse an empty list and a listed repository of an unlisted owner.
 {
@@ -81,8 +88,14 @@
           appId = 4875422;
           privateKeyFile = gen.gitea-mq-github-app-secret-key.files."key.pem".path;
           webhookSecretFile = gen.gitea-mq-github-webhook-secret.files."secret".path;
-          repos = [ "cameronraysmith/vanixiets" ];
-          allowedOwners = [ "cameronraysmith" ];
+          repos = [
+            "cameronraysmith/vanixiets"
+            "sciexp/orbifold"
+          ];
+          allowedOwners = [
+            "cameronraysmith"
+            "sciexp"
+          ];
         };
         batchMax = 20;
         skipQueueIfUpToDate = true;
@@ -111,6 +124,15 @@
         # Mirror test (local patch, adds a test only): upstream mirrors a
         # check only while its batch is testing but does not test the
         # up-to-date singleton that skipQueueIfUpToDate lands here.
+        # Plan without rules (local patch): GitHub refuses rulesets and branch
+        # protection for a private repository on the Free plan, and there
+        # requiredChecks above are what a pull request must pass, said once
+        # per start in the log. Only that one refusal, compared word for word,
+        # counts; any other failed lookup still queues nothing. GitHub itself
+        # then holds nobody back from pushing to that default branch.
+        # Late install test (local patch, adds a test only): the queue serves
+        # one repository while the App is not installed at the other's owner,
+        # and takes that one up without a restart.
         # Upstream's TestRemoveCleansUpMergeBranchesAndDBEntries races the
         # poller's first poll: a build that fails on it alone is rerun.
         package = options.services.gitea-mq.package.default.overrideAttrs (old: {
@@ -119,6 +141,8 @@
             ./gitea-mq-queue-records.patch
             ./gitea-mq-ruleset-bypass-scope.patch
             ./gitea-mq-mirror-test.patch
+            ./gitea-mq-plan-without-rules.patch
+            ./gitea-mq-late-install-test.patch
           ];
           checkFlags = (old.checkFlags or [ ]) ++ [ "-v" ];
         });
