@@ -61,6 +61,12 @@ class SkillText(Library):
         self.assertEqual(code, 2)
         self.check(code, lines)
 
+    def test_one_candidate_of_another_year(self):
+        self.add("Moreau 2023 - Invented dynamics of cell fate.pdf")
+        code, lines, _ = self.find("Moreau", "Invented dynamics of cell fate", "2024")
+        self.assertEqual((code, [line[0] for line in lines]), (2, ["candidate"]))
+        self.check(code, lines)
+
     def test_no_match_with_a_near_miss(self):
         self.add("Abara - Synthetic oscillators.pdf")
         code, lines, _ = self.find("Abara", "Synthetic oscillators in growing colonies", "2019")
