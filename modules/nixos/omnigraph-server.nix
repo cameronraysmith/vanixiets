@@ -9,8 +9,35 @@
 let
   inherit (config.flake.lib) fleet;
   omnigraphRoots = config.flake.lib.omnigraphClusterRoots;
+
+  # The cookbooks of the pinned omnigraph-cookbooks (the top-level
+  # directories holding a schema.pg and a seed.jsonl), each served as the
+  # example graph `cookbook-<directory>`. Listed here rather than read
+  # from the package, which evaluation could only do by building the
+  # fetch first; checks.x86_64-linux.omnigraph-cookbook-seeds fails when
+  # the pinned package holds a cookbook this list lacks, or lacks one it
+  # names.
+  cookbooks = [
+    "agent-ops"
+    "beads"
+    "code-graph"
+    "company-brain"
+    "dev-graph"
+    "hardware-program"
+    "health-record"
+    "industry-intel"
+    "pharma-intel"
+    "second-brain"
+    "vc-os"
+  ];
+  cookbookGraph = cookbook: "cookbook-${cookbook}";
 in
 {
+  # magnetite's seed units, which flake.lib.observabilityHosts notifies.
+  flake.lib.omnigraphSeedUnits = map (
+    cookbook: config.flake.lib.omnigraphServer.seedUnitName (cookbookGraph cookbook)
+  ) cookbooks;
+
   flake.modules.nixos.omnigraph-server =
     {
       config,
@@ -19,28 +46,6 @@ in
       ...
     }:
     let
-      # The cookbooks of the pinned omnigraph-cookbooks (the top-level
-      # directories holding a schema.pg and a seed.jsonl), each served as the
-      # example graph `cookbook-<directory>`. Listed here rather than read
-      # from the package, which evaluation could only do by building the
-      # fetch first; checks.x86_64-linux.omnigraph-cookbook-seeds fails when
-      # the pinned package holds a cookbook this list lacks, or lacks one it
-      # names.
-      cookbooks = [
-        "agent-ops"
-        "beads"
-        "code-graph"
-        "company-brain"
-        "dev-graph"
-        "hardware-program"
-        "health-record"
-        "industry-intel"
-        "pharma-intel"
-        "second-brain"
-        "vc-os"
-      ];
-      cookbookGraph = cookbook: "cookbook-${cookbook}";
-
       # Where magnetite's omnigraph root lives (vanixiets.omnigraphRootStore,
       # declared below): "local" or "r2".
       omnigraphRootStore = config.vanixiets.omnigraphRootStore;
