@@ -115,7 +115,7 @@ def fleet_convergence_expected(now):
         "cv-line": ("yes", second, "", "unknown", "unknown"),
         "cv-late": ("no", f"no release, main {c[2]}", late, c[2], "2"),
         "cv-stray": ("no", stray, late, "unknown", "unknown"),
-        "cv-held": ("no", first, f"held by ada on a repair by hand from 0123456789ab, at main {c[1]} until {cv_minute(now, -20)}", c[1], "3"),
+        "cv-held": ("no", first, f"held by ada on a repair by hand of 0123456789ab, at main {c[1]} until {cv_minute(now, -20)}", c[1], "3"),
         "cv-push": ("no", first, f"waits for a push deploy of main {c[3]}", c[1], "3"),
         "cv-key": ("no", first, f"waits for its machine key, named by main {c[3]}", c[1], "3"),
         "cv-rejected": ("no", first, "rejected it: unit demo failed", c[1], "3"),

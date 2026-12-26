@@ -658,7 +658,7 @@ in
                 got = listed(DAILY)
                 print(f"ConvergenceHeldOrWaiting: {got}", flush=True)
                 assert got == [
-                    f"fx-held is held by sess-a on a repair by hand from 0123456789ab, at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
+                    f"fx-held is held by sess-a on a repair by hand of 0123456789ab, at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
                     f"fx-held-twice is held by sess-l at {COMMIT['b'][:12]} until {minute(-21 * HOUR)}",
                     f"fx-held-under is held by sess-i at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
                     f"fx-key waits for its machine key, named by main {COMMIT['e'][:12]}",
