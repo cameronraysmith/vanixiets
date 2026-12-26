@@ -25,7 +25,7 @@
 #                            last hold (after-append, after-read,
 #                            after-hold-read)
 #   commands                 every command, and the events ARMED, DEPLOY,
-#                            CONFIRM, SET and BOOT
+#                            CONFIRM, REJECT, SET and BOOT
 {
   pkgs,
   lib,
@@ -88,6 +88,11 @@ let
             ;;
           *) exit 1 ;;
         esac
+        ;;
+      --reject)
+        echo "REJECT $*" >>"$STATE/commands"
+        ln -sfn "$(readlink -f "$STATE/previous")" "$STATE/current"
+        rm -f "$STATE/units/fleet-deploy-watch-$1"
         ;;
       *) exit 2 ;;
     esac

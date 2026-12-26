@@ -512,7 +512,7 @@ The deploy record SHALL admit exactly the activation, hold, release, convergence
 
 ### Requirement: Hold, release and waiting lines
 
-A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","until","ts"}`, where the deployer writes `closure` and `session` is present when the request named one, and is `hand` on the hold a person's `clan-update-ask` writes, a release line `{"host","kind","release","by","steering","ts"}`, where `steering` is `true` and present only for a release by a steering key, and a waiting line `{"host","kind","waiting","commit","ts"}` whose `waiting` is `needs-push` or `machine-key`.
+A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","until","ts"}`, where the deployer writes `closure` and `session` is present when the request named one, is `hand` on the hold a person's `clan-update-ask` writes and `repair <first 12 digits of the commit it built>` on the one a person's `fleet-repair` writes, whose `commit` is the newest commit attributed to the host and never its own, a release line `{"host","kind","release","by","steering","ts"}`, where `steering` is `true` and present only for a release by a steering key, and a waiting line `{"host","kind","waiting","commit","ts"}` whose `waiting` is `needs-push` or `machine-key`.
 
 #### Scenario: the gate reads each
 - **WHEN** the gate check reads one fixture line of each of these kinds

@@ -39,6 +39,13 @@ update-ask host:
     @echo "update-ask: starting the program of this checkout's origin/main $(git rev-parse origin/main), which fetches main. If it refuses with 'takes the host alone', that origin/main is older than --from-main: fetch and run again"
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#clan-update-ask" -- --from-main "$@"
 
+# pkgs/by-name/fleet-repair holds the program.
+# Usage: just host repair cinnabar <commit of this clone>
+[doc('Put a commit of this clone on one NixOS server when the forge, the build service or the private network is down: built on the server, reached at its public or ZeroTier address (--address overrides), returned when it is worse than before; it uploads no secret and needs no root key')]
+[positional-arguments]
+repair host commit *FLAGS:
+    {{ nix_stock }} run .#fleet-repair -- "$@"
+
 # pkgs/by-name/test-account-shell holds the program; run it as the test account.
 [doc('Start a shell for a test account without the host shell contributions; --report prints what the host still gives it, -c runs one command')]
 [positional-arguments]

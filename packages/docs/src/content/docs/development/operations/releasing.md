@@ -212,6 +212,8 @@ rm -r "$d"
 It asks for the PIN and a touch.
 The hold of a hand deploy still running is left alone. It ends with that deploy, or after 2 hours.
 
+The hold of a [repair by hand](/development/operations/break-glass-recovery/#repair-a-server-from-a-clone-on-your-disk) stays after the repair, for 72 hours. End it once a release exists that contains the repair; earlier, the next release brings the fault back.
+
 ## Take a release back
 
 **On every server.** Revert the change in a pull request, merge it and release it.

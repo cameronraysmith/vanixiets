@@ -42,7 +42,7 @@ mod docs 'justfiles/docs.just'
 [group('modules')]
 mod agents 'justfiles/agents.just'
 
-[doc('Activate and bootstrap hosts: darwin, os, home, update-ask, upgrade-cask, bootstrap, bootstrap-verify')]
+[doc('Activate and bootstrap hosts: darwin, os, home, update-ask, repair, upgrade-cask, bootstrap, bootstrap-verify')]
 [group('modules')]
 mod host 'justfiles/host.just'
 

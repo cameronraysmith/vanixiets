@@ -574,12 +574,12 @@ in
             RECORD = []
 
 
-            def line(host, hours_ago, kind, commit=None, hold=None, release=None, until=None, waiting=None, by=None, closure=None):
+            def line(host, hours_ago, kind, commit=None, hold=None, release=None, until=None, waiting=None, by=None, closure=None, session=None):
                 def text(value):
                     return "NULL" if value is None else f"'{value}'"
                 RECORD.append(
                     f"('{host}', {text(kind)}, {text(closure)}, {text(commit)}, {text(hold)}, {text(release)}, "
-                    f"{text(None if until is None else at(-until * HOUR))}, {text(waiting)}, {text(by)}, '{at(hours_ago * HOUR)}')"
+                    f"{text(None if until is None else at(-until * HOUR))}, {text(waiting)}, {text(by)}, {text(session)}, '{at(hours_ago * HOUR)}')"
                 )
 
 
@@ -588,7 +588,7 @@ in
                      "fx-held-under", "fx-held-twice")
             for host in HOSTS:
                 line(host, 2000, "activation", closure=f"/nix/store/old-{host}")
-            line("fx-held", 2, "hold", commit=COMMIT["a"], hold="h-held", until=20, by="sess-a")
+            line("fx-held", 2, "hold", commit=COMMIT["a"], hold="h-held", until=20, by="sess-a", session="repair 0123456789ab")
             line("fx-released", 3, "hold", commit=COMMIT["b"], hold="h-released", until=20, by="sess-b")
             line("fx-released", 2, "release", release="h-released", by="sess-b")
             line("fx-expired", 30, "hold", commit=COMMIT["c"], hold="h-expired", until=-6, by="sess-c")
@@ -627,7 +627,7 @@ in
             line("fx-other", 2, "hold", commit=COMMIT["a"], hold="h-other", until=20, by="sess-e")
             sql(
                 "admin",
-                'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
+                'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "session", "ts") VALUES '
                 + ", ".join(RECORD),
             )
             assert rows('SELECT count(*) FROM "deploy_record"') == [[len(RECORD)]]
@@ -658,7 +658,7 @@ in
                 got = listed(DAILY)
                 print(f"ConvergenceHeldOrWaiting: {got}", flush=True)
                 assert got == [
-                    f"fx-held is held by sess-a at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
+                    f"fx-held is held by sess-a on a repair by hand from 0123456789ab, at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
                     f"fx-held-twice is held by sess-l at {COMMIT['b'][:12]} until {minute(-21 * HOUR)}",
                     f"fx-held-under is held by sess-i at {COMMIT['a'][:12]} until {minute(-20 * HOUR)}",
                     f"fx-key waits for its machine key, named by main {COMMIT['e'][:12]}",
@@ -682,6 +682,7 @@ in
                     "plainActivationEnds": ("c.kind = 'converged'", "c.kind IN ('converged', 'activation')"),
                     "anyActivationAfterHold": (" AND a.closure = h.closure", ""),
                     "keyWaitEndsAtPush": (" WHERE w.waiting = 'needs-push'", ""),
+                    "repairUnnamed": ("WHEN \"session\" LIKE 'repair %' THEN", "WHEN false THEN"),
                     "waitUnnamed": ("WHEN waiting = 'machine-key' THEN", "WHEN false THEN"),
                     "legacyLineNotActivation": ("coalesce(kind, 'activation')", "kind"),
                     "thirtyDayBound": ("FROM deploy_record WHERE host IN (", "FROM deploy_record WHERE ts >= now() - INTERVAL '30 days' AND host IN ("),
@@ -1311,7 +1312,7 @@ in
                 behind_build(7100, "fb-pushed", "9", "eight-fb-pushed", 49)
                 sql(
                     "admin",
-                    'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "ts") VALUES '
+                    'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "session", "ts") VALUES '
                     + ", ".join(RECORD),
                 )
                 sql("admin", 'DELETE FROM "release"')
