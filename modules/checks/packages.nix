@@ -181,6 +181,10 @@
             package-pi-openai-server-compaction.class = "small";
             package-pi-vim.class = "small";
             package-playwright-cli.class = "small";
+            package-propose-published = {
+              class = "medium";
+              measured = false;
+            };
             package-prose-gate = {
               class = "medium";
               measured = false;
@@ -389,6 +393,10 @@
             package-pi-openai-server-compaction.class = "medium";
             package-pi-vim.class = "small";
             package-playwright-cli.class = "medium";
+            package-propose-published = {
+              class = "medium";
+              measured = false;
+            };
             package-prose-gate = {
               class = "medium";
               measured = false;
