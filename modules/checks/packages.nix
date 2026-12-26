@@ -147,6 +147,7 @@
             package-impressive.class = "small";
             package-justfile-reference.class = "small";
             package-k3d-cluster-config.class = "small";
+            package-key-table.class = "small";
             package-langfuse-cli.class = "small";
             package-lean-language-server.class = "small";
             package-likec4.class = "medium";
@@ -352,6 +353,7 @@
             package-impressive.class = "medium";
             package-justfile-reference.class = "small";
             package-k3d-cluster-config.class = "medium";
+            package-key-table.class = "small";
             package-langfuse-cli.class = "small";
             package-lean-language-server.class = "small";
             # Past 900 s it leaves the Mac's required checks, and the package
