@@ -1168,7 +1168,8 @@ in
         # inside the window posts no second time; an
         # empty list returns no row. A held host is listed with its newest
         # hold that is neither released nor expired, which can be older than a
-        # released one, as fleet-converge-gate reads it. A host waits from its newest waiting line
+        # released one, as fleet-converge-gate reads it; one that fleet-repair set
+        # names the commit the server was repaired from. A host waits from its newest waiting line
         # until a later converged line. A wait for a push deploy also ends at
         # a later hold followed by an activation of that hold's closure, as
         # fleet-converge-gate judges it; a wait for a machine key does not,
@@ -1179,18 +1180,18 @@ in
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
-            ''WITH record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "by", "release", "commit", "until", waiting, ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
-            ''held AS (SELECT host, "by", "commit", "until" FROM (SELECT o.host, o."by", o."commit", o."until", row_number() OVER (PARTITION BY o.host ORDER BY o.ts DESC) AS rn FROM record AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.kind = 'hold' AND o."until" > now() AND r.host IS NULL) AS active WHERE rn = 1),''
+            ''WITH record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "by", "session", "release", "commit", "until", waiting, ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
+            ''held AS (SELECT host, "by", "session", "commit", "until" FROM (SELECT o.host, o."by", o."session", o."commit", o."until", row_number() OVER (PARTITION BY o.host ORDER BY o.ts DESC) AS rn FROM record AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.kind = 'hold' AND o."until" > now() AND r.host IS NULL) AS active WHERE rn = 1),''
             ''waits AS (SELECT host, "commit", waiting, ts FROM (SELECT host, "commit", waiting, ts, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'waiting') AS newest WHERE rn = 1),''
             "ended AS (SELECT w.host FROM waits AS w JOIN record AS c ON c.host = w.host AND c.kind = 'converged' AND c.ts > w.ts UNION SELECT w.host FROM waits AS w JOIN record AS h ON h.host = w.host AND h.kind = 'hold' AND h.ts > w.ts JOIN record AS a ON a.host = h.host AND a.kind = 'activation' AND a.ts > h.ts AND a.closure = h.closure WHERE w.waiting = 'needs-push'),"
             ''waiting AS (SELECT w.host, w."commit", w.waiting FROM waits AS w LEFT JOIN ended AS e ON e.host = w.host WHERE e.host IS NULL),''
-            ''lines AS (SELECT concat(host, ' is held by ', "by", ' at ', substr("commit", 1, 12), ' until ', ${utcMinute ''"until"''}) AS line FROM held UNION ALL SELECT concat(host, CASE WHEN waiting = 'machine-key' THEN ' waits for its machine key, named by main ' ELSE ' waits for a push deploy of main ' END, substr("commit", 1, 12)) AS line FROM waiting)''
+            ''lines AS (SELECT concat(host, ' is held by ', "by", CASE WHEN "session" LIKE 'repair %' THEN concat(' on a repair by hand of ', substr("session", 8), ',') ELSE NULL END, ' at ', substr("commit", 1, 12), ' until ', ${utcMinute ''"until"''}) AS line FROM held UNION ALL SELECT concat(host, CASE WHEN waiting = 'machine-key' THEN ' waits for its machine key, named by main ' ELSE ' waits for a push deploy of main ' END, substr("commit", 1, 12)) AS line FROM waiting)''
             "SELECT string_agg(line, chr(10) ORDER BY line) AS value FROM lines HAVING count(*) > 0"
           ];
           for = "0s";
           severity = "info";
           window = convergenceMorning;
-          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. To end it earlier, the session that set it runs `ssh fleet-deployer release <server> --session <id>`; to end it yourself with a security key, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
+          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. On a repair by hand: end it once a release exists that contains the repair, not earlier. To end it earlier, the session that set it runs `ssh fleet-deployer release <server> --session <id>`; to end it yourself with a security key, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
         }
         # A wait for a machine key, from a converging host's newest waiting
         # line until a later converged line; no hold, activation or push

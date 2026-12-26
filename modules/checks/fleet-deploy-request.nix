@@ -49,6 +49,7 @@
 # With deploysDarwin false, a deploy of the darwin target is refused (3)
 # naming the hand deploy, with no hold line appended and nothing run on it.
 # The deploy path itself is exercised by vmTests.x86_64-linux.fleet-deployer.
+# fleet-repair, which imports the program, runs over _fleet-repair-cases.nix.
 {
   config,
   lib,
@@ -338,54 +339,66 @@ in
             and .session == (if $session == "" then null else $session end)
             and ((.until | t) - (.ts | t) - $hours * 3600 | . <= 1 and . >= -1 - $took))
       '';
-      deployConfig = pkgs.writeText "fleet-deploy-deploy-fixture.json" (
-        builtins.toJSON {
-          targets = {
-            alpha = {
-              class = "nixos";
-              deployUser = "root";
-              targetHost = "root@alpha";
-            };
-            beta = {
-              class = "darwin";
-              deployUser = "op";
-              targetHost = "op@beta";
-            };
+      deploySettings = {
+        targets = {
+          alpha = {
+            class = "nixos";
+            deployUser = "root";
+            targetHost = "root@alpha";
           };
-          requesters = {
-            op = [
-              "alpha"
-              "beta"
-            ];
-            pat = [ ];
+          beta = {
+            class = "darwin";
+            deployUser = "op";
+            targetHost = "op@beta";
           };
-          machines = [
+        };
+        requesters = {
+          op = [
             "alpha"
             "beta"
           ];
-          slots = 1;
-          lockWait = 1;
-          probeTimeout = 1;
-          settle = 0;
-          confirmWindow = 0;
-          rollbackGrace = 0;
-          activationWait = 60;
-          startUpTimeout = 3;
-          startUpGrace = 1;
-          cominWait = 12;
-          # The darwin fixture stands for a fleet in which Macs are deployed.
-          deploysDarwin = true;
-          cacheStore = "fixture-cache";
-          inherit (fixtureTarget) agePackage;
-          resolveCommand = pkgs.writeShellScript "resolve" ''
-            case $2 in alpha) host=root@alpha ;; *) host=op@$2 ;; esac
-            echo "{\"closure\": \"${deployedClosure}\", \"targetHost\": \"$host\"}"
-          '';
-          cacheCheckCommand = pkgs.writeShellScript "cache-check" "exit 0";
-          varsCheckCommand = pkgs.writeShellScript "vars-check" "exit 0";
-          sshCommand = fixtureTarget.ssh;
-        }
-      );
+          pat = [ ];
+        };
+        machines = [
+          "alpha"
+          "beta"
+        ];
+        slots = 1;
+        lockWait = 1;
+        probeTimeout = 1;
+        settle = 0;
+        confirmWindow = 0;
+        rollbackGrace = 0;
+        activationWait = 60;
+        startUpTimeout = 3;
+        startUpGrace = 1;
+        cominWait = 12;
+        # The darwin fixture stands for a fleet in which Macs are deployed.
+        deploysDarwin = true;
+        cacheStore = "fixture-cache";
+        inherit (fixtureTarget) agePackage;
+        resolveCommand = pkgs.writeShellScript "resolve" ''
+          case $2 in alpha) host=root@alpha ;; *) host=op@$2 ;; esac
+          echo "{\"closure\": \"${deployedClosure}\", \"targetHost\": \"$host\"}"
+        '';
+        cacheCheckCommand = pkgs.writeShellScript "cache-check" "exit 0";
+        varsCheckCommand = pkgs.writeShellScript "vars-check" "exit 0";
+        sshCommand = fixtureTarget.ssh;
+      };
+      deployConfig = pkgs.writeText "fleet-deploy-deploy-fixture.json" (builtins.toJSON deploySettings);
+      repairs = import ./_fleet-repair-cases.nix {
+        inherit
+          pkgs
+          lib
+          self'
+          target
+          previousClosure
+          deployedClosure
+          machineKeyRule
+          ;
+        inherit (fixtureTarget) clock;
+        deployConfig = deploySettings;
+      };
       # An asleep target (F83): every SSH attempt fails, and each evaluating
       # step records that it ran. The request must end unreachable (5) with
       # none of them run, i.e. before the commit is evaluated.
@@ -1859,6 +1872,7 @@ in
               pkgs.flock
               pkgs.jq
               pkgs.openssh
+              pkgs.python3
             ];
             PYTHONPATH = self'.packages.advance-deploy.branchModule;
             FLEET_DEPLOY_CONFIG = config;
@@ -2106,6 +2120,8 @@ in
               failed=1
             fi
             ${lib.concatMapStrings releaseRun (releases ++ releaseMutants)}
+
+            ${repairs}
 
             mkdir "$TMPDIR/asleep-state"
             jq --arg tmp "$TMPDIR" \

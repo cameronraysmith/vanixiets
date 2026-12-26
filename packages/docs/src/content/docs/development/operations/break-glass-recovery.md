@@ -18,14 +18,42 @@ blackphos is a reserved name in the nix-darwin laptop class with no machine and 
 
 ## VPSes over their public address
 
-Each VPS's public endpoint is recorded in `flake.lib.hosts.<name>.endpoints`.
-Deploy over it with an explicit override, which bypasses the inventory target on the mesh:
-
-```bash
-clan machines update <host> --target-host root@<public address> --flake "git+file://$PWD?rev=<main commit>"
-```
-
+`just host repair` reaches a VPS at its public address, without the mesh.
 If SSH itself is gone, use the provider console (Hetzner for cinnabar and magnetite, GCP for galena and scheelite).
+
+### Repair a server from a clone on your disk
+
+`just host repair` puts any commit of a clone on one NixOS server.
+It needs neither the mesh nor nixbot, the merge queue or magnetite, and it needs GitHub only for a flake input this Mac never fetched.
+It uses the login key as it is, and needs no root key.
+
+1. Commit the repair in a clone, with git or jj. It need not be pushed.
+2. In your own terminal, in the flake's directory of that clone, with Bitwarden unlocked:
+
+   ```bash
+   just host repair <host> <commit>
+   ```
+
+   `--address <address>` dials another address than the recorded one.
+3. Read the difference it prints, and answer `y`. Anything else changes nothing.
+4. When the activation reports a failure, it shows the end of the log and asks whether to keep the system. Without a `y` within 90 seconds the server returns.
+5. Read the result. `deployed` means that the server runs the repair and starts from it. `rolled-back` means that it runs what it ran before.
+
+The system is evaluated on the Mac and built on the server.
+
+A minute after the switch, the command looks at the server and compares it with its state before the repair: a unit that had failed already does not count.
+When something new fails, the server returns to its previous system at once; when it takes no new login, it returns by itself after 5 minutes.
+The server's own check of a release asks more: there, a failed activation step, a stopped telemetry collector, or a forge or cache that does not answer rejects the release too.
+
+Afterwards the server takes no release for 72 hours, and a post on `fleet-alerts` says so.
+The report prints the command that ends this hold, and the oldest commit of `main` to release for this server.
+End the hold once a release exists that contains the repair: earlier, the next release brings the fault back.
+
+The command refuses a commit that names another machine key than the server holds; that takes `just host update-ask <host>`.
+It cannot help a server without SSH, with a full disk, or whose Nix does not work: use the console and the previous generation there.
+A change that needs a restart (`switch inhibitor`) fails here as it does in a release.
+
+### Rulesets after a rollback of magnetite
 
 After any rollback of magnetite's system, to an older generation or by deploying an older commit, read back the bypass actors of the two rulesets on `deploy` and `deploy-wave-*`, because a gitea-mq from before its ruleset patch adds its App to every branch ruleset at its first start and nothing alerts on it:
 
@@ -35,6 +63,12 @@ gh api repos/cameronraysmith/vanixiets/rulesets/28801603 --jq .bypass_actors
 ```
 
 The first lists only the App `vanixiets-flake-updater` (id 2369061) and the second nothing; any other actor is the gitea-mq App re-added, to remove with an update that keeps every other field of the ruleset.
+
+## pyrite over ZeroTier
+
+With the mesh down and ZeroTier up, `just host repair pyrite <commit>` works as for a VPS.
+Run it in Terminal.app or another program that macOS lets into the local network.
+The first connection after a while can take over 10 seconds; run the command again when it says `unreachable`.
 
 ## pyrite over iroh
 

@@ -83,10 +83,15 @@ let
           type = types.listOf types.str;
           description = "Public names the host is dialled at.";
         };
+        publicIPv4 = lib.mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "The host's own public IPv4 address, also the A record of its endpoint, or null for a host without one. `just host repair` dials it, so that it needs neither the private network nor a name.";
+        };
         publicIPv6 = lib.mkOption {
           type = types.nullOr types.str;
           default = null;
-          description = "The host's own public IPv6 address, or null where nothing needs it; its public IPv4 address is the A record of its endpoint. The web-reach probe asks each `mesh` web service over it.";
+          description = "The host's own public IPv6 address, or null where nothing needs it. The web-reach probe asks each `mesh` web service over it.";
         };
         meshCrypto = lib.mkOption {
           type = types.enum [
@@ -339,6 +344,7 @@ in
     cinnabar = {
       system = "x86_64-linux";
       endpoints = [ "cinnabar.scientistexperience.net" ];
+      publicIPv4 = "49.13.68.78";
       meshCrypto = "pq";
       deployUser = "root";
       services = [
@@ -433,6 +439,7 @@ in
     magnetite = {
       system = "x86_64-linux";
       endpoints = [ "magnetite.scientistexperience.net" ];
+      publicIPv4 = "49.12.12.74";
       publicIPv6 = "2a01:4f8:c17:ee12::1";
       meshCrypto = "pq";
       deployUser = "root";

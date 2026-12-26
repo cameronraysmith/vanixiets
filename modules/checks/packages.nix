@@ -120,6 +120,7 @@
             package-fleet-converge-health.class = "small";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
+            package-fleet-repair.class = "small";
             package-flux-web-ui = {
               class = "medium";
               measured = false;
@@ -346,6 +347,7 @@
             package-fleet-converge-health.class = "medium";
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
+            package-fleet-repair.class = "small";
             package-ghq-shared.class = "small";
             package-ghq-sync.class = "small";
             package-git-xet.class = "medium";
