@@ -166,7 +166,7 @@ brew_update() {
 }
 
 activate() {
-  local app="$1" target="$2" repo directory flake commit where
+  local app="$1" target="$2" repo root directory flake commit where
   shift 2
   if [ -z "$rev" ]; then
     brew_update "$app"
@@ -174,7 +174,8 @@ activate() {
   fi
   repo="$(git rev-parse --show-toplevel)"
   # Where the flake lies in the repository, empty at its top.
-  directory="$(git -C "$(vanixiets-root)" rev-parse --show-prefix)"
+  root="$(vanixiets-root)"
+  directory="$(git -C "$root" rev-parse --show-prefix)"
   git -C "$repo" fetch -q origin main
   resolve "$rev"
   git -C "$repo" cat-file -e "$floor^{commit}" 2>/dev/null ||

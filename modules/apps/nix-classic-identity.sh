@@ -31,7 +31,8 @@ while [ $# -gt 0 ]; do
 done
 repo=$(git rev-parse --show-toplevel)
 # Where the flake lies in the repository, empty at its top.
-directory=$(git -C "$(vanixiets-root)" rev-parse --show-prefix)
+root=$(vanixiets-root)
+directory=$(git -C "$root" rev-parse --show-prefix)
 [ -n "$rev" ] || rev=$(git -C "$repo" rev-parse HEAD)
 rev=$(git -C "$repo" rev-parse --verify "$rev^{commit}")
 
