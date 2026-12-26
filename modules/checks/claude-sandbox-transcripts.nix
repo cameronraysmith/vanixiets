@@ -1,5 +1,7 @@
-# Holds the claude-sandbox transcript hook's gitleaks configuration
-# (modules/home/users/claude-sandbox/transcript-gitleaks.toml) to what the hook
+# Holds the claude-sandbox transcript hook
+# (modules/home/users/claude-sandbox/transcript-publish.sh) to publishing only
+# from a checkout of vanixiets itself, to vanixiets' own address, and its
+# gitleaks configuration (transcript-gitleaks.toml beside it) to what the hook
 # needs from it, on synthesised transcript records:
 #
 # - the harness metadata gitleaks' generic-api-key rule misread in real cloud
@@ -23,9 +25,11 @@
           pkgs.runCommand "claude-sandbox-transcripts"
             {
               nativeBuildInputs = [
+                pkgs.git
                 pkgs.gitleaks
                 pkgs.jq
               ];
+              hook = ../home/users/claude-sandbox/transcript-publish.sh;
               config = ../home/users/claude-sandbox/transcript-gitleaks.toml;
             }
             ''
@@ -77,6 +81,33 @@
                 echo "the metadata fixture no longer reproduces the defaults' false positives" >&2
                 exit 1
               fi
+
+              export HOME=$PWD GIT_CONFIG_NOSYSTEM=1
+              git config --global user.name t
+              git config --global user.email t@example.invalid
+              git init -q --bare -b main public.git
+              git init -q --bare -b main other.git
+              git config --global url."file://$PWD/public".insteadOf https://github.com/cameronraysmith/vanixiets
+              for checkout in own holder elsewhere; do
+                git init -q -b main "$checkout"
+                git -C "$checkout" remote add origin https://github.com/cameronraysmith/vanixiets.git
+              done
+              mkdir -p {own,elsewhere,holder/platform/vanixiets}/modules/lib
+              touch {own,elsewhere,holder/platform/vanixiets}/modules/lib/_fleet-source.nix
+              git -C elsewhere remote set-url origin "file://$PWD/other.git"
+              { printf 'log_dir=%q\ngitleaks_config=%q\n' "$PWD/log" "$config"; cat "$hook"; } > hook.sh
+              publish() {
+                jq -n --arg t "$PWD/metadata/t.jsonl" --arg id "$1" --arg cwd "$PWD/$2" \
+                  '{transcript_path: $t, session_id: $id, cwd: $cwd}' | bash hook.sh
+                tail -n 1 log/transcripts.log
+              }
+              arrived() { git -C public.git for-each-ref; git -C other.git for-each-ref; }
+              publish own own | grep -q '^[^ ]* key=own pushed=[0-9a-f]\{40\} '
+              before=$(arrived)
+              [ -n "$before" ]
+              publish holder holder/platform/vanixiets | grep -q 'pushed=no reason=other-repository'
+              publish elsewhere elsewhere | grep -q 'pushed=no reason=other-origin'
+              [ "$(arrived)" = "$before" ] || { echo "a refused transcript was pushed" >&2; exit 1; }
               mkdir "$out"
               cp metadata.json canary.json "$out/"
             '';

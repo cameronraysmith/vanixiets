@@ -26,7 +26,10 @@
     "semantic-release-monorepo": "^8.0.2"
   },
   "release": {
-    "extends": "semantic-release-monorepo",
+    "extends": [
+      "./modules/apps/release/own-repository-only.cjs",
+      "semantic-release-monorepo"
+    ],
     "branches": [
       {
         "name": "main"
