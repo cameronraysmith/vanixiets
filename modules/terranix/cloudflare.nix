@@ -221,10 +221,21 @@
         proxied = false;
       };
 
-      # A parked service has no record: the sso-gateway's auth. was removed
-      # while it is off on magnetite.
-      # Restore the CNAME (unproxied, so ACME issuance works) when reviving
-      # the gateway (modules/machines/nixos/magnetite/default.nix).
+      # The sign-in server. nginx refuses it to everybody outside the mesh,
+      # which it can judge only while the record is unproxied; its ACME HTTP-01
+      # challenge is answered to anyone.
+      resource.cloudflare_dns_record.auth = {
+        zone_id = config.data.cloudflare_zone.scientistexperience "id";
+        name = "auth.scientistexperience.net";
+        type = "CNAME";
+        content = "magnetite.scientistexperience.net";
+        ttl = 1;
+        proxied = false;
+      };
+
+      # A parked service has no record: the sso-gateway is off on magnetite.
+      # Reviving it takes a CNAME (unproxied, so ACME issuance works) for the
+      # name it is given then (modules/machines/nixos/magnetite/default.nix).
 
       # R2 custom domain for public cache access (Cloudflare auto-manages DNS CNAME)
       resource.cloudflare_r2_custom_domain.nix-cache = {

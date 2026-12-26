@@ -97,6 +97,9 @@
         (meshOnly "omnigraph")
         # modules/nixos/perses.nix
         (https "perses" [ "obs.scientistexperience.net" ])
+        # modules/machines/nixos/magnetite/rauthy.nix; nginx refuses it to
+        # everybody outside the mesh.
+        (https "rauthy" [ "auth.scientistexperience.net" ])
         # modules/nixos/renovate.nix, a timer-started job.
         (meshOnly "renovate")
       ];

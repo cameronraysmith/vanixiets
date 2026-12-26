@@ -110,7 +110,7 @@ Revised on 2026-12-23, after a review of the whole plan, a runtime test of 2026-
   - `modules/system/fleet-convergence.nix` (comin and the gate, NixOS and darwin);
   - a lock-wrapped `nix` for comin's evaluating commands on NixOS (`flake.lib`, beside the `nix-eval-jobs` lock wrapper);
   - fleet obligations and fixture checks;
-  - the ntfy topic `fleet-converge`, the SQL alert rule `ConvergenceBehind`, the `comin` scrape job and the Perses dashboard `fleet-convergence`.
+  - the SQL alert rule `ConvergenceBehind`, the `comin` scrape job and the Perses dashboard `fleet-convergence`.
 - Changed:
   - the comin flake input, added;
   - the deploy record, whose activation line gains the generation number and which gains hold, release, convergence, rejection and waiting lines;

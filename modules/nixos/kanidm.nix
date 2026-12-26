@@ -201,6 +201,9 @@ in
           # module treats as "backups disabled" (nixos/modules/services/security/
           # kanidm.nix: enableServerBackup gates on versions != 0).
           online_backup.versions = 7;
+          # restic-backups-postgresql uploads the newest backup at 02:30 UTC
+          # (./postgresql-backup.nix), so this one must be finished by then.
+          online_backup.schedule = "00 02 * * *";
 
           # nixpkgs sets this unconditionally to a derivation (the linkFarm of
           # entryManagement.migrations), and its own null filter

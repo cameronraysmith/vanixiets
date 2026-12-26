@@ -96,10 +96,12 @@
             assert paths == ["${location}/alpha.sql", "${location}/beta.sql", "${location}/globals.sql"], paths
 
         with subtest("the run's time is recorded and published"):
-            for path in ("${metricsDirectory}/backup.prom", "$TEXTFILE/postgresql-backup.prom"):
-                value = db.succeed(f"awk '$1 == \"${seriesName}\" {{ print $2 }}' {path}").strip()
-                print(f"{path}: {value}")
-                assert int(value) >= start, f"{path} holds {value}, before the test's start {start}"
+            record = "cat ${metricsDirectory}/postgresql"
+            published = "awk '$1 == \"${seriesName}{part=\\\"postgresql\\\"}\" { print $2 }' $TEXTFILE/postgresql-backup.prom"
+            for read in (record, published):
+                value = db.succeed(read).strip()
+                print(f"{read}: {value}")
+                assert int(value) >= start, f"{read} answers {value}, before the test's start {start}"
       '';
 
       restoreTest =

@@ -1,12 +1,12 @@
 # Reusable shared kanidm-OIDC SSO gateway for magnetite web UIs.
 #
-# Parked: magnetite imports this module with `sso.enable = false` and no
-# public `auth.` record; see modules/machines/nixos/magnetite/default.nix for
-# what reviving it takes.
+# Parked: magnetite imports this module with `sso.enable = false`, and the
+# gateway has no name and no public record; see
+# modules/machines/nixos/magnetite/default.nix for what reviving it takes.
 #
 # One bespoke `oauth2-proxy-kanidm` systemd unit (NOT the nixpkgs
 # `services.oauth2-proxy` singleton, NOT a NixOS container) gates many nginx
-# vhosts behind a single central auth surface at `auth.scientistexperience.net`,
+# vhosts behind a single central auth surface at `sso.authDomain`,
 # giving cross-subdomain single-login SSO. A consumer registers in three lines:
 #
 #   sso.services.<name> = {
@@ -199,10 +199,11 @@
 
         authDomain = lib.mkOption {
           type = lib.types.str;
-          default = "auth.scientistexperience.net";
+          example = "sso.scientistexperience.net";
           description = ''
             The central auth subdomain owning the single `/oauth2/` surface and
             the single kanidm redirect URI `https://<authDomain>/oauth2/callback`.
+            It has no default: no name is reserved for a gateway that is off.
           '';
         };
 
@@ -245,6 +246,7 @@
         landingUrl = lib.mkOption {
           type = lib.types.str;
           default = "https://${cfg.authDomain}/";
+          defaultText = lib.literalExpression ''"https://''${config.sso.authDomain}/"'';
           description = ''
             The kanidm apps-portal card launch/landing URL
             (`oauth2_rs_origin_landing`). Independent of `originUrl` (the OAuth2

@@ -81,7 +81,7 @@ pkgs.runCommand "fleet-converge-signers"
       export FLEET_CONVERGE_SIGNERS_ROOT=$r FLEET_CONVERGE_SIGNERS_OS=$1
       mkdir -p "$r/var/log" "$r/var/run/fleet-converge" "$r/proc/7" "$r/etc/fleet-converge"
       echo '{"host":"pyrite"}' >"$r/etc/fleet-converge/health.json"
-      echo "{\"command\":\"$TMPDIR/bin/ntfy\",\"tokenFile\":\"/token\",\"topic\":\"fleet-converge\"}" >"$r/etc/fleet-converge/post.json"
+      echo "{\"command\":\"$TMPDIR/bin/ntfy\",\"tokenFile\":\"/token\",\"topic\":\"fleet-alerts\"}" >"$r/etc/fleet-converge/post.json"
       : >"$r/posts"
       echo active >"$r/state"
       : >"$r/reads"
@@ -107,7 +107,7 @@ pkgs.runCommand "fleet-converge-signers"
     posted() {
       [ "$(wc -l <"$r/posts")" = 1 ] || { echo "$(wc -l <"$r/posts") posts: $(cat "$r/posts" "$r/said")"; return 1; }
       local want
-      for want in "/token|" " fleet-converge -H Priority: high" "comin on pyrite still runs with its old configuration" "$1"; do
+      for want in "/token|" " fleet-alerts -H Priority: high" "comin on pyrite still runs with its old configuration" "$1"; do
         grep -qF -- "$want" "$r/posts" || { echo "the post lacks $want: $(cat "$r/posts")"; return 1; }
       done
     }

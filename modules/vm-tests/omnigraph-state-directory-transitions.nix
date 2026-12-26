@@ -9,7 +9,7 @@
 # them as a DynamicUser.
 #
 # RustFS on the node stands in for R2: the root
-# s3://sciexp/omnigraph/clusters/cookbooks-f17 is served from its bucket
+# s3://sciexp/omnigraph/clusters/example is served from its bucket
 # with path-style requests, as magnetite's is from R2. ZFS dataset
 # zroot/root/omnigraph, on a second virtual disk, is mounted at
 # /var/lib/omnigraph by the test script, as an operator mounts it on
@@ -19,7 +19,7 @@
 # a stand-in for a generation before the static user: the same
 # configuration, its units with DynamicUser and a user name that exists
 # nowhere, so systemd allocates one. The specialisation `local` is the
-# module on the root /var/lib/omnigraph/clusters/cookbooks-f17 of the
+# module on the root /var/lib/omnigraph/clusters/example of the
 # dataset. The script switches between the three with
 # switch-to-configuration test.
 #
@@ -188,7 +188,7 @@
                 services.omnigraph = {
                   enable = true;
                   inherit (reference) package bindAddress port;
-                  storageUri = roots.uriIn "r2" "cookbooks-f17";
+                  storageUri = roots.uriIn "r2" "example";
                   requireAllGraphs = true;
                   bearerTokensFile = nodePkgs.writeText "tokens.json" (builtins.toJSON { admin = adminToken; });
                   cluster = {
@@ -238,7 +238,7 @@
             # The module on the local root of the dataset.
             localStore = {
               services.omnigraph = {
-                storageUri = lib.mkForce (roots.uriIn "local" "cookbooks-f17");
+                storageUri = lib.mkForce (roots.uriIn "local" "example");
                 s3.endpointUrl = lib.mkForce null;
                 s3.region = lib.mkForce null;
                 environmentFile = lib.mkForce null;
@@ -363,7 +363,7 @@
                   static_units()
                   assert serving() == before
                   machine.succeed(f"findmnt -n -o SOURCE {STATE} | grep -qx {DATASET}")
-                  machine.succeed("test -e ${roots.uriIn "local" "cookbooks-f17"}/__cluster")
+                  machine.succeed("test -e ${roots.uriIn "local" "example"}/__cluster")
                   stray = machine.succeed(f"find {STATE} -xdev ! -user omnigraph -print -o ! -group omnigraph -print")
                   assert stray == "", stray
                   layout()

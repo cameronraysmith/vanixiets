@@ -601,14 +601,14 @@ The word covers what nginx serves with a certificate and nothing else: a virtual
 Changing `mesh` to `everyone` publishes the service to the internet; review its sign-in, rate limits and backup first.
 `mesh` says which machine connects, not which person: agents, and every process on the server itself, count as inside, so the service keeps its own sign-in.
 Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback and ZeroTier, on purpose, because it guards scrapes.
-The certificate comes by HTTP-01, so the public record exists from the start and port 80 answers the challenge to anyone; the record stays unproxied, because behind Cloudflare the server would judge Cloudflare's address instead of the client's.
+The certificate comes by HTTP-01, so the public record exists from the start and port 80 answers the challenge to anyone; the rest of port 80 sends to `https://`, by nixpkgs' redirect, which gives back only the path that was asked for, unless the service brings a server of its own there, as Rauthy does; the record stays unproxied, because behind Cloudflare the server would judge Cloudflare's address instead of the client's.
 
 A `mesh` name resolves to the host's mesh address for members: from the hosts file on NixOS and the Macs, with a dnscrypt-proxy cloaking rule that keeps a Mac from also asking for the public IPv4 address, and from the mesh resolvers on a phone.
 With the private network off, a phone gets the public address and so the refusal page, and a Mac or NixOS host gets a connection error.
 A Mac or NixOS host that has not been activated since the entry was added still resolves the public address, so it meets the refusal although its private network is on; the refusal text says so.
 A reload soon after turning the private network on can still be refused, because the browser reuses its connection to the public address until that closes.
 
-The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligations`) fails a host's machine check when a virtual host with a certificate has no entry, and when another virtual host that does not refuse strangers proxies to a mesh service's backend.
+The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligations`) fails a host's machine check when a virtual host with a certificate has no entry, when a mesh service's virtual host lacks the refusal or nginx the list of who is outside, and when another virtual host that does not refuse strangers proxies to a mesh service's backend.
 While a `mesh` service exists, cinnabar's `web-reach-probe` asks each one every minute by its server's public IPv4 and IPv6 addresses and by the mesh, and compares its public record with the server's addresses.
 `MeshServiceOpen` posts when a stranger is served or the record names another address, such as a proxy's, and `MeshServiceUnproven` when no answer shows either way; both are rendered only while a `mesh` service exists (`checks.x86_64-linux.web-reach-rules`).
 
@@ -677,9 +677,12 @@ nix build .#vmTests.x86_64-linux.omnigent-worker-isolation    # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigraph-local-root         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigraph-state-directory-transitions  # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigraph-seed               # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.kanidm-backup-restore        # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps  # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.rauthy-backup-restore        # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
@@ -690,6 +693,7 @@ nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
@@ -833,6 +837,13 @@ Both are medium tests on Pyrite (`kvm`), each one QEMU VM with a ZFS dataset: `o
 What each establishes: the header of its module.
 `checks.x86_64-linux.node-exporter-textfile` holds the textfile directory's activation cleanup, which needs no VM.
 
+### `kanidm-backup-restore`
+
+`kanidm-backup-restore`, a medium test on Pyrite or Magnetite (`uid-range`), backs up and restores Kanidm with invented accounts through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container, and plants four faulty backups and two ways for the encryption to fail (50.60 s of script on Pyrite on 2026-12-24, before the encryption).
+It establishes that the job uploads Kanidm's newest online backup, encrypted, and its version, that no name in it can be read in the snapshot, that it opens with throwaway keys of the root and recovery keys' kinds and not with a machine's, that the newest snapshot holding them is found after later runs without them, and that a server on the database restored from it accepts `idm_admin`'s password and holds a person and a membership added after an older backup, and an OAuth2 client with its secret.
+A missing, stale, cut-short or foreign backup must fail the run, leave PostgreSQL's copy uploaded and its time recorded, stop only Kanidm's, and give a restore without `kanidmd`'s line `Restore Success!`.
+It does not establish R2, the real secrets, the nightly timers, whether half an hour suffices to write magnetite's backup, retention, or a sign-in with a passkey.
+
 ### `postgresql-backup-restore`
 
 `postgresql-backup-restore`, a small test on Pyrite or Magnetite (`uid-range`), backs up and restores PostgreSQL through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container (21.57 s of script on Pyrite on 2026-12-03).
@@ -841,14 +852,21 @@ What it establishes: the header of `modules/vm-tests/postgresql-backup-restore.n
 
 ### `rauthy`
 
-`rauthy`, a medium test on Pyrite or Magnetite (`uid-range`), runs one instance of `flake.modules.nixos.rauthy` with apps, an OpenID provider, a mail server and people who use a headless Chromium with virtual passkeys, in three systemd-nspawn containers.
+`rauthy`, a large test on Pyrite or Magnetite (`uid-range`), runs one instance of `flake.modules.nixos.rauthy` with apps, an OpenID provider, a mail server and people who use a headless Chromium with virtual passkeys, in three systemd-nspawn containers.
 The package is pinned ahead of nixpkgs. Renovate opens no pull request for it until a person approves the update on its dashboard: at once when a release closes a security fault or repairs something we need, otherwise once a month, because each costs a long build. No update of it merges by itself. When nixpkgs has 0.38.5 or later, `pkgs/by-name/rauthy/` and its rule in `.github/renovate.json` go.
 Run the test on every new version before the deploy: it alone shows that Rauthy still refuses every password and that `rauthy-<name> link` still understands the database.
-Its script ran 183.13 s on Pyrite on 2026-12-24.
 What it does not show is listed in D13 of `openspec/changes/add-rauthy-sign-in-server/design.md`.
 What it establishes: the header of `modules/vm-tests/rauthy.nix`.
+`rauthy-mesh`, a medium test beside it, covers an instance at a name with reach `mesh`, as magnetite's is; its header says what it establishes.
+Run it before merging a change to the virtual hosts in `services/rauthy/nixos.nix` or to `nixos/web-reach.nix`.
 `rauthy-<name> link`, `restore` and `forbid-passwords` each write a line under `rauthy_used_<name>` and send a mail to the account's owner or the administrators, after a restore to those from before it too. `link` for an account without a valid link leaves no line. The lines stay on the host; anybody there can add one under the tag, and only root can remove one. `link` refuses without a terminal, and the others then name accounts by number only, because an agent's commands and their output go into the telemetry. That guards against accident only: a pseudo-terminal gets past it.
 The unit reads the password policy only when it starts: a policy changed on a running server is found at the next start, which can be weeks away.
+
+### `rauthy-backup-restore`
+
+`rauthy-backup-restore`, a medium test on Pyrite or Magnetite (`uid-range`), backs up two Rauthy servers with invented accounts through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container, plants eight faults in one server's copy or its list of deletions, and restores that server onto an emptied directory from the job's own snapshot.
+It establishes that a bad copy is left out alone, that a copy whose list is missing or old is uploaded all the same, that no name of an account can be read in the snapshot without the key, that either fault fails the run with the server's name and stops only that server's recorded time, and that the restored server has its former account, signing keys and list of deletions.
+The uploaded copy opens with each of three keys and not with a machine's. These are throwaway keys, two of the YubiKey root keys' kind in software, so the test does not establish that the real ones open a copy; nor R2, the real secrets, the nightly timers, or a sign-in with a passkey after the restore, which `rauthy` shows.
 
 ### `sshd-declared-keys`
 

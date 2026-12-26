@@ -1,5 +1,5 @@
-# Fleet convergence on the host: comin following its wave's branch of the
-# vetted pointer, behind fleet-converge-gate. Imported by every NixOS and
+# Fleet convergence on the host: comin following the branch of signed
+# releases, behind fleet-converge-gate. Imported by every NixOS and
 # darwin base; acts only where vanixiets.fleetConvergence.enrolled holds, by
 # default on the machines in flake.lib.fleetConvergence.enrolled, with the
 # settings flake.lib.fleetConvergence.failures judges there. comin's builds
@@ -81,12 +81,11 @@ let
               auth = fleetConvergence.cominAuth;
               branches = {
                 main = {
-                  name = fleetConvergence.branchOf (fleetConvergence.waveOf fleetConvergence.waves name);
+                  name = fleetConvergence.releaseBranch;
                   operation = lib.mkIf pkgs.stdenv.hostPlatform.isLinux fleetConvergence.operation;
                 };
-                # comin prefers a signed testing head over the main branch,
-                # which would skip the waves; an empty name turns testing
-                # off.
+                # comin prefers a signed testing head over the main branch;
+                # an empty name turns testing off.
                 testing.name = "";
               };
             }

@@ -98,6 +98,13 @@ Use this only when the user cannot get a fresh reset-token URL through the norma
 Cross-reference: the household onboarding policy is passkey-only with no per-user kanidm password.
 Recovery happens via admin-side intervention, not via a user-controlled password rail.
 
+## Backup and restore
+
+People, their credentials and their group memberships are in Kanidm's database on magnetite, `/var/lib/kanidm/kanidm.db`, and not in this repository.
+Kanidm writes a backup of it every day at 02:00 UTC to `/var/lib/kanidm/backups` and keeps seven.
+The nightly run at 02:30 UTC uploads the newest one, encrypted, to the R2 bucket `sciexp-postgresql-backup`, beside the PostgreSQL copies.
+[PostgreSQL backups](/development/operations/postgresql-backup/) says who can read the copies, how a failure is reported and how to restore Kanidm.
+
 ## Group management
 
 Operational management of group membership for matrix scope and future SSO services:
@@ -190,6 +197,6 @@ Sections to add as operational needs surface:
 - Rotating the `idm_admin` and `admin` clan-vars passwords (clan vars regenerate pattern).
 - Audit log inspection (`kanidm system search ...`).
 - OAuth2 client secret rotation, per RS, tied to clan-vars `kanidm-oauth2-<service>` regeneration.
-- Migrating a kanidm deployment to a new host (relates to backup/restore architecture).
+- Migrating a kanidm deployment to a new host (see "Restoring Kanidm" in [PostgreSQL backups](/development/operations/postgresql-backup/)).
 
 This runbook is a living document; sections are added as operational needs surface.

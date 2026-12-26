@@ -4,17 +4,17 @@ description: "How magnetite's omnigraph-server stores, watches, recovers and bac
 ---
 
 This runbook covers the graph store magnetite serves, `omnigraph-server.service` from `flake.modules.nixos.omnigraph` in `modules/nixos/omnigraph.nix`, where its graph data lives, and how it is watched, recovered and backed up.
-magnetite serves ten example graphs, one per cookbook of the pinned `omnigraph-cookbooks`, `cookbook-agent-ops` to `cookbook-vc-os`, on port 8090, which cinnabar's TLS fronts reach over the mesh.
+magnetite serves one example graph per cookbook of the pinned `omnigraph-cookbooks`, `cookbook-agent-ops` to `cookbook-vc-os`, on port 8090, which cinnabar's TLS fronts reach over the mesh.
 
 ## Where the graphs are served from
 
-The graph data of one cluster lives under one root, named `cookbooks-f17` on magnetite.
+The graph data of one cluster lives under one root, named `cookbooks-f20` on magnetite.
 The internal option `vanixiets.omnigraphRootStore`, declared in magnetite's module `modules/machines/nixos/magnetite/default.nix`, says where that root lives, and takes its value from `flake.lib.omnigraphClusterRoots.stores.magnetite` in `modules/lib/omnigraph-cluster-roots.nix`; `flake.lib.omnigraphClusterRoots.uriIn` turns the option and the root name into `services.omnigraph.storageUri`:
 
 | Value | Root | What it selects |
 |---|---|---|
-| `"r2"` | `s3://sciexp/omnigraph/clusters/cookbooks-f17` | the R2 endpoint, `region = "auto"`, the credentials of the clan vars generator `omnigraph-r2`, and `OMNIGRAPH_CLUSTER_LEASE_SECONDS = "120"` |
-| `"local"` | `/var/lib/omnigraph/clusters/cookbooks-f17` | the ZFS dataset `zroot/root/omnigraph`, mounted at `/var/lib/omnigraph`; every unit requires that mount; the `omnigraph-cluster` wrapper runs `omnigraph` as `omnigraph`; the server's start recovers a stale lock; the nightly backup, which `vanixiets.omnigraphBackup.enable` turns on with the store; the dataset's quota oneshot; the failure notices of `restic-backups-omnigraph`, `omnigraph-backup-metric` and `zfs-set-root-omnigraph-quota`, which magnetite's row in `flake.lib.observabilityHosts` lists only on this value; the probe publishes the dataset's series |
+| `"r2"` | `s3://sciexp/omnigraph/clusters/cookbooks-f20` | the R2 endpoint, `region = "auto"`, the credentials of the clan vars generator `omnigraph-r2`, and `OMNIGRAPH_CLUSTER_LEASE_SECONDS = "120"` |
+| `"local"` | `/var/lib/omnigraph/clusters/cookbooks-f20` | the ZFS dataset `zroot/root/omnigraph`, mounted at `/var/lib/omnigraph`; every unit requires that mount; the `omnigraph-cluster` wrapper runs `omnigraph` as `omnigraph`; the server's start recovers a stale lock; the nightly backup, which `vanixiets.omnigraphBackup.enable` turns on with the store; the dataset's quota oneshot; the failure notices of `restic-backups-omnigraph`, `omnigraph-backup-metric` and `zfs-set-root-omnigraph-quota`, which magnetite's row in `flake.lib.observabilityHosts` lists only on this value; the probe publishes the dataset's series |
 
 On either value every omnigraph unit runs as the static user `omnigraph`.
 
@@ -33,12 +33,34 @@ The bootstrap markers sit beside the root, in `clusters/_omnigraph-markers/`, in
 A new local root starts empty: `omnigraph-cluster-bootstrap` finds no marker, creates the root, applies the cluster configuration, and the `omnigraph-seed-<graph>` units load each cookbook's seed once the server serves.
 Nothing is copied from R2.
 
+If the creation is cut off, by a reset of the host for instance, the next start renames what it left to `<root>.unfinished-<time>` and creates the root anew.
+The same happens to a root made by hand in which no deployment has completed: only a root with a completed deployment is adopted.
+The bootstrap does not ask whether a living process still holds the root's lock, so while a first creation or a direct writer runs on a root without its `.initialized` marker, do not start the units.
+Nothing deletes a renamed directory by itself: the operator removes it once the server serves, with `sudo rm -r` on that one path.
+Until then the nightly backup carries it too, since it copies the whole dataset, and it counts towards the dataset's quota.
+A creation cut off on R2 is refused instead, and the refusal names the prefix to delete.
+A seed load that is cut off keeps its `seed-pending` marker and runs again at the next start of the server.
+A release can be confirmed before all seeds are loaded, because the health check looks for failed units and not for finished seeds.
+A seed that fails afterwards leaves its `omnigraph-seed-<graph>` unit failed and its graph without the example data; that belongs to this release and is no new fault.
+No alert reports it, since `SystemdUnitFailed` does not watch the seed units: look at `systemctl --failed` after a release that creates a root.
+
 Print what a host evaluates to:
 
 ```bash
 nix eval --raw .#nixosConfigurations.magnetite.config.services.omnigraph.storageUri
 nix eval .#nixosConfigurations.magnetite.config.systemd.services.omnigraph-server.serviceConfig.User
 ```
+
+### Adding a cookbook
+
+A seed is loaded only into a root the bootstrap creates, and the server does not start while a declared graph is missing from its root.
+So a further cookbook needs a new root, not only its name in the `cookbooks` list of `modules/nixos/omnigraph-server.nix`:
+
+1. Raise the root's `revision` there (`revision = 2;` names `cookbooks-f20-r2`).
+2. Add the graph to `cluster.createdBy.graphs`, and set `createdBy`'s release and `createdAtFormat` to those of the packaged omnigraph, which creates the new root.
+
+Evaluating magnetite fails while a seeded graph is missing from `createdBy.graphs`.
+The new root holds the seeds alone: what people wrote to the graphs stays in the earlier root, which nothing reads or deletes.
 
 ## The static user and who may write the root
 
@@ -75,7 +97,7 @@ It decides by the first matching row:
 |---|---|---|
 | 1 | no `lock.json` | nothing; the start goes on |
 | 2 | a program it needs (`awk`, `chmod`, `date`, `dirname`, `id`, `install`, `jq`, `ls`, `mktemp`, `mv`, `readlink`, `timeout` or `omnigraph`) missing from its PATH; a process table it cannot read: `/proc` does not list, a process with a command line has an executable it cannot read, or a process it must judge by owner has an owner it cannot read; or the user `omnigraph` does not exist | refuses |
-| 3 | a process that may write the root with an argument naming it, however the path is spelled (`/var/lib/omnigraph//clusters/cookbooks-f17/`, `/var/lib/omnigraph/clusters/x/../cookbooks-f17`, `file:///var/lib/omnigraph/clusters/cookbooks-f17`): its executable is named `omnigraph` or `omnigraph-server`, and lies in an omnigraph package in the Nix store or runs as root or `omnigraph` | refuses |
+| 3 | a process that may write the root with an argument naming it, however the path is spelled (`/var/lib/omnigraph//clusters/cookbooks-f20/`, `/var/lib/omnigraph/clusters/x/../cookbooks-f20`, `file:///var/lib/omnigraph/clusters/cookbooks-f20`): its executable is named `omnigraph` or `omnigraph-server`, and lies in an omnigraph package in the Nix store or runs as root or `omnigraph` | refuses |
 | 4 | a record not of the shape OmniGraph writes for a held lock (version 1, string `lock_id` and `operation`, RFC 3339 `created_at`, positive integer `pid`) | refuses |
 | 5 | a `created_at` that is not a date | refuses |
 | 6 | `omnigraph cluster status` failing, or answering with anything but one JSON object whose `lock_id` is a string or null | refuses |
@@ -208,7 +230,7 @@ On a host that no longer has the dataset, create it first as the switch to local
    ```
 7. Remove the lock the backup carries: the server was running when the snapshot was taken, so every backup holds its serve lock.
    ```bash
-   sudo jq -r .lock_id /var/lib/omnigraph/clusters/cookbooks-f17/__cluster/lock.json
+   sudo jq -r .lock_id /var/lib/omnigraph/clusters/cookbooks-f20/__cluster/lock.json
    sudo omnigraph-cluster force-unlock <LOCK_ID>
    ```
    Without this step the server's start treats the restored lock like a crashed server's and clears it when the recovery's checks pass, counting it as a recovery and posting a notice.
@@ -253,25 +275,25 @@ Without a `:<path>` after the id the restore keeps the backed-up path, so the ro
 Clear the serve lock the backup carries, and serve the copy on a loopback port with a tokens file made for it:
 ```bash
 export OMNIGRAPH_HOME="$S/home"; mkdir -p "$OMNIGRAPH_HOME"
-ROOT="$S/restore/var/lib/omnigraph/.zfs/snapshot/restic/clusters/cookbooks-f17"
+ROOT="$S/restore/var/lib/omnigraph/.zfs/snapshot/restic/clusters/cookbooks-f20"
 omnigraph --target "$ROOT" cluster force-unlock "$(jq -r .lock_id "$ROOT/__cluster/lock.json")"
 printf '{"admin":"%s"}' "$(openssl rand -hex 32)" > "$S/tokens.json"
 OMNIGRAPH_SERVER_BEARER_TOKENS_FILE="$S/tokens.json" \
   omnigraph-server --cluster "$ROOT" --bind 127.0.0.1:18090 --require-all-graphs
 ```
-The root's bootstrap marker and its deployment record name `/var/lib/omnigraph/clusters/cookbooks-f17`, but the server serves the copy from wherever it lies.
+The root's bootstrap marker and its deployment record name `/var/lib/omnigraph/clusters/cookbooks-f20`, but the server serves the copy from wherever it lies.
 Stop the server and remove `$S` when done.
 
 ## Switching back to R2
 
-Setting `flake.lib.omnigraphClusterRoots.stores.magnetite = "r2"` serves `s3://sciexp/omnigraph/clusters/cookbooks-f17` as the bucket held it when magnetite left it.
-Its markers are still in the bucket, so the bootstrap adopts the root rather than recreating it.
-`cookbooks-f17` is the only root in the bucket, so it is the only way back to R2; the roots magnetite served before it, `dev-graph`, `dev-graph-v9` and `dev-graph-v10`, and their markers have been deleted.
+Setting `flake.lib.omnigraphClusterRoots.stores.magnetite = "r2"` serves `s3://sciexp/omnigraph/clusters/cookbooks-f20`.
+The bucket holds no root of that name, so the bootstrap creates it there and the seed units load every cookbook's seed.
+The bucket still holds `cookbooks-f17` with its markers, a root omnigraph 0.16.0 created; omnigraph 0.18 serves no root an earlier release created, and nothing reads it.
 
 What carries over: nothing written while serving locally.
 Every load, apply and seed of the local root stays on the dataset, and the bucket's root has none of them.
 The R2 settings and the `omnigraph-r2` generator were kept unchanged under `"local"`, so the R2 configuration is whole.
-On R2, the dataset series and `vanixiets_omnigraph_lock_recoveries_total` are no longer written, and the per-graph series depend on whether the bucket's root was applied with the `monitor` grants.
+On R2, the dataset series and `vanixiets_omnigraph_lock_recoveries_total` are no longer written.
 
 The units run as `omnigraph` on both stores, so switching changes no unit's user and no state directory, and the dataset may stay mounted at `/var/lib/omnigraph`, holding the local root for a later return; `vmTests.x86_64-linux.omnigraph-state-directory-transitions`, with RustFS standing in for R2, shows every unit starting and serving from the bucket with the dataset mounted.
 Change that one value and deploy magnetite; nothing else needs editing.
@@ -293,8 +315,8 @@ sudo zfs unmount zroot/root/omnigraph
 sudo rmdir /var/lib/omnigraph
 ```
 
-Only a generation that serves `cookbooks-f17` has a root to roll back to.
-An older generation serves `dev-graph-v10` or an earlier root from the bucket, which no longer holds it or its marker; its bootstrap finds neither and creates that root anew, empty.
+A generation that packages omnigraph 0.17 or earlier cannot serve `cookbooks-f20`, and does not try: it serves the root its own configuration names.
+Where neither that root nor its marker is left, its bootstrap creates the root anew, and a generation with seed units loads the seeds into it.
 
 ## What watches the server
 
@@ -332,7 +354,7 @@ sudo journalctl -u omnigraph-probe -n 20 --no-pager
 | `vanixiets_omnigraph_start_to_ready_seconds` | seconds from the main process start of the current run to the end of its start job | while the unit is active |
 | `vanixiets_omnigraph_graph_reads_ok` | 1 when `GET /graphs` and the snapshot read of every ready graph succeeded; 0 when one was refused or failed, or the server did not answer `/readyz` | on every run with the `monitor` actor's token |
 | `vanixiets_omnigraph_graph_entities{graph}` | entities in the graph's `main` branch, summed over its datasets | per ready graph read |
-| `vanixiets_omnigraph_graph_manifest_version{graph}` | the graph manifest version of `main`, which rises with each commit | per ready graph read |
+| `vanixiets_omnigraph_graph_manifest_version{graph}` | the graph manifest version of `main`, which rises with each commit and, since 0.18, with each start of the server, which claims the graph | per ready graph read |
 | `vanixiets_omnigraph_graph_storage_format{graph}` | the storage format (`internal_schema_version`) `main` is stamped at | per ready graph read |
 | `vanixiets_omnigraph_dataset_used_bytes` | bytes the dataset holding the root uses, snapshots included | on a local root on its own ZFS dataset |
 | `vanixiets_omnigraph_dataset_quota_bytes` | that dataset's quota, 0 for none | on a local root on its own ZFS dataset |

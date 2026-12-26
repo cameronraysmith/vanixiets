@@ -45,10 +45,10 @@ in
     );
   };
 
-  # The first `mesh` entry is a change of its own: it brings the web-reach
-  # probe, both its alert rules, the Macs' cloaking rule and the resolvers'
-  # `local` line into being at once, and changes every Mac at its next
-  # activation.
+  # A `mesh` entry reaches every member: the hosts files, the Macs' cloaking
+  # rule and the resolvers' `local` line name it, and a NixOS host or Mac that
+  # has not been activated since meets the refusal. The web-reach probe and its
+  # two alert rules exist only while there is one.
   config.flake.fleet.webServices =
     lib.genAttrs
       [
@@ -64,7 +64,13 @@ in
       (_: {
         host = "magnetite";
         reach = "everyone";
-      });
+      })
+    // {
+      "auth.scientistexperience.net" = {
+        host = "magnetite";
+        reach = "mesh";
+      };
+    };
 
   config.flake.lib = {
     webServices = services;

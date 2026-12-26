@@ -61,7 +61,7 @@
 #   database fails, magnetite the only always-on host,
 #   LaunchdJobNotRunning's unloaded arm without its kept-alive exclusion,
 #   LaunchdJobFailed without its kept-alive arm's launch window, a daily
-#   window read as a weekday, every rule posted to the evaluator's topic,
+#   window read as a weekday,
 #   a windowed rule queried outside its window, and the host freeze applied
 #   to a rule that sets storedEvents)
 #   must each fail their leg with exactly the misses they state, the posts
@@ -88,7 +88,7 @@
 # - sizeRuleClause (declare-test-size-classes design D10): CheckOutgrewItsClass
 #   renders one VALUES tuple per gated check with its class limit and one
 #   IN-list entry per gated check, opens every day and posts at priority
-#   low to the evaluator's topic; the mutants sizeRenderLimitOff,
+#   low; the mutants sizeRenderLimitOff,
 #   sizeRenderDropped, sizeInListDropped, sizeEveryMinute and sizeWarning
 #   must each fail, and the store-flush assertion must reject a 13 h
 #   auto-flush interval (sizeFlushThirteenHours) and a window at 00:10 UTC
@@ -98,8 +98,8 @@
 #   five evaluations post one check once and that the query the evaluator
 #   reads lists every check the gated systems declare once in each list.
 # - readyRuleClause: ChecksReadyToClassify scans only the checks declared
-#   `measured = false`, opens on Mondays only, posts at priority low to the
-#   evaluator's topic and returns no row with nothing to list; the mutants
+#   `measured = false`, opens on Mondays only, posts at priority low
+#   and returns no row with nothing to list; the mutants
 #   readyEveryDay, readyWarning, readyNoHaving and readyMeasuredListed must
 #   each fail. The fixture leg readyWeeklyLeg requires one post on a Monday,
 #   none on the other six days, and one again the next Monday, and the
@@ -125,16 +125,16 @@
 #   time and converging only when enrolled and not observe-only, and the
 #   mutants convergenceFlatHolding, convergenceHostDropped and
 #   convergenceEnrollmentIgnored must each fail.
-# - dailyListRenderClause: ConvergenceHeldOrWaiting posts to fleet-converge
-#   at priority low, its window opens every day, and it reads only the
+# - dailyListRenderClause: ConvergenceHeldOrWaiting posts at
+#   priority low, its window opens every day, and it reads only the
 #   converging hosts' rows, none with nothing enrolled; the mutants
-#   dailyListTopicDropped, dailyListWeekly, dailyListWarning and
+#   dailyListWeekly, dailyListWarning and
 #   dailyListEnrollmentIgnored must each fail. The fixture leg
 #   dailyListLeg posts its list once a day there.
-# - releaseRulesClause: ReleaseAwaited posts to the evaluator's topic at
+# - releaseRulesClause: ReleaseAwaited posts at
 #   priority low, its window opening every day; ConvergenceWaitingForKey,
 #   which reads only the converging hosts' rows, and DeployHeadUnverified
-#   are warnings on every run; and the mutants awaitedOwnTopic,
+#   are warnings on every run; and the mutants
 #   awaitedWarning, awaitedEveryRun, keyInfo, keyEnrollmentIgnored and
 #   headInfo must each fail. The fixture legs releaseAwaitedLeg and
 #   releaseWarningsLeg post each once.
@@ -283,22 +283,26 @@
 
       # back-up-postgresql-off-host D11: PromQL's own semantics for a backup
       # stamp rule, PostgresqlBackupStale or OmnigraphBackupStale, over 41 h
-      # of minute samples. magnetite's last success stops advancing at hour
-      # 2, so the value is exactly 36 h old at 38 h, not yet stale; the
-      # condition holds from 38 h 1 min, is pending at 38 h 5 min and fires
-      # at 38 h 11 min. pyrite's succeeds every 24 h and never fires. The
-      # mutants staleThreshold and omnigraphStaleThreshold, ten times the
+      # of minute samples. The stale series, that of magnetite's Rauthy or of
+      # its OmniGraph, stops advancing at hour 2, so the value is exactly
+      # 36 h old at 38 h, not yet stale; the condition holds from 38 h 1 min,
+      # is pending at 38 h 5 min and fires at 38 h 11 min. The current one,
+      # that of magnetite's PostgreSQL or of pyrite's OmniGraph, succeeds
+      # every 24 h and never fires. The mutants staleThreshold and omnigraphStaleThreshold, ten times the
       # threshold, must fail theirs.
       stampStaleTest =
-        alert: metric: rulesFile:
+        alert: metric: stale: current: rulesFile:
         let
-          series = host: ''${metric}{host_name="${host}"}'';
+          series =
+            labels:
+            "${metric}{${
+              lib.concatStringsSep "," (lib.mapAttrsToList (name: value: ''${name}="${value}"'') labels)
+            }}";
           at = minutes: alerts: {
             eval_time = "${toString minutes}m";
             alertname = alert;
-            exp_alerts = map (host: {
-              exp_labels = {
-                host_name = host;
+            exp_alerts = map (labels: {
+              exp_labels = labels // {
                 severity = "warning";
               };
               exp_annotations = (ruleNamed alert).annotations;
@@ -314,26 +318,38 @@
                 interval = "1m";
                 input_series = [
                   {
-                    series = series "magnetite";
+                    series = series stale;
                     values = "0+60x120 7200x2340";
                   }
                   {
-                    series = series "pyrite";
+                    series = series current;
                     values = "0x1439 86400x1021";
                   }
                 ];
                 alert_rule_test = [
                   (at 2280 [ ])
                   (at 2285 [ ])
-                  (at 2291 [ "magnetite" ])
-                  (at 2460 [ "magnetite" ])
+                  (at 2291 [ stale ])
+                  (at 2460 [ stale ])
                 ];
               }
             ];
           }
         );
-      backupStaleTest = stampStaleTest "PostgresqlBackupStale" "vanixiets_postgresql_backup_last_success_timestamp_seconds";
-      omnigraphBackupStaleTest = stampStaleTest "OmnigraphBackupStale" "vanixiets_omnigraph_backup_last_success_timestamp_seconds";
+      backupStaleTest =
+        stampStaleTest "PostgresqlBackupStale" "vanixiets_postgresql_backup_last_success_timestamp_seconds"
+          {
+            host_name = "magnetite";
+            part = "rauthy-main";
+          }
+          {
+            host_name = "magnetite";
+            part = "postgresql";
+          };
+      omnigraphBackupStaleTest =
+        stampStaleTest "OmnigraphBackupStale" "vanixiets_omnigraph_backup_last_success_timestamp_seconds"
+          { host_name = "magnetite"; }
+          { host_name = "pyrite"; };
       staleThresholdYaml = pkgs.writeText "fleet-alert-rules-stale-threshold.yaml" (
         mutateText "staleThreshold" "vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600"
           "vanixiets_postgresql_backup_last_success_timestamp_seconds > 1296000"
@@ -2200,6 +2216,7 @@
         pollTopic = cinnabar.services.fleet-alert.evaluator.heartbeatTopic;
         evaluator = magnetite.services.fleet-alert.evaluator;
         evaluatorHostName = magnetite.networking.hostName;
+        convergenceTopic = self.lib.fleetConvergence.topic;
       };
 
       deadmanFailures =
@@ -2214,6 +2231,9 @@
           )
           (check "deadman: the dead-man posts to a topic other than magnetite's evaluator" (
             i.deadman.topic == i.evaluator.topic
+          ))
+          (check "deadman: a server's convergence posts go to a topic other than magnetite's evaluator" (
+            i.convergenceTopic == i.evaluator.topic
           ))
           (check "deadman: evaluatorHost is not the host whose evaluator is enabled" (
             i.evaluator.enable && i.deadman.evaluatorHost == i.evaluatorHostName
@@ -2239,6 +2259,7 @@
               topic = "fleet-alert";
             };
           };
+        convergenceTopicOther = i: i // { convergenceTopic = "fleet-converge"; };
         evaluatorHostWrong =
           i:
           i
@@ -2270,7 +2291,7 @@
       # each with its declared class's limit from flake.lib.testSizeLimits,
       # and one IN-list entry per gated check, every check this system
       # declares among them; the rule opens every day and posts at priority
-      # low to the evaluator's topic.
+      # low.
       sizeRuleFindings =
         checkSizes: rule:
         let
@@ -2305,8 +2326,7 @@
             "its window ${builtins.toJSON (rule.window or null)} does not open every day"
         ++ lib.optional (
           rule.severity != "info"
-        ) "its severity ${rule.severity} does not post at priority low"
-        ++ lib.optional (rule ? topic) "it posts to ${rule.topic}, not the evaluator's topic";
+        ) "its severity ${rule.severity} does not post at priority low";
       sizeRuleOf =
         checkSizes:
         lib.findFirst (r: r.alert == "CheckOutgrewItsClass")
@@ -2367,8 +2387,8 @@
         '';
 
       # ChecksReadyToClassify scans only the checks declared
-      # `measured = false`, opens on Mondays only, posts at priority low to
-      # the evaluator's topic and returns no row with nothing to list.
+      # `measured = false`, opens on Mondays only, posts at priority low
+      # and returns no row with nothing to list.
       readyRuleFindings =
         checkSizes: rule:
         let
@@ -2386,7 +2406,6 @@
         ++ lib.optional (
           rule.severity != "info"
         ) "its severity ${rule.severity} does not post at priority low"
-        ++ lib.optional (rule ? topic) "it posts to ${rule.topic}, not the evaluator's topic"
         ++ lib.optional (
           !lib.hasSuffix " HAVING count(*) > 0" rule.expr
         ) "it returns a row when no check is ready";
@@ -2834,8 +2853,7 @@
           touch "$out"
         '';
 
-      # ConvergenceHeldOrWaiting posts at priority low to the convergence
-      # topic, opens every day, and reads only the converging hosts' rows,
+      # ConvergenceHeldOrWaiting posts at priority low, opens every day, and reads only the converging hosts' rows,
       # none while nothing is enrolled.
       dailyListOf =
         convergence:
@@ -2854,11 +2872,8 @@
             else
               "FROM deploy_record WHERE host IN (${lib.concatMapStringsSep ", " (n: "'${n}'") converging}))";
         in
-        lib.optional ((rule.topic or null) != "fleet-converge")
-          "it posts to ${builtins.toJSON (rule.topic or null)}, not fleet-converge"
-        ++
-          lib.optional ((rule.window.daily or false) != true || rule.window ? weekday)
-            "its window ${builtins.toJSON (rule.window or null)} does not open every day"
+        lib.optional ((rule.window.daily or false) != true || rule.window ? weekday)
+          "its window ${builtins.toJSON (rule.window or null)} does not open every day"
         ++ lib.optional (
           rule.severity != "info"
         ) "its severity ${rule.severity} does not post at priority low"
@@ -2868,9 +2883,6 @@
         dailyListFindings convergenceDeployed dailyListDeployed
         ++ dailyListFindings convergenceAllEnrolled (dailyListOf convergenceAllEnrolled);
       dailyListMutants = {
-        dailyListTopicDropped = dailyListFindings convergenceDeployed (
-          removeAttrs dailyListDeployed [ "topic" ]
-        );
         dailyListWeekly = dailyListFindings convergenceDeployed (
           dailyListDeployed
           // {
@@ -2899,7 +2911,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) dailyListMutants))
           }";
         pkgs.runCommand "fleet-alert-daily-list-render-clause" { } ''
-          echo ${lib.escapeShellArg "ok: ConvergenceHeldOrWaiting posts daily at priority low to fleet-converge over ${builtins.toJSON (lib.subtractLists convergenceDeployed.observeOnly convergenceDeployed.enrolled)}"}
+          echo ${lib.escapeShellArg "ok: ConvergenceHeldOrWaiting posts daily at priority low over ${builtins.toJSON (lib.subtractLists convergenceDeployed.observeOnly convergenceDeployed.enrolled)}"}
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head dailyListMutants.${n}}"}
           '') (builtins.attrNames dailyListMutants)}
@@ -2932,8 +2944,7 @@
             else
               "FROM deploy_record WHERE host IN (${lib.concatMapStringsSep ", " (n: "'${n}'") converging}))";
         in
-        lib.optional (awaited ? topic) "ReleaseAwaited posts to ${awaited.topic}, not the evaluator's topic"
-        ++ lib.optional (
+        lib.optional (
           awaited.severity != "info"
         ) "ReleaseAwaited's severity ${awaited.severity} does not post at priority low"
         ++
@@ -2966,7 +2977,6 @@
             releaseFindings convergenceDeployed (lib.mapAttrs (n: r: (change.${n} or lib.id) r) releaseDeployed)
           )
           {
-            awaitedOwnTopic.ReleaseAwaited = r: r // { topic = "fleet-converge"; };
             awaitedWarning.ReleaseAwaited = r: r // { severity = "warning"; };
             awaitedEveryRun.ReleaseAwaited = r: removeAttrs r [ "window" ];
             keyInfo.ConvergenceWaitingForKey = r: r // { severity = "info"; };
@@ -2990,7 +3000,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) releaseMutants))
           }";
         pkgs.runCommand "fleet-alert-release-rules-clause" { } ''
-          echo "ok: ReleaseAwaited posts daily at priority low to the evaluator's topic; ConvergenceWaitingForKey and DeployHeadUnverified are warnings"
+          echo "ok: ReleaseAwaited posts daily at priority low; ConvergenceWaitingForKey and DeployHeadUnverified are warnings"
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head releaseMutants.${n}}"}
           '') (builtins.attrNames releaseMutants)}
@@ -3273,12 +3283,16 @@
         ];
       };
 
-      # back-up-postgresql-off-host D11: magnetite's stale last success, as
-      # the rule's expression answers it, posts one warning whose title names
-      # magnetite and whose message names the runbook; promtoolRehearsal's
-      # backup stale test shows when PromQL answers it.
+      # The stale last success of magnetite's Rauthy, as the rule's expression answers it, posts one
+      # warning whose title names magnetite and whose message names the part,
+      # its check and the runbook; promtoolRehearsal's backup stale test shows
+      # when PromQL answers it.
       backupStaleLeg = fireAndResolve "PostgresqlBackupStale" // {
-        messages = [ "development/operations/postgresql-backup.md" ];
+        messages = [
+          "development/operations/postgresql-backup.md"
+          "part=rauthy-main"
+          "-backup-check"
+        ];
       };
 
       # A NixOS host's stuck worker, as the rule's expression answers it on
@@ -3902,7 +3916,7 @@
       # windowed rule's query is sent only inside its window: the list's at
       # 09:02 and 09:04, and CheckOutgrewItsClass's, at 08:30, on no run.
       dailyListLeg = {
-        name = "ConvergenceHeldOrWaiting posts its list once at 09:02 New York time to fleet-converge, not again when the list changes inside the window, and again on the next day";
+        name = "ConvergenceHeldOrWaiting posts its list once at 09:02 New York time, not again when the list changes inside the window, and again on the next day";
         steps = [
           (dailyList 1793106120 heldList) # 09:02
           (dailyList 1793106240 "${heldList}\n${waitingList}") # 09:04
@@ -3910,8 +3924,8 @@
           (dailyList 1793192520 waitingList) # the next day, 09:02
         ];
         expect = [
-          "0 ${self.lib.fleetConvergence.topic} [FIRING] ConvergenceHeldOrWaiting low"
-          "3 ${self.lib.fleetConvergence.topic} [FIRING] ConvergenceHeldOrWaiting low"
+          "0 [FIRING] ConvergenceHeldOrWaiting low"
+          "3 [FIRING] ConvergenceHeldOrWaiting low"
         ];
         messages = [
           "value ${heldList}"
@@ -3935,7 +3949,7 @@
       # ReleaseAwaited's line on two runs of one morning's window: one post.
       awaitedLine = "3 merges are not released, the oldest from 2026-10-26 09:14 UTC";
       releaseAwaitedLeg = {
-        name = "ReleaseAwaited posts its line once at 09:02 New York time to the evaluator's topic, and nothing on a later run in the window";
+        name = "ReleaseAwaited posts its line once at 09:02 New York time, and nothing on a later run in the window";
         steps =
           map
             (at: {
@@ -3989,7 +4003,7 @@
       };
       # The leg's first run, for the mutants.
       dailyListFirst = dailyListLeg // {
-        name = "ConvergenceHeldOrWaiting posts its list at 09:02 New York time to fleet-converge, and CheckOutgrewItsClass is not queried";
+        name = "ConvergenceHeldOrWaiting posts its list at 09:02 New York time, and CheckOutgrewItsClass is not queried";
         steps = lib.take 1 dailyListLeg.steps;
         expect = lib.take 1 dailyListLeg.expect;
         messages = lib.take 1 dailyListLeg.messages;
@@ -4937,7 +4951,7 @@
           [ "$(jq -s --arg token ${fixtureCredentials}/alerter-token 'all(.[]; .tokenFile == $token)' "${posts}")" = true ] \
             || miss "${leg.name}: run ${i} posted without NTFY_TOKEN_FILE naming the alerter credential"
           ${lib.optionalString ((step.postStatus or 0) == 0) ''
-            # A post to a rule's own topic is listed with that topic first.
+            # A post to another topic is listed with that topic first.
             jq -r 'select(.topic != "fleet-heartbeat") | "${i} " + (if .topic == "fleet-alerts" then "" else .topic + " " end) + ([.headers[] | select(startswith("Title: ")) | ltrimstr("Title: ")] | first) + " " + ([.headers[] | select(startswith("Priority: ")) | ltrimstr("Priority: ")] | first)' "${posts}" >> "$leg_dir/actual"
             jq -r 'select(.topic != "fleet-heartbeat") | .message' "${posts}" >> "$leg_dir/messages"
           ''}
@@ -5180,18 +5194,6 @@
           config = realConfig;
           legs = [ dailyListFirst ];
           fails = m: [ (m.outsideWindow 0) ];
-        };
-        # Every rule posted to the evaluator's topic.
-        topicIgnored = {
-          evaluator = realEvaluator.overrideAttrs (old: {
-            text =
-              mutateText "topicIgnored" ''{topic: ($topics[.key.id | try (fromjson | .[0]) catch ""] // $topic)}''
-                "{topic: $topic}"
-                old.text;
-          });
-          config = realConfig;
-          legs = [ dailyListFirst ];
-          fails = m: [ (m.posts [ "0 [FIRING] ConvergenceHeldOrWaiting low" ]) ];
         };
         forZero = {
           evaluator = realEvaluator;

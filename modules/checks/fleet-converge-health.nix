@@ -360,7 +360,7 @@ in
                 ln -s "$r/sys/new" "$r/nix/var/nix/profiles/system-9-link"
                 ln -sfn system-9-link "$r/nix/var/nix/profiles/system"
               fi
-              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-converge"}\n' ${recorder} >"$r/post.json"
+              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-alerts"}\n' ${recorder} >"$r/post.json"
               echo "$r/sys/new" >"$r/out-path"
               cp -r "$TMPDIR/private/forge.git" "$r/forge.git"
               touch "$r/cache/nix-cache-info"
@@ -501,7 +501,7 @@ in
               [ ! -e "$r/rollbacks" ] && [ "$(readlink -f "$r/run/current-system")" = "$r/sys/new" ] || fail "$case" "the host was returned"
               [ "$(count converged)$(count rejected)" = 00 ] || fail "$case" "a line was appended: $(cat "$r/var/log/deploy-record.jsonl")"
               [ "$(posts)" = 1 ] || fail "$case" "$(posts) posts, not 1"
-              jq -e --arg want "$2" '.topic == "fleet-converge" and .token == "/fixture/token" and any(.args[]; . == "Priority: high")
+              jq -e --arg want "$2" '.topic == "fleet-alerts" and .token == "/fixture/token" and any(.args[]; . == "Priority: high")
                 and any(.args[]; . == "Title: pyrite does not start from main mmmm")
                 and (.message | contains("pyrite runs main mmmm") and contains($want))' "$r/posts" >/dev/null \
                 || fail "$case" "wrong post: $(cat "$r/posts" 2>/dev/null)"

@@ -3,9 +3,9 @@
 #
 # The node runs services.omnigraph with two of magnetite's graphs,
 # cookbook-beads and cookbook-company-brain, their seeds, magnetite's
-# policies and the `monitor` actor, on the root
-# /var/lib/omnigraph/clusters/cookbooks-f17, as magnetite's local root is
-# named. ZFS dataset zroot/root/omnigraph, on a second virtual disk, is the
+# policies and the `monitor` actor, on a local root of the name magnetite's
+# configuration gives its own, so step 4 shows that the backup takes that
+# root. ZFS dataset zroot/root/omnigraph, on a second virtual disk, is the
 # units' state directory /var/lib/omnigraph itself, declared as a file
 # system as disko declares magnetite's, with magnetite's boot unit for its
 # quota, generated from the same entry of flake.lib.zfsBootInvariants. The
@@ -94,7 +94,8 @@
               cookbook-company-brain = "current_decisions";
             };
             graphs = lib.attrNames seeded;
-            root = roots.uriIn "local" "cookbooks-f17";
+            rootName = roots.rootOf reference.storageUri;
+            root = roots.uriIn "local" rootName;
             lock = "${root}/__cluster/lock.json";
             adminToken = "admin-test-token";
             seederToken = "seeder-test-token";
@@ -331,7 +332,7 @@
                   machine.succeed(f"findmnt -n -o SOURCE {DATASET} | grep -qx ${backup.dataset}")
                   machine.succeed("systemctl is-active ${quota.unit}.service")
                   assert machine.succeed("zfs get -H -o value ${quota.property} ${backup.dataset}").strip() == "${quota.value}"
-                  for path in ["${root}", "${roots.localDirectory}/_omnigraph-markers/cookbooks-f17.initialized"]:
+                  for path in ["${root}", "${roots.localDirectory}/_omnigraph-markers/${rootName}.initialized"]:
                       machine.succeed(f"findmnt -n -o SOURCE -T {path} | grep -qx ${backup.dataset}")
                   print(machine.succeed(f"stat -c '%U(%u):%G(%g) %a %n' {DATASET} ${root} ${root}/__cluster/*"))
                   owned_by_omnigraph()
@@ -419,6 +420,12 @@
                   owners = {f"{n['uid']}:{n['gid']}" for n in nodes if within(n.get("path", ""))}
                   omnigraph_ids = machine.succeed("echo $(id -u omnigraph):$(id -g omnigraph)").strip()
                   assert owners == {omnigraph_ids}, f"owners recorded below the snapshot directory: {owners}"
+                  copied = {n.get("path") or "" for n in nodes}
+                  served = snap + "${lib.removePrefix backup.mountpoint root}"
+                  assert f"{served}/__cluster/state.json" in copied, f"the backup lacks the ledger of the served root {served}"
+                  for graph in SEEDED:
+                      assert any(p.startswith(f"{served}/graphs/{graph}.") for p in copied), f"the backup lacks {graph} of {served}"
+                  print(f"the backup holds the served root {served}")
                   print(f"recorded above it: {sorted((n['path'], n['uid'], n['gid']) for n in nodes if 'path' in n and not within(n['path']))}")
                   machine.succeed(f"grep -q '^${backup.seriesName} [0-9]' {TEXTFILE}/omnigraph-backup.prom")
                   machine.succeed("systemctl stop restic-backups-omnigraph.timer omnigraph-server.service")

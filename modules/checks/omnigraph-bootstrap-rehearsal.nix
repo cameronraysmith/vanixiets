@@ -35,9 +35,12 @@
 # anything. First initialization of a local root creates its missing
 # directory (mode 0700) before the apply, leaves an existing one unchanged,
 # and an s3:// root gets no local directory.
+# A root whose creation was cut off, one with a ledger no deployment completed
+# in or a local one with only omnigraph's lock, is not adopted: a local one is
+# renamed with its contents and created anew, an s3:// one is refused.
 #
 # Seed-pending markers, for a bootstrap with the seeded graphs magnetite
-# declares (one per cookbook, ten at the pinned revision), on both backends:
+# declares (one per cookbook), on both backends:
 # the first-initialization branch writes
 # `_omnigraph-markers/<root>.<graph>.seed-pending` for every one of them
 # before the apply runs (so before `.initialized`), and they stay when the
@@ -52,8 +55,9 @@
 # `none` deletes it; a 409 `key_conflict` with partial effects, a 500
 # `outcome_unknown`, a 200 that is not an append commit, a request that times
 # out and an unreadable token each exit 1 and keep it. A 400 `@card`
-# violation with effects `unknown`, the answer omnigraph 0.16.0 gives a
-# replayed seed with edges under a `@card` maximum, exits 1, keeps the marker
+# violation, the answer omnigraph gives a replayed seed with edges under a
+# `@card` maximum, exits 1 with effects `none` (0.18.1) and `unknown`
+# (0.16.0) alike, keeps the marker
 # and prints the graph, the marker and the systemd-run command that clears
 # it; `--clear-pending` deletes the marker without a load, on both backends.
 # Every load is `mode=append` on `main` and carries the bearer token, the HTTP
@@ -83,6 +87,9 @@
         case "$STUB_STATE" in
           found)
             echo '{"canonical_root":"rehearsal","ledger_id":"01JREHEARSALLEDGER000000000","state_revision":1,"result_revision":1,"next_sequence":2,"lock_id":null,"outstanding_id":null,"lookup":null}'
+            ;;
+          unfinished)
+            echo '{"canonical_root":"rehearsal","ledger_id":"01JREHEARSALLEDGER000000000","state_revision":3,"result_revision":0,"next_sequence":2,"lock_id":"01JREHEARSALLOCK00000000000","outstanding_id":"01JREHEARSALLEDGER000000000:1:01JREHEARSALDEPLOYMENT00000","lookup":null}'
             ;;
           missing)
             echo '{"ok":false,"diagnostics":[{"code":"state_missing","severity":"error","path":"cluster","message":"cluster ledger is missing"}]}'
@@ -184,7 +191,8 @@
       s3Seed = mkSeed s3Root;
 
       # The server's load route, answering each request as the mode file
-      # says: ok, conflict, conflict-partial, unknown, not-append or hang.
+      # says: ok, conflict, conflict-partial, card-none, card-unknown, unknown,
+      # not-append or hang.
       loadStub = pkgs.writeText "load-stub.py" ''
         import json, os, sys, time
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -207,9 +215,11 @@
                 return 409, {"error": "node type 'Person' already has id 'ada'", "code": "conflict",
                              "disposition": {"effects": "partial", "action": "refresh"},
                              "key_conflict": {"entity_kind": "node", "type_name": "Person", "entity_id": "ada"}}
-            if mode == "card":
+            if mode in ("card-none", "card-unknown"):
+                effects = mode.removeprefix("card-")
                 return 400, {"error": "@card violation on edge OwnedBy: source 'ada' has 2 edges (max 1)",
-                             "code": "bad_request", "disposition": {"effects": "unknown", "action": "reconcile"}}
+                             "code": "bad_request",
+                             "disposition": {"effects": effects, "action": "fix" if effects == "none" else "reconcile"}}
             return 500, {"error": "the write's outcome is unknown", "code": "outcome_unknown",
                          "disposition": {"effects": "unknown", "action": "inspect"}}
 
@@ -491,6 +501,30 @@
             ! grep -qF "created the local storage root directory" "$TMPDIR/stdout" \
               || fail "reported creating an existing root directory"
 
+            # A creation that was cut off: a ledger at result revision 0, or
+            # the lock alone. Either is kept beside the root created anew.
+            for left in unfinished missing; do
+              row_setup "local: cut-off creation ($left)" local "$left" absent
+              mkdir -p store/root/__cluster
+              echo held > store/root/__cluster/lock.json
+              STUB_ROOT_DIR="$rowdir/store/root" run_backend
+              expect_rc 0
+              [ "$(cat "$STUB_APPLY_LOG")" = "applied marker=absent pending= root=present" ] \
+                || fail "expected one apply on a new root: $(cat "$STUB_APPLY_LOG")"
+              expect_marker_written first-initialization
+              [ ! -e store/root/__cluster ] || fail "the new root holds what the cut-off creation left"
+              [ "$(cat store/root.unfinished-*/__cluster/lock.json)" = held ] \
+                || fail "what the cut-off creation left was not kept"
+            done
+
+            row_setup "s3: cut-off creation" s3 unfinished absent
+            run_backend
+            expect_rc 1
+            expect_no_apply
+            expect_no_put
+            grep -qF "delete every object under s3://${bucket}/clusters/dev-graph/ and then" "$TMPDIR/stderr" \
+              || fail "the refusal does not name what to delete"
+
             row_setup "s3: remote root never touched locally" s3 missing absent
             run_backend
             expect_rc 0
@@ -677,10 +711,11 @@
               expect_pending_kept
             done
 
-            # A replay refused as a @card violation with effects unknown names
-            # the graph, the marker and the command that clears it.
-            for backend in local s3; do
-              seed_setup "seed: $backend card refusal" "$backend" card present
+            # A replay refused as a @card violation names the graph, the marker
+            # and the command that clears it, whatever effects it reports.
+            for refusal in local:card-none local:card-unknown s3:card-none; do
+              backend=''${refusal%%:*}
+              seed_setup "seed: $backend ''${refusal#*:} refusal" "$backend" "''${refusal#*:}" present
               run_seed
               expect_rc 1
               expect_one_load

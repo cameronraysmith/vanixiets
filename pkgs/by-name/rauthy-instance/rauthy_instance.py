@@ -88,6 +88,7 @@ RIGHTS = {
     "Users": ["read", "create", "delete"],
 }
 BACKUP_NAME = re.compile(r"backup_node_1_(\d+)\.sqlite")
+WRITTEN = re.compile(r"# written (\d+)")
 DELETION = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ [A-Za-z0-9]+ (owner|administrator)")
 
 
@@ -190,6 +191,8 @@ def prepare(instance):
         for client in instance["clients"]
     ]
     (bootstrap / "clients.json").write_text(json.dumps(clients))
+    # Rauthy makes those that are missing, and leaves the people in the others.
+    (bootstrap / "groups.json").write_text(json.dumps([{"name": group} for group in instance["groups"]]))
     (bootstrap / "managed.json").write_text(json.dumps({"clients": instance["removedClients"]}))
 
     first = first_start_file(instance)
@@ -537,6 +540,7 @@ def recorded(instance, carried=None):
     for entry in map(json.loads, entries):
         when = time.gmtime(int(entry["__REALTIME_TIMESTAMP"]) // 1000000)
         lines.add(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', when)} {entry['MESSAGE']}")
+    lines = {line for line in lines if not WRITTEN.fullmatch(line)}
     known = {line for line in lines if DELETION.fullmatch(line)}
     if known != lines:
         print(f"Skipped {len(lines - known)} lines that are no deletions", file=sys.stderr)
@@ -545,7 +549,7 @@ def recorded(instance, carried=None):
 
 def record(instance, carried=None):
     """Only adds, so neither a rotated journal nor a new host empties the file."""
-    lines = recorded(instance, carried)
+    lines = [f"# written {int(time.time())}", *recorded(instance, carried)]
     with as_server(instance):
         file = deletions_file(instance)
         file.parent.mkdir(exist_ok=True)
@@ -594,10 +598,39 @@ def move(source, target):
             (source / part).rename(target / part)
 
 
-def restore(instance, file):
-    source = pathlib.Path(file)
+def lacks_deletions(instance, source):
+    """Why the list beside a copy cannot name every account deleted before the copy was made, if so."""
+    listed = source.with_name(deletions_file(instance).name)
+    if not listed.is_file():
+        return f"{listed} is missing"
+    # Copying or unpacking changes a file's time, so both say it themselves: the
+    # list, which the nightly unit writes anew after the copy, in its first line.
+    made = BACKUP_NAME.fullmatch(source.name)
+    if not made:
+        return f"{source.name} does not say when it was made; give the copy the name back that Rauthy gave it"
+    written = WRITTEN.fullmatch(listed.read_text().partition("\n")[0])
+    if not written:
+        return f"{listed} does not say when it was written"
+    if int(written[1]) < int(made[1]):
+        return f"{listed} is older than the copy"
+    return None
+
+
+def restore(instance, *arguments):
+    accepted = "--without-deletions" in arguments
+    files = [argument for argument in arguments if argument != "--without-deletions"]
+    if len(files) != 1:
+        sys.exit(f"usage: {instance['unit']} restore [--without-deletions] <backup file>")
+    source = pathlib.Path(files[0])
     if not source.is_file():
-        sys.exit(f"{file} is not a file")
+        sys.exit(f"{source} is not a file")
+    lack = lacks_deletions(instance, source)
+    if lack and not accepted:
+        sys.exit(
+            f"Nothing was changed: {lack}. Accounts that were deleted could come back without being named. "
+            "Look for a newer list beside another copy, or restore nevertheless with\n"
+            f"  {instance['unit']} restore --without-deletions {source}"
+        )
     with told(instance, "restore"):
         replace(instance, source)
 

@@ -289,7 +289,7 @@
         "spec": {
           "display": {
             "name": "Manifest version and storage format per graph",
-            "description": "At the end of the view's range, each ready graph's main branch, named without its cookbook- prefix: its graph manifest version, which rises with every commit, and the storage format (internal schema version) it is stamped at."
+            "description": "At the end of the view's range, each ready graph's main branch, named without its cookbook- prefix: its graph manifest version, which rises with every commit and every start of the server, and the storage format (internal schema version) it is stamped at."
           },
           "plugin": {
             "kind": "Table",
@@ -313,7 +313,7 @@
                 {
                   "name": "value #1",
                   "header": "Manifest",
-                  "headerDescription": "The graph manifest version of the main branch; it rises with every commit.",
+                  "headerDescription": "The graph manifest version of the main branch; it rises with every commit and every start of the server.",
                   "width": 80,
                   "align": "right",
                   "format": {

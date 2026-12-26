@@ -60,9 +60,9 @@
             Freeform rather than typed per key: no logic in this module reads a
             key, and upstream publishes the schema
             (`docs/user/cli/operator-config.schema.json`) and checks it with
-            `omnigraph config validate`. Omnigraph refuses the whole file on any
-            unknown field, so a configuration written for an older CLI must be
-            migrated with the package.
+            `omnigraph config validate`. That command refuses an unknown field;
+            other commands ignore one from 0.18.1 on, so a misspelled key shows
+            only there.
 
             Rendered to a read-only symlink into the Nix store, which omnigraph
             accepts: it keeps authentication state in the writable

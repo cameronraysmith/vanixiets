@@ -1802,7 +1802,7 @@ in
               printf 'confirmed\n\n' >"$F/verdicts/u9.verdict"
               cp "$TMPDIR/live.jsonl" "$F/record.jsonl"
               rm -f "$TMPDIR/watchers"
-              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-converge"}\n' ${postRecorder} >"$F/post.json"
+              printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-alerts"}\n' ${postRecorder} >"$F/post.json"
               jq -n --arg out "$F/sys/new" --arg deploy ${deploy} --arg message ${lib.escapeShellArg (message "")} '
                 {deployer: {is_deploying: false, generation_to_deploy: null, deployment: {status: "done", generation: {uuid: "u-9",
                   out_path: $out, source: {git: {selected_commit_id: $deploy, selected_commit_msg: $message}}}}}}' >"$F/state.json"

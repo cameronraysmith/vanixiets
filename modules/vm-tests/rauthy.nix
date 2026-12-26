@@ -4,7 +4,8 @@
 # the package.
 #
 # It does not establish: a real provider, mail server, certificate or passkey;
-# mail by default, with TLS from the first byte; another browser; the backup's
+# mail by default, with TLS from the first byte; another browser; an app that is
+# down when somebody signs out; the backup's
 # timer and its way off the host; load.
 { self, ... }:
 {
@@ -23,6 +24,9 @@
         people = [ "people.example.org" ];
         world = [
           "app.example.org"
+          "other.example.org"
+          "strict.example.org"
+          "closed.example.org"
           "accounts.example.net"
           "mail.example.org"
         ];
@@ -52,7 +56,7 @@
 
         mkdir secrets
         for key in encryption-1 encryption-2; do openssl rand -base64 32 | tr -d '\n' > secrets/$key; done
-        for secret in cluster cluster-new client-app client-other client-strict; do
+        for secret in cluster cluster-new client-app client-other client-strict client-closed; do
           openssl rand -hex 32 | tr -d '\n' > secrets/$secret
         done
         printf 'mail-password' > secrets/smtp
@@ -91,9 +95,10 @@
 
       credentials = lib.mapAttrsToList (name: file: "${name}:${material}/secrets/${file}");
       clientAt = id: {
-        redirect_uris = [ "https://app.example.org/${id}/callback" ];
-        post_logout_redirect_uris = [ "https://app.example.org/bye" ];
-        client_uri = "https://app.example.org";
+        redirect_uris = [ "https://${id}.example.org/${id}/callback" ];
+        post_logout_redirect_uris = [ "https://${id}.example.org/bye" ];
+        backchannel_logout_uri = "https://${id}.example.org/${id}/backchannel-logout";
+        client_uri = "https://${id}.example.org";
       };
       open = {
         mail = {
@@ -133,9 +138,8 @@
     {
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         rauthy = {
-          class = "medium";
-          measured = false;
-          reason = "three containers; a browser signs in several times and the server starts eight times";
+          class = "large";
+          reason = "a browser signs in several times and the server starts eight times; 268 s beside other work, too near the 300 s of a medium test";
         };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
@@ -163,9 +167,18 @@
                   strict = clientAt "strict" // {
                     force_mfa = true;
                   };
+                  closed = clientAt "closed" // {
+                    restricted = true;
+                    scopes = [
+                      "openid"
+                      "profile"
+                      "email"
+                      "groups"
+                    ];
+                  };
                 };
               };
-              services.nginx.virtualHosts."auth.example.org" = certificate;
+              services.nginx.virtualHosts."auth.example.org" = removeAttrs certificate [ "forceSSL" ];
               # The script makes the first start itself.
               systemd.services.${unit} = {
                 wantedBy = lib.mkForce [ ];
@@ -181,6 +194,7 @@
                         "client-app"
                         "client-other"
                         "client-strict"
+                        "client-closed"
                       ] lib.id
                     )
                   );
@@ -232,6 +246,11 @@
               enable = true;
               virtualHosts = {
                 "app.example.org" = certificate // {
+                  serverAliases = [
+                    "other.example.org"
+                    "strict.example.org"
+                    "closed.example.org"
+                  ];
                   locations."/".proxyPass = "http://127.0.0.1:8001";
                 };
                 "accounts.example.net" = certificate // {
@@ -243,7 +262,7 @@
               app = {
                 wantedBy = [ "multi-user.target" ];
                 environment.SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
-                script = "exec ${lib.getExe python} ${./rauthy/web.py} app 8001 https://auth.example.org/auth/v1 https://app.example.org ${material}/secrets";
+                script = "exec ${lib.getExe python} ${./rauthy/web.py} app 8001 https://auth.example.org/auth/v1 ${material}/secrets";
               };
               provider = {
                 wantedBy = [ "multi-user.target" ];
@@ -404,7 +423,7 @@
                     f"systemctl start ${unit}-deletions && cp {BACKUPS}/deletions.txt /root/copies/"
                 )
                 listed = server.succeed("cat /root/copies/deletions.txt")
-                assert len(listed.splitlines()) == 2 and "@" not in listed, listed
+                assert re.match(r"# written \d+\n", listed) and len(listed.splitlines()) == 3 and "@" not in listed, listed
 
 
             def leaks(value: str) -> set[str]:
@@ -443,7 +462,7 @@
 
             def refuses_a_broken_copy() -> None:
                 server.succeed("echo 'no database' > /root/copies/broken.sqlite")
-                output = server.fail(command("restore /root/copies/broken.sqlite 2>&1"))
+                output = server.fail(command("restore --without-deletions /root/copies/broken.sqlite 2>&1"))
                 assert "It runs again on the database it had before" in output, output
                 server.fail(f"test -e {STATE}/before-restore")
 
@@ -564,7 +583,7 @@
                     ln -s /run/roots {STATE}/state_machine
                     """
                 )
-                server.fail(command(f"restore {new_copy}"))
+                server.fail(command(f"restore --without-deletions {new_copy}"))
                 server.succeed("test -d /run/roots/db")
                 server.succeed(f"systemctl stop ${unit}; rm -rf {STATE} && mv {STATE}.aside {STATE}")
                 server.succeed("systemctl start ${unit}")

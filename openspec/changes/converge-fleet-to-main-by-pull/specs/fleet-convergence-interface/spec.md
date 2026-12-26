@@ -122,9 +122,9 @@ A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*
 - **WHEN** `checks.release-deploy-rehearsal` runs the release command for a proposed descendant of the current `Main:` commit, and `checks.advance-deploy-rehearsal` runs the scheduled program on the result
 - **THEN** `deploy` advances to a commit with that tree, those parents and that trailer alone
 
-### Requirement: A release goes to every server at once only when its signer chose so
+### Requirement: A release goes to every server at once
 
-The release command SHALL add the trailer `Servers: all at once` only when run with `--all`, and SHALL say before it asks for `yes` which of the two ways the release goes, naming the converging hosts in wave order. For a release that carries it, `advance-deploy` SHALL move `deploy` and every wave ref to it in one atomic push without force, creating a wave ref that does not exist, and SHALL move nothing when a wave ref is not behind it on its first-parent line. For any other release it SHALL move `deploy` alone.
+`just release` SHALL run the release command with `--all`. The release command SHALL add the trailer `Servers: all at once` only when run with `--all`, and SHALL say before it asks for `yes` which of the two ways the release goes, naming the converging hosts in wave order. For a release that carries it, `advance-deploy` SHALL move `deploy` and every wave ref to it in one atomic push without force, creating a wave ref that does not exist, and SHALL move nothing when a wave ref is not behind it on its first-parent line. For any other release it SHALL move `deploy` alone.
 
 **Reason**: the choice gives up the order of the waves, in which a fault stops at the first host. It is part of the signed message, so nobody can add or remove it after the signature.
 
@@ -234,9 +234,9 @@ On every converging host, an activation that changes the content of comin's allo
 - **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a fixture in which magnetite is enrolled and enables comin without the lock-wrapped `nix`, and another without `MemoryMax` on comin's unit
 - **THEN** each mutant yields exactly one problem naming magnetite
 
-### Requirement: comin follows one remote, the source setting's, on its wave's branch behind a manual confirmer
+### Requirement: comin follows one remote, the source setting's, on `deploy` behind a manual confirmer
 
-On each converging host, comin SHALL have exactly one remote, the one `flake.lib.fleetConvergence.source` gives, with that setting's credential and no other; `branches.main.name` SHALL be `deploy` in the first wave and `deploy-wave-<k>` in wave *k*; `deployConfirmer.mode` SHALL be `manual`; `exporter.listen_address` SHALL be `127.0.0.1` and `exporter.port` 4243; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
+On each converging host, comin SHALL have exactly one remote, the one `flake.lib.fleetConvergence.source` gives, with that setting's credential and no other; `branches.main.name` SHALL be `deploy`; `deployConfirmer.mode` SHALL be `manual`; `exporter.listen_address` SHALL be `127.0.0.1` and `exporter.port` 4243; `postBuildCommand` SHALL run `fleet-converge-gate` and `postDeploymentCommand` SHALL run `fleet-converge-health`.
 
 **Commentary**: today the setting gives the public repository, `https://github.com/cameronraysmith/vanixiets.git`, with no credential, where releases are signed and which every host can reach without one. The operator confirmed that repository on 2026-12-23 and added that the setup must also work with one that refuses an anonymous read (`Every reader takes the source from one setting`). A credential here is a token or a deploy key. As built on 2026-12-23 the obligation holds comin's remote, its credential and its directory to the setting (task 2.11).
 
@@ -744,7 +744,7 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 
 ### Requirement: A release becomes the system a host starts from only after it is confirmed
 
-On a NixOS converging host, comin's operation for its branch SHALL be `test`. After a passing health check `fleet-converge-health` SHALL confirm the watcher and, only when that confirmation was accepted, set `/nix/var/nix/profiles/system` to the release and run the release's `switch-to-configuration boot`. When that step fails it SHALL post the failure to `fleet-converge` at high priority and SHALL roll nothing back.
+On a NixOS converging host, comin's operation for its branch SHALL be `test`. After a passing health check `fleet-converge-health` SHALL confirm the watcher and, only when that confirmation was accepted, set `/nix/var/nix/profiles/system` to the release and run the release's `switch-to-configuration boot`. When that step fails it SHALL post the failure to `fleet-alerts` at high priority and SHALL roll nothing back.
 
 **Reason**: comin's `switch` makes a release the start-up system at once, the rollback watcher is a transient unit that a restart ends, and the servers restart by themselves after a kernel panic. A release that crashed a host would therefore come back at every start with nothing to undo it. Under `test` an activation writes no boot entry and sets no profile, so a restart before the verdict starts the last confirmed system. Decided on 2026-12-23 by reading; none of it has run.
 
@@ -922,17 +922,17 @@ On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHA
 - **WHEN** the `convergenceRule` case of `vmTests.x86_64-linux.devloop-ingest` runs `ConvergenceBehind`, rendered with an enrolled observe-only fixture host in the third wave whose system is a `main` build 60 h old
 - **THEN** the rule answers no row for that host
 
-### Requirement: Outcomes are posted to fleet-converge
+### Requirement: Outcomes are posted to the topic the operator follows
 
-The watcher SHALL post each rejected line once to `fleet-converge` at high priority, after the rollback. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps; never on an observe-only host, nor for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
+The watcher SHALL post each rejected line once to `fleet-alerts` at high priority, after the rollback. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps; never on an observe-only host, nor for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
 
 #### Scenario: a rejection is posted
 - **WHEN** a converging host appends a rejected line in `vmTests.x86_64-linux.fleet-convergence`, with the recording `ntfy-send` on the target node
-- **THEN** one high-priority post naming the host and the commit reaches `fleet-converge`
+- **THEN** one high-priority post naming the host and the commit reaches `fleet-alerts`
 
 #### Scenario: the daily list is posted
 - **WHEN** the daily list rule runs over deploy record rows with one host held, one host waiting for a push deploy and one host waiting for its machine key, in `vmTests.x86_64-linux.alert-rule-sql` for its answer and in `checks.x86_64-linux.fleet-alert` for its post
-- **THEN** one post to `fleet-converge` lists the three hosts, the held one with its requester, commit and expiry, and each waiting one with what it waits for
+- **THEN** one post to `fleet-alerts` lists the three hosts, the held one with its requester, commit and expiry, and each waiting one with what it waits for
 
 #### Scenario: a lasting refusal is posted once
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs the gate over one generation refused for over an hour across a restart that empties `/run`, runs it again, then accepts the generation, and runs the same refusal on an observe-only host
@@ -962,7 +962,7 @@ One fleet-alert rule, `ReleaseAwaited`, SHALL post to `fleet-alerts` once a day,
 
 **Counted in git**: the collection computes `unreleased` and `unreleased_since` at each reading of `deploy`. Until 2026-12-23 this requirement counted builds on `branch = 'main'`, which does not find `main`'s commits (`A build of main is a succeeded build of main or of a merge-queue batch`).
 
-**Reason**: `ConvergenceBehind` takes a release as its target, so merges that await one raise nothing. The post goes to `fleet-alerts`, not `fleet-converge`, because only the operator's release ends the wait and his phone follows that topic. Decided on 2026-12-23 as a default the operator can overrule. The rule's name is provisional.
+**Reason**: `ConvergenceBehind` takes a release as its target, so merges that await one raise nothing. The post goes to `fleet-alerts`, because only the operator's release ends the wait and his phone follows that topic. Decided on 2026-12-23 as a default the operator can overrule. The rule's name is provisional.
 
 #### Scenario: three builds since the newest release
 - **WHEN** `vmTests.x86_64-linux.alert-rule-sql` runs the rule over `deploy_head` rows whose newest gives three unreleased commits and the oldest one's commit time, again over rows whose newest gives none, and again over rows from before any release

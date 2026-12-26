@@ -21,6 +21,11 @@ ISSUER = "https://auth.example.org/auth/v1"
 APP = "https://app.example.org"
 
 
+def at(client):
+    """Where an app of web.py is."""
+    return f"https://{client}.example.org/{client}"
+
+
 class Person:
     """One browser profile with one virtual passkey device."""
 
@@ -191,6 +196,49 @@ class Person:
         body = {key: user.get(key) for key in keep}
         return self.api("PUT", f"/users/{user['id']}", body | {"password": password})
 
+    def from_other_page(self, page, path, way):
+        """POST to a path of the server from another page this browser has open, by "form" or "fetch".
+
+        The status, and whether the browser sent the session along.
+        """
+        tab = self.context.new_page()
+        tab.goto(page)
+        posts, cookies = [], {}
+
+        def asked(event):
+            if event["request"]["method"] == "POST":
+                posts.append(event["requestId"])
+
+        def added(event):
+            headers = {name.lower(): value for name, value in event["headers"].items()}
+            cookies[event["requestId"]] = headers.get("cookie", "")
+
+        devtools = self.context.new_cdp_session(tab)
+        devtools.on("Network.requestWillBeSent", asked)
+        devtools.on("Network.requestWillBeSentExtraInfo", added)
+        devtools.send("Network.enable")
+        with tab.expect_response(lambda r: r.request.method == "POST" and r.url == ISSUER + path) as sent:
+            tab.evaluate(
+                """([url, way]) => {
+                    if (way == 'fetch') {
+                        const body = new URLSearchParams();
+                        fetch(url, {method: 'POST', mode: 'no-cors', credentials: 'include', body}).catch(() => {});
+                        return;
+                    }
+                    const form = document.createElement('form');
+                    form.method = 'POST';
+                    form.action = url;
+                    document.body.append(form);
+                    form.submit();
+                }""",
+                [ISSUER + path, way],
+            )
+        # The browser reports the headers it added itself some time later.
+        tab.wait_for_timeout(500)
+        tab.close()
+        carried = any("__Host-RauthySession=" in cookies.get(request, "") for request in posts)
+        return [sent.value.status, carried]
+
     # Passwords.
 
     def password_from_link(self, link, password):
@@ -242,26 +290,51 @@ class Person:
         body = {"given_name": "Ada", "password_new": password, "mfa_code": proof}
         return self.api("PUT", f"/users/{self.id()}/self", body)
 
+    def join(self, email, groups):
+        """As an administrator, put somebody into these groups and no other."""
+        user = self.do("GET", f"/users/{self.user(email)['id']}")
+        keep = ("email", "given_name", "language", "roles", "enabled", "email_verified")
+        self.do("PUT", f"/users/{user['id']}", {key: user.get(key) for key in keep} | {"groups": groups})
+
+    def sign_out(self):
+        """On the server's own page."""
+        self.page.goto(f"{ISSUER}/oidc/logout")
+        self.button("Logout").click()
+        self.page.wait_for_url(lambda url: "/oidc/logout" not in url)
+
     # An app.
 
     def app(self, client="app", press="Passkey", **parameters):
-        """Sign in to an app; `press` is the button expected on the way, or None."""
-        query = urllib.parse.urlencode(parameters)
-        self.page.goto(f"{APP}/{client}/login?{query}")
+        """Sign in to an app; `press` is the button expected on the way.
+
+        With None there is no button, and the passkey must not be asked for: the
+        virtual device would answer unseen.
+        """
+        asked = []
+        listen = lambda request: "/webauthn" in request.url and asked.append(request.url)  # noqa: E731
+        self.page.on("request", listen)
+        self.page.goto(f"{at(client)}/login?{urllib.parse.urlencode(parameters)}")
         if press:
             self.button(press).click()
-        self.page.wait_for_url(re.compile(rf"^{APP}/{client}/callback"))
+        self.page.wait_for_url(re.compile(f"^{at(client)}/callback"))
+        self.page.remove_listener("request", listen)
+        if asked and not press:
+            raise AssertionError(f"asked for the passkey: {asked}")
         return json.loads(self.text())
 
     def app_asks(self, client="app", **parameters):
         """The text of the page an app's sign-in stops at."""
-        self.page.goto(f"{APP}/{client}/login?{urllib.parse.urlencode(parameters)}")
+        self.page.goto(f"{at(client)}/login?{urllib.parse.urlencode(parameters)}")
         self.page.wait_for_timeout(2000)
         return self.text()
 
     def app_sign_out(self, client="app"):
-        self.page.goto(f"{APP}/{client}/logout")
-        self.page.wait_for_url(f"{APP}/bye")
+        self.page.goto(f"{at(client)}/logout")
+        self.page.wait_for_url(f"https://{client}.example.org/bye")
+
+    def signed_in_at(self, client):
+        """Whether the app itself still has this browser signed in."""
+        return self.page.goto(f"{at(client)}/me").status == 200
 
     def open(self, url):
         answer = self.page.goto(url)
@@ -294,7 +367,7 @@ def serve(executable, arguments):
             def do_POST(self):
                 expression = self.rfile.read(int(self.headers["Content-Length"])).decode()
                 try:
-                    status, answer = 200, json.dumps(eval(expression, {"APP": APP, "ISSUER": ISSUER}, people))
+                    status, answer = 200, json.dumps(eval(expression, {"APP": APP, "ISSUER": ISSUER, "AT": at}, people))
                 except Exception:
                     status, answer = 500, traceback.format_exc()
                     for name, person in people.items():

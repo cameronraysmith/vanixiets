@@ -2056,10 +2056,10 @@ A requirement relying on this assumption SHALL name it.
 
 ### Requirement: A231 — OmniGraph admits one writer process per cluster and serves no read replicas
 
-It is true of OmniGraph 0.16.0, independent of what this fleet builds, that one mutation-capable writer process may hold a cluster at a time, that read replicas and overlapping writers are not a supported topology, and that a cluster may live on a local filesystem, on S3-compatible object storage, or on Azure in preview.
+It is true of OmniGraph 0.16.0 and 0.18.1, independent of what this fleet builds, that one mutation-capable writer process may hold a cluster at a time, that read replicas and overlapping writers are not a supported topology, and that a cluster may live on a local filesystem, on S3-compatible object storage, or on Azure in preview.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: OmniGraph `docs/user/deployment.md` at v0.16.0, "Writer topology" and introduction.
+**Evidence**: OmniGraph `docs/user/deployment.md` at v0.16.0 and v0.18.1, "Writer topology", and at v0.16.0 its introduction.
 
 #### Scenario: the assumption drifts
 - **WHEN** a release supports read replicas or several writers
@@ -2067,10 +2067,10 @@ A requirement relying on this assumption SHALL name it.
 
 ### Requirement: A232 — A local OmniGraph cluster lock is a file that outlives a crash and that force-unlock removes by id alone
 
-It is true of OmniGraph 0.16.0, independent of what this fleet builds, that a local root's lock file `__cluster/lock.json` records `version`, `lock_id`, `operation`, `created_at` and `pid` and nothing of host or boot, survives a kill, blocks every start and is never taken over, and that `cluster force-unlock <id>` removes it on a matching id without checking its holder.
+It is true of OmniGraph 0.16.0 and 0.18.1, independent of what this fleet builds, that a local root's lock file `__cluster/lock.json` records `version`, `lock_id`, `operation`, `created_at` and `pid` and nothing of host or boot, survives a kill, blocks every start and is never taken over, and that `cluster force-unlock <id>` removes it on a matching id without checking its holder.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: Crash probe on stibnite against the packaged 0.16.0 binary (2026-11-26): kill left the lock naming the dead pid, restart refused with `state_lock_held` in about 0.17 s, `force-unlock` with a live server's id removed its lock; leases apply only to S3 roots; the file is created only if absent; source `state_lock.rs:83-90,330`, `store.rs:1303`, `admission.rs:624`; `docs/user/operations/storage-failures.md:120-126`.
+**Evidence**: Crash probe on stibnite against the packaged 0.16.0 binary (2026-11-26): kill left the lock naming the dead pid, restart refused with `state_lock_held` in about 0.17 s, `force-unlock` with a live server's id removed its lock; leases apply only to S3 roots; the file is created only if absent; source `state_lock.rs:83-90,330`, `store.rs:1303`, `admission.rs:624`; `docs/user/operations/storage-failures.md:120-126`. The 0.18.1 release on a Mac (2026-12-25): the same fields, a restart after a kill refused, and `force-unlock` cleared the lock; its removal of a live server's lock was not tried again.
 
 #### Scenario: the assumption drifts
 - **WHEN** a release takes over a stale local lock itself, adds or removes a field of the record, or checks the holder in `force-unlock`
@@ -2078,10 +2078,10 @@ A requirement relying on this assumption SHALL name it.
 
 ### Requirement: A233 — An OmniGraph commit is whole or absent after a kill
 
-It is true of OmniGraph 0.16.0 on a local root, independent of what this fleet builds, that a server killed during writes leaves each load either wholly committed or absent, and that the next start serves the committed state.
+It is true of OmniGraph 0.16.0 and 0.18.1 on a local root, independent of what this fleet builds, that a server killed during writes leaves each load either wholly committed or absent, and that the next start serves the committed state.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: Crash probe trials 1-5 (2026-11-26): five kills during concurrent loads; counts above baseline were always whole batches; one acknowledged-reply loss counted one extra committed row.
+**Evidence**: Crash probe trials 1-5 (2026-11-26): five kills during concurrent loads; counts above baseline were always whole batches; one acknowledged-reply loss counted one extra committed row. The 0.18.1 release on a Mac (2026-12-25): five kills during two concurrent streams of seven-row loads; every increase was a multiple of seven.
 
 #### Scenario: the assumption drifts
 - **WHEN** a restarted server serves a partial load, or fails to open a graph after a kill
@@ -2092,7 +2092,7 @@ A requirement relying on this assumption SHALL name it.
 It is true of OmniGraph 0.16.0, independent of what this fleet builds, that a copy of a local root taken file by file while its server writes may reference files the copy lacks and fail to open, that a copy of a frozen state opens consistently, and that any copy carries the lock of the server it was taken from.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: Crash probe experiment 6 (2026-11-26): `cp -a` under write load opened 2 times of 8; copies with the server stopped by SIGSTOP opened 8 of 8; every copy carried `lock.json`. OmniGraph `docs/user/deployment.md`, "Upgrade and backup": back up the whole root.
+**Evidence**: Crash probe experiment 6 (2026-11-26): `cp -a` under write load opened 2 times of 8; copies with the server stopped by SIGSTOP opened 8 of 8; every copy carried `lock.json`. OmniGraph `docs/user/deployment.md`, "Upgrade and backup": back up the whole root. With 0.18.1 on a Mac (2026-12-25), 8 of 8 `cp -a` copies taken under a smaller write load opened, each carrying the lock; v0.18.1's documentation still describes no consistent copy of a live root.
 
 #### Scenario: the assumption drifts
 - **WHEN** a release documents a consistent online copy of a live root
@@ -2133,10 +2133,10 @@ A requirement relying on this assumption SHALL name it.
 
 ### Requirement: A238 — OmniGraph exposes readiness publicly and per-graph state only to a bearer token, and no metrics
 
-It is true of OmniGraph 0.16.0, independent of what this fleet builds, that it serves no metrics endpoint, that `GET /readyz` needs no token and reports readiness and graph counts by state without graph names, and that `GET /graphs/{id}/snapshot` needs a bearer token and reports a graph's entity counts, manifest version and storage format.
+It is true of OmniGraph 0.16.0 and 0.18.1, independent of what this fleet builds, that it serves no metrics endpoint, that `GET /readyz` needs no token and reports readiness and graph counts by state without graph names, and that `GET /graphs/{id}/snapshot` needs a bearer token and reports a graph's entity counts, manifest version and storage format.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: OmniGraph `crates/omnigraph-server/src/http_operations.rs:196-222`, `handlers.rs:62-226`, `omnigraph-api-types/src/lib.rs:447-468,2396-2440` (read on `main` after v0.16.0); `/readyz` answers 200 also when degraded, so a reader must use the counts; `modules/lib/omnigraph-readiness.nix` parses `/readyz`.
+**Evidence**: OmniGraph `crates/omnigraph-server/src/http_operations.rs:196-222`, `handlers.rs:62-226`, `omnigraph-api-types/src/lib.rs:447-468,2396-2440` (read on `main` after v0.16.0); `/readyz` answers 200 also when degraded, so a reader must use the counts; `modules/lib/omnigraph-readiness.nix` parses `/readyz`. A 0.18.1 server (2026-12-25) answered `/readyz` without a token and with the counts, `/metrics` with 404, and a snapshot with 401 without a token.
 
 #### Scenario: the assumption drifts
 - **WHEN** a release renames a readiness field, adds a metrics endpoint, or moves the snapshot read behind another action
@@ -2144,10 +2144,10 @@ A requirement relying on this assumption SHALL name it.
 
 ### Requirement: A239 — OmniGraph's trace exporter trusts only public certificate authorities
 
-It is true of OmniGraph 0.16.0, independent of what this fleet builds, that it exports OpenTelemetry traces only, over OTLP HTTP with `reqwest-rustls-webpki-roots`, so an HTTPS collector signed by a private authority fails verification.
+It is true of OmniGraph 0.16.0 and 0.18.1, independent of what this fleet builds, that it exports OpenTelemetry traces only, over OTLP HTTP with `reqwest-rustls-webpki-roots`, so an HTTPS collector signed by a private authority fails verification.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: OmniGraph `crates/omnigraph-server/Cargo.toml:36-40`; `docs/user/operations/observability.md`.
+**Evidence**: OmniGraph `crates/omnigraph-server/Cargo.toml:36-40`, the same at v0.18.1; `docs/user/operations/observability.md`.
 
 #### Scenario: the assumption drifts
 - **WHEN** a release accepts a configured certificate authority
@@ -2155,10 +2155,10 @@ A requirement relying on this assumption SHALL name it.
 
 ### Requirement: A240 — omnigraph cleanup runs only directly against storage
 
-It is true of OmniGraph 0.16.0, independent of what this fleet builds, that `omnigraph cleanup` runs only as a direct writer, needs the cluster's lock and so the server stopped, and is destructive.
+It is true of OmniGraph 0.16.0 and 0.18.1, independent of what this fleet builds, that `omnigraph cleanup` runs only as a direct writer, needs the cluster's lock and so the server stopped, and is destructive.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: OmniGraph `docs/user/operations/maintenance.md`, `docs/user/operations/recorded-operations.md:60-66`.
+**Evidence**: OmniGraph `docs/user/operations/maintenance.md`, `docs/user/operations/recorded-operations.md:60-66`; at v0.18.1 `docs/user/cli/reference.md` lists `cleanup` for direct targets only.
 
 #### Scenario: the assumption drifts
 - **WHEN** a release runs cleanup through the server
@@ -2177,10 +2177,10 @@ A requirement relying on this assumption SHALL name it.
 
 ### Requirement: A242 — omnigraph optimize run directly against a local root leaves its admission lock behind
 
-It is true of OmniGraph 0.16.0, independent of what this fleet builds, that `omnigraph optimize` run directly against a local root exits with its cluster admission lock still in `__cluster/lock.json`, so that every later writer and server start meets `state_lock_held` until `cluster force-unlock` of that id.
+It is true of OmniGraph 0.16.0 and 0.18.1, independent of what this fleet builds, that `omnigraph optimize` run directly against a local root exits with its cluster admission lock still in `__cluster/lock.json`, so that every later writer and server start meets `state_lock_held` until `cluster force-unlock` of that id.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: runtime test of 2026-11-26 against the packaged 0.16.0 binary: `omnigraph optimize --graph <first>` logged `cluster admission retained … use exact-ID cluster force-unlock; command completion alone does not release this lock`, and the next `omnigraph` command on the root failed with `[state_lock_held]`.
+**Evidence**: runtime test of 2026-11-26 against the packaged 0.16.0 binary: `omnigraph optimize --graph <first>` logged `cluster admission retained … use exact-ID cluster force-unlock; command completion alone does not release this lock`, and the next `omnigraph` command on the root failed with `[state_lock_held]`. At v0.18.1 `docs/user/operations/recorded-operations.md` says that a direct run keeps the root's admission lock, and a direct run that failed on a Mac (2026-12-25) kept it.
 
 #### Scenario: the assumption drifts
 - **WHEN** a release releases the admission lock when a direct `optimize` completes
