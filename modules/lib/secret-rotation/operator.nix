@@ -351,6 +351,13 @@ in
         procedure = "unrecorded";
         class = "signing-key";
       };
+      "outside:moshi-login-key-pixel11" = {
+        select = "pixel11-moshi-rsa in loginKeys.phones, held by the Moshi app on crs58's Pixel 11. It is withdrawn together with attachKeys.phones";
+        origin = "generated";
+        place = "moshi";
+        procedure = "unrecorded";
+        class = "signing-key";
+      };
       "outside:tern-attach-key-pixel11" = {
         select = "The key of the Tern app on crs58's Pixel 11 (attachKeys.phones), which may open Tern sessions on every session host of flake.fleet.tern.hosts and so reaches root where the host's record says reachesRoot. The app keeps it unencrypted in its own storage, which Android's backup includes by default. A lost phone withdraws this key and the phone's ssh key in loginKeys.phones together";
         origin = "generated";

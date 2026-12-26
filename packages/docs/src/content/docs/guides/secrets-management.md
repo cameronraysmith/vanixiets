@@ -31,6 +31,7 @@ The two YubiKey root keys and the recovery key read every file of both; every ot
 **Bitwarden** holds the recovery key `&recovery`, the `&k3d-local` identity and the `claude-sandbox` identity. It holds no clan machine key, no home key and no bridge key. The SSH keys whose `ssh-to-age` images were readers before every reader became post-quantum, the earlier operator key's `sops-admin-user-ssh` among them, read no current file; a copy that is kept opens only earlier revisions, and the registry lists each as an `outside:` entry until it is destroyed.
 
 The flake check `checks.x86_64-linux.sops-correspondence` keeps the public keys in agreement: every `.sops.yaml` anchor against the recipient of the `flake.secretRotation.readerKeys` entry it is named after, every clan user's `key.json` against the recipients of the entries whose `clanUsers` name it, machine anchors against `sops/machines`, every file's recipients against its `.sops.yaml` rule, and a key whose entry declares `reads` against exactly those files. NixOS hosts also fail evaluation when a bridge key they use is not encrypted to them.
+`just secrets keys` writes a page of all recorded keys to `logs/keys.md`; it is not committed, because it is derived and would go stale.
 
 ## Clan vars
 
