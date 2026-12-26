@@ -40,7 +40,7 @@
   ...
 }:
 let
-  caches = import ../../lib/caches.nix;
+  caches = self.lib.caches;
   hosts = [
     "cache.scientistexperience.net"
     "cache.nixos.org"

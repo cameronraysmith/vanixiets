@@ -8,7 +8,9 @@
 }:
 let
   inherit
-    ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "skill-validator"; })
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+      name = "skill-validator";
+    })
     pin
     pinPlan
     ;

@@ -1,11 +1,12 @@
-# must equal ../flake.nix nixConfig as sets; checks.x86_64-linux.nix-config-caches enforces it
+# flake.lib.caches: the fleet's binary caches and their keys. Must equal
+# flake.nix's nixConfig as sets; checks.x86_64-linux.nix-config-caches enforces it.
 {
   # A third-party cache stays while it serves something cache.nixos.org lacks
   # and that would otherwise build from source, either to CI's builders
   # (nixbot on magnetite and the darwin builder on stibnite) or to a host or
   # role the fleet declares, whether or not that host is running. Hosts
   # receive what CI builds from the fleet's own cache.
-  substituters = [
+  flake.lib.caches.substituters = [
     "https://cache.nixos.org"
     # sops-install-secrets, python3.14-onnxruntime, nix-index-database and
     # markdown-preview.nvim.
@@ -31,7 +32,7 @@
     "https://cache.thalheim.io?priority=55"
   ];
 
-  publicKeys = [
+  flake.lib.caches.publicKeys = [
     "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
     "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
     "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="

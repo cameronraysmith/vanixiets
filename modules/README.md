@@ -6,6 +6,7 @@ created: 2026-08-25
 ## Nix module tree
 
 Every `.nix` file under this directory is a flake-parts module, discovered automatically by `import-tree` rather than listed in an import set. `import-tree` skips a path with an underscore at the start of any part; `checks/structure/skipped-paths.nix` names each such path with its reason, and a new one without an entry fails the gate.
+Nix code outside this directory stands only in the places the same check names, such as `pkgs/`; a `.nix` file anywhere else in the repository fails the gate.
 A module assigns `deferredModule` values into class-organised namespaces, `flake.modules.nixos.*`, `flake.modules.darwin.*` and `flake.modules.homeManager.*`, and host compositions import those named modules.
 
 Adding a file is enough to activate it: there is no registration step, so a file placed in this tree takes effect on the next evaluation whether or not that was intended.

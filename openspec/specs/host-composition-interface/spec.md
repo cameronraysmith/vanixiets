@@ -151,12 +151,12 @@ The modules memory-pressure-guards, colima, shared-reference-tree, greptimedb, h
 
 ### Requirement: One cache writer per class
 
-`flake.modules.darwin.base` and `flake.modules.nixos.base` SHALL each receive `lib/caches.nix`'s substituters and keys from exactly one definition.
+`flake.modules.darwin.base` and `flake.modules.nixos.base` SHALL each receive `modules/lib/caches.nix`'s substituters and keys from exactly one definition.
 
 #### Scenario: A darwin host's caches are evaluated
 
 - **WHEN** `nix.settings.substituters` is evaluated on a Mac
-- **THEN** each of `lib/caches.nix`'s substituters appears once, followed by nix-darwin's `https://cache.nixos.org/`
+- **THEN** each of `modules/lib/caches.nix`'s substituters appears once, followed by nix-darwin's `https://cache.nixos.org/`
 
 ### Requirement: Named parts of base and ai, and the otel-collector split
 

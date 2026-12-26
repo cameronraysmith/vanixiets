@@ -1,5 +1,7 @@
-{ ... }:
+{ config, ... }:
 let
+  inherit (config.flake.lib) pluginGroups;
+
   content =
     {
       config,
@@ -11,7 +13,7 @@ let
       options.aiSkills = {
         packages = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = (import ../../../../lib/plugin-groups.nix).skills;
+          default = pluginGroups.skills;
           description = "First-party apm package directory names under modules/home/ai/plugins/ to compose into the marketplace tree. Defaults to every directory containing an .apm/skills subtree, so new packages are auto-included.";
         };
 

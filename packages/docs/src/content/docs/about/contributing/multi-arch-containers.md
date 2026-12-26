@@ -242,7 +242,7 @@ Single-architecture builds skip the manifest list creation and push directly to 
 
 ### Registry configuration
 
-The manifest builder in `lib/mk-multi-arch-manifest.nix` accepts registry configuration:
+The manifest builder in `modules/lib/mk-multi-arch-manifest.nix` accepts registry configuration:
 
 ```nix
 registry = {

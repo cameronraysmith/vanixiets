@@ -16,7 +16,7 @@
   git,
 }:
 let
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "d2"; })
+  inherit ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "d2"; })
     pin
     pinPlan
     ;

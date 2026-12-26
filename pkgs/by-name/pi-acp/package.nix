@@ -37,7 +37,8 @@
   writableTmpDirAsHomeHook,
 }:
 let
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "pi-acp"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "pi-acp"; })
     pin
     pinPlan
     ;

@@ -1,6 +1,6 @@
 # pin-contract (openspec change automate-package-version-bumps, design D9):
-# the package pin type of lib/pins.nix against valid and malformed fixtures
-# (lib/pins.test.nix), and the `passthru.pin` of every package with a
+# the package pin type of lib/_pins.nix against valid and malformed fixtures
+# (lib/_pins.test.nix), and the `passthru.pin` of every package with a
 # pin.json, which is evaluated here, so a malformed package pin fails the
 # check's evaluation. The realizer hashes a sourceBuild artifact and a
 # fixedOutputHash companion through `nix-update --custom-dep`, which reads
@@ -62,9 +62,9 @@
           let
             lib = import ${pkgs.path}/lib;
           in
-          import ${../../lib/pins.test.nix} {
+          import ${../lib/_pins.test.nix} {
             inherit lib;
-            pins = import ${../../lib/pins.nix} { inherit lib; };
+            pins = import ${../lib/_pins.nix} { inherit lib; };
             inherit (lib.importJSON ${packageData}) packagePins fixedOutputs remoteSkillMismatches;
           }
         '';
