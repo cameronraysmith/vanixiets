@@ -44,7 +44,9 @@
 # returns exactly the collecting NixOS hosts with host memory and no login
 # row in 24 h. TernAttachWithUndeclaredKey returns exactly the attaches
 # whose key its own set does not hold for that host and account, and the
-# sshd rules none of them. Each mutant changes the answer by exactly what
+# sshd rules none of them. MergeQueueDeaf returns one row when builds of this
+# repository finished at least 10 min apart since the last accepted delivery,
+# and none for one build or without a recent reading. Each mutant changes the answer by exactly what
 # its condition decides.
 #
 # SecretValueEndsSoon and SecretValueEnded, in PromQL over constants and no
@@ -255,6 +257,7 @@ let
   loginRule = loginRuleOver { };
   judgedRule = loginRuleOver { loginJudgedFrom = judgedStart; };
   silentRule = ruleIn "SshLoginRecordSilent" (self.lib.fleetAlertRules { inherit lib; }).rules;
+  deafRule = ruleIn "MergeQueueDeaf" (self.lib.fleetAlertRules { inherit lib; }).rules;
   attachRule =
     ruleIn "TernAttachWithUndeclaredKey"
       (self.lib.fleetAlertRules ({ inherit lib; } // loginArgs)).rules;
@@ -1262,6 +1265,55 @@ in
                 'INSERT INTO "runtime_test_result" ("host", "test", "class", "limit_s", "outcome", "script_ms", "finished_at") VALUES '
                 f"('pyrite', 'fx-test', 'small', 60, 'passed', 1000, '{at(HOUR)}')",
             )
+
+            DEAF = json.loads(${builtins.toJSON (builtins.toJSON deafRule.expr)})
+            assert ${builtins.toJSON deafRule.database} == "devloop", "MergeQueueDeaf is not on devloop"
+            DELIVERIES = "${self.lib.queueDeliveryProbe.seriesName}"
+            fleet_sql(
+                f"CREATE TABLE IF NOT EXISTS {DELIVERIES} (host_name STRING, greptime_value DOUBLE, "
+                "greptime_timestamp TIMESTAMP TIME INDEX, PRIMARY KEY (host_name))"
+            )
+
+
+            def delivered(seconds_ago, read_ago=60):
+                """The probe's newest reading: the last delivery that long ago, or never."""
+                fleet_sql(f"DELETE FROM {DELIVERIES}")
+                value = 0 if seconds_ago is None else NOW - seconds_ago
+                fleet_sql(f"INSERT INTO {DELIVERIES} (host_name, greptime_value, greptime_timestamp) VALUES ('magnetite', {value}, '{at(read_ago)}')")
+
+
+            with subtest("MergeQueueDeaf returns the builds finished since the last delivery once two lie 10 min apart"):
+                sql(
+                    "admin",
+                    'INSERT INTO "ci_build" ("build_id", "created_at", "started_at", "finished_at", "status", "project") VALUES '
+                    + ", ".join(
+                        f"({build}, '{at(ago + 60)}', '{at(ago + 60)}', '{at(ago)}', 'succeeded', '{project}')"
+                        for build, ago, project in (
+                            (9001, 3 * HOUR, "cameronraysmith/vanixiets"),
+                            (9002, 3 * HOUR - 300, "cameronraysmith/vanixiets"),
+                            (9003, 2 * HOUR, "cameronraysmith/vanixiets"),
+                            (9004, HOUR, "sciexp/ironstar"),
+                        )
+                    ),
+                )
+                three = [["magnetite", "3 builds finished since the last accepted delivery"]]
+                delivered(4 * HOUR)
+                got = rows(DEAF)
+                print(f"MergeQueueDeaf: {got}", flush=True)
+                assert got == three, got
+                rejects("deafAnyDelivery", DEAF, "SELECT max(greptime_value)", "SELECT max(greptime_value) + 86400", rows, three)
+                delivered(2.5 * HOUR)
+                assert rows(DEAF) == [], rows(DEAF)
+                rejects("deafOneBuild", DEAF, ">= 600", ">= 0", rows, [])
+                rejects("deafAnyProject", DEAF, "project = 'cameronraysmith/vanixiets' AND ", "", rows, [])
+                delivered(HOUR)
+                assert rows(DEAF) == [], rows(DEAF)
+                delivered(None)
+                assert len(rows(DEAF)) == 1, rows(DEAF)
+                delivered(4 * HOUR, read_ago=HOUR)
+                assert rows(DEAF) == [], rows(DEAF)
+                rejects("deafOldReading", DEAF, " WHERE greptime_timestamp >= now() - INTERVAL '15 minutes'", "", rows, [])
+                delivered(4 * HOUR)
 
             with subtest("no SQL rule's plan reads a table in partitions that split its groups"):
                 for rule in SQL_RULES:

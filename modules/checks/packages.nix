@@ -190,6 +190,10 @@
               measured = false;
             };
             package-pull-request-notes.class = "small";
+            package-queue-delivery-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-quarto-bin.class = "small";
             package-rauthy = {
               class = "large";
@@ -402,6 +406,10 @@
               measured = false;
             };
             package-pull-request-notes.class = "small";
+            package-queue-delivery-probe = {
+              class = "medium";
+              measured = false;
+            };
             package-quarto-bin.class = "medium";
             package-radicle-desktop.class = "medium";
             package-reader-reencryption = {

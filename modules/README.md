@@ -985,7 +985,7 @@ It reaches no GitHub, so it establishes nothing about real deliveries.
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
 Run it before merging a change to any SQL alert rule, to `SecretValueEndsSoon` or `SecretValueEnded`, which it runs as PromQL over constants, or to the GreptimeDB package or its version.
 It takes every SQL rule from the rule table by its `language`, and fails one whose plan lets this store version return a group in several rows, each with part of its count.
-It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, and `SshLoginRecordSilent`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
+It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent` and `MergeQueueDeaf`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
 Its script takes 9 to 14 s on Pyrite.
 
 ### `tuwunel-server-name-guard`

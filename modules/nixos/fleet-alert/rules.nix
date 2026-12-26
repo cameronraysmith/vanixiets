@@ -70,7 +70,7 @@
 # RuntimeTestCostDrift, EnormousTestStale, ConvergenceBehind,
 # ConvergenceHeldOrWaiting, ConvergenceWaitingForKey, ReleaseAwaited,
 # DeployHeadUnverified, SshLoginWithUndeclaredKey,
-# TernAttachWithUndeclaredKey and SshLoginRecordSilent read
+# TernAttachWithUndeclaredKey, SshLoginRecordSilent and MergeQueueDeaf read
 # devloop's ci_build, eval_run, ci_attribute, runtime_test_result,
 # deploy_record, release, deploy_head and login_event in SQL, which promtool
 # cannot parse;
@@ -363,6 +363,7 @@ in
       # A stored time as a person reads it in a post.
       utcMinute = column: "to_char(${column}, '%Y-%m-%d %H:%M UTC')";
       inherit (config.flake.lib.fleetConvergence) sourceSlug;
+      inherit (config.flake.lib) queueDeliveryProbe webServices;
       repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.source.address;
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
       # 5); the evaluator substitutes the firing host for <host>.
@@ -1353,6 +1354,30 @@ in
           for = "1h";
           severity = "warning";
           annotations.summary = "This host sent host memory in the last 24 h and the store received no accepted-login row from it in that time, so SshLoginWithUndeclaredKey cannot see its logins. On the host, journalctl -u sshd.service -g '^Accepted ' --since -1d counts its logins; if there are some, read the collector's journal for journald/sshd-login (sudo journalctl -u opentelemetry-collector --since -1d | grep sshd-login) and compare sshd's line with flake.lib.sshLoginRecord's expression";
+        }
+        # nixbot posts a status for every build, and GitHub then delivers it to
+        # the queue: in 11 days of nginx's log each of 904 finished builds of
+        # this repository had an accepted delivery within 8 s, while the
+        # longest quiet time between deliveries was 7.5 h. So builds without a
+        # delivery after them show a deaf queue, and a night without builds
+        # shows nothing. Two builds 10 min apart are asked for, so a delivery
+        # lost while nginx or the queue restarts is not enough.
+        {
+          alert = "MergeQueueDeaf";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "SELECT '${
+              webServices."mq.scientistexperience.net".host
+            }' AS host_name, concat(CAST(count(*) AS STRING), ' builds finished since the last accepted delivery') AS value"
+            "FROM ci_build"
+            "WHERE project = '${sourceSlug}' AND finished_at >= now() - INTERVAL '7 days'"
+            "AND date_part('epoch', finished_at) > (SELECT max(greptime_value) FROM fleet.${queueDeliveryProbe.seriesName} WHERE greptime_timestamp >= now() - INTERVAL '15 minutes')"
+            "HAVING date_part('epoch', max(finished_at)) - date_part('epoch', min(finished_at)) >= 600"
+          ];
+          for = "10m";
+          severity = "warning";
+          annotations.summary = "nixbot finished builds of this repository, but the merge queue has accepted no delivery from GitHub since, so it learns of enqueued pull requests and finished checks only from its own polling, up to 15 min late. On magnetite, sudo journalctl -u nginx --since -1d | grep /webhook/github shows how the deliveries are answered: 403 is nginx's refusal (publicRequests in modules/lib/web-services.nix), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again";
         }
         {
           alert = "StoreQueryFailing";

@@ -139,6 +139,10 @@
       # flake.modules.nixos.nix-daemon-probe on every host running the
       # daemon (flake.lib.nixDaemonWorkers).
       "nix_daemon_busy_worker_age_seconds"
+      # GitHub's last accepted delivery to the merge queue, which
+      # MergeQueueDeaf reads: written to the textfile collector by
+      # flake.modules.nixos.queue-delivery-probe on magnetite.
+      config.flake.lib.queueDeliveryProbe.seriesName
     ]
     ++ lib.optionals (
       config.flake.lib.meshWebServices != { }
