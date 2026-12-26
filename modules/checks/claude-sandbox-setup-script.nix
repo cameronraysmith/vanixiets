@@ -552,7 +552,8 @@ in
             context() {
               row=$1
               rm -rf "$X"/clone "$X"/state "$X"/limits "$X"/home/.nix-profile
-              mkdir -p "$X"/clone/modules/home/ai/plugins/agent-context-vanixiets/.apm "$X"/clone/sub "$X"/state
+              mkdir -p "$X"/clone/modules/home/ai/plugins/agent-context-vanixiets/.apm "$X"/clone/modules/lib "$X"/clone/sub "$X"/state
+              touch "$X"/clone/modules/lib/_fleet-source.nix
               cp -r "$X"/fragment "$X"/clone/modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions
               cp ${../../.gitignore} "$X"/clone/.gitignore
               printf 'name: %s\nversion: 0.0.0\nmarketplace:\n  packages:\n    - name: fixture\ncompilation:\n  source_attribution: true\n' "$3" >"$X"/clone/apm.yml
