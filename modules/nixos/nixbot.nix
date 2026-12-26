@@ -394,6 +394,29 @@ in
         config.services.nixEvalLock.wrap config.vanixiets.nixbot.ietsEvaluator
       );
 
+      # nixbot builds and runs effects for a repository while its row in
+      # `projects` is enabled. Taking its name off repoAllowlist does not stop
+      # that: it only ends the row's updates (nixbot/repos.py), and events are
+      # matched by GitHub's repository id, which a transfer keeps. So the row
+      # named here is set at each start, over the web page's switch. A name
+      # must stay on the allowlist while its row is disabled: discovery deletes
+      # a disabled row it no longer finds, and its builds and logs with it.
+      systemd.services.nixbot.serviceConfig.ExecStartPre =
+        let
+          vanixiets = {
+            id = "807284872";
+            enabled = true;
+          };
+        in
+        "${lib.getExe' config.services.postgresql.package "psql"} -X -q -v ON_ERROR_STOP=1 -h /run/postgresql -d nixbot -f ${pkgs.writeText "nixbot-project-enabled.sql" ''
+          SELECT to_regclass('projects') IS NOT NULL AS migrated \gset
+          \if :migrated
+          UPDATE projects SET enabled = ${lib.boolToString vanixiets.enabled}, updated_at = now()
+          WHERE forge = 'github' AND forge_repo_id = '${vanixiets.id}'
+            AND enabled <> ${lib.boolToString vanixiets.enabled};
+          \endif
+        ''}";
+
       services.nixbot.packages.nixbot =
         options.services.nixbot.packages.nixbot.default.overridePythonAttrs
           (old: {
