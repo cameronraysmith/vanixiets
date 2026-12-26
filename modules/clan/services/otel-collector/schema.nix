@@ -149,6 +149,8 @@
       config.flake.lib.queueBypassProbe.seriesName
       # Journal lines that probe could not read, which QueueJournalUnread reads.
       config.flake.lib.queueBypassProbe.unreadSeriesName
+      # The tags pushed to sciexp/orbifold, which TagPushed reads.
+      config.flake.lib.queueBypassProbe.tagSeriesName
     ]
     ++ lib.optionals (
       config.flake.lib.meshWebServices != { }
