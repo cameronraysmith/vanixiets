@@ -16,8 +16,11 @@ import sys
 import tempfile
 import time
 
+import secret_scan
+
 OWN_REPOSITORY = "cameronraysmith/vanixiets"
 MAIN = "main@origin"
+CONFIG_NOTE = f"This pull request changes `{secret_scan.CONFIG}`, which decides what the secret scan lets through."
 WAIT_SECONDS = 60
 WAIT_LIMIT_SECONDS = 3 * 60 * 60
 PARKED_DIVERGENT_CHANGE = "mxptywwq"
@@ -318,6 +321,47 @@ def push(checkout, change, rev, bookmark, published):
     say(f"pushed {bookmark} at {rev[:12]}")
 
 
+def configuration_note(checkout, rev, main):
+    """Return the line a pull-request body starts with when a commit it carries changes what the secret scan allows, else nothing."""
+    changed = checkout.git("rev-list", "--full-history", rev, f"^{main}", "--", f":(top){secret_scan.CONFIG}").stdout
+    return f"{CONFIG_NOTE}\n\n" if changed.strip() else ""
+
+
+def scan_for_secrets(rev, main, descriptions, shown):
+    """Scan everything a push of rev and its pull request make public, before anything is pushed or printed.
+
+    That is the message and the added lines of each commit, given as
+    {commit: description}, a merge compared with its first parent, and the
+    texts in shown, given as {name: text}. The commits scanned must be the
+    ones git would push. No finding, commit subject or text is
+    printed, since any of them may hold the secret.
+    """
+    try:
+        carried = secret_scan.git("rev-list", rev, f"^{main}").decode().split()
+        texts = [secret_scan.message(name, text) for name, text in shown.items()]
+        for commit, description in descriptions.items():
+            parents = secret_scan.git("rev-list", "--parents", "-n", "1", commit).decode().split()[1:]
+            base = parents[0] if parents else secret_scan.empty_tree()
+            texts.append(secret_scan.message(commit, description))
+            texts += secret_scan.added_lines(commit, base, commit)
+        config = secret_scan.git("cat-file", "blob", f"{rev}:{secret_scan.CONFIG}")
+        findings, allowed = secret_scan.scan(texts, config)
+        scanned = set(descriptions)
+        if scanned != set(carried):
+            raise secret_scan.ScanFailed(f"scanned {len(scanned)} commits, but the push carries {len(carried)}")
+    except secret_scan.ScanFailed as error:
+        raise Stop(f"SECRET_SCAN_FAILED {error}; nothing pushed") from error
+    if findings:
+        raise Stop(
+            "".join(f"SECRET_FOUND {f.where if f.where in shown else f.where[:12]} {f.path}:{f.line}: {f.rule}\n" for f in findings)
+            + "remove it from every commit named, and replace it if it is real; for a false finding add gitleaks:allow to its line"
+            f" or an entry to {secret_scan.CONFIG}; nothing pushed"
+        )
+    for commit, path in allowed:
+        say(f"secret scan left out in {commit[:12]}, its path is allowed: {path}")
+    say(f"secret scan: {len(scanned)} of {len(carried)} commits scanned, no secret found")
+
+
 def judge_commits(commits):
     """Run each gate on each (commit, description) against the commit's first parent, before anything is pushed.
 
@@ -354,7 +398,8 @@ def publish(checkout, args):
 
     if args.print_body:
         rev = resolve(checkout, args.change)
-        sys.stdout.write(pull_request_body(lead, [checkout.description(c) for c in checkout.commit_ids(f"::{rev} ~ ::{MAIN}", True)]))
+        note = configuration_note(checkout, rev, resolve(checkout, MAIN))
+        sys.stdout.write(note + pull_request_body(lead, [checkout.description(c) for c in checkout.commit_ids(f"::{rev} ~ ::{MAIN}", True)]))
         return
 
     published = checkout.remote_branch(args.bookmark)
@@ -370,6 +415,12 @@ def publish(checkout, args):
     rev = resolve(checkout, args.change)
     commits = checkout.commit_ids(f"::{rev} ~ ::{MAIN}", reversed_=True)
     descriptions = [checkout.description(c) for c in commits]
+    main = resolve(checkout, MAIN)
+    note = configuration_note(checkout, rev, main)
+    body = note + pull_request_body(lead, descriptions)
+
+    shown = {"title": args.title, "branch name": args.bookmark, "pull-request body": body}
+    scan_for_secrets(rev, main, dict(zip(commits, descriptions)), shown)
 
     found = foreign_references("title", args.title)
     found += foreign_references("lead", lead)
@@ -391,11 +442,18 @@ def publish(checkout, args):
 
     view = checkout.gh("pr", "view", args.bookmark, "--json", "number,url", "--jq", '"\\(.number) \\(.url)"', check=False)
     if view.returncode != 0:
-        with tempfile.NamedTemporaryFile("w", suffix=".md") as body:
-            body.write(pull_request_body(lead, descriptions))
-            body.flush()
-            checkout.gh("pr", "create", "--head", args.bookmark, "--base", "main", "--title", args.title, "--body-file", body.name)
+        with tempfile.NamedTemporaryFile("w", suffix=".md") as body_file:
+            body_file.write(body)
+            body_file.flush()
+            checkout.gh("pr", "create", "--head", args.bookmark, "--base", "main", "--title", args.title, "--body-file", body_file.name)
         view = checkout.gh("pr", "view", args.bookmark, "--json", "number,url", "--jq", '"\\(.number) \\(.url)"')
+    elif note:
+        current = checkout.gh("pr", "view", args.bookmark, "--json", "body", "--jq", ".body").stdout
+        if CONFIG_NOTE not in current:
+            with tempfile.NamedTemporaryFile("w", suffix=".md") as body_file:
+                body_file.write(note + current)
+                body_file.flush()
+                checkout.gh("pr", "edit", args.bookmark, "--body-file", body_file.name)
     number, url = view.stdout.split()
     say(f"PR={number} {url}")
 
