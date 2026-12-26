@@ -62,8 +62,8 @@ in
   # (modules/nixos/cache-completeness.nix) watches for misses at run time.
   #
   # A push that shares another branch's build would otherwise be delivered to
-  # onEvent under that branch, so a hand-in on deploy-signed, whose tree main
-  # already built, would match no `when.branches`: the pushed-branch patch
+  # onEvent under that branch, and `when.branches` would not match the branch
+  # that was pushed: the pushed-branch patch
   # delivers the branch that was pushed. For every onEvent effect, a merge
   # that lands with a batch, whose build it shares, now finishes as `main`
   # rather than under the batch branch's name.

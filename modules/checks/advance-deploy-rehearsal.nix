@@ -1,9 +1,7 @@
 # checks.x86_64-linux.advance-deploy-rehearsal: pkgs/by-name/advance-deploy
 # run as built against local bare repositories, then each mutant below, built
-# with one rule removed, which must fail exactly the cases listed for it. The
-# releases it moves `deploy` to are the ones release-deploy made in
-# release-deploy-rehearsal, whose output also holds the commits that break one
-# rule each. No private key is here, and it reaches no forge: git's signing
+# with one rule removed, which must fail exactly the cases listed for it. No
+# private key is here, and it reaches no forge: git's signing
 # program is a stand-in that signs whatever git asks it to, so that a program
 # asking for a signature would get one and the cases would show it.
 { config, lib, ... }:
@@ -39,7 +37,7 @@ let
     proposes-to-deploy = {
       program = [
         "push(PROPOSED, new)"
-        "[push(b, new) for b in (PROPOSED, DEPLOY)]"
+        ''[push(b, new) for b in (PROPOSED, "deploy")]''
       ];
       fails = [
         "first"
@@ -60,8 +58,6 @@ let
         ''git("push", "--quiet", "--force", "origin"''
       ];
       fails = [
-        "overtaken-beside"
-        "overtaken-ahead"
         "overtaken-proposal"
         "overtaken-twice"
       ];
@@ -94,102 +90,6 @@ let
       ];
       fails = [ "beside" ];
     };
-    signature-unread = {
-      branch = [
-        ''require_verified(commit, allowed_signers, f"{commit[:12]} does not verify against {allowed_signers}")''
-        "pass"
-      ];
-      fails = [
-        "unsigned"
-        "unlisted"
-      ];
-    };
-    message-unread = {
-      branch = [
-        ''if main is None or out("log", "-1", "--format=%B", commit) != message_of(main):''
-        "if main is None:"
-      ];
-      fails = [
-        "trailered"
-      ];
-    };
-    # `deploy` holds releases that carry a second trailer.
-    trailered-deploy-unread = {
-      branch = [
-        "if len(mains) == 1 and"
-        "if len(mains) == 1 and len(trailers(message)) == 1 and"
-      ];
-      fails = [ "on-trailered" ];
-    };
-    head-unread = {
-      branch = [
-        "if head is not None and parents[:1] != [head]:"
-        "if False:"
-      ];
-      fails = [
-        "off-head"
-        "first-on-deploy"
-      ];
-    };
-    parents-unread = {
-      branch = [
-        "if parents != ([main] if head is None else [head, main]):"
-        "if False:"
-      ];
-      fails = [
-        "without-main"
-        "first-with-more"
-      ];
-    };
-    tree-unread = {
-      branch = [
-        ''if out("rev-parse", f"{commit}^{{tree}}") != out("rev-parse", f"{main}^{{tree}}"):''
-        "if False:"
-      ];
-      fails = [ "other-tree" ];
-    };
-    proposals-unread = {
-      branch = [
-        "if main not in proposed:"
-        "if False:"
-      ];
-      fails = [ "unproposed" ];
-    };
-    off-main-released = {
-      branch = [
-        ''if not is_ancestor(main, "refs/heads/main"):''
-        "if False:"
-      ];
-      fails = [ "off-main-release" ];
-    };
-    first-parents-read = {
-      branch = [
-        ''"rev-list", "--topo-order"''
-        ''"rev-list", "--first-parent", "--topo-order"''
-      ];
-      fails = [ "backwards-on-stray" ];
-    };
-    strays-believed = {
-      branch = [
-        "                continue\n"
-        "                pass\n"
-      ];
-      fails = [
-        "on-stray"
-        "backwards-on-stray"
-      ];
-    };
-    backwards-moved = {
-      branch = [
-        "if current is not None and not is_ancestor(current, main):"
-        "if False:"
-      ];
-      fails = [
-        "backwards"
-        "on-trailered"
-        "backwards-on-stray"
-      ];
-    };
   };
 in
 {
@@ -206,7 +106,6 @@ in
       };
       checks.advance-deploy-rehearsal =
         let
-          releases = self'.checks.release-deploy-rehearsal;
           advanceDeploy =
             name: change:
             self'.packages.advance-deploy.override {
@@ -241,12 +140,6 @@ in
             git config --global user.signingkey stand-in
             git config --global commit.gpgsign true
             cd "$TMPDIR"
-            : >allowed-none
-            source ${releases}/ids
-            if grep -rlE 'PRIVATE[ ]KEY' "$TMPDIR" ${releases}; then
-              echo "a private key is in the rehearsal's inputs"
-              exit 1
-            fi
 
             git init -q --template= --bare main.git
             git -C main.git config uploadpack.allowFilter true
@@ -270,7 +163,7 @@ in
 
             fail() { echo "$1" >>"$dir/failed"; echo "$name: $1: $2"; }
             head_of() { git -C "$repository" rev-parse -q --verify "refs/heads/$1" || echo -; }
-            heads() { echo "$(head_of deploy-proposed) $(head_of deploy) $(head_of deploy-signed)"; }
+            heads() { echo "$(head_of deploy-proposed) $(head_of deploy)"; }
             run() {
               before=$(heads)
               status=0
@@ -303,23 +196,6 @@ in
                 git -C "$repository" cat-file commit "$new" || true
               fi
             }
-            # state PROPOSED DEPLOY SIGNED: the branches before a move, `-`
-            # for none.
-            state() {
-              local branch
-              for branch in deploy-proposed deploy deploy-signed; do
-                if [ "$1" = - ]; then git -C "$repository" update-ref -d "refs/heads/$branch" 2>/dev/null || true
-                else git -C "$repository" update-ref "refs/heads/$branch" "$1"; fi
-                shift
-              done
-            }
-            # handed_in CASE SIGNED TEXT: a hand-in on the first release that
-            # breaks the rule TEXT names.
-            handed_in() {
-              state "$p5" "$first" "$2"
-              stays "$1" 1 "$3" move --allowed-signers ${releases}/allowed
-            }
-
             cases() {
               repository=$dir/main.git
               git -C "$repository" update-ref refs/heads/deploy "$m1"
@@ -358,71 +234,6 @@ in
               proposed merge "$m4" "$(head_of deploy-proposed) $m4"
               stays other-branch 1 "is not on main" propose --rev "$side"
 
-              repository=$dir/releases.git
-              state "$p5" - -
-              stays nothing-handed-in 0 "deploy-signed does not exist" move --allowed-signers ${releases}/allowed
-              state "$p5" - "$first"
-              stays no-signer 1 "names no signer" move --allowed-signers "$TMPDIR/allowed-none"
-              state - - "$first"
-              stays no-proposals 1 "deploy-proposed does not exist" move --allowed-signers ${releases}/allowed
-
-              # moves CASE FROM TO: deploy moves to the release TO, and no
-              # other branch moves.
-              moves() {
-                state "$p5" "$2" "$3"
-                run move --allowed-signers ${releases}/allowed
-                if [ "$status" != 0 ] || [ "$(heads)" != "$p5 $3 $3" ]; then
-                  fail "$1" "status $status, branches $(heads) (were $before): $said"
-                fi
-              }
-              moves move-first - "$first"
-              moves move-forward "$first" "$forward"
-              # A release whose second trailer an earlier program wrote.
-              handed_in trailered "$trailered" "does not carry a release's message"
-              state "$p6" "$trailered" "$on_trailered"
-              run move --allowed-signers ${releases}/allowed
-              [ "$status $(head_of deploy)" = "0 $on_trailered" ] || fail on-trailered "status $status: $said"
-              state "$p6" "$trailered" "$back_on_trailered"
-              stays on-trailered 1 "does not descend from the released main" move --allowed-signers ${releases}/allowed
-              state "$p5" "$forward" "$forward"
-              stays move-again 0 "nothing to move" move --allowed-signers ${releases}/allowed
-
-              # overtaken_by CASE STATUS HEAD: deploy goes to HEAD after the
-              # program judged the release and before it pushes, and stays.
-              overtaken_by() {
-                state "$p5" "$first" "$forward"
-                { echo "#!${pkgs.runtimeShell}"; echo "git -C $repository update-ref refs/heads/deploy $3"; } >"$dir/overtake"
-                chmod +x "$dir/overtake"
-                OVERTAKE=$dir/overtake run move --allowed-signers ${releases}/allowed
-                if [ "$status" != "$2" ] || [ "$(heads)" != "$p5 $3 $forward" ]; then
-                  fail "$1" "status $status, branches $(heads) (were $before): $said"
-                fi
-              }
-              overtaken_by overtaken-same 0 "$forward"
-              overtaken_by overtaken-ahead 1 "$backwards"
-              overtaken_by overtaken-beside 1 "$unsigned"
-
-              handed_in unsigned "$unsigned" "does not verify against"
-              handed_in unlisted "$unlisted" "does not verify against"
-              handed_in off-head "$off_head" "is not on the deploy head ''${first:0:12}"
-              handed_in without-main "$without_main" "has other parents than the deploy head and its Main: commit"
-              handed_in other-tree "$other_tree" "carries another tree than its Main: commit"
-              handed_in unproposed "$unproposed" "main ''${c2:0:12} was not proposed"
-              state "$p5" - "$off_head"
-              stays first-with-more 1 "has other parents than its Main: commit alone" move --allowed-signers ${releases}/allowed
-              state "$pside" "$first" "$off_main"
-              stays off-main-release 1 "is not on main, though deploy-proposed names it" move --allowed-signers ${releases}/allowed
-              moves on-nameless "$nameless" "$on_nameless"
-              # A stray commit names main's newest commit, with the older
-              # release as its first parent and the newer as its second.
-              moves on-stray "$stray" "$on_stray"
-              state "$p5" "$stray" "$back_on_stray"
-              stays backwards-on-stray 1 "does not descend from the released main ''${c5:0:12}" move --allowed-signers ${releases}/allowed
-              state "$p5" "$forward" "$first"
-              stays first-on-deploy 1 "is not on the deploy head ''${forward:0:12}" move --allowed-signers ${releases}/allowed
-              state "$p5" "$forward" "$backwards"
-              stays backwards 1 "does not descend from the released main ''${c5:0:12}" move --allowed-signers ${releases}/allowed
-
             }
             # against NAME PROGRAM: every case in a directory of its own, the
             # failed ones listed in NAME/failed.
@@ -430,8 +241,6 @@ in
               name=$1 prog=$2 dir=$TMPDIR/run/$1
               mkdir -p "$dir"
               cp -r main.git "$dir/main.git"
-              cp -r ${releases}/origin.git "$dir/releases.git"
-              chmod -R u+w "$dir/releases.git"
               : >"$dir/failed"
               cases
             }

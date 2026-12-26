@@ -3,7 +3,7 @@ with a steering key.
 
 Usage:
   release-deploy --remote URL --allowed-signers FILE [--updates-by EMAIL]...
-                 [--server NAME]... [--key HANDLE] [COMMIT]
+                 [--server NAME]... [--key HANDLE] [--main COMMIT] [COMMIT]
 
 Run by a person at a workstation. It takes COMMIT, or the newest main commit
 `deploy-proposed` names, prints it with what it adds to the current release,
@@ -12,7 +12,7 @@ without the merge commits, whose number it gives; commits whose author has an
 --updates-by address come last and are cut short. It then makes the release commit (that commit's tree and,
 as parents, the `deploy` head and the commit, or the commit alone for the
 first release), signs it, verifies it against FILE, and pushes it to
-`deploy-signed`. advance-deploy starts on that push and moves `deploy` there.
+`deploy`, with the credentials git has for URL.
 Commits on `deploy` that are no releases are listed and passed by: the new
 release goes on top of them, and may then release the current commit again.
 
@@ -23,14 +23,19 @@ Refused, with nothing signed: a commit that was not proposed, one that is not
 on main, one that does not descend from the released main commit, and a key
 that is not in FILE.
 
+--main names the commit the caller has worked out main must be at. Nothing is
+released unless main is that commit or an ancestor of it, and what
+`deploy-proposed` names outside that commit's history is passed by, so a
+commit that someone else wrote to both branches is neither listed nor offered.
+
 The signature is made by ssh-keygen, which asks for the PIN on the terminal
 and waits for the touch. Without --key the key's handle is read from the
 plugged-in security key into a private directory first (`ssh-keygen -K`),
 which asks for the PIN once more; with --key it is the handle file given. The
 ssh agent is never asked. Only a key whose public half is in FILE signs.
 
-`deploy-signed` is replaced whatever it holds, but only if it still holds what
-it did when the release was printed, and only while `deploy` is where it was.
+`deploy` moves only forward: the push uses no force, and there is none unless
+the release stands on the branch as it is then.
 Stopping the program before the push leaves nothing behind.
 """
 
@@ -46,19 +51,20 @@ import tempfile
 from deploy_branch import (
     DEPLOY,
     PROPOSED,
-    SIGNED,
+    SHA,
     Refusal,
     clone,
     deploy_commit,
     fetch_branch,
     git,
+    is_ancestor,
     out,
     proposed_mains,
     released,
     remote_head,
     require_releasable,
-    require_release,
     require_signer,
+    require_verified,
 )
 
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
@@ -72,7 +78,7 @@ WHY = """ssh-keygen's line above gives the reason:
 
 
 class Unsettled(Exception):
-    """The push ended without saying whether deploy-signed holds the release."""
+    """The push ended without saying whether deploy holds the release."""
 
 
 def say(text=""):
@@ -142,18 +148,23 @@ def choose(asked, proposed):
     return found.stdout.strip()
 
 
-def waiting(signed, head, allowed_signers):
-    """The Main: commit of the release deploy-signed holds and deploy has not
-    taken yet, or None, and a line that says what it holds."""
-    if signed is None:
-        return None, "nothing"
-    if signed == head:
-        return None, "the current release"
-    try:
-        main = require_release(signed, head, allowed_signers)
-    except Refusal as e:
-        return None, f"{signed}, which cannot be released ({' '.join(str(e).split())}); this release replaces it"
-    return main, f"{signed}, a release of main {main[:12]} that {DEPLOY} has not taken yet; this release replaces it on the branch, but its signature stays good: whoever can push may hand it in again until {DEPLOY} moves"
+def in_history(expected, proposed):
+    """The commits of proposed in the history of expected, the commit the
+    caller says main must be at; raises Refusal unless main is there too."""
+    if not SHA.match(expected):
+        raise Refusal(f"--main {expected!r} is not a full commit id")
+    git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", expected, check=False)
+    if git("cat-file", "-e", f"{expected}^{{commit}}", check=False).returncode != 0:
+        raise Refusal(f"the repository does not hold {expected[:12]}, which the caller says main must be at; it is perhaps not published yet")
+    if not is_ancestor("refs/heads/main", expected):
+        raise Refusal(f"main is at {out('rev-parse', 'refs/heads/main')[:12]}, which is not in the history of {expected[:12]}, which the caller says main must be at; find out who wrote it")
+    history = set(out("rev-list", expected).split())
+    found = [main for main in proposed if main in history]
+    if len(found) < len(proposed):
+        say(f"WARNING: {commits(len(proposed) - len(found))} on {PROPOSED} outside the history of {expected[:12]}, which the caller says main must be at; passed by. Find out who proposed them.")
+    if not found:
+        raise Refusal(f"no commit in the history of {expected[:12]} was proposed")
+    return found
 
 
 def steering_key(given, allowed_signers, private):
@@ -198,33 +209,33 @@ def signed_copy(commit, key, private):
     return git("hash-object", "-t", "commit", "-w", "--stdin", stdin=f"{headers}\ngpgsig {signature}\n\n{message}").stdout.strip()
 
 
-def hand_in(new, signed, head):
-    """Pushes new to deploy-signed if both branches are where they were."""
-    if remote_head(DEPLOY) != head:
-        raise Refusal(f"{DEPLOY} moved since this release was printed, so it would not be on the current one; run the command again")
+def publish(new):
+    """Pushes new to deploy without any force."""
+    at = fetch_branch(DEPLOY)
+    if at is not None and not is_ancestor(at, new):
+        raise Refusal(f"{DEPLOY} moved to {at[:12]} since this release was printed, and the release does not stand on it; run the command again")
     try:
-        pushed = git("push", "--quiet", f"--force-with-lease=refs/heads/{SIGNED}:{signed or ''}", "origin", f"{new}:refs/heads/{SIGNED}", check=False)
-        holds = remote_head(SIGNED)
+        pushed = git("push", "--quiet", "origin", f"{new}:refs/heads/{DEPLOY}", check=False)
+        holds = remote_head(DEPLOY)
     except (KeyboardInterrupt, Refusal):
-        raise Unsettled(f"stopped during the push of {new}; run the command again, which says whether {SIGNED} holds it")
-    if holds == new:
-        return
-    if holds != signed:
-        raise Refusal(f"{SIGNED} changed since this release was printed; run the command again to see what it holds")
-    raise Refusal(f"the push to {SIGNED} failed: {pushed.stderr.strip()}")
+        raise Unsettled(f"stopped during the push of {new}; run the command again, which says whether {DEPLOY} holds it")
+    if holds != new:
+        raise Refusal(f"the push to {DEPLOY} failed: {pushed.stderr.strip()}")
 
 
 def names(servers):
     return f"{', '.join(servers[:-1])} and {servers[-1]}" if len(servers) > 1 else servers[0]
 
 
-def release(remote, allowed_signers, machines, servers, given, asked, private):
+def release(remote, allowed_signers, machines, servers, given, expected, asked, private):
     require_signer(allowed_signers)
     clone(remote, private)
-    head, signed, line = fetch_branch(DEPLOY), fetch_branch(SIGNED), fetch_branch(PROPOSED)
+    head, line = fetch_branch(DEPLOY), fetch_branch(PROPOSED)
     if line is None:
         raise Refusal(f"{PROPOSED} does not exist: no main commit was proposed yet")
     proposed = proposed_mains(line)
+    if expected is not None:
+        proposed = in_history(expected, proposed)
     main = choose(asked, proposed)
     if head:
         held = commits(int(out("rev-list", "--count", head, "--not", "refs/heads/main")))
@@ -234,10 +245,6 @@ def release(remote, allowed_signers, machines, servers, given, asked, private):
         say(f"release-deploy: main {main[:12]} is the current release; nothing to release")
         return 0
     require_releasable(main, current, proposed)
-    handed_in, holds = waiting(signed, head, allowed_signers)
-    if handed_in == main:
-        say(f"release-deploy: a release of main {main[:12]} is already handed in as {signed[:12]}; {DEPLOY} has not taken it yet")
-        return 0
 
     say(f"Release main {main}")
     say(f"  on main, which is {commits(int(out('rev-list', '--count', '--first-parent', f'{main}..refs/heads/main')))} ahead of it")
@@ -256,7 +263,6 @@ def release(remote, allowed_signers, machines, servers, given, asked, private):
         say(f"  WARNING: {commits(len(strays))} on {DEPLOY} above the newest release, signed by no steering key or naming no single main commit. No server takes them; this release goes on top and carries nothing of their files:")
         for commit in strays[:UPDATES_SHOWN]:
             say("    " + "".join(c if c.isprintable() else "?" for c in out("log", "-1", "--format=%h %cs %an: %s", commit)))
-    say(f"  {SIGNED} holds {holds}")
     say(f"  TO {names(servers)}: each takes it as soon as its own rules allow, whether or not another rejects it.")
     try:
         answer = input("Type yes to sign it: ")
@@ -269,20 +275,21 @@ def release(remote, allowed_signers, machines, servers, given, asked, private):
     key, name = steering_key(given, allowed_signers, private)
     say(f"Signing with {name}: enter the security key's FIDO2 PIN if asked, then touch the key when it blinks.")
     new = signed_copy(deploy_commit(main, head), key, private)
-    require_release(new, head, allowed_signers)
-    say(f"The signature verifies. Handing in {new[:12]}.")
-    hand_in(new, signed, head)
-    say(f"release-deploy: main {main[:12]} is released as {new[:12]} on {SIGNED}; advance-deploy starts on this push and moves {DEPLOY} to it")
+    require_verified(new, allowed_signers, f"{new[:12]} does not verify against {allowed_signers}")
+    say(f"The signature verifies. Pushing {new[:12]}.")
+    publish(new)
+    say(f"release-deploy: main {main[:12]} is released as {new[:12]} on {DEPLOY}")
     return 0
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="release-deploy", allow_abbrev=False, description="Sign a proposed main commit with a steering key and hand it in as a release.")
+    parser = argparse.ArgumentParser(prog="release-deploy", allow_abbrev=False, description="Sign a proposed main commit with a steering key and push it as a release.")
     parser.add_argument("--remote", required=True, help="repository to release in")
     parser.add_argument("--allowed-signers", required=True, help="allowed-signers file of the steering keys")
     parser.add_argument("--updates-by", action="append", default=[], metavar="EMAIL", help="author address of a program that merges updates; its commits are listed last")
     parser.add_argument("--server", action="append", required=True, metavar="NAME", help="a server that follows releases")
     parser.add_argument("--key", help="handle file of the steering key; read from the security key when not given")
+    parser.add_argument("--main", metavar="COMMIT", help="the commit the caller has worked out main must be at")
     parser.add_argument("commit", nargs="?", help="proposed main commit; the newest when not given")
     args = parser.parse_args()
     key = args.key and os.path.abspath(args.key)
@@ -290,15 +297,15 @@ def main():
         signal.signal(number, signal.default_int_handler)
     with tempfile.TemporaryDirectory(prefix="release-deploy.") as private:
         try:
-            return release(args.remote, args.allowed_signers, args.updates_by, args.server, key, args.commit, private)
+            return release(args.remote, args.allowed_signers, args.updates_by, args.server, key, args.main, args.commit, private)
         except Refusal as e:
-            print(f"release-deploy: {e}; nothing was handed in", file=sys.stderr)
+            print(f"release-deploy: {e}; nothing was released", file=sys.stderr)
             return 1
         except Unsettled as e:
             print(f"\nrelease-deploy: {e}", file=sys.stderr)
             return 1
         except KeyboardInterrupt:
-            print("\nrelease-deploy: stopped; nothing was handed in", file=sys.stderr)
+            print("\nrelease-deploy: stopped; nothing was released", file=sys.stderr)
             return 130
 
 

@@ -57,9 +57,8 @@ They get no security updates by this way meanwhile, and the next release grows.
 4. Type `yes`. Anything else stops, with nothing signed.
 5. Enter the key's FIDO2 PIN when asked, not its PIV or OpenPGP one, and touch the key when it blinks. The PIN is asked for twice: to read the key, and to sign.
 
-The last line says `is released as … on deploy-signed`.
-The build service then checks the signature and moves the branch `deploy`, which the servers read.
-It starts on your push and usually needs a minute. If it missed the push, it looks again every hour, on the hour.
+The last line says `is released as … on deploy`, the branch the servers read.
+A release needs no build service, only commits it has already built.
 
 A release covers every merge up to its commit. You cannot leave one out of the middle.
 You may skip merges at the end by naming an older commit, but never one older than the current release.
@@ -164,7 +163,8 @@ Your next `just release` lists every such commit, goes on top of them and carrie
 To end it sooner, run `just release` without anything new to release: it signs the current commit again.
 
 If the alert is still there after that release, or comes back, something keeps writing to the branch.
-Then find out what: look at the branch's commits on GitHub and the last `advance-deploy` runs. Only that job can write the branch.
+Then find out what: look at the branch's commits on GitHub and your security log there. Only your GitHub credential and the App can write the branch, and `just release` pushes only what you signed.
+Agent sessions on your Mac hold that credential too, so such a commit can come from one of them. It reaches no server.
 
 Never move `deploy` back to be rid of the commit. The servers would refuse the branch until comin is started again on each.
 

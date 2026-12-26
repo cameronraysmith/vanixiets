@@ -18,7 +18,10 @@ let
         "if main not in proposed:"
         "if False:"
       ];
-      fails = [ "unproposed" ];
+      fails = [
+        "unproposed"
+        "outsider-asked"
+      ];
     };
     backwards-allowed = {
       branch = [
@@ -28,6 +31,7 @@ let
       fails = [
         "backwards"
         "stray-backwards"
+        "on-trailered"
       ];
     };
     off-main-allowed = {
@@ -57,6 +61,16 @@ let
       fails = [
         "stray-backwards"
         "stray-cleared"
+      ];
+    };
+    # `deploy` holds releases that carry a second trailer.
+    trailered-deploy-unread = {
+      branch = [
+        "if len(mains) == 1 and"
+        "if len(mains) == 1 and len(trailers(message)) == 1 and"
+      ];
+      fails = [
+        "on-trailered"
       ];
     };
     stray-left = {
@@ -94,10 +108,27 @@ let
         "unlisted-device"
       ];
     };
+    main-beside-taken = {
+      program = [
+        ''if not is_ancestor("refs/heads/main", expected):''
+        "if False:"
+      ];
+      fails = [ "main-beside" ];
+    };
+    outsiders-offered = {
+      program = [
+        "if main in history]"
+        "if main in history or True]"
+      ];
+      fails = [
+        "outsider-passed-by"
+        "outsider-asked"
+      ];
+    };
     unverified = {
       program = [
-        "    require_release(new, head, allowed_signers)\n"
-        ""
+        "    require_verified(new, allowed_signers, f\"{new[:12]} does not verify against {allowed_signers}\")\n"
+        "    if False:\n        require_verified(new, allowed_signers, f\"{new[:12]} does not verify against {allowed_signers}\")\n"
       ];
       fails = [ "other-signature" ];
     };
@@ -180,21 +211,39 @@ let
       fails = [
         "named-older"
         "proposed-while-reading"
+        "outsider-passed-by"
       ];
     };
-    hand-in-overwritten = {
+    deploy-overwritten = {
       program = [
-        "f\"--force-with-lease=refs/heads/{SIGNED}:{signed or ''}\""
-        ''"--force"''
-      ];
-      fails = [ "handed-in-while-signing" ];
-    };
-    deploy-not-reread = {
-      program = [
-        "if remote_head(DEPLOY) != head:"
-        "if False:"
+        (lib.concatStrings [
+          "    if at is not None and not is_ancestor(at, new):\n"
+          "        raise Refusal(f\"{DEPLOY} moved to {at[:12]} since this release was printed, and the release does not stand on it; run the command again\")\n"
+          "    try:\n"
+          "        pushed = git(\"push\", \"--quiet\", "
+        ])
+        (lib.concatStrings [
+          "    if at is not None and not is_ancestor(at, new):\n"
+          "        say(at)\n"
+          "    try:\n"
+          "        pushed = git(\"push\", \"--quiet\", \"--force\", "
+        ])
       ];
       fails = [ "deploy-moved-while-signing" ];
+    };
+    not-asked-before-push = {
+      program = [
+        "if at is not None and not is_ancestor(at, new):"
+        "if at is not None and not is_ancestor(at, new) and False:"
+      ];
+      fails = [ "deploy-moved-while-signing" ];
+    };
+    refused-push-unsaid = {
+      program = [
+        "if holds != new:"
+        "if holds != new and False:"
+      ];
+      fails = [ "refused-push" ];
     };
     push-outcome-assumed = {
       program = [
@@ -202,29 +251,6 @@ let
         "raise Refusal(f\"stopped"
       ];
       fails = [ "interrupted-push" ];
-    };
-    pushes-deploy = {
-      program = [
-        ''f"{new}:refs/heads/{SIGNED}", check=False)''
-        ''f"{new}:refs/heads/{SIGNED}", f"{new}:refs/heads/{DEPLOY}", check=False)''
-      ];
-      fails = [
-        "first"
-        "device"
-        "handed-in"
-        "named-older"
-        "replaces-foreign"
-        "replaces-taken"
-        "backwards"
-        "nameless-deploy"
-        "unsigned-deploy"
-        "stray-cleared"
-        "other-keys"
-        "interrupted-push"
-        "proposed-while-reading"
-        "batch"
-        "batch-first"
-      ];
     };
   };
 in
@@ -372,6 +398,7 @@ in
             # A commit that is no release names main's newest commit and has
             # the older release as its first parent, the newer as its second.
             stray=$(commit origin.git "$c6" "$c6" none "$r1" "$r5" "$c6")
+            trailered=$(TRAILER=$'\nServers: all at once' commit origin.git "$c5" "$c5" steering "$r1" "$c5")
             lone=$(commit origin.git "$c1" "$c1" unlisted "$c1")
 
             # batch.git: on c1, a merge-queue batch of three pull requests: a
@@ -411,11 +438,11 @@ in
             # and device.
             fail() { echo "$1" >>"$dir/failed"; echo "$name: $1: $2"; }
             head_of() { git -C "$dir/origin.git" rev-parse -q --verify "refs/heads/$1" || echo -; }
-            # state PROPOSED DEPLOY SIGNED: the branches before a case, `-`
+            # state PROPOSED DEPLOY: the branches before a case, `-`
             # for none, with a device that holds the stand-in key.
             state() {
               local branch
-              for branch in deploy-proposed deploy deploy-signed; do
+              for branch in deploy-proposed deploy; do
                 if [ "$1" = - ]; then git -C "$dir/origin.git" update-ref -d "refs/heads/$branch" 2>/dev/null || true
                 else git -C "$dir/origin.git" update-ref "refs/heads/$branch" "$1"; fi
                 shift
@@ -434,7 +461,7 @@ in
             run() {
               local answer=$1
               shift
-              before="$(head_of deploy-proposed) $(head_of deploy) $(head_of deploy-signed)"
+              before="$(head_of deploy-proposed) $(head_of deploy)"
               status=0
               said=$(printf '%b' "$answer" | TMPDIR=$dir/tmp DEVICE=$dir/device SSH_AUTH_SOCK=$dir/agent "$prog" \
                 --remote "file://$dir/origin.git" --allowed-signers "''${ALLOWED:-$TMPDIR/allowed}" \
@@ -449,8 +476,8 @@ in
               shift 2
               run "$@"
               if [ "$status" = 0 ] || [[ $said != *"$text"* ]] \
-                || [ "$(head_of deploy-proposed) $(head_of deploy) $(head_of deploy-signed)" != "$before" ]; then
-                fail "$case" "status $status, branches $(head_of deploy) $(head_of deploy-signed) (were $before): $said"
+                || [ "$(head_of deploy-proposed) $(head_of deploy)" != "$before" ]; then
+                fail "$case" "status $status, deploy $(head_of deploy) (were $before): $said"
               fi
             }
             # unchanged CASE TEXT ARGS...: exit 0 with TEXT, asking nothing.
@@ -460,40 +487,38 @@ in
               shift 2
               run "" "$@"
               if [ "$status" != 0 ] || [[ $said != *"$text"* ]] || [[ $said = *"Type yes"* ]] \
-                || [ "$(head_of deploy-signed)" != "''${before##* }" ]; then
-                fail "$case" "status $status, deploy-signed $(head_of deploy-signed) (were $before): $said"
+                || [ "$(head_of deploy)" != "''${before##* }" ]; then
+                fail "$case" "status $status, deploy $(head_of deploy) (were $before): $said"
               fi
             }
-            # released CASE MAIN PARENTS TEXT ARGS...: deploy-signed holds a
-            # release of MAIN with PARENTS, signed by the stand-in key, and
-            # deploy is where it was.
+            # released CASE MAIN PARENTS TEXT ARGS...: deploy holds a
+            # release of MAIN with PARENTS, signed by the stand-in key.
             released() {
               case=$1
               local main=$2 parents=$3 text=$4 new
               shift 4
               run "yes\n" "$@"
-              new=$(head_of deploy-signed)
+              new=$(head_of deploy)
               if [ "$status" != 0 ] || [[ $said != *"$text"* ]] || [ "$new" = - ] \
                 || [ "$(git -C "$dir/origin.git" log -1 --format=%P "$new")" != "$parents" ] \
                 || [ "$(git -C "$dir/origin.git" rev-parse "$new^{tree}")" != "$(git -C "$dir/origin.git" rev-parse "$main^{tree}")" ] \
                 || [ "$(git -C "$dir/origin.git" log -1 --format=%B "$new")" != "$(printf 'deploy: main %s\n\nMain: %s' "$main" "$main")" ] \
-                || ! git -C "$dir/origin.git" -c gpg.ssh.allowedSignersFile="$TMPDIR/allowed" verify-commit "$new" 2>/dev/null \
-                || [ "$(head_of deploy)" != "$(cut -d' ' -f2 <<<"$before")" ]; then
-                fail "$case" "status $status, deploy-signed $new: $said"
+                || ! git -C "$dir/origin.git" -c gpg.ssh.allowedSignersFile="$TMPDIR/allowed" verify-commit "$new" 2>/dev/null; then
+                fail "$case" "status $status, deploy $new: $said"
               fi
             }
 
             cases() {
-              state - - -
+              state - -
               refused no-proposal "deploy-proposed does not exist" "yes\n"
-              state "$p1" - -
+              state "$p1" -
               ALLOWED=$TMPDIR/allowed-none refused no-signer "names no signer" "yes\n"
               refused declined "not confirmed, so nothing was signed" "no\n"
               refused no-answer "not confirmed, so nothing was signed" ""
-              state "$p1" - -
+              state "$p1" -
               released first "$c1" "$c1" "covers everything on main up to this commit, 1 commit since the repository's first, the newest being" --key keys/steering
 
-              state "$p5" "$r1" "$r1"
+              state "$p5" "$r1"
               refused unproposed "main ''${c2:0:12} was not proposed" "yes\n" "$c2"
               refused no-commit "names no known commit" "yes\n" 0123456789abcdef0123456789abcdef01234567
               refused no-id "'main' is not a commit id" "yes\n" main
@@ -503,38 +528,50 @@ in
               released device "$c5" "$r1 $c5" "Signing with stand-in steering"
               transcript=$said
               case=merges
-              if [[ $said != *"on main, which is 1 commit ahead of it"*"adds 4 commits"*"fix: five"*"docs: four?[2J"*"feat: three"*"fix: two"*"deploy-signed holds the current release"* ]]; then
+              if [[ $said != *"on main, which is 1 commit ahead of it"*"adds 4 commits"*"fix: five"*"docs: four?[2J"*"feat: three"*"fix: two"* ]]; then
                 fail merges "$said"
               fi
-              signed=$(head_of deploy-signed)
-              unchanged handed-in "already handed in as ''${signed:0:12}"
+              unchanged current "is the current release; nothing to release"
+              state "$p5" "$r1"
               released named-older "$c3" "$r1 $c3" "2 newer proposed commits stay unreleased" "''${c3:0:12}"
-              [[ $said = *"$signed, a release of main ''${c5:0:12} that deploy has not taken yet; this release replaces it on the branch, but its signature stays good"* ]] \
-                || fail named-older "$said"
 
               case=servers
               [[ $transcript = *"TO pyrite, cinnabar and magnetite: each takes it as soon as its own rules allow"* ]] || fail servers "$transcript"
 
-              state "$pside" "$r1" "$r1"
+              state "$pside" "$r1"
               refused off-main "''${side:0:12} is not on main, though deploy-proposed names it" "yes\n"
-              state "$p5" "$nameless" -
+              # The commit the caller says main must be at.
+              state "$pside" "$r1"
+              refused main-beside "main is at ''${c6:0:12}, which is not in the history of ''${side:0:12}" "yes\n" --main "$side"
+              refused main-unknown "the repository does not hold 0123456789ab" "yes\n" --main 0123456789abcdef0123456789abcdef01234567
+              released outsider-passed-by "$c5" "$r1 $c5" "WARNING: 1 commit on deploy-proposed outside the history of ''${c6:0:12}" --main "$c6"
+              state "$pside" "$r1"
+              refused outsider-asked "main ''${side:0:12} was not proposed" "yes\n" --main "$c6" "$side"
+              # main is not yet where the caller says it must come to.
+              state "$p5" "$r1"
+              git -C "$dir/origin.git" update-ref refs/heads/main "$c5"
+              released main-behind "$c5" "$r1 $c5" "Release main $c5" --main "$c6"
+              git -C "$dir/origin.git" update-ref refs/heads/main "$c6"
+
+              state "$p5" "$nameless"
               released nameless-deploy "$c5" "$nameless $c5" "WARNING: 1 commit on deploy above the newest release"
 
-              state "$p5" "$r1" "$foreign"
-              released replaces-foreign "$c5" "$r1 $c5" "$foreign, which cannot be released"
-              state "$p6" "$r5" "$r1"
-              released replaces-taken "$c6" "$r5 $c6" "$r1, which cannot be released"
+              state "$p6" "$r5"
               refused backwards "main ''${c3:0:12} does not descend from the released main ''${c5:0:12}" "yes\n" "$c3"
-              state "$p5" "$foreign" -
+              state "$p5" "$foreign"
               released unsigned-deploy "$c5" "$foreign $c5" "WARNING: 1 commit on deploy above the newest release"
-              state "$p5" "$stray" -
+              state "$p5" "$stray"
               released stray-cleared "$c5" "$stray $c5" "WARNING: 1 commit on deploy above the newest release"
+              state "$p5" "$stray"
               refused stray-backwards "main ''${c3:0:12} does not descend from the released main ''${c5:0:12}" "yes\n" "$c3"
-              state "$p5" "$lone" -
+              state "$p6" "$trailered"
+              refused on-trailered "main ''${c3:0:12} does not descend from the released main ''${c5:0:12}" "yes\n" "$c3"
+              released on-trailered "$c6" "$trailered $c6" "on the current release, main ''${c5:0:12}"
+              state "$p5" "$lone"
               released other-keys "$c5" "$lone $c5" "WARNING: no commit on deploy is signed by a listed steering key, so this program sees no release"
               [[ $said != *"above the newest release"* ]] || fail other-keys "$said"
 
-              state "$p5" "$r1" "$r1"
+              state "$p5" "$r1"
               rm "$dir"/device/handles/*; cp keys/unlisted keys/unlisted.pub "$dir/device/handles/"
               refused unlisted-device "the security key holds no key that is among the signers" "yes\n"
               cp keys/steering keys/steering.pub "$dir/device/handles/"
@@ -548,17 +585,17 @@ in
               refused other-signature "does not verify against $TMPDIR/allowed" "yes\n"
               rm "$dir/device/fail"
 
-              state "$p5" "$r1" "$r1"
+              state "$p5" "$r1"
               during sign 'kill -INT "$PROGRAM"' "exec ${pkgs.coreutils}/bin/sleep 1"
-              refused interrupted "stopped; nothing was handed in" "yes\n"
-              state "$p5" "$r1" "$r1"
+              refused interrupted "stopped; nothing was released" "yes\n"
+              state "$p5" "$r1"
               during sign 'kill -TERM "$PROGRAM"' "exec ${pkgs.coreutils}/bin/sleep 1"
-              refused terminated "stopped; nothing was handed in" "yes\n"
+              refused terminated "stopped; nothing was released" "yes\n"
 
               # Stopped once the repository holds the release but before git
               # says so: the program does not claim to know, and the next run
               # does.
-              state "$p5" "$r1" "$r1"
+              state "$p5" "$r1"
               during sign 'echo "$PROGRAM" >program'
               { echo "#!${pkgs.runtimeShell}"; echo "kill -INT \$(cat $dir/program)"; echo "exec ${pkgs.coreutils}/bin/sleep 1"; } \
                 >"$dir/origin.git/hooks/post-receive"
@@ -566,38 +603,38 @@ in
               case=interrupted-push
               run "yes\n"
               rm "$dir/origin.git/hooks/post-receive"
-              if [ "$status" != 1 ] || [[ $said != *"run the command again, which says whether deploy-signed holds it"* ]] \
-                || [[ $said = *"nothing was handed in"* ]] || [ "$(head_of deploy-signed)" = "$r1" ]; then
-                fail "$case" "status $status, deploy-signed $(head_of deploy-signed): $said"
+              if [ "$status" != 1 ] || [[ $said != *"run the command again, which says whether deploy holds it"* ]] \
+                || [[ $said = *"nothing was released"* ]] || [ "$(head_of deploy)" = "$r1" ]; then
+                fail "$case" "status $status, deploy $(head_of deploy): $said"
               fi
-              unchanged interrupted-push "already handed in"
+              unchanged interrupted-push "is the current release"
 
-              state "$p5" "$r1" "$r1"
+              state "$p5" "$r1"
               # A proposal lands after the release was printed: the release is
               # of the commit that was printed, and the next run offers c6.
               during read "git -C origin.git update-ref refs/heads/deploy-proposed $p6"
               released proposed-while-reading "$c5" "$r1 $c5" "Release main $c5"
               [ "$(head_of deploy-proposed)" = "$p6" ] || fail proposed-while-reading "no proposal landed"
-              state "$p5" "$r1" "$r1"
-              during sign "git -C origin.git update-ref refs/heads/deploy-signed $foreign"
-              case=handed-in-while-signing
-              run "yes\n"
-              if [ "$status" != 1 ] || [[ $said != *"deploy-signed changed since this release was printed"* ]] \
-                || [ "$(head_of deploy-signed)" != "$foreign" ]; then
-                fail "$case" "status $status, deploy-signed $(head_of deploy-signed): $said"
-              fi
-              state "$p6" "$r1" "$r5"
+              state "$p6" "$r1"
               during sign "git -C origin.git update-ref refs/heads/deploy $r5"
               case=deploy-moved-while-signing
               run "yes\n"
-              if [ "$status" != 1 ] || [[ $said != *"deploy moved since this release was printed"* ]] \
-                || [ "$(head_of deploy-signed)" != "$r5" ]; then
-                fail "$case" "status $status, deploy-signed $(head_of deploy-signed): $said"
+              if [ "$status" != 1 ] || [[ $said != *"since this release was printed, and the release does not stand on it"* ]] \
+                || [ "$(head_of deploy)" != "$r5" ]; then
+                fail "$case" "status $status, deploy $(head_of deploy): $said"
               fi
+
+              # The forge refuses the push, as a rule on the branch does.
+              state "$p5" "$r1"
+              printf '#!%s\necho "a rule forbids it" >&2\nexit 1\n' ${pkgs.runtimeShell} >"$dir/origin.git/hooks/pre-receive"
+              chmod +x "$dir/origin.git/hooks/pre-receive"
+              refused refused-push "a rule forbids it" "yes\n"
+              [[ $said = *"nothing was released"* ]] || fail refused-push "$said"
+              rm "$dir/origin.git/hooks/pre-receive"
 
               rm -rf "$dir/origin.git"
               cp -r batch.git "$dir/origin.git"
-              state "$pb" "$r1" "$r1"
+              state "$pb" "$r1"
               released batch "$b" "$r1 $b" "adds 19 commits in 3 merges, newest first:" --updates-by "$machine"
               batch_transcript=$said
               if [ "$(sed -n '/^  adds /,/^    updates/{//!p}' <<<"$said")" != "$people" ]; then
@@ -612,10 +649,9 @@ in
               fi
               [[ $said = *$'\n'"  CHANGES KEYS OR WHO MAY RELEASE: vars/"$'\n'* ]] || fail batch-keys "$said"
 
-              state "$pb" - -
+              state "$pb" -
               released batch-first "$b" "$b" "20 commits since the repository's first, the newest being
-            $(line keyed)
-              deploy-signed holds nothing" --updates-by "$machine"
+            $(line keyed)" --updates-by "$machine"
             }
             # against NAME PROGRAM: every case in a directory of its own, the
             # failed ones listed in NAME/failed.
@@ -654,55 +690,7 @@ in
             )}
             [ "$wrong" = 0 ]
 
-            # The output, for advance-deploy-rehearsal: the command's own
-            # releases, the first and the one on it, and commits that each
-            # break one rule of a release, signed with the same key, which
-            # stays behind.
-            name=output prog=${lib.getExe (releaseDeploy "real" { })} dir=$TMPDIR/run/output
-            mkdir -p "$dir"
-            cp -r origin.git "$dir/origin.git"
-            : >"$dir/failed"
-            repository=$dir/origin.git
-            state "$p1" - -
-            released first "$c1" "$c1" "the first release"
-            first=$(head_of deploy-signed)
-            state "$p5" "$first" "$first"
-            released forward "$c5" "$first $c5" "adds 4 commits"
-            forward=$(head_of deploy-signed)
-            [ ! -s "$dir/failed" ] || exit 1
-            on() { commit "$repository" "$@"; }
-            # A release with a second trailer, as `deploy` holds some.
-            trailered=$(TRAILER=$'\nServers: all at once' on "$c5" "$c5" steering "$first" "$c5")
-            {
-              echo "c1=$c1 c2=$c2 c3=$c3 c5=$c5 p1=$p1 p5=$p5"
-              echo "first=$first forward=$forward"
-              echo "unsigned=$(on "$c5" "$c5" none "$first" "$c5")"
-              echo "unlisted=$(on "$c5" "$c5" unlisted "$first" "$c5")"
-              echo "other_tree=$(on "$c3" "$c5" steering "$first" "$c5")"
-              echo "unproposed=$(on "$c2" "$c2" steering "$first" "$c2")"
-              echo "off_head=$(on "$c5" "$c5" steering "$c1" "$c5")"
-              echo "without_main=$(on "$c5" "$c5" steering "$first")"
-              echo "backwards=$(on "$c3" "$c3" steering "$forward" "$c3")"
-              echo "pside=$pside off_main=$(on "$side" "$side" steering "$first" "$side")"
-              nameless=$(git -C "$repository" commit-tree "$c1^{tree}" -p "$first" -m "names no main commit")
-              echo "nameless=$nameless on_nameless=$(on "$c5" "$c5" steering "$nameless" "$c5")"
-              echo "trailered=$trailered on_trailered=$(on "$c6" "$c6" steering "$trailered" "$c6") p6=$p6"
-              echo "back_on_trailered=$(on "$c3" "$c3" steering "$trailered" "$c3")"
-              stray=$(on "$c6" "$c6" none "$first" "$forward" "$c6")
-              echo "stray=$stray on_stray=$(on "$c5" "$c5" steering "$stray" "$c5") back_on_stray=$(on "$c3" "$c3" steering "$stray" "$c3")"
-            } >ids
-            mkdir $out
-            cp ids allowed $out/
-            cp -r "$repository" $out/origin.git
-            i=0
-            for id in $(sed 's/^[a-z_0-9]*=//' <(tr ' ' '\n' <ids)); do
-              git -C $out/origin.git update-ref "refs/kept/$i" "$id"
-              i=$((i + 1))
-            done
-            for branch in deploy-proposed deploy deploy-signed; do
-              git -C $out/origin.git update-ref -d "refs/heads/$branch"
-            done
-            cp run/real/transcript $out/
+            touch $out
           '';
     };
 }

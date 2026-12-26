@@ -14,7 +14,6 @@ TRAILER = re.compile(r"^([A-Za-z-]+):[ \t]*(.*?)[ \t]*$")
 
 DEPLOY = "deploy"
 PROPOSED = "deploy-proposed"
-SIGNED = "deploy-signed"
 
 
 class Refusal(Exception):
@@ -130,24 +129,6 @@ def require_releasable(main, current, proposed):
         raise Refusal(f"{main[:12]} is not on main, though {PROPOSED} names it")
     if current is not None and not is_ancestor(current, main):
         raise Refusal(f"main {main[:12]} does not descend from the released main {current[:12]}; a release moves only forward")
-
-
-def require_release(commit, head, allowed_signers):
-    """The Main: commit of commit, a signed release on deploy's head (None
-    before the first release); raises Refusal naming the rule it breaks. Its
-    message is message_of's to the letter."""
-    require_verified(commit, allowed_signers, f"{commit[:12]} does not verify against {allowed_signers}")
-    main = main_of(commit)
-    if main is None or out("log", "-1", "--format=%B", commit) != message_of(main):
-        raise Refusal(f"{commit[:12]} does not carry a release's message, whose only trailer is one Main:")
-    parents = out("log", "-1", "--format=%P", commit).split()
-    if head is not None and parents[:1] != [head]:
-        raise Refusal(f"{commit[:12]} is not on the deploy head {head[:12]}, which must be its first parent")
-    if parents != ([main] if head is None else [head, main]):
-        raise Refusal(f"{commit[:12]} has other parents than {'its Main: commit alone' if head is None else 'the deploy head and its Main: commit'}")
-    if out("rev-parse", f"{commit}^{{tree}}") != out("rev-parse", f"{main}^{{tree}}"):
-        raise Refusal(f"{commit[:12]} carries another tree than its Main: commit {main[:12]}")
-    return main
 
 
 def require_signer(allowed_signers):

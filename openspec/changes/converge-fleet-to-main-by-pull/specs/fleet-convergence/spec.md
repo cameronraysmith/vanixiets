@@ -6,7 +6,7 @@ After the operator releases a merged commit, which makes it a vetted commit, eve
 
 **Scope**: five hosts are planned to converge: pyrite, cinnabar, magnetite, argentum and rosegold. This change's work ends when the first three converge, in that order. argentum and rosegold are enrolled later, if the operator decides so, and until then they are not converging hosts.
 
-**Discharged by**: `fleet-convergence-interface` requirements `Only the advance effect moves the deploy branch, and only forward`, `Each converging host runs comin on the deploy branch and builds nothing` and `The gate accepts a generation only when every rule holds`.
+**Discharged by**: `fleet-convergence-interface` requirements `The release command moves the deploy branch, and only forward`, `Each converging host runs comin on the deploy branch and builds nothing` and `The gate accepts a generation only when every rule holds`.
 
 #### Scenario: a release reaches pyrite without a deploy
 - **WHEN** a pull request merges, the build service builds every host's configuration at the merged commit, the operator releases that commit, and pyrite is awake and unheld
@@ -20,21 +20,21 @@ A merge to `main` SHALL NOT by itself run as root on any host: a host SHALL take
 
 **Limit**: the act is entering the PIN of a steering key. The release command also asks for a touch of the security key, but comin at the locked revision does not check that a signature was made with one (A401), so a release could probably be signed by whoever holds the PIN while the key is plugged in. That follows from reading the source and was not tried on the operator's keys. Whether every host should check for the touch is undecided and the operator's.
 
-**Discharged by**: `fleet-convergence-interface` requirements `comin accepts only heads signed by the operator's steering keys`, `No effect holds a signing key`, `A release is one steering-key signature on one deploy commit` and `Only the advance effect moves the deploy branch, and only forward`, resting on the world assumption that a steering key signs only with its security key's PIN (A731).
+**Discharged by**: `fleet-convergence-interface` requirements `comin accepts only heads signed by the operator's steering keys`, `No effect holds a signing key`, `A release is one steering-key signature on one deploy commit` and `The release command moves the deploy branch, and only forward`, resting on the world assumption that a steering key signs only with its security key's PIN (A731).
 
 #### Scenario: merges that nobody releases
 - **WHEN** three pull requests merge and the build service builds every host's configuration at each, and the operator releases none of them
 - **THEN** no converging host changes configuration by convergence, however long it waits, and no host is reported as left behind
 
 #### Scenario: a session pushes a commit of its own
-- **WHEN** a session of a workstation account, holding that account's files and forge credentials, pushes a commit that no steering key signed to a branch hosts follow or to the branch releases are handed in on
+- **WHEN** a session of a workstation account, holding that account's files and forge credentials, pushes a commit that no steering key signed to a branch hosts follow
 - **THEN** no converging host takes its configuration
 
 ### Requirement: Only vetted commits are converged to
 
 A converging host SHALL take a configuration by convergence only from a vetted commit, and SHALL refuse a commit that no steering key of the operator signed, or whose configuration for that host the build service did not build under the required checks.
 
-**Discharged by**: `fleet-convergence-interface` requirements `Only the advance effect moves the deploy branch, and only forward`, `advance-deploy proposes each built main commit, unsigned`, `comin accepts only heads signed by the operator's steering keys` and `A head on deploy that is no release raises a warning`.
+**Discharged by**: `fleet-convergence-interface` requirements `The release command moves the deploy branch, and only forward`, `advance-deploy proposes each built main commit, unsigned`, `comin accepts only heads signed by the operator's steering keys` and `A head on deploy that is no release raises a warning`.
 
 #### Scenario: an unsigned commit appears where hosts look
 - **WHEN** a commit that no steering key of the operator signed becomes the newest commit hosts follow

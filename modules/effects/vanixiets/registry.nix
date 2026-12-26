@@ -39,9 +39,7 @@
 #
 # nixbot ignores `lock` on a schedule: a run never overlaps an earlier run of
 # the same schedule, but it can overlap a main or event run of the same
-# effect. A scheduled program must therefore be safe beside itself.
-# advance-deploy is: it pushes without force, so a run that another overtook
-# is refused and moves nothing (its rehearsal's overtaken cases). A schedule's
+# effect. A scheduled program must therefore be safe beside itself. A schedule's
 # identity token would say `schedule`, never a push to main, so it gets neither
 # the main-only guard nor an audience; `checkout` requests nixbot's pushable
 # checkout of that tip.
