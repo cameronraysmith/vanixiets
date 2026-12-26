@@ -64,7 +64,7 @@
     git-hooks.inputs.nixpkgs.follows = "nixpkgs";
     git-hooks.inputs.flake-compat.follows = "";
 
-    lazyvim-nix.url = "github:pfassina/lazyvim-nix/v16.0.3";
+    lazyvim-nix.url = "github:pfassina/lazyvim-nix/v16.1.0";
     lazyvim-nix.inputs.nixpkgs.follows = "nixpkgs";
 
     nix2container.url = "github:nlewo/nix2container";
