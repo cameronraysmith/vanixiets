@@ -8,7 +8,9 @@
 let
   inherit (stdenv.hostPlatform) system;
   inherit
-    ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "worktrunk-bin"; })
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+      name = "worktrunk-bin";
+    })
     pin
     pinPlan
     ;

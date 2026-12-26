@@ -8,7 +8,8 @@
   go_1_27,
 }:
 let
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "ovnfs"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "ovnfs"; })
     pin
     pinPlan
     ;

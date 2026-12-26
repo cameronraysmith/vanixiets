@@ -8,7 +8,7 @@
 
   apm,
 
-  firstPartyPackages ? (import ../../../lib/plugin-groups.nix).skills,
+  firstPartyPackages ? (import ../../../modules/lib/_plugin-groups.nix).skills,
 
   # Upstream source trees composed as additional local packages. Empty: remote
   # apm dependencies are declared in the plugin apm.yml files and come from
@@ -39,7 +39,7 @@
   skillIndex ? lib.importJSON ./skills.json,
 }:
 let
-  pluginsDir = (import ../../../lib/plugin-groups.nix).root;
+  pluginsDir = (import ../../../modules/lib/_plugin-groups.nix).root;
 
   consumerApmDeps = lib.concatStringsSep "\n" (
     map (n: "    - ./${n}") firstPartyPackages ++ map (d: "    - ./${d.name}") upstreamDeps

@@ -19,6 +19,10 @@ let
     "checks/justfile-references/fixture/_tree" = "a fixture's data";
     "clan/services/otel-collector/_shared.nix" =
       "bindings that three modules of one service share; to become a module";
+    "lib/_pins.nix" =
+      "the package pin type, for flake.lib and for the packages, which get no flake arguments";
+    "lib/_pins.test.nix" = "nix-unit cases that a check runs over lib/_pins.nix";
+    "lib/_plugin-groups.nix" = "values for flake.lib, which three packages read too";
     "lib/_fleet-source.nix" = "values for flake.lib, which a package reads too";
     "lib/secret-rotation/_activation-floor.nix" = "a value that two packages read";
   };

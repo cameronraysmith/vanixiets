@@ -17,7 +17,7 @@
 # as a skill" ratio.
 #
 # One system: the skill sources do not depend on the platform.
-{ lib, ... }:
+{ self, lib, ... }:
 {
   perSystem =
     {
@@ -31,7 +31,7 @@
       skills = lib.fileset.toSource {
         root = plugins;
         fileset = lib.fileset.unions (
-          map (group: plugins + "/${group}/.apm/skills") (import ../../lib/plugin-groups.nix).skills
+          map (group: plugins + "/${group}/.apm/skills") self.lib.pluginGroups.skills
         );
       };
     in

@@ -14,7 +14,7 @@
   apmDepsHash,
 }:
 let
-  pluginGroups = import ../../../lib/plugin-groups.nix;
+  pluginGroups = import ../../../modules/lib/_plugin-groups.nix;
   pluginsDir = pluginGroups.root;
   # Every skill group, independent of the compose's firstPartyPackages, so a
   # narrowed package list cannot change the content under an unchanged name.

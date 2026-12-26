@@ -7,7 +7,8 @@
 let
   # The pin's `cli` artifact is a runtimeFetch: uvx resolves the release from
   # PyPI when the program runs, so the pin carries a version and no hash.
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "ouroboros"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "ouroboros"; })
     pin
     pinPlan
     ;

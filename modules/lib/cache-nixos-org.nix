@@ -11,7 +11,7 @@ let
   key =
     lib.findFirst (lib.hasPrefix "cache.nixos.org-1:")
       (throw "lib/caches.nix lists no cache.nixos.org-1 key")
-      (import ../../lib/caches.nix).publicKeys;
+      config.flake.lib.caches.publicKeys;
 
   # A substituter up to any query string, without a trailing slash.
   base = s: lib.removeSuffix "/" (lib.head (lib.splitString "?" s));

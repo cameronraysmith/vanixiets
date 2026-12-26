@@ -1,6 +1,7 @@
+{ config, ... }:
 let
   # Shared cache configuration (kept in sync with flake.nix's nixConfig)
-  cacheConfig = import ../../lib/caches.nix;
+  cacheConfig = config.flake.lib.caches;
 in
 {
   # The one writer of the fleet's binary caches into nix.settings for both

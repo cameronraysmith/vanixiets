@@ -6,7 +6,7 @@
 # are literals, so the check runs on x86_64-linux only.
 { self, lib, ... }:
 let
-  caches = import ../../lib/caches.nix;
+  caches = self.lib.caches;
 in
 {
   perSystem =
