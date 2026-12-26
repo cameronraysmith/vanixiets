@@ -1,4 +1,4 @@
-"""Tests of publish.py: the body and reference scan against fixtures, and both commands against a scratch jj checkout, a local remote and fake_gh.py."""
+"""Tests of publish.py and secret_scan.py: the body and reference scan against fixtures, both commands against a scratch jj checkout, a local remote and fake_gh.py, and the hook against a scratch git repository."""
 
 import fcntl
 import json
@@ -18,12 +18,35 @@ import publish  # noqa: E402
 FIXTURES = HERE / "fixtures"
 BLOCKED_COMMENT = "x = 1  # Restart it (stage 2).\n"
 ADVISORY_COMMENT = "x = 1  # Tracked in PR 123.\n"
+GITLEAKS_TOML = """[extend]
+useDefault = true
+
+[allowlist]
+paths = ['''allowed/''']
+"""
 UNJUDGED_FILES = {
     "data.json": '{"a": 1}\n',
     "fix.patch": "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n",
     "flake.lock": '{"nodes": {}}\n',
     "model.c4": "model {}\n",
 }
+
+
+# In pieces, so that no scan of this repository reports it.
+SECRET = "gh" + "p_" + "Kd83nVq0LzXw72PbTyRm" + "C5sHf94JuGa1NeQo"
+GIT_WARNING = ("!pattern text\n", "Negative patterns are ignored in git attributes")
+
+
+def gitleaks_shim(path, after):
+    """Write a gitleaks that runs the real one and then the Python statements in after, which see its argv, its result and its report's path."""
+    path.write_text(
+        f"#!{sys.executable}\nimport json, subprocess, sys\n"
+        f"argv = sys.argv[1:]\nresult = subprocess.run([{os.environ['VANIXIETS_GITLEAKS']!r}, *argv])\n"
+        "report = argv[argv.index('--report-path') + 1]\n"
+        f"{after}\nsys.exit(result.returncode)\n"
+    )
+    path.chmod(0o755)
+    return str(path)
 
 
 class Body(unittest.TestCase):
@@ -116,6 +139,7 @@ class Scratch(unittest.TestCase):
         self.run_(["git", "init", "-q", "--bare", "-b", "main", self.remote])
         self.upstream = self.root / "upstream"
         self.run_(["git", "clone", "-q", self.remote, self.upstream])
+        self.upstream_commit(".gitleaks.toml", GITLEAKS_TOML, "base")
         self.upstream_commit("base.txt", "base\n", "base")
         self.work = self.root / "work"
         self.run_(["jj", "git", "clone", "--colocate", self.remote, self.work], cwd=self.root)
@@ -361,6 +385,121 @@ class Publish(Scratch):
         self.assertEqual(self.remote_refs(), before)
         self.assertEqual(self.gh_calls(), [])
 
+    def assert_refused(self, result, *lines):
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for line in lines:
+            if isinstance(line, tuple):
+                line = f"SECRET_FOUND {self.commit_of(line[0])[:12]} {line[1]}"
+            self.assertIn(line, result.stderr)
+        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertEqual(self.remote_refs(), self.refs_before)
+        self.assertEqual(self.gh_calls(), [])
+
+    def publish_refused(self, *args, lines):
+        """Expect a refusal with each of lines, where (change, place) stands for a finding in the change as publish signed it."""
+        self.refs_before = self.remote_refs()
+        self.assert_refused(self.publish(*args), *lines)
+
+    def test_secret_in_one_commit_of_three_blocks_before_anything_is_pushed(self):
+        middle = self.new_change(self.change, "feat(y): add y\n", "y.txt", f"a\nt = {SECRET}\n")
+        top = self.new_change(middle, "feat(z): add z\n", "z.txt", "z\n")
+        found = (middle, "y.txt:2: github-pat\n")
+        self.publish_refused("--hold", top, "feature", "feat(x): add x", lines=[found])
+        self.publish_refused(top, "feature", "feat(x): add x", lines=[found])
+
+    def test_secret_added_and_removed_again_is_found(self):
+        added = self.new_change(self.change, "feat(y): add y\n", "y.txt", f"{SECRET}\n")
+        top = self.new_change(added, "fix(y): clear y\n", "y.txt", "y\n")
+        self.publish_refused(top, "feature", "feat(x): add x", lines=[(added, "y.txt:1: ")])
+
+    def test_secret_in_a_commit_message_is_found_and_not_printed(self):
+        subject = self.new_change(self.change, f"feat(y): add {SECRET}\n", "y.txt", "y\n")
+        top = self.new_change(subject, f"feat(z): add z\n\nSee numtide/iets#359 and {SECRET}\n", "z.txt", "z\n")
+        self.publish_refused(top, "feature", "feat(x): add x", lines=[
+            (subject, "message:1: "), (top, "message:3: "),
+        ])
+
+    def test_secret_in_the_title_or_the_lead_is_found(self):
+        self.publish_refused(self.change, "feature", f"feat(x): {SECRET}", lines=["SECRET_FOUND title message:1: "])
+        lead = self.root / "lead.md"
+        lead.write_text(f"Lead\n{SECRET}\n")
+        self.publish_refused(self.change, "feature", "feat(x): add x", lead, lines=["SECRET_FOUND pull-request body message:1: "])
+
+    def test_secret_only_in_a_merge_commit_is_found(self):
+        other = self.new_change("main@origin", "feat(y): add y\n", "y.txt", "y\n")
+        self.jj("new", self.change, other, "-m", "merge x and y\n")
+        (self.work / "x.txt").write_text(f"{SECRET}\n")
+        self.jj("new")
+        merge = self.jj("log", "-r", "@-", "--no-graph", "-T", "change_id").strip()
+        self.publish_refused(merge, "feature", "feat(x): add x", lines=[(merge, "x.txt:1: ")])
+
+    def test_secret_beside_a_git_warning_is_found(self):
+        attributes, warning = GIT_WARNING
+        (self.work / ".git" / "info").mkdir(exist_ok=True)
+        (self.work / ".git" / "info" / "attributes").write_text(attributes)
+        self.run_(["git", "config", "notes.displayRef", "refs/notes/absent"], cwd=self.work)
+        change = self.new_change("main@origin", "feat(y): add y\n", "y.txt", f"{SECRET}\n")
+        log = self.run_(["git", "log", "-p", "-1", self.commit_of(change)], cwd=self.work)
+        self.assertIn(warning, log.stderr)
+        self.assertIn("notes ref refs/notes/absent is invalid", log.stderr)
+        self.publish_refused(change, "feature", "feat(y): add y", lines=["y.txt:1: github-pat"])
+
+    def test_missing_gitleaks_stops(self):
+        self.env["VANIXIETS_GITLEAKS"] = str(self.root / "absent")
+        self.publish_refused(self.change, "feature", "feat(x): add x", lines=["SECRET_SCAN_FAILED "])
+
+    def test_failing_gitleaks_stops(self):
+        self.env["VANIXIETS_GITLEAKS"] = gitleaks_shim(self.root / "gitleaks", "sys.exit(1)")
+        self.publish_refused(self.change, "feature", "feat(x): add x", lines=["SECRET_SCAN_FAILED gitleaks exited 1"])
+
+    def test_a_commit_the_scan_was_not_given_stops(self):
+        top = self.new_change(self.change, "feat(y): add y\n", "y.txt", "y\n")
+        shim = self.bin_dir / "jj"
+        shim.write_text(
+            "#!/bin/sh\n"
+            f'case "$*" in *--reversed*) "{self.real_jj}" "$@" | tail -n 1;; *) exec "{self.real_jj}" "$@";; esac\n'
+        )
+        shim.chmod(0o755)
+        self.publish_refused(top, "feature", "feat(x): add x", lines=["SECRET_SCAN_FAILED scanned 1 commits, but the push carries 2; nothing pushed"])
+
+    def test_clean_stack_is_scanned_and_published(self):
+        middle = self.new_change(self.change, "feat(y): add y\n", "y.txt", "y\n")
+        top = self.new_change(middle, "feat(z): add z\n", "z.txt", "z\n")
+        result = self.publish(top, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("secret scan: 3 of 3 commits scanned, no secret found\npushed feature at ", result.stdout)
+        self.assertEqual(self.remote_branch("feature"), self.commit_of(top))
+
+    def test_allowed_line_and_path_are_published(self):
+        self.jj("new", "main@origin", "-m", "feat(y): add y\n")
+        (self.work / "y.txt").write_text(f"t = {SECRET}  # gitleaks:allow\n")
+        (self.work / "allowed").mkdir()
+        (self.work / "allowed" / "z.txt").write_text(f"{SECRET}\n")
+        self.jj("new")
+        change = self.jj("log", "-r", "@-", "--no-graph", "-T", "change_id").strip()
+        result = self.publish("--hold", change, "feature", "feat(y): add y")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"secret scan left out in {self.commit_of(change)[:12]}, its path is allowed: allowed/z.txt\n", result.stdout)
+
+    def test_a_new_pull_request_says_that_the_scan_configuration_changes(self):
+        changed = self.new_change(self.change, "chore: allow a path\n", ".gitleaks.toml", GITLEAKS_TOML + "# more\n")
+        top = self.new_change(changed, "chore: allow it no longer\n", ".gitleaks.toml", GITLEAKS_TOML)
+        result = self.publish("--hold", top, "feature", "feat(x): add x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        body = (self.state / "body.md").read_text()
+        self.assertTrue(body.startswith(f"{publish.CONFIG_NOTE}\n\n### feat(x): add x\n"), body)
+        self.assertEqual(self.publish("--print-body", top).stdout, body)
+
+    def test_an_open_pull_request_says_that_the_scan_configuration_changes(self):
+        self.assertEqual(self.publish("--hold", self.change, "feature", "feat(x): add x").returncode, 0)
+        top = self.new_change(self.change, "chore: allow a path\n", ".gitleaks.toml", GITLEAKS_TOML + "# more\n")
+        for _ in range(2):
+            result = self.publish("--hold", top, "feature", "feat(x): add x")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            body = (self.state / "body.md").read_text()
+            self.assertEqual(body.strip(), f"{publish.CONFIG_NOTE}\n\nThe body is wrapped.")
+        self.assertEqual([c[1] for c in self.gh_calls()].count("edit"), 1)
+
     def test_waits_for_the_checkout_lock(self):
         with open(self.env["VANIXIETS_JJ_LOCK"], "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -428,6 +567,197 @@ class Publish(Scratch):
             time.sleep(2)
             self.assertIsNone(waiting.poll())
         waiting.communicate(timeout=60)
+
+
+class StagedScan(unittest.TestCase):
+    """The commit hook against a git repository with one commit."""
+
+    def setUp(self):
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.work = self.root / "work"
+        self.env = {
+            **os.environ,
+            "HOME": str(self.root),
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "Hook Test",
+            "GIT_AUTHOR_EMAIL": "hook@example.invalid",
+            "GIT_COMMITTER_NAME": "Hook Test",
+            "GIT_COMMITTER_EMAIL": "hook@example.invalid",
+        }
+        self.git("init", "-q", str(self.work), cwd=self.root)
+        self.stage(".gitleaks.toml", GITLEAKS_TOML)
+        self.stage("kept.txt", "one\ntwo\nthree\n")
+        self.git("commit", "-q", "-m", "base")
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", *args], cwd=cwd or self.work, env=self.env, text=True, capture_output=True, check=True)
+
+    def stage(self, name, content):
+        (self.work / name).write_text(content)
+        self.git("add", name)
+
+    def hook(self):
+        result = subprocess.run([sys.executable, HERE / "secret_scan.py"], cwd=self.work, env=self.env, text=True, capture_output=True)
+        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        return result
+
+    def assert_found(self, *places):
+        result = self.hook()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr, "".join(f"SECRET_FOUND {place}: github-pat\n" for place in places))
+
+    def test_secret_beside_a_git_warning_is_found(self):
+        attributes, warning = GIT_WARNING
+        self.stage(".gitattributes", attributes)
+        self.stage("kept.txt", f"one\ntwo\nthree\nfour\nt = {SECRET}\n")
+        self.assertIn(warning, self.git("diff-index", "--cached", "-p", "HEAD").stderr)
+        self.assert_found("kept.txt:5")
+
+    def test_clean_index_passes_and_only_staged_content_is_judged(self):
+        self.stage("kept.txt", "one\ntwo\nthree\nfour\n")
+        (self.work / "kept.txt").write_text(SECRET)
+        result = self.hook()
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_nothing_staged_passes(self):
+        self.assertEqual(self.hook().returncode, 0)
+
+    def test_first_commit_is_judged(self):
+        self.git("update-ref", "-d", "HEAD")
+        self.stage("new.txt", f"{SECRET}\n")
+        self.assert_found("new.txt:1")
+
+    def test_secret_in_a_file_git_takes_for_binary_is_found(self):
+        self.stage(".gitattributes", "*.dat -diff\n")
+        self.stage("a.dat", f"%PDF-1.7\n\0\n{SECRET}\n")
+        self.assert_found("a.dat:3")
+
+    def test_changed_file_type_is_judged(self):
+        (self.work / "kept.txt").unlink()
+        (self.work / "kept.txt").symlink_to("base")
+        self.git("add", "kept.txt")
+        self.git("commit", "-q", "-m", "link")
+        (self.work / "kept.txt").unlink()
+        self.stage("kept.txt", f"{SECRET}\n")
+        self.stage("later.txt", f"{SECRET}\n")
+        self.assert_found("kept.txt:1", "later.txt:1")
+
+    def test_secret_across_two_pieces_of_a_long_line_is_found(self):
+        # gitleaks alone cuts this file 125 kB in, inside the token.
+        self.stage("long.json", "." * 124_980 + f" {SECRET} " + "." * 200_000)
+        self.assert_found("long.json:1")
+
+    def test_line_marked_as_allowed_passes(self):
+        self.stage("a.txt", f"t = {SECRET}  # gitleaks:allow\n")
+        self.assertEqual(self.hook().returncode, 0)
+
+    def test_an_error_line_with_the_usual_exit_status_stops(self):
+        self.env["VANIXIETS_GITLEAKS"] = gitleaks_shim(
+            self.root / "gitleaks", "print('9:19PM ERR error=\"stderr is not empty\"', file=sys.stderr)"
+        )
+        result = self.hook()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("SECRET_SCAN_FAILED gitleaks reported an error: ", result.stderr)
+
+    def test_a_text_missing_from_the_report_stops(self):
+        self.env["VANIXIETS_GITLEAKS"] = gitleaks_shim(self.root / "gitleaks", "open(report, 'w').write('[]')")
+        result = self.hook()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("SECRET_SCAN_FAILED gitleaks did not report the token planted in message of the index: ", result.stderr)
+
+    def test_a_file_skipped_for_another_reason_than_its_path_stops(self):
+        # gitleaks skips the path although the pattern is not in the file.
+        self.stage(".gitleaks.toml", """[extend]
+useDefault = true
+
+[[allowlists]]
+condition = "AND"
+paths = ['''both/''']
+regexes = ['''^absent$''']
+""")
+        (self.work / "both").mkdir()
+        self.stage("both/a.txt", "harmless\n")
+        result = self.hook()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("SECRET_SCAN_FAILED gitleaks did not report the token planted in both/a.txt of the index: ", result.stderr)
+
+    def test_a_configuration_that_disables_the_rule_of_the_token_stops(self):
+        self.stage(".gitleaks.toml", '[extend]\nuseDefault = true\ndisabledRules = ["github-pat"]\n')
+        result = self.hook()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("SECRET_SCAN_FAILED gitleaks did not report the token planted in ", result.stderr)
+
+    def test_a_configuration_that_allows_the_token_stops(self):
+        self.stage(".gitleaks.toml", "[extend]\nuseDefault = true\n\n[allowlist]\nregexes = ['''^gh''']\n")
+        result = self.hook()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("SECRET_SCAN_FAILED gitleaks exited 0, not 10 for the planted tokens", result.stderr)
+
+    def test_a_listed_path_that_gitleaks_reads_is_judged(self):
+        # gitleaks matches ^ against a path with a directory in front.
+        self.stage(".gitleaks.toml", "[extend]\nuseDefault = true\n\n[allowlist]\npaths = ['''^kept''']\n")
+        self.stage("kept.txt", f"{SECRET}\n")
+        self.assert_found("kept.txt:1")
+
+    def test_allowed_paths_are_named_and_left_out(self):
+        (self.work / "allowed").mkdir()
+        for name in ("allowed/a.txt", "yarn.lock", "b.png"):
+            self.stage(name, f"{SECRET}\n")
+        result = self.hook()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(result.stdout.splitlines()), [f"not scanned, its path is allowed: {name}" for name in ("allowed/a.txt", "b.png", "yarn.lock")])
+
+    def test_secret_in_a_file_named_like_an_archive_is_found(self):
+        names = ["a.tar.xz.sha256", "b.browser.ts", "c.ZIP", *(f"d.{suffix}" for suffix in ("7z", "bz2", "gz", "lz", "lz4", "mz", "rar", "s2", "sz", "zst", "zz"))]
+        for name in names:
+            self.stage(name, f"{SECRET}\n")
+        self.assert_found(*(f"{name}:1" for name in sorted(names)))
+
+    def test_without_a_configuration_the_hook_stops(self):
+        self.git("rm", "-q", ".gitleaks.toml")
+        result = self.hook()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SECRET_SCAN_FAILED git cat-file", result.stderr)
+
+
+class TreeScan(unittest.TestCase):
+    """The scan of every file of a directory, as the flake's gitleaks check runs it."""
+
+    def setUp(self):
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.write(".gitleaks.toml", GITLEAKS_TOML)
+        self.write("sub/empty.txt", "")
+
+    def write(self, name, content):
+        (self.root / name).parent.mkdir(exist_ok=True)
+        (self.root / name).write_text(content)
+
+    def scan(self):
+        result = subprocess.run([sys.executable, HERE / "secret_scan.py", "--tree", self.root], text=True, capture_output=True)
+        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        return result
+
+    def test_every_file_is_scanned(self):
+        self.write("sub/x.browser.ts", f"one\nt = {SECRET}\n")
+        self.write("sub/long.json", "." * 124_980 + f" {SECRET} " + "." * 200_000)
+        self.write("allowed/a.txt", SECRET)
+        (self.root / "link").symlink_to(SECRET)
+        result = self.scan()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(sorted(result.stderr.splitlines()), [f"SECRET_FOUND {place}: github-pat" for place in ("link:1", "sub/long.json:1", "sub/x.browser.ts:2")])
+
+    def test_clean_tree_passes(self):
+        self.assertEqual(self.scan().returncode, 0)
+
+    def test_an_ignored_finding_passes_and_its_neighbour_does_not(self):
+        self.write("sub/a.txt", f"{SECRET}\n{SECRET}\n")
+        self.write(".gitleaksignore", f"# known\nsub/a.txt:github-pat:1\n{'0' * 40}:sub/a.txt:github-pat:2\n")
+        result = self.scan()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr, "SECRET_FOUND sub/a.txt:2: github-pat\n")
 
 
 class RebuildJoin(Scratch):

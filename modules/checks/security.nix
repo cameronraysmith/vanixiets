@@ -1,4 +1,4 @@
-{ self, ... }:
+{ self, lib, ... }:
 {
   perSystem =
     { pkgs, system, ... }:
@@ -16,23 +16,36 @@
       checks.gitleaks =
         pkgs.runCommand "gitleaks-check"
           {
-            nativeBuildInputs = [ pkgs.gitleaks ];
+            nativeBuildInputs = [ pkgs.python3 ];
+            VANIXIETS_GITLEAKS = lib.getExe pkgs.gitleaks;
+            VANIXIETS_GITLEAKS_DEFAULTS = "${pkgs.gitleaks.src}/config/gitleaks.toml";
             src = self;
           }
           ''
-            # Canary: the repo config must detect a fake GitHub token. The token is
-            # assembled here so it never exists in the tree being scanned below.
-            mkdir canary
-            printf 'token = "%s%s"\n' 'ghp_' 'Zq7Xw3Rt9Lk2Mn5Bv8Cx1Jh4Gf6Ds0Pa3Yu7E' > canary/canary.txt
-            rc=0
-            gitleaks detect --no-git --no-banner --redact --source canary --config $src/.gitleaks.toml || rc=$?
-            if [ "$rc" != 1 ]; then
-              echo "gitleaks canary: expected exit 1 (leak found) with .gitleaks.toml, got $rc" >&2
-              exit 1
-            fi
+            scan() {
+              python3 $src/pkgs/by-name/vanixiets-publish/secret_scan.py --tree "$1"
+            }
 
-            cd $src
-            gitleaks detect --no-git --redact --source . --config .gitleaks.toml --verbose
+            # Canary: with the repo config the scan must report a fake GitHub
+            # token in a plain file, in one named like an archive and across
+            # gitleaks' own cut of a long line. The token is assembled here so
+            # it never exists in the tree being scanned below.
+            mkdir canary
+            cp $src/.gitleaks.toml canary/
+            token=$(printf '%s%s' 'ghp_' 'Zq7Xw3Rt9Lk2Mn5Bv8Cx1Jh4Gf6Ds0Pa3Yu7E')
+            echo "token = \"$token\"" | tee canary/canary.txt > canary/x.browser.ts
+            printf '%0124980d %s %0200000d' 0 "$token" 0 > canary/long.json
+            rc=0
+            scan canary 2> canary.log || rc=$?
+            for file in canary.txt x.browser.ts long.json; do
+              if [ "$rc" != 1 ] || ! grep -qxF "SECRET_FOUND $file:1: github-pat" canary.log; then
+                cat canary.log >&2
+                echo "gitleaks canary: expected exit 1 and a finding in $file with .gitleaks.toml, got exit $rc" >&2
+                exit 1
+              fi
+            done
+
+            scan $src
             touch $out
           '';
     };
