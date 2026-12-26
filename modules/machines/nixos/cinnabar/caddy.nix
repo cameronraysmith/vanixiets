@@ -35,11 +35,18 @@ in
         # The 0.14+ CLI refuses a token over plain HTTP to anything but
         # loopback, so magnetite's omnigraph-server is reached through this
         # TLS front. The original Host passes through, which /mcp admits
-        # only for the names magnetite lists in --mcp-allowed-host.
+        # only for the names magnetite lists in --mcp-allowed-host. The
+        # server has nothing at "/" and neither the CLI nor Studio asks for
+        # it, so a browser there gets a sentence instead of a JSON error.
         omnigraph =
           { magnetiteAddress, ... }:
           ''
             tls internal
+            @bareAddress {
+              method GET
+              path /
+            }
+            respond @bareAddress "This is the Omnigraph graph server. It has no web page: open it with Omnigraph Studio or the omnigraph command."
             reverse_proxy [${magnetiteAddress}]:8090
           '';
         radicle =

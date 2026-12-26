@@ -81,7 +81,7 @@
           local = store == "local";
         in
         {
-          storageUri = roots.uriIn store "cookbooks-f17";
+          storageUri = roots.uriIn store "cookbooks-f20";
           serverR2Settings = lib.optionals (!local) [
             "AWS_ENDPOINT_URL"
             "AWS_ENDPOINT_URL_S3"

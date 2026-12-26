@@ -4,7 +4,7 @@
 #
 # Each row runs the program inside bubblewrap with a fresh /var/lib of its
 # own, laid out as on a host: /var/lib/omnigraph a plain directory, the
-# root /var/lib/omnigraph/clusters/cookbooks-f17 and
+# root /var/lib/omnigraph/clusters/example and
 # its __cluster/lock.json, and the counter under /var/lib/omnigraph-metrics.
 # The program is built with a stub `omnigraph`, which logs its arguments,
 # answers `cluster status --json` with the lock file's lock_id (or the row's,
@@ -58,7 +58,7 @@
     }:
     let
       packages = self'.packages;
-      root = "/var/lib/omnigraph/clusters/cookbooks-f17";
+      root = "/var/lib/omnigraph/clusters/example";
       procDir = "/run/rehearsal-proc";
       tokenFile = "/run/alerter-token";
 
@@ -117,9 +117,7 @@
       recovery = recoveryAt root;
       program = recovery stubOmnigraph procDir;
       packagedProgram = recovery packages.omnigraph "/proc";
-      spelledRootProgram =
-        recoveryAt "/var/lib/omnigraph//clusters/./cookbooks-f17/" stubOmnigraph
-          procDir;
+      spelledRootProgram = recoveryAt "/var/lib/omnigraph//clusters/./example/" stubOmnigraph procDir;
       # The program with jq taken out of the PATH it sets.
       jqMissingProgram = pkgs.runCommand "omnigraph-lock-recovery-without-jq" { } ''
         mkdir -p "$out/bin"
@@ -244,8 +242,8 @@
             start_row() { # <name>
               current=$1
               dir="$TMPDIR/rows/$1-$RANDOM"
-              mkdir -p "$dir/var-lib/omnigraph/clusters/cookbooks-f17/__cluster" "$dir/proc" "$dir/log"
-              lock="$dir/var-lib/omnigraph/clusters/cookbooks-f17/__cluster/lock.json"
+              mkdir -p "$dir/var-lib/omnigraph/clusters/example/__cluster" "$dir/proc" "$dir/log"
+              lock="$dir/var-lib/omnigraph/clusters/example/__cluster/lock.json"
               counter="$dir/var-lib/omnigraph-metrics/lock-recoveries"
               printf 'cpu  1 2 3 4\nbtime %s\nprocesses 9\n' ${toString bootBefore} >"$dir/proc/stat"
               : >"$dir/log/omnigraph"
@@ -412,8 +410,8 @@
               process 12 ${toString omnigraphUid} ${omnigraphExe} omnigraph --target ${root}-r2 cluster status
               process 13 ${toString otherUid} /run/current-system/sw/bin/ls ls ${root}
               process 14 ${toString omnigraphUid} ${omnigraphExe} omnigraph version
-              process 15 ${toString omnigraphUid} ${omnigraphExe} omnigraph --target /var/lib/omnigraph//clusters/cookbooks-f17-r2/ cluster status
-              process 16 ${toString omnigraphUid} ${omnigraphExe} omnigraph --target /var/lib/omnigraph/clusters/cookbooks-f17/../cookbooks-f17-r2 cluster status
+              process 15 ${toString omnigraphUid} ${omnigraphExe} omnigraph --target /var/lib/omnigraph//clusters/example-r2/ cluster status
+              process 16 ${toString omnigraphUid} ${omnigraphExe} omnigraph --target /var/lib/omnigraph/clusters/example/../example-r2 cluster status
               kernel_thread 2
               run_program
               expect_code 0
@@ -688,11 +686,11 @@
               expect_journal_only "pid 57 runs ${omnigraphExe}: omnigraph --target $2 load"
             }
             row_spelled_writers() {
-              spelled_writer doubled-slash /var/lib/omnigraph//clusters/cookbooks-f17
-              spelled_writer dot-segment-trailing-slash /var/lib/omnigraph/./clusters/cookbooks-f17/
-              spelled_writer file-uri file:///var/lib/omnigraph//clusters/cookbooks-f17/
-              spelled_writer dot-dot-segment /var/lib/omnigraph/clusters/x/../cookbooks-f17
-              spelled_writer dot-dot-above-root /../var/lib/omnigraph/clusters/cookbooks-f17
+              spelled_writer doubled-slash /var/lib/omnigraph//clusters/example
+              spelled_writer dot-segment-trailing-slash /var/lib/omnigraph/./clusters/example/
+              spelled_writer file-uri file:///var/lib/omnigraph//clusters/example/
+              spelled_writer dot-dot-segment /var/lib/omnigraph/clusters/x/../example
+              spelled_writer dot-dot-above-root /../var/lib/omnigraph/clusters/example
             }
             row_spelled_root() {
               start_row spelled-root
@@ -724,7 +722,7 @@
             # the program built with the packaged omnigraph and the real /proc.
             row_packaged_record() {
               start_row packaged-record
-              rm -rf "$dir/var-lib/omnigraph/clusters/cookbooks-f17/__cluster"
+              rm -rf "$dir/var-lib/omnigraph/clusters/example/__cluster"
               cat >"$dir/log/crash.sh" <<'EOF'
             set -euo pipefail
             export OMNIGRAPH_HOME=/tmp/omnigraph-home OMNIGRAPH_SERVER_BEARER_TOKENS_FILE=${tokensFile}
