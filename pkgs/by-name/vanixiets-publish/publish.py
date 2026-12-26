@@ -563,6 +563,8 @@ def main(argv=None):
         if args.command == "publish" and args.print_body:
             publish(checkout, args)
         else:
+            if subprocess.run(["vanixiets-root", "--own", args.command]).returncode != 0:
+                return 1
             with PublishingLock(args.publish_lock):
                 enqueued = (publish if args.command == "publish" else rebuild_join)(checkout, args)
             if args.command == "publish" and args.wait and enqueued is not None:

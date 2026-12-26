@@ -137,6 +137,7 @@
               pkgs.python3
               pkgs.coreutils
               pkgs.gnugrep
+              pkgs.nodejs-slim
             ];
             meta.description = "behavioural check: release-packages cuts a docs release and plans a PR's release against a local GitHub stand-in";
           }
@@ -166,9 +167,10 @@
             # it never opts in to semantic-release.
             seed="$TMPDIR/seed"
             git init --quiet -b main "$seed"
-            mkdir -p "$seed/packages/docs/src" "$seed/packages/worker" "$seed/modules/lib"
+            mkdir -p "$seed/packages/docs/src" "$seed/packages/worker" "$seed/modules/lib" "$seed/modules/apps/release"
             touch "$seed/modules/lib/_fleet-source.nix"
             cp ${../../packages/docs/package.json} "$seed/packages/docs/package.json"
+            cp ${../apps/release/own-repository-only.cjs} "$seed/modules/apps/release/own-repository-only.cjs"
             echo '{"name": "@vanixiets/worker", "private": true}' > "$seed/packages/worker/package.json"
             echo "# docs" > "$seed/packages/docs/src/index.md"
             git -C "$seed" add -A
@@ -306,6 +308,88 @@
               || fail "list-packages-json did not name the malformed package.json"
             [ ! -s "$TMPDIR/stdout" ] \
               || fail "list-packages-json printed a list despite the malformed package.json"
+
+            echo "--- a directory of another repository: semantic-release and release refuse"
+            holder="$TMPDIR/holder"
+            inside="$holder/platform/vanixiets"
+            guard=modules/apps/release/own-repository-only.cjs
+            mkdir -p "$inside/packages/docs" "$inside/packages/evidence-worker" "$inside/modules/lib" "$inside/modules/apps/release"
+            touch "$inside/modules/lib/_fleet-source.nix"
+            cp ${../../package.json} "$inside/package.json"
+            cp ${../../packages/docs/package.json} "$inside/packages/docs/package.json"
+            cp ${../../packages/evidence-worker/package.json} "$inside/packages/evidence-worker/package.json"
+            cp ${../../packages/evidence-worker/.releaserc.json} "$inside/packages/evidence-worker/.releaserc.json"
+            cp ${../apps/release/own-repository-only.cjs} "$inside/$guard"
+            chmod -R u+w "$inside"
+            git init --quiet -b main "$holder"
+            git -C "$holder" add -A
+            git -C "$holder" commit --quiet -m "feat: hold vanixiets"
+            shared_sha="$(git -C "$holder" rev-parse HEAD)"
+            git -C "$holder" commit --quiet --allow-empty -m "feat: private work"
+            private_sha="$(git -C "$holder" rev-parse HEAD)"
+            git -C "$holder" tag holder-only
+            git -C "$holder" tag holder-unrelated \
+              "$(git -C "$holder" commit-tree -m "unrelated work" "HEAD^{tree}")"
+
+            # For these starts alone, the public address in each form leads to a
+            # repository of its own, whose refs show what arrived.
+            public="$TMPDIR/public.git"
+            for form in ${repoUrl} "https://oauth2:${token}@github.com/cameronraysmith/vanixiets" \
+              git@github.com:cameronraysmith/vanixiets ssh://git@github.com/cameronraysmith/vanixiets; do
+              git config --file "$TMPDIR/holder-gitconfig" --add url."file://$TMPDIR/public".insteadOf "$form"
+            done
+            # Public main is an ancestor of the holder's, since semantic-release
+            # pushes nothing where the histories do not meet.
+            renew_public() {
+              rm -rf "$public"
+              git init --quiet --bare -b main "$public"
+              git -C "$holder" push --quiet "$public" "$shared_sha:refs/heads/main"
+            }
+            # Started as bun run or npx would, in one package, with a plugin
+            # that needs no API, so that only the refusal can stop the push.
+            start_directly() {
+              (
+                export GIT_CONFIG_GLOBAL="$TMPDIR/holder-gitconfig"
+                cd "$inside/$1"
+                shift
+                node ${config.packages.vanixiets-docs-deps}/packages/docs/node_modules/semantic-release/bin/semantic-release.js \
+                  --no-ci --plugins @semantic-release/commit-analyzer "$@"
+              )
+            }
+            refused() {
+              [ "$rc" != 0 ] &&
+                grep -qF "$1: refused, nothing was done: this writes to the public repository of vanixiets, and git's top level here, $holder, is not a checkout of it" \
+                  "$TMPDIR/stdout" "$TMPDIR/stderr"
+            }
+            for package in . packages/docs packages/evidence-worker; do
+              cp "$inside/$guard" "$TMPDIR/guard.cjs"
+              echo 'module.exports = {};' > "$inside/$guard"
+              renew_public
+              capture start_directly "$package"
+              if ! git -C "$public" show-ref --quiet --verify refs/tags/holder-only ||
+                ! git -C "$public" show-ref --quiet --verify refs/tags/holder-unrelated ||
+                ! git -C "$public" cat-file -e "$private_sha"; then
+                fail "without the refusal, $package pushed no private commit or tag, so this case would not see a push"
+              fi
+              cp "$TMPDIR/guard.cjs" "$inside/$guard"
+              git -C "$holder" tag --list | grep -v '^holder-' | xargs git -C "$holder" tag --delete > /dev/null
+
+              renew_public
+              before="$(git -C "$public" for-each-ref; git -C "$holder" for-each-ref)"
+              capture start_directly "$package"
+              refused semantic-release || fail "semantic-release in $package of another repository was not refused"
+              capture start_directly "$package" --dry-run
+              refused semantic-release || fail "semantic-release --dry-run in $package of another repository was not refused"
+              [ "$(git -C "$public" for-each-ref; git -C "$holder" for-each-ref)" = "$before" ] \
+                || fail "a refused semantic-release in $package changed a ref"
+            done
+
+            capture env -C "$inside" -u GITHUB_TOKEN ${config.apps.release.program} packages/docs
+            refused release || fail "release in another repository was not refused"
+            sed 's/^vanixiets-root --own release$/:/' ${config.apps.release.program} > "$TMPDIR/release-mutant"
+            capture env -C "$inside" -u GITHUB_TOKEN bash "$TMPDIR/release-mutant" packages/docs
+            if refused release; then fail "release without its refusal passes for one that refuses"; fi
+            grep -q "GITHUB_TOKEN is required" "$TMPDIR/stderr" || fail "the release mutant stopped elsewhere"
 
             echo "--- missing GITHUB_TOKEN: fails before any clone"
             capture env -u GITHUB_TOKEN RELEASE_PACKAGES_REPO_URL="file://$TMPDIR/absent.git" \
