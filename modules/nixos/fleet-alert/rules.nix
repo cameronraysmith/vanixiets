@@ -82,9 +82,8 @@
 # primary-key columns of its table and reads no key column it does not group
 # by, so a rule leaves that ORDER BY out or groups by
 # CAST(<column> AS STRING); alert-rule-sql fails a rule whose plan can do it.
-# A rule with a `topic` posts there instead of the evaluator's topic. A rule
-# with `storedEvents` true is not frozen while its host reports no host
-# memory; a rule without it, or with it false, is.
+# A rule with `storedEvents` true is not frozen while its host reports no
+# host memory; a rule without it, or with it false, is.
 { config, ... }:
 let
   # SshLoginWithUndeclaredKey's SQL holds this where the declared login set's
@@ -1148,9 +1147,9 @@ in
           annotations.summary = "This server should have taken a release by itself by now, and still runs something older. Nobody holds it back and it waits for nothing. On the server, read `sudo comin status` and the end of /var/log/fleet-converge-gate.log: they say whether fetching, building or accepting the release failed, or whether comin is stopped. If several servers are behind, read the last advance-waves run on nixbot's effects page first. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise a deploy of the release with the fleet deployer brings it up to date meanwhile";
         }
         # The daily list of converging hosts a hold or a wait keeps from
-        # converging, one fleet-wide post to the convergence topic each
-        # morning. The value is the whole list, so the instance has no label
-        # and a list that changes inside the window posts no second time; an
+        # converging, one fleet-wide post each morning. The value is the
+        # whole list, so the instance has no label and a list that changes
+        # inside the window posts no second time; an
         # empty list returns no row. A held host is listed with its newest
         # hold that is neither released nor expired, which can be older than a
         # released one, as fleet-converge-gate reads it. A host waits from its newest waiting line
@@ -1174,7 +1173,6 @@ in
           ];
           for = "0s";
           severity = "info";
-          topic = config.flake.lib.fleetConvergence.topic;
           window = convergenceMorning;
           annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. To end it earlier, the session that set it runs `ssh fleet-deployer release <server> --session <id>`; to end it yourself with a security key, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
         }
@@ -1197,8 +1195,7 @@ in
           severity = "warning";
           annotations.summary = "This server refuses the current release: the release expects a machine key, the key the server opens its secrets with, that the server does not have. It keeps running what it has. If you replaced this server's key on purpose, run `just host update-ask <server>` from your Mac with a root key plugged in, which installs the key main names. If nobody replaced it, first find out who changed sops/machines/<server>/key.json in the repository. This ends once the server has taken a release";
         }
-        # The merges to main that no release contains, one post each morning to
-        # the evaluator's topic, since only a person's release ends the wait,
+        # The merges to main that no release contains, one post each morning,
         # from release-record's newest reading of the forge within a day. At severity info it posts no RESOLVED and leaves the alert
         # budget alone. That program leaves the count null before
         # the first release, so the rule returns no row then. A day of

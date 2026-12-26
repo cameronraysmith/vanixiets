@@ -18,9 +18,8 @@
 # appends the run's alert transitions to the transition file, which
 # magnetite's collector ships into devloop.alert_event, then
 # posts the heartbeat at priority min, then posts each alert through
-# ntfy-send to its rule's `topic`, or to the configured topic when the rule
-# names none; ntfy-send reads the alerter token from NTFY_TOKEN_FILE. It records
-# each successful post with mark_posted, writing the state through a
+# ntfy-send to the configured topic; ntfy-send reads the alerter token from
+# NTFY_TOKEN_FILE. It records each successful post with mark_posted, writing the state through a
 # temporary file and a rename. No post starts after postDeadlineSec, and a
 # failed post fails the run, so the notifier reports it and the next run
 # retries what is unposted. A run whose heartbeat fails posts nothing else and
@@ -371,9 +370,8 @@ let
           --slurpfile observations "$work/observations.json" \
           --slurpfile config "$config" --argjson now "$now" --arg topic "$topic" '
           include "transition";
-          ($config[0].rules | map(select(has("topic")) | {key: .alert, value: .topic}) | from_entries) as $topics
-          | $state[0] | transition($observations[0]; $now; $config[0].rules)
-          | .posts |= map({topic: ($topics[.key.id | try (fromjson | .[0]) catch ""] // $topic)} + .)' > "$work/result.json"
+          $state[0] | transition($observations[0]; $now; $config[0].rules)
+          | .posts |= map({topic: $topic} + .)' > "$work/result.json"
 
         save_state() {
           cat > "$state_file.tmp"
@@ -818,15 +816,10 @@ in
       access = ntfySettings.auth-access or [ ];
       anonymous = ntfyDecision access "*";
       alerter = ntfyDecision access "alerter";
-      # The rules that post to a topic of their own post there with the
-      # alerter token too.
-      fleetTopics = lib.unique (
-        [
-          cfg.evaluator.heartbeatTopic
-          cfg.deadman.topic
-        ]
-        ++ map (r: r.topic) (builtins.filter (r: r ? topic) rendered.rules)
-      );
+      fleetTopics = [
+        cfg.evaluator.heartbeatTopic
+        cfg.deadman.topic
+      ];
       hostTopics = [
         config.networking.hostName
         cfg.deadman.evaluatorHost

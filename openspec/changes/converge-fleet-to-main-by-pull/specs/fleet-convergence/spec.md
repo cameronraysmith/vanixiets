@@ -72,7 +72,7 @@ A converging host SHALL take its configuration only from the binary cache, and S
 
 While a development hold on a host is neither released nor expired, that host SHALL NOT change configuration by convergence. Every held host SHALL be reported once a day with the person who set the hold, the commit they deployed and when the hold expires.
 
-**Discharged by**: `fleet-convergence-interface` requirements `The deploy record's line kinds`, `Hold, release and waiting lines`, `The gate refuses during an active hold` and `Outcomes are posted to fleet-converge`.
+**Discharged by**: `fleet-convergence-interface` requirements `The deploy record's line kinds`, `Hold, release and waiting lines`, `The gate refuses during an active hold` and `Outcomes are posted to the topic the operator follows`.
 
 #### Scenario: a session holds pyrite during development
 - **WHEN** a requester deploys pyrite through the deployer, which sets a development hold expiring in 24 hours, and a vetted commit appears an hour later
@@ -208,7 +208,7 @@ A converging host SHALL NOT take by convergence a vetted commit that names for i
 
 Every convergence, refusal lasting over an hour, rollback, hold, wait for a push deploy and wait for a machine key SHALL be recorded on its host and posted to the notification service.
 
-**Discharged by**: `fleet-convergence-interface` requirements `The deploy record's line kinds`, `The telemetry store keeps every field of the deploy record`, `Outcomes are posted to fleet-converge` and `A host waiting for its machine key raises a warning`.
+**Discharged by**: `fleet-convergence-interface` requirements `The deploy record's line kinds`, `The telemetry store keeps every field of the deploy record`, `Outcomes are posted to the topic the operator follows` and `A host waiting for its machine key raises a warning`.
 
 #### Scenario: a rollback is announced
 - **WHEN** cinnabar rolls back after a convergence
