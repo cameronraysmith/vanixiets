@@ -147,6 +147,8 @@
       # MainMovedOutsideQueue reads: written to the textfile collector by
       # flake.modules.nixos.queue-bypass-probe on magnetite.
       config.flake.lib.queueBypassProbe.seriesName
+      # Journal lines that probe could not read, which QueueJournalUnread reads.
+      config.flake.lib.queueBypassProbe.unreadSeriesName
     ]
     ++ lib.optionals (
       config.flake.lib.meshWebServices != { }

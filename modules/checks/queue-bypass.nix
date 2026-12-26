@@ -24,7 +24,9 @@
         before-first-landing = without "elif repository in state[\"served\"]:" "else:";
         pull-requests-too = without "event[\"pr\"] is None and " "";
         any-branch = without "event[\"branch\"] == \"main\" and " "";
-        unsettled = without "SETTLE = 120" "SETTLE = 0";
+        unsettled = without "at <= until" "at <= now";
+        stacks-unknown = without "if STACK in line:" "if False:";
+        unread-uncounted = without "{len(unread)}" "0";
       };
       rulesYaml = (self.lib.fleetAlertRules { inherit lib; }).yaml;
       alert = "MainMovedOutsideQueue";

@@ -44,8 +44,8 @@
 # returns exactly the collecting NixOS hosts with host memory and no login
 # row in 24 h. TernAttachWithUndeclaredKey returns exactly the attaches
 # whose key its own set does not hold for that host and account, and the
-# sshd rules none of them. MergeQueueDeaf returns one row when builds of this
-# repository finished at least 10 min apart since the last accepted delivery,
+# sshd rules none of them. MergeQueueDeaf returns one row when builds of the
+# queue's repositories finished at least 10 min apart since the last accepted delivery,
 # and none for one build or without a recent reading. Each mutant changes the answer by exactly what
 # its condition decides.
 #
@@ -1291,7 +1291,7 @@ in
                         for build, ago, project in (
                             (9001, 3 * HOUR, "cameronraysmith/vanixiets"),
                             (9002, 3 * HOUR - 300, "cameronraysmith/vanixiets"),
-                            (9003, 2 * HOUR, "cameronraysmith/vanixiets"),
+                            (9003, 2 * HOUR, "sciexp/orbifold"),
                             (9004, HOUR, "sciexp/ironstar"),
                         )
                     ),
@@ -1305,7 +1305,9 @@ in
                 delivered(2.5 * HOUR)
                 assert rows(DEAF) == [], rows(DEAF)
                 rejects("deafOneBuild", DEAF, ">= 600", ">= 0", rows, [])
-                rejects("deafAnyProject", DEAF, "project = 'cameronraysmith/vanixiets' AND ", "", rows, [])
+                rejects("deafAnyProject", DEAF, "project IN ('sciexp/orbifold', 'cameronraysmith/vanixiets') AND ", "", rows, [])
+                delivered(4 * HOUR)
+                rejects("deafVanixietsOnly", DEAF, "'sciexp/orbifold', ", "", rows, three)
                 delivered(HOUR)
                 assert rows(DEAF) == [], rows(DEAF)
                 delivered(None)

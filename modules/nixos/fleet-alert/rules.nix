@@ -1358,7 +1358,12 @@ in
         # queue-bypass-probe writes the time of the last such push, one series
         # per repository. In 11 days each of 273 pushes to this repository's
         # main had its landing in the queue's journal, so any without one is
-        # somebody's own push. A day is enough for the one post.
+        # somebody's own push. 162 of the landings were pull requests that
+        # already contained main and so had no batch commit of their own; the
+        # queue logs those in the same line. None was a native stack, which
+        # GitHub merges into commits the queue does not name; the probe takes
+        # a push within 5 min of such a landing for the queue's. A day is
+        # enough for the one post.
         {
           alert = "MainMovedOutsideQueue";
           expr = "time() - ${queueBypassProbe.seriesName} < 86400";
@@ -1366,13 +1371,22 @@ in
           severity = "warning";
           annotations.summary = "The branch main of the repository below moved to the commit below without the merge queue, in the last 24 h: somebody pushed or merged there directly, so that commit may not have passed the required checks. If it was you, nothing needs doing; otherwise see who pushed it under https://github.com/<repository>/activity?ref=main";
         }
+        # A changed log format of nixbot or gitea-mq must not read as quiet.
+        {
+          alert = "QueueJournalUnread";
+          expr = "max_over_time(${queueBypassProbe.unreadSeriesName}[1h]) > 0";
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "queue-bypass-probe could not read some lines of nixbot's or gitea-mq's journal in the last hour, so MainMovedOutsideQueue may miss a push or report one of the queue's own. On magnetite, sudo journalctl -u queue-bypass-probe --since -2h shows the lines; most likely an update changed the program's log format, and pkgs/by-name/queue-bypass-probe must follow";
+        }
         # nixbot posts a status for every build, and GitHub then delivers it to
         # the queue: in 11 days of nginx's log each of 904 finished builds of
         # this repository had an accepted delivery within 8 s, while the
         # longest quiet time between deliveries was 7.5 h. So builds without a
         # delivery after them show a deaf queue, and a night without builds
         # shows nothing. Two builds 10 min apart are asked for, so a delivery
-        # lost while nginx or the queue restarts is not enough.
+        # lost while nginx or the queue restarts is not enough. The builds of
+        # every repository the queue serves count.
         {
           alert = "MergeQueueDeaf";
           database = "devloop";
@@ -1382,13 +1396,15 @@ in
               webServices."mq.scientistexperience.net".host
             }' AS host_name, concat(CAST(count(*) AS STRING), ' builds finished since the last accepted delivery') AS value"
             "FROM ci_build"
-            "WHERE project = '${sourceSlug}' AND finished_at >= now() - INTERVAL '7 days'"
+            "WHERE project IN (${
+              lib.concatMapStringsSep ", " (r: "'${r}'") (lib.attrValues queueBypassProbe.repositories)
+            }) AND finished_at >= now() - INTERVAL '7 days'"
             "AND date_part('epoch', finished_at) > (SELECT max(greptime_value) FROM fleet.${queueDeliveryProbe.seriesName} WHERE greptime_timestamp >= now() - INTERVAL '15 minutes')"
             "HAVING date_part('epoch', max(finished_at)) - date_part('epoch', min(finished_at)) >= 600"
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "nixbot finished builds of this repository, but the merge queue has accepted no delivery from GitHub since, so it learns of enqueued pull requests and finished checks only from its own polling, up to 15 min late. On magnetite, sudo journalctl -u nginx --since -1d | grep /webhook/github shows how the deliveries are answered: 403 is nginx's refusal (publicRequests in modules/lib/web-services.nix), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again";
+          annotations.summary = "nixbot finished builds of a repository the merge queue serves, but the queue has accepted no delivery from GitHub since, so it learns of enqueued pull requests and finished checks only from its own polling, up to 15 min late. On magnetite, sudo journalctl -u nginx --since -1d | grep /webhook/github shows how the deliveries are answered: 403 is nginx's refusal (publicRequests in modules/lib/web-services.nix), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again";
         }
         {
           alert = "StoreQueryFailing";

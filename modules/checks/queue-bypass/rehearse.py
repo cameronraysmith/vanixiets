@@ -33,17 +33,20 @@ def push(ago, repo, n, branch="main", pr=None):
     return NOW - ago, json.dumps({"ts": ts, "event": "ChangeRequest", "repo_id": repo, "branch": branch, "sha": sha(n), "pr": pr})
 
 
-def landing(ago, n):
-    return NOW - ago, f'time=x level=INFO msg="batch landed" batch=1 sha={sha(n)} prs=1'
+def landing(ago, n, more=""):
+    ts = datetime.datetime.fromtimestamp(NOW - ago, datetime.timezone.utc).isoformat(timespec="milliseconds")
+    return NOW - ago, f'time={ts} level=INFO msg="batch landed" batch=1 sha={sha(n)} prs=1{more}'
 
 
 def series(program, directory, nixbot, queue):
-    """What one more run writes, by repository."""
+    """What one more run writes: the commits by repository, the unread lines."""
     for unit, lines in (("nixbot.service", nixbot), ("gitea-mq.service", queue)):
         (directory / unit).write_text("".join(f"{at}\t{line}\n" for at, line in lines))
     subprocess.run([program, directory / "repositories.json", directory / "state.json", directory / "out.prom"], check=True)
-    lines = [line for line in (directory / "out.prom").read_text().splitlines() if not line.startswith("#")]
-    return {line.split('repository="')[1].split('"')[0]: int(line.split('commit="')[1].split('"')[0], 16) for line in lines}
+    text = (directory / "out.prom").read_text().splitlines()
+    unread = [int(line.split()[1]) for line in text if line.startswith("vanixiets_queue_bypass_unread_lines ")]
+    lines = [line for line in text if line.startswith("vanixiets_queue_outside_push")]
+    return {line.split('repository="')[1].split('"')[0]: int(line.split('commit="')[1].split('"')[0], 16) for line in lines}, *unread
 
 
 def rehearse(program):
@@ -68,7 +71,14 @@ def rehearse(program):
         state["until"] = NOW - 5000
         (directory / "state.json").write_text(json.dumps(state))
         # A push past the queue, one that is seconds old, and the other
-        # repository's first landing with a push past the queue after it.
+        # repository's first landing with a push past the queue after it. The
+        # commit GitHub gave a stack is not the one the queue names, and two
+        # lines, one of each journal, cannot be read.
+        nixbot += [
+            push(1100, "1", 10),
+            (NOW - 1000, '{"event": "ChangeRequest", "ts": 1'),
+        ]
+        queue += [landing(1000, 11, ' via="stack merge" pr=1'), (NOW - 900, 'msg="batch landed" sha=')]
         nixbot += [push(4000, "1", 6), push(3000, "2", 7), push(2000, "2", 8), push(5, "1", 9)]
         queue += [landing(3004, 7)]
         outside = series(program, directory, nixbot, queue)
@@ -77,7 +87,9 @@ def rehearse(program):
 
 
 PATH = os.environ["PATH"]
-expected = ({}, {"acme/served": 6, "acme/new": 8}, {"acme/served": 6, "acme/new": 8})
+outside = {"acme/served": 6, "acme/new": 8}
+# The queue's line is within the overlap the next run reads again.
+expected = (({}, 0), (outside, 2), (outside, 1))
 program, *mutants = sys.argv[1:]
 got = rehearse(program)
 assert got == expected, got

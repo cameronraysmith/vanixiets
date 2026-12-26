@@ -3,11 +3,14 @@
 # reports each push to nixbot, whose journal names the commit, and gitea-mq's
 # journal names each commit it landed. nixbot's builds would not do: a second
 # pull request with the content of a closed one takes over that one's build,
-# which then reads as a build of a push to main.
+# which then reads as a build of a push to main. QueueJournalUnread reports
+# lines of either journal the probe cannot read, and HostProbeStale a probe
+# that writes nothing.
 { config, lib, ... }:
 let
   schema = config.flake.lib.otelCollectorSchema;
   seriesName = "vanixiets_queue_outside_push_timestamp_seconds";
+  unreadSeriesName = "vanixiets_queue_bypass_unread_lines";
   writer = "queue-bypass";
   # GitHub's repository id, which nixbot's journal gives, to owner/name.
   repositories = {
@@ -17,7 +20,7 @@ let
 in
 {
   flake.lib.queueBypassProbe = {
-    inherit seriesName repositories;
+    inherit seriesName unreadSeriesName repositories;
   };
 
   flake.modules.nixos.queue-bypass-probe =
@@ -30,8 +33,11 @@ in
     {
       assertions = [
         {
-          assertion = lib.elem seriesName schema.nodeExporterKeep;
-          message = "queue-bypass-probe: nodeExporterKeep must keep ${seriesName}, or MainMovedOutsideQueue never sees a push.";
+          assertion = lib.all (name: lib.elem name schema.nodeExporterKeep) [
+            seriesName
+            unreadSeriesName
+          ];
+          message = "queue-bypass-probe: nodeExporterKeep must keep ${seriesName} and ${unreadSeriesName}, or their alerts never see them.";
         }
         {
           assertion =

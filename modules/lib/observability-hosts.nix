@@ -100,6 +100,8 @@
               "postgresqlBackup-niks3"
               "postgresqlBackup-nixbot"
               "postgresqlBackup-omnigent"
+              "queue-bypass-probe"
+              "queue-delivery-probe"
               "r2-usage"
               "rauthy-main-backup-check"
               "release-record"
