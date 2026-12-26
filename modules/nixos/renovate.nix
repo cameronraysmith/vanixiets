@@ -1,6 +1,9 @@
 # Self-hosted Renovate for cameronraysmith/vanixiets on magnetite
 # (openspec change stand-up-renovate-on-magnetite).
 #
+# Off: this repository's Git history is written from another one, so a branch
+# or a merge of Renovate's here would part the two.
+#
 # Credential generator catalog:
 #   - renovate-github-app-secret-key/key.pem: manual `clan vars set` (GitHub App PEM)
 #
@@ -93,7 +96,7 @@ in
     in
     {
       vanixiets.secrets.renovate-github-app-secret-key = {
-        files."key.pem" = { };
+        files."key.pem".deploy = cfg.enable;
         script = ''
           echo "renovate GitHub App private key: populate via clan vars set" >&2
           exit 1
@@ -101,7 +104,7 @@ in
       };
 
       services.renovate = {
-        enable = true;
+        enable = false;
         package = serviceRenovate;
         schedule = "*-*-* *:17:00";
         runtimePackages = [

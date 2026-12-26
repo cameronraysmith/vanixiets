@@ -8,6 +8,10 @@ sidebar:
 vanixiets builds on [nixbot](https://github.com/Mic92/nixbot) running on magnetite, lands changes through the gitea-mq merge queue, and deploys through hercules-ci-style effects.
 The GitHub Actions release, docs-deploy and pull request workflows are retired; git history restores them.
 
+nixbot builds vanixiets's checks in `sciexp/orbifold`, from which the public repository is written.
+In the public repository it builds nothing and runs no effect, because its project for it is disabled (`flake.lib.nixbotProjects`).
+What this page says of nixbot's builds and effects describes them while that project is enabled.
+
 ## The rule: secrets are only held by code from main
 
 Effects are the only CI programs that receive deploy secrets (the Cloudflare API token, the GitHub release token, the R2 token for browser evidence, and the flake updater App's key).
@@ -406,6 +410,9 @@ Also, nixbot scopes secrets per repository rather than per effect, so any effect
 The per-trigger `secrets` list is a convention that review enforces.
 
 ## Dependency updates
+
+Renovate's unit on magnetite is switched off, because it writes to the public repository, which is written from `sciexp/orbifold`.
+What follows describes it as it runs when `services.renovate.enable` is true.
 
 [Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads its repository configuration from `.github/renovate.json`.
 It acts as its own GitHub App, `vanixiets-renovate`, installed on this repository only.
