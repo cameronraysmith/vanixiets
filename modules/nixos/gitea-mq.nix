@@ -22,8 +22,10 @@
 # operator later added nixbot/effects so landing waits for effects to finish.
 # gitea-mq prefers the non-empty forge-required list, so requiredChecks below
 # is an inactive fallback for vanixiets and the gate of a repository whose plan
-# offers no rulesets. It must match all three contexts for both:
-# an empty forge list must not silently weaken the landing gate.
+# offers no rulesets. It holds all three contexts for both, since an empty
+# forge list must not silently weaken the landing gate, and orbifold/commits,
+# which only sciexp/orbifold gets: vanixiets does not wait for it, and with an
+# empty forge list would land nothing until its ruleset is back.
 # Pull-request and batch builds, where effects are gated off, still post
 # nixbot/effects: they build the dependencies of every gated onPush effect
 # and every onEvent/onSchedule effect as checks (nixbot effect_checks.py
@@ -103,6 +105,7 @@
           "nixbot/nix-eval"
           "nixbot/nix-build"
           "nixbot/effects"
+          "orbifold/commits"
         ];
         # Settle window (local patch): wait 15 s after the newest enqueue
         # before forming a batch, capped at 2 min from the oldest. Unpatched,
@@ -206,8 +209,9 @@
                 "nixbot/nix-eval"
                 "nixbot/nix-build"
                 "nixbot/effects"
+                "orbifold/commits"
               ];
-            message = "services.gitea-mq.requiredChecks must be exactly nixbot/nix-eval, nixbot/nix-build, and nixbot/effects to match the authoritative ruleset without weakening the fallback per ${adr}";
+            message = "services.gitea-mq.requiredChecks must be exactly nixbot/nix-eval, nixbot/nix-build, and nixbot/effects, which the authoritative ruleset requires, and orbifold/commits, or the fallback is weaker than the gate it stands in for per ${adr}";
           }
           {
             assertion = !(config.systemd.services.gitea-mq.environment ? GITEA_MQ_MERGE_LABEL);

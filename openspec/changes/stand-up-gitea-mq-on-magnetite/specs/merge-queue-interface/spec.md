@@ -22,16 +22,17 @@ It SHALL answer connections from outside the tincr mesh with the refusal of `fla
 
 ### Requirement: The four landing settings are evaluated values guarded by an assertion
 
-The machine's evaluated configuration SHALL carry the queue's batch maximum as `20`, its up-to-date shortcut as enabled, its configured fallback required checks as exactly `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`, and no override of the merge label on the queue's unit, and SHALL refuse to evaluate when the merged configuration differs from those values.
+The machine's evaluated configuration SHALL carry the queue's batch maximum as `20`, its up-to-date shortcut as enabled, its configured fallback required checks as exactly `nixbot/nix-eval`, `nixbot/nix-build`, `nixbot/effects`, and `orbifold/commits`, and no override of the merge label on the queue's unit, and SHALL refuse to evaluate when the merged configuration differs from those values.
 For `cameronraysmith/vanixiets` the configured fallback is not the operative required set: the queue consults it only when the forge names no required check, and the ruleset requirement below keeps the forge's set non-empty.
 For a private repository to which the forge's plan refuses branch rules, the queue SHALL require the configured fallback, and SHALL recognise that case by the forge's own refusal of the plan alone; any other failed lookup SHALL queue nothing.
-The ruleset is authoritative, and the fallback SHALL match its three required external contexts so an empty forge list cannot silently weaken the gate.
+The ruleset is authoritative, and the fallback SHALL hold its three required external contexts so an empty forge list cannot silently weaken the gate.
+`orbifold/commits` is posted for `sciexp/orbifold` alone, so `cameronraysmith/vanixiets` SHALL NOT wait for it while the forge names its checks, and SHALL land nothing should the forge's list be empty.
 Requiring `nixbot/effects` SHALL remain coupled to default-branch `nixbot.toml::effects_on_pull_requests = true` and a non-empty effect set; an empty set returns before `effects_started` in nixbot's `nixbot/nixbot/effects_run.py::enqueue_effects`, leaving the required context unposted and a PR blocked indefinitely.
 
 #### Scenario: The evaluated options are read
 
 - **WHEN** the queue's options are read from the host's evaluated configuration
-- **THEN** the batch maximum is `20`, the up-to-date shortcut is enabled, the configured fallback required checks are exactly the three build-service contexts, and the unit's environment carries no merge-label attribute
+- **THEN** the batch maximum is `20`, the up-to-date shortcut is enabled, the configured fallback required checks are exactly the three build-service contexts and `orbifold/commits`, and the unit's environment carries no merge-label attribute
 
 #### Scenario: Another module forces a different value
 
@@ -41,7 +42,7 @@ Requiring `nixbot/effects` SHALL remain coupled to default-branch `nixbot.toml::
 #### Scenario: The forge's plan refuses branch rules
 
 - **WHEN** GitHub answers the lookup of a repository's branch rules with 403 and "Upgrade to GitHub Pro or make this repository public to enable this feature."
-- **THEN** a pull request lands only with the three configured contexts green, and the log names the repository once per start
+- **THEN** a pull request lands only with every configured context green, and the log names the repository once per start
 
 #### Scenario: The lookup of branch rules fails otherwise
 
