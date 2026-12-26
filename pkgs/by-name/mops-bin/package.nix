@@ -21,7 +21,8 @@
   versionCheckHook,
 }:
 let
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "mops-bin"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "mops-bin"; })
     pin
     pinPlan
     ;

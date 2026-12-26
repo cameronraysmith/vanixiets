@@ -13,6 +13,7 @@
 #
 # Performance: cross-compilation at native speed (no QEMU), push skips unchanged layers
 {
+  config,
   inputs,
   lib,
   withSystem,
@@ -51,7 +52,7 @@ in
 
       nix2container = inputs.nix2container.packages.${system}.nix2container;
       skopeo-nix2container = inputs.nix2container.packages.${system}.skopeo-nix2container; # has nix: transport
-      mkMultiArchManifest = pkgs.callPackage ../../lib/mk-multi-arch-manifest.nix { };
+      mkMultiArchManifest = config.flake.lib.mkMultiArchManifest pkgs;
 
       # Target architectures: system name, pkgsCross instance, OCI arch label
       allTargets = {

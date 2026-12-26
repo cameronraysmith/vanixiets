@@ -226,7 +226,7 @@
   # allow-import-from-derivation is deliberately unset: with accept-flake-config
   # a value here overrides both the command line and nixbot's NIX_CONFIG.
   #
-  # Keep the substituters in sync with lib/caches.nix, which machine modules use.
+  # Keep the substituters in sync with modules/lib/caches.nix, which machine modules use.
   nixConfig = {
     extra-substituters = [
       "https://cache.nixos.org"

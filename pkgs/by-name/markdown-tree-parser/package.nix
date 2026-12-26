@@ -13,7 +13,9 @@
 }:
 let
   inherit
-    ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "markdown-tree-parser"; })
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+      name = "markdown-tree-parser";
+    })
     pin
     pinPlan
     ;

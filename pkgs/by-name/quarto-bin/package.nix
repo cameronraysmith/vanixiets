@@ -14,7 +14,8 @@
 
 let
   inherit (stdenv.hostPlatform) system;
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "quarto-bin"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "quarto-bin"; })
     pin
     pinPlan
     ;

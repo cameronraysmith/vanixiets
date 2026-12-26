@@ -26,7 +26,7 @@
   yq-go,
 }:
 let
-  groups = import ../../../lib/plugin-groups.nix;
+  groups = import ../../../modules/lib/_plugin-groups.nix;
   repoRoot = ../../..;
 
   strayManifests = lib.concatMap (

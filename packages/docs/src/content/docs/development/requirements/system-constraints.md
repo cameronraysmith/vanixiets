@@ -288,7 +288,7 @@ Constraints are organized by category and include rationale, implications, and m
 
 **Limitations**:
 - Cannot share helper functions across modules via imports
-- Shared code must be in lib/ or passed via module system
+- Shared code must be exported by a module as `flake.lib.<name>` or passed via module system
 
 ### Namespace organization
 

@@ -2,7 +2,7 @@
 # (readDir over a source path, so no import-from-derivation). `all` holds every
 # group directory; `skills` the groups that carry `.apm/skills`.
 let
-  root = ../modules/home/ai/plugins;
+  root = ../home/ai/plugins;
   entries = builtins.readDir root;
   all = builtins.filter (n: entries.${n} == "directory") (builtins.attrNames entries);
 in

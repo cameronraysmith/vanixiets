@@ -21,7 +21,8 @@
   SDL2,
 }:
 let
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "impressive"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "impressive"; })
     pin
     pinPlan
     ;

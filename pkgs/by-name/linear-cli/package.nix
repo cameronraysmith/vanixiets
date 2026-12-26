@@ -10,7 +10,8 @@
   versionCheckHook,
 }:
 let
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "linear-cli"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "linear-cli"; })
     pin
     pinPlan
     ;

@@ -20,7 +20,10 @@
   versionCheckHook,
 }:
 let
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "langfuse-cli"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+      name = "langfuse-cli";
+    })
     pin
     pinPlan
     ;

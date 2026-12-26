@@ -20,7 +20,8 @@
 }:
 let
   inherit (stdenv.hostPlatform) system;
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "moshi-hook"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "moshi-hook"; })
     pin
     pinPlan
     ;

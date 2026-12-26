@@ -16,7 +16,8 @@
   zlib,
 }:
 let
-  inherit ((import ../../../lib/pins.nix { inherit lib; }).load ./pin.json { name = "git-xet"; })
+  inherit
+    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "git-xet"; })
     pin
     pinPlan
     ;

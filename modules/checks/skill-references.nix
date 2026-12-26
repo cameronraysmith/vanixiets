@@ -8,7 +8,7 @@
 # of apm-skills-compose, which every home activation needs.
 #
 # One system: the skills do not depend on the platform.
-{ lib, ... }:
+{ self, lib, ... }:
 {
   perSystem =
     {
@@ -18,7 +18,7 @@
       ...
     }:
     let
-      groups = import ../../lib/plugin-groups.nix;
+      groups = self.lib.pluginGroups;
       plugins = builtins.path {
         path = groups.root;
         name = "apm-plugins";
