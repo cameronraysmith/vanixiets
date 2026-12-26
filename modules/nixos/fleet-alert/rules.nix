@@ -116,7 +116,7 @@ in
       # design D11).
       enormousTests ? config.flake.lib.enormousTests,
       # Parameters so devloop-ingest's convergenceRule case can render
-      # ConvergenceBehind over fixture hosts: the wave plan, `enrolled`,
+      # ConvergenceBehind over fixture hosts: `hosts`, `enrolled`,
       # `observeOnly` and `laptops` of flake.lib.fleetConvergence, and each
       # host's system.
       convergence ? config.flake.lib.fleetConvergence,
@@ -304,9 +304,9 @@ in
         "CASE WHEN ${column} <= ${toString l.small} THEN 'small' WHEN ${column} <= ${toString l.medium} THEN 'medium' WHEN ${column} <= ${toString l.large} THEN 'large' WHEN ${column} <= ${toString l.enormous} THEN 'enormous' ELSE 'over enormous' END";
 
       # ConvergenceBehind's host table: one VALUES tuple per host of the
-      # wave plan with its machine check, its holding time in seconds (2 h
-      # times its wave number, or for a laptop 24 h of reporting) and
-      # whether it converges, enrolled and not observe-only. A host that
+      # plan with its machine check, its holding time in seconds (4 h, or for
+      # a laptop 24 h of reporting) and whether it converges, enrolled and not
+      # observe-only. A host that
       # does not converge stays listed, so the holding times are rendered
       # and checked before any host is enrolled. The converging hosts, their
       # machine checks and laptops are also rendered as IN lists, `false`
@@ -315,14 +315,13 @@ in
       convergenceHosts =
         let
           inherit (convergence)
-            waves
+            hosts
             enrolled
             observeOnly
             laptops
             ;
-          names = lib.concatLists waves;
           row =
-            wave: name:
+            name:
             let
               system = machineSystems.${name};
               class = if lib.hasSuffix "-darwin" system then "darwin" else "nixos";
@@ -331,10 +330,10 @@ in
             {
               inherit name laptop;
               attr = "checks.${system}.${class}-${name}";
-              holding = if laptop then 86400 else 7200 * wave;
+              holding = if laptop then 86400 else 14400;
               converging = lib.elem name enrolled && !lib.elem name observeOnly;
             };
-          rows = lib.concatLists (lib.imap1 (wave: map (row wave)) waves);
+          rows = map row hosts;
           converging = lib.filter (r: r.converging) rows;
           inList =
             column: values:
@@ -343,8 +342,8 @@ in
             else
               "${column} IN (${lib.concatMapStringsSep ", " (v: "'${v}'") values})";
         in
-        assert lib.assertMsg (names != [ ] && lib.all (n: builtins.match "[a-z0-9-]+" n != null) names)
-          "fleetAlertRules: the convergence waves must name hosts matching [a-z0-9-]+, so the VALUES list needs no escape; got ${builtins.toJSON waves}";
+        assert lib.assertMsg (hosts != [ ] && lib.all (n: builtins.match "[a-z0-9-]+" n != null) hosts)
+          "fleetAlertRules: the converging hosts' names must match [a-z0-9-]+, so the VALUES list needs no escape; got ${builtins.toJSON hosts}";
         {
           values = lib.concatMapStringsSep ", " (
             r:
@@ -1106,6 +1105,20 @@ in
         # plan or exceeds the limit. Whether a host reports is the
         # evaluator's job, not the query's: rows are labelled host_name, and
         # the evaluator holds the instance of a host that is not reporting.
+        # What the host runs comes from the deploy record and what it should
+        # run from the releases on `deploy`, never from its comin, which shows
+        # no error when the branch it follows is not moved or is gone.
+        # magnetite is judged by the evaluator it runs itself, so a magnetite
+        # that stays behind is judged by the rule of the system it runs. A host
+        # that is behind and silent is not named here: RuleSignalMissing names
+        # an always-on one, AlertEvaluatorSilent, from cinnabar, a silent
+        # magnetite, and nothing a laptop.
+        # Every server is due after 4 h. Only a wait for a push deploy or for a
+        # machine key writes a `waiting` line, which excludes the host here and
+        # puts it on the daily list. A host whose gate waits for running builds
+        # or for a laptop's user writes none, so it is named here once due,
+        # and never on the daily list, whose silence does not mean that
+        # nothing waits.
         # A release counts as older than the holding time by its commit time,
         # which the signer's machine set: a clock that is ahead delays the
         # alert by as much, one that is behind brings it forward, and
@@ -1146,7 +1159,7 @@ in
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "This server should have taken a release by itself by now, and still runs something older. Nobody holds it back and it waits for nothing. On the server, read `sudo comin status` and the end of /var/log/fleet-converge-gate.log: they say whether fetching, building or accepting the release failed, or whether comin is stopped. If several servers are behind, read the last advance-waves run on nixbot's effects page first. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise a deploy of the release with the fleet deployer brings it up to date meanwhile";
+          annotations.summary = "This server should have taken a release by itself by now, and still runs something older. No hold, no missing push deploy and no missing machine key keeps it back. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power; the end of /var/log/fleet-converge-gate.log on the server says so. Otherwise that log and `sudo comin status` say whether fetching, building or accepting the release failed, or whether comin is stopped. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise a deploy of the release with the fleet deployer brings it up to date meanwhile";
         }
         # The daily list of converging hosts a hold or a wait keeps from
         # converging, one fleet-wide post each morning. The value is the

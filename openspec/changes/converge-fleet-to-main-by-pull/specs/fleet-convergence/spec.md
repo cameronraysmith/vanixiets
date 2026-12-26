@@ -2,14 +2,14 @@
 
 ### Requirement: A converging host comes to run the newest vetted commit by itself
 
-After the operator releases a merged commit, which makes it a vetted commit, every converging host that is reachable, not under a development hold, not waiting for a push deploy and holding the machine key that commit names for it SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it to that host, once its wave is open.
+After the operator releases a merged commit, which makes it a vetted commit, every converging host that is reachable, not under a development hold, not waiting for a push deploy and holding the machine key that commit names for it SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it to that host.
 
 **Scope**: five hosts are planned to converge: pyrite, cinnabar, magnetite, argentum and rosegold. This change's work ends when the first three converge, in that order. argentum and rosegold are enrolled later, if the operator decides so, and until then they are not converging hosts.
 
 **Discharged by**: `fleet-convergence-interface` requirements `Only the advance effect moves the deploy branch, and only forward`, `Each converging host runs comin on the deploy branch and builds nothing` and `The gate accepts a generation only when every rule holds`.
 
 #### Scenario: a release reaches pyrite without a deploy
-- **WHEN** a pull request merges, the build service builds every host's configuration at the merged commit, the operator releases that commit, and pyrite is awake and unheld in an open wave
+- **WHEN** a pull request merges, the build service builds every host's configuration at the merged commit, the operator releases that commit, and pyrite is awake and unheld
 - **THEN** pyrite runs that commit's configuration within one poll interval plus its evaluation and settle period, and its deploy record attributes the commit to convergence
 
 ### Requirement: A merge alone changes no host
@@ -123,44 +123,20 @@ A converging laptop SHALL change configuration by convergence only after an inac
 - **THEN** rosegold keeps its configuration until it has seen 30 minutes of inactivity on mains power
 
 #### Scenario: cinnabar
-- **WHEN** a vetted commit appears and cinnabar's wave is open
+- **WHEN** a vetted commit appears
 - **THEN** cinnabar switches without waiting for inactivity
 
-### Requirement: Convergence proceeds in waves and halts on a failure
+### Requirement: Every converging host takes a release by itself
 
-The converging hosts SHALL be ordered in waves: pyrite and argentum, then cinnabar, then rosegold, then magnetite. A host SHALL converge to a vetted commit only after every reachable host of the earlier waves converged to it and passed its health check, not counting an observing host or a host not yet enrolled. A laptop of an earlier wave that was switched off since before the release SHALL delay later waves only until it has been silent for 24 hours. Any other silent host of an earlier wave SHALL hold the later waves until a person acts, and `ConvergenceBehind` SHALL then name the servers that wait. A failed health check in any wave SHALL stop the commit reaching later waves. A release that its signer sent to all servers at once is not held by the waves, and `just release` sends every release so.
+A vetted commit SHALL be offered to every converging host at once. No host SHALL wait for another, whether that host converged, rejected the commit, is silent or is held.
 
-**Commentary**: the waves order convergence only. A deploy through the deployer is not held by them, and after a release it is the normal route for a server that is awake; the waves then serve a release that nobody pushes. What that gives up is the order: a pushed release reaches magnetite with no other host having taken it first, protected by that deploy's own health check and rollback alone.
+**Commentary**: each host's own health check and return protect it. No host has shown a fault in the release before the others meet it.
 
-**Discharged by**: `fleet-convergence-interface` requirements `Waves are refs advanced by a scheduled effect`, `A release goes to every server at once`, `Only a laptop that was off since before a release is skipped`, `The wave observations are written on magnetite from the store`, `The waves are pyrite and argentum, cinnabar, rosegold, magnetite`, `magnetite is alone in the last wave` and `An observe-only host neither holds its wave nor raises ConvergenceBehind`.
+**Discharged by**: `fleet-convergence-interface` requirements `A release goes to every server at once` and `An observe-only host takes no release and raises no ConvergenceBehind`.
 
 #### Scenario: pyrite fails its health check
-- **WHEN** pyrite, in the first wave, converges to a vetted commit and fails its health check
-- **THEN** cinnabar, rosegold and magnetite do not converge to that commit, and pyrite's rejection is announced at high priority
-
-#### Scenario: cinnabar waits for both platforms
-- **WHEN** argentum converged to a vetted commit and pyrite, reachable, has not
-- **THEN** cinnabar does not converge to it until pyrite converged and passed its health check
-
-#### Scenario: argentum sleeps through a merge
-- **WHEN** pyrite converged to a vetted commit, and argentum has been suspended since before the commit appeared
-- **THEN** cinnabar converges to it no later than 25 hours after pyrite converged, and argentum is reported as unreachable
-
-#### Scenario: argentum is an observing host
-- **WHEN** pyrite converged to a vetted commit and passed its health check, and argentum is an observing host
-- **THEN** cinnabar converges to it without waiting for argentum
-
-#### Scenario: magnetite comes last
-- **WHEN** a vetted commit appears and every other converging host converged to it and passed its health check
-- **THEN** only then may magnetite converge to it
-
-#### Scenario: the Macs are not enrolled
-- **WHEN** pyrite, cinnabar and magnetite converge and argentum and rosegold are not enrolled, and pyrite converged to a vetted commit and passed its health check
-- **THEN** cinnabar converges to it without waiting for argentum, and magnetite converges to it once cinnabar has converged and passed its health check, without waiting for rosegold
-
-#### Scenario: a release is pushed to magnetite
-- **WHEN** the operator has released a merged commit and a requester has the deployer deploy it to magnetite before pyrite or cinnabar converged to it
-- **THEN** magnetite runs it at once, and no wave is violated, because the waves order convergence and not deploys
+- **WHEN** pyrite converges to a vetted commit and fails its health check
+- **THEN** pyrite returns to its previous configuration, its rejection is announced at high priority, and cinnabar and magnetite converge to that commit under their own rules
 
 ### Requirement: The build host does not change configuration under running builds
 
@@ -169,7 +145,7 @@ magnetite, where the build service runs, SHALL NOT change configuration by conve
 **Discharged by**: `fleet-convergence-interface` requirement `The gate on magnetite refuses while nixbot has builds pending or running`.
 
 #### Scenario: a merge queue batch is building
-- **WHEN** magnetite's wave is open for a vetted commit while the build service is building the next batch
+- **WHEN** a vetted commit appears while the build service is building the next batch
 - **THEN** magnetite keeps its configuration until the build service has nothing pending or running, and then converges
 
 ### Requirement: A host that fails its health check after converging returns to its previous configuration
@@ -226,12 +202,12 @@ Each converging host's running configuration, the merged commit it matches, how 
 
 ### Requirement: A host left behind raises an alert
 
-A converging host that reports to the telemetry store, is neither held nor waiting for a push deploy or for its machine key, and does not run the configuration of the newest vetted commit its wave has had time to take SHALL raise an alert, after 2 hours per wave if it is not a laptop, or after 24 hours of reporting if it is a laptop.
+A converging host that reports to the telemetry store, is neither held nor waiting for a push deploy or for its machine key, and does not run the configuration of the newest vetted commit it has had time to take SHALL raise an alert, after 4 hours if it is not a laptop, or after 24 hours of reporting if it is a laptop.
 
-**Discharged by**: `fleet-convergence-interface` requirements `ConvergenceBehind fires for a reporting, unheld host whose system is behind its wave's target` and `ConvergenceBehind's target follows the host's wave`.
+**Discharged by**: `fleet-convergence-interface` requirements `ConvergenceBehind fires for a reporting, unheld host whose system is behind its target` and `ConvergenceBehind's target is the newest release older than the host's holding time`.
 
 #### Scenario: cinnabar is stuck
-- **WHEN** cinnabar, in the second wave, reports to the telemetry store, is unheld, and has not converged to a vetted commit made 5 hours earlier
+- **WHEN** cinnabar reports to the telemetry store, is unheld, and has not converged to a vetted commit made 5 hours earlier
 - **THEN** an alert names cinnabar and the vetted commit it lacks
 
 #### Scenario: built merges await a release
@@ -302,13 +278,13 @@ A converging host SHALL judge a release by the steering keys of the configuratio
 
 ### Requirement: A change two hosts must agree on is released in two steps or deployed to all at once
 
-A change to a configuration value that two or more hosts must hold alike to keep working together, a secret value they share among them, SHALL reach those hosts in one of two ways: in two releases, the first making each of them accept both the old value and the new, and the second dropping the old once each runs the first; or in one release that reaches every reachable one of them at once, signed for all servers at once or deployed by the deployer.
+A change to a configuration value that two or more hosts must hold alike to keep working together, a secret value they share among them, SHALL reach those hosts in one of two ways: in two releases, the first making each of them accept both the old value and the new, and the second dropping the old once each runs the first; or in one release, which every reachable one of them takes by itself or from the deployer.
 
-**Reason**: the waves keep hosts on different vetted commits for hours, and a host asleep keeps an older one for longer. Two hosts whose values disagree stop working together for that time; a first-wave host that can no longer report then counts as unreachable and delays the later waves. Decided on 2026-12-23 as a default the operator can overrule.
+**Reason**: hosts take a vetted commit minutes apart, and a host that is asleep, in use or building keeps an older one for longer. Two hosts whose values disagree stop working together for that time. Decided on 2026-12-23 as a default the operator can overrule.
 
 **Commentary**: under the second way a host that was unreachable takes the release when it returns and disagrees with the others until then. Where that is not acceptable, the first way is the one to use.
 
-**Discharged by**: the operator's procedure for such a change, with a release to all servers at once or the deployer's deploy for the second way. No check enforces it.
+**Discharged by**: the operator's procedure for such a change, with one release or the deployer's deploy for the second way. No check enforces it.
 
 #### Scenario: a shared secret value is replaced in two releases
 - **WHEN** a secret value that cinnabar and magnetite share is replaced by a release after which both accept the old value and the new, and, once both run it, by a second release that drops the old value
@@ -316,7 +292,7 @@ A change to a configuration value that two or more hosts must hold alike to keep
 
 #### Scenario: a mesh setting is deployed to every host at once
 - **WHEN** a release changes a setting of the overlay network that every host must hold alike, and a requester has the deployer deploy it to every reachable host as soon as it is released
-- **THEN** the reachable hosts change within one deploy's time of each other, and no host waits for an earlier wave's 2 hours
+- **THEN** the reachable hosts change within one deploy's time of each other, and no host waits for another
 
 ### Requirement: The operator is told once a day of built merges that await a release
 

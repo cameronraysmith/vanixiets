@@ -2,11 +2,11 @@
 
 ### Requirement: This capability states its own trust boundary
 
-The properties in this capability SHALL be read as guarantees only about what the repository declares, what evaluation of the flake and the checks named in its scenarios accept, what the effects `advance-deploy` and `advance-waves` do when nixbot runs them on magnetite, what the release command does at the operator's workstation, and what `fleet-converge-gate` and `fleet-converge-health` do on a converging host. None of these properties is an end-to-end guarantee.
+The properties in this capability SHALL be read as guarantees only about what the repository declares, what evaluation of the flake and the checks named in its scenarios accept, what the effect `advance-deploy` does when nixbot runs it on magnetite, what the release command does at the operator's workstation, and what `fleet-converge-gate` and `fleet-converge-health` do on a converging host. None of these properties is an end-to-end guarantee.
 
 #### Scenario: a harmful commit is merged
 - **WHEN** a commit that breaks a service lands on `main` through the merge queue and is released
-- **THEN** this capability is not violated, because the merge gate is outside its boundary; the first host to converge fails its health check, rolls back, and halts later waves
+- **THEN** this capability is not violated, because the merge gate is outside its boundary; the first host to converge fails its health check, and rolls back
 
 ### Requirement: What lies outside the trust boundary is named
 
@@ -24,7 +24,7 @@ This capability SHALL claim nothing about:
 
 ### Requirement: No effect holds a signing key
 
-`flake.herculesCI` SHALL declare `advance-deploy` under lock `advance-deploy`, as an onPush effect for `main` and as a scheduled effect, with the secrets `FLAKE_UPDATER_APP_ID` and `FLAKE_UPDATER_PRIVATE_KEY` and no other. No effect SHALL declare a secret named `DEPLOY_SIGNING_KEY`, and neither `advance-deploy` nor `advance-waves` SHALL sign a commit.
+`flake.herculesCI` SHALL declare `advance-deploy` under lock `advance-deploy`, as an onPush effect for `main` and as a scheduled effect, with the secrets `FLAKE_UPDATER_APP_ID` and `FLAKE_UPDATER_PRIVATE_KEY` and no other. No effect SHALL declare a secret named `DEPLOY_SIGNING_KEY`, and `advance-deploy` SHALL NOT sign a commit.
 
 **Reason**: a key that an effect holds signs without a person, so a merge would become a deploy, which the behavioral requirement `A merge alone changes no host` forbids. The secret `DEPLOY_SIGNING_KEY` was planned and never created.
 
@@ -32,9 +32,9 @@ This capability SHALL claim nothing about:
 - **WHEN** any effect, `advance-deploy` included, lists `DEPLOY_SIGNING_KEY` among its secrets
 - **THEN** evaluation of `flake.herculesCI` fails naming that effect
 
-#### Scenario: the effects run with no private key
-- **WHEN** `checks.advance-deploy-rehearsal` and `checks.advance-waves-rehearsal` run their programs with no private key in the environment or on disk
-- **THEN** every case passes, and no commit either program creates carries a signature
+#### Scenario: the effect runs with no private key
+- **WHEN** `checks.advance-deploy-rehearsal` runs its program with no private key in the environment or on disk
+- **THEN** every case passes, and no commit the program creates carries a signature
 
 ### Requirement: advance-deploy proposes each built main commit, unsigned
 
@@ -88,13 +88,13 @@ nixbot SHALL build a push to `deploy-signed`, and the end of that build SHALL ru
 
 ### Requirement: Overlapping runs of an advance effect move nothing twice
 
-`advance-deploy` and `advance-waves` SHALL each move a branch by one atomic push without force, so that a run another run overtook is refused and moves nothing. A proposal whose push was refused SHALL be tried once more on the head then read.
+`advance-deploy` SHALL move a branch by one push without force, so that a run another run overtook is refused and moves nothing. A proposal whose push was refused SHALL be tried once more on the head then read.
 
 **Reason**: nixbot applies no lock to scheduled runs, so a scheduled run can overlap another run of the same effect. The proposal that lost may be the newer merge's, which nothing else would propose until the next merge.
 
 #### Scenario: another run moves the branches just before the push
-- **WHEN** `checks.x86_64-linux.advance-deploy-rehearsal` and `checks.x86_64-linux.advance-waves-rehearsal` let another run move the branches between a run's reading and its push
-- **THEN** the overtaken run moves nothing, the overtaken proposal is made once more on the new head, and a mutant that forces its push or pushes its refs one by one fails each rehearsal
+- **WHEN** `checks.x86_64-linux.advance-deploy-rehearsal` lets another run move the branch between a run's reading and its push
+- **THEN** the overtaken run moves nothing, the overtaken proposal is made once more on the new head, and a mutant that forces its push fails the rehearsal
 
 ### Requirement: Only the effect's App pushes to the deploy branch
 
@@ -103,7 +103,7 @@ The rulesets on `deploy` SHALL admit pushes from the effect's App alone, and SHA
 **Reason for no deletion**: among others, with no `deploy` branch the first release ever signed would pass the move again as a first release.
 
 #### Scenario: the operator's own push to deploy
-- **WHEN** a signed release commit is pushed to `deploy` or to `deploy-wave-2` with the operator's forge credentials
+- **WHEN** a signed release commit is pushed to `deploy` with the operator's forge credentials
 - **THEN** the forge refuses the push
 
 ### Requirement: The first proposal and the first release create their branches
@@ -124,33 +124,19 @@ A release commit for *C*, the only kind of commit `deploy` holds, SHALL have *C*
 
 ### Requirement: A release goes to every server at once
 
-`just release` SHALL run the release command with `--all`. The release command SHALL add the trailer `Servers: all at once` only when run with `--all`, and SHALL say before it asks for `yes` which of the two ways the release goes, naming the converging hosts in wave order. For a release that carries it, `advance-deploy` SHALL move `deploy` and every wave ref to it in one atomic push without force, creating a wave ref that does not exist, and SHALL move nothing when a wave ref is not behind it on its first-parent line. For any other release it SHALL move `deploy` alone.
+Every converging host SHALL follow `deploy`, and `advance-deploy` SHALL move no other branch for a release. The release command SHALL name the converging hosts before it asks for `yes`. A release's message SHALL be `deploy: main <sha>` and the trailer `Main: <sha>` alone.
 
-**Reason**: the choice gives up the order of the waves, in which a fault stops at the first host. It is part of the signed message, so nobody can add or remove it after the signature.
+**Commentary**: a rejection by one host holds up no other. Every host keeps its own gate, health check and rollback, and what a fault in a release costs is that every host may meet it before one has shown it. `deploy` holds releases with a second trailer, `Servers: all at once`; `advance-deploy` takes no new one, and a release on top of one is taken.
 
-**Commentary**: a rejection by one host then holds up no other. Every host keeps its own gate and health check. A release of the same commit handed in the other way replaces the one on `deploy-signed` until `deploy` has moved; after that the command refuses to release the commit again. With one atomic push `deploy` stands at such a release without the wave refs only after a person moved one or the plan gained a wave, and `advance-waves` then moves them in order.
-
-#### Scenario: a release to all servers at once
-- **WHEN** `checks.advance-deploy-rehearsal` runs the move for such a release with one wave ref at an earlier release, one behind it or missing, and with no `deploy` branch
-- **THEN** `deploy` and every wave ref stand at it, a second run moves nothing, and `advance-waves` finds every wave ref at `deploy`; the mutants that ignore the trailer, move `deploy` alone, or read the trailer before the signature fail the check
-
-#### Scenario: a wave ref is not behind the release
-- **WHEN** the same check runs with a wave ref beside the release, with one ahead of it, and with one that another run moves beside it just before the push
-- **THEN** no branch moves
-
-#### Scenario: the choice is changed after the signature
-- **WHEN** the head of `deploy-signed` is a signed release to which the trailer was added, or from which it was removed, with its signature kept
-- **THEN** the signature does not verify and nothing moves
-
-#### Scenario: the same commit is released the other way
-- **WHEN** `checks.release-deploy-rehearsal` runs the command with `--all` while `deploy-signed` holds a release of the same commit without it, and the other way round, before `deploy` moved
-- **THEN** the command says what it replaces and hands in the new release; run again the same way, it says the release is already handed in
+#### Scenario: a release carries a second trailer
+- **WHEN** `checks.advance-deploy-rehearsal` runs the move for a signed release with a second trailer, and for a release whose first parent carries one
+- **THEN** the first moves nothing and the second moves `deploy`
 
 ### Requirement: A release is one steering-key signature on one deploy commit
 
 A person at a workstation SHALL start the release command. It SHALL create a release commit only for a commit that `deploy-proposed` proposed, that is an ancestor of `main` as just fetched and that descends from the current `deploy` head's `Main:` commit, sign that one commit with a steering key as an SSH signature in namespace `git`, verify it against `flake.lib.fleetConvergence.signers`, and push it to `deploy-signed`. It SHALL first print the commit and the merges it adds.
 
-**Reason**: one signature releases its `Main:` commit and every merge before it, to every host: not one per merge, and not one per host, since each wave's ref is moved to the same signed commit.
+**Reason**: one signature releases its `Main:` commit and every merge before it, to every host: not one per merge, and not one per host, since every host follows the same branch.
 
 #### Scenario: one touch releases several merges
 - **WHEN** three merges were proposed since the current release, and the operator runs the release command once and gives the PIN and one touch
@@ -159,10 +145,6 @@ A person at a workstation SHALL start the release command. It SHALL create a rel
 #### Scenario: the command refuses what it may not release
 - **WHEN** `checks.release-deploy-rehearsal` runs the command with a stand-in key for a `main` commit that was not proposed, for a proposed commit that is not an ancestor of `main`, for a proposed commit that does not descend from the current release, and with a key that is not among the signers
 - **THEN** each is refused, and nothing is pushed; a mutant that does not compare with `main` signs the second and fails the check
-
-#### Scenario: a later wave takes the same commit
-- **WHEN** `advance-waves` moves `deploy-wave-2` after the first wave converged
-- **THEN** the ref points at the release commit the first wave took, and no signature was made for it
 
 #### Scenario: the touch is withheld
 - **WHEN** the operator starts the release command and does not touch the security key, or gives a wrong PIN
@@ -224,7 +206,7 @@ On every converging host, an activation that changes the content of comin's allo
 
 ### Requirement: Each converging host runs comin on the deploy branch and builds nothing
 
-`flake.lib.fleetConvergence.hosts` SHALL be `flake.lib.fleetDeployer.targets`, magnetite included. `flake.lib.fleetConvergence.enrolled` SHALL be a subset of `hosts`, empty until the first pilot wave starts. `services.comin` SHALL be enabled on each enrolled host and on no other host, and the `fleetConvergence` obligation SHALL be judged on enrolled hosts only.
+`flake.lib.fleetConvergence.hosts` SHALL be `flake.lib.fleetDeployer.targets`, magnetite included. `flake.lib.fleetConvergence.enrolled` SHALL be a subset of `hosts`, empty until the first pilot starts. `services.comin` SHALL be enabled on each enrolled host and on no other host, and the `fleetConvergence` obligation SHALL be judged on enrolled hosts only.
 
 #### Scenario: nothing enrolled
 - **WHEN** every machine check evaluates with `enrolled` empty
@@ -492,7 +474,7 @@ The gate SHALL refuse a generation unless its deploy commit has exactly the file
 
 On a host tagged `laptop`, the gate SHALL refuse unless the host is on AC power and the console has been idle for at least 1800 s. A console SHALL count as idle at once while no session is active on it, while its active session is locked (logind's `LockedHint`), and while its active session is a login screen (`Class` `greeter`). Only the active session of the seat `seat0` SHALL be read, so a login over SSH neither keeps a locked desktop in use nor makes an unlocked one idle.
 
-**Reason**: a desktop need not set logind's idle hint, and pyrite's does not, so a host that only read the hint would take no release while anyone is logged in, and every later wave would wait for it.
+**Reason**: a desktop need not set logind's idle hint, and pyrite's does not, so a host that only read the hint would take no release while anyone is logged in.
 
 #### Scenario: laptop conditions over fixtures
 - **WHEN** the gate check judges a laptop active 60 s ago, and a laptop idle for 2000 s on battery
@@ -776,7 +758,7 @@ On a NixOS converging host, comin's operation for its branch SHALL be `test`. Af
 
 **Order**: confirm first, then the start-up system, then the convergence line. If the watcher's window ended first, its verdict stands and it returns the host, and a start-up system set before a refused confirmation would start a rolled-back release at the next restart. A crash between the confirmation and the start-up step starts the previous confirmed system, which is safe and only older.
 
-**Commentary**: when the start-up step fails the release is healthy and running, so nothing rolls back; the host writes no convergence line, later waves wait for it, and the post is what reports it, since `ConvergenceBehind` reads the running system and sees a current host. After a restart before the verdict comin counts the release as deployed and does not repeat it, so the host stays behind until the next release and `ConvergenceBehind` reports it. The system profile then holds one generation per confirmed release and per push deploy, so `nixos-rebuild switch --rollback` goes back one of them. Until it is confirmed a release is kept from garbage collection by comin's root for the generation it built last and, once activated, by the running system's root.
+**Commentary**: when the start-up step fails the release is healthy and running, so nothing rolls back; the host writes no convergence line, and the post is what reports it, since `ConvergenceBehind` reads the running system and sees a current host. After a restart before the verdict comin counts the release as deployed and does not repeat it, so the host stays behind until the next release and `ConvergenceBehind` reports it. The system profile then holds one generation per confirmed release and per push deploy, so `nixos-rebuild switch --rollback` goes back one of them. Until it is confirmed a release is kept from garbage collection by comin's root for the generation it built last and, once activated, by the running system's root.
 
 #### Scenario: a restart between the activation and the verdict
 - **WHEN** `vmTests.x86_64-linux.fleet-convergence` restarts its target after comin activated a release and before the health check gave its verdict
@@ -802,7 +784,7 @@ On a NixOS converging host, comin's operation for its branch SHALL be `test`. Af
 
 When no generation is pending, `fleet-converge-gate` SHALL append, once, a convergence line with `"activated": false` for the release of comin's newest built generation, exactly when all of the following hold under the deploy record's lock, held from the first read to the write: comin built that generation, and its system is the one of comin's last deployment; that deployment has ended, as done or as failed, comin has no generation to deploy and deploys nothing, and of the record's converged and rejected lines for the deployment the newest is its convergence line; no verdict but a confirmation is on disk for a deployment recorded as failed, so that a failed deployment that nobody judged is taken as its last line says; the host runs that system and starts from it; no hold is active, and no rollback watcher and no activation runs; the record holds no convergence line for the release and no rejected line for its `Main:` commit; that commit descends from or equals the host's newest attributed commit; the host holds the machine key it names, or else it waits for that key as for a release that is pending; and the host is not observe-only. The rules that keep an activation away from a person at a laptop or from nixbot's builds SHALL NOT delay the line, and nothing SHALL be activated, confirmed or set to start. The running and the start-up system SHALL be read last, after the hold, the watcher and the activation and directly before the write: read first, they could be the ones from before an activation that then ended unseen.
 
-**Reason**: comin does not submit a generation whose system equals its last deployment. Without a line for the release every later wave would wait for this host until a release that changes its system.
+**Reason**: comin does not submit a generation whose system equals its last deployment. Without a line for the release nothing would show that the host has it.
 
 When only the running or the start-up system differs, because a push deploy or a rollback moved the host since, the gate SHALL log once per release that comin does not deploy it. `ConvergenceBehind` SHALL fire for a host that runs another system than its target release's, also when comin deployed that release's system before.
 
@@ -822,7 +804,7 @@ When only the running or the start-up system differs, because a push deploy or a
 
 At each timer run `fleet-converge-gate` SHALL finish an interrupted confirmation, only while no convergence line names the release. While an accepted verdict for the release is on disk and the host runs it, it SHALL repeat the start-up step and write the convergence line. After a restart it SHALL write that line when the running system, the start-up system and comin's last deployment, recorded as done, all name the release and no rejected line does. Otherwise it SHALL write nothing. The running and the start-up system SHALL be read last, after the hold, the watcher and the activation, and the running system again after the start-up step, directly before the line is written.
 
-**Reason**: a host that stops between the start-up step and the convergence line runs a confirmed release that is its start-up system, with no line to say so. Later waves would wait for it, and nothing would report it, since `ConvergenceBehind` reads the running system. The start-up step and the line are safe to repeat.
+**Reason**: a host that stops between the start-up step and the convergence line runs a confirmed release that is its start-up system, with no line to say so, and nothing would report it, since `ConvergenceBehind` reads the running system. The start-up step and the line are safe to repeat.
 
 **Built**: in the commit `feat(fleet-convergence): start only from a release that was confirmed`; task 5.12.
 
@@ -864,88 +846,12 @@ When the gate armed a watcher for a release and comin's acceptance then failed, 
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` runs a pass over a fixture in which the gate's own watcher runs for a release whose acceptance failed, with comin idle and showing another deployment, and again with comin deploying, with comin showing that release as its next deployment, and with the running system changed since the arming
 - **THEN** the first pass ends the watcher and logs it, and the other three leave it running; a watcher the gate did not arm is left in every case
 
-### Requirement: Waves are refs advanced by a scheduled effect
+### Requirement: An observe-only host takes no release and raises no ConvergenceBehind
 
-`flake.lib.fleetConvergence.waves` SHALL list every converging host in exactly one wave. `advance-waves`, scheduled every hour, SHALL fast-forward `deploy-wave-<k>` only to a `deploy` commit that every converging wave *k*-1 host it does not skip has a convergence line for, with no rejected line for it from a converging host. It SHALL report skips and halts in its run output, push no new commit, and never move a wave ref backwards.
-
-**Cadence**: hourly, at minute 5, since 2026-12-23; every 15 minutes before. nixbot evaluates every schedule a commit declares on every build of it, about 450 MB each, so a wave follows within about an hour of the one before it.
-
-**No soak**: a convergence line follows a passing health check, so it is enough whatever its age.
-
-#### Scenario: a rejection in the first wave
-- **WHEN** `checks.advance-waves-rehearsal` runs with a rejected line from pyrite for the `Main:` commit of `deploy`'s head
-- **THEN** `advance-waves` leaves every later wave ref where it was, prints the halt in its run output and exits 0; the rejection itself is posted at high priority by pyrite's watcher
-
-### Requirement: Only a laptop that was off since before a release is skipped
-
-`advance-waves` SHALL skip a host for a commit only when it is tagged `laptop`, has been silent for 24 h, and its last report precedes, by more than the 60 s clock skew, the committer time of the first release it has no convergence line for. Every other silent host SHALL halt the waves after it. The run output SHALL name each halting host, since when it is silent and what a person can do, and SHALL say when a wave moves to a commit no host of the wave before has a line for.
-
-**Terms**: the first release a host has no line for is the oldest one, up to the commit, that is newer than its newest convergence line, or, with no line at all, the oldest one ahead of the later wave's ref. A host with no report in the 30 days the store keeps counts as silent since ever, so a laptop that hung on a release and that nobody touched for 30 days is skipped. What a person can do is start the host, deploy the release to it, or take it out of `enrolled`.
-
-**Reason**: a host that took a release, hung before its verdict and went silent looks like one that was away. Skipping it for silence alone would hand the release to the next server after a day, and a later release contains the earlier one's fault.
-
-#### Scenario: a first-wave laptop sleeps
-- **WHEN** `checks.advance-waves-rehearsal` runs with pyrite's convergence line 3 h old and argentum, with no line, silent since an hour before the release
-- **THEN** `deploy-wave-2` advances to the commit and argentum is reported as skipped
-
-#### Scenario: a laptop hangs on a release and a later one contains it
-- **WHEN** the same check runs with pyrite silent for 25 h, its newest line for a release 50 h old, and releases made 40 h and 20 h ago, once with `deploy` at each of the two
-- **THEN** `deploy-wave-2` stays both times, and the run output names pyrite, its last report and what a person can do
-
-#### Scenario: a laptop was off before the release
-- **WHEN** the same check runs with pyrite last reporting after its line for the release made 40 h ago and before the one made 20 h ago, and again with it last reporting before both and no line for either
-- **THEN** pyrite is skipped for the newer release in the first case and for both in the second
-
-#### Scenario: a server goes silent
-- **WHEN** the same check runs with cinnabar, not tagged `laptop`, silent since after a release, since before it, or never seen
-- **THEN** `deploy-wave-3` stays in all three cases
-
-#### Scenario: two waves are silent at once
-- **WHEN** the same check runs with pyrite and cinnabar both silent since after a release, and again with pyrite silent since before it
-- **THEN** no wave ref moves in the first case, and in the second only `deploy-wave-2` moves, with the output saying that no host of the wave before has taken the release
-
-### Requirement: The wave observations are written on magnetite from the store
-
-While the `advance-waves` effect is declared, `fleet-converge-observations` on magnetite SHALL query the telemetry store as `regulator` every 5 minutes for the converging hosts only, reading rejections of any age and convergences and reports for a bounded time, and SHALL replace its file by rename, writing nothing when a query fails or the store's own host has not reported for 10 minutes. The file SHALL hold only host names, commit ids and times. No effect secret SHALL hold a store credential.
-
-#### Scenario: advance-waves reads the writer's file
-- **WHEN** `checks.x86_64-linux.fleet-converge-observations` runs the writer over fixture rows, with argentum observing and cinnabar's rejection 40 days old
-- **THEN** `advance-waves` accepts its file, which holds cinnabar's rejection, and refuses it 1801 s old or cut in half; the mutants that drop a silent host's key, write in place, write the password or the query text, or trust a stale store, and the renderings that age out rejections, leave convergences unbounded or read argentum's lines, each fail with their message
-
-#### Scenario: a failed query keeps the previous file
-- **WHEN** the fixture store fails the reporting query, or answers with the store's own host last seen 700 s ago
-- **THEN** the writer exits non-zero and the previous file is unchanged
-
-### Requirement: The waves are pyrite and argentum, cinnabar, rosegold, magnetite
-
-`flake.lib.fleetConvergence.waves` SHALL be `[ [ "argentum" "pyrite" ] [ "cinnabar" ] [ "rosegold" ] [ "magnetite" ] ]`.
-
-#### Scenario: the order is changed
-- **WHEN** the obligations check judges a wave list with argentum moved after cinnabar, and another with rosegold in the first wave
-- **THEN** each mutant yields exactly one problem naming the moved host
-
-#### Scenario: the first wave spans both platforms
-- **WHEN** `nix eval .#lib.fleetConvergence.waves` runs
-- **THEN** its first wave holds one NixOS host and one nix-darwin host
-
-### Requirement: magnetite is alone in the last wave
-
-The last wave of `flake.lib.fleetConvergence.waves` SHALL be exactly `[ "magnetite" ]`.
-
-#### Scenario: magnetite is not last
-- **WHEN** the obligations check judges a wave list with magnetite in an earlier wave, or sharing the last wave with another host
-- **THEN** each mutant yields exactly one problem naming magnetite
-
-### Requirement: An observe-only host neither holds its wave nor raises ConvergenceBehind
-
-On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHALL accept nothing. `advance-waves` SHALL NOT wait for such a host, and `ConvergenceBehind` SHALL NOT fire for it.
-
-#### Scenario: argentum observe-only beside pyrite
-- **WHEN** `checks.advance-waves-rehearsal` runs with pyrite's convergence line 3 h old and argentum observe-only and reporting, with no convergence line
-- **THEN** `deploy-wave-2` advances to the commit
+On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHALL accept nothing. `ConvergenceBehind` SHALL NOT fire for it.
 
 #### Scenario: an observing host behind main
-- **WHEN** the `convergenceRule` case of `vmTests.x86_64-linux.devloop-ingest` runs `ConvergenceBehind`, rendered with an enrolled observe-only fixture host in the third wave whose system is a `main` build 60 h old
+- **WHEN** the `convergenceRule` case of `vmTests.x86_64-linux.devloop-ingest` runs `ConvergenceBehind`, rendered with an enrolled observe-only fixture host whose system is a `main` build 60 h old
 - **THEN** the rule answers no row for that host
 
 ### Requirement: Outcomes are posted to the topic the operator follows
@@ -1020,25 +926,29 @@ A host SHALL be current when its newest closure equals the `outputs_out` of the 
 - **WHEN** `vmTests.x86_64-linux.perses-greptimedb` queries the per-host table of `fleet-convergence` over fixture rows for a host whose closure two later `main` builds changed
 - **THEN** it answers two behind
 
-### Requirement: ConvergenceBehind fires for a reporting, unheld host whose system is behind its wave's target
+### Requirement: ConvergenceBehind fires for a reporting, unheld host whose system is behind its target
 
 The fleet-alert rule `ConvergenceBehind` SHALL be SQL over `devloop.deploy_record`, `devloop.ci_build` and `devloop.ci_attribute`, answering a row labelled `host_name` for a converging host with no active hold and no waiting line for a commit at or after its target, whose newest closure equals no machine-check output of a build of `main` at or after its target. The query SHALL NOT read reporting: fleet-alert holds a non-reporting host's instance.
 
 #### Scenario: the rule runs on the store
-- **WHEN** the `convergenceRule` case of `vmTests.x86_64-linux.devloop-ingest` runs `ConvergenceBehind`, rendered over fixture hosts, on GreptimeDB against fixture rows for cinnabar 5 h behind, a held server, a laptop 3 h behind after 26 h of reporting, a server with a waiting line, and magnetite 5 h behind in the last wave
+- **WHEN** the `convergenceRule` case of `vmTests.x86_64-linux.devloop-ingest` runs `ConvergenceBehind`, rendered over fixture hosts, on GreptimeDB against fixture rows for cinnabar 5 h behind, a held server, a laptop 3 h behind after 26 h of reporting, and a server with a waiting line
 - **THEN** of these exactly cinnabar fires, and the same rule rendered with nothing enrolled returns no row
 
-### Requirement: ConvergenceBehind's target follows the host's wave
+### Requirement: ConvergenceBehind's target is the newest release older than the host's holding time
 
-A host's target in `ConvergenceBehind` SHALL be the `Main:` commit of the newest release, by its `position`, older than its holding time: 2 h times its wave number for a host not tagged `laptop`, and 24 h of reporting for a laptop, rendered from `flake.lib.fleetConvergence.waves`. A `main` build that no release contains SHALL be no host's target. When the store holds no build of the target, the rule SHALL keep that target and say that its build is unknown, never judging by an older release.
+A host's target in `ConvergenceBehind` SHALL be the `Main:` commit of the newest release, by its `position`, older than its holding time: 4 h for a host not tagged `laptop`, and 24 h of reporting for a laptop. The rule SHALL read the releases and the host's own newest line, and no branch, so a host whose comin follows a branch nobody moves is behind like any other. A `main` build that no release contains SHALL be no host's target. When the store holds no build of the target, the rule SHALL keep that target and say that its build is unknown, never judging by an older release.
 
 #### Scenario: the target's build is not stored
 - **WHEN** `vmTests.x86_64-linux.alert-rule-sql` runs the rule over rows in which the newest release a host should have has no stored build
 - **THEN** the rule answers a row for that host whose value says the build is unknown and the host may run the release already, and does not take the release before it as the target
 
+#### Scenario: a host follows a branch nobody moves
+- **WHEN** `vmTests.x86_64-linux.alert-rule-sql` runs the rule over a host whose newest convergence line is for the older release, while a newer one with a build for that host was released 48 h ago, with no hold and no wait
+- **THEN** the rule answers a row for that host
+
 #### Scenario: the holding times are rendered
-- **WHEN** the `convergenceRenderClause` of `checks.x86_64-linux.fleet-alert` renders the rule for the waves of `flake.lib.fleetConvergence.waves`
-- **THEN** the rule's holding times are 4 h for cinnabar (wave 2) and 8 h for magnetite (wave 4), and 24 h of reporting for pyrite, argentum and rosegold, which are tagged `laptop`
+- **WHEN** the `convergenceRenderClause` of `checks.x86_64-linux.fleet-alert` renders the rule for `flake.lib.fleetConvergence.hosts`
+- **THEN** the rule's holding times are 4 h for cinnabar and magnetite, and 24 h of reporting for pyrite, argentum and rosegold, which are tagged `laptop`
 
 #### Scenario: built merges await a release
 - **WHEN** the `convergenceRule` case of `vmTests.x86_64-linux.devloop-ingest` runs the rule over fixture rows in which every host runs the newest release and two later `main` builds are 30 h old and in no release
@@ -1089,7 +999,7 @@ A Perses dashboard `fleet-convergence` SHALL be provisioned from `modules/nixos/
 - **THEN** each server's row reads as expected, each of thirteen mutants of the query changes a row, and the deploys panel of the change-flow view carries the link
 
 #### Scenario: the plan changes without the view
-- **WHEN** `checks.x86_64-linux.perses-config` judges the view's list of servers against a plan with another enrolled host, another observe-only host, a moved wave or a dropped host
+- **WHEN** `checks.x86_64-linux.perses-config` judges the view's list of servers against a plan with another enrolled host, another observe-only host or a dropped host
 - **THEN** each is refused, and the check prints the text to put in the view
 
 ### Requirement: The darwin collector records memory pressure, swap-outs, compressed memory and swap used

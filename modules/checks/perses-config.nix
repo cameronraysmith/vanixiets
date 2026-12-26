@@ -10,7 +10,7 @@
 # not count for its clause.
 #
 # It also holds the fleet-convergence view's servers query, a committed text,
-# to flake.lib.fleetConvergence: the hosts, their waves and which of them
+# to flake.lib.fleetConvergence: the hosts and which of them
 # follow releases. Each mutant plan must be refused.
 { config, lib, ... }:
 let
@@ -330,8 +330,7 @@ let
       enrolled = [ "pyrite" ];
       observeOnly = [ "pyrite" ];
     };
-    waveMoved.waves = [ [ ] ] ++ convergencePlan.waves;
-    hostDropped.waves = lib.init convergencePlan.waves;
+    hostDropped.hosts = lib.remove "magnetite" convergencePlan.hosts;
     macEnrolled.enrolled = convergencePlan.enrolled ++ [ "argentum" ];
     laptopChanged.laptops = [ ];
   };

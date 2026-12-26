@@ -241,21 +241,6 @@ in
             };
           };
         };
-
-      advance-waves = {
-        program = config.apps.advance-waves-effect.program;
-        rehearsals = [ config.checks.advance-waves-rehearsal ];
-        triggers.schedule = {
-          args = [ ];
-          # After advance-deploy's, so a release it moved is seen.
-          when.minute = 5;
-          lock = "advance-waves";
-          secrets = [
-            "FLAKE_UPDATER_APP_ID"
-            "FLAKE_UPDATER_PRIVATE_KEY"
-          ];
-        };
-      };
     }
   );
 }

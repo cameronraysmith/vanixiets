@@ -131,8 +131,8 @@ let
     };
     newest-at-signature = {
       program = [
-        "signed_copy(deploy_commit(main, head, at_once), key, private)"
-        "signed_copy(deploy_commit(proposed_mains(fetch_branch(PROPOSED))[0], head, at_once), key, private)"
+        "signed_copy(deploy_commit(main, head), key, private)"
+        "signed_copy(deploy_commit(proposed_mains(fetch_branch(PROPOSED))[0], head), key, private)"
       ];
       fails = [
         "named-older"
@@ -160,29 +160,6 @@ let
       ];
       fails = [ "interrupted-push" ];
     };
-    all-unsigned = {
-      program = [
-        "deploy_commit(main, head, at_once)"
-        "deploy_commit(main, head)"
-      ];
-      fails = [
-        "all"
-        "all-replaces-in-order"
-        "all-first"
-        "all-handed-in"
-        "in-order-replaces-all"
-      ];
-    };
-    other-way-ignored = {
-      program = [
-        "if handed_in == (main, at_once):"
-        "if handed_in and handed_in[0] == main:"
-      ];
-      fails = [
-        "all-replaces-in-order"
-        "in-order-replaces-all"
-      ];
-    };
     pushes-deploy = {
       program = [
         ''f"{new}:refs/heads/{SIGNED}", check=False)''
@@ -201,12 +178,6 @@ let
         "proposed-while-reading"
         "batch"
         "batch-first"
-        "all"
-        "all-replaces-in-order"
-        "in-order-replaces-all"
-        "all-first"
-        "all-handed-in"
-        "all-current"
       ];
     };
   };
@@ -445,8 +416,7 @@ in
             }
             # released CASE MAIN PARENTS TEXT ARGS...: deploy-signed holds a
             # release of MAIN with PARENTS, signed by the stand-in key, and
-            # deploy is where it was. It carries $trailer after its Main:.
-            trailer=
+            # deploy is where it was.
             released() {
               case=$1
               local main=$2 parents=$3 text=$4 new
@@ -456,7 +426,7 @@ in
               if [ "$status" != 0 ] || [[ $said != *"$text"* ]] || [ "$new" = - ] \
                 || [ "$(git -C "$dir/origin.git" log -1 --format=%P "$new")" != "$parents" ] \
                 || [ "$(git -C "$dir/origin.git" rev-parse "$new^{tree}")" != "$(git -C "$dir/origin.git" rev-parse "$main^{tree}")" ] \
-                || [ "$(git -C "$dir/origin.git" log -1 --format=%B "$new")" != "$(printf 'deploy: main %s\n\nMain: %s%s' "$main" "$main" "$trailer")" ] \
+                || [ "$(git -C "$dir/origin.git" log -1 --format=%B "$new")" != "$(printf 'deploy: main %s\n\nMain: %s' "$main" "$main")" ] \
                 || ! git -C "$dir/origin.git" -c gpg.ssh.allowedSignersFile="$TMPDIR/allowed" verify-commit "$new" 2>/dev/null \
                 || [ "$(head_of deploy)" != "$(cut -d' ' -f2 <<<"$before")" ]; then
                 fail "$case" "status $status, deploy-signed $new: $said"
@@ -489,28 +459,11 @@ in
               signed=$(head_of deploy-signed)
               unchanged handed-in "already handed in as ''${signed:0:12}"
               released named-older "$c3" "$r1 $c3" "2 newer proposed commits stay unreleased" "''${c3:0:12}"
-              [[ $said = *"$signed, a release of main ''${c5:0:12} to one server after another that deploy has not taken yet; this release replaces it on the branch, but its signature stays good"* ]] \
+              [[ $said = *"$signed, a release of main ''${c5:0:12} that deploy has not taken yet; this release replaces it on the branch, but its signature stays good"* ]] \
                 || fail named-older "$said"
 
-              # The same commit handed in the other way is replaced.
-              trailer=$'\nServers: all at once'
-              state "$p5" "$r1" "$r1"
-              released all "$c5" "$r1 $c5" "TO ALL AT ONCE: to pyrite, cinnabar and magnetite at once; none of them has tried it first." --all
-              all_transcript=$said
-              [[ $said = *"whether or not another rejects this release or rejected an earlier one"*"All servers take this commit at once. Type yes"*"is released to all servers at once as"* ]] || fail all "$said"
-              signed=$(head_of deploy-signed)
-              unchanged all-handed-in "a release of main ''${c5:0:12} to all servers at once is already handed in as ''${signed:0:12}" --all
-              trailer=
-              released in-order-replaces-all "$c5" "$r1 $c5" "$signed, a release of main ''${c5:0:12} to all servers at once that deploy has not taken yet; this release replaces it"
-              [[ $said = *"ONE AFTER ANOTHER: to pyrite, then cinnabar, then magnetite;"* ]] || fail in-order-replaces-all "$said"
-              signed=$(head_of deploy-signed)
-              trailer=$'\nServers: all at once'
-              # The app gives --all itself, so a person's comes second.
-              released all-replaces-in-order "$c5" "$r1 $c5" "$signed, a release of main ''${c5:0:12} to one server after another that deploy has not taken yet; this release replaces it" --all --all "$c5"
-              unchanged all-current "is the current release; nothing to release. --all changes nothing about a release that was taken" --all "$c1"
-              state "$p1" - -
-              released all-first "$c1" "$c1" "the first release" --all
-              trailer=
+              case=servers
+              [[ $transcript = *"TO pyrite, cinnabar and magnetite: each takes it as soon as its own rules allow"* ]] || fail servers "$transcript"
 
               state "$pside" "$r1" "$r1"
               refused off-main "''${side:0:12} is not on main, though deploy-proposed names it" "yes\n"
@@ -622,7 +575,6 @@ in
               cases
               printf '%s\n' "$transcript" >"$dir/transcript"
               printf '%s\n' "$batch_transcript" >"$dir/batch-transcript"
-              printf '%s\n' "$all_transcript" >"$dir/all-transcript"
             }
 
             against real ${lib.getExe (releaseDeploy "real" { })} | tee real.log
@@ -631,8 +583,6 @@ in
             sed 's/^/| /' run/real/transcript
             echo "--- one of a batch"
             sed 's/^/| /' run/real/batch-transcript
-            echo "--- one to all servers at once"
-            sed 's/^/| /' run/real/all-transcript
             echo "---"
             ${lib.concatStrings (
               lib.mapAttrsToList (name: change: ''
@@ -667,23 +617,10 @@ in
             state "$p5" "$first" "$first"
             released forward "$c5" "$first $c5" "adds 4 commits"
             forward=$(head_of deploy-signed)
-            trailer=$'\nServers: all at once'
-            released at_once "$c5" "$first $c5" "TO ALL AT ONCE" --all
-            at_once=$(head_of deploy-signed)
-            state "$p1" - -
-            released at_once_first "$c1" "$c1" "TO ALL AT ONCE" --all
-            at_once_first=$(head_of deploy-signed)
-            # reworded COMMIT MESSAGE: COMMIT, its signature kept, with another
-            # message.
-            reworded() {
-              { git -C "$repository" cat-file commit "$1" | sed '/^$/,$d'; printf '\n%s' "$2"; } \
-                | git -C "$repository" hash-object -t commit -w --stdin
-            }
-            plain="deploy: main $c5
-
-            Main: $c5"
             [ ! -s "$dir/failed" ] || exit 1
             on() { commit "$repository" "$@"; }
+            # A release with a second trailer, as `deploy` holds some.
+            trailered=$(TRAILER=$'\nServers: all at once' on "$c5" "$c5" steering "$first" "$c5")
             {
               echo "c1=$c1 c2=$c2 c3=$c3 c5=$c5 p1=$p1 p5=$p5"
               echo "first=$first forward=$forward"
@@ -697,13 +634,7 @@ in
               echo "pside=$pside off_main=$(on "$side" "$side" steering "$first" "$side")"
               nameless=$(git -C "$repository" commit-tree "$c1^{tree}" -p "$first" -m "names no main commit")
               echo "nameless=$nameless on_nameless=$(on "$c5" "$c5" steering "$nameless" "$c5")"
-              echo "at_once=$at_once at_once_first=$at_once_first"
-              echo "at_once_added=$(reworded "$forward" "$plain$trailer") at_once_removed=$(reworded "$at_once" "$plain")"
-              echo "at_once_unsigned=$(TRAILER=$trailer on "$c5" "$c5" none "$first" "$c5")"
-              echo "at_once_twice=$(TRAILER=$trailer$trailer on "$c5" "$c5" steering "$first" "$c5")"
-              echo "at_once_other=$(TRAILER=$'\nServers: magnetite' on "$c5" "$c5" steering "$first" "$c5")"
-              echo "on_at_once=$(on "$c6" "$c6" steering "$at_once" "$c6") p6=$p6"
-              echo "two_trailers=$(TRAILER=$'\nNeeds-Push: pyrite' on "$c5" "$c5" steering "$first" "$c5")"
+              echo "trailered=$trailered on_trailered=$(on "$c6" "$c6" steering "$trailered" "$c6") p6=$p6"
             } >ids
             mkdir $out
             cp ids allowed $out/

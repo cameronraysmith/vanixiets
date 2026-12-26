@@ -64,44 +64,39 @@ let
   inherit (self.lib) devloopCollection otelCollectorSchema;
   # Fixture convergence: the hosts each case reads, all enrolled but the
   # observer (observe-only) and fx-other.
-  waves = [
-    [
-      "fx-held"
-      "fx-released"
-      "fx-expired"
-      "fx-held-under"
-      "fx-held-twice"
-    ]
-    [
-      "fx-waiting"
-      "fx-pushed"
-      "fx-pushed-hold"
-      "fx-unactivated"
-      "fx-converged"
-      "fx-old-wait"
-      "fx-key"
-      "fx-key-converged"
-    ]
-    [
-      "fx-observer"
-      "fx-other"
-    ]
+  hosts = [
+    "fx-held"
+    "fx-released"
+    "fx-expired"
+    "fx-held-under"
+    "fx-held-twice"
+    "fx-waiting"
+    "fx-pushed"
+    "fx-pushed-hold"
+    "fx-unactivated"
+    "fx-converged"
+    "fx-old-wait"
+    "fx-key"
+    "fx-key-converged"
+    "fx-observer"
+    "fx-other"
   ];
   fixture = self.lib.fleetConvergence // {
-    inherit waves;
-    enrolled = lib.remove "fx-other" (lib.concatLists waves);
+    inherit hosts;
+    enrolled = lib.remove "fx-other" hosts;
     observeOnly = [ "fx-observer" ];
     laptops = [ ];
   };
-  # ConvergenceBehind's hosts, each a 2 h holding time.
+  # ConvergenceBehind's hosts, each a 4 h holding time.
   behindFixture = fixture // {
-    waves = [ behindFixture.enrolled ];
+    hosts = behindFixture.enrolled;
     enrolled = [
       "fb-old"
       "fb-converged"
       "fb-later"
       "fb-left"
       "fb-earlier"
+      "fb-stranded"
       "fb-waiting"
       "fb-held-under"
       "fb-pushed"
@@ -113,8 +108,7 @@ let
     ruleIn alert
       (self.lib.fleetAlertRules {
         inherit lib convergence;
-        machineSystems =
-          self.lib.machineSystems // lib.genAttrs (lib.concatLists convergence.waves) (_: "x86_64-linux");
+        machineSystems = self.lib.machineSystems // lib.genAttrs convergence.hosts (_: "x86_64-linux");
       }).rules;
   dailyListOf = convergenceRuleOf "ConvergenceHeldOrWaiting";
   keyRuleOf = convergenceRuleOf "ConvergenceWaitingForKey";
@@ -294,7 +288,7 @@ let
           convergence = fixture // {
             laptops = [ "fx-old-wait" ];
           };
-          machineSystems = lib.genAttrs (lib.concatLists waves) (_: "x86_64-linux");
+          machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
           loginJudgedFrom = judgedStart;
         }
         // loginArgs
@@ -798,47 +792,7 @@ in
                 assert rows(HEAD) == [], rows(HEAD)
                 rejects("everyHead", HEAD, "h.rn = 1 AND ", "", rows, [])
 
-            # The wave observations' writer as built, its two queries rendered
-            # for four converging hosts (argentum observes), over rows in
-            # devloop.deploy_record and fleet.system_memory_usage_bytes.
-            OBSERVATIONS = json.loads(${
-              builtins.toJSON (
-                builtins.toJSON (
-                  self.lib.fleetConvergeObservationsConfigOf {
-                    converging = [
-                      "cinnabar"
-                      "magnetite"
-                      "pyrite"
-                      "rosegold"
-                    ];
-                    silentSeconds = 86400;
-                    sentinel = "magnetite";
-                    storeUrl = "http://127.0.0.1:4000";
-                    output = "/tmp/observations/observations.json";
-                  }
-                )
-              )
-            })
-            WRITER = "${lib.getExe fleetPkgs.fleet-converge-observations}"
-            # The writer with its stale-store check removed.
-            STALE_TRUSTED = "${
-              let
-                source = builtins.readFile ../../pkgs/by-name/fleet-converge-observations/fleet_converge_observations.py;
-                check = ''if seen is None or (as_of - seen).total_seconds() > sentinel["maxAgeSeconds"]:'';
-              in
-              assert lib.assertMsg (lib.hasInfix check source)
-                "alert-rule-sql: the writer's stale-store check is not where its mutant expects it";
-              lib.getExe (
-                fleetPkgs.fleet-converge-observations.override {
-                  programText = builtins.replaceStrings [ check ] [ "if seen is False:" ] source;
-                }
-              )
-            }"
-            OBS_OUT = "/tmp/observations/observations.json"
-            store.succeed(
-                "mkdir -p /tmp/observations/credentials && chmod 700 /tmp/observations/credentials && printf %s "
-                + shlex.quote(PASSWORDS["regulator"]) + " > /tmp/observations/credentials/regulator-password"
-            )
+            DAY = 24 * HOUR
 
 
             def fleet_sql(query):
@@ -849,95 +803,6 @@ in
                 status = store.succeed(shlex.join(cmd)).strip()
                 assert status == "200", f"HTTP {status}: {store.succeed('cat /tmp/answer')}"
 
-
-            def observe(writer, config):
-                store.succeed("printf %s " + shlex.quote(json.dumps(config)) + " > /tmp/observations/config.json")
-                return store.execute(f"CREDENTIALS_DIRECTORY=/tmp/observations/credentials {writer} /tmp/observations/config.json 2>&1")
-
-
-            def stamp(seconds_ago):
-                return datetime.datetime.fromtimestamp(NOW - seconds_ago, datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-            def memory(host, seconds_ago, state="used"):
-                return f"('{host}', '{state}', 1.0, '{at(seconds_ago)}')"
-
-
-            DAY = 24 * HOUR
-            SHA = {n: n * 40 for n in "0123"}
-            MAIN = {n: n * 40 for n in "6789"}
-            sql(
-                "admin",
-                'INSERT INTO "deploy_record" ("host", "kind", "closure", "converged", "rejected", "commit", "ts") VALUES '
-                + ", ".join([
-                    f"('cinnabar', 'rejected', NULL, NULL, '{SHA['2']}', '{MAIN['8']}', '{at(40 * DAY)}')",
-                    f"('pyrite', 'converged', '/nix/store/pyrite', '{SHA['1']}', NULL, '{MAIN['7']}', '{at(3 * HOUR)}')",
-                    f"('pyrite', 'converged', '/nix/store/pyrite-old', '{SHA['0']}', NULL, '{MAIN['6']}', '{at(31 * DAY)}')",
-                    f"('argentum', 'rejected', NULL, NULL, '{SHA['3']}', '{MAIN['9']}', '{at(HOUR)}')",
-                    f"('rosegold', 'hold', NULL, NULL, NULL, '{MAIN['7']}', '{at(2 * HOUR)}')",
-                    f"('cinnabar', NULL, '/nix/store/cinnabar', NULL, NULL, NULL, '{at(HOUR)}')",
-                ]),
-            )
-            fleet_sql(
-                "CREATE TABLE IF NOT EXISTS system_memory_usage_bytes (host_name STRING, state STRING, greptime_value DOUBLE, "
-                "greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY (host_name, state))"
-            )
-            fleet_sql(
-                'INSERT INTO "system_memory_usage_bytes" ("host_name", "state", "greptime_value", "greptime_timestamp") VALUES '
-                + ", ".join([memory("magnetite", 700), memory("pyrite", 120), memory("cinnabar", 2 * HOUR),
-                             memory("rosegold", 25 * HOUR), memory("argentum", 60)])
-            )
-
-            with subtest("the observations writer writes nothing while the store's own host is stale"):
-                store.succeed(f"printf previous > {OBS_OUT}")
-                status, said = observe(WRITER, OBSERVATIONS)
-                assert status == 1 and "is not current" in said, (status, said)
-                assert store.succeed(f"cat {OBS_OUT}") == "previous", "the writer replaced the file"
-                status, said = observe(STALE_TRUSTED, OBSERVATIONS)
-                assert status == 0 and store.succeed(f"cat {OBS_OUT}") != "previous", (status, said)
-                print(f"mutant staleTrusted rejected: it wrote the file ({said.strip()})", flush=True)
-
-            fleet_sql(
-                'INSERT INTO "system_memory_usage_bytes" ("host_name", "state", "greptime_value", "greptime_timestamp") VALUES '
-                + ", ".join([memory("magnetite", 60), memory("magnetite", 60, "free")])
-            )
-            KEPT_REJECTION = {"host": "cinnabar", "kind": "rejected", "rejected": SHA["2"], "commit": MAIN["8"], "ts": stamp(40 * DAY)}
-            CONVERGED = {"host": "pyrite", "kind": "converged", "converged": SHA["1"], "commit": MAIN["7"], "ts": stamp(3 * HOUR)}
-
-
-            def written(config):
-                status, said = observe(WRITER, config)
-                assert status == 0, (status, said)
-                return json.loads(store.succeed(f"cat {OBS_OUT}"))
-
-
-            with subtest("the observations writer reads the converging hosts' rejections of any age and recent convergences"):
-                got = written(OBSERVATIONS)
-                print(f"observations: {got}", flush=True)
-                assert got["records"] == [KEPT_REJECTION, CONVERGED], got["records"]
-                assert got["reporting"] == {
-                    "cinnabar": stamp(2 * HOUR), "magnetite": stamp(60), "pyrite": stamp(120), "rosegold": stamp(25 * HOUR),
-                }, got["reporting"]
-                assert store.succeed(f"stat -c %a {OBS_OUT}").strip() == "640"
-
-            with subtest("each observations query mutant changes the records it reads"):
-                RECORDS = OBSERVATIONS["queries"]["records"]["sql"]
-                for name, old, new, expected in [
-                    ("rejectionsAgedOut", "(kind = 'rejected' OR (kind = 'converged' AND ts >= now() - INTERVAL '30 days'))",
-                     "kind IN ('converged', 'rejected') AND ts >= now() - INTERVAL '30 days'", [CONVERGED]),
-                    ("observerRead", "WHERE host IN ('cinnabar', ", "WHERE host IN ('argentum', 'cinnabar', ",
-                     [{"host": "argentum", "kind": "rejected", "rejected": SHA["3"], "commit": MAIN["9"], "ts": stamp(HOUR)},
-                      KEPT_REJECTION, CONVERGED]),
-                    ("convergedUnbounded", " AND ts >= now() - INTERVAL '30 days'", "",
-                     [KEPT_REJECTION, {"host": "pyrite", "kind": "converged", "converged": SHA["0"], "commit": MAIN["6"], "ts": stamp(31 * DAY)},
-                      CONVERGED]),
-                ]:
-                    assert old in RECORDS, f"mutant {name} found nothing to replace"
-                    mutant = json.loads(json.dumps(OBSERVATIONS))
-                    mutant["queries"]["records"]["sql"] = RECORDS.replace(old, new)
-                    got = written(mutant)["records"]
-                    assert got == expected, f"mutant {name} read {got}"
-                    print(f"mutant {name} rejected: it reads {len(got)} records", flush=True)
 
             LOGIN = json.loads(${builtins.toJSON (builtins.toJSON loginRule.expr)})
             JUDGED = json.loads(${builtins.toJSON (builtins.toJSON judgedRule.expr)})
@@ -1127,8 +992,18 @@ in
                 print("mutant loginTernJudged rejected: it returns Tern's attaches", flush=True)
 
             fleet_sql(
+                "CREATE TABLE IF NOT EXISTS system_memory_usage_bytes (host_name STRING, state STRING, greptime_value DOUBLE, "
+                "greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY (host_name, state))"
+            )
+            fleet_sql(
                 'INSERT INTO "system_memory_usage_bytes" ("host_name", "state", "greptime_value", "greptime_timestamp") VALUES '
-                + memory("galena", 25 * HOUR)
+                + ", ".join(
+                    f"('{host}', 'used', 1.0, '{at(ago)}')"
+                    for host, ago in (
+                        ("magnetite", 60), ("pyrite", 120), ("cinnabar", 2 * HOUR), ("argentum", 60),
+                        ("rosegold", 25 * HOUR), ("galena", 25 * HOUR),
+                    )
+                )
             )
             SILENT_HOSTS = [["cinnabar"], ["pyrite"]]
 
@@ -1298,6 +1173,11 @@ in
                 line("fb-left", 40, "converged", commit="9" * 40, closure="/nix/store/nine")
                 line("fb-left", 30, "activation", closure="/nix/store/eight-fb-left")
                 line("fb-earlier", 40, "converged", commit="8" * 40, closure="/nix/store/eight-fb-earlier")
+                # Its comin follows a branch nobody moves: it took the older
+                # release as every host did, and the newer one is on `deploy`
+                # for longer than the holding time.
+                line("fb-stranded", 49, "converged", commit="8" * 40, closure="/nix/store/eight-fb-stranded")
+                behind_build(7101, "fb-stranded", "9", "nine-fb-stranded", 49)
                 line("fb-held-under", 5, "hold", commit="8" * 40, hold="b-under", until=20, by="sess-m")
                 line("fb-held-under", 3, "hold", commit="8" * 40, hold="b-over", until=20, by="sess-n")
                 line("fb-held-under", 2, "release", release="b-over", by="sess-n")
@@ -1325,7 +1205,10 @@ in
                         "no build of that version for this server is on record, so it may run it already",
                     ]
                     for host in ("fb-earlier", "fb-left", "fb-old")
-                ] + [["fb-pushed", f"it runs /nix/store/pushed; it should run main {'9' * 12} or newer, released 48.0 h ago"]]
+                ] + [
+                    [host, f"it runs /nix/store/{system}; it should run main {'9' * 12} or newer, released 48.0 h ago"]
+                    for host, system in (("fb-pushed", "pushed"), ("fb-stranded", "eight-fb-stranded"))
+                ]
                 got = sorted(rows(BEHIND))
                 print(f"ConvergenceBehind: {got}", flush=True)
                 assert got == behind, got

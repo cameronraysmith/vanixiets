@@ -116,8 +116,8 @@ def report_start_up_failure(config, uuid, commit, closure, why):
         pass
     message = (
         f"{host} runs main {(commit or '?')[:12]}, healthy and confirmed, but making it the system {host} starts from failed: {why}. "
-        f"Nothing is rolled back; a restart may start the previous system. The gate tries again every 5 minutes, "
-        f"and the later waves wait until it succeeds. Log: /var/log/fleet-converge-gate.log on {host}."
+        f"Nothing is rolled back; a restart may start the previous system. The gate tries again every 5 minutes. "
+        f"Log: /var/log/fleet-converge-gate.log on {host}."
     )
     failed = send_post(config["post"], f"{host} does not start from main {(commit or '?')[:12]}", message, "high")
     if failed is not None:
