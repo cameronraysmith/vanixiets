@@ -51,10 +51,13 @@ let
       lib.removeSuffix "/" (lib.removePrefix "file://" uri)
     else
       null;
+
+  # The unit that loads a graph's seed.
+  seedUnitName = graph: "omnigraph-seed-${graph}";
 in
 {
   flake.lib.omnigraphServer = {
-    inherit bindTargetOf localRootOf;
+    inherit bindTargetOf localRootOf seedUnitName;
   };
 
   flake.modules.nixos.omnigraph =
@@ -288,7 +291,6 @@ in
       };
 
       seedTokenCredential = "seed-token";
-      seedUnitName = graph: "omnigraph-seed-${graph}";
 
       # Bearer tokens of the seed actors, each kept in its own file so that
       # adding one never regenerates the tokens file and the tokens in it.

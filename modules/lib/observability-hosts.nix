@@ -106,6 +106,7 @@
               "restic-backups-omnigraph"
               "restic-backups-postgresql"
             ]
+            ++ config.flake.lib.omnigraphSeedUnits
             # The boot oneshots of magnetite's ZFS invariants, sorted.
             ++ lib.sort lib.lessThan (
               map (invariant: invariant.unit) config.flake.lib.zfsBootInvariants.magnetite
