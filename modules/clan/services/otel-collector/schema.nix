@@ -517,6 +517,24 @@
           ];
           timeIndex = "ts";
         };
+        # The end of each run that nixbot started by a repository's own
+        # schedule, under the names the repository gave the schedule and the
+        # step. Such a run belongs to no push and no build; `ts` is its end.
+        scheduled_run = {
+          columns = [
+            (column "project" "string")
+            (column "schedule" "string")
+            (column "step" "string")
+            (column "status" "string")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "project"
+            "schedule"
+            "step"
+          ];
+          timeIndex = "ts";
+        };
         batch_event = {
           columns = [
             (column "batch" "int64")

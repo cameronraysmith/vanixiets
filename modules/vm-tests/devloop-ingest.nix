@@ -111,8 +111,8 @@
           # three attributes finish in one transaction (a finished_at tie),
           # one abandoned by the marker and one an ignored_failure with
           # error text; build 9002 is a merge-queue build with no
-          # pull-request number and one cached attribute. A push to main
-          # stands alone, so that every query gives a row.
+          # pull-request number and one cached attribute. A push to main and
+          # a scheduled run stand alone, so that every query gives a row.
           baselineFixtures = pkgs.writeText "devloop-ingest-baseline.sql" ''
             INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url, enabled)
             OVERRIDING SYSTEM VALUE
@@ -130,6 +130,8 @@
               (9002, 'checks.x86_64-linux.cached', 'x86_64-linux', '/nix/store/00000000000000000000000000000004-cached.drv', '{"out": "/nix/store/00000000000000000000000000000004-cached"}', 'skipped_local', true, NULL, NULL, now() - interval '13 minutes', 50, 65536);
             INSERT INTO work_queue (kind, dedup_key, payload, created_at)
             VALUES ('change', 'baseline-push', '{"forge": "gitea", "forge_repo_id": "1", "branch": "main", "commit_sha": "c000000000000000000000000000000000009003", "commit_message": "fix: it"}', now() - interval '9 minutes');
+            INSERT INTO effect_runs (project_id, kind, schedule_name, name, status, started_at, finished_at)
+            VALUES (1, 'schedule', 'hourly', 'compare', 'succeeded', now() - interval '9 minutes', now() - interval '8 minutes');
           '';
 
           # Prints one line at a time, so the journal gives each line its

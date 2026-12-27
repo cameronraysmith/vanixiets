@@ -89,6 +89,7 @@
       fixtureFiles = [
         ./devloop-queries/fixtures.sql
         ./devloop-queries/main-fixtures.sql
+        ./devloop-queries/scheduled-fixtures.sql
         ./devloop-queries/reconcile-fixtures.sql
       ];
 
@@ -169,6 +170,26 @@
             recent = [ ":'cursor_recent'" ];
           };
         }
+        {
+          name = "scheduled_run";
+          role = "opentelemetry-collector";
+          types = [ "text" ];
+          sql = queries.scheduled_run;
+          executions = {
+            first = [ "'1970-01-01T00:00:00.000000Z'" ];
+            recent = [ ":'cursor_recent'" ];
+          };
+        }
+        # The tables here are so small that only a refused sequential scan
+        # makes PostgreSQL show the index the query can use.
+        {
+          name = "scheduled_run_plan";
+          role = "opentelemetry-collector";
+          types = [ "text" ];
+          sql = queries.scheduled_run;
+          run = "SET enable_seqscan = off;\nEXPLAIN EXECUTE";
+          executions.first = [ "'1970-01-01T00:00:00.000000Z'" ];
+        }
         # The error texts the fixtures stored, read back as postgres: the
         # second value source of the error-cell clause.
         {
@@ -242,7 +263,7 @@
         pkgs.writeText "devloop-queries-${query.name}-${execution}.sql" ''
           PREPARE ${query.name}${list query.types} AS
           ${query.sql};
-          EXECUTE ${query.name}${list arguments};
+          ${query.run or "EXECUTE"} ${query.name}${list arguments};
         '';
 
       # Each script runs with $db set and returns non-zero on failure.
@@ -373,6 +394,31 @@
                 ]
               )
             } ]
+          '';
+        }
+        {
+          label = "scheduled_run: each ended run of any repository's schedule within 2 days, and no other kind of run";
+          script = ''
+            scheduledRuns() { tail -n +2 "$(result scheduled_run "$1")" | cut -f 2-5 | LC_ALL=C sort; }
+            scheduledRuns first
+            [ "$(scheduledRuns first)" = ${
+              lib.escapeShellArg (
+                lib.concatStringsSep "\n" [
+                  "acme/off\tnightly\tcompare\tsucceeded"
+                  "acme/served\thourly\tcompare\tfailed"
+                  "acme/served\thourly\tcompare\tsucceeded"
+                  "acme/served\tnightly\ttidy  up\tsucceeded"
+                ]
+              )
+            } ] && [ "$(scheduledRuns recent)" = ${lib.escapeShellArg "acme/served\thourly\tcompare\tfailed"} ]
+          '';
+        }
+        {
+          label = "scheduled_run: effect_runs_project_idx bounds the reading by repository and by start";
+          script = ''
+            cat "$(result scheduled_run_plan first)"
+            grep -A 1 'effect_runs_project_idx' "$(result scheduled_run_plan first)" |
+              grep -E 'Index Cond: \(\(project_id = p.id\) AND \(started_at >= '
           '';
         }
         {
@@ -594,6 +640,41 @@
             mainEveryName = {
               from = " AND a.place <= 5";
               to = "";
+            };
+          }
+      //
+        lib.mapAttrs
+          (
+            name:
+            { from, to }:
+            real
+            // {
+              queries = dc.queries // {
+                scheduled_run = replaceOnce name from to dc.queries.scheduled_run;
+              };
+            }
+          )
+          {
+            scheduledAnyKind = {
+              from = " AND kind = 'schedule'";
+              to = "";
+            };
+            scheduledAnyRepository = {
+              from = "project_id = p.id AND ";
+              to = "";
+            };
+            scheduledEveryAge = {
+              from = " AND started_at >= now() - interval '2 days'";
+              to = "";
+            };
+            # The same rows, read through all of effect_runs.
+            scheduledJoinedAnyWay = {
+              from = "OFFSET 0";
+              to = "";
+            };
+            scheduledWithoutIndex = {
+              from = "AND started_at >= now()";
+              to = "AND finished_at >= now()";
             };
           }
       // lib.mapAttrs (name: { from, to }: real // { grantSql = replaceOnce name from to dc.grantSql; }) {

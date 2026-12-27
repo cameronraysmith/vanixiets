@@ -214,6 +214,29 @@ let
         ts = "m.ts";
       };
     };
+    # The runs a repository's own schedule started. nixbot closes a run that
+    # its restart cut off as failed. effect_runs keeps every run, and only
+    # effect_runs_project_idx (project_id, started_at DESC) finds the recent
+    # ones: hence the bound on `started_at`, and OFFSET 0, without which
+    # PostgreSQL may join the other way round and read all of another index.
+    # nixbot stops a step after 3 h. A run that started over 2 days before
+    # the collector reads it is lost.
+    scheduled_run = {
+      from = ''
+        projects p CROSS JOIN LATERAL (
+          SELECT schedule_name, name, status, finished_at
+          FROM effect_runs
+          WHERE project_id = p.id AND kind = 'schedule' AND started_at >= now() - interval '2 days'
+          OFFSET 0
+        ) e'';
+      selects = {
+        project = "p.owner || '/' || p.name";
+        schedule = oneLine "e.schedule_name";
+        step = oneLine "e.name";
+        status = "e.status";
+        ts = "e.finished_at";
+      };
+    };
   };
 
   # Text that somebody else wrote, fit for a line of a post: control
@@ -294,10 +317,13 @@ let
         "enabled"
       ];
       effect_runs = [
+        "project_id"
         "build_id"
         "kind"
+        "schedule_name"
         "name"
         "status"
+        "started_at"
         "finished_at"
       ];
     };
@@ -549,6 +575,7 @@ let
     ci_attribute = "sqlquery/ci_attribute";
     ci_build = "sqlquery/ci_build";
     main_event = "sqlquery/main_event";
+    scheduled_run = "sqlquery/scheduled_run";
     batch_event = "journald/gitea-mq";
     mq_event = "journald/gitea-mq-queue";
     main_head = "journald/gitea-mq-main";
@@ -1411,6 +1438,7 @@ in
           "sqlquery/ci_attribute" = sqlqueryReceiver "ci_attribute";
           "sqlquery/ci_build" = sqlqueryReceiver "ci_build";
           "sqlquery/main_event" = sqlqueryReceiver "main_event";
+          "sqlquery/scheduled_run" = sqlqueryReceiver "scheduled_run";
           # The unit, not the identifier, which is the wrapper gitea-mq-start
           # (logs/s2/grounding.md §2.1); the closing quote makes each of the
           # five messages an exact match (design D7). The receiver stores its

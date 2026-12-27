@@ -182,6 +182,9 @@ in
       # SecretValueEnded judge, by secret id. A parameter so tests can plant
       # dates.
       secretEnds ? config.flake.lib.secretEnds,
+      # The steps ScheduledStepSilent waits for; with none there is no such
+      # rule. A parameter so alert-rule-sql can list fixture steps.
+      scheduledSteps ? config.flake.lib.scheduledSteps,
       # The mesh-only web services; with none there is no probe, and so no
       # rule about one. A parameter so checks.x86_64-linux.web-reach-rules
       # can render the rules with a fixture service.
@@ -1852,6 +1855,29 @@ in
             resolved = "The step below runs green again after main of the repository below";
           };
         }
+        # A run is stored only once it has ended, so a failure after the last
+        # success makes the newest run red. A step that is removed while it
+        # fails never ends.
+        {
+          alert = "ScheduledStepFailed";
+          subjectPrivate = false;
+          endsByClock = null;
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "WITH run AS (SELECT CAST(project AS STRING) AS project, CAST(schedule AS STRING) AS schedule, CAST(step AS STRING) AS step, status, ts FROM scheduled_run),"
+            "good AS (SELECT project, schedule, step, max(ts) AS ts FROM run WHERE status = 'succeeded' GROUP BY project, schedule, step),"
+            "since AS (SELECT r.project, r.schedule, r.step, min(r.ts) AS at FROM run AS r LEFT JOIN good AS g ON g.project = r.project AND g.schedule = r.schedule AND g.step = r.step"
+            "WHERE r.status = 'failed' AND (g.ts IS NULL OR r.ts > g.ts) GROUP BY r.project, r.schedule, r.step)"
+            "SELECT project AS repository, schedule, step, concat('the scheduled step ', step, ' fails since ', ${utcMinute "at"}, '. Its runs: ${nixbotBuildUrl}', project, '/effects?trigger=schedule') AS value FROM since"
+          ];
+          for = "0s";
+          severity = "warning";
+          annotations = {
+            summary = "A step that nixbot starts by the clock for the repository below failed on its newest run. Either it found what it looks for, or it could not do its work; the run's log says which. A run that a restart of nixbot cut off counts as failed too, and the next run then ends this. There is no second message while the step keeps failing, and one when it runs green again";
+            resolved = "The scheduled step below runs green again";
+          };
+        }
         # Quieter than the other rules about main, since a finding stops
         # nothing, but with a post at its end. A check that left no report,
         # or one of another form, failed in itself.
@@ -2003,6 +2029,50 @@ in
         }
       ];
 
+      # A step that never ran has no row, so it is silent as well.
+      scheduledStepRules = map rule (
+        lib.optionals (scheduledSteps != [ ]) [
+          {
+            alert = "ScheduledStepSilent";
+            subjectPrivate = false;
+            endsByClock = null;
+            database = "devloop";
+            language = "sql";
+            expr =
+              assert lib.assertMsg
+                (lib.all (
+                  s:
+                  lib.all (n: builtins.match "[A-Za-z0-9._/-]+" n != null) [
+                    s.repository
+                    s.schedule
+                    s.step
+                  ]
+                  && builtins.isInt s.longestSilenceHours
+                  && s.longestSilenceHours > 0
+                ) scheduledSteps)
+                "fleetAlertRules: each of scheduledSteps must have names matching [A-Za-z0-9._/-]+, so the VALUES list needs no escape, and a positive number of hours; got ${builtins.toJSON scheduledSteps}";
+              lib.concatStringsSep " " [
+                "SELECT d.repository, d.schedule, d.step, concat('the scheduled step ', d.step, CASE WHEN n.at IS NULL THEN ' has never ended a run'"
+                "ELSE concat(' last ended a run at ', ${utcMinute "n.at"}) END, '; more than ', CAST(d.hours AS STRING), ' h without one is too long. Its runs: ${nixbotBuildUrl}', d.repository, '/effects?trigger=schedule') AS value"
+                "FROM (VALUES ${
+                  lib.concatMapStringsSep ", " (
+                    s: "('${s.repository}', '${s.schedule}', '${s.step}', ${toString s.longestSilenceHours})"
+                  ) scheduledSteps
+                }) AS d (repository, schedule, step, hours)"
+                "LEFT JOIN (SELECT CAST(project AS STRING) AS project, CAST(schedule AS STRING) AS schedule, CAST(step AS STRING) AS step, max(ts) AS at FROM scheduled_run GROUP BY 1, 2, 3) AS n"
+                "ON n.project = d.repository AND n.schedule = d.schedule AND n.step = d.step"
+                "WHERE n.at IS NULL OR date_part('epoch', now()) - date_part('epoch', n.at) > d.hours * 3600"
+              ];
+            for = "10m";
+            severity = "warning";
+            annotations = {
+              summary = "The step below, which nixbot starts by the clock for the repository below, has ended no run for too long, so what it does or watches is left undone. nixbot may be off, or the repository switched off there; the step may have been renamed or removed; or its results may not reach the alerts. Look at its runs first. If they go on, sudo systemctl status opentelemetry-collector on magnetite is next. If the step was renamed or removed on purpose, mend its entry in modules/lib/scheduled-steps.nix and deploy magnetite";
+              resolved = "The scheduled step below has ended a run again";
+            };
+          }
+        ]
+      );
+
       # What web-reach-probe on cinnabar gets from each mesh-only web service
       # (flake.modules.nixos.web-reach-probe). A way that got no answer is
       # MeshServiceUnproven's, never a refusal.
@@ -2036,7 +2106,7 @@ in
           }
         ]
       );
-      table = rules ++ webReachRules;
+      table = rules ++ scheduledStepRules ++ webReachRules;
 
       seconds =
         duration:

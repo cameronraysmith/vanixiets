@@ -113,7 +113,7 @@ Each exporter sends `x-greptime-db-name: <database>` and `x-greptime-otlp-metric
 S2 adds a logs path that copies the dev-loop record into `devloop`, one table per source.
 `modules/nixos/devloop-collection.nix` (`flake.modules.nixos.devloop-collection`, imported by magnetite) defines the first four of the six receivers below and the agent fragment the other two, each with `storage: file_storage`, so its position survives a restart:
 
-- `sqlquery/ci_attribute`, `sqlquery/ci_build` and `sqlquery/main_event` read nixbot's PostgreSQL database every 60 s over the local socket as the peer-authenticated role `opentelemetry-collector`, with a cursor on the table's time index that re-reads a five-minute overlap in pages of 10,000 rows.
+- `sqlquery/ci_attribute`, `sqlquery/ci_build`, `sqlquery/main_event` and `sqlquery/scheduled_run` read nixbot's PostgreSQL database every 60 s over the local socket as the peer-authenticated role `opentelemetry-collector`, with a cursor on the table's time index that re-reads a five-minute overlap in pages of 10,000 rows.
 - `journald/gitea-mq` reads the five `msg="batch …"` lines of `gitea-mq.service` and keeps only the `batch_event` keys.
   Its `journalctl_path` is `vanixiets.otelCollector.journalctlAllBoots`, a wrapper that runs `journalctl --boot=all`, because the receiver always runs `journalctl --follow` with no boot option, and systemd 261 then reads only the current boot.
 - `journald/gitea-mq-main` reads the same unit's `msg="main read"` lines, main's head at GitHub for each repository the queue serves, into `main_head`.
@@ -131,6 +131,7 @@ flowchart LR
     sa[sqlquery/ci_attribute] --> pa[logs/devloop-ci_attribute]
     sb[sqlquery/ci_build] --> pb[logs/devloop-ci_build]
     sm[sqlquery/main_event] --> pm[logs/devloop-main_event]
+    ss[sqlquery/scheduled_run] --> ps[logs/devloop-scheduled_run]
     jg[journald/gitea-mq] --> pg[logs/devloop-batch_event]
     jn[journald/nixbot-eval] --> pn[logs/devloop-eval_run]
     fd[file_log/deploy-record] --> pd[logs/devloop-deploy_record]
@@ -138,6 +139,7 @@ flowchart LR
   pa --> fwd((forward))
   pb --> fwd
   pm --> fwd
+  ps --> fwd
   pg --> fwd
   pn --> fwd
   pd --> fwd
@@ -146,6 +148,7 @@ flowchart LR
     rl --> oa[logs/devloop-ci_attribute-out] --> ea[otlp_http/devloop_ci_attribute]
     rl --> ob[logs/devloop-ci_build-out] --> eb[otlp_http/devloop_ci_build]
     rl --> om[logs/devloop-main_event-out] --> em[otlp_http/devloop_main_event]
+    rl --> os[logs/devloop-scheduled_run-out] --> es[otlp_http/devloop_scheduled_run]
     rl --> og[logs/devloop-batch_event-out] --> eg[otlp_http/devloop_batch_event]
     rl --> on[logs/devloop-eval_run-out] --> en[otlp_http/devloop_eval_run]
     rl --> od[logs/devloop-deploy_record-out] --> ed[otlp_http/devloop_deploy_record]
@@ -153,6 +156,7 @@ flowchart LR
   ea --> store[(127.0.0.1:4000/v1/otlp)]
   eb --> store
   em --> store
+  es --> store
   eg --> store
   en --> store
   ed --> store

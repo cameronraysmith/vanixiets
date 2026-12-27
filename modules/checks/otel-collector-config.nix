@@ -2763,10 +2763,10 @@
       );
     in
     {
-      testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
+      testSizes.checks = lib.optionalAttrs (system == "x86_64-linux" || system == "aarch64-darwin") {
         otel-collector-config.class = "small";
       };
-      checks = lib.optionalAttrs (system == "x86_64-linux") {
+      checks = lib.optionalAttrs (system == "x86_64-linux" || system == "aarch64-darwin") {
         otel-collector-config =
           let
             table = self.lib.observabilityHosts;

@@ -349,6 +349,25 @@ let
       assert rule.language == "promql" && rule.database == "fleet";
       rule.expr
     );
+  fixtureSteps =
+    let
+      step = repository: schedule: step: longestSilenceHours: {
+        inherit
+          repository
+          schedule
+          step
+          longestSilenceHours
+          ;
+      };
+    in
+    [
+      (step "s/one" "hourly" "compare" 3)
+      (step "s/late" "hourly" "compare" 3)
+      (step "s/slow" "nightly" "compare" 30)
+      (step "s/renamed" "hourly" "compare" 3)
+      (step "s/moved" "hourly" "compare" 3)
+      (step "s/never" "hourly" "default.compare" 3)
+    ];
   sqlRulesOver =
     convergence:
     map (r: { inherit (r) alert database expr; }) (
@@ -360,10 +379,19 @@ let
             inherit convergence;
             machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
             loginJudgedFrom = judgedStart;
+            scheduledSteps = fixtureSteps;
           }
           // loginArgs
         )).rules
     );
+  # The rules about scheduled steps while no step is listed.
+  unawaited = lib.filter (lib.hasPrefix "ScheduledStep") (
+    map (r: r.alert)
+      (self.lib.fleetAlertRules {
+        inherit lib;
+        scheduledSteps = [ ];
+      }).rules
+  );
   sqlRules =
     let
       withLaptop = fixture // {
@@ -1917,6 +1945,95 @@ in
                     ("stepAnyStep", "CAST(step AS STRING) ORDER BY", "'any' ORDER BY"),
                 ):
                     rejects(name, STEP, old, new, lambda query: sorted(rows(query)), failing)
+
+            with subtest("the rules about scheduled steps tell a red one from a silent one"):
+                CLOCK_RED = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "ScheduledStepFailed")
+                CLOCK_SILENT = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "ScheduledStepSilent")
+                RUNS = "Its runs: https://nixbot.scientistexperience.net/repos/github/"
+
+                def ran(project, status, ended, schedule="hourly", step="compare"):
+                    sql(
+                        "admin",
+                        'INSERT INTO "scheduled_run" ("project", "schedule", "step", "status", "ts") VALUES '
+                        f"('{project}', '{schedule}', '{step}', '{status}', '{at(ended * HOUR)}')",
+                    )
+
+                def silent(project, said, hours=3, schedule="hourly", step="compare"):
+                    return [
+                        project, schedule, step,
+                        f"the scheduled step {step} {said}; more than {hours} h without one is too long. {RUNS}{project}/effects?trigger=schedule",
+                    ]
+
+                def last(hours):
+                    return f"last ended a run at {minute(hours * HOUR)}"
+
+                # Nothing has run yet, so every awaited step is silent.
+                got = sorted(rows(CLOCK_SILENT))
+                assert [row[0] for row in got] == ["s/late", "s/moved", "s/never", "s/one", "s/renamed", "s/slow"], got
+                assert rows(CLOCK_RED) == []
+
+                # Red twice in a row, after an earlier failure that was mended.
+                ran("s/one", "failed", 5)
+                ran("s/one", "succeeded", 4)
+                ran("s/one", "failed", 2)
+                ran("s/one", "failed", 1)
+                # The same names in a repository nobody lists, red and silent.
+                ran("s/other", "failed", 50)
+                # Red, then green.
+                ran("s/mended", "failed", 2)
+                ran("s/mended", "succeeded", 1)
+                # An end that is neither.
+                ran("s/stopped", "succeeded", 2)
+                ran("s/stopped", "cancelled", 1)
+                # One of two steps of a schedule, and one of two schedules.
+                ran("s/pair", "failed", 2, step="a")
+                ran("s/pair", "succeeded", 1, step="b")
+                ran("s/pair", "succeeded", 1, schedule="nightly", step="a")
+                ran("s/late", "succeeded", 9)
+                ran("s/late", "succeeded", 4)
+                ran("s/slow", "succeeded", 20, schedule="nightly")
+                # It still runs, under another name.
+                ran("s/renamed", "succeeded", 6)
+                ran("s/renamed", "succeeded", 1, step="compare-all")
+                # They ran only under another schedule, or another step.
+                ran("s/moved", "succeeded", 1, schedule="nightly")
+                ran("s/never", "succeeded", 1)
+
+                def red(project, since, step="compare"):
+                    return [
+                        project, "hourly", step,
+                        f"the scheduled step {step} fails since {minute(since * HOUR)}. {RUNS}{project}/effects?trigger=schedule",
+                    ]
+
+                reds = [red("s/one", 2), red("s/other", 50), red("s/pair", 2, "a")]
+                silents = [
+                    silent("s/late", last(4)),
+                    silent("s/moved", "has never ended a run"),
+                    silent("s/never", "has never ended a run", step="default.compare"),
+                    silent("s/renamed", last(6)),
+                ]
+                for query, want in ((CLOCK_RED, reds), (CLOCK_SILENT, silents)):
+                    got = sorted(rows(query))
+                    print(f"scheduled steps: {got}", flush=True)
+                    assert got == want, (got, want)
+                for name, query, old, new, want in (
+                    ("clockOnceRed", CLOCK_RED, "(g.ts IS NULL OR r.ts > g.ts)", "true", reds),
+                    ("clockNeverGreen", CLOCK_RED, "g.ts IS NULL OR ", "", reds),
+                    ("clockLastRed", CLOCK_RED, "min(r.ts)", "max(r.ts)", reds),
+                    ("clockAnyStep", CLOCK_RED, " AND g.step = r.step", "", reds),
+                    ("clockAnySchedule", CLOCK_RED, " AND g.schedule = r.schedule", "", reds),
+                    ("clockAnyRepository", CLOCK_RED, "g.project = r.project AND ", "", reds),
+                    ("clockGreenToo", CLOCK_RED, "r.status = 'failed' AND ", "", reds),
+                    ("silentNeverRan", CLOCK_SILENT, "n.at IS NULL OR ", "", silents),
+                    ("silentAnyStep", CLOCK_SILENT, " AND n.step = d.step", "", silents),
+                    ("silentAnySchedule", CLOCK_SILENT, " AND n.schedule = d.schedule", "", silents),
+                    ("silentAnyRepository", CLOCK_SILENT, "n.project = d.repository AND ", "", silents),
+                    ("silentFirstRun", CLOCK_SILENT, "max(ts)", "min(ts)", silents),
+                    ("silentOneBound", CLOCK_SILENT, "> d.hours * 3600", "> 3 * 3600", silents),
+                    ("silentRunning", CLOCK_SILENT, "> d.hours * 3600", "> 0", silents),
+                ):
+                    rejects(name, query, old, new, lambda q: sorted(rows(q)), want)
+                assert ${builtins.toJSON unawaited} == ["ScheduledStepFailed"], "with no step listed, only the rule about red ones may stand"
 
             with subtest("MainTextFindings tells what a check of the texts on main reported"):
                 TEXTS = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "MainTextFindings")

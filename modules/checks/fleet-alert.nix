@@ -146,8 +146,9 @@
 # - factsClause: every rule states `subjectPrivate` and `endsByClock` in the
 #   rules file; one whose labels name a user, a login or a key says so, and an
 #   expression holds the span its rule states.
-# - mainRulesClause: the rules about main are warnings, but for
-#   MainTextFindings, which is quieter, and each has a text for its end.
+# - mainRulesClause: the rules about main and about scheduled steps are
+#   warnings, but for MainTextFindings, which is quieter, and each has a text
+#   for its end.
 # - releaseRulesClause: ReleaseAwaited posts at
 #   priority low, its window opening every day; ConvergenceWaitingForKey,
 #   which reads only the converging hosts' rows, DeployHeadUnverified and
@@ -3558,7 +3559,7 @@
           touch "$out"
         '';
 
-      # Each rule about main ends with a post of its own, for which one of
+      # Each rule about main or a scheduled step ends with a post of its own, for which one of
       # severity info needs its `resolved` text.
       mainRules =
         lib.genAttrs
@@ -3567,11 +3568,21 @@
             "MainRed"
             "MainStepFailed"
             "MainTextFindings"
+            "ScheduledStepFailed"
+            "ScheduledStepSilent"
           ]
           (
             ruleIn
               (self.lib.fleetAlertRules {
                 inherit lib hosts;
+                scheduledSteps = [
+                  {
+                    repository = "s/one";
+                    schedule = "hourly";
+                    step = "compare";
+                    longestSilenceHours = 3;
+                  }
+                ];
                 convergence = convergenceDeployed;
               }).rules
           );
@@ -3630,7 +3641,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) mainMutants))
           }";
         pkgs.runCommand "fleet-alert-main-rules-clause" { } ''
-          echo "ok: MainRed, MainNotJudged and MainStepFailed are warnings and MainTextFindings is quieter, each with a text for its end"
+          echo "ok: MainRed, MainNotJudged, MainStepFailed and the rules about scheduled steps are warnings and MainTextFindings is quieter, each with a text for its end"
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head mainMutants.${n}}"}
           '') (builtins.attrNames mainMutants)}
