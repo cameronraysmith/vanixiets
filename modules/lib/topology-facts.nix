@@ -131,7 +131,7 @@
   # Labels a host publishes whose units it does not start, so they are not
   # declared above: label -> the systemd services that would run it.
   # cinnabar's radicle site and name stay while its node and HTTP daemon are
-  # off (modules/machines/nixos/cinnabar/radicle.nix says when they return).
+  # off (modules/machines/nixos/cinnabar/radicle.nix says why).
   flake.lib.topologyNotStarted.cinnabar.radicle = [
     "radicle-node"
     "radicle-httpd"

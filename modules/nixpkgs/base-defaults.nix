@@ -53,12 +53,12 @@ let
   # may be added until a Radicle 2.x transport replaces this one. Pinned to the
   # exact version so any radicle-node bump drops the permission and forces this
   # to be re-examined; remove it once a release no longer carries the advisory.
-  # The node units in modules/home/development/radicle.nix and
-  # modules/machines/nixos/cinnabar/radicle.nix are off for 1.10.3 and return on
-  # any other version. Therefore, before changing this line, confirm that the
-  # new release carries heartwood commit 2f930e3561, which stops the node
-  # spinning a core on a peer that resets its connection.
-  permittedInsecurePackages = [ "radicle-node-1.10.3" ];
+  # Cinnabar's configuration evaluates the package although its node is off
+  # (modules/machines/nixos/cinnabar/radicle.nix).
+  permittedInsecurePackages = [
+    "radicle-node-1.10.3"
+    "radicle-node-1.11.0"
+  ];
 
   defaults =
     { config, ... }:
