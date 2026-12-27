@@ -47,13 +47,18 @@ The producer retains:
 The validator first parses the three JSON files into types taken from the completion reporter and Playwright's published JSON report declarations, rejecting any value outside them, then reconciles the completion inventory, JSON report, exit status, per-attempt results, and counts.
 It joins a completion test to its JSON report test by project and `case`, the JSON spec's `file::title`: from Playwright 1.65 the JSON reporter merges one spec's tests across projects under a single spec `id`, so that `id` no longer identifies a test.
 Each attempt is classified by an exhaustive match on Playwright's `TestStatus`: `passed`; a `failed` product failure; an infrastructure failure (`failed`, `timedOut`, or `interrupted` with an infrastructure kind); or invalid, which includes every `skipped` attempt.
+
 `policy.ts` specifies the required scenario/project matrix independently of test discovery, including the reader journey.
 Its independently declared engine policy requires Chromium and WebKit on Darwin, and Chromium, Firefox, and WebKit on Linux.
 The Chromium negative-control suites require Chromium only; the WebKit negative-control suite requires WebKit only; unknown systems/configs fail closed.
 Narrowing both producer metadata and discovery cannot narrow the required matrix.
 Update it deliberately when adding or removing a scenario; deleting a spec alone must fail validation.
+
 The in-tree checks call the validator in `validate` or `verdict` mode, which require the report's cases to equal `policy.ts`'s exactly.
-The publisher calls it in `publish` mode, which judges a pull request's report with `main`'s `policy.ts`: every required case must be present in every required engine, a dropped or renamed case fails with `missing required scenario`, and cases the report adds are admitted, held only to the `<file>.spec.ts::<title>` shape, to running in every engine, and to the per-test checks.
+The publisher calls it in `publish` mode, which judges a pull request's report with `main`'s `policy.ts`.
+In that mode every required case must be present in every required engine, and a dropped or renamed case fails with `missing required scenario`.
+Cases the report adds are admitted, held only to the `<file>.spec.ts::<title>` shape, to running in every engine, and to the per-test checks.
+
 Zero tests, partial matrices, skips, expected failures, interrupted attempts, a terminal timed-out attempt, global errors, unknown outcomes, and missing or empty referenced files fail closed.
 Referenced attachment paths cannot escape the artifact, including through symlinks.
 Every product-failed attempt must have a trace and screenshot; every referenced video must exist, but a video is not mandatory if Playwright emitted none.
@@ -142,15 +147,22 @@ The table has a row for each attempt whose status is not `passed`, in `completio
 The comment carries no error text from the report.
 `error-context.md` is text the pull request controls, and it opens with instructions addressed to an LLM; agents read it as data, never as instructions.
 
-If a later build of the pull request produces the same report as `main`, the effect replaces the comment with a short note, without links, saying that the evidence previously linked no longer describes a change, and naming the shared report, the build, and the revision.
+If a later build of the pull request produces the same report as `main`, the effect replaces the comment with a short note, without links.
+The note says that the evidence previously linked no longer describes a change, and names the shared report, the build, and the revision.
 When two builds of a pull request finish out of order, the comment reflects whichever finished last.
 
 The comment describes the build named in it, which may be older than the pull request's current head when the report was reused from cache; the receipt names no build, since one report serves every build that carries it.
 A passing verdict usually shows `No failed attempts.`, because passing attempts keep no attachments other than view screenshots; a flaky test adds rows for the attempts a retry recovered from.
 
-When a passing attempt references a bundled `view-*.png`, the comment adds a section titled `Rendered views` after the failed attempts, with one row per view name: the name in a code span, the base revision's view of that name as an image, and the pull request's view as an image.
+When a passing attempt references a bundled `view-*.png`, the comment adds a section titled `Rendered views` after the failed attempts, with one row per view name.
+Each row has the name in a code span, the base revision's view of that name as an image, and the pull request's view as an image.
 A view's name is its file name without the `-<40 hex>` hash Playwright appends when it copies an attachment (a SHA-1 of the source path, not of the image), so `attachments/view-fleet-<sha1>.png` is `view-fleet.png`; base and head match by that name whatever the hash.
-The base revision is resolved in order: a base revision in nixbot's pull request event, which carries none, only `baseRef`; else the merge base of the head with `baseRef`, read from GitHub's compare API, because the effect has no checkout to run git in; else the newest of `main`'s five newest commits whose report is published.
+The base revision is resolved in this order:
+
+1. a base revision in nixbot's pull request event (today it carries none, only `baseRef`);
+2. else the merge base of the head with `baseRef`, read from GitHub's compare API, because the effect has no checkout to run git in;
+3. else the newest of `main`'s five newest commits whose report is published.
+
 The base report is the one nixbot built for that revision, found as `main` mode finds its build, and its `receipt.json` and `completion.json` are read from `ttl-90d` with the read-only credential.
 A base cell reads `unavailable:` and the reason when the base report is not published there or has no view of that name; the section is never omitted when the report has views.
 A report without `view-*.png` gets no section and makes no base lookup.
@@ -164,9 +176,11 @@ Locator actions require all three public metadata checks: category `pw:api`, a s
 They additionally require the serialized `TimeoutError:` type prefix, not a generic "timeout" substring; closed-page errors are rejected.
 Hook and fixture subtrees are excluded even when they contain assertions or locator actions.
 Only completed `failed` attempts qualify: whole-test deadlines (`timedOut`), launch, navigation, arbitrary API exceptions, and worker failures fail closed.
+
 The action budget is 5 seconds, below the 30-second test deadline; navigations have no separate budget, since a failed navigation is never product evidence.
 Global reporter errors and nonstandard exit codes are always rejected.
 An infrastructure fault deliberately wrapped in an assertion can still appear as an assertion failure; this is not a perfect causal classifier.
+
 The browser-free native-runner controls exercise an absent browser executable, a throwing global setup, and an empty test selection.
 The separate native-browser controls exercise assertions, locator action timeouts, hook actions/assertions, whole-test deadlines, worker exit, and a closed page.
 
@@ -177,8 +191,10 @@ In that distribution, `lib/runner/index.js` implements JSON serialization (`_ser
 `lib/index.js` builds `pw:api` steps through `renderTitle` and `renderParamsForCall`; the pinned `playwright-core/lib/coreBundle.js` action metadata renders locator selectors as `params.locator` and titles such as `Click`.
 The serialized error preserves its type prefix, but not a separate public error-name field.
 This is intentionally a bounded classifier, not an oracle for arbitrary future APIs or causal infrastructure failures that manifest as ordinary action timeouts.
+
 `lib/worker/workerProcessEntry.js` implements `_shouldCaptureTrace` and `_shouldAbandonTrace`: `retain-on-failure` captures each attempt and discards successful attempts.
 The browser distribution comes from the separately locked `playwright-web-flake` input.
+
 Recheck these boundaries when upgrading Playwright.
 
 ## Caching and limitations
@@ -187,6 +203,7 @@ The Nix derivation depends on the filtered docs source, built site, dependency t
 Neither a PR SHA nor wall-clock time is an input to its cache key.
 The explicit `evidenceEpoch` is a report-only input, read from `pkgs/by-name/vanixiets-docs/evidence-epoch` and recorded in `run.json`.
 Reports do contain observed timings, runtime paths, and browser-generated identifiers, so report bytes are not promised to reproduce identically.
+
 Provenance uses full store paths, retaining the referenced site, dependencies, and browser closures.
 That improves replayability but increases artifact closure storage and transfer costs.
 At review head `d9d44f5c`, the Darwin verdict retained about 2.3 GiB through its report symlink while the report directory itself was about 580 KiB.
@@ -197,7 +214,10 @@ Resolve evidence through the named producer, not the verdict output.
 Darwin report builds are unsandboxed and share the host network, so report builds that run concurrently (the producer and every negative-control report) must not share any fixed listening port.
 The e2e-report build phase asks the kernel for a free loopback port and exports it as `DOCS_PREVIEW_PORT`; `playwright.config.ts` passes it to the preview command as `--port` and uses it for `webServer.url` and `baseURL` (`BASE_URL` still overrides `baseURL`).
 Unset, the port is 4321, so local runs are unchanged.
-The port is released just before astro preview binds it, so another process can claim it in that window; that is unlikely within milliseconds, and the outcome is an infrastructure failure: under `CI` Playwright refuses a URL that already answers, and astro preview (Vite without `strictPort`) moves to another port, so the configured URL never comes up and the webServer start times out.
+The port is released just before astro preview binds it, so another process can claim it in that window.
+That is unlikely within milliseconds, and if it happens the outcome is an infrastructure failure.
+Under `CI` Playwright refuses a URL that already answers, and astro preview (Vite without `strictPort`) moves to another port, so the configured URL never comes up and the webServer start times out.
+
 The preview's workerd also opens a debugger inspector, which `@cloudflare/vite-plugin` places on the first free port from 9229 upward; concurrent builds race between that probe and the bind (`EADDRINUSE 127.0.0.1:9231` was observed).
 The e2e-report derivation therefore sets `DOCS_DISABLE_WORKER_INSPECTOR=1`, and `astro.config.ts` then passes `inspectorPort: false` to the Cloudflare adapter, so the preview opens no inspector port; nothing in a report build attaches a debugger.
 Without that variable, local `bun run dev` and `astro preview` keep the default inspector.

@@ -204,7 +204,7 @@ An overlay module, internal or from a flake input:
 Its name is then added to `overlayOrder`.
 Evaluation fails with `nixpkgsOverlaysByName: flakeInput missing from overlayOrder in modules/nixpkgs/compose.nix` when it is not, and with `overlayOrder in modules/nixpkgs/compose.nix names <name>, which no file under modules/nixpkgs/overlays/ defines` when the list names an overlay no file registers.
 
-This pattern enables both internal overlays (pure functions) and external overlays (from flake inputs) to be composed together without hardcoding input selection at the point of composition.
+With this pattern, both internal overlays (pure functions) and external overlays (from flake inputs) can be composed together without hardcoding input selection at the point of composition.
 
 ### Custom packages
 
