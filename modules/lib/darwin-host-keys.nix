@@ -1,5 +1,5 @@
 # Darwin host SSH keys, as static flake data. macOS manages these keys, so
-# unlike the NixOS hosts' clan-generated keys they are pinned here as literals:
+# unlike the NixOS hosts' clan-generated keys they are pinned here as literals.
 # flake.lib.hostKeys (modules/lib/host-keys.nix) merges them with the NixOS
 # hosts' committed keys, and modules/system/ssh-known-hosts.nix reads that for
 # known_hosts. checks.x86_64-linux.host-list-keys requires exactly the

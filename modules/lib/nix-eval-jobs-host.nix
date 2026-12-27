@@ -16,24 +16,25 @@
 # evaluating cgroup's memory.peak (modules/README.md, Evaluators):
 # - nixos, at least 30 GiB: 5 workers x 3072 MiB, nixbot's own bound.
 #   magnetite (32 GiB), 2026-11-23: checks.x86_64-linux 41-43 s against
-#   stock's 121-131 s, both systems 69 s against 198 s; a user evaluation
+#   stock's 121-131 s, both systems 69 s against 198 s. A user evaluation
 #   there is held at user.slice's 10 GiB MemoryHigh, and nixbot's unit,
 #   unthrottled, peaks at 68-72 % of its 20 GiB (modules/nixos/nixbot.nix).
 # - nixos, at least 15 GiB: 1 worker x 2048 MiB. pyrite (16 GiB, 4 cores,
 #   a desktop, QEMU and container tests), 2026-11-23, checks.x86_64-linux:
 #   iets 140 s and 3.2 GiB at 1 x 2048, 85-94 s and 5.1-5.5 GiB at 2 x
-#   2048; stock at the remote lane's 2 x 2048 took 424-738 s and 4.0-4.6
-#   GiB. Both systems: iets 172 s and 2.7 GiB at 1 x 2048, stock 759 s and
-#   4.0 GiB. One worker keeps iets below the memory the stock lane already
-#   took there, which is all a 16 GiB host is assumed to spare.
+#   2048. Stock at the remote lane's 2 x 2048 took 424-738 s and
+#   4.0-4.6 GiB for the same checks. Both systems: iets 172 s and 2.7 GiB at
+#   1 x 2048, stock 759 s and 4.0 GiB. One worker keeps iets below the
+#   memory the stock lane already took there, which is all a 16 GiB host is
+#   assumed to spare.
 # - darwin, at least 48 GiB: 3 workers. iets ignores --max-memory-size on
 #   macOS, so memory is bounded by the worker count only: stibnite
 #   (64 GiB), 2026-11-23, peak process-tree RSS 19.8-20.2 GiB at 3 workers,
 #   13.0 GiB at 1, within 3 % of 5 workers' wall time.
 # - darwin, at least 8 GiB: 1 worker. argentum (M1, 8 GiB), 2026-11-23, at
 #   nixbot's arguments: checks.aarch64-darwin iets 15.6 s and 4.8 GiB
-#   against stock's 68-74 s and 12.6 GiB at 4 workers; both systems (338
-#   attributes) iets 62-111 s, 12.8 GiB footprint, +5.3 GiB swap, against
+#   against stock's 68-74 s and 12.6 GiB at 4 workers. Both systems (338
+#   attributes): iets 62-111 s, 12.8 GiB footprint, +5.3 GiB swap, against
 #   stock's 232-354 s and 14.4 GiB. Two iets workers exceeded the swap guard
 #   on both systems. The class decides the worker count, not whether iets is
 #   installed: every darwin host with a known memory of at least 8 GiB gets
@@ -145,10 +146,10 @@ in
     nixEvalJobsBound = name: if flakeLib.hosts ? ${name} then boundFor flakeLib.hosts.${name} else null;
     nixEvalJobsBoundFor = boundFor;
 
-    # What is wrong with a set of bound rules: on Linux iets must be bounded
-    # in workers and per-worker memory, on darwin in workers only (its memory
-    # limit is inert there), and every member that runs Nix must have a
-    # memory, so it is classified. Empty when nothing is.
+    # What is wrong with a set of bound rules, empty when nothing is. On
+    # Linux iets must be bounded in workers and per-worker memory, on darwin
+    # in workers only (its memory limit is inert there). Every member that
+    # runs Nix must have a memory, so it is classified.
     nixEvalJobsBoundProblems =
       rules:
       let
@@ -178,13 +179,18 @@ in
 
     # What a host's configuration must hold for its evaluators, judged by
     # its machine check (modules/checks/machines.nix), which evaluates the
-    # host anyway: its bound is the one flake.lib.hosts gives it; its system
-    # PATH holds its nix-eval-jobs and, where that is iets, nix-eval-jobs-stock;
-    # that nix-eval-jobs is iets at the bound exactly where there is one; on
-    # NixOS the lock is enabled where iets is; every home that installs an
-    # evaluator installs the host's; and where nixbot runs, its evaluator is
-    # lock-wrapped iets at the host's bound and is named in its records.
-    # `name` is the host and `config` its configuration (or a fixture of one).
+    # host anyway:
+    # - its bound is the one flake.lib.hosts gives it;
+    # - its system PATH holds its nix-eval-jobs and, where that is iets,
+    #   nix-eval-jobs-stock;
+    # - its nix-eval-jobs is iets at the bound exactly where there is one;
+    # - on NixOS the lock is enabled where iets is;
+    # - every home that installs an evaluator installs the host's;
+    # - where nixbot runs, its evaluator is lock-wrapped iets at the host's
+    #   bound and is named in nixbot's records.
+    #
+    # `name` is the host and `config` its configuration (or a fixture of
+    # one).
     nixEvalJobsObligations.failures =
       name: config:
       let

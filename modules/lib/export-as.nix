@@ -17,14 +17,14 @@
 #   };
 #
 # The key is added to the module itself, not by wrapping it in a parent
-# `{ key; imports = [ module ]; }`: the module system collects imports
-# breadth first (builtins.genericClosure in nixpkgs lib/modules.nix
-# filterModules), so one more level of nesting would move the module's
-# definitions behind those of its new cousins and reorder every list option
-# it extends. A function module is therefore wrapped in a function with the
-# same arguments whose result carries the key, which the module system reads
-# from the applied module as it does from an attrset module. A parameterised
-# module's key carries its parameter, `<name>?<param>=<value>`
+# `{ key; imports = [ module ]; }`. Such a parent is one more level of nesting.
+# The module system collects imports breadth first (builtins.genericClosure in
+# nixpkgs lib/modules.nix filterModules), so that level would move the
+# module's definitions behind those of its new cousins and reorder every list
+# option it extends. A function module is therefore wrapped in a function with
+# the same arguments whose result carries the key, which the module system
+# reads from the applied module as it does from an attrset module. A
+# parameterised module's key carries its parameter, `<name>?<param>=<value>`
 # (`git?full=true`), so two parameter values stay two modules.
 { lib, ... }:
 {

@@ -306,12 +306,13 @@ let
         lib.optional (serverDomains ? ${machine}) serverDomains.${machine}
       );
 
-      # The supervisor runs each worker as itself, privately, with its own identity; on
-      # Linux it restarts with, and requires, the worker's Home Manager activation, and
-      # on Darwin it is a system daemon whose session is created only for a Keychain
-      # worker. Atomic's state selectors stay out of the host environment and its
-      # runner passthrough, which every generic ACP child inherits since omnigent
-      # 0.23.0; the Atomic ACP command sets them (checks.omnigent-acp-spawn-env).
+      # The supervisor runs each worker as itself, privately, with its own identity.
+      # On Linux the supervisor restarts with, and requires, the worker's Home Manager
+      # activation, and on Darwin it is a system daemon whose session is created only
+      # for a Keychain worker. Atomic's state selectors stay out of the host
+      # environment and its runner passthrough, which every generic ACP child inherits
+      # since omnigent 0.23.0; the Atomic ACP command sets them
+      # (checks.omnigent-acp-spawn-env).
       supervision = lib.all (
         owner:
         let
@@ -370,10 +371,11 @@ let
           && lib.elem hostConfig.home-manager.users.${user}.home.activationPackage unit.restartTriggers
       ) declaredOwners;
 
-      # Where the host's row sets agentTelemetry, each worker starts after the
-      # agent-session collector and waits, bounded, for its receiver: on Linux
-      # ordered after and wanting otel-agent-session.service, never requiring
-      # it, with the wait in ExecStartPre; on Darwin the wait in the launcher.
+      # Where the host's row sets agentTelemetry, each worker starts after
+      # the agent-session collector and waits, bounded, for its receiver. On
+      # Linux the worker is ordered after and wants
+      # otel-agent-session.service, never requiring it, and waits in
+      # ExecStartPre; on Darwin it waits in the launcher.
       # Without agentTelemetry neither (darwin-agent-session-telemetry task
       # 15.5).
       collectorOrdering =
@@ -401,8 +403,9 @@ let
         ) declaredOwners;
 
       # A Darwin worker's home is a standalone generation the host only references, so
-      # its telemetry files are held here, where the host is evaluated anyway: where the
-      # row sets agentTelemetry, exactly the expected files stamped with the owner and
+      # its telemetry files are held here, where the host is evaluated anyway. Where the
+      # row sets agentTelemetry, the home must have exactly the expected files stamped
+      # with the owner and
       # the omnigent harness host (darwin-agent-session-telemetry design D10, D15);
       # without it, no telemetry name and no omp OTEL_ line. The Linux workers' homes
       # are held by checks.x86_64-linux.agent-telemetry-emitters.
@@ -473,10 +476,11 @@ let
         ) (lib.attrValues workers);
 
       # Real-host credential delivery lives here rather than in a fixture check because
-      # each host is evaluated once, by its own machine check. It is regex-free:
-      # libstdc++'s recursive std::regex overflows the evaluator stack on long patterns
-      # (store paths, commands), so text is split only on "\n", compared by whole line,
-      # and searched for a substring with builtins.replaceStrings rather than lib.hasInfix.
+      # each host is evaluated once, by its own machine check. It is regex-free,
+      # because libstdc++'s recursive std::regex overflows the evaluator stack on long
+      # patterns (store paths, commands). Text is therefore split only on "\n",
+      # compared by whole line, and searched for a substring with
+      # builtins.replaceStrings rather than lib.hasInfix.
       credentialDelivery =
         let
           credentialed = lib.filterAttrs (_: worker: selection worker.credentials != { }) workers;
@@ -561,12 +565,13 @@ let
       ) (lib.attrValues workers);
 
       # ACP children receive omnigent's base allowlist, each agent's declared
-      # passthrough and the host's runner passthrough, so on a host with rootless
-      # container access every agent must declare the socket locators, or its sessions
-      # fall back to the rootful socket and to a local podman that NoNewPrivileges
-      # cannot start. Oh My Pi must still never receive PI_CODING_AGENT_DIR, which
-      # points at Atomic's state; supervision keeps it out of the runner passthrough and
-      # checks.omnigent-acp-spawn-env observes what each agent receives.
+      # passthrough and the host's runner passthrough. On a host with rootless
+      # container access every agent must therefore declare the socket locators, or
+      # its sessions fall back to the rootful socket and to a local podman that
+      # NoNewPrivileges cannot start. Oh My Pi must still never receive
+      # PI_CODING_AGENT_DIR, which points at Atomic's state; supervision keeps it out
+      # of the runner passthrough and checks.omnigent-acp-spawn-env observes what each
+      # agent receives.
       acpContainerLocators =
         !lib.any (worker: worker.containers.engine == "rootless-podman") (lib.attrValues workers)
         || lib.all (

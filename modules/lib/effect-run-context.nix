@@ -10,12 +10,12 @@
 # effect declaring idTokenAudiences receives NIXBOT_ID_TOKEN_REQUEST_URL and
 # NIXBOT_ID_TOKEN_REQUEST_TOKEN, and the token minted from that endpoint
 # carries the event and ref nixbot is running it for. Any other event or ref
-# ends the effect before it touches a secret or the network, with exit 0: a
-# run nixbot should not have started is skipped, not failed, so a required
-# nixbot/effects status stays green while main's nixbot.toml still admits
-# such runs (as it does for the change that introduced this guard). A missing
-# endpoint or a failed fetch is an error and exits 1; no path proceeds
-# without positive evidence.
+# ends the effect before it touches a secret or the network, with exit 0. The
+# exit is 0 because a run nixbot should not have started is skipped, not
+# failed. A required nixbot/effects status therefore stays green while main's
+# nixbot.toml still admits such runs (as it does for the change that
+# introduced this guard). A missing endpoint or a failed fetch is an error and
+# exits 1; no path proceeds without positive evidence.
 #
 # The effect reads its own token's claims without verifying the signature. It
 # fetched the token from nixbot over an authenticated endpoint reachable only

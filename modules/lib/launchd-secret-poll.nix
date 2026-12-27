@@ -2,9 +2,9 @@
 # before sops-install-secrets has written the files it reads. /bin/wait4path
 # cannot wait for them: it re-checks only when the mount table changes
 # (wait4path(1)), and sops-install-secrets writes its files after mounting
-# its ramdisk, so a waiter that checked between the two sleeps until some
-# later mount, possibly forever, while launchd reports the job running. It
-# stays right for /nix/store, which is a mount.
+# its ramdisk. A waiter that checked between the two therefore sleeps until
+# some later mount, possibly forever, while launchd reports the job running.
+# wait4path stays right for /nix/store, which is a mount.
 #
 # prefix { bound ? 60; } paths: shell text that polls once a second until
 # every path exists or `bound` seconds have passed, followed by the daemon's

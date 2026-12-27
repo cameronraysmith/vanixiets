@@ -5,7 +5,7 @@
 # topic ? "fleet-alerts"; logFile ? "<stampDir>/failed.log"; retrySec ? 60;
 # retryDelaySec ? 10; } returns the `failed` and `resolved` scripts, and
 # `failedRetry`, which observability-notify@.service runs on NixOS and which
-# retries `failed` while its post is refused; with the defaults the text of
+# retries `failed` while its post is refused. With the defaults the text of
 # `failed` and `resolved`, and so their store paths, are what
 # modules/nixos/observability-notify.nix rendered before they moved here. A
 # function, so that checks.x86_64-linux.otel-collector-config can rehearse
@@ -90,11 +90,11 @@ let
       '';
 
       # `failed` until it succeeds, waiting retryDelaySec after each failure
-      # while another attempt can start within retrySec of the first, so a
-      # relay that is unreachable or rate-limiting for under retrySec leaves
-      # no failed notifier unit, and one broken for longer still does. Each
-      # attempt is bounded by ntfy-send's 5 s timeout, so a run ends within
-      # retrySec + 5 s, inside systemd's default 90 s TimeoutStartSec.
+      # while another attempt can start within retrySec of the first. A relay
+      # that is unreachable or rate-limiting for under retrySec therefore
+      # leaves no failed notifier unit, and one broken for longer still does.
+      # Each attempt is bounded by ntfy-send's 5 s timeout, so a run ends
+      # within retrySec + 5 s, inside systemd's default 90 s TimeoutStartSec.
       failedRetry = pkgs.writeShellScript "observability-notify-failed-retry" ''
         deadline=$((SECONDS + ${toString retrySec}))
         until ${failed} "$1"; do
