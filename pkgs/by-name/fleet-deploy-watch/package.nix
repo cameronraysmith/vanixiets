@@ -10,6 +10,7 @@
   writeShellApplication,
   coreutils,
   deploy-record-append,
+  gnugrep,
   jq,
   nix,
 }:
@@ -18,12 +19,14 @@ writeShellApplication {
   runtimeInputs = [
     coreutils
     deploy-record-append
+    gnugrep
     jq
     nix
   ];
   # The script handles every error path itself (see its header).
   bashOptions = [ "nounset" ];
-  text = builtins.readFile ./fleet-deploy-watch.sh;
+  text = builtins.readFile ./switching.sh + builtins.readFile ./fleet-deploy-watch.sh;
+  passthru.switching = ./switching.sh;
   meta = {
     description = "Return a host to its previous system unless the fleet deployer confirms it";
     license = lib.licenses.mit;

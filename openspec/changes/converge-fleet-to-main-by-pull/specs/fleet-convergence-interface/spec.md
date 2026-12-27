@@ -694,7 +694,7 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 `fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before `comin confirmation accept`, where the rejected line names the host, the `deploy` commit and its `Main:` commit, and SHALL pass it the system the host runs and the system it starts from, both read at the arming. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
 
-**Return**: the watcher puts the running system and the start-up system back separately, each to what the arming read (`delegate-fleet-deploys`, `The rollback watcher returns the target to the systems it was armed with`).
+**Return**: the watcher puts the running system and the start-up system back separately, each to what the arming read (`delegate-fleet-deploys`, `The rollback watcher returns the target to the systems it was armed with`). A switch that still runs when the return starts is waited for, and a host that is not back is posted as such (same requirement).
 
 **Reason**: a watcher that reads the running system after it has started takes a quicker activation's new system for the old one. And a watcher that makes the system it returns to the start-up system would, after a push that was confirmed, found unhealthy and left running, make that unhealthy system the start-up system when the next release fails; a model of the design found that order. Added on 2026-12-23; as built the watcher reads one system itself and sets the profile to it.
 
@@ -870,7 +870,7 @@ On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHA
 
 ### Requirement: Outcomes are posted to the topic the operator follows
 
-The watcher SHALL post each rejected line once to `fleet-alerts` at high priority, after the rollback. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps, and a refusal with `other-files` once per generation at the first judgement, at high priority, with the release's and its `Main:` commit's ids, whatever else refuses it; never on an observe-only host, nor for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
+The watcher SHALL post each rejected line once to `fleet-alerts` after the return has ended: at high priority when the host is back on its previous system, and at urgent priority, naming what the host runs, when it is not. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps. It SHALL post a refusal with `other-files` once per generation at the first judgment, at high priority, with the release's and its `Main:` commit's ids, whatever else refuses it. It SHALL post no refusal on an observe-only host, nor one for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
 
 #### Scenario: a rejection is posted
 - **WHEN** a converging host appends a rejected line in `vmTests.x86_64-linux.fleet-convergence`, with the recording `ntfy-send` on the target node

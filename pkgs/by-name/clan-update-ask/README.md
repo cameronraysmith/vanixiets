@@ -13,7 +13,7 @@ For another hand deploy it prints no command: that hold ends when its run ends, 
 Just before `clan machines update` it reads whether its own hold still stands, and stops when someone released it; a release after that read goes unseen, because clan evaluates and asks for the key before it activates.
 
 Before it activates, the command waits, at most an hour, until no rollback watcher (`fleet-deploy-watch`) runs on the host and its comin has nothing in progress; past that it releases its hold, activates nothing and exits 4.
-A watcher whose deployer died can run for up to 7,500 s, longer than that wait.
+A watcher can outlast that wait: one whose deployer died runs for up to 8,700 s, of which up to 1,200 s are its wait for another switch to end before it returns the host.
 No option skips the wait; to end the watcher on purpose, run the command the message gives as root on the host, then run `just host update-ask <host>` again:
 
 - NixOS: `systemctl stop fleet-deploy-watch-<id>`

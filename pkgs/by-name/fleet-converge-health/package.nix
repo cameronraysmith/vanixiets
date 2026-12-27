@@ -52,7 +52,9 @@ symlinkJoin {
         gnugrep
         jq
       ];
-      text = builtins.readFile ./fleet-converge-signers.sh;
+      text =
+        builtins.readFile ../fleet-deploy-watch/switching.sh
+        + builtins.readFile ./fleet-converge-signers.sh;
       meta = {
         description = "Restart comin, once it deploys nothing, when the activated system starts it with something else";
         license = lib.licenses.mit;

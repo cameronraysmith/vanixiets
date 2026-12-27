@@ -245,6 +245,8 @@ Before it deploys, `fleet-deploy-request` SHALL arm the watcher with one command
 
 The watcher SHALL wait up to `activationWait` seconds for `/run/current-system` to differ from the running system it was armed with, and then up to `confirmWindow` seconds for `/run/fleet-deploy/<id>.confirmed` (`/var/run/fleet-deploy/` on darwin), ending as soon as that file exists. When it is absent, it SHALL put the running system and the start-up system back, each to the one it was armed with, and SHALL NOT make the first the second. It SHALL unload its own launchd job on every path.
 
+On NixOS it SHALL start each switch of the return only once no other switch holds `/run/nixos/switch-to-configuration.lock`, read without taking it, and SHALL repeat one that lost the lock to another, for at most 1,200 s in all. It SHALL report the target as returned only when the target runs the system it was armed with, the start-up system was put back, and the switch ended well. A switch ended well when it ended with 0, or with the status for a failed unit without naming a failed activation script. When it does not report the target as returned, it SHALL say what of the return is missing and what the target runs, and, where that is certain, what a restart starts.
+
 **Not built**: the two systems. As built the watcher has one, reads it for itself after starting, and returns by setting the system profile to it and activating it with `switch`, which makes it the start-up system. A model of the design found the order in which that makes an unhealthy push the start-up system. Task 8.6.
 
 #### Scenario: the confirm never arrives in the VM test
@@ -258,6 +260,14 @@ The watcher SHALL wait up to `activationWait` seconds for `/run/current-system` 
 #### Scenario: a return on a host that runs one system and starts from another
 - **WHEN** the same check arms a watcher with running system U and start-up system P, a third system is activated, and no confirmation arrives
 - **THEN** the fixture runs U again and still starts from P; a mutant that sets the start-up system to U fails the case
+
+#### Scenario: a return while the deployed system's switch still runs
+- **WHEN** the same check ends a watcher's window while another switch holds the lock, frees it later, has another switch take it just before the watcher's own, and in a further case never frees it
+- **THEN** the first two return the fixture once the lock is free and report the return. The last ends after its bound, reports that the fixture did not return and what it runs, and no post or log line claims a return. A lock on the same inode of another filesystem holds nothing up. Mutants that do not wait, do not repeat, do not read the result, or compare the inode alone fail their case
+
+#### Scenario: a return whose switch ends with a status
+- **WHEN** the same check returns four fixtures. The switch of the first brings the old system back and ends with status 4. The switch of the second brings it back and dies. The switch of the third ends with 4 after a failed activation script. The switch of the last fails and leaves the running system as it is
+- **THEN** the first is reported as returned, the next two as back only in part, and the last as not returned
 
 ### Requirement: The deployer arms and switches only while no other activation runs
 

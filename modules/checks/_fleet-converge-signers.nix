@@ -122,7 +122,8 @@ pkgs.runCommand "fleet-converge-signers"
     switch() {
       mkdir -p "$r/run/nixos"
       touch "$r/run/nixos/switch-to-configuration.lock" "$r/holding"
-      echo "1: FLOCK  ADVISORY  WRITE 811 00:1a:$(stat -c %i "$r/run/nixos/switch-to-configuration.lock") 0 EOF" >"$r/proc/locks"
+      printf '1: FLOCK  ADVISORY  WRITE 811 %02x:%02x:%s 0 EOF\n' \
+        $(stat -c '%Hd %Ld %i' "$r/run/nixos/switch-to-configuration.lock") >"$r/proc/locks"
       { sleep "$1"; rm "$r/holding"; : >"$r/proc/locks"; } &
     }
     case_switching() {
