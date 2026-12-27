@@ -11,7 +11,7 @@ This configuration builds multi-architecture (x86_64-linux and aarch64-linux) co
 The container build system uses a modern Nix-native approach that eliminates the need for QEMU emulation or Docker-based manifest creation.
 
 **nix2container** builds container images as JSON manifests with pre-computed layer digests instead of traditional tarballs.
-This enables direct pushing to registries via the nix: transport without intermediate Docker daemon loading.
+Images can therefore be pushed directly to registries via the nix: transport, without first being loaded into a Docker daemon.
 
 **pkgsCross** provides cross-compilation at native speed.
 An x86_64 host can build aarch64 binaries through cross-compilation rather than emulation, making multi-architecture builds practical on standard CI runners.

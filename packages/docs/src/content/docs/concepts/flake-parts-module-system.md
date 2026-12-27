@@ -35,7 +35,7 @@ Flake-parts automatically evaluates this module for each system listed in the `s
 ### The flake.modules namespace
 
 The `flake.modules` option creates a conventional namespace for publishing deferred modules that can be consumed by other configurations (NixOS, nix-darwin, home-manager).
-This enables flakes to export modules as reusable components.
+With it, flakes can export modules as reusable components.
 
 ```nix
 { ... }:
@@ -178,7 +178,7 @@ nixpkgs.lib.nixosSystem {
 }
 ```
 
-This pattern enables module composition across flake boundaries without premature evaluation.
+With this pattern, modules can be composed across flake boundaries without being evaluated prematurely.
 
 ## How deferred module composition builds on flake-parts
 

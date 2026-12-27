@@ -13,7 +13,7 @@ $$\text{config}^* = f(\text{config}^*) \quad \text{where} \quad f = \text{merge}
 where $f$ is the merged effect of all imported modules, and $\text{config}^*$ is its [least fixed point](https://en.wikipedia.org/wiki/Least_fixed_point).
 Module functions are [Scott-continuous](https://en.wikipedia.org/wiki/Scott_continuity) in `config` in the definedness order, so by Kleene's theorem the fixed point is $\bigsqcup_n f^n(\bot)$, computed on demand by lazy evaluation.
 
-Configuration is organized by *aspect*—a cross-cutting concern that spans multiple configuration classes (NixOS, nix-darwin, home-manager) rather than being confined to a single host.
+Configuration is organized by *aspect*, a cross-cutting concern that spans multiple configuration classes (NixOS, nix-darwin, home-manager) rather than being confined to a single host.
 See [Why "aspect"](#why-aspect) below for the full rationale behind this terminology.
 
 ## Credits and attribution
@@ -70,7 +70,8 @@ In deferred module composition, every file participates in two distinct evaluati
 The file's top-level function is called immediately during the collection phase of the top-level `evalModules`.
 
 **Inner layer (stored values)**: deferredModule values assigned to `flake.modules.<class>.<name>`.
-These values are NOT evaluated by the top-level evalModules—they're collected into an imports list via the deferredModule type's merge function and only evaluated when a consumer (NixOS, nix-darwin, home-manager) imports them into their own `evalModules` call.
+These values are NOT evaluated by the top-level evalModules.
+They're collected into an imports list via the deferredModule type's merge function and only evaluated when a consumer (NixOS, nix-darwin, home-manager) imports them into their own `evalModules` call.
 
 Example file `modules/home/terminal/bat.nix`:
 
@@ -119,7 +120,9 @@ This deferred module composition pattern adds organizational conventions to flak
 The key insight: this is an organizational pattern for deferred modules, not a fundamentally different abstraction.
 The imports are collected into an ordered list, and each option folds its definitions with its type's merge function.
 List, `lines` and module merges keep definition order, so their result depends on import order; only commutative merges (for example `mergeEqualOption` types such as `enum`, `boolByOr`, and `attrsOf` of these) depend on the set of definitions alone.
-`collectModules` deduplicates imports by `key`: a file import is keyed by its path, so importing the same file twice applies it once, while an anonymous module (an inline attribute set or function) is applied once only if it sets `key`, since otherwise it gets a key from the position it was reached at.
+`collectModules` deduplicates imports by `key`.
+A file import is keyed by its path, so importing the same file twice applies it once.
+An anonymous module (an inline attribute set or function) is applied once only if it sets `key`, since otherwise it gets a key from the position it was reached at.
 This repository keys a module it exports under several names with `flake.lib.exportAs` (`modules/lib/export-as.nix`), and writes each order that matters in one place (`modules/README.md`, "Where order is written").
 
 For detailed explanation of module system primitives, see [Module System Primitives](/concepts/module-system-primitives/).
@@ -294,7 +297,8 @@ What the module system does:
 3. Computes fixpoint where `config` refers to final merged result
 4. Returns configuration with all modules composed
 
-The composition is lazy: module functions execute immediately during collection, but the config values they reference are evaluated on demand, enabling circular-looking references (module A references config set by module B, which references config set by module A) to resolve via fixpoint as long as there are no strict cycles.
+The composition is lazy: module functions execute immediately during collection, but the config values they reference are evaluated on demand.
+Circular-looking references (module A references config set by module B, which references config set by module A) can therefore resolve via fixpoint as long as there are no strict cycles.
 
 ### Benefits over manual registration
 

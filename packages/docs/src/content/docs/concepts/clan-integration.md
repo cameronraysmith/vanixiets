@@ -10,7 +10,7 @@ It orchestrates deployments across NixOS and nix-darwin hosts but does not repla
 
 ## Mental model
 
-Think of clan as **"Kubernetes for NixOS"**.
+By analogy, clan is **"Kubernetes for NixOS"**.
 It coordinates deployment across machines but doesn't replace the underlying NixOS module system, home-manager, or infrastructure provisioning tools.
 
 Kubernetes orchestrates containers but doesn't replace Docker.
@@ -226,7 +226,9 @@ Machine keys (sops/machines)         NixOS bridge keys (secrets/bridge)
 Both systems use sops-nix on the host.
 On NixOS, `clan machines update` installs the machine key and activates.
 Darwin hosts are activated locally with `just activate`, which never installs the machine key, so each darwin host with a machine key needs it installed once; `just activate` stops, naming the command for that host, when the key is missing or differs.
-On stibnite that is `with-root-key clan vars upload stibnite --directory <dir>` followed by `sudo install` of `<dir>/key.txt` into `/var/lib/sops-nix/key.txt`, because only the root keys and the recovery key read its machine key and the SSH form of `clan vars upload` cannot reach stibnite from itself ([Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key)); for argentum and rosegold the hand deploy `just host update-ask <host>`, which needs a root key too, uploads it.
+On stibnite that is `with-root-key clan vars upload stibnite --directory <dir>` followed by `sudo install` of `<dir>/key.txt` into `/var/lib/sops-nix/key.txt`.
+It is done this way because only the root keys and the recovery key read stibnite's machine key and the SSH form of `clan vars upload` cannot reach stibnite from itself ([Installing a darwin host's machine key](/guides/secrets-management#installing-a-darwin-hosts-machine-key)).
+For argentum and rosegold the hand deploy `just host update-ask <host>`, which needs a root key too, uploads the machine key.
 
 ## Machine fleet
 
