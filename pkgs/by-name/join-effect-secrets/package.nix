@@ -20,7 +20,7 @@ let
       ];
       inherit text;
       meta = {
-        description = "Join nixbot secrets files into one, refusing a missing file and an entry named twice";
+        description = "Join nixbot secrets files into one and give each entry a condition";
         license = lib.licenses.mit;
         mainProgram = "join-effect-secrets";
         platforms = lib.platforms.unix;
@@ -33,12 +33,20 @@ let
   mutants = {
     twice-accepted = without "[ -z \"$twice\" ]" "true";
     missing-named-otherwise = without "[ -r \"$file\" ]" "true";
-    any-json = without "type == \"object\" and " "";
-    empty-accepted = without " and length > 0" "";
-    several-documents = without "length == 1 and " "";
+    any-json = without "(.[0] | type == \"object\" and length > 0)" "(.[0] | length > 0)";
+    empty-accepted = without "(.[0] | type == \"object\" and length > 0)" "(.[0] | type == \"object\")";
+    several-documents = without "length == 1 and (.[0] | type == \"object\" and length" "(.[0] | type == \"object\" and length";
     stale-kept = without "rm -f \"$out\"\n" "";
     readable-by-others = without "umask 077\n" "";
-    first-file-alone = without "jq -s add" "jq -s '.[0]'";
+    first-file-alone = without "  add | with" "  .[0] | with";
+    condition-not-added = without "with_entries(.value.condition = expected(.key))" "with_entries(.)";
+    exceptions-ignored = without "if $exceptions[0] | has($name)" "if false";
+    shapeless-accepted = without "[ -z \"$shapeless\" ]" "true";
+    unused-accepted = without "[ -z \"$unused\" ]" "true";
+    other-overwritten = without "[ -z \"$other\" ]" "true";
+    false-taken-for-none = without "select(.value.condition != null and" "select(.value.condition and";
+    reason-not-asked = without " and (.reason | type == \"string\" and length > 0)" "";
+    condition-not-asked = without " and .condition != null" "";
   };
 in
 (build source).overrideAttrs (old: {

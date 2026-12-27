@@ -17,6 +17,19 @@ let
   # `secrets` it is.
   joined.ironstar = pushKeyOf "ironstar";
 
+  # The joining program gives each entry the condition isDefaultBranch, which
+  # keeps it from the run of a pushed tag. A push to main, an event of a pull
+  # request or a build, and a schedule satisfy it, since nixbot runs the last
+  # two from main. Only an entry that must reach another run belongs here, as
+  # <entry> = { condition; reason; }.
+  #
+  # The condition does not hold back a pull request's own onPush effects,
+  # because nixbot names such a run by the branch the pull request goes into.
+  # Only effects_on_pull_requests in orbifold's nixbot.toml does, which is off
+  # unless that file sets it, and orbifold's check of its commits refuses a
+  # file that does. The two belong together.
+  exceptions = { };
+
   keyOf = repository: "projection-deploy-key-${repository}";
   pushKeyOf = repository: "projection-push-key-${repository}";
   forEach =
@@ -114,7 +127,7 @@ in
           LoadCredential = lib.mapAttrsToList (
             name: generator: "${name}:${config.vanixiets.secrets.${generator}.files.secrets.path}"
           ) joined;
-          ExecStart = "${lib.getExe pkgs.join-effect-secrets} /run/${joiner}/secrets.json ${
+          ExecStart = "${lib.getExe pkgs.join-effect-secrets} /run/${joiner}/secrets.json ${pkgs.writeText "exceptions.json" (builtins.toJSON exceptions)} ${
             lib.concatMapStringsSep " " (name: "%d/${name}") (lib.attrNames joined)
           }";
           PrivateNetwork = true;

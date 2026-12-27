@@ -9,7 +9,8 @@ fail() {
   exit 1
 }
 
-# refused <words of the message> <file>...: no output, and nothing quoted.
+# refused <words of the message> <exceptions> <file>...: no output, and nothing
+# quoted.
 refused() {
   words=$1
   shift
@@ -29,16 +30,39 @@ echo '{}' >empty
 echo '{"f": {}} {"g": "value-g"}' >two
 : >nothing
 
-umask 022
-"$join" "$out" a b || fail "refused two good files"
-[ "$(jq -cS . "$out")" = '{"a":{"condition":"isDefaultBranch","data":{"privateKey":"value-a\n"}},"b":{"data":{"privateKey":"value-b"}}}' ] || fail "joined otherwise"
-[ "$(stat -c %a "$out")" = 600 ] || fail "others may read the output"
-"$join" "$out" b || fail "refused one good file"
-[ "$(jq -c 'keys' "$out")" = '["b"]' ] || fail "kept an entry of the last run"
+echo '{"h": "value-h"}' >bare
+echo '{"i": {"condition": null, "data": {"privateKey": "value-i"}}}' >null
+echo '{"j": {"condition": {"isBranch": "x"}, "data": {"privateKey": "value-j"}}}' >branch
+echo '{"k": {"condition": false, "data": {"privateKey": "value-k"}}}' >false
 
-refused "more than one file has the entry a" a b a-again
-refused "absent is missing or unreadable" a absent
+echo '{}' >none
+echo '{"b": {"condition": true, "reason": "r"}, "j": {"condition": {"isBranch": "x"}, "reason": "r"}}' >two-exceptions
+echo '{"b": {"condition": true}}' >no-reason
+echo '{"b": {"reason": "r"}}' >no-condition
+echo '{"b": {"condition": true, "reason": ""}}' >empty-reason
+echo '{"a": {"condition": true, "reason": "r"}}' >exception-for-a
+echo '{"nowhere": {"condition": true, "reason": "r"}, "b": {"condition": true, "reason": "r"}}' >unused
+
+umask 022
+"$join" "$out" none a b null || fail "refused good files"
+[ "$(jq -cS . "$out")" = '{"a":{"condition":"isDefaultBranch","data":{"privateKey":"value-a\n"}},"b":{"condition":"isDefaultBranch","data":{"privateKey":"value-b"}},"i":{"condition":"isDefaultBranch","data":{"privateKey":"value-i"}}}' ] || fail "joined otherwise"
+[ "$(stat -c %a "$out")" = 600 ] || fail "others may read the output"
+"$join" "$out" none b || fail "refused one good file"
+[ "$(jq -c 'keys' "$out")" = '["b"]' ] || fail "kept an entry of the last run"
+"$join" "$out" two-exceptions a b branch || fail "refused two exceptions"
+[ "$(jq -c 'map_values(.condition)' "$out")" = '{"a":"isDefaultBranch","b":true,"j":{"isBranch":"x"}}' ] || fail "gave other conditions than the exceptions say"
+
+refused "more than one file has the entry a" none a b a-again
+refused "absent is missing or unreadable" none a absent
 for bad in cut list empty two nothing; do
-  refused "$bad is not one JSON object with entries" a "$bad"
+  refused "$bad is not one JSON object with entries" none a "$bad"
 done
-refused "no file to join"
+refused "no file to join" none
+refused "no JSON object is the entry h" none a bare
+refused "unused names what no file has: nowhere" unused a b
+refused "another condition than expected has the entry j" none a branch
+refused "another condition than expected has the entry k" none a false
+refused "another condition than expected has the entry a" exception-for-a a b
+for bad in absent cut list two nothing no-reason no-condition empty-reason; do
+  refused "$bad does not give each exception a condition and a reason" "$bad" a b
+done
