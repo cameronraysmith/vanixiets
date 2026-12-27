@@ -1,5 +1,5 @@
 ---
-description: vanixiets building, checking and testing — entry points, adding a check, size classes, lock bumps and Nix code rules.
+description: vanixiets building, checking and testing (entry points, adding a check, size classes, lock bumps and Nix code rules).
 ---
 
 ## Building, checking, and testing
@@ -16,9 +16,11 @@ Check definitions live under `modules/checks/`.
 
 A check is not free once written: nixbot evaluates every check attribute on every system on every pull request, whether or not the derivation is cached, so evaluation rather than building is this repository's binding CI cost.
 Before adding, removing, or restructuring a check, read the `preferences-nix-checks-architecture` skill, whose `references/evaluation-cost.md` carries the measurement protocol and the derivation-path oracle that any evaluation refactor must pass, and whose `references/check-vacuity.md` carries the patterns that decide whether a proposed check can fail at all.
-Every check on the gated systems and every runtime test declares a size class beside its definition (`testSizes.checks`, `testSizes.vmTests`), and `checks.<system>.test-size-classes` fails the gate on a missing or misnamed entry, so a new check is not mergeable until its class is declared; how a class is measured, the limits, the weekly run and the alert rules are in `modules/README.md` §Size classes.
+Every check on the gated systems and every runtime test declares a size class beside its definition (`testSizes.checks`, `testSizes.vmTests`), and `checks.<system>.test-size-classes` fails the gate on a missing or misnamed entry, so a new check is not mergeable until its class is declared.
+How a class is measured, the limits, the weekly run and the alert rules are in `modules/README.md` §Size classes.
 
 A flake-input bump that nixbot built green may be enqueued without reading its source diff; any validation beyond nixbot's checks is chosen from that diff.
 An expensive run, `just nix eval-identity` or the whole-fleet derivation comparison `just drv-diff`, needs a specific reason found in that diff and is never scheduled blind (`modules/README.md` §Validating a lock bump).
 
-`preferences-nix-development` governs the Nix code itself, including the rule that this repository instantiates one nixpkgs per system and the hard constraint that an upstream flake input's nixpkgs is never redirected with `follows`, because that changes the input's store paths and forfeits its binary cache.
+`preferences-nix-development` governs the Nix code itself.
+It includes the rule that this repository instantiates one nixpkgs per system and the hard constraint that an upstream flake input's nixpkgs is never redirected with `follows`, because that changes the input's store paths and forfeits its binary cache.

@@ -1,10 +1,11 @@
 ---
-description: vanixiets repository overview — where detail lives, what the repository manages, and its layout.
+description: vanixiets repository overview (where detail lives, what the repository manages, and its layout).
 ---
 
 ## Repository overview
 
-Before working in a directory, read its nearest `README.md`; detail this file leaves out lives there: `modules/README.md` for the module tree, evaluators and their measurements, lock bumps, runtime and darwin clone tests, size classes and remote builders; `modules/checks/README.md` for check definitions; `modules/home/ai/README.md` and `modules/home/ai/plugins/README.md` for agent harnesses, skills and the composition of this file; `pkgs/by-name/vanixiets-publish/README.md` for publishing.
+Before working in a directory, read its nearest `README.md`; detail this file leaves out lives there.
+See `modules/README.md` for the module tree, evaluators and their measurements, lock bumps, runtime and darwin clone tests, size classes and remote builders; `modules/checks/README.md` for check definitions; `modules/home/ai/README.md` and `modules/home/ai/plugins/README.md` for agent harnesses, skills and the composition of this file; `pkgs/by-name/vanixiets-publish/README.md` for publishing.
 
 vanixiets manages nix-darwin workstations, a bare-metal NixOS laptop, and NixOS cloud servers with [clan](https://clan.lol).
 The flake is a flake-parts and import-tree flake in the dendritic pattern ([mightyiam/dendritic](https://github.com/mightyiam/dendritic)), so every module under `modules/` is discovered from the filesystem rather than listed in an explicit import set; adding a file is how a module is registered.

@@ -69,8 +69,8 @@ let
     };
     gemini = {
       # Nearly full on workstations: an addition needs a removal, not a larger
-      # budget. The first candidate is the `inquiry-case:` sentence of core/050,
-      # which is a rule: only its owner removes it.
+      # budget. The first candidate is the two `inquiry-case:` sentences of
+      # core/050, which are a rule: only its owner removes it.
       budget = 21600;
       # https://antigravity.google/docs/rules/
       cap = {

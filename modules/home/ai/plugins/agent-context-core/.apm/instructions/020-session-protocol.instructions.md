@@ -22,5 +22,5 @@ Do not create per-directory agent instruction files.
 
 When Session Protocol is invoked explicitly, externalize your assessment proportional to what you find.
 If the task is straightforward with no ambiguities, a brief acknowledgment suffices.
-If any question surfaces considerations, state them and how they affect your approach.
-The goal is surfacing substance, not merely demonstrating procedure.
+If any question raises considerations, state them and how they affect your approach.
+The goal is stating substance, not merely demonstrating procedure.

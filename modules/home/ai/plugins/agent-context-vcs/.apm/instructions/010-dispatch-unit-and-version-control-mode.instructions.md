@@ -4,7 +4,7 @@ description: Dispatched implementation work is an OpenSpec change whose dispatch
 
 ## Dispatch unit and version control mode
 
-When dispatching a Task for implementation work, the dispatched unit is an OpenSpec change — typically bound to one Linear story via `openspec-linear-sync` and driven through the `agentic-planning-development-workflow` router's HIL mode.
+When dispatching a Task for implementation work, the dispatched unit is an OpenSpec change, typically bound to one Linear story via `openspec-linear-sync` and driven through the `agentic-planning-development-workflow` router's HIL mode.
 The dispatch protocol depends on the active VCS mode.
 Detect mode at dispatch time: a `.jj/` directory present in the repository root indicates jj mode; its absence indicates git-native mode.
 
