@@ -1,7 +1,7 @@
 # vmTests.x86_64-linux.gitea-mq-reach: who gets an answer from the merge
-# queue's name on magnetite, with the publicRequests of its entry in
-# flake.fleet.webServices. VLAN 1 is the public network; VLAN 2 stands in for
-# the tincr mesh with addresses from its real prefix.
+# queue's name on magnetite, with the publicRequests that the name's
+# flake.fleet.webServices entry holds. VLAN 1 is the public network; VLAN 2
+# stands in for the tincr mesh with addresses from its real prefix.
 #
 # It does not establish: tincr itself, a public certificate, how a Mac or a
 # phone resolves the name, or anything the queue does with GitHub, which it

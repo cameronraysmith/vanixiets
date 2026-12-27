@@ -14,8 +14,8 @@ type ProjectName = keyof typeof allProjects;
  *
  * PLAYWRIGHT_PROJECTS is a comma-separated subset of chromium,firefox,webkit.
  * Unset means all three: the hermetic nix check (which sets CI=true for
- * retries/reporter/webServer) must exercise every engine, and a genuinely
- * constrained CI runner narrows itself by setting the variable.
+ * retries/reporter/webServer) must exercise every engine, and a CI runner that
+ * is in fact constrained narrows itself by setting the variable.
  */
 function selectedProjects() {
   const requested = (process.env.PLAYWRIGHT_PROJECTS ?? "")

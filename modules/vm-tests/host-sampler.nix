@@ -1,10 +1,12 @@
 # vmTests.x86_64-linux.host-sampler: a sampled QEMU VM running the sender
 # and a receiver VM, on a link with IPv6 addresses only and addressed by
-# names that resolve only to them, as the mesh names do. Cases: samples and
-# echo replies arrive; a paused sender is a stall while echoes keep the
-# host from silence; a receiver restart records no boot twice; a crashed
-# host goes silent, then its next boot is recorded unclean, with echoes
-# stopped with the samples, and posted; a clean reboot is recorded clean.
+# names that resolve only to them, as the mesh names do. Cases:
+#   - samples and echo replies arrive;
+#   - a paused sender is a stall while echoes keep the host from silence;
+#   - a receiver restart records no boot twice;
+#   - a crashed host goes silent, then its next boot is recorded unclean, with
+#     echoes stopped with the samples, and posted;
+#   - a clean reboot is recorded clean.
 # The post reaches no ntfy here: the test sees the posting process.
 { self, ... }:
 {

@@ -3,10 +3,13 @@
 # every change to the module and, before the deploy, on every new version of
 # the package.
 #
-# It does not establish: a real provider, mail server, certificate or passkey;
-# mail by default, with TLS from the first byte; another browser; an app that is
-# down when somebody signs out; the backup's
-# timer and its way off the host; load.
+# It does not establish:
+#   - a real provider, mail server, certificate or passkey;
+#   - mail by default, with TLS from the first byte;
+#   - another browser;
+#   - an app that is down when somebody signs out;
+#   - the backup's timer and its way off the host;
+#   - load.
 { self, ... }:
 {
   perSystem =

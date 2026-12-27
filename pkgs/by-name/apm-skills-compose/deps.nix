@@ -31,10 +31,11 @@ let
   };
   # Design D3, rule 5, for the repositories consumed one skill directory at a
   # time from a flat skills/ directory: the declared skills plus the ones
-  # deliberately withheld here equal upstream skills/ at the declared commit, so
-  # a bump that adds or removes an upstream skill fails until a group apm.yml or
-  # this table names it. Upstream's listing needs the network, so the rule runs
-  # here; nothing it produces reaches $out, so the output hash is unaffected.
+  # deliberately withheld here equal upstream skills/ at the declared commit. A
+  # bump that adds or removes an upstream skill therefore fails until a group
+  # apm.yml or this table names it. Upstream's listing needs the network, so the
+  # rule runs here; nothing it produces reaches $out, so the output hash is
+  # unaffected.
   listedRepos = {
     "obra/superpowers".withheld = [ ];
     # Both are one-time installers of a Claude Code SessionStart hook that runs
@@ -101,7 +102,7 @@ let
   '';
 
   # apm writes a commit-prefix version such as 0497524 or 1e5aae3 as a plain
-  # scalar, which a YAML loader may resolve as an octal int, an int or a float;
+  # scalar, which a YAML loader may resolve as an octal int, an int or a float.
   # yq-go re-emits every scalar as apm wrote it, which tests.lock-filter holds.
   lockFilter = ''del(.generated_at, .apm_version) | .dependencies |= map(select(.source != "local"))'';
 

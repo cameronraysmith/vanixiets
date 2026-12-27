@@ -2,9 +2,9 @@
 #
 # git is deliberately kept out of nativeBuildInputs. The helper shells out to
 # `git config` to read nostr.keyfile, and it is referenced only through the
-# wrapper, so git is not on PATH during the install check: a dropped wrapper
-# fails the build rather than passing by borrowing a git that happened to be
-# present.
+# wrapper, so git is not on PATH during the install check. A dropped wrapper
+# therefore fails the build rather than passing by borrowing a git that
+# happened to be present.
 #
 # The install check drives the real credential protocol rather than probing a
 # flag. A request consisting of a single newline returns at the
@@ -70,7 +70,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     # wwwauth[] advertises the server's Nostr challenge, and the helper only
     # produces a credential in response to one. Omitting the field yields an
     # empty response and a zero exit rather than an error, so the assertions
-    # below are what surfaces its absence.
+    # below are what fails when the field is absent.
     #
     # The blank line before EOF terminates the credential request. Without it
     # the helper blocks waiting for more input.

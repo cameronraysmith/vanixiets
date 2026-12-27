@@ -1,8 +1,14 @@
-"""The git steps the programs around `deploy` share: a partial bare clone of
-main, reading and fetching a branch of the remote, the Main: trailer of a
-deploy commit, making a deploy commit, what makes a commit a release, the
-signature check comin makes, and a push without force. Each step raises
-Refusal on failure, and git runs with GIT_DIR set by clone.
+"""The git steps the programs around `deploy` share:
+
+- a partial bare clone of main;
+- reading and fetching a branch of the remote;
+- the Main: trailer of a deploy commit;
+- making a deploy commit;
+- what makes a commit a release;
+- the signature check comin makes;
+- a push without force.
+
+Each step raises Refusal on failure, and git runs with GIT_DIR set by clone.
 """
 
 import os

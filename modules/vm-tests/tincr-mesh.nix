@@ -1,17 +1,18 @@
 # vmTests.x86_64-linux.tincr-mesh: the clan service `tincr` on QEMU nodes named
 # after fleet members, so their addresses and names are the registry's.
-# cinnabar is public (vlan 1) and answers the zone through the fleet's own
-# resolver module, flake.modules.nixos."mesh-dns/cinnabar"; pyrite and electrum
-# sit behind separate MASQUERADE gateways (vlans 2 and 3) on the pattern of
-# tincr's nix/nixos-test-nat.nix, knowing only cinnabar's endpoint. mallory, on
-# vlan 1, runs tincr with a key no host file declares and claims pyrite's
-# address; electrum's own host file additionally claims magnetite's address, a
-# subnet no peer's copy of electrum's host file grants. cinnabar and pyrite
-# are `pq` peers and electrum a `default` one, so the mesh carries both key
-# exchanges, as a fleet does whose servers take `pq` before its Macs.
-# pixel11 joins by invitation with tincr's client; pixel7, a declared device
-# on vlan 1, runs C tinc 1.1 (nixpkgs tinc_pre), as the Android app does,
-# from a directory laid out as its tincapp-network bundle: tinc.conf, its own
+# cinnabar is public (vlan 1) and answers the zone through
+# flake.modules.nixos."mesh-dns/cinnabar", the fleet's own resolver module. The
+# members pyrite and electrum sit behind separate MASQUERADE gateways (vlans 2
+# and 3) on the pattern of tincr's nix/nixos-test-nat.nix, knowing only
+# cinnabar's endpoint. mallory, on vlan 1, runs tincr with a key no host file
+# declares and claims pyrite's address; electrum's own host file additionally
+# claims magnetite's address, a subnet no peer's copy of electrum's host file
+# grants. cinnabar and pyrite are `pq` peers and electrum a `default` one, so
+# the mesh carries both key exchanges, as a fleet does whose servers take `pq`
+# before its Macs.
+# pixel11 joins by invitation with tincr's client. pixel7, a declared device
+# on vlan 1, runs C tinc 1.1 (nixpkgs tinc_pre), as the Android app does. Its
+# directory is laid out as pixel7's tincapp-network bundle: tinc.conf, its own
 # key and every member's host file as the peers render it, the pq peers'
 # files with their SPTPSCipher and SPTPSKex lines.
 #
@@ -41,9 +42,9 @@ let
     ];
     # The firewall stays on, dropping unsolicited inbound as a home router
     # does. With it off, a probe from the other NAT that arrives first is
-    # accepted by the gateway itself, its conntrack entry takes the gateway's
-    # port 655, and the leaf's mapping moves to another port, so the punch
-    # aims at a port that is never mapped.
+    # accepted by the gateway itself, and its conntrack entry takes the
+    # gateway's port 655. The leaf's mapping then moves to another port, so
+    # the punch aims at a port that is never mapped.
     networking = {
       useDHCP = false;
       nat = {
