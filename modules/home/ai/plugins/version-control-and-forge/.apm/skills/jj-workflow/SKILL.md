@@ -108,8 +108,8 @@ It checks each commit out in its own directory, oldest first, and leaves `@` whe
 
 ## Operation log and undo
 
-- `jj undo` is for a repository only you use. In a shared checkout it can take back a neighbour's newest edits and leave your own operation in place; use `jj op revert <id>` there.
-- `jj undo` goes one operation further back each time; `jj redo` goes forward. Both `jj op undo` and the older toggling behaviour are gone.
+- `jj undo` is for a repository only you use. In a shared checkout it can take back a neighbor's newest edits and leave your own operation in place; use `jj op revert <id>` there.
+- `jj undo` goes one operation further back each time; `jj redo` goes forward. Both `jj op undo` and the older toggling behavior are gone.
 - A command that failed or said "Nothing changed" recorded no operation, so `jj undo` after it undoes the one before.
   That can be the snapshot of your edits, whose files then vanish from disk; `jj redo` brings them back.
   Look at `jj op log -n 3` before undoing.

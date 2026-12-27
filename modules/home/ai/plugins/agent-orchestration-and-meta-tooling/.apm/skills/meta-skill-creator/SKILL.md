@@ -81,7 +81,7 @@ When an agent cannot do a skill's work rightly without another skill's text, dec
 ```
 
 Declare a need only where the skill tells the agent to do something and leaves the how to the other skill.
-Use a plain pointer in the prose for everything else: a neighbouring topic, a task that belongs to the other skill, further reading.
+Use a plain pointer in the prose for everything else: a neighboring topic, a task that belongs to the other skill, further reading.
 Two skills may point at each other, but needs must not form a circle: then move the shared part into one of them, or merge them.
 A repository can check this in its build.
 

@@ -5,7 +5,7 @@ How Python calls Rust and Julia, and how tables pass between them, is in `prefer
 
 | Role | Tool | State | Why | What would change it | Checked |
 |---|---|---|---|---|---|
-| The interface for modelling | Python, as a thin layer over Rust and Julia | Ready | People and libraries for modelling meet there | | |
+| The interface for modeling | Python, as a thin layer over Rust and Julia | Ready | People and libraries for modeling meet there | | |
 | Simulation of jump processes | JumpProcesses.jl, in Julia | Ready | The reference against which any later kernel in another language is compared | | 2026-12-26 |
 | Inference from simulations | BayesFlow on JAX | Ready | Its diagnostics, calibration and coverage, are the evidence for a statistical claim (`preferences-validation-assurance`, "Evidence for two parts together") | | 2026-12-26 |
 | Serving a trained network from Rust | Burn, with burn-onnx to import a network | Usable; the import of a network trained in Python is not tried | No Python is needed where the network runs | Decide on a benchmark of the one component, not on the preference for Rust. Burn's README announces breaking changes | 2026-12-26 |
@@ -20,7 +20,7 @@ A model is rewritten in Rust only when a benchmark of that component calls for i
 
 - **jlrs fetches the Julia package JlrsCore at its first start** unless `JLRS_CORE_NO_INSTALL` is set, and it panics when the package is missing or of another version (seen at 0.25.0).
   Put the package into Julia's depot beforehand and set that variable, so that a build and a start without network work.
-- **Every call into Julia through jlrs is unsafe Rust** (seen at 0.25.0): the caller roots each value in a scope, and a Julia exception that jumps over a Rust frame with pending drops is undefined behaviour.
+- **Every call into Julia through jlrs is unsafe Rust** (seen at 0.25.0): the caller roots each value in a scope, and a Julia exception that jumps over a Rust frame with pending drops is undefined behavior.
   The process has one Julia runtime, which cannot be started again after it stops.
 - **A batch comes from Julia into Rust in two ways** (read at jlrs 0.25.0, in its tutorial's `05-arrays/create-arrays.md`, and in arrow-rs).
   Columns of fixed-width numbers: Rust allocates the batch and lends it to Julia with `TypedArray::from_slice`, a Julia function fills it in place, and after the loan `Buffer::from_vec` of arrow-rs takes the `Vec` without a copy.

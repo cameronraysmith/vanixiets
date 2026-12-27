@@ -31,7 +31,7 @@ Otherwise look at that expression first, and move `main` or name a bookmark's co
 ## Getting disk space back
 
 Abandoning a commit frees nothing: jj's operations and git's reflog, into which jj writes with nearly every command, still hold it.
-`jj util gc` alone honours the reflog and keeps it too.
+`jj util gc` alone honors the reflog and keeps it too.
 Measure first:
 
 ```bash

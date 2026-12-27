@@ -28,7 +28,7 @@ A README in a leaf states only the contract.
 - **No instruction file for agents in a directory**, such as an `AGENTS.md` that only points to the `README.md` beside it: no human would ever open it. State a convention once, in a skill.
 - **Its readers** are people and agents who open the tree, on a forge or at a keyboard. A documentation site normally does not render it.
 - **What is true of a whole directory goes here**, not into a comment in each file: "this tree is generated, and regenerating it discards local edits" is one sentence here.
-- **Three kinds of comment cannot move here**, because their position is what makes them work: licence headers, shebangs, encoding declarations and linter or formatter pragmas; docstrings and documentation comments; notes on correctness and safety beside the block they guard.
+- **Three kinds of comment cannot move here**, because their position is what makes them work: license headers, shebangs, encoding declarations and linter or formatter pragmas; docstrings and documentation comments; notes on correctness and safety beside the block they guard.
 - **Move only what changes rarely.** A stale comment is in view when the code beside it changes; a stale README two directories up is not. Volatile facts stay next to the code.
 - **Update it when the directory's contract changes**, or when a child it lists is added or removed, not whenever a file inside changes.
 
@@ -141,7 +141,7 @@ Update documentation in the same session as the code, in commits of its own besi
 | requirements | `docs/development/requirements/`; with OpenSpec, a change's delta specs instead |
 | design, components, technology | `docs/development/architecture/` |
 | test strategy, validation | `docs/development/traceability/` |
-| behaviour | user documentation and the root `README.md` |
+| behavior | user documentation and the root `README.md` |
 | status of the work | nothing in `docs/` |
 
 Remove, merge and rework documentation wherever it no longer matches the code.

@@ -10,11 +10,11 @@ Computation over an exactly-simulated (Gillespie/SSA) likelihood.
 
 With mu = 1 the process is Poisson-stationary with mean lambda, so the
 recovered posterior must concentrate near the truth.  That lets the
-program CHECK that it actually did inference, not theatre.
+program CHECK that it actually did inference, not theater.
 
 Why this file:
 Every construction the program depends on appears once, is executed, and is
-labelled with the abstraction it instantiates.  Where Python can enforce an
+labeled with the abstraction it instantiates.  Where Python can enforce an
 invariant only at runtime that a richer type system would enforce statically,
 the point is marked `# STATIC-GAP:`.  Read that mark as "checked dynamically
 here; static in Limit.lean."  These are four concrete expressiveness gaps (graded

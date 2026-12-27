@@ -93,6 +93,6 @@ It is a picture of the dependencies in the specification, so change those first.
 One team owns a context, so that it can change the model without another team's agreement.
 Where the teams cannot change, record the boundary that was bent to fit them.
 
-## Neighbours
+## Neighbors
 
 `preferences-event-sourcing` has integration by events and process managers, and `preferences-distributed-systems` what changes when contexts run apart.

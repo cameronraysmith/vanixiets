@@ -98,7 +98,7 @@ Another process may take it over only after the time has run out, by an update o
 That time is longer than the call can last, its timeout included.
 
 After a crash or a timeout between 1 and 3, the outcome is unknown to whoever holds the work.
-Repeat the call with the same key, if the provider honours keys and still remembers this one; Stripe's first API version, for example, may forget a key after 24 hours and then treats the call as new.
+Repeat the call with the same key, if the provider honors keys and still remembers this one; Stripe's first API version, for example, may forget a key after 24 hours and then treats the call as new.
 Otherwise ask the provider whether the effect exists before repeating.
 Where it can do neither, decide for each effect whether a missing one or a double one is worse, and leave a payment to a person.
 

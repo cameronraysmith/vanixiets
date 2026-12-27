@@ -22,7 +22,7 @@ Treat them as a working account to test against cases, and prefer a case to the 
    Settle what the work is for; principles serve it, particulars follow, and a rule serves its reason.
    Where a rule's letter defeats the reason written with it, and the rule binds only your own work, say so before acting and follow the reason.
    A reason you reconstructed is an inference, so where none is written, follow the letter or ask.
-   Every other rule holds until whoever owns it changes it in the open, because the judgement that its reason does not apply is made by the party who wants to proceed, who often cannot see what the rule protects.
+   Every other rule holds until whoever owns it changes it in the open, because the judgment that its reason does not apply is made by the party who wants to proceed, who often cannot see what the rule protects.
    Where an always-loaded context gives a stop list, that list governs.
    Where others rely on the rule, propose the amendment to someone who can refuse it; do not depart alone and report afterwards.
 2. *Economy of inquiry.*
@@ -35,16 +35,16 @@ Treat them as a working account to test against cases, and prefer a case to the 
 3. *Address intelligence as intelligence.*
    Give purpose, terrain with its provenance, and the hard part; leave method open.
 4. *Form follows confidence.*
-   Keep in prose what is unsettled and formalise what has held; the reason travels with the form, and only what has been reasoned through is stored.
+   Keep in prose what is unsettled and formalize what has held; the reason travels with the form, and only what has been reasoned through is stored.
 
 Five questions carry the principles into work: what is this for, where is the hard part, what is the cheapest observation that would change the plan, who should choose the method, and what should persist and in what form.
-They call on judgement and are not a checklist.
+They call on judgment and are not a checklist.
 
 The ordering behind principle 2 is the chance a step changes the decision, times what that change is worth, over the step's cost.
 Value is relative to a decision, and thinking has a cost too, so estimate the ordering roughly and move.
 `preferences-validation-assurance` owns independence and severity as dimensions of evidence, and `preferences-adaptive-planning` owns the economics of gates and replanning; this skill adds only the ordering of steps within an inquiry.
 
-The medium follows the inference the reader performs: prose for judgement, tables for comparison, graphs for traversal and provenance, formal notation for verification, executable checks for invariants, worked examples for tacit knowledge.
+The medium follows the inference the reader performs: prose for judgment, tables for comparison, graphs for traversal and provenance, formal notation for verification, executable checks for invariants, worked examples for tacit knowledge.
 
 ## Briefing another agent
 

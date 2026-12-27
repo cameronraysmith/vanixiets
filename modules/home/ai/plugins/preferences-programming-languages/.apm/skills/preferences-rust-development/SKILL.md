@@ -112,12 +112,12 @@ The doubled braces are deliberate: the message keeps `{observation.count}` as a 
 
 - There are three reasons for `unsafe`: a new low-level abstraction that no established crate offers, a measured gain in a hot path after the safe alternatives, and calls to foreign code that no maintained binding covers.
   Convenience is none, and neither is getting around `Send`, a lifetime or an enum conversion.
-- Mark a function `unsafe` when misuse can cause undefined behaviour, not because it is dangerous in another way.
+- Mark a function `unsafe` when misuse can cause undefined behavior, not because it is dangerous in another way.
 - Keep the unsafe part in the smallest possible module with a safe interface, and write at each block which conditions make it sound and why they hold there.
 - It must stay sound when a caller's closure panics and when a caller's `Clone`, `Deref` or `Drop` misbehaves; test it with such implementations.
 - Its tests, those included, pass under Miri (`cargo miri test`, on nightly).
   Miri cannot run most foreign calls, so test the logic around them separately and document which call patterns are allowed.
-- **Safe code that can cause undefined behaviour is never acceptable**, however unlikely the call.
+- **Safe code that can cause undefined behavior is never acceptable**, however unlikely the call.
   Redesign or remove it now; marking it `unsafe` is a stopgap while that happens.
 
 ## Tooling

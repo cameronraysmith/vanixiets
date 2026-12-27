@@ -149,12 +149,12 @@ The line must then be enough, which is why it always states what `[x]` takes.
 
 ## Credits
 
-The following are adapted from the card authoring guide of Infinitary (`infinitary-labs/infinitary-apps`, MIT licence):
+The following are adapted from the card authoring guide of Infinitary (`infinitary-labs/infinitary-apps`, MIT license):
 
 - the rules for options (nothing selected in advance, a tagged recommendation, the option that matches the present state, a "something else" row, labels that say what is gained and given up, one option being a fact);
 - the answer placed before folded evidence;
 - the tie between an answer and the version it was given to; and
 - the no-network policy.
 
-The control that copies every answer as one reply and the list of revisions are adapted from Lavish (`kunchenguid/lavish-axi`, MIT licence).
-The template's design tokens are a subset of Open Props, copied under its names with its values (`argyleink/open-props`, MIT licence, Copyright (c) 2021 Adam Argyle).
+The control that copies every answer as one reply and the list of revisions are adapted from Lavish (`kunchenguid/lavish-axi`, MIT license).
+The template's design tokens are a subset of Open Props, copied under its names with its values (`argyleink/open-props`, MIT license, Copyright (c) 2021 Adam Argyle).

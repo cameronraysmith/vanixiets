@@ -60,7 +60,7 @@ What to know when using them:
   Switch one off only when a verifier has proved the same contract for every input that callers can pass, and not after a bounded search.
 - A refinement or dependent type (LiquidHaskell, Lean) needs no runtime check.
 
-"Contract" has other meanings in neighbouring skills, so say which one is meant:
+"Contract" has other meanings in neighboring skills, so say which one is meant:
 
 | Meaning | Where |
 |---|---|

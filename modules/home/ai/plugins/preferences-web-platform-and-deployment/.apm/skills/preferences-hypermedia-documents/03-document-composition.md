@@ -25,7 +25,7 @@ typst compile --format svg --input theme=dark flow.typ flow-dark.svg
 - The page takes the figure's own size, and a margin of a few points keeps strokes at the edge from being cut off.
 - Keep the `.typ` source beside the SVG, and change the source, never the SVG.
 - Embed it with `<img>` and an `alt` text that says what the figure shows, because Typst draws labels as shapes and not as text.
-- Its colours are fixed when it is compiled, and the page's theme does not reach them, hence one file for each theme.
+- Its colors are fixed when it is compiled, and the page's theme does not reach them, hence one file for each theme.
   `<picture>` with `prefers-color-scheme` selects by the system's setting.
   If the page has a theme switch of its own, include both images and show one with CSS, by `data-theme`.
 
@@ -40,7 +40,7 @@ typst compile --format svg --input theme=dark flow.typ flow-dark.svg
 
 - `<use>` with another file works only from the same origin, and not from `file://`; a document that is opened as a file has its symbols inline.
 - An SVG loaded with `<img>` runs no script and loads no other file, so its fonts and images are inside it.
-  One written by hand can still have colours for dark mode, from a `prefers-color-scheme` query in its own `<style>`.
+  One written by hand can still have colors for dark mode, from a `prefers-color-scheme` query in its own `<style>`.
 
 By hand, write a `viewBox` and no fixed size, `currentColor` for lines and text, and custom properties with a fallback, such as `var(--color-surface, #f0f0f0)`.
 Animate it with CSS, not with SMIL elements such as `<animate>`.

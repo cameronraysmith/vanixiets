@@ -54,7 +54,7 @@ Open it when you are unsure whether a Then can fail.
 When you review a feature, ask of each scenario which rule it proves.
 If that has no clear answer, reformulate the scenario or take it back to discovery.
 
-## Neighbours
+## Neighbors
 
 - `atdd-outer-loop`: its Gate 1 decides between a scenario, a property test and a plain test, before any scenario is written.
 - `preferences-collaborative-modeling`: finds the examples.
@@ -63,5 +63,5 @@ If that has no clear answer, reformulate the scenario or take it back to discove
 - `executable-specification-testing`: takes universal laws.
 - `refinement-driven-development`: when the expected outcome comes from an executable Lean specification instead of a literal.
 
-The grouping under rules and the review questions are adapted from yaks by Matt Wynne (MIT licence), which credits Seb Rose ("Keep Your Scenarios BRIEF") and Liz Keogh ("Acceptance Criteria vs. Scenarios").
+The grouping under rules and the review questions are adapted from yaks by Matt Wynne (MIT license), which credits Seb Rose ("Keep Your Scenarios BRIEF") and Liz Keogh ("Acceptance Criteria vs. Scenarios").
 The question about the implementation and the rules on steps paraphrase the Cucumber documentation.

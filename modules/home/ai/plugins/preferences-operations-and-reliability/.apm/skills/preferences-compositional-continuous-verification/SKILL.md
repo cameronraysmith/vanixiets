@@ -32,7 +32,7 @@ A *closure operator* is the single composed evaluation of every regulator over t
 Rice's theorem and Ashby's Law of Requisite Variety jointly make perfect coverage structurally impossible, so the discipline targets a state where the gap between intended and exercised behavior is visible, bounded, and decreasing rather than nominally closed.
 
 In assume-guarantee contract terms (Benveniste et al.), the operating envelope is the assumption half of a contract, and the regulator tests the guarantee inside it.
-A green run is the conjunction of these results; it says something about the whole only where one part's guarantee is shown to discharge its neighbour's assumption.
+A green run is the conjunction of these results; it says something about the whole only where one part's guarantee is shown to discharge its neighbor's assumption.
 `preferences-theoretical-foundations/references/assume-guarantee-contracts.md` owns that algebra (the refinement order, parallel composition, and conjunction), which is not restated here; this skill states only the system-level realization.
 
 The operational headline below restates the same commitment in one sentence suitable for quotation by downstream skills.

@@ -1,6 +1,6 @@
 ---
 name: linear-project-management
-description: Conventions for work kept in Linear and the workspace safety gate that comes before every Linear write. Load before proposing or making any change in Linear; when writing, assigning, labelling, sizing, triaging or closing an issue; when structuring a project, milestone or cycle; or when deciding what belongs in Linear, in an OpenSpec change, in beads or in a pull request.
+description: Conventions for work kept in Linear and the workspace safety gate that comes before every Linear write. Load before proposing or making any change in Linear; when writing, assigning, labeling, sizing, triaging or closing an issue; when structuring a project, milestone or cycle; or when deciding what belongs in Linear, in an OpenSpec change, in beads or in a pull request.
 ---
 
 # Linear project management hub
@@ -29,7 +29,7 @@ Work decomposes as Initiative > Project > Milestone > Issue; a cycle only schedu
 | beads | [beads-overview.md](references/beads-overview.md) | The optional drill-down, the ledger of Manual mode, and how an epic maps to a Linear parent issue |
 | Method | [method-overview.md](references/method-overview.md) | Initiative, project, milestone, issue and cycle; sizing; triage, backlog and deferral; `[SYNC]` markers |
 
-## Neighbours
+## Neighbors
 
 - The bundled linear-cli skill, or `linear skill show`, has the commands.
 - `openspec-linear-sync` binds an issue to an OpenSpec change and moves its state.

@@ -21,7 +21,7 @@ Where a project needs both, the SPA gets a route prefix with an entry point of i
 ## Capability ladder
 
 Ask in this order, and stop where the need is met: HTML, then HTML with CSS, then web components, then the JS irreducible set.
-The test before writing JavaScript: is the behaviour a function of the document's state and CSS selectors alone?
+The test before writing JavaScript: is the behavior a function of the document's state and CSS selectors alone?
 Then HTML and CSS do it.
 
 ### Web components

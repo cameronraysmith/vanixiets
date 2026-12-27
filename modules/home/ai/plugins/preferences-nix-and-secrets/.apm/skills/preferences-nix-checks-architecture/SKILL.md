@@ -115,7 +115,7 @@ Put every check on the lowest rung that can see its failure:
 
 1. A fact about one configuration's values is a module `assertions` entry, or an obligation judged in the machine checks, which evaluate that configuration anyway.
 2. A fact across configurations or about the flake's structure is a standalone check.
-3. What a built system does when it runs is a runtime test, only on the platforms where the behaviour differs.
+3. What a built system does when it runs is a runtime test, only on the platforms where the behavior differs.
 
 Pure logic of the repository's own is a unit test of the function, such as a nix-unit suite beside the `lib.nix` it tests.
 
@@ -143,7 +143,7 @@ Take the cheapest kind whose envelope contains what the check asserts.
   `checks.X = self'.packages.X` on a composition shows only that it evaluates and builds, never that it starts.
 - Use a container when the service is deployed as a systemd unit on NixOS, or when unit ordering or secrets activation is part of the claim.
   In clan tests it is the default (`clan.test.useContainers = true`).
-- Use QEMU only for kernel features or modules, TUN/TAP devices, the boot sequence, disks or other QEMU devices, systemd namespacing options (`ProtectSystem=`, `MountAPIVFS=`), specialisation switching, setuid binaries, or VMs mixed with containers.
+- Use QEMU only for kernel features or modules, TUN/TAP devices, the boot sequence, disks or other QEMU devices, systemd namespacing options (`ProtectSystem=`, `MountAPIVFS=`), `specialisation` switching, setuid binaries, or VMs mixed with containers.
   Several machines alone do not need it.
 
 One artifact can have more than one kind, each for a different claim.
@@ -156,7 +156,7 @@ Before writing a container or VM test, follow the checklist in `references/nixos
 | one run at most | 1 minute | 5 minutes | 15 minutes | 60 minutes |
 | on the pull-request gate | yes | yes | only with a recorded reason | never; on a schedule or on demand |
 
-- A small test waits on no passage of time; behaviour whose point is time, such as an outage window, has a test of its own.
+- A small test waits on no passage of time; behavior whose point is time, such as an outage window, has a test of its own.
 - Before a run expected to exceed 5 minutes, say how long it takes, what it proves that a cheaper run cannot, and what waits on it.
 - A test larger than its purpose is a defect to report, not a reason for a larger class.
 

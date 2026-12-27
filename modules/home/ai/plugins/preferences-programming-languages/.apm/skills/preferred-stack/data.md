@@ -6,7 +6,7 @@ Who has the authority over a table's schema and how stored data is checked are i
 | Role | Tool | State | Why | What would change it | Checked |
 |---|---|---|---|---|---|
 | Columnar data in memory and between languages | Arrow; in Rust arrow-rs | Ready; tried | One layout that Rust, Python and Julia read without a copy | | 2026-12-26 |
-| Bulk facts in versioned tables | Lance | Ready; tried on local disks | Versions, appends and reads by column, written in Rust, with no catalogue server: its directory namespace keeps tables as directories | Parquet files are the way back | 2026-12-26 |
+| Bulk facts in versioned tables | Lance | Ready; tried on local disks | Versions, appends and reads by column, written in Rust, with no catalog server: its directory namespace keeps tables as directories | Parquet files are the way back | 2026-12-26 |
 | Queries over tables | DataFusion | Ready; tried | Written in Rust, and the engine Lance itself uses | | 2026-12-26 |
 | Batch queries from Python | Polars' streaming engine, or DataFusion | Open | `preferences-data-modeling`, `references/datafusion-polars-lance.md`, has the measurements | | 2026-12-26 |
 | What was built, from what, and whether it is current | A ledger table beside the tables | Ours | An orchestrator would be a second service; the rule is one table and one query | A project that already runs an orchestrator keeps it | 2026-12-26 |
@@ -46,7 +46,7 @@ None of these is the choice for new work; each stays documented for projects tha
 | Role | Tool | State | Where it is described |
 |---|---|---|---|
 | Analytics over files in one process | DuckDB | Documented alternative | `preferences-data-modeling`, `references/duckdb-ducklake-sqlmesh.md`; migrations that must also run on it are in `preferences-schema-versioning` |
-| Tables whose catalogue is a SQL database | DuckLake | Documented alternative | `preferences-data-modeling`, the same page |
+| Tables whose catalog is a SQL database | DuckLake | Documented alternative | `preferences-data-modeling`, the same page |
 | Transformations written as SQL models | SQLMesh | Documented alternative | `preferences-data-modeling`, the same page; `preferences-schema-versioning` |
 | A service that orchestrates data pipelines | Dagster | Documented alternative | `preferences-workflow-orchestration-algebra` |
 | Bulk facts in files without versions | Parquet | Documented alternative | `preferences-data-modeling`, the same page; it is also the way back from Lance |

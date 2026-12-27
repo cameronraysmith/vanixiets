@@ -3,7 +3,7 @@
 A contract `C = (A, G)` says what a component assumes of its environment and what it guarantees when the assumption holds.
 It also fixes the types of the vocabulary in which `A` and `G` are written; `refinement-driven-development` defines the three terms contract, realization and regulator.
 Contracts compose without asking how each guarantee was established, by a proof, a test or a review, so they say what a system guarantees whose parts are verified in different ways or not at all.
-The word has other meanings in neighbouring skills; `executable-specification-testing` lists them.
+The word has other meanings in neighboring skills; `executable-specification-testing` lists them.
 
 ## Write the guarantee so that it includes its condition
 

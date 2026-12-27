@@ -46,7 +46,7 @@ duckdb -c "select type, count(*) from read_json('$f', format = 'newline_delimite
 A session starts from a snapshot taken after the environment's setup script ran, so a change to what that script installs reaches cloud sessions only at the environment's next snapshot rebuild.
 To roll it out now, add, or replace, one comment line in the setup script stored in the environment's settings, naming the date and the commit to pick up; the edit rebuilds the snapshot.
 That line is the only edit an agent may make to the stored setup script, and a person approves it each time.
-An environment whose snapshot predates a change keeps the old behaviour until that rebuild.
+An environment whose snapshot predates a change keeps the old behavior until that rebuild.
 
 ## Three commits, three questions
 

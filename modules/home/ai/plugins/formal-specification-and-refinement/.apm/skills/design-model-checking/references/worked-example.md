@@ -398,7 +398,7 @@ Sending and arriving are one step; a model that is to decide something about thi
 
 Every promise has a variant that breaks it: `retry` for `AtMostOnce`, `doneFirst` for `DoneMeansSent`, `claim` for `Finishes`, `key` for `DoneIsFinal`.
 
-If the receiver does not honour the key, a crash after the send leads to a second one, as in `retry`.
+If the receiver does not honor the key, a crash after the send leads to a second one, as in `retry`.
 So the assumption goes into the design, with the time for which the receiver remembers a key: a slow process may send after that time.
 
 In the code, three tests follow:

@@ -35,7 +35,7 @@ Where the danger lies in the order of events, in a crash or in several processes
 How to work with it:
 
 - **Change the map first.** A change of design starts there, is settled there, and then goes into the code.
-- **Leave open what is open.** A function whose behaviour is not settled stands as a signature in a structure, and not as a definition with `sorry`, Lean's mark for a missing part.
+- **Leave open what is open.** A function whose behavior is not settled stands as a signature in a structure, and not as a definition with `sorry`, Lean's mark for a missing part.
 - **Write a rule out where it can be computed.** A `decide` written as a Lean function runs, and the implementation can be compared with it.
 - **Keep effects abstract.** The map gives the signatures of reading, saving and sending; what carries them out belongs to the code.
 - **Start with core Lean.** Add mathlib only when a proof needs it.
@@ -112,7 +112,7 @@ A design describes more than exists, so each component carries a mark that says 
 
 [references/maturity-tiers.md](references/maturity-tiers.md) has the rules for giving and changing a mark.
 
-## Where the neighbouring questions belong
+## Where the neighboring questions belong
 
 | Question | Skill |
 |---|---|
