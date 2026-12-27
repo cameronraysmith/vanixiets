@@ -77,6 +77,8 @@
         renovate = [ "version" ];
         veil = [
           "example"
+          "large-list"
+          "lists"
           "mutants"
         ];
       }
@@ -207,6 +209,14 @@
             package-vanixiets-docs-test-unit.class = "small";
             package-vanixiets-publish-test-self-test.class = "medium";
             package-veil-test-example = {
+              class = "medium";
+              measured = false;
+            };
+            package-veil-test-large-list = {
+              class = "medium";
+              measured = false;
+            };
+            package-veil-test-lists = {
               class = "medium";
               measured = false;
             };
