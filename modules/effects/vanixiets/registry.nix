@@ -13,9 +13,9 @@
 #   schedule          herculesCI.onSchedule.<name>.outputs.effects.<name>
 #
 # nixbot evaluates onEvent from the default branch whatever pull request the
-# event is about, delivers pull_request once a pull request head built green
-# and pull_request_closed on close or merge of any pull request it built
-# (Mic92/nixbot docs/EFFECTS.md "Events"; nixbot/nixbot/service.py:271-311).
+# event is about. It delivers pull_request once a pull request head built green,
+# and pull_request_closed on close or merge of any pull request it built.
+# See Mic92/nixbot docs/EFFECTS.md "Events"; nixbot/nixbot/service.py:271-311.
 #
 # build_finished covers any finished build, not just successful main builds.
 # Its effect code comes from the default branch; event data and build artifacts
@@ -25,9 +25,9 @@
 # 2626aa2, `when` is scheduler delivery metadata, not a shell guard.
 # Branch/status filters select builds, not authorized actors.
 # Who may build at all is nixbot's CI approval (modules/nixos/nixbot.nix
-# prApproval), which holds an outside pull request until approved; a
-# credentialed trigger relies on that, since `when.permission` is satisfied
-# by max(actor, PR author) and bots such as renovate report no level.
+# prApproval), which holds an outside pull request until a maintainer approves
+# it. A credentialed trigger relies on that, since `when.permission` is
+# satisfied by max(actor, PR author) and bots such as renovate report no level.
 #
 # schedule runs from nixbot's schedule sweep at each `when` occurrence (UTC),
 # or by hand with `nbo schedule run <name> <name>`, evaluated and run from the
@@ -44,32 +44,35 @@
 # the main-only guard nor an audience; `checkout` requests nixbot's pushable
 # checkout of that tip.
 #
-# The rendered script, in order: for main, the effectRunContext guard that
-# ends any run that is not a push to main before a secret is read; exports
-# each secret the trigger declares from $HERCULES_CI_SECRETS_JSON, failing on
-# the first one absent, null or empty; then execs the program with the
-# trigger's arguments, and for main `--rev <rev>`. Every other kind runs
-# unguarded and without `--rev`.
+# The rendered script, in order:
+# - for main, runs the effectRunContext guard, which ends any run that is not a
+#   push to main before a secret is read;
+# - exports each secret the trigger declares from $HERCULES_CI_SECRETS_JSON,
+#   failing on the first one absent, null or empty;
+# - execs the program with the trigger's arguments, and for main `--rev <rev>`.
+#
+# Every kind other than main runs unguarded and without `--rev`.
 #
 # nixbot enforces hercules-ci secretsMap semantics: only the destinations named
 # in the map are written into $HERCULES_CI_SECRETS_JSON, and mkEffect declares
 # an empty map when none is given, which grants nothing. The map is therefore
 # derived from each trigger's `secrets` and `forgeToken`, so a run can read
-# exactly what its trigger declares and never another trigger's secrets: a
+# exactly what its trigger declares and never another trigger's secrets. A
 # pull request run of a program whose main run holds a write credential
-# receives none of it.
+# therefore receives none of it.
 #
-# Rehearsals are effect inputs that nothing runs: nixbot builds the inputs of
-# every onPush, onEvent and onSchedule effect on pull requests and merge-queue
-# batches without running them (nixbot/nixbot/effect_checks.py), which makes
-# each rehearsal part of the pre-merge nixbot/effects gate.
+# Rehearsals are effect inputs that nothing runs. On pull requests and
+# merge-queue batches nixbot builds the inputs of every onPush, onEvent and
+# onSchedule effect without running the effects
+# (nixbot/nixbot/effect_checks.py), which makes each rehearsal part of the
+# pre-merge nixbot/effects gate.
 #
 # A signing secret decides what its verifiers trust. Each row of
 # signingSecrets, exported as flake.lib.effectSigningSecrets, names the one
-# effect and trigger that may declare its secret, or null for none: any other
-# entry or trigger that names it fails evaluation of every herculesCI output,
-# naming the entry. DEPLOY_SIGNING_KEY has no holder, because a key an effect
-# holds signs without a person, and a release to the converging hosts is a
+# effect and trigger that may declare its secret, or null for none. Any other
+# entry or trigger that names the secret fails evaluation of every herculesCI
+# output, naming the entry. DEPLOY_SIGNING_KEY has no holder, because a key an
+# effect holds signs without a person, and a release to the converging hosts is a
 # person's signature. checks.nixbot-wiring reads the same table to admit a
 # declared signing secret that no trigger reads while its holder effect is not
 # declared.

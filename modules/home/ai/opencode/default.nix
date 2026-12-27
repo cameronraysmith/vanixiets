@@ -7,7 +7,7 @@
 #   2. Makes lib.getExe cfg.package resolve for launchd.agents / systemd.user.services
 #      (currently dormant; future opencode-web mode would use it).
 #   3. Injects API keys from sops runtime paths at EXEC time, so secrets never
-#      enter the nix store — the wrapper cat's them at invocation.
+#      enter the nix store: the wrapper cat's them at invocation.
 #
 # The `ocd` permissive variant is a separate writeShellApplication in
 # home.packages because it is a distinct binary name.

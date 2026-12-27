@@ -7,38 +7,47 @@
 # differs from production only in a stand-in nix. The program
 # (./flake-update.sh) mints an installation token of the
 # vanixiets-flake-updater App and runs nixbot's vendored flakeUpdate script
-# (inputs.nixbot, herculesCI/nixbot-flake-update.py) with it: one branch
-# `update-<input>` and pull request per moved root input of its selection,
-# auto-merge switched on for all but the nixbot input's, commits by the App's
-# bot user. flake-update takes every root input of flake.lock but
+# (inputs.nixbot, herculesCI/nixbot-flake-update.py) with it. That gives one
+# branch `update-<input>` and one pull request per moved root input of the
+# program's selection, with commits by the App's bot user. Auto-merge is
+# switched on for all of these pull requests but the nixbot input's.
+# flake-update takes every root input of flake.lock but
 # playwright-web-flake and nixpkgs, read from the lock at each run;
 # flake-update-nixpkgs takes nixpkgs alone.
 #
-# The rehearsal, after nixbot's checks/effects-lib-flake-update.nix: a bare
-# repository behind git's smart HTTP and a fake GitHub API on 127.0.0.1
-# (./flake-update-forge.py), a checkout set up as nixbot sets one up (its
-# token in origin and in insteadOf entries), a test App key generated in the
-# build, and a stand-in nix that rewrites flake.lock and commits as
-# `nix flake update <input> --commit-lock-file` does, deterministically, so a
-# second run sees no input move.
+# The rehearsal is modelled on nixbot's checks/effects-lib-flake-update.nix.
+# It has:
+# - a bare repository behind git's smart HTTP and a fake GitHub API on
+#   127.0.0.1 (./flake-update-forge.py);
+# - a checkout set up as nixbot sets one up (its token in origin and in
+#   insteadOf entries);
+# - a test App key generated in the build;
+# - a stand-in nix that rewrites flake.lock and commits as
+#   `nix flake update <input> --commit-lock-file` does, deterministically, so
+#   a second run sees no input move.
+#
 #   case 1: two rounds over a lock with nixbot, nixpkgs, playwright-web-flake,
 #     systems and utils, each running flake-update and then
 #     flake-update-nixpkgs. Each run signs a JWT the forge verifies against
-#     the test key and App id, logs the installation it found, mints a token
-#     restricted to the repository and two permissions, makes every later API
-#     and git request with it and revokes it at exit. After flake-update in
-#     the first round, update-nixbot, update-systems and update-utils are one
-#     bot-authored commit ahead of main and have pull requests, auto-merge is
-#     requested for the last two alone, and no update-nixpkgs or
-#     update-playwright-web-flake exists; flake-update-nixpkgs then adds
+#     the test key and App id, and logs the installation it found. It mints a
+#     token restricted to the repository and two permissions, makes every
+#     later API and git request with that token and revokes it at exit.
+#
+#     After flake-update in the first round, update-nixbot, update-systems and
+#     update-utils are each one bot-authored commit ahead of main and have
+#     pull requests. Auto-merge is requested for update-systems and
+#     update-utils alone, and no update-nixpkgs or
+#     update-playwright-web-flake exists. flake-update-nixpkgs then adds
 #     update-nixpkgs the same way and touches no other branch. The second
 #     round changes no branch head.
+#
 #   case 2: the installation lookup answers 404: the program fails, names no
 #     installation, and makes no push and no pull request call.
+#
 #   case 3, after every run: no file in the checkout, its git objects, the
-#     forge's or $HOME holds a line of the key, the program's private
-#     directory is gone, and while nixbot's script ran (checked by the
-#     stand-in nix) no FLAKE_UPDATER_* variable or file held the key.
+#     forge's or $HOME holds a line of the key, and the program's private
+#     directory is gone. While nixbot's script ran (checked by the
+#     stand-in nix), no FLAKE_UPDATER_* variable or file held the key.
 #
 # x86_64-linux only, the system the effects are bound to.
 {
@@ -503,7 +512,7 @@ in
   # arguments. nixpkgs is the one package set the hosts build from, and an
   # update of it can change stdenv and so rebuild everything, so it has a
   # program of its own that runs an hour after the other
-  # (./effects.nix); flake-update takes every other root input of
+  # (./effects.nix). flake-update takes every other root input of
   # flake.lock, read from the lock at each run.
   flake.lib.flakeUpdateSelections =
     let

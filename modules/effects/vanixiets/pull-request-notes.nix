@@ -1,11 +1,11 @@
 # pull-request-notes-effect: the program behind the pull-request-notes effect
-# (./effects.nix), run on every push to main: an App token
-# (./github-app-token.sh), a clone of main's commits, and
+# (./effects.nix), run on every push to main. It mints an App token
+# (./github-app-token.sh), clones main's commits, and runs
 # pkgs/by-name/pull-request-notes over the pushed commits
-# (./pull-request-notes.sh), its notes commits carrying the App's bot
-# identity. The package's integration test rehearses it; the token minting is
-# rehearsed by checks.flake-update-rehearsal. x86_64-linux only, the system
-# the effects are bound to.
+# (./pull-request-notes.sh). The notes commits carry the App's bot
+# identity. The package's integration test rehearses the package; the token
+# minting is rehearsed by checks.flake-update-rehearsal. x86_64-linux only,
+# the system the effects are bound to.
 { config, lib, ... }:
 let
   identity = config.flake.lib.flakeUpdaterIdentity;

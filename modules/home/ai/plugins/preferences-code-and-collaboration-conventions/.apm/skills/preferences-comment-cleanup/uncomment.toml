@@ -13,24 +13,27 @@ exclude = []
 use_default_ignores = true
 respect_gitignore = true
 traverse_git_repos = false
-# Substring, case-sensitive, whole-comment match: custom preserve_patterns
-# (global, per-language, and -i on the command line) match only the exact
-# case written, as of 3.12.1. Lowercase
-# variants are deliberately not listed for the prose-like words below
-# (WORKAROUND, BEGIN/END, SAFETY), because "end of loop" is ordinary prose;
-# those calls belong to the skill's review workflow, not to a pattern.
+# Substring, case-sensitive, whole-comment match: as of 3.12.1, custom
+# preserve_patterns (global, per-language, and -i on the command line) match
+# only the exact case written. Lowercase variants are deliberately not listed
+# for the prose-like words below (WORKAROUND, BEGIN/END, SAFETY), because
+# "end of loop" is ordinary prose; those calls belong to the skill's review
+# workflow, not to a pattern.
 # Over-preservation is the intended safe bias. Applies to every language via
 # global->language merge.
 #
 # Deliberately absent from this list because 3.12.1 already preserves them by
-# default, position-independently, anywhere in a file: TODO/FIXME/HACK/XXX/
-# NOSONAR (any case), NOTE/WARNING (upper case only), ~keep, doc comments,
-# eslint-/@ts-ignore/biome-ignore/deno-lint-ignore, shellcheck/yamllint/tfsec/
-# checkov/trivy/tflint/hadolint directives, noqa/type: ignore/pyright:/ruff:/
-# mypy:/pylint:/flake8:, prettier-ignore, fmt:off/fmt:on (spaced or not),
-# clang-format off/on, clippy::/rustfmt::/allow(/cfg(, //go: directives,
-# nolint, and the word forms of license notices (SPDX*, Copyright, License,
-# @license, @copyright). Pragmas are case-sensitive: "# NOQA" is removed.
+# default, position-independently, anywhere in a file:
+# - TODO/FIXME/HACK/XXX/NOSONAR (any case), NOTE/WARNING (upper case only);
+# - ~keep, doc comments, eslint-/@ts-ignore/biome-ignore/deno-lint-ignore;
+# - shellcheck/yamllint/tfsec/checkov/trivy/tflint/hadolint directives;
+# - noqa/type: ignore/pyright:/ruff:/mypy:/pylint:/flake8:;
+# - prettier-ignore, fmt:off/fmt:on (spaced or not), clang-format off/on;
+# - clippy::/rustfmt::/allow(/cfg(, //go: directives, nolint;
+# - the word forms of license notices (SPDX*, Copyright, License, @license,
+#   @copyright).
+#
+# Pragmas are case-sensitive: "# NOQA" is removed.
 #
 # Listed below although 3.12.1 preserves them by default, because it does so
 # only within the first 10 lines of a file: "DO NOT EDIT"/"DO NOT

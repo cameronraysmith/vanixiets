@@ -80,7 +80,7 @@ in
               ];
             }
             {
-              # Subagent dispatch surfaces as tool_name "Agent". Across
+              # A subagent dispatch has the tool_name "Agent". Across
               # ~/.claude/projects transcripts, the last tool_use block named
               # "Task" is dated 2026-02-28 and blocks named "Agent" run from
               # that day onward.

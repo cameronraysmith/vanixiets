@@ -19,7 +19,7 @@
         # configuration under this name; a standalone home configuration has no
         # such system, and saying so explicitly is what keeps a module that
         # takes the argument evaluable here. An absent module argument is not
-        # the same as one that is null: the module system binds every formal it
+        # the same as one that is null. The module system binds every formal it
         # knows about, including optional ones, to a thunk that throws when the
         # name cannot be resolved, so the formal's own default never applies.
         osConfig = null;

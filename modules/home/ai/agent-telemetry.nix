@@ -1,10 +1,10 @@
 # Agent session telemetry emitters (openspec agent-session-telemetry, design
 # D2, D8, D9): Claude Code and omp export to the host's loopback collector
-# receiver, and only where `agentTelemetry.enable` is set: by default on a
-# host whose collector has that receiver
+# receiver, and only where `agentTelemetry.enable` is set. It is set by default
+# on a host whose collector has that receiver
 # (osConfig.vanixiets.otelCollector.agentTelemetry, set from the host's
-# flake.lib.observabilityHosts row, on NixOS and darwin alike), and on a
-# darwin Omnigent worker, a standalone home, by its builder
+# flake.lib.observabilityHosts row, on NixOS and darwin alike). On a darwin
+# Omnigent worker, a standalone home, the worker's builder sets it
 # (darwin-agent-session-telemetry design D10). Elsewhere (hosts without the
 # flag, standalone homes such as claude-sandbox) this module sets nothing.
 #

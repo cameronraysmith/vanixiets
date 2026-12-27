@@ -194,8 +194,8 @@ in
       # A worker resumes sessions with no one present, so nothing should trim
       # a resumed session before its next prompt.
       programs.omp.settings.compaction.idleEnabled = false;
-      # Each list ends on Neon like the workstation's, with Sonnet before it:
-      # until the worker account is signed in to google-ai-ultra, or once its
+      # Each list ends on Neon like the workstation's, with Sonnet before it.
+      # Until the worker account is signed in to google-ai-ultra, or once its
       # 7-day grant lapses, omp has no key for Neon and skips it, so the walk
       # ends on Sonnet. A worker walks its lists on any error, so a training
       # entry is reached on any failure that also fails Sonnet.

@@ -8,7 +8,7 @@ stdout, and a status line to stderr:
   latex_prepass: bibliography=<bbl|bib|biblatex|none> citations=<n> [entries=<n>] [bib=<files>]
 
 - The prelude's definitions come first, each one only when the source does
-  not define the same command itself: pandoc keeps the first definition of a
+  not define the same command itself. pandoc keeps the first definition of a
   command and ignores later ones, so a prelude read as a separate input would
   override the authors' own. Each one not used is named on stderr.
 - Every \\input and \\include of a file that exists is inlined, after LaTeX
@@ -35,9 +35,13 @@ stdout, and a status line to stderr:
 - table* becomes table, whose caption pandoc keeps; it drops a table*'s.
   The repairs are counted on stderr before the status line.
 
-Exit status: 0 prepared; 2 the source cites but has no bibliography pandoc can
-use (no .bbl and no .bib, or a biblatex .bbl with no .bib); 3 a group the
-source opens is never closed, named on stderr; 64 usage error.
+Exit status:
+
+  0   prepared
+  2   the source cites but has no bibliography pandoc can use (no .bbl and no
+      .bib, or a biblatex .bbl with no .bib)
+  3   a group the source opens is never closed, named on stderr
+  64  usage error
 """
 
 import argparse

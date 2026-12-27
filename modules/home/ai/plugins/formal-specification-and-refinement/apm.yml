@@ -5,10 +5,11 @@ devDependencies:
   apm:
     # Intra-marketplace edge: refinement-driven-development builds on the
     # functional-programming-theory preferences. Recorded as an inert comment,
-    # not an active dependency: the hard intra-marketplace edge is deliberately
-    # not exercised, and `apm install` validates every transitive apm.yml and
+    # not an active dependency, because the hard intra-marketplace edge is
+    # deliberately not exercised. An active entry also breaks the hermetic
+    # compose: `apm install` validates every transitive apm.yml and
     # rejects the NAME@MARKETPLACE shorthand ("Shorthand '@alias' is not
-    # supported"), so an active entry breaks the hermetic compose. Both packages
-    # are co-installed via the nix-generated root consumer manifest. Matches the
-    # comment-only convention in planning-and-development/apm.yml.
+    # supported"). Both packages are co-installed via the nix-generated root
+    # consumer manifest. Matches the comment-only convention in
+    # planning-and-development/apm.yml.
     # - preferences-functional-programming-theory@vanixiets

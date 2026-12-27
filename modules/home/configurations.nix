@@ -23,7 +23,7 @@ let
 
   # Alias entries: homeConfigurations."<alias>@<system>" built from the
   # alias's own materialized user record (see aliases-fold.nix). Aliases
-  # follow the same enumeration rule as direct users — only emitted when
+  # follow the same enumeration rule as direct users: they are emitted only when
   # their target user has non-empty aggregates.
   aliasEntries = lib.listToAttrs (
     lib.concatMap (

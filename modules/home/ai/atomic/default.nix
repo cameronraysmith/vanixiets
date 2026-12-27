@@ -4,9 +4,10 @@
 # declares options.programs.atomic itself.
 #
 # The package is this repository's own pkgs/by-name/atomic rather than a flake
-# input, so lib.mkPackageOption resolves it: modules/nixpkgs/compose.nix merges
-# the perSystem packages set into flake.overlays.default, which
-# modules/nixpkgs/base-defaults.nix applies to every machine's nixpkgs instance.
+# input, so lib.mkPackageOption resolves it. That works because
+# modules/nixpkgs/compose.nix merges the perSystem packages set into
+# flake.overlays.default, which modules/nixpkgs/base-defaults.nix applies to
+# every machine's nixpkgs instance.
 #
 # settings.json is rendered by managedConfigs: every activation rewrites it from
 # the keys declared below, keeping only atomic's onboarding and changelog
@@ -20,11 +21,11 @@
 # declares for it.
 #
 # extensions is atomic's alone. It carries the force-excludes that keep pi-only
-# extensions out of atomic, which is not a redundancy with packagesForAtomic:
-# atomic inherits ~/.pi/agent as a config root unconditionally, so a file pi
-# writes into its own extensions/ directory is loaded by atomic without either
-# settings file naming it, and only this key can refuse it. See
-# aiAgentSettings.piOnlyExtensions for the mechanism.
+# extensions out of atomic. The force-excludes are not redundant with
+# packagesForAtomic: atomic inherits ~/.pi/agent as a config root
+# unconditionally, so it loads a file that pi writes into its own extensions/
+# directory without either settings file naming it. Only this key can refuse
+# such a file. See aiAgentSettings.piOnlyExtensions for the mechanism.
 #
 # It also names pi's edit/write policy by store path, ahead of those
 # force-excludes. atomic resolves an absolute `extensions` entry itself
