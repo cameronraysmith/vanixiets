@@ -34,8 +34,12 @@ awk '
     }
     rest = text
     gsub(/set_option (synthInstance\.)?max(Heartbeats|RecDepth|Size) [0-9]/, "", rest)
+    if (gsub(/set_option veil\.deferVCGeneration true/, "", rest))
+      deferred = 1
     if (rest ~ /set_option/)
-      refuse("a model file may set only the limits maxHeartbeats, maxRecDepth and maxSize")
+      refuse("a model file may set only the limits maxHeartbeats, maxRecDepth and maxSize, and veil.deferVCGeneration true")
+    if (text ~ /(^|[^A-Za-z0-9_])assert([^A-Za-z0-9_]|$)/)
+      asserted = FNR
     if (match(text, /state_constraint|fingerprintType|StateFingerprint|CanonicalFieldWrapper/) || (text !~ /deriving/ && match(text, /Hashable/)))
       refuse("this can hide or merge states, and the run would not say so: " substr(text, RSTART, RLENGTH))
     if (run && text ~ /^#temporal/ && text !~ /^#temporal_check \[[^]]+\]/)
@@ -99,6 +103,8 @@ awk '
   END {
     if (!counts) refuse("no run expects a number of states")
     if (!faults) refuse("no run expects a violation")
+    if (deferred && asserted)
+      refuse("veil.deferVCGeneration leaves out the warning that an assert can fail, and line " asserted " has one")
     if (failed) exit 1
     printf "%d runs, of which %d must find a violation and %d a number of states\n", runs, faults, counts
   }

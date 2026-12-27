@@ -96,6 +96,20 @@ for option in warnHybridFields:false modelChecker.buildOnly:true modelChecker.ir
     'may set only the limits'
 done
 
+(
+  OPTION='set_option veil.deferVCGeneration true' awk '
+    /^veil module / { print ENVIRON["OPTION"] }
+    { print }
+  ' "$model" >deferred.lean
+  model=deferred.lean
+
+  mutant deferred-fault-still-found "$expected" "${expected/DoneMeansSent/AtMostOnce}" \
+    '+ error: ❌ Violation: safety_failure (violates: DoneMeansSent)'
+
+  mutant deferred-with-assert 'action Read (p : proc) {' $'action Read (p : proc) {\n  assert effects ≤ 100' \
+    'veil.deferVCGeneration leaves out the warning that an assert can fail'
+)
+
 mutant state-constraint '#gen_spec' $'state_constraint [few] effects ≤ 100\n#gen_spec' \
   'can hide or merge states, and the run would not say so: state_constraint'
 
