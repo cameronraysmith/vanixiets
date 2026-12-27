@@ -110,7 +110,7 @@ Four traps in this lift are easy to miss, and the pages below say how to close t
 - **A run that fails still writes files,** with bodies missing or closed with `sorry`.
 - **A proof covers the lifted functions, under its hypotheses, and nothing else:** not the loader, not the callers, not concurrent or unsafe code, and not whether the specification is right.
 
-Three words report the evidence, and `satisfaction-argument-audit` uses them in the same sense:
+Three words report the evidence here; `satisfaction-argument-audit` uses *Proved* and *Tested* in the same sense and reports everything else as a finding.
 
 - *Proved*, for lifted Rust: only a theorem about the lifted code that passed the checks of `references/check-translation-validation.md`. A theorem about the specification alone is a result about the design.
 - *Tested*: a comparison with the code that was seen to fail on a planted fault, with its inputs stated.
