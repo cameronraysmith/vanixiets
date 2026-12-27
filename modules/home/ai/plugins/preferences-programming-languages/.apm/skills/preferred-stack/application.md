@@ -14,7 +14,7 @@ What belongs in Rust and what in another language, one binary, the catalogue of 
 | State that one program keeps for itself, whose tasks take turns at writing | Turso | Usable; tried | Written in Rust and compatible with SQLite | Its release 1.0 makes it Ready. SQLite, a C library, is the way back | 2026-12-26 |
 | Long-running work that must survive a crash | duroxide | Usable; tried with a store of our own on Turso, not yet in production | Workflows and activities run inside the program, with no service beside it | Its README calls it a preview. An outbox table and a worker are the way back (`preferences-rust-development`, `12-distributed-systems.md`) | 2026-12-26 |
 | Who may do what | Cedar | Ready by its documentation; not yet used in a program of ours | Policies are data that can be read, tested and analysed apart from the code | | 2026-12-26 |
-| HTTP server, command line | axum, clap | Ready | | | 2026-12-26 |
+| HTTP server, command line | axum, clap | Ready; tried | | | 2026-12-26 |
 | Tools for agents over the Model Context Protocol | rmcp | Ready, with frequent major versions | It is the protocol's official Rust library | | 2026-12-26 |
 | One definition, several surfaces | server-less | Usable | It derives the axum, clap and Model Context Protocol surfaces from one `impl` block | It is young; adapters written by hand are the way back, and the rule is the one catalogue of operations, not this library | 2026-12-26 |
 | Calls to a language model | rig | Usable | | Its README says that releases break its interface; a plain HTTP client is the way back | 2026-12-26 |
