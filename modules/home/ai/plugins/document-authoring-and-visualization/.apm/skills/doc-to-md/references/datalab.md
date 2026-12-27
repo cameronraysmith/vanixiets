@@ -59,7 +59,7 @@ The JSON is not committed, but getting it back takes another conversion, which c
 Keep git from adding it, and delete it only when the text is stripped and the figures are checked:
 
 ```bash
-echo '<stem>/<stem>.json' >> .git/info/exclude
+mkdir -p .git/info && echo '<stem>/<stem>.json' >> .git/info/exclude
 ```
 
 ## Check the figures
@@ -73,10 +73,12 @@ Crop a clipped one again from the PDF: the `bbox` of its `Figure` block in the J
 md=<stem>/<stem>.md
 jq '.failed_pages' <stem>/<stem>.metadata.json
 mkdir -p /tmp/doc-to-md && pdftotext <input> /tmp/doc-to-md/<repo-name>.txt
+{ pdfinfo -f 1 -l -1 <input>; pdfimages -list <input>; } > /tmp/doc-to-md/<repo-name>.images
 wc -w "$md" /tmp/doc-to-md/<repo-name>.txt
 rg -c '^\$\$' "$md"
 rg -v '^\s*$' "$md" | sort | uniq -c | sort -rn | head -5
-python3 <skill-dir>/scripts/check_pdf_conversion.py --markdown "$md" --pdf-text /tmp/doc-to-md/<repo-name>.txt; echo "check=$?"
+python3 <skill-dir>/scripts/check_pdf_conversion.py --markdown "$md" --pdf <input> \
+  --pdf-text /tmp/doc-to-md/<repo-name>.txt --pdf-images /tmp/doc-to-md/<repo-name>.images; echo "check=$?"
 ```
 
 - `failed_pages` must be `[]`.
@@ -84,11 +86,14 @@ python3 <skill-dir>/scripts/check_pdf_conversion.py --markdown "$md" --pdf-text 
 - A paper with much mathematics and no display equation was not converted properly.
 - A line of prose repeated dozens of times is invented content.
 - `check=1`: something is lost.
-  `pages` names pages of the PDF whose prose is missing, `equation numbers` those printed in the PDF that number nothing in the markdown, and `filler` the lines where the converter lost its place in a formula.
+  `pages` names pages of the PDF whose prose is missing, `equation numbers` those printed in the PDF that number nothing in the markdown, `filler` the lines where the converter lost its place in a formula, and `illegible` those where it wrote `[illegible]` for what it could not read.
   An equation that stands only inside an image counts as missing: write it out below the image.
 - `check=3`: nothing failed, but this is no pass.
   Compare each place under `look at these` with the PDF: a harpoon read as an arrow, an element-of sign as an epsilon, or a reversed arrow changes what a formula says.
   A place that is right as it stands stays in the list; say in the README that it was compared.
+- `scanned pages` names pages that are images: their text layer is OCR too, or missing, so the scores mean little there, and one such page keeps the check from passing.
+  Render each with `pdftoppm`, compare it with the markdown symbol by symbol, and say in the README that this was done; for a figure that fills its page, see that it is there and whole.
+  Nothing reports a symbol that lost its negation, a letter that changed its script, such as $A$ and $\mathcal{A}$, or a wrong index.
 - `sub-panels not judged` names figures that are images: see that each panel is in the image.
 - Code listings are not checked: compare each with the PDF for LaTeX commands in the code, lost brackets and indentation, and corrected spelling.
 
