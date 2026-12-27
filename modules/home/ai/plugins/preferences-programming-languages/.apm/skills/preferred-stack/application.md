@@ -32,6 +32,7 @@ What belongs in Rust and what in another language, one binary, the catalogue of 
 - **What is tried on Turso and what is not** (at 0.9.0-pre.10).
   Tried: one program whose connections write one at a time; after a power cut, a killed program and a full disk, nothing that had been answered was lost and nothing was reported as saved that was not in the file.
   Not shown: writers that overlap (`BEGIN CONCURRENT`), long use and large files, a move from one version to the next with real data, and the way back to SQLite.
+  Changing a table: `preferences-schema-versioning`, "Changing a table in Turso or in Lance", has what was tried and what was not.
 - **Never open Turso's file with `sqlite3` while the program has it open** (a rule we follow; not tried by us): the two would write as if each were alone.
 - **duroxide ships stores for SQLite and PostgreSQL and none for Turso** (seen at 0.2.1).
   A store for Turso is written in the project, and duroxide's own tests for stores check it; it then has to follow each release of duroxide.

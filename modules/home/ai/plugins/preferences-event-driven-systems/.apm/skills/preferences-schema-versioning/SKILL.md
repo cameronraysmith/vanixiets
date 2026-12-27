@@ -1,6 +1,6 @@
 ---
 name: preferences-schema-versioning
-description: Rules for database migrations and the code generated from them, covering which file is the authority (a table's one Arrow schema for its shape, the migration files for the steps), the order of safe steps, what may be destroyed, and the check on old rows. As documented alternatives it has PostgreSQL with Atlas and sqlc, SQLMesh, and migrations that must also run on DuckDB. Load when planning or writing schema migrations, or generating query code from a schema.
+description: Rules for database migrations and the code generated from them, covering which file is the authority (a table's one Arrow schema for its shape, the migration files for the steps), the order of safe steps, what may be destroyed, how a table in Turso or in Lance is changed, and the check on old rows. As documented alternatives it has PostgreSQL with Atlas and sqlc, SQLMesh, and migrations that must also run on DuckDB. Load when planning or writing schema migrations, or generating query code from a schema.
 ---
 
 # Schema versioning
@@ -34,6 +34,27 @@ The Arrow schema, the migration and the queries that need it go into one commit.
 - In PostgreSQL, on a table in use, create and drop indexes with `CONCURRENTLY`, outside a transaction.
   When that fails it leaves an invalid index, which has to be dropped before the next attempt.
 - In PostgreSQL, set a `lock_timeout` for `ALTER TABLE` on a table in use, because a statement that waits for its lock blocks every query behind it.
+
+## Changing a table in Turso or in Lance
+
+The cases below were tried on Turso 0.9.0-pre.10, on small files with foreign keys on.
+Each ran in one transaction, and a script that failed took back everything before it.
+
+- **Run the scripts as one list, new ones at the end.**
+  `PRAGMA user_version` holds how many have run; all that are missing run in one transaction together with the new number, and a program that is older than the file refuses it.
+- **A table of facts that cannot be computed again changes by adding:** a column that may be empty, or one with a default, which old rows then get.
+  A `NOT NULL` column without a default is refused, and so is a column whose `CHECK` the default breaks.
+- **Renaming a column or a table and dropping a column work in place.**
+  An index and a `CHECK` follow a renamed column, and a reference from another table follows a renamed table; an index on a column is dropped before the column.
+- **Another `CHECK` needs a copy:** make the new table, copy the rows, drop the old table, rename the new one and make its indexes again, in one transaction.
+  An old row that breaks the new `CHECK` refuses the copy and leaves the old table untouched.
+  Copy together with a table every table whose rows refer to it, because `DROP TABLE` is refused while such rows exist, also with foreign keys deferred or switched off inside the transaction.
+- **Test a change on a file as the last release wrote it:** open it with the new program, and compare what each row means with what it meant.
+  A test on an empty file shows nothing about old rows; this is the second check under "Two authorities".
+- **A table that can be computed again is made anew under a new name and not changed.**
+  That is the way for a Lance table: the ledger names table and version, and readers open only that (`preferences-workflow-orchestration-algebra`, `04-durable-workflows-and-ledger.md`).
+
+Not tried: any of this on a large file; a copy that changes a primary or foreign key, which should go the same way; a power cut during such a change; a file that one release of Turso wrote, opened by the next; whether triggers have to be made again on a copied table; and in Lance adding, renaming or dropping a column, adding rows, or two versions of one table in use.
 
 ## Atlas
 
