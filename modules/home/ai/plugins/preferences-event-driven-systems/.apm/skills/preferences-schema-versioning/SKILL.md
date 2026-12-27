@@ -16,7 +16,8 @@ Changed event types are in `preferences-event-sourcing`, "Changing event types".
 
 A change of the domain begins in the specification, one that touches only the storage in the table's schema; the migration that brings the stored table to it comes last.
 A check applies all migrations to an empty database and compares the resulting tables with the Arrow schemas.
-Another applies the newest migration to old rows, one for each alternative and each missing value, and reads them with the new code: each has the meaning it had, or the one that the new specification names for it, and the operations that are kept give the same before and after (`refinement-driven-development`, "Stored data", check 4).
+Another applies the newest migration to old rows, one for each alternative and each missing value, and reads them with the new code.
+This check passes when each row has the meaning it had, or the one that the new specification names for it, and the operations that are kept give the same before and after (`refinement-driven-development`, "Stored data", check 4).
 Types generated from the migrations are derived, and are checked against the Arrow schema like every other row type.
 The Arrow schema, the migration and the queries that need it go into one commit.
 
@@ -24,7 +25,15 @@ The Arrow schema, the migration and the queries that need it go into one commit.
 
 - **Keep the old shape only where something you do not change in the same step reads it or holds data in it.**
   Otherwise change everything in one migration and keep nothing old; for facts that cannot be computed again, see the step that destroys data below.
-- Where the old shape has to stay for a while, take these steps in this order, each deployed before the next: add the new column, nullable; write both columns; fill in the old rows; move the readers; stop writing the old column; add `NOT NULL` and other constraints; remove the old column.
+- Where the old shape has to stay for a while, take these steps in this order, each deployed before the next:
+  1. add the new column, nullable;
+  2. write both columns;
+  3. fill in the old rows;
+  4. move the readers;
+  5. stop writing the old column;
+  6. add `NOT NULL` and other constraints;
+  7. remove the old column.
+
   A reader that moves before the old rows are filled in reads `NULL` there, and may store it back.
 - **Before a step that destroys data** (dropping a column or table, narrowing a type), ask whether the facts in it could be computed again.
   Those that could not are kept, even when no program reads them any more, unless a duty to delete goes before: carry them over to a place that holds them unchanged, and check them there.
@@ -54,7 +63,14 @@ Each ran in one transaction, and a script that failed took back everything befor
 - **A table that can be computed again is made anew under a new name and not changed.**
   That is the way for a Lance table: the ledger names table and version, and readers open only that (`preferences-workflow-orchestration-algebra`, `04-durable-workflows-and-ledger.md`).
 
-Not tried: any of this on a large file; a copy that changes a primary or foreign key, which should go the same way; a power cut during such a change; a file that one release of Turso wrote, opened by the next; whether triggers have to be made again on a copied table; and in Lance adding, renaming or dropping a column, adding rows, or two versions of one table in use.
+Not tried:
+
+- any of this on a large file;
+- a copy that changes a primary or foreign key, which should go the same way;
+- a power cut during such a change;
+- a file that one release of Turso wrote, opened by the next;
+- whether triggers have to be made again on a copied table; and
+- in Lance adding, renaming or dropping a column, adding rows, or two versions of one table in use.
 
 ## Atlas
 

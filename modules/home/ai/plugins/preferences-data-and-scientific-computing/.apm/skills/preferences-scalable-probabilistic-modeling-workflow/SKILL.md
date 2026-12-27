@@ -54,7 +54,14 @@ State the components, their structure in time or space, and their constraints, s
 
 **Step 3: construct summary statistics.**
 Choose functions of the data that isolate the consequences most relevant to the goals and most difficult to model.
-**[D]** Take them from the dynamics, not from computational convenience: autocorrelation, spectra and periods for oscillation; growth rates and saturation for growth; occupancy, transitions and dwell times for regimes; correlation functions and cluster sizes for space; quantiles of trajectories in general.
+**[D]** Take them from the dynamics, not from computational convenience:
+
+- autocorrelation, spectra and periods for oscillation;
+- growth rates and saturation for growth;
+- occupancy, transitions and dwell times for regimes;
+- correlation functions and cluster sizes for space;
+- quantiles of trajectories in general.
+
 Give each statistic thresholds from domain experts, which mark where a plausible value becomes one that causes concern; they are not sharp classifications.
 An approximate, self-consistent set is enough, and it may be refined in later iterations.
 

@@ -41,15 +41,19 @@ The hash of a built artifact, such as a Nix store path, does; beside a version d
 The row, or a table beside it, also names the checks that passed on this table version and the data each of them used, so that independent evidence can be told from shared (`preferences-validation-assurance`, "Evidence for two parts together").
 Which table versions a result came from, its lineage, follows from the recorded inputs, row by row, and needs no record of its own.
 
-A table is out of date when it has no row, when the contract, the step's version, the recorded toolchain, a parameter or the seed has changed since, or when the content hash of an input's current row differs from the one it read.
+A table is out of date when it has no row, or when the contract, the step's version, the recorded toolchain, a parameter or the seed has changed since.
+It is also out of date when the content hash of an input's current row differs from the one it read.
 Take the hash over the rows, independent of their order, when the table is written; a hash of the data files or the manifest changes with compaction and brings back the first problem below.
 A step whose result depends on the order of its input sorts it by a key first, or the order belongs to the key.
-Where only the contract has changed, the stored result may already satisfy the new one, and a new row for the old version would then save the build; but such a row gives an old version a new number, which the rules below do not cover, so until they do, build the table.
+Where only the contract has changed, the stored result may already satisfy the new one, and a new row for the old version would then save the build.
+But such a row gives an old version a new number, which the rules below do not cover, so until they do, build the table.
 
 Using a table that is not out of date is safe only under the law of rebuild (L10 in `refinement-driven-development`, `references/the-laws.md`): a stored result may be used again when its key is complete.
-The key here is everything the row records about what made the result, not the key by which a step recognizes its own write, and complete means that nothing outside it can move the result out of what the contract allows.
+Here the key is everything the row records about what made the result, not the key by which a step recognizes its own write.
+Complete means that nothing outside the key can move the result out of what the contract allows.
 The law does not ask for a deterministic program.
-A training step on a GPU need not give the same bits twice; where equal bits are too strict, the contract names the relation that takes their place, such as a tolerance on a stated measure, and nothing outside the key may move the result out of that relation.
+A training step on a GPU need not give the same bits twice.
+Where equal bits are too strict, the contract names the relation that takes their place, such as a tolerance on a stated measure, and nothing outside the key may move the result out of that relation.
 Now and then, rebuild a result that the ledger calls current, from the recorded versions of its inputs, and compare it with the stored one under the contract's relation.
 A difference means that the key lacks something or that the step breaks its contract.
 
@@ -64,7 +68,8 @@ Give each a ledger row when it is taken in, with its content hash, so that the s
 
 Read each input at the version the run's claim names, not at "latest", or the row states something that did not happen.
 That version must still exist, and cleaning up old versions deletes it.
-Choose the versions to delete by rules 6 and 7 of "A run's writes, in order", and give Lance exactly these, in the `versions` argument of `cleanup_old_versions`: a clean-up by age, or of everything but the tagged versions, can meet a version that was written after the look.
+Choose the versions to delete by rules 6 and 7 of "A run's writes, in order".
+Give Lance exactly these, in the `versions` argument of `cleanup_old_versions`, because a clean-up by age, or of everything but the tagged versions, can meet a version that was written after the look.
 With that argument Lance never removes the newest version (read in the source of Lance 16.0.0-beta.11, not tried).
 
 ## Rules for the steps
@@ -72,7 +77,7 @@ With that argument Lance never removes the newest version (read in the source of
 - **The graph is a value.** Declare tables and their inputs as data, so it can be listed, drawn and checked for cycles without running anything. Dependencies found only while running are the harder, dynamic case; keep them inside one step where possible.
 - **Workflow code decides, activities act.** A durable workflow is replayed from its history, so its own code must be deterministic: no clock, randomness, or input and output. Those belong in activities.
 - **An activity may run twice.** Give each step a key made of the table, the partition and the run, and let it recognize a version it has already written. Lance can carry such a key in `transaction_properties` when a dataset is written.
-- **Claim, write the table, then record.** Table and ledger are two stores, and no transaction covers both; readers trust only versions that the ledger records, so a version written just before a crash stays invisible until the retry finds it by its key and writes the missing row. "A run's writes, in order" below has the whole order and what it rests on.
+- **Claim, write the table, then record.** Table and ledger are two stores, and no transaction covers both. Readers trust only versions that the ledger records, so a version written just before a crash stays invisible until the retry finds it by its key and writes the missing row. "A run's writes, in order" below has the whole order and what it rests on.
 - **Loading what was stored returns it.** The law `load ∘ store = id` from [03-fp-discipline-and-enforcement.md](03-fp-discipline-and-enforcement.md) holds here too. Test it on generated record batches, including empty ones, nulls and nested columns.
 
 ## A run's writes, in order
@@ -87,17 +92,34 @@ The seven rules below were checked as a design, as `design-model-checking` descr
 6. **A clean-up of the table spares every version that a row names, and every version whose run has no row yet.**
 7. **A clean-up of an input spares every version that an open claim names,** so it reads the claims of the tables made from it.
 
-With all seven, in every order tried, readers never see rows made from an older input than rows the ledger has named before; a row names the input its version was made from; a version that the ledger names is there; and each run gets its row in the end, as long as every attempt goes on while it can and a crashed one is started again.
+With all seven, in every order tried:
+
+- readers never see rows made from an older input than rows the ledger has named before;
+- a row names the input its version was made from;
+- a version that the ledger names is there; and
+- each run gets its row in the end, as long as every attempt goes on while it can and a crashed one is started again.
+
 A clean-up may look in the ledger and delete later.
 Take one rule away and one of these breaks.
-Writing the table and then the row without a claim, for instance, lets readers go back to older rows without any crash: one run reads its input and stalls, the input moves on, a second run writes and gets its row, and the first writes after it.
+Writing the table and then the row without a claim, for instance, lets readers go back to older rows without any crash.
+One order that does this: one run reads its input and stalls, the input moves on, a second run writes and gets its row, and the first writes after it.
 Rule 6 may be stricter than it needs to be: it keeps the version of every row, also of rows that are no longer current.
 
-- **Bounds:** one table whose rows each run replaces; every order tried for two runs with three attempts in all (up to two crashes, or an input that moves on up to twice), for two runs with two attempts each, and for three runs with one attempt each (one crash, one move of the input).
+- **Bounds:** one table whose rows each run replaces; every order tried for two runs with three attempts in all (up to two crashes, or an input that moves on up to twice).
+  Every order was also tried for two runs with two attempts each, and for three runs with one attempt each (one crash, one move of the input).
   That each run gets its row in the end was tried for less: two runs with three attempts and one crash, and three runs with one attempt each and no crash.
 - **Assumed:** a clean-up never takes a table's newest version, which is how Lance's clean-up of named versions behaves.
-- **Not yet tested on the real stores:** that the ledger does one transaction at a time and refuses a second row for a run; that number and input version are claimed in one transaction, for which the ledger holds each input's current version, so an input from outside is entered there first; and that a table's version carries its run's key and is found again by it.
-- **Not covered:** a write that adds to the newest version instead of replacing the rows; a new row for an old version, as after a change of the contract alone; several partitions; a power cut that loses what a store had confirmed; a run that is given up for ever, which keeps its version from being cleaned until somebody closes it; and two runs on the same input with different programs, such as an old process still at work after a release, where the later claim wins, also with the old program.
+- **Not yet tested on the real stores:**
+  - that the ledger does one transaction at a time and refuses a second row for a run;
+  - that number and input version are claimed in one transaction, for which the ledger holds each input's current version, so an input from outside is entered there first; and
+  - that a table's version carries its run's key and is found again by it.
+- **Not covered:**
+  - a write that adds to the newest version instead of replacing the rows;
+  - a new row for an old version, as after a change of the contract alone;
+  - several partitions;
+  - a power cut that loses what a store had confirmed;
+  - a run that is given up for ever, which keeps its version from being cleaned until somebody closes it; and
+  - two runs on the same input with different programs, such as an old process still at work after a release, where the later claim wins, also with the old program.
 
 ## Choosing
 

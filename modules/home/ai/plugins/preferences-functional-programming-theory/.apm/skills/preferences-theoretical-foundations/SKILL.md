@@ -74,7 +74,8 @@ Illegal states are excluded there (Rule 1), the law of a read model can be prove
 - That every useful abstraction is a Galois connection.
 - That finally-tagless and mtl are proved to be the same; they are the same pattern.
 - That the unified calculus exists, or that a paper on one of its parts supports the whole.
-- That components verified with different tools make a system verified end to end; the composition holds only under the assumptions between the tools, which nobody has discharged, and the evidence for the whole can be weaker than the evidence for any single part (`preferences-validation-assurance`, "Evidence for two parts together").
+- That components verified with different tools make a system verified end to end.
+  In fact, the composition holds only under the assumptions between the tools, which nobody has discharged, and the evidence for the whole can be weaker than the evidence for any single part (`preferences-validation-assurance`, "Evidence for two parts together").
 
 Before citing a paper for one of these subjects, look into [references/reading-map.md](references/reading-map.md), which says what each one does and does not support.
 
