@@ -25,14 +25,15 @@ ssh fleet-deployer release <host> --session <id>   # end this session's hold on 
 Nothing else can be run through it: any other command is refused.
 
 Before it activates, a deploy appends a hold line to the host's deploy record, 24 h long unless `--hold <hours>` asks for 1 to 72, and reads the record after it.
-When an older deploy of the host has not finished, meaning its hold is active and its system was not activated since, the new one releases its own hold, activates nothing and ends busy, naming the older hold.
+An older deploy of the host has not finished when its hold is active and its system was not activated since. A hand deploy has not finished while its hold is active. The new deploy then releases its own hold, activates nothing and ends busy, naming the older hold.
 Otherwise it waits until no rollback watcher of an earlier deploy or convergence runs on the host, and comin there has no evaluation, build or deployment in progress (a host without comin counts as idle). It also waits until no `switch-to-configuration` runs there, which can go on after the watcher of the deploy that started it has ended.
 It activates only while its own hold is active and its own rollback watcher runs on the host, so a deploy whose hold someone released, or whose host restarted in between, ends failed with nothing activated.
 
 While any hold on the host is active, comin's gate converges nothing there, so the session can keep working on what it deployed.
 A hold ends only when it expires or is released; a merge to `main` does not end it.
 `release <host>` ends every active hold on the host that its caller may release: for a session the holds it set (the same requester and the same `--session`), for the person steering, through their steering key, which releases holds and deploys nothing, all of them.
-Neither ends the hold of a hand deploy that has not finished; it ends with that deploy or expires, 24 h after it was set.
+Neither ends the hold of a hand deploy whose system was not activated since; it ends with that deploy or expires, 24 h after it was set.
+Once that system was activated the steering key ends it, which is for a hand deploy known to have died: one that goes on would switch the host beside the next deploy.
 While a deploy of the host holds its lock, a release ends busy.
 A deploy that ends without activating (busy, or failed before or during the activation while the host is read running another system) releases its own hold, and says so; one whose host runs the new system, or cannot be read, after a failed activation keeps it.
 
@@ -42,7 +43,7 @@ The step gives way when another deploy's hold followed this one's, or when the h
 When a rollback watcher on the host had ended failed, the first line of the log names it, because a return to an earlier system may not have completed.
 
 A person's own `just host update-ask <host>` holds the host too, with the session `hand`, only while it runs. It releases the hold when its update ends, activated or not, and the hold expires after 24 h if the run dies or the host no longer answers.
-It gives way to an older unfinished deploy as well, and then prints how to tell whether that deploy is dead and, for a deploy through the fleet deployer, the command that releases its hold as root on the host and what follows from running it.
+It gives way to an older unfinished deploy as well, and then prints how to tell whether that deploy is dead. For a deploy through the fleet deployer it also prints the command that releases its hold as root on the host, and what follows from running it. For another hand deploy it prints that command only once that deploy's system was activated, to be run when that deploy is known to have ended.
 Only an account holding a root key can run the update, because it uploads the host's stored machine key, which only the root keys and the recovery key open; the fleet deployer opens no machine key and uploads nothing.
 
 It runs `with-root-key --alone clan machines update <host>` from a clean clone of `main` as it has just fetched it from the source setting's repository (`modules/lib/_fleet-source.nix`) with your own git credentials, for cinnabar, magnetite, pyrite, argentum and rosegold, and asks for the key's PIN and one touch.

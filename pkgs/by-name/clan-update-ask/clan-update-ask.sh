@@ -224,30 +224,38 @@ fi
 # lock, so of two deploys that start together the later one finds the other's
 # hold and gives way to it.
 if [[ -n $hold ]]; then
+  # A hand deploy's hold counts while it is active, also once its system was
+  # activated: a restart into that system writes the activation line while the
+  # program on the workstation still switches, and releases its hold only then.
   # The .ts of both lines is the host's clock, so their distance is the age.
   # shellcheck disable=SC2016
   older=$(judge 'range($at) as $i | $lines[$i]
-    | select(.kind == "hold" and active($i) and (finished($i) | not))
+    | select(.kind == "hold" and active($i) and (.session == "hand" or (finished($i) | not)))
     | ((($lines[$at].ts | seconds) - (.ts | seconds)) / 60 | floor) as $minutes
-    | [.hold, .by, .session // "none", .until, "\($minutes / 60 | floor) h \($minutes % 60) min"] | @tsv') \
+    | [.hold, .by, .session // "none", .until, "\($minutes / 60 | floor) h \($minutes % 60) min", finished($i)] | @tsv') \
     || stop 1 "could not read $host's deploy record"
   if [[ -n $older ]]; then
     why='' command=''
-    while IFS=$'\t' read -r id by session until age; do
+    while IFS=$'\t' read -r id by session until _; do
       why+="${why:+ and }hold $id, set by $by (session $session), until $until"
     done <<<"$older"
     release "an older deploy of $host has not finished: $why"
-    while IFS=$'\t' read -r id by session until age; do
+    while IFS=$'\t' read -r id by session until age activated; do
+      by_command="$append '$(jq -cn --arg host "$host" --arg hold "$id" '{$host, kind: "release", release: $hold, by: "root on \($host)"}')'"
       # Two people deploying by hand settle it between them.
       if [[ $session == hand ]]; then
         echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old, and a hand deploy runs no rollback watcher, so ask $by whether that run goes on; the hold ends with it, or at $until"
+        if [[ $activated == true ]]; then
+          echo "clan-update-ask: only once that run is known to have ended, release hold $id with a steering key, or with this command as root on $host; a run that still switches would go on beside this one:"
+          echo "$by_command"
+        fi
         continue
       fi
       see="systemctl is-active fleet-deploy-watch-$id"
       [[ $class != darwin ]] || see="cat /var/run/fleet-deploy/watching (it prints $id while the watcher runs)"
       echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old; see on $host whether the rollback watcher fleet-deploy-watch-$id runs: $see; a deploy under way can wait $(jq -r '.cominWait / 60 | ceil' <<<"$bounds") min or more before it starts its watcher"
       echo "clan-update-ask: if it is dead, release hold $id with this command, as root on $host, or with a steering key:"
-      echo "$append '$(jq -cn --arg host "$host" --arg hold "$id" '{$host, kind: "release", release: $hold, by: "root on \($host)"}')'"
+      echo "$by_command"
       command=1
     done <<<"$older" >&2
     if [[ -n $command ]]; then

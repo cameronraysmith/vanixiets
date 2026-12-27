@@ -11,7 +11,8 @@
 # rule each, with the case each must fail.
 # Holds: a deploy appends one hold line with its closure, 24 h or as long as
 # `--hold` asks, through the real deploy-record-append, and reads the record
-# after it. An older hold that is unfinished makes it give way (4), and of two
+# after it. An older hold that is unfinished makes it give way (4), as does a
+# hand deploy's for as long as it is active, activated or not, and of two
 # deploys that start together one does; a finished, expired or released one
 # does not. A deploy that does not activate releases its own hold; one whose
 # deploy command fails after activating, or on a target whose running system
@@ -637,6 +638,18 @@ in
           waits = false;
           outcome = ''.outcome == "busy" and (.id as $id | .reason == "an older deploy of alpha has not finished: hold abc, set by pat (session s-1), until ${ahead}; that session or a steering key releases it; hold \($id) is released")'';
         };
+        handActivated = {
+          description = "an active hand hold makes a deploy give way though its system was activated";
+          class = "nixos";
+          seed = [
+            (holdLine "alpha" "h-1" "cameron" "hand" ahead)
+            (activationLine "alpha" laterClosure)
+          ];
+          status = 4;
+          activates = false;
+          waits = false;
+          outcome = ''.outcome == "busy" and (.id as $id | .reason | startswith("an older deploy of alpha has not finished: hold h-1, set by cameron (session hand), until ${ahead}; it was set ") and test("set [0-9]+ h [0-9]+ min ago and ends") and contains("ask cameron whether that run goes on, and only once it is known to have ended release the hold, with a steering key by `release alpha`, or as root on alpha by: /run/current-system/sw/bin/deploy-record-append \u0027{\"host\":\"alpha\",\"kind\":\"release\",\"release\":\"h-1\",\"by\":\"root on alpha\"}\u0027") and endswith("; hold \($id) is released"))'';
+        };
         olderFinished = {
           description = "a session's finished hold does not stop a deploy, and stays";
           class = "nixos";
@@ -893,10 +906,17 @@ in
           shows = "grep -qx DEPLOY \"$t/commands\"";
         }
         {
+          name = "takes a hand hold for finished once its system was activated";
+          case = setAside.handActivated;
+          from = ''lines[i].get("session") == HAND or '';
+          to = "";
+          shows = "grep -qx DEPLOY \"$t/commands\"";
+        }
+        {
           name = "gives way to a finished hold";
           case = setAside.olderFinished;
-          from = "if i < own and not finished(lines, i)";
-          to = "if i < own";
+          from = ''and (lines[i].get("session") == HAND or not finished(lines, i))'';
+          to = "";
           shows = "! grep -qx DEPLOY \"$t/commands\"";
         }
         {
@@ -955,7 +975,7 @@ in
             status = 4;
             activates = false;
             waits = false;
-            outcome = ''.outcome == "busy" and (.id as $id | .reason == "an older deploy of beta has not finished: hold h-1, set by cameron (session hand), until ${ahead}; it ends with that hand deploy, or when it expires; hold \($id) is released")'';
+            outcome = ''.outcome == "busy" and (.id as $id | .reason | startswith("an older deploy of beta has not finished: hold h-1, set by cameron (session hand), until ${ahead}; it was set ") and endswith(" min ago and ends with that hand deploy, or when it expires; ask cameron whether that run goes on; hold \($id) is released"))'';
           }
           {
             description = "an older hold without a closure is unfinished";
@@ -1191,6 +1211,7 @@ in
             description = "a hand hold that was released does not stop a deploy";
             seed = [
               (holdLine "beta" "h-1" "cameron" "hand" ahead)
+              (activationLine "beta" laterClosure)
               (releaseLine "beta" "h-1")
             ];
             outcome = ''.outcome == "deployed"'';

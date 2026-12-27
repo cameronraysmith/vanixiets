@@ -541,6 +541,21 @@
               || fail older-hand "no message naming the person and the expiry: $(cat "$t/out")"
             ! grep -q -e '^${append} ' -e 'after that command' "$t/out" || fail older-hand "a command that releases a hand deploy's hold was printed: $(cat "$t/out")"
 
+            # With its system activated the hold still counts, and the
+            # command that releases it comes with its condition; after that
+            # command the program deploys.
+            hand_activated=$(held_line abc raquel hand '-5 min' '+115 min')$'\n'$(line activation ${older} '-3 min' closure)
+            seed=$hand_activated
+            run older-hand-activated beta y
+            [ "$status" = 4 ] || fail older-hand-activated "exit $status, not 4: $(cat "$t/out")"
+            ! updated || fail older-hand-activated "the host was updated"
+            grep -A 1 -xF "clan-update-ask: only once that run is known to have ended, release hold abc with a steering key, or with this command as root on beta; a run that still switches would go on beside this one:" "$t/out" \
+              | grep -q '^${append} ' || fail older-hand-activated "no command that releases the hold under its condition: $(cat "$t/out")"
+            ssh root@beta.fixture "$(grep '^${append} ' "$t/out")" || fail older-hand-activated "the printed command failed"
+            : >"$t/log"
+            run older-hand-activated beta y
+            [ "$status" = 0 ] || fail older-hand-activated "after the release, exit $status: $(cat "$t/out")"
+
             # An older hold that is finished, or expired, stops nothing, and
             # this run releases its own hold alone.
             for c in older-finished older-expired; do
@@ -691,6 +706,10 @@
             seed=$by_hand
             if mutant mutant-hand-command 's/^      if \[\[ \$session == hand \]\]; then$/      if false; then/' beta; then
               grep -q '^${append} ' "$t/out" || fail mutant-hand-command "a program that treats a hand hold as another printed no command: $(cat "$t/out")"
+            fi
+            seed=$hand_activated
+            if mutant mutant-hand-activated 's/(\.session == "hand" or (finished(\$i) | not))/(finished($i) | not)/' beta; then
+              updated || fail mutant-hand-activated "a program that takes a hand hold for finished once its system was activated did not update the host: $(cat "$t/out")"
             fi
             seed=$abc
             if mutant mutant-older 's/^  older=\$(judge /  older=$(true /' beta; then
