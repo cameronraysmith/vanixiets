@@ -7,6 +7,10 @@ description: Functional domain modeling with DDD principles, covering aggregates
 
 "Domain" means any subject that needs precise modeling: business rules, scientific data processing, computational models, infrastructure configuration.
 
+The method is that of Scott Wlaschin and Debasish Ghosh.
+Alternatives are sum types, so that a state that must not exist cannot be written; a constructor checks what the type alone cannot say; commands and events are types of their own; and operations come with laws that a test can check.
+Such a model is the vocabulary of a contract, and `refinement-driven-development`, `references/the-laws.md`, lists the laws that code and stored data keep towards it.
+
 ## Before the types
 
 Domain types are written straight from the project's type-checked Lean specification (`spec-anchored-architecture`), so a change of the model starts there.
@@ -73,7 +77,9 @@ evolve  : State → Event → State
 initial : State
 ```
 
-- **An accepted command that changes nothing returns an empty list**, such as a repeated or retried one.
+- **An accepted command that changes nothing returns an empty list.**
+  The state does not show that a command is a repeat: a late repeat of "set to A" would undo a later "set to B".
+  The code that saves records the command's key in the same step as its events, and a command whose key is already recorded changes nothing (`preferences-distributed-systems`, "Repeated messages").
   A command that always produces an event when it succeeds may say so with a non-empty list.
 - **A refused command is an error, not an event.**
   Nothing happened in the domain, so nothing is saved.
@@ -113,11 +119,11 @@ Ask: would a domain expert recognize this error?
 
 ## Module algebra for domain services
 
-A domain service has three parts, after Debasish Ghosh's "Functional and Reactive Domain Modeling": the signature (an interface whose types stay abstract), one or more implementations of it (its algebras, for example the database and an in-memory one), and the programs that are written against the signature alone (the interpreter, which runs them with one implementation).
-For an aggregate, the Decider's type is the signature, one Decider the algebra, and the code that loads, decides and saves the interpreter.
+A domain service has three parts, after Debasish Ghosh's "Functional and Reactive Domain Modeling": the algebra (an interface whose types stay abstract), one or more interpreters of it (its implementations, for example the database and an in-memory one), and the programs that are written against the algebra alone and run with one interpreter.
+For an aggregate, the Decider's type is the algebra, one Decider an interpreter of it, and the code that loads, decides and saves a program written against it.
 
-- The signature states laws beside its types, and one test suite checks them against every implementation, or a test that passes in memory says nothing about the database.
-- The signature is a capability interface, not a stack of monad transformers; `preferences-theoretical-foundations`, `references/effects-handlers.md`, says why.
+- The algebra states laws beside its types, and one test suite checks them against every interpreter, or a test that passes in memory says nothing about the database.
+- The algebra is a capability interface, not a stack of monad transformers; `preferences-theoretical-foundations`, `references/effects-handlers.md`, says why.
 - `preferences-architectural-patterns` says in which layer each part stands.
 
 ## Sources
