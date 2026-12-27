@@ -94,7 +94,8 @@ A payment or an email is not covered by the transaction.
 The commit in step 1 ends the wait of an overlapping request, so the state has to do what the lock did.
 A request that finds "in progress" answers just that; it neither calls nor asks the provider.
 Only the owner goes on with the work.
-Another process may take it over only after the time has run out, by an update on the condition that owner and time are still the ones it read; that time is longer than the call can last, its timeout included.
+Another process may take it over only after the time has run out, by an update on the condition that owner and time are still the ones it read.
+That time is longer than the call can last, its timeout included.
 
 After a crash or a timeout between 1 and 3, the outcome is unknown to whoever holds the work.
 Repeat the call with the same key, if the provider honours keys and still remembers this one; Stripe's first API version, for example, may forget a key after 24 hours and then treats the call as new.

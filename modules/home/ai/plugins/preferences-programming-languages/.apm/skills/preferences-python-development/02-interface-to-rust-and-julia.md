@@ -59,7 +59,12 @@ Sharing memory ends at the file; what it saves is the copies before that.
 
 ### Julia in the Python process or in its own
 
-One compute-heavy Julia function was run on 4 CPU cores through three routes: Julia in its own process writing Arrow IPC to a pipe, Julia in the Python process handing over Arrow IPC bytes, and Julia in the Python process with views as above.
+One compute-heavy Julia function was run on 4 CPU cores through three routes:
+
+- Julia in its own process writing Arrow IPC to a pipe,
+- Julia in the Python process handing over Arrow IPC bytes, and
+- Julia in the Python process with views as above.
+
 The runs used Julia 1.13.3, juliacall 0.9.37, Arrow.jl 2.8.1 and pyarrow 26.0.1, with batches of 4,000 rows.
 Each configuration ran once, up to a million rows, so read these as sizes and not as precise figures.
 
@@ -67,9 +72,15 @@ Each configuration ran once, up to a million rows, so read these as sizes and no
 - **Start-up and compilation cost tens of seconds** in these runs, which only many batches repay.
 - **With views, memory grows during a run unless Julia collects after each batch.** Over a million rows without a collection, median memory rose from 2.05 GB in the first quarter of the run to 2.47 GB in the last, because Julia still held buffers that Python had finished with. Calling `jl.GC.gc(False)`, which collects only young objects, after each batch, for about 17 ms per batch, kept it between 2.01 and 2.03 GB. Peak memory still rises with the number of rows: in later runs with the collection, 20 of each size, its median was 1.45 GB for 4,000 rows and 2.08 GB for a million.
 
-So Julia runs in the Python process, with one schema, plain arrays of numbers passed without a copy and no file between; do not expect a large gain in time from it when the function's own computation dominates, as it did in this one test.
-Julia gets a process of its own in three cases only: a crash or growing memory in Julia must not end the run; Julia runs on another machine; or a second Julia project is needed, since one process can load only one.
-That process hands over Arrow tables as a stream, and writes a file only where the data must outlive the process; in these runs it cost at most a sixth more time per row.
+So Julia runs in the Python process, with one schema, plain arrays of numbers passed without a copy and no file between.
+Do not expect a large gain in time from running Julia there when the function's own computation dominates, as it did in this one test.
+Julia gets a process of its own in three cases only:
+
+- a crash or growing memory in Julia must not end the run;
+- Julia runs on another machine; or
+- a second Julia project is needed, since one process can load only one.
+
+Julia's own process hands over Arrow tables as a stream, and writes a file only where the data must outlive the process; in these runs it cost at most a sixth more time per row.
 The three cases are a rule, not a result of these measurements.
 
 ### Building Julia packages with Nix

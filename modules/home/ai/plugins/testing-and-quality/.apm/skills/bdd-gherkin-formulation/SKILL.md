@@ -63,4 +63,5 @@ If that has no clear answer, reformulate the scenario or take it back to discove
 - `executable-specification-testing`: takes universal laws.
 - `refinement-driven-development`: when the expected outcome comes from an executable Lean specification instead of a literal.
 
-The grouping under rules and the review questions are adapted from yaks by Matt Wynne (MIT licence), which credits Seb Rose ("Keep Your Scenarios BRIEF") and Liz Keogh ("Acceptance Criteria vs. Scenarios"); the question about the implementation and the rules on steps paraphrase the Cucumber documentation.
+The grouping under rules and the review questions are adapted from yaks by Matt Wynne (MIT licence), which credits Seb Rose ("Keep Your Scenarios BRIEF") and Liz Keogh ("Acceptance Criteria vs. Scenarios").
+The question about the implementation and the rules on steps paraphrase the Cucumber documentation.

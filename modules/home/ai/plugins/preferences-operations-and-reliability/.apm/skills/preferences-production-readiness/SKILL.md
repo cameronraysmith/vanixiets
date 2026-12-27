@@ -78,7 +78,8 @@ Signals particular to Nix pipelines are in `preferences-nix-ci-cd-integration` Â
 
 ## Continuous validation
 
-The CI/CD/CV shorthand: continuous integration validates correctness against a specification, continuous delivery validates the mechanics of deployment, and continuous validation keeps checking the running system against its operating envelope, for example by fault injection and by watching its objectives.
+The CI/CD/CV shorthand: continuous integration validates correctness against a specification, and continuous delivery validates the mechanics of deployment.
+Continuous validation, the shorthand's third term, keeps checking the running system against its operating envelope, for example by fault injection and by watching its objectives.
 
 - An injected fault also tests the alerting: if nothing notices it, the alerting is what needs work.
 - Revise the objectives as use and expectations change, because every faster loop is calibrated on them.

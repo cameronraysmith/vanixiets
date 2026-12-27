@@ -53,7 +53,13 @@ For another session's commits tell the owner first.
 
 ## The pre-edit hook asks
 
-Where a hook checks the join before edits, it accepts four positions of `@`: on the join while it is being built; directly above it; at the top of a line of commits above it; on a commit inside a chain or below the chains.
+Where a hook checks the join before edits, it accepts four positions of `@`:
+
+1. on the join while it is being built;
+2. directly above it;
+3. at the top of a line of commits above it;
+4. on a commit inside a chain or below the chains.
+
 It compares the join's description with the bookmarks only in the first two.
 Anything else, two commits described `join N=`, or two children of the join make it ask.
 While you add or remove a chain it may ask between two commands: finish, rewrite the description, look again.
