@@ -45,8 +45,8 @@ A table is out of date when it has no row, or when the contract, the step's vers
 It is also out of date when the content hash of an input's current row differs from the one it read.
 Take the hash over the rows, independent of their order, when the table is written; a hash of the data files or the manifest changes with compaction and brings back the first problem below.
 A step whose result depends on the order of its input sorts it by a key first, or the order belongs to the key.
-Where only the contract has changed, the stored result may already satisfy the new one, and a new row for the old version would then save the build.
-But such a row gives an old version a new number, which the rules below do not cover, so until they do, build the table.
+Where only the contract has changed, the stored result may already satisfy the new one.
+A run may then take over the stored version instead of building one, under the two conditions in "A run's writes, in order"; a run that fails either builds the table.
 
 Using a table that is not out of date is safe only under the law of rebuild (L10 in `refinement-driven-development`, `references/the-laws.md`): a stored result may be used again when its key is complete.
 Here the key is everything the row records about what made the result, not the key by which a step recognizes its own write.
@@ -82,7 +82,7 @@ With that argument Lance never removes the newest version (read in the source of
 
 ## A run's writes, in order
 
-The seven rules below were checked as a design, as `design-model-checking` describes, within the bounds named after them; they are not built yet.
+The rules below were checked as a design, as `design-model-checking` describes, within the bounds named after them; they are not built yet.
 
 1. **A run first claims its place, in one transaction of the ledger:** the next number, and with it the version of the input that is current at that moment.
 2. **The input's version is read inside that transaction,** not a moment before.
@@ -90,7 +90,8 @@ The seven rules below were checked as a design, as `design-model-checking` descr
 4. **The ledger takes one row for each run and refuses a second;** an attempt that is refused is done, and its version is never read.
 5. **The current version of a table is the one in the row with the highest claimed number,** not the table's highest version.
 6. **A clean-up of the table spares every version that a row names, and every version whose run has no row yet.**
-7. **A clean-up of an input spares every version that an open claim names,** so it reads the claims of the tables made from it.
+7. **A clean-up spares every version that an open claim names.**
+   For an input that is the version the claim read, so its clean-up reads the claims of the tables made from it; for the table itself it is a stored version that a run takes over.
 
 With all seven, in every order tried:
 
@@ -103,11 +104,28 @@ A clean-up may look in the ledger and delete later.
 Take one rule away and one of these breaks.
 Writing the table and then the row without a claim, for instance, lets readers go back to older rows without any crash.
 One order that does this: one run reads its input and stalls, the input moves on, a second run writes and gets its row, and the first writes after it.
-Rule 6 may be stricter than it needs to be: it keeps the version of every row, also of rows that are no longer current.
+
+Two things may be added to the seven, each under its own conditions.
+
+- **A clean-up may spare less where readers always want the current rows.**
+  It then spares only the version the current row names and every version whose run has no row yet.
+  Then only the version of the current row is certain to be there; that of an older row may be gone.
+  A reader who looks up the current row and opens it a moment later can find that version gone; he looks up the current row again, and gets rows in the end.
+  Where anybody may still name an older version, for instance to repeat a result, rule 6 holds as written.
+- **A run may take over a stored version instead of building one,** when only the contract has changed and the stored version passes the new check.
+  Its claim names that version, and the ledger refuses the claim unless two things hold in the same transaction.
+  The input that the version was made from is still the current one, and the row that names the version is still the current row.
+  A run whose claim is refused claims in the ordinary way and builds the table.
+  Without the first condition older rows come back: the input moves on, another run gets its row, and the new row wins by its higher number.
+  Without the second, where the clean-up spares less, the version may already be chosen for deletion, and the new row names something that is gone.
 
 - **Bounds:** one table whose rows each run replaces; every order tried for two runs with three attempts in all (up to two crashes, or an input that moves on up to twice).
   Every order was also tried for two runs with two attempts each, and for three runs with one attempt each (one crash, one move of the input).
   That each run gets its row in the end was tried for less: two runs with three attempts and one crash, and three runs with one attempt each and no crash.
+  The clean-up that spares less was tried in the same bounds with one reader who reads once, and that this reader gets rows in the end for three attempts without a crash.
+  A run that takes over a stored version was tried together with the clean-up that spares less, which deletes more than rule 6.
+  It was tried for three runs with one attempt each, one of them such a run, with up to one crash or an input that moves on up to twice.
+  That such a run gets its row in the end was tried without a crash and with one move of the input.
 - **Assumed:** a clean-up never takes a table's newest version, which is how Lance's clean-up of named versions behaves.
 - **Not yet tested on the real stores:**
   - that the ledger does one transaction at a time and refuses a second row for a run;
@@ -115,7 +133,8 @@ Rule 6 may be stricter than it needs to be: it keeps the version of every row, a
   - that a table's version carries its run's key and is found again by it.
 - **Not covered:**
   - a write that adds to the newest version instead of replacing the rows;
-  - a new row for an old version, as after a change of the contract alone;
+  - two attempts at once of a run that takes over a stored version, and the check against the new contract itself, which is taken as passed before the claim;
+  - a reader who comes back later for a version he once read, under the clean-up that spares less: keep that version by rule 6 as written, or by a tag;
   - several partitions;
   - a power cut that loses what a store had confirmed;
   - a run that is given up for ever, which keeps its version from being cleaned until somebody closes it; and
