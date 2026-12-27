@@ -28,11 +28,11 @@ The model file holds the design, its bounds and its runs, and above each run wha
 ```lean
 /-- info: ✅ No violation (explored 144 states) -/
 #guard_msgs in
-#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2, withIdle := false }
 
 /-- error: ❌ Violation: safety_failure (violates: DoneMeansSent) -/
 #guard_msgs (error, substring := true) in
-#model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2 }
+#model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2, withIdle := false }
 ```
 
 The second design is a planted fault.
@@ -44,12 +44,23 @@ That Lean ran, and ran to the end of the file, is shown by a line that the check
 A pass and a violation have the two guards above and no others.
 A `#temporal_check` that passes states its number too: `/-- info: ✅ No liveness violation (checked 1 properties, explored 141 product states) -/`.
 
+`#temporal_check` follows only runs that go on while any step is possible, so a promise could rest on a step that nobody promised to take.
+So a model with such a run needs a step that is always possible and changes nothing, and it is on in every `#temporal_check`:
+
+```lean
+action Idles {
+  require withIdle = true
+}
+```
+
+It is off in every `#model_check`, with `withIdle := false`, because with it no state would be a deadlock.
+
 A run with `maxDepth` prints the same message as a complete search, so its expectation names the bound, and the check compares the two:
 
 ```lean
 /-- info: ✅ No violation (explored 25 states) -/ -- to depth 5
 #guard_msgs in
-#model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0 } (maxDepth := 5)
+#model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0, withIdle := false } (maxDepth := 5)
 ```
 
 Some things make a run see less than everything while its message stays the same, so the check refuses them:

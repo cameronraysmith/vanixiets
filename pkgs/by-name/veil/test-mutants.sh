@@ -31,10 +31,10 @@ mutant() {
   echo "$name refused"
 }
 
-planted='#model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2 }'
+planted='#model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2, withIdle := false }'
 expected='/-- error: ❌ Violation: safety_failure (violates: DoneMeansSent) -/'
 guard='#guard_msgs (error, substring := true) in'
-passing='#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }'
+passing='#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2, withIdle := false }'
 passes='/-- info: ✅ No violation (explored 144 states) -/'
 
 mutant wrong-number "$passes" "${passes/144/145}" \
@@ -59,7 +59,7 @@ mutant pass-without-number "$passes" '/-- info: ✅ No violation -/' \
   'neither a violation with its name nor a pass with its number'
 
 mutant temporal-pass-without-number \
-  '/-- info: ✅ No liveness violation (checked 1 properties, explored 229 product states) -/' \
+  '/-- info: ✅ No liveness violation (checked 1 properties, explored 247 product states) -/' \
   '/-- info: ✅ No liveness violation (checked 1 properties -/' \
   'neither a violation with its name nor a pass with its number'
 
@@ -81,11 +81,11 @@ mutant exit-before-run "$expected" $'#exit\n'"$expected" \
   'may not hold the command #exit'
 
 mutant simulation "$expected" \
-  '#simulate interpreted { proc := Fin 1 } { design := guarded, maxCrash := 0 }'$'\n'"$expected" \
+  '#simulate interpreted { proc := Fin 1 } { design := guarded, maxCrash := 0, withIdle := false }'$'\n'"$expected" \
   'may not hold the command #simulate'
 
 mutant build-without-run "$expected" \
-  '#mc_config Pending { proc := Fin 1 } { design := guarded, maxCrash := 0 }'$'\n'"$expected" \
+  '#mc_config Pending { proc := Fin 1 } { design := guarded, maxCrash := 0, withIdle := false }'$'\n'"$expected" \
   'may not hold the command #mc_config'
 
 mutant command-before-bracket "$expected" $'#guard[1] == [1]\n'"$expected" \
@@ -127,7 +127,7 @@ mutant promise-never-checked '#gen_spec' '#gen_spec
 temporal (only := verify) [NeverChecked] □ ⌜ effects > 5 ⌝
 /-- info: ✅ No liveness violation (checked 3 properties, explored 16 product states) -/
 #guard_msgs in
-#temporal_check interpreted { proc := Fin 1 } { design := guarded, maxCrash := 0 }' \
+#temporal_check interpreted { proc := Fin 1 } { design := guarded, maxCrash := 0, withIdle := true }' \
   'this run does not name its promise'
 
 mutant process-ended-before-run "$expected" $'run_cmd (IO.Process.exit 0 : IO Unit)\n'"$expected" \
@@ -142,6 +142,28 @@ mutant opening-in-line-comment "$expected" $'-- /-\n'"$expected" \
 mutant closing-in-line-comment "$expected" \
   $'-- -/\n/-\n'"$expected"$'\n'"$guard"$'\n'"$planted"$'\n-/\n'"$expected" \
   '-/ closes no comment here'
+
+(
+  awk '/^action Idles / { skip = 3 } skip-- <= 0 { print }' "$model" >no-idles.lean
+  model=no-idles.lean
+  mutant no-idle-step 'end Pending' 'end Pending' \
+    'needs the step that changes nothing'
+)
+
+mutant idle-step-under-a-condition '  require withIdle = true' \
+  '  require withIdle = true ∧ entry ≠ done' \
+  'needs the step that changes nothing'
+
+mutant idle-step-that-changes-a-field '  require withIdle = true' \
+  $'  require withIdle = true\n  crashes := maxCrash' \
+  'needs the step that changes nothing'
+
+promise='#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2, withIdle := true }'
+mutant promise-without-idle-step "$promise" "${promise/true/false}" \
+  'this run must have withIdle := true'
+
+mutant deadlock-search-with-idle-step "$passing" "${passing/false/true}" \
+  'this run must have withIdle := false'
 
 mkdir idle
 printf '#!%s\n' "$BASH" >idle/veil

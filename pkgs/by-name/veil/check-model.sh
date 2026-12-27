@@ -14,15 +14,42 @@ awk '
     pass_guard = "#guard_msgs in"
     fault_guard = "#guard_msgs (error, substring := true) in"
   }
-  function refuse(message) {
-    print FILENAME ":" FNR ": " message > "/dev/stderr"
+  function refuse(message, at) {
+    print FILENAME ":" (at ? at : FNR) ": " message > "/dev/stderr"
     failed = 1
+  }
+  # Reads a run that ends here, because it may take several lines. Lean refuses
+  # a run without the setting, so one mention with the right value is enough.
+  function read_idle(value) {
+    if (run_text == "") return
+    value = run_text ~ /^#temporal/ ? "true" : "false"
+    if (gsub(/withIdle/, "&", run_text) != 1 || run_text !~ ("withIdle := " value " *[,}]"))
+      wrong_idle[run_at] = value
+    run_text = ""
   }
   {
     text = $0
     sub(/^[ \t]+/, "", text)
     line = text
     run = text ~ /^#(model|temporal)_check([^A-Za-z_]|$)/
+
+    if (run || text ~ /^($|#|\/-)/)
+      read_idle()
+    if (run) {
+      run_text = text
+      run_at = FNR
+    } else if (run_text != "")
+      run_text = run_text " " text
+    if (text ~ /^#temporal_check/ || text ~ /withIdle|action Idles/)
+      needs_idle = 1
+    if (depth == 0 && $0 == "action Idles {")
+      idle_line = 1
+    else if (idle_line == 1 && $0 == "  require withIdle = true")
+      idle_line = 2
+    else {
+      if (idle_line == 2 && $0 == "}") idles = 1
+      idle_line = 0
+    }
 
     rest = text
     while (match(rest, /#[A-Za-z_]+/)) {
@@ -101,6 +128,12 @@ awk '
     previous = line
   }
   END {
+    read_idle()
+    if (needs_idle && !idles)
+      refuse("a model with a #temporal_check needs the step that changes nothing, in these three lines: action Idles {, then   require withIdle = true, then }")
+    if (needs_idle)
+      for (at in wrong_idle)
+        refuse("this run must have withIdle := " wrong_idle[at] ", once", at)
     if (!counts) refuse("no run expects a number of states")
     if (!faults) refuse("no run expects a violation")
     if (deferred && asserted)
