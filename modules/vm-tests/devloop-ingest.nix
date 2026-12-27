@@ -111,11 +111,12 @@
           # three attributes finish in one transaction (a finished_at tie),
           # one abandoned by the marker and one an ignored_failure with
           # error text; build 9002 is a merge-queue build with no
-          # pull-request number and one cached attribute.
+          # pull-request number and one cached attribute. A push to main
+          # stands alone, so that every query gives a row.
           baselineFixtures = pkgs.writeText "devloop-ingest-baseline.sql" ''
-            INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url)
+            INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url, enabled)
             OVERRIDING SYSTEM VALUE
-            VALUES (1, 'gitea', '1', 'crs58', 'vanixiets', 'main', 'https://gitea.zt/crs58/vanixiets');
+            VALUES (1, 'gitea', '1', 'crs58', 'vanixiets', 'main', 'https://gitea.zt/crs58/vanixiets', true);
             INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, status, created_at, started_at, finished_at, eval_duration_ms, eval_completed)
             OVERRIDING SYSTEM VALUE
             VALUES
@@ -127,6 +128,8 @@
               (9001, 'checks.x86_64-linux.abandoned', 'x86_64-linux', '/nix/store/00000000000000000000000000000002-abandoned.drv', NULL, 'ignored_failure', false, '${devloop.abandonMarker}', NULL, now() - interval '12 minutes', NULL, NULL),
               (9001, 'checks.x86_64-linux.broken', 'x86_64-linux', '/nix/store/00000000000000000000000000000003-broken.drv', NULL, 'ignored_failure', false, 'error: builder for broken failed with exit code 1', now() - interval '19 minutes', now() - interval '12 minutes', 700, 524288),
               (9002, 'checks.x86_64-linux.cached', 'x86_64-linux', '/nix/store/00000000000000000000000000000004-cached.drv', '{"out": "/nix/store/00000000000000000000000000000004-cached"}', 'skipped_local', true, NULL, NULL, now() - interval '13 minutes', 50, 65536);
+            INSERT INTO work_queue (kind, dedup_key, payload, created_at)
+            VALUES ('change', 'baseline-push', '{"forge": "gitea", "forge_repo_id": "1", "branch": "main", "commit_sha": "c000000000000000000000000000000000009003", "commit_message": "fix: it"}', now() - interval '9 minutes');
           '';
 
           # Prints one line at a time, so the journal gives each line its
