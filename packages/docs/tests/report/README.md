@@ -93,15 +93,19 @@ The validator still rejects any empty attachment.
 `publish-evidence` (`modules/apps/docs/publish-evidence.sh` documents its interface) publishes this contract's evidence; the `browser-evidence` effect runs it from `main`'s code.
 It has two modes:
 
-- `build-finished [--out <dir>] [--upload]`: the `build_finished` sidecar, which looks the event's build up by number; nixbot sends this for pull request builds and other newly finished builds, whether the aggregate succeeded or failed.
+- `event [--out <dir>] [--upload]`: the run for nixbot's `pull_request` and `build_finished` events, which looks the event's build up by number.
+  The effect runs it on `pull_request` after a pull request build that succeeded, and on `build_finished` only after a build that failed.
 - `main --rev <commit> [--out <dir>] [--upload]`: the onPush run for `main`, which looks up the highest-numbered build of that commit; a fast-forward landing reuses the merge-queue build and sends no `build_finished`.
 
-Both modes look up `checks.x86_64-linux.package-vanixiets-docs-test-e2e-report` through nixbot's build API and realise the recorded output; a missing, failed, or unrealisable output is reported as unavailable evidence, never rebuilt.
-They validate the report with the program's own copy of `validate-report.ts` and stage only `run.json`, `playwright-report/completion.json`, and the attachments of attempts selected by extension: `.png` screenshots, `.webm` videos, `.zip` traces, and `.md` error context; other extensions are ignored.
+Both modes look up `checks.x86_64-linux.package-vanixiets-docs-test-e2e-report` through nixbot's build API and realise the recorded output, and never rebuild it.
+When an event's build failed before producing the report, the run logs `no report` and exits 0; any other missing, failed, or unrealisable output is reported as unavailable evidence, with exit 1.
+
+Both modes validate the report with the program's own copy of `validate-report.ts` and stage only `run.json`, `playwright-report/completion.json`, and the attachments of attempts selected by extension: `.png` screenshots, `.webm` videos, `.zip` traces, and `.md` error context; other extensions are ignored.
 A passing attempt keeps no attachments except named view screenshots, `view-*.png`, which Playwright stores as `test-results/<dir>/attachments/<name>-<sha1>.png`; today only the fleet-topology spec attaches them, on Chromium, as `view-fleet.png` and `view-network.png`, and they are published like any other `.png`.
 Each selected file must match its type: the PNG signature, the EBML header `1a45dfa3`, the ZIP local file header `504b0304`, or valid UTF-8 without a NUL byte.
 Beside them goes a deterministic `receipt.json` (schema version 3) carrying the report's identity (attribute and output path), provenance, verdict, and file digests, and nothing about the build that produced it.
 No file size is capped; a trace is about 3 MB.
+
 Product-failing reports are published with `passed: false`; invalid evidence, unsafe attachment paths, symlinks, a selected file failing its type check, and build/report identity mismatches are rejected, naming the file or identity.
 `publish-evidence-rehearsal` exercises both modes against a loopback nixbot API, a chroot store, and stub storage and comment endpoints.
 

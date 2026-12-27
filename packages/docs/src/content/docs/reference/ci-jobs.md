@@ -14,8 +14,9 @@ See [CI/CD Setup](/about/contributing/ci-cd-setup/) for the gating and secrets m
 
 ```
 pull request / gitea-mq batch
-├── nixbot/nix-eval       evaluate checks.x86_64-linux          (required)
-├── nixbot/nix-build      build checks.x86_64-linux             (required)
+├── nixbot/nix-eval       evaluate `checks` of x86_64-linux     (required)
+│                         and aarch64-darwin
+├── nixbot/nix-build      build the same checks                 (required)
 ├── nixbot/effects        build each effect's dependencies,     (required)
 │                         including the rehearsal checks
 ├── docs-preview          check run from the docs effect's       (informational)
@@ -52,14 +53,15 @@ Saturday, 09:00 UTC (or `nbo schedule run flake-update-nixpkgs flake-update-nixp
 
 ### nixbot/nix-eval and nixbot/nix-build
 
-Evaluate and build `checks.x86_64-linux`, the attribute set by `nixbot.toml`.
+Evaluate and build `checks.x86_64-linux` and `checks.aarch64-darwin`.
+`nixbot.toml` sets the attribute `checks`, and nixbot narrows it to these two systems (`flake.lib.gatedSystems` in `modules/systems.nix`).
 
 | Attribute | Value |
 |-----------|-------|
 | Runner | nixbot on magnetite |
 | Triggers | Pull requests, merge-queue batches, pushes |
 | Required | Yes |
-| Local equivalent | `just check-fast auto off x86_64-linux` or `nix build .#checks.x86_64-linux.<name>` |
+| Local equivalent | `just check-fast auto off x86_64-linux` for the Linux checks, `just check-fast` on a Mac for the darwin checks, or `nix build .#checks.<system>.<name>` |
 
 ### nixbot/effects
 
@@ -194,7 +196,7 @@ Runs the `publish-evidence` program, which publishes the docs browser report nix
 | `buildFinished` | `onEvent.build_finished.browser-evidence` | `publish-evidence event --upload` | `browser-evidence` | No |
 
 All three triggers share the `browser-evidence` lock, so no two runs overlap on a pull request's comment and marker; a `{pr}` lock is not used because nixbot skips a `build_finished` event without a pull request whose lock names `{pr}`.
-Each settled pull request build gets exactly one run:
+Each settled pull request build gets at most one run:
 
 | Pull request build | Succeeded | Failed |
 |--------------------|-----------|--------|
@@ -306,13 +308,13 @@ Discovers the container images from the flake, builds each for every target (loc
 ## Running CI locally
 
 ```bash
-# Build the checks nixbot builds (x86_64-linux routes to magnetite from darwin)
+# Build the Linux checks nixbot builds (routed to magnetite from darwin)
 just check-fast auto off x86_64-linux
 
 # Checks for the current system
 just check-fast
 
-# Full nix flake check, including VM tests
+# Full nix flake check (the VM tests are under vmTests and are not part of it)
 just nix check
 
 # Rehearse the effect programs and the interpreter's generated scripts against stubs
@@ -341,7 +343,7 @@ just docs tail
 
 ## Troubleshooting
 
-**nixbot/nix-build fails:** rebuild the named check locally with `nix build -L .#checks.x86_64-linux.<name>`.
+**nixbot/nix-build fails:** rebuild the named check locally with `nix build -L .#checks.<system>.<name>`.
 To repeat a build that failed for a temporary reason, such as a browser test that timed out on a busy Mac, sign in to nixbot and restart it there; that takes write access to the repository.
 A new commit repeats it only if its files differ, because nixbot reuses the result of an identical tree, a failed one included.
 

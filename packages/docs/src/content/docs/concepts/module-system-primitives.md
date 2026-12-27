@@ -113,7 +113,9 @@ where $\mu$ denotes the least fixpoint in the definedness order (see evalModules
 
 Modules combine at two stages:
 
-1. **Module collection** (monoid): deferredModule values form a monoid under concatenation of imports lists (identity is the empty list `[]`, operation is list concatenation `++`), and collection happens before any option value is evaluated
+1. **Module collection** (monoid): deferredModule values form a monoid under concatenation of imports lists.
+   Its identity is the empty list `[]`, and its operation is list concatenation `++`.
+   Collection happens before any option value is evaluated
 2. **Definition merging** (type-dependent): each option's definitions are filtered by priority and folded by the type's merge, a semilattice for some types and an order-dependent monoid for others
 
 ### Connecting formalism to implementation

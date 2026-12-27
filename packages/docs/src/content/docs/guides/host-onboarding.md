@@ -396,7 +396,8 @@ This generates:
 - Zerotier network identity
 - Other machine-specific secrets
 
-Generated secrets are stored in `vars/<hostname>/` encrypted with age.
+Generated secrets are stored encrypted with age.
+The machine's own are in `vars/per-machine/<hostname>/`, and those of a generator marked as shared, such as the Zerotier identity, are in `vars/shared/`.
 
 #### Machine age keys (critical distinction)
 
@@ -727,16 +728,13 @@ Shared features are defined in aspect-based modules (`darwin/`, `nixos/`, `home/
 
 Each host's record in `modules/lib/hosts.nix` is the source of its clan machine: `modules/clan/machines.nix` builds `flake.clan.machines.<host>` from the record's `system` and imports `modules/machines/<class>/<host>/default.nix`, and `modules/clan/inventory/machines.nix` builds the inventory machine from the record's tags and description; neither file names a host.
 
-Service instances assign machines to roles:
+Service instances assign machines to roles, by name or, as here, by the tags of those records:
 
 ```nix
 # modules/clan/inventory/services/zerotier.nix
 inventory.instances.zerotier = {
-  roles.controller.machines."cinnabar" = { };
-  roles.peer.machines = {
-    "electrum" = { };
-    "stibnite" = { };
-  };
+  roles.controller.tags.controller = { };
+  roles.peer.tags."peer" = { };
 };
 ```
 
@@ -787,7 +785,7 @@ yq '.sops.age[].recipient' secrets/home-manager/users/<username>/secrets.yaml
 ssh root@<ip> 'echo ok'
 
 # Check clan vars generated
-ls vars/<hostname>/
+ls vars/per-machine/<hostname>/
 ```
 
 **Common causes**:

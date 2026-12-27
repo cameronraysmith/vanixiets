@@ -129,7 +129,8 @@ A host that shares one ghq tree (`services.shared-reference-tree`, `modules/syst
 The account's home then sets `ghq.root`, one `safe.directory = <root>/*` and `safe.bareRepository = explicit`, and links `~/ghq` to the root once no directory is in the way.
 It also swaps `ghq` for `pkgs.ghq-shared`'s wrapper, and `ghq-sync` for a build that hands `--deepen`, `--full` and `--hydrate` to the tree's writer.
 
-That home also adds a `programs.git.includes` entry with condition `gitdir:<root>/`, and on darwin one with `gitdir:/private<root>/` as well, because git matches the resolved path.
+That home also adds a `programs.git.includes` entry with condition `gitdir:<root>/`.
+On darwin, a root under `/var/` gets a second one with `gitdir:/private<root>/`, because git matches the resolved path and macOS resolves `/var` to `/private/var`.
 Each entry empties `filter.lfs.{process,clean,smudge}` and sets `filter.lfs.required = false` (`flake.lib.sharedReferenceTreeLfsPolicy`).
 It does so because the shared tree holds LFS pointer files as committed and the writer's git runs no LFS filter.
 Without these settings, the account's own git-lfs would see every smudged file as changed and fail writing an LFS cache it cannot write.
@@ -197,7 +198,7 @@ That agent no longer runs when it is loaded, so that it cannot race the daemon a
 A launchd agent of a darwin home sets `launchd.agents.<name>.domain` where it is defined, which `core/launchd-domains.nix` asserts.
 home-manager's default, `gui`, bootstraps into the account's graphical session and fails the whole activation with `Bootstrap failed: 125` when the account has no screen session on that Mac; `user` agents load into `user/<uid>` at activation and, through home-manager's `launchd-primer` daemon, at every boot.
 `jj-pr-sync` stays `gui` because `gh` keeps its token in the login keychain, which processes outside the graphical session cannot read.
-An account deployed while it has no screen session on its Mac sets `deploysWithoutScreenSession = true` in its attachment's `overrides` (`modules/lib/host-users.nix`: both laptop accounts and blackphos's `raquel`), and `core/launchd-domains.nix` then rejects any enabled `gui` agent in that home; `jj-pr-sync` defaults to off in such a home.
+An account deployed while it has no screen session on its Mac sets `deploysWithoutScreenSession = true` in its attachment's `overrides` in `modules/lib/host-users.nix`, and `core/launchd-domains.nix` then rejects any enabled `gui` agent in that home; `jj-pr-sync` defaults to off in such a home.
 
 ## Verification
 

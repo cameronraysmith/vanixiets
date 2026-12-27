@@ -572,7 +572,7 @@ The receivers, the store's pipelines and `devloop-reconcile` against the real st
 
 The change-flow view classifies a build's lane from `ci_build` alone: `pr_number` or `merged_pr_number` on any of the build's rows, or `commit_sha` equal to an `enqueued PR` head in `mq_event`, joined when the panel runs, so a queue entry stored after the build still counts.
 No query of that view reads `ci_attribute` except `failing-checks`, within the panel's range; `perses-greptimedb` asserts that bound over the view file.
-`devloop-classify-builds` runs once after each deploy that changes the `ci_build` export query, with the view closed.
+`devloop-classify-builds` is run by hand on magnetite, once after each deploy that changes the `ci_build` export query, with the view closed.
 From a build's attribute rows it writes the repository and the commit onto `ci_build` rows stored without them, and the pull-request number into `merged_pr_number` on rows with neither number, leaving `pr_number` nixbot's.
 
 ### Releases
@@ -860,6 +860,7 @@ GreptimeDB's `median` over those rows is exact, so a class computed there equals
 `checks.x86_64-linux.test-size-classes` and `checks.aarch64-darwin.test-size-classes` (`checks/test-size-classes.nix`) fail the gate on a check with no entry, an entry naming no attribute, an enormous check, or a large check with no `reason`.
 A new check is therefore not mergeable until its class is declared.
 The x86_64-linux `test-size-classes` also fails the gate on a `vmTests` attribute of x86_64-linux or aarch64-linux with no entry, or an entry naming none.
+The aarch64-darwin one does the same for `vmTests.aarch64-darwin` and `darwinVmTests.aarch64-darwin`.
 The flake publishes `checks` only for the gated systems, `flake.lib.gatedSystems` (`modules/systems.nix`), which nixbot's `evalSystems` and `buildSystems` also read, so there is no `checks.aarch64-linux`.
 A new x86_64-linux runtime test therefore needs two entries: its own in `testSizes.vmTests` and one for its `vm-test-evaluates-<name>` check in the literal set of `modules/checks/vm-test-evaluates.nix`.
 `test-size-classes` compares attribute names with the literal entries only, so evaluating it forces no check's or test's derivation.
@@ -929,7 +930,7 @@ A test without the figure starts unasked.
 
 A test that waited in vain gives `not_run`, with the reason in the column `reason`: too little memory, the lock never free, or memory pressure that did not fall. Each record of a test that was looked at holds what was usable (`available_mib`, `zfs_cache_mib`), and of a test with the figure what it needed (`needed_mib`).
 A test looks for memory for about 10 minutes, and each look may wait 10 for the lock or the pressure.
-A run that has waited 2 hours in all starts no further test and records the rest as `not_run`, so its waits come to 2 hours and 10 minutes at most.
+A run that has waited 2 hours in all starts no further test and records the rest as `not_run`, with that wait as their `reason`, so its waits come to 2 hours and 10 minutes at most.
 A run still going on Sunday morning may therefore be waiting, and its journal names the test.
 The unit's limit of 8 h covers every class limit and these waits.
 
