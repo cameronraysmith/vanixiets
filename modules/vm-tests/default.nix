@@ -10,15 +10,15 @@
 # static: only a test's value reads its entry.
 #
 # A test that turns off the script's lint or type check, or turns on the
-# debug hook or the SSH backdoor, fails evaluation, naming the option: those
-# are for a run at a desk, and a committed test keeps its script checked and
-# its build free of a hook that waits for a debugger.
+# debug hook or the SSH backdoor, fails evaluation, naming the option. Those
+# settings are for a run at a desk, and a committed test keeps its script
+# checked and its build free of a hook that waits for a debugger.
 # flake.lib.vmTestForbiddenOptions lists the options a test sets of those;
 # checks.x86_64-linux.vm-test-forbidden-options shows each one named.
 #
 # On a Mac the driver runs as an ordinary program. nix-daemon is a Background
-# job there with low-priority I/O, which every process of a build inherits:
-# while other programs keep all processors busy, a machine then stands still
+# job there with low-priority I/O, which every process of a build inherits.
+# While other programs keep all processors busy, a machine therefore stands still
 # for seconds at a time and the test runs out of time. macOS's class between
 # the two, `utility`, starves as well. taskpolicy is the host's own program: on a
 # Mac whose builds are closed off from the host, a test fails at that line.

@@ -5,15 +5,15 @@
 { lib, ... }:
 let
   # The shared root as readers' gitdir: includes and the evaluation check use
-  # it, each appending `/` to the path: git applies an include only when the
-  # pattern spells the path a repository is reached by, so a root with a
-  # trailing slash, an empty, `.` or `..` component, or a relative one never
+  # it, each appending `/` to the path. git applies an include only when the
+  # pattern spells the path a repository is reached by. A root with a trailing
+  # slash, an empty, `.` or `..` component, or a relative one therefore never
   # matches, and an empty root makes the pattern `gitdir:/`, which matches every
   # repository. git reads `*`, `?`, `[` and `\` in the pattern as glob syntax,
   # so a root holding one is matched as a pattern, not as its own path: `[`
-  # and `\` miss the root, `*` and `?` also reach paths beside it; and a
-  # subsection name, the include's condition, cannot hold a newline. A
-  # component holds none of them.
+  # and `\` miss the root, `*` and `?` also reach paths beside it. The include's
+  # condition is a subsection name, which cannot hold a newline. A component
+  # holds none of these five characters.
   rootType =
     let
       rest = "[^/*?[\\\n]";
@@ -109,8 +109,8 @@ let
   # pattern against the path a repository is reached by as well as its resolved
   # path, so a pattern enclosing a link, the link's own directory and its
   # ancestors included, holds there. Only a gitdir: or gitdir/i: pattern that is
-  # a literal absolute path, or one under ~/ expanded with home, is judged,
-  # matching when it encloses one of paths or lies beneath one; any other
+  # a literal absolute path, or one under ~/ expanded with home, is judged. It
+  # matches when it encloses one of paths or lies beneath one. Any other
   # condition (a glob, a relative pattern, onbranch:, hasconfig:) may hold there.
   # Both sides are compared with ASCII letter case folded, gitdir: as gitdir/i:,
   # on every platform: darwin's file system ignores case, so a repository is
@@ -142,7 +142,7 @@ let
       lib.hasPrefix pattern under || lib.hasPrefix under pattern
     ) paths;
   # The settings git reads from one Home Manager git attribute set, as
-  # lib.generators.toGitINI writes it: each leaf at path a.b.….key is the
+  # lib.generators.toGitINI writes it. Each leaf at path a.b.….key is the
   # variable key of the section named by the rest, `[a "b.…"]`, or of a section
   # written whole as `a "b"`. Section and variable names are compared in lower
   # case, as git compares them; the subsection keeps its case. A leaf outside

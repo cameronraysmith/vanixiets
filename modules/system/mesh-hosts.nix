@@ -8,13 +8,13 @@
 # with both of the addresses it answers for a name, so a `.zt` name keeps
 # its A record where it has one.
 #
-# /etc/hosts answers before DNS on both classes: systemd-resolved, first in
-# the NixOS hosts database, reads it before any DNS server and holds itself
-# authoritative for a name it lists (systemd resolved-etc-hosts.c,
-# etc_hosts_lookup_by_name); mDNSResponder answers from it before deciding
-# AAAA suppression (mDNSResponder-2881.120.11 mDNSCore/mDNS.c, AnswerNewQuestion
-# calls AnswerQuestionWithLORecord first). The resolvers stay: phones have no
-# hosts file and ask them, and every other name still goes there.
+# /etc/hosts answers before DNS on both classes. On NixOS, systemd-resolved,
+# first in the hosts database, reads the file before any DNS server and holds
+# itself authoritative for a name it lists (systemd resolved-etc-hosts.c,
+# etc_hosts_lookup_by_name). On darwin, mDNSResponder answers from the file
+# before deciding AAAA suppression (mDNSResponder-2881.120.11 mDNSCore/mDNS.c,
+# AnswerNewQuestion calls AnswerQuestionWithLORecord first). The resolvers stay:
+# phones have no hosts file and ask them, and every other name still goes there.
 #
 # NixOS writes `networking.hosts`; darwin writes `vanixiets.hosts`
 # (modules/darwin/etc-hosts.nix), which activation splices into /etc/hosts.
@@ -27,10 +27,10 @@
 # modules/checks/machines.nix on every nixos-<host> and darwin-<host> check,
 # holds each machine's entries to the records. Its judge reads both sides
 # as name -> addresses, independently of hostsOf's address -> names
-# grouping: every name under the fleet domain or `.zt` must map to exactly
-# the records' addresses, and so must every name in flake.fleet.webServices, so
-# a missing name, a moved or added address and a
-# stray name all fail; a NixOS host's own fqdnOrHostName is not judged.
+# grouping. Every name under the fleet domain or `.zt`, and every name in
+# flake.fleet.webServices, must map to exactly the records' addresses, so a
+# missing name, a moved or added address and a stray name all fail. A NixOS
+# host's own fqdnOrHostName is not judged.
 # checks.x86_64-linux.mesh-hosts-obligations runs the judge over fixtures.
 # The machine checks already evaluate each configuration, so the obligation
 # adds almost nothing there; a standalone check judging every peer cost

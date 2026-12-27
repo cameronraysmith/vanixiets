@@ -2,7 +2,7 @@
 # The nixpkgs/nix-darwin automatic gc must stay disabled: the upstream module warns when it and harmonia-gc both run.
 #
 # harmonia-gc, like Nix's own auto-GC, waits for /nix/var/nix/gc.lock with no
-# time limit (acquire_gc_lock in harmonia-store-gc/src/gc.rs), and a run that
+# time limit (acquire_gc_lock in harmonia-store-gc/src/gc.rs). A run that
 # waits keeps its unit or job busy, so the next scheduled run does not start
 # either. Every run is therefore bounded (bound-fleet-garbage-collection D1):
 # NixOS by the oneshot unit's TimeoutStartSec, darwin, where launchd has no
