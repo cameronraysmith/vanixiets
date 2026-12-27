@@ -39,6 +39,9 @@ let
   inherit (pin) version;
   build = pin.artifacts.build.fileValue.value;
 
+  # The name under which a Tern window runs, and that of the program's icon.
+  appId = "so.stencil.tern";
+
   runtimeLibraryPath = lib.makeLibraryPath [
     stdenv.cc.cc.lib
     vulkan-loader
@@ -102,10 +105,24 @@ else
         --prefix GIO_EXTRA_MODULES : ${glib-networking}/lib/gio/modules \
         --prefix XDG_DATA_DIRS : ${gsettings-desktop-schemas}/share/gsettings-schemas/${gsettings-desktop-schemas.name} \
         --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : ${lib.getLib gst_all_1.gst-plugins-base}/lib/gstreamer-1.0
+
+      # Started from the store, Tern writes no icon and leaves that to the
+      # package. The archive holds the icon only inside the program, which
+      # writes it out on `register`, with a desktop entry that says the names.
+      env -i PATH="$PATH" HOME="$TMPDIR/home" XDG_DATA_HOME="$TMPDIR/data" \
+        "$out/libexec/tern/tern" register >/dev/null
+      for line in Icon=${appId} StartupWMClass=${appId}; do
+        grep -qxF "$line" "$TMPDIR/data/applications/${appId}.desktop" || {
+          echo "Tern's own desktop entry has no line $line any more; appId is wrong" >&2
+          exit 1
+        }
+      done
+      mkdir -p "$out/share"
+      cp -r "$TMPDIR/data/icons" "$out/share/icons"
       runHook postInstall
     '';
 
-    passthru = { inherit pin pinPlan; };
+    passthru = { inherit appId pin pinPlan; };
 
     meta = {
       description = "Multiplexing terminal with remote sessions";

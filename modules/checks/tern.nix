@@ -3,7 +3,8 @@
 # Among the rules:
 # - fish only on a session host;
 # - the two widths app-owned;
-# - the package and its desktop entry on a Linux viewer only;
+# - the package and its desktop entry on a Linux viewer only, the entry with
+#   the package's icon and the name of Tern's window;
 # - the session agent on a Mac that is a viewer and a session host, and nowhere
 #   else;
 # - that agent under the label and command Tern looks for, listening on the
@@ -27,6 +28,8 @@
       ...
     }:
     let
+      # Written out, so that the package and the entry cannot agree on another.
+      appId = "so.stencil.tern";
       widths = [
         "file_tree.width"
         "git.inspector_width"
@@ -111,6 +114,12 @@
         ++ lib.optional (
           launch && installed && desktop != null && desktop.exec != exe
         ) "the Tern desktop entry runs another program than the installed package"
+        ++ lib.optional (
+          launch && desktop != null && desktop.icon != appId
+        ) "the Tern desktop entry does not name Tern's icon"
+        ++ lib.optional (
+          launch && desktop != null && (desktop.settings.StartupWMClass or null) != appId
+        ) "the Tern desktop entry does not name Tern's window"
         ++ lib.optional (!launch && desktop != null) "a Tern desktop entry is delivered ${where}"
         ++ lib.optional (!launch && installed) "the Tern package is delivered ${where}"
         ++
@@ -213,6 +222,14 @@
           hostName = "session-viewer";
           own.xdg.desktopEntries.Tern.exec = lib.mkForce "/bin/false";
         } [ "the Tern desktop entry runs another program than the installed package" ];
+        mutant-icon-dropped = homeCase {
+          hostName = "session-viewer";
+          own.xdg.desktopEntries.Tern.icon = lib.mkForce null;
+        } [ "the Tern desktop entry does not name Tern's icon" ];
+        mutant-window-dropped = homeCase {
+          hostName = "session-viewer";
+          own.xdg.desktopEntries.Tern.settings = lib.mkForce { };
+        } [ "the Tern desktop entry does not name Tern's window" ];
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
@@ -310,8 +327,8 @@
           }
           ''
             set -euo pipefail
-            jq -e '(.homeCases | length) == 13' "$casesPath" > /dev/null \
-              || { echo "tern: expected 13 home cases" >&2; exit 1; }
+            jq -e '(.homeCases | length) == 15' "$casesPath" > /dev/null \
+              || { echo "tern: expected 15 home cases" >&2; exit 1; }
             wrong=$(jq -r '
               to_entries[] | .key as $set | .value | to_entries[]
               | select(.value.got != .value.want)
@@ -321,6 +338,10 @@
               echo "$wrong" >&2
               exit 1
             fi
+            for size in 48 128 512; do
+              icon=${self.packages.${system}.stencil-tern}/share/icons/hicolor/''${size}x$size/apps/${appId}.png
+              [ -s "$icon" ] || { echo "tern: the package has no icon $icon" >&2; exit 1; }
+            done
             touch "$out"
           '';
     };
