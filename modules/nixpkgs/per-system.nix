@@ -28,7 +28,7 @@
 
       # Expose pkgs to flake level for clan-core consumption.
       # Clan-core reads flake.legacyPackages.${system} when building machines, so
-      # our allowUnfree + overlay-composed scope must surface here.
+      # our allowUnfree + overlay-composed scope must be exposed here.
       #
       # Force per-key (not the whole attrset) so other modules can additively
       # extend legacyPackages.${system}. lazyAttrsOf merges per-key, but
@@ -36,10 +36,10 @@
       # drops sibling-module contributions. Per-key mkForce preserves the
       # priority-50 win for keys we own (resolving the original collision with
       # pkgs-by-name-for-flake-parts on key `packages`, which is a lambda in
-      # nixpkgs but an attrset in the framework) while leaving novel keys at
-      # default priority for other modules to define (e.g. modules/containers
-      # exposes Darwin container variants under legacyPackages to escape strict
-      # forcing by `nix flake check`).
+      # nixpkgs but an attrset in the framework). Novel keys are left at default
+      # priority for other modules to define (e.g. modules/containers exposes
+      # Darwin container variants under legacyPackages to escape strict forcing
+      # by `nix flake check`).
       #
       # `packages` is excluded so pkgs-by-name-for-flake-parts can write its own
       # attrset there without triggering a lambda/attrset type clash.

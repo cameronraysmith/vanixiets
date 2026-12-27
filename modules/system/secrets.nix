@@ -2,29 +2,31 @@
 # the secrets it owns and reads the ones it uses without naming the backend
 # that generates and delivers them. With modules/lib/vars.nix (the committed
 # store) this file is the only first-party module that names clan vars,
-# besides the checks and runtime tests that must pin clan itself, which
-# modules/checks/secrets-seam-confinement.nix lists with their reasons (the
-# design is openspec/changes/seam-secrets-away-from-clan-vars/design.md).
+# besides the checks and runtime tests that must pin clan itself.
+# modules/checks/secrets-seam-confinement.nix lists those with their reasons (the
+# seam's design is openspec/changes/seam-secrets-away-from-clan-vars/design.md).
 # A module imported somewhere without the class's `base` aspect (a clan
 # service module, or a module a runtime test imports directly) imports the
 # class's secrets module itself; its key makes the second import a no-op.
 #
 # `<name>` is the clan generator name. The writable fields are the ones the
-# fleet's generator definitions set, each null (a list: empty) unless defined,
-# and the translation into `clan.core.vars.generators.<name>` writes only the
+# fleet's generator definitions set, each null (a list: empty) unless defined.
+# The translation into `clan.core.vars.generators.<name>` writes only the
 # defined ones, so clan's own defaults decide every field a module leaves
 # unset; checks.x86_64-linux.secrets-seam-translation pins that.
+#
 # An entry with `provided = true` names a generator clan's own services
-# declare (sshd's `openssh`): its reader declares the files it reads, by name
-# only, nothing is translated for it, and any writable field it sets fails
-# evaluation where clan is present, naming the entry and the field. The
-# read-only `files.<f>.{path,value,exists,placeholder}` are clan's values,
+# declare (sshd's `openssh`). Its reader declares the files it reads, by name
+# only. Nothing is translated for such an entry, and any writable field it sets
+# fails evaluation where clan is present, naming the entry and the field.
+#
+# The read-only `files.<f>.{path,value,exists,placeholder}` are clan's values,
 # read lazily, and null where clan-core is not imported (clan-free fixtures),
 # the one place that tests for it. `placeholder` is sops-nix's placeholder
 # for the file, null where sops-nix defines none: it defines one per sops
 # secret, and only on a host with `sops.templates`. The read-only `resolved`
-# is the generator as clan evaluated it, in the option's own field names:
-# every writable field with clan's defaults applied (a file's `owner` is
+# is the generator as clan evaluated it, in the option's own field names. It
+# has every writable field with clan's defaults applied (a file's `owner` is
 # "root" when no module set it, where the entry's own `owner` stays null),
 # and every file clan has, also for a provided entry. Judges of custody read
 # `resolved`; it is null without clan.
@@ -34,11 +36,13 @@
 # (modules/system/hm-sops-bridge.nix) and that is `{ }` in a standalone home.
 # flake.lib.secretsBackend.generatorsOf is clan's whole generator tree of a
 # host, generators of clan's own services included, for judges that need the
-# backend's own view rather than the entries a host declares: which shared
-# secrets the host must be a recipient of, which secrets a deploy decrypts
-# locally, whether the backend declares a generator at all (a retired one
-# must be absent, sshd's `openssh` may be), and the backend's own location
-# of a file's ciphertext.
+# backend's own view rather than the entries a host declares. Such judges read
+# from it:
+# - which shared secrets the host must be a recipient of;
+# - which secrets a deploy decrypts locally;
+# - whether the backend declares a generator at all (a retired one must be
+#   absent, sshd's `openssh` may be);
+# - the backend's own location of a file's ciphertext.
 #
 # A new hand-entered secret is a hidden, persisted prompt with
 # `files.<p>.deploy = false` and a `script` rendering the file the service
