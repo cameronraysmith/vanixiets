@@ -1,73 +1,73 @@
 ---
 name: preferences-data-modeling
-description: Data modeling conventions including Arrow-based columnar interchange, DataFusion and Polars over Lance tables, DuckDB/DuckLake lakehouse patterns, SQLMesh transformations, and scientific data contracts. Load when designing database structures, data pipelines, cross-language analytics, or data relationships, or when querying Lance tables.
+description: >-
+  Use when designing a table, a schema, a data pipeline or analytics across languages, when deciding how a type with a rule is stored, or when querying Lance tables. Stored data comes under the same laws as code: read refinement-driven-development first for those laws, then this skill for what remains of data engineering under each of them and what no law settles. The default is one Arrow schema per table, written by hand, a program's own state in Turso, bulk facts in Lance, DataFusion in the Rust service that owns a table and Polars or DataFusion from Python. DuckDB, DuckLake and SQLMesh are documented alternatives, for projects that already use them.
 ---
 
 # Data modeling
 
-## Scope and purpose
-
-**Default for new work:** declare each table's schema once, in Arrow, and check every row type against it; store the table in Lance, except in DuckLake, whose tables stay on Parquet; query it with DataFusion inside the Rust service that owns it. Batch jobs in Python query it with Polars.
-The sections on DuckDB, DuckLake and SQLMesh are for projects that use them, and DuckDB stays a good tool for exploring files at a shell.
+A table, a file or a message realizes a domain type of `preferences-domain-modeling`: the type says which values exist, and the stored form reads back as those values and nothing else.
+Laws L4 to L6 say when it does.
+`refinement-driven-development` states them under "Stored data", as four checks, and lists the laws in `references/the-laws.md`; read "Stored data" first.
+Like code, a stored form is not trusted and may be replaced, as long as its facts are kept.
 An existing project's stack wins.
 
-What this document covers:
-- Table schemas, their one authority, and Arrow between languages
-- Data warehouse schemas and transformations via SQLMesh
-- DuckLake operational patterns and remote data access
-- Columnar format evolution (Parquet, Vortex, Lance)
-- Choosing between DataFusion and Polars over Lance, and what to do when such a query fails, is slow or runs out of memory: [references/datafusion-polars-lance.md](references/datafusion-polars-lance.md)
-- Data quality checks, validation, and scientific data contracts
-- Semantic layers and metrics
-- Pipeline orchestration patterns
+## Where data goes
 
-Entities, workflows and state machines of an application are in `preferences-domain-modeling`; migrations and generated query code are in `preferences-schema-versioning`; orchestrators are in `preferences-workflow-orchestration-algebra`.
+| Data | Store | What the store refuses |
+|---|---|---|
+| State that one program keeps for itself, whose tasks take turns at writing | Turso, with SQLite as the way back (`preferred-stack`, `application.md`) | Rows that break a constraint the table declares |
+| Bulk facts in versioned tables | Lance (`preferred-stack`, `data.md`) | Only what does not fit the column types; no rule about values, not even the primary key |
 
-## Schema-first binding generation
+A project therefore has two checks:
+
+- **What a store cannot refuse is held by a named check of the program** (`refinement-driven-development`, "Stored data", check 2).
+  Lance refuses only what does not fit the column types, so there every rule about values, the key and the alternatives included, rests on that check.
+- **Every load of a table is counted**, and the check fails when a row that was read is neither stored nor refused with its reason (`refinement-driven-development`, "Stored data", "What comes from outside", has the equation).
+
+Query Lance with DataFusion in the Rust service that owns the table and with Polars or DataFusion from Python; [references/datafusion-polars-lance.md](references/datafusion-polars-lance.md) has the measurements and the traps.
+Lance for bulk facts is a preference, not a measured result.
+DuckDB, DuckLake, SQLMesh and Parquet files are documented alternatives for projects that use them: [references/duckdb-ducklake-sqlmesh.md](references/duckdb-ducklake-sqlmesh.md).
+
+## Domain types and table schemas
 
 Domain types and table schemas reach each language by different routes.
+Neither is generated from the Lean specification (`spec-anchored-architecture`): both are written to agree with it, and checks compare them with it.
 
 **Domain types are written straight from the specification.**
 They are the alternatives that the transforms match on, written directly in each language (enums in Rust, tagged unions in Python) with no schema language between; `preferences-domain-modeling` owns them, and `refinement-driven-development` compares the code with the specification.
 
 **Table schemas have one Arrow authority each.**
-This covers the columnar, table and record types of data we ingest or derive.
 One Arrow schema per table is the authority: every row type and table definition is generated from it or checked against it, and nothing else defines the same table.
 A check fails when a row type, a table definition or a stored table disagrees with that schema.
 Another check shows that the stored values satisfy the constraints a schema cannot express, such as ranges and relations between columns.
 That Arrow schema is written by hand, in the language that owns the writes.
-A schema language such as LinkML comes in only when a partner needs a format that we do not write ourselves; the bindings it then emits (pydantic, SQL DDL, JSON Schema, protobuf, TypeScript) are checked against the Arrow schema like every other row type.
+The row type is its own type, beside the domain type; `preferred-stack`, `application.md`, names the libraries for stored and sent forms.
+A schema language comes in only when a partner needs a format that we do not write ourselves, and what it generates is checked against the Arrow schema ([references/linkml-partner-format.md](references/linkml-partner-format.md)).
 
-The routes differ because table schemas cannot faithfully carry alternatives (A or B or C) whose handling a compiler checks for completeness.
-Where a domain value with alternatives is stored in a table, say how, for example a column for the alternative and nullable columns for its fields.
-
-Where a project keeps a Lean specification of its types (`spec-anchored-architecture`), neither the domain types nor the table schemas are generated from it.
-The code and the table schemas are written to agree with the specification, and tests or checks compare them with it; for stored data, `refinement-driven-development`, "Stored data", says what they compare.
+The routes differ because no table schema carries alternatives so that a compiler can check that each is handled.
+`preferences-algebraic-data-types`, "Storing alternatives", says how such a type is stored.
+`preferences-scalable-probabilistic-modeling-workflow`, `06-data-contract-and-diagnostic-reference.md`, has layouts for trajectories, diagnostics and posterior samples.
 
 ### Meaning in outside vocabularies
 
 Which ontology term a column stands for is curated knowledge, and no type or specification implies it.
-A project that needs it keeps it in a layer of its own, joined to the table schema by column name; a project that does not leaves the layer out.
-A test can check the form of that layer; whether a term is the right one is for a curator to judge.
-LinkML is a good tool for it; see [references/linkml-data-model.md](references/linkml-data-model.md).
+A project that needs it keeps it in a layer of its own, joined to the table schema by column name.
+A check fails when the layer names a column the schema does not have; whether a term is the right one is for a curator to judge.
 
 ## Checking and changing data
 
 - Say of each table whether its rows can be computed again from other stored data.
-  If they cannot, the table is an authority: it is backed up, and a correction is a new entry beside the old one.
+  If they cannot, the table is an authority: it is backed up, and a correction or a withdrawal is a new entry beside the old one.
   Only a duty to delete goes before this, and then what was derived from the fact goes too.
-  If they can, it records the contract, the versions of the code and of the inputs, the parameters and the seed it came from, and it may be deleted.
-  What could be computed again only with another result, such as the weights of a trained model, counts as the first kind.
+  If they can, the table is derived: it records the key of the law of rebuild (`preferences-workflow-orchestration-algebra`, `04-durable-workflows-and-ledger.md`, "The ledger") and may be deleted.
+  A result that a second run would give only within the contract's bound, such as trained weights, is derived and records that key; it is backed up all the same where other results rest on this very one.
 - Validate bulk data at ingestion against the table's Arrow schema, and its values with checks over whole columns, in the runtime that owns the table.
-  Per-record models such as Pydantic's are for configuration, requests and small payloads.
 - State each table's grain (its primary key) with the table, and check it for uniqueness and nulls.
-- Data files are append-only.
-  An update to a table that can be computed again deletes and inserts a whole time partition, so that a rerun gives the same result, with a lookback window for late data; a fact that cannot be computed again is corrected by a new entry beside the old one.
-  Do both in one transaction, and keep the previous snapshot until the result has been checked.
-- Record a deletion as a tombstone rather than removing data, except where compliance demands removal.
-
-*Semantic layer* has two senses, to be read from context: metrics and dimensions kept apart from physical storage, and the binding of columns to outside vocabularies described above.
-Metrics in the first sense are defined once, in version control, and every tool reads that definition.
+- A derived table is computed again in full by default.
+  An update in place of the full computation, such as replacing one time partition, is licensed by the law of change, and a repeat by the law of retry (`preferences-workflow-orchestration-algebra`, `03-fp-discipline-and-enforcement.md`, "Merging partitions"; `preferences-distributed-systems`, "Repeated messages").
+  Particular to tables: rows that arrive later than the range an update reads are missed without a sign, so the test against the full computation includes such rows; and readers open the version that the ledger names, never the newest (`04-durable-workflows-and-ledger.md`, "Rules for the steps").
+- Define each metric once, in version control, for every tool to read.
 
 ## Data engineering as refinement
 
@@ -91,7 +91,7 @@ Which tool serves each row is in `preferred-stack`.
 ## What no law settles
 
 Four things in work with data remain when the laws are met.
-Each is a judgement to write down, not a property to check:
+Each begins as a judgement that no check can make; once written down, it is a clause of the contract like any other and gets a check that can fail:
 
 - **How uncertain a value is.**
   The laws join certainties about parts; none says how the size of an error grows over several steps.
@@ -104,51 +104,7 @@ Each is a judgement to write down, not a property to check:
 - **Duties,** such as deleting a person's data or keeping records for a period.
   The first item under "Checking and changing data" gives the order, the duty first and with it what was derived; which duties hold comes from outside the program.
 
-## Arrow as interoperability substrate
+## Tables between languages
 
-Within a process, results cross language boundaries through Arrow's C Data Interface without a copy, where both libraries implement it.
-DataFusion, DuckDB, Polars, pyarrow and arrow-rs do; Arrow.jl did not when last checked, so a hand-over to or from Julia needs its own route (`preferences-python-development` has one).
-Between processes, use Arrow IPC.
-
-Reading from or writing to a file format still decodes or encodes.
-Sharing also ends where a consumer converts: most conversions to pandas, and those to NumPy or JAX with nulls, several chunks or another type, copy.
-Keep data in Arrow until the consumer that needs another layout, and never pass bulk data through Python objects; `preferences-python-development` lists these places and what to do at each, in `03-arrow-zero-copy-boundary.md`.
-
-## DuckDB and DuckLake patterns
-
-- The bindings are `duckdb` for Python, `DuckDB.jl` for Julia, `duckdb-rs` for Rust, and `async-duckdb` for an asynchronous Rust web service.
-  They differ in how directly they yield Arrow data, so measure whether one copies before relying on it for large results.
-- DuckLake keeps its catalog in a SQL database, not in metadata files, and its data in columnar files; `DATA_PATH` sets where the data lives, apart from the catalog.
-- `CREATE TABLE ... WITH NO DATA` registers the schema of existing Parquet files without materializing them.
-- `ducklake:hf://` opens a catalog hosted on HuggingFace, and `hf://` reads its datasets without downloading whole files.
-- To let many clients query a remote catalog, run DuckDB on the server and stream Arrow record batches to them, so that no client downloads the dataset.
-
-### Format evolution
-
-Vortex (`vortex-data/vortex`) aims to succeed Parquet.
-DuckDB reads and writes it natively, but DuckLake's catalog does not yet support it as a storage backend.
-
-Lance (used by `slaf-project/slaf`) is an Arrow-native format optimized for ML and vector workloads.
-DuckDB supports Lance via extension, and Lance files are lakehouse-compatible.
-
-For DuckLake tables the practical stance is Parquet today, with Vortex and Lance as they mature.
-DuckDB reads Parquet, Vortex and Lance, so the transition is transparent to query consumers — the Arrow record batches they receive are identical regardless of which on-disk format backs the data.
-For tables that a Rust service queries in its own process, Lance is the default; that is a preference, not a measured result.
-Read [references/datafusion-polars-lance.md](references/datafusion-polars-lance.md) before choosing the engine for tables in Lance; it compares engines, not storage formats.
-
-## SQLMesh integration
-
-- Give SQLMesh a DuckLake connection of its own for its state, separate from the catalog it builds; otherwise its plan and apply steps contend with DuckLake's transactions on the same catalog.
-- Preview a change in a virtual environment and run its audits there before applying the plan.
-- `preferences-schema-versioning` has an incremental model with grain, lookback and audits.
-
-A project that needs shared, downloadable datasets and no service of its own can combine three parts: SQLMesh for the transformations, DuckDB with a DuckLake catalog in a DuckDB file, and Parquet on HuggingFace Hub.
-Add an ingestion tool or an orchestrator only when ingestion or scheduling outgrows what SQLMesh provides.
-
-## Scientific data contract patterns
-
-- Store trajectories of variable length in Arrow list and struct columns, neither flattened nor padded to a fixed grid.
-- Diagnostics have one row per `(dataset_id, parameter)`, and posterior samples one row per sample with a column per parameter.
-- A registry table links each model version to its simulations, approximator and results, and says what invalidated them.
-
-`preferences-scalable-probabilistic-modeling-workflow` has these tables in full, in `06-data-contract-and-diagnostic-reference.md`.
+Programs in different languages hand each other tables and, inside one process, plain arrays of numbers, never types: a table crosses within a process through Arrow's C Data Interface and between processes as Arrow IPC.
+Keep data in Arrow until the consumer that needs another layout; `preferences-python-development` says where a hand-over copies after all (`03-arrow-zero-copy-boundary.md`) and how tables cross to Rust and Julia (`02-interface-to-rust-and-julia.md`).

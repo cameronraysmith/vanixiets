@@ -1,14 +1,14 @@
 ---
 name: preferences-workflow-orchestration-algebra
 description: >
-  Algebraic and categorical reading of data/pipeline workflow orchestrators (Dagster, Flyte)
-  through the Build Systems à la Carte lens, the same structure built from durable workflows in
-  Rust plus a ledger of built tables, and the functional-programming and CCV discipline for the
-  gaps an orchestrator does not enforce itself. Scoped to data-pipeline orchestration, not
-  agent/subagent workflow DAGs. Load when running a data pipeline inside a Rust service, deciding
-  what must be rebuilt, mapping a Dagster asset graph to a free-term / store-interpreter
-  structure, choosing between orchestrators, writing a lawful IO manager, reasoning about
-  static-vs-dynamic dependencies, or enforcing type-safe FP discipline on Dagster or Flyte pipelines.
+  Data pipelines read as build systems, through the lens of Build Systems à la Carte: durable
+  workflows in Rust plus a ledger of built tables for new work in a Rust service, the orchestrator
+  Dagster as a documented alternative, Flyte beside it, and the functional-programming and CCV
+  discipline for the gaps an orchestrator does not enforce itself. Scoped to data-pipeline
+  orchestration, not agent/subagent workflow DAGs. Load when running a data pipeline inside a Rust
+  service, deciding what must be rebuilt, choosing between a ledger and an orchestrator or between
+  orchestrators, writing a lawful IO manager, reasoning about static-vs-dynamic dependencies, or
+  mapping, checking or typing existing Dagster or Flyte pipelines.
 ---
 
 # Workflow orchestration algebra
@@ -37,6 +37,8 @@ For its commands and current API, use Dagster's documentation, or `dagster-exper
 | Graph known before the run | the order only | no; it grows while Python runs | yes, between assets |
 | Types at the boundary | none | checked when a value crosses | optional, checked while running |
 | Knows what is out of date | no | no; it caches single calls | yes, as a status |
+
+New work in a Rust service takes the ledger of [04-durable-workflows-and-ledger.md](04-durable-workflows-and-ledger.md); an orchestrator is for a project that already has one, and among them:
 
 - **Dagster** where the result is a set of tables that must stay consistent with each other: lineage, partitions, staleness.
 - **Flyte 2** where the work is computing whose shape depends on intermediate values, and the inputs and outputs of a step are typed values.

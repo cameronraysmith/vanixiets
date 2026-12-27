@@ -39,7 +39,7 @@ Each of these laws names a property that is shown first; after that a cheaper or
 | L7, change | Update a result instead of computing it again | The update gives what the full computation gives: `f (x + Δ) = f x + f_Δ (x, Δ)` | `preferences-workflow-orchestration-algebra`, `03-fp-discipline-and-enforcement.md` |
 | L8, parts | Split the work | The function of the whole is the combination of the functions of its parts, and of nothing the neutral value: `f (x · y) = f x ⊗ f y` | `preferences-theoretical-foundations`, rules 3 and 4 |
 | L9, retry | Deliver or run again | A message's key is recorded in the same step as its effect and kept as long as a repeat can arrive; once it is accepted, the message changes nothing, whatever came between | `preferences-distributed-systems`, "Repeated messages" |
-| L10, rebuild | Use a stored result again | The key is complete: whether a result is one that the contract allows depends on nothing outside the contract, the versions of code and inputs, the parameters and the seed | `preferences-workflow-orchestration-algebra`, `04-durable-workflows-and-ledger.md` |
+| L10, rebuild | Use a stored result again | The key is complete: whether a result is one that the contract allows depends on nothing outside the contract, the versions of the code, its toolchain and the inputs, the parameters and the seed | `preferences-workflow-orchestration-algebra`, `04-durable-workflows-and-ledger.md` |
 
 L8 is a property of the definition itself, which many functions lack, a median for one; it is tested before the work is split.
 L9 is more than "twice is the same as once": a repeat that arrives after another write must not bring the old value back.
@@ -75,6 +75,7 @@ Four subjects have rules of their own and no law here:
 - who may do what: a policy that permits or forbids, checked by tests of the policy;
 - whether every clause has a check that can fail: `preferences-compositional-continuous-verification`.
 
+The first of these is the method of functional domain modeling, whose one home is `preferences-domain-modeling`.
 `preferences-data-modeling`, "What no law settles", names what remains of work with data when the laws are met.
 Which tool serves each law is in `preferred-stack`.
 
@@ -87,5 +88,5 @@ The laws are stated in our own words, and none is a quotation.
 - L4 and L5: Hoare, "Proof of Correctness of Data Representations", 1972; Oliveira, "Transforming Data by Calculation", 2008.
 - L6: Cunha, Oliveira and Visser, "Type-safe Two-level Data Transformation", 2006, which states L4 for a change of format; L6 follows for an operation that is carried over by the conversions, and is tested for one that is written anew.
 - L7: Budiu and others, "DBSP: Automatic Incremental View Maintenance for Rich Query Languages", 2023, which defines the update over streams of changes.
-- L10: Mokhov, Mitchell and Peyton Jones, "Build Systems à la Carte", 2018, which records a hash for each dependency; one key over everything is the form it describes for Nix.
+- L10: Mokhov, Mitchell and Peyton Jones, "Build Systems à la Carte", 2018, which records a hash for each dependency; the single key over everything is our form.
 - L11: Vin and others, "ScenicProver", 2025, for the bound on the probability and for independent evidence.

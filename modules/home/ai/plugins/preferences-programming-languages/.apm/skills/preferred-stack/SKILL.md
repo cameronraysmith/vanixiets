@@ -40,6 +40,7 @@ Why a role exists and how its tool is used stand in the skill that each entry na
   Where versions must move together the entry says so in words, and a trap names the release it was seen at, so that it can be taken out when it is gone.
 - **"Tried" marks a state that rests on a run of the tool** in a program of ours; every other state comes from the tool's documentation and registry.
   "Seen at" means found at that release, by a run of ours or in the tool's source.
+  A state without "tried" is an invitation and no warning: use the tool for its role, and write into the entry what the first use showed.
 - Each page ends with the roles that another skill owns; for those the choice is named here and its reason stands there.
 
 ## What each law needs from the stack

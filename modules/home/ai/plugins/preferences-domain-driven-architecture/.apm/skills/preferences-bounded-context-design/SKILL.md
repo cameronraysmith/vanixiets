@@ -50,16 +50,20 @@ The second part is the law in `refinement-driven-development`, "Stored data", ch
 
 ## Data contracts
 
-A published language is a schema that belongs to the boundary and not to either side; each side translates between it and its own model.
+A data contract is a contract like any other: a vocabulary, what is assumed and what is guaranteed.
+Its vocabulary is the published language, a schema that belongs to the boundary and not to either side; each side translates between it and its own model.
+It assumes something of the consumer and the surroundings, such as how often the data is read, and guarantees something about the data, such as its units, which values may be missing and how old it may be.
+A new version may take the place of the old one when it assumes no more and guarantees no less, which is the law of contracts (`preferences-theoretical-foundations`, `references/assume-guarantee-contracts.md`).
 
 - Write a data contract for the output of a context once it has two kinds of consumer, or one consumer in another context.
-- Check that the contract is valid and agrees with the tables behind it.
+- Check that the contract is valid and agrees with the tables behind it, and give each guarantee a check that can fail.
 - ODCS and ODPS are formats for publishing the contracts of a context's data and data products.
-  LinkML can hold the schema and generate Pydantic, SQL DDL, JSON Schema, protobuf and TypeScript from it.
+  LinkML is for a format that a partner needs and we do not write: it holds the schema and generates such formats, for example JSON Schema or protobuf, from it.
 - The table behind a contract keeps its one Arrow authority; `preferences-data-modeling` says how that schema may come about.
 - A published contract has a version.
   Before a field is removed, renamed or given another meaning, find its consumers and move them to the new version; removing the old one comes last.
-  Inside a context, where every user of a type changes with it, no compatibility is kept (`preferences-change-management`).
+  Inside a context, where every user of a type changes with it, the code keeps no compatibility (`preferences-change-management`).
+  Rows already stored do not change with the code: they are carried over and keep their meaning, as the law of evolution demands (`refinement-driven-development`, "Stored data", check 4).
 
 ## From canvas to modules
 

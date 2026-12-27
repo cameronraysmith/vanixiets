@@ -239,7 +239,7 @@ Each entry's reference below is normalized to a bare skill name rather than repr
 - scientific inquiry methodology (Peircean pragmatism, effective theories, Mayo severity, iterative model building; hierarchy of mechanistic evidence): `preferences-scientific-inquiry-methodology`
 - smart constructors and validation patterns: see `preferences-domain-modeling`
 - error handling and workflow composition (Result types, railway-oriented): `preferences-railway-oriented-programming`
-- data modeling (database schemas, normalization, ER diagrams): `preferences-data-modeling`
+- data modeling (how domain types are stored in tables, files and messages; table schemas; where data goes): `preferences-data-modeling`
 - json querying (duckdb, jaq): `preferences-json-querying`
 - schema versioning: `preferences-schema-versioning`
 - web application deployment: `preferences-web-application-deployment`

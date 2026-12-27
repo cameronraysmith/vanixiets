@@ -36,7 +36,7 @@ The types are checked by basedpyright in strict mode, and at run time by `@beart
 The first law is claimed for one schema at a time, because a store need not keep every Arrow type: Lance 15 returns `string_view` as `string`, and refuses `list_view`.
 
 ```python
-# CORRECT: Arrow streams checked against a pinned schema; address a pure function.
+# Shows two things: Arrow streams checked against a pinned schema, and an address that is a pure function.
 from collections.abc import Mapping
 from typing import NewType
 from urllib.parse import quote
@@ -105,6 +105,7 @@ class LanceIOManager(dg.IOManager):
 - `overwrite` replaces the content of one key and partition.
   Lance keeps the earlier version until a clean-up removes it, so tag a version that must survive.
   In a store without versions, write to a new place and switch over only when the write is complete.
+  This manager keeps neither the law of retry nor a ledger: a repeated write replaces what is there, and a reader gets the newest version; [04-durable-workflows-and-ledger.md](04-durable-workflows-and-ledger.md), "Rules for the steps", has the rules for both.
 - How much memory a write takes depends on how the result is handed over: `preferences-data-modeling`, `references/datafusion-polars-lance.md`, "Writing results into Lance".
 
 ### Testing the laws

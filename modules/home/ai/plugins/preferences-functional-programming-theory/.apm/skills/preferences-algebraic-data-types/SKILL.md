@@ -1,6 +1,6 @@
 ---
 name: preferences-algebraic-data-types
-description: Choices for algebraic data types across languages and databases, covering which primitives get a wrapper type, how alternatives are written and stored, and the constraints and unions that look strict but let invalid values through. Load when designing sum types or discriminated unions, or when storing them in PostgreSQL or DuckDB.
+description: Choices for algebraic data types across languages and databases, covering which primitives get a wrapper type, how alternatives are written and stored, and the constraints and unions that look strict but let invalid values through. Load when designing sum types or discriminated unions, or when storing them in a SQL table, as in SQLite or in the documented alternatives PostgreSQL and DuckDB.
 ---
 
 # Algebraic data types

@@ -77,14 +77,16 @@ For what the program itself writes and reads, four things are checked:
    Each old row, once carried over, reads as what that function makes of the value it read as before.
    For events, the conversion on reading does this (`preferences-event-sourcing`, "Changing event types").
 
-All four are for types with alternatives and for facts that cannot be computed again; for other data the first is enough.
+Check 1 is for everything the program stores.
+Checks 2 and 4 are for types with alternatives and for facts that cannot be computed again; check 3 is for every query that holds a rule.
 
 Two cases have a check of their own:
 
 - **What comes from outside:** each record gives a value or a refusal with its reason, and none is dropped in silence.
+  A load is counted, and its check fails unless rows read = rows stored + rows already there, whose key was accepted before + rows refused, each with its reason.
   Write down what the format cannot say, such as a unit, and where it comes from instead.
 - **What is computed from stored data:** the simple computation is the definition, and a faster one, such as an update in place or work split over machines, gives the same.
-  A stored result is used again only for the same contract, the same versions of code and inputs, the same parameters and the same seed.
+  A stored result is used again only for the same contract, the same versions of the code, its toolchain and the inputs, the same parameters and the same seed.
   Where "the same" is too strict, as for floating point or a trained model, write down the relation that takes its place, with its bound.
 
 Where one value lies in two stores, both read as the same value; `preferences-distributed-systems` says which of them has the authority.

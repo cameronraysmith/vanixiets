@@ -11,6 +11,7 @@ Who has the authority over a table's schema and how stored data is checked are i
 | Batch queries from Python | Polars' streaming engine, or DataFusion | Open | `preferences-data-modeling`, `references/datafusion-polars-lance.md`, has the measurements | | 2026-12-26 |
 | What was built, from what, and whether it is current | A ledger table beside the tables | Ours | An orchestrator would be a second service; the rule is one table and one query | A project that already runs an orchestrator keeps it | 2026-12-26 |
 | State that one program keeps for itself, whose tasks take turns at writing | Turso | Usable; tried | [`application.md`](application.md), which also names the alternative for writers on several machines | | 2026-12-26 |
+| Tables from Julia into a Rust program | Arrow.jl's C stream interface, read by `ArrowArrayStreamReader` of arrow-rs; for columns of fixed-width numbers, memory that Rust lends to Julia | Usable | Both sides speak it inside one process, so no file and no Python stand between | The first program that needs this proves the path and writes down here what it showed ([`models-and-computation.md`](models-and-computation.md), "Traps", has both ways). Arrow IPC bytes are the way back | 2026-12-26 |
 
 **Versions move together.**
 Lance fixes the major versions of DataFusion and Arrow, which are often not the newest.
@@ -24,6 +25,8 @@ Asking for a newer DataFusion beside Lance puts two copies of DataFusion and of 
   The delay of each request may reorder the costs that the measurements on local disks show.
 - **Lance releases break often.**
   Hold it to one release.
+- **Julia adopting another library's threads can deadlock** on Julia 1.12 and 1.13 (seen in the documentation of Arrow.jl 3.0.0, `docs/src/cdata.md`), so take each batch from Arrow.jl's stream on the Julia thread, copy it into Rust's memory and release Julia's before Lance gets it: one copy, no file.
+  Missing values, booleans, dates and fixed-size lists are built into new buffers on the way, and the release of arrow-rs is the one Lance fixes.
 
 ## Waiting for an event
 
@@ -37,8 +40,15 @@ Asking for a newer DataFusion beside Lance puts two copies of DataFusion and of 
 
 ## Documented alternatives
 
-DuckDB, DuckLake, SQLMesh, Dagster and Parquet stay documented for projects that use them, in `preferences-data-modeling`, `preferences-schema-versioning` and `preferences-workflow-orchestration-algebra`; DuckDB is also a fine tool at a shell (`preferences-json-querying`).
-None of them is the choice for new work.
+None of these is the choice for new work; each stays documented for projects that use it.
+
+| Role | Tool | State | Where it is described |
+|---|---|---|---|
+| Analytics over files in one process | DuckDB | Documented alternative | `preferences-data-modeling`, `references/duckdb-ducklake-sqlmesh.md`; migrations that must also run on it are in `preferences-schema-versioning` |
+| Tables whose catalogue is a SQL database | DuckLake | Documented alternative | `preferences-data-modeling`, the same page |
+| Transformations written as SQL models | SQLMesh | Documented alternative | `preferences-data-modeling`, the same page; `preferences-schema-versioning` |
+| A service that orchestrates data pipelines | Dagster | Documented alternative | `preferences-workflow-orchestration-algebra` |
+| Bulk facts in files without versions | Parquet | Documented alternative | `preferences-data-modeling`, the same page; it is also the way back from Lance |
 
 ## Owned by other skills
 
@@ -46,3 +56,4 @@ None of them is the choice for new work.
 |---|---|---|
 | The authority over a table's schema | One Arrow schema for each table, written by hand, never generated from the specification or from a schema language | `preferences-data-modeling` |
 | Passing tables between languages | The Arrow C Data Interface inside a process, Arrow IPC between processes | `preferences-data-modeling` |
+| Querying JSON files at a shell | jaq, or DuckDB | `preferences-json-querying` |
