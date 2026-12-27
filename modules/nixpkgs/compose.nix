@@ -29,6 +29,7 @@ let
     "llm-agents"
     "ntfy-sh"
     "gfxstream"
+    "debugpy"
   ];
   named = config.nixpkgsOverlaysByName;
   unordered = lib.subtractLists overlayOrder (lib.attrNames named);
