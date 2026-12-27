@@ -41,25 +41,26 @@ A passing darwin clone test may stand in for the go once clone tests exist and o
 ## Where runtime tests run
 
 VM and container tests live under `vmTests`, not `checks`, so nixbot never runs them.
-QEMU tests need `kvm`, which only Pyrite advertises, and systemd-nspawn container tests run on Pyrite or Magnetite; a container test started on Pyrite must pass `--builders ''`, or Pyrite's daemon dispatches it to Magnetite (`modules/README.md` §On-demand VM tests).
+QEMU tests need `kvm`, which only Pyrite advertises, and systemd-nspawn container tests run on Pyrite or Magnetite; one started on Pyrite must pass `--builders ''`, or Pyrite's daemon dispatches it to Magnetite (`modules/README.md` §On-demand VM tests).
 The form that keeps a runtime test on Pyrite is `ssh pyrite.vanixiets.internal nix build --builders '' '<source>#vmTests.x86_64-linux.<name>'` against a source already on Pyrite, a checkout there or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal` prints.
-`nix build --store ssh-ng://pyrite… --builders ''` from another host does not keep a build on Pyrite: the flag does not reach Pyrite's daemon.
-The enormous tests, `fleet-ingress-outage` and `devloop-ingest-reconcile`, run weekly on Pyrite, and any other run of them is on demand and announced first.
+`nix build --store ssh-ng://pyrite… --builders ''` from another host does not: the flag does not reach Pyrite's daemon.
+The enormous tests, `fleet-ingress-outage` and `devloop-ingest-reconcile`, run weekly on Pyrite; any other run is on demand and announced first.
 `fleet-ingress` is the test to run for a change to what the collectors filter, route or store, and `devloop-ingest` for one to the dev-loop receivers, pipelines, allow-list or alert-rule SQL.
 
 ## Evaluators and builds
 
 A host's memory decides whether its `nix-eval-jobs` is iets or stock; `modules/README.md` §Evaluators has the per-host table, how to tell which one runs, and what iets refuses.
-The lock serializes only the evaluations that go through it, and only the lock-wrapped names take it: the host's `nix-eval-jobs` and `nix-eval-jobs-stock`, and the same packages `just nix eval-identity` builds from a commit's host configuration.
-`nix-eval-jobs: waiting for the host evaluation lock held by …` every 30 seconds is queueing behind nixbot or another user, not a hang, and a second evaluation started beside it only queues too.
+The lock serializes only the evaluations that take it, and only the lock-wrapped names do: the host's `nix-eval-jobs` and `nix-eval-jobs-stock`, and the same packages `just nix eval-identity` builds from a commit's host configuration.
+`nix-eval-jobs: waiting for the host evaluation lock held by …` every 30 seconds is queueing behind nixbot or another user, not a hang; a second evaluation beside it only queues too.
 On a NixOS host, run a many-attribute evaluation (nix-eval-jobs or iets over a check set or a host set) only through the host's `nix-eval-jobs` or `nix-eval-jobs-stock` as PATH resolves them, as `just check-fast` does, or through `just nix eval-identity`, never an unwrapped evaluator called by its store path or built from a flake, which takes no lock and runs beside nixbot's evaluation.
-On magnetite a many-attribute evaluation needs 14 to 18 GiB of the host's 30 GiB, so two at once do not fit.
-Evaluation-cost measurements are not made on magnetite, but on a host whose bound leaves headroom for them, inside a memory-limited scope.
+On magnetite a many-attribute evaluation needs 14 to 18 GiB of the host's 30 GiB, so two do not fit.
+Evaluation cost is measured not on magnetite but in a memory-limited scope on a host whose bound leaves headroom.
 
-Builds have their own lock: on a NixOS host with the evaluation lock, run every build you start in a shell there, as root or as yourself, through `nix-build-locked`, e.g. `nix-build-locked nix build -L --no-link .#checks.x86_64-linux.<name>`.
+Builds have their own lock: on a NixOS host with the evaluation lock, run every build you start in a shell there, as root or as yourself, through `nix-build-locked`, e.g. `nix-build-locked nix build --no-link .#checks.x86_64-linux.<name>`.
 It may wait, and exits 75 without building when it gives up (`modules/README.md` §The build lock).
+While a round of builds runs, copy nothing large to a builder's store and delete nothing large from it: that holds up all builds.
 
-The Macs have no evaluation lock, and several agents run at once on them, so their evaluations add up: before starting a many-attribute evaluation on a Mac, check `pgrep -fl '(^|/)(nix-eval-jobs(-stock)?|iets)( |$)'` and wait for a running one rather than start a second.
+The Macs have no evaluation lock, and several agents run at once on them, so their evaluations add up: before a many-attribute evaluation on a Mac, check `pgrep -fl '(^|/)(nix-eval-jobs(-stock)?|iets)( |$)'` and wait for a running one rather than start a second.
 Never stop a process by name or pattern (`pkill`, `killall`, `kill $(pgrep …)`): end only a process whose pid you started yourself, and never an evaluation you did not start.
 
 Before the first deploy or home activation that carries a new `iets`, its source diff is read, and when that diff touches what decides a derivation, `just nix eval-identity` first passes at the bump's commit (`modules/README.md` §Validating a lock bump).
