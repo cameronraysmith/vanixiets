@@ -61,7 +61,7 @@ The outermost boundary is the forge application's installation selection, which 
 
 ## Related
 
-- [Clan Integration](/concepts/clan-integration/) — how `clan machines update` deploys the service
-- [Deferred module composition](/concepts/deferred-module-composition/) — the aspect pattern the service follows
-- [Fleet topology](/concepts/fleet-topology/) — every host's services and networks, magnetite's among them
-- [Secrets management](/guides/secrets-management/) — how `clan.core.vars` credentials reach a service
+- [Clan Integration](/concepts/clan-integration/): how `clan machines update` deploys the service
+- [Deferred module composition](/concepts/deferred-module-composition/): the aspect pattern the service follows
+- [Fleet topology](/concepts/fleet-topology/): every host's services and networks, magnetite's among them
+- [Secrets management](/guides/secrets-management/): how `clan.core.vars` credentials reach a service

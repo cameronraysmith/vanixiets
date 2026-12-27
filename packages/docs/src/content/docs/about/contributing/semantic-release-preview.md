@@ -50,7 +50,12 @@ RELEASE-PLAN: @vanixiets/docs 0.7.0 -> 0.8.0
 RELEASE-PLAN: <package> <last|none> -> <next|no release>
 ```
 
-The check run completes as `failure`, with the reason in its summary, when the pull request conflicts with `main`, when the fetched `refs/pull/<number>/head` is not the head commit nixbot reported, or when semantic-release fails for a package (the summary then carries that package's output tail).
+The check run completes as `failure`, with the reason in its summary, when:
+
+- the pull request conflicts with `main`;
+- the fetched `refs/pull/<number>/head` is not the head commit nixbot reported;
+- semantic-release fails for a package (the summary then carries that package's output tail).
+
 A failed pull request state lookup also fails the run.
 
 The effect log also carries semantic-release's own output, which includes `Published release <version> on <channel> channel` even under `--dry-run` (semantic-release 25.0.9 `index.js`, line 221).
@@ -73,7 +78,8 @@ Credentials and writes:
 
 - The only credential is nixbot's per-run forge token, a GitHub App installation token scoped to this repository (contents read, checks write), passed as `GITHUB_FORGE_TOKEN`; `@semantic-release/github` accepts an installation token in its verification step, and the token cannot push or create releases.
 - The release PAT (`GITHUB_TOKEN` in the effect secrets) is never given to the `pullRequest` trigger, and plan mode never reads it: the program exits 1 if it would need it.
-- The forecast never pushes. semantic-release checks push access with `git push --dry-run` even in a dry run, so plan mode points git at a local bare clone of the repository (`url.<bare clone>.insteadOf` for the GitHub URLs, in a temporary git config), and every git network operation reaches that clone instead of GitHub.
+- The forecast never pushes. semantic-release checks push access with `git push --dry-run` even in a dry run.
+  Plan mode therefore points git at a local bare clone of the repository (`url.<bare clone>.insteadOf` for the GitHub URLs, in a temporary git config), and every git network operation reaches that clone instead of GitHub.
 
 ## Preview a release locally
 
@@ -108,8 +114,14 @@ The rehearsal runs the `release-packages` program with the production plugin lis
 
 In `--rev` mode it cuts a full, non-dry-run release, including the floating `docs-v<major>` and `docs-v<major>.<minor>` tags from `semantic-release-major-tag`, and covers a missing `GITHUB_TOKEN`, a superseded rev that `main` has moved past, a diverged rev outside `main`'s history, and a second run with nothing new to release.
 
-In `plan` mode it runs fixture pull requests through the installation-token path: a `feat:` pull request forecasts a minor bump and completes the check run with the table while leaving the fixture remote's tags and refs untouched and creating no release; a `feat!:` pull request forecasts a major bump, proving the production conventional-commits preset is in force; a docs-only or chore pull request forecasts no release; a pull request that edits the release configuration to add a plugin still gets the forecast from `main`'s configuration, and its plugin never runs.
-It also covers a merge conflict, a head mismatch, a missing forge token, and a release PAT present in the environment, which the stub API never sees.
+In `plan` mode it runs fixture pull requests through the installation-token path:
+
+- a `feat:` pull request forecasts a minor bump and completes the check run with the table while leaving the fixture remote's tags and refs untouched and creating no release;
+- a `feat!:` pull request forecasts a major bump, proving the production conventional-commits preset is in force;
+- a docs-only or chore pull request forecasts no release;
+- a pull request that edits the release configuration to add a plugin still gets the forecast from `main`'s configuration, and its plugin never runs.
+
+In this mode the rehearsal also covers a merge conflict, a head mismatch, a missing forge token, and a release PAT present in the environment, which the stub API never sees.
 
 The `release-packages` effect lists the rehearsal among its inputs, so every pull request and merge-queue batch builds it as part of the required `nixbot/effects` check.
 Build the same check CI builds with:
