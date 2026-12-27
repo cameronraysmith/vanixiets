@@ -514,9 +514,21 @@ The deploy record SHALL admit exactly the activation, hold, release, convergence
 
 A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","until","ts"}`, where the deployer writes `closure` and `session` is present when the request named one, is `hand` on the hold a person's `clan-update-ask` writes and `repair <first 12 digits of the commit it built>` on the one a person's `fleet-repair` writes, whose `commit` is the newest commit attributed to the host and never its own, a release line `{"host","kind","release","by","steering","ts"}`, where `steering` is `true` and present only for a release by a steering key, and a waiting line `{"host","kind","waiting","commit","ts"}` whose `waiting` is `needs-push` or `machine-key`.
 
+`deploy-record-append` SHALL refuse, appending nothing, a line of any kind whose `host` is no host name NixOS admits, and a call with more than one object. It SHALL refuse in the same way a hold or release line whose id is not 12 hexadecimal digits, or whose `by` or `session` is not 1 to 128 letters, digits, spaces or `.`, `_`, `@`, `+`, `-`. It SHALL also refuse in that way a hold or release line with a quote, a control character or another character a shell reads in any value. A host whose name it refuses SHALL fail to evaluate. `fleet-deploy-request` and `clan-update-ask` SHALL show no such character of a hold they read, and SHALL give no command for a hold whose id has another form.
+
+**Reason**: a hold's id comes back in a command that a person is asked to paste as root, and its `by` and `session` in the text beside it, so a text of someone's choosing there would be read as the program's own. The activation line passes the same helper, and a refused line fails the activation, so nothing about it is judged that evaluation has not judged before. The reason of a rejection stays free text, since a refused rejection would let the gate take the release again.
+
 #### Scenario: the gate reads each
 - **WHEN** the gate check reads one fixture line of each of these kinds
 - **THEN** it accepts each as known and reads its fields
+
+#### Scenario: a planted text in the record
+- **WHEN** `checks.x86_64-linux.deploy-record-order` appends every kind of line the programs write, and lines with a quote, a line break, a command substitution, an escape sequence or too many characters in the id, the host, `by` or `session`
+- **THEN** every written line is appended unchanged and every planted one is refused; a mutant without each rule appends it
+
+#### Scenario: a hold written past the helper
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` and `checks.x86_64-linux.clan-update-ask` give way to a hold whose id and `by` hold a quote, a line break and a command
+- **THEN** each names the hold with those characters replaced, says that its id has a form no deploy program writes, and prints no command; mutants that give the command or show the texts as they stand fail
 
 ### Requirement: Convergence and rejection lines name the deploy commit and its main commit
 

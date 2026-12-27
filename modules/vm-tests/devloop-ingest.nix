@@ -579,8 +579,8 @@
             )
             kinds = [
                 {"kind": "activation", "closure": "/nix/store/a", "previous_closure": "/nix/store/b", "generation": "42"},
-                {"kind": "hold", "hold": "abc", "by": "op", "session": "s", "commit": "c1", "until": "2026-12-01T12:00:00.000Z"},
-                {"kind": "release", "release": "abc", "by": "op"},
+                {"kind": "hold", "hold": "abcabcabcabc", "by": "op", "session": "s", "commit": "c1", "until": "2026-12-01T12:00:00.000Z"},
+                {"kind": "release", "release": "abcabcabcabc", "by": "op"},
                 {"kind": "converged", "converged": "d1", "commit": "c1", "closure": "/nix/store/a", "generation": "42"},
                 {"kind": "converged", "converged": "d3", "commit": "c4", "closure": "/nix/store/a", "generation": "42", "activated": False},
                 {"kind": "rejected", "rejected": "d2", "commit": "c2", "reason": "failed unit x"},

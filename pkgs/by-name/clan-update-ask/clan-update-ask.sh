@@ -188,10 +188,13 @@ stop() {
 }
 # judge <jq filter>: the filter over the target's deploy record, where $at is
 # this run's hold line, active($i) says whether the hold at $i is neither
-# released nor expired, and finished($i) whether its closure was activated
-# after it.
+# released nor expired, finished($i) whether its closure was activated after
+# it, and plain is a value as a message may show it. A person reads it beside
+# commands to paste as root, so nothing in it may read as one or break the
+# line. deploy-record-append takes no other, but root can write the file.
 judge() {
   ssh "$target" "grep -E '\"(hold|release|closure)\":' /var/log/deploy-record.jsonl" | jq -Rnr --arg own "$hold" '
+    def plain: if . == null or . == "" then "none" else tostring | gsub("[^A-Za-z0-9 ._@+:-]"; "?") | .[0:128] end;
     def seconds: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
     [inputs | fromjson? | objects] as $lines
     | def active($i): $lines[$i] as $h
@@ -232,7 +235,7 @@ if [[ -n $hold ]]; then
   older=$(judge 'range($at) as $i | $lines[$i]
     | select(.kind == "hold" and active($i) and (.session == "hand" or (finished($i) | not)))
     | ((($lines[$at].ts | seconds) - (.ts | seconds)) / 60 | floor) as $minutes
-    | [.hold, .by, .session // "none", .until, "\($minutes / 60 | floor) h \($minutes % 60) min", finished($i)] | @tsv') \
+    | [(.hold, .by, .session, .until | plain), "\($minutes / 60 | floor) h \($minutes % 60) min", finished($i)] | @tsv') \
     || stop 1 "could not read $host's deploy record"
   if [[ -n $older ]]; then
     why='' command=''
@@ -241,7 +244,12 @@ if [[ -n $hold ]]; then
     done <<<"$older"
     release "an older deploy of $host has not finished: $why"
     while IFS=$'\t' read -r id by session until age activated; do
-      by_command="$append '$(jq -cn --arg host "$host" --arg hold "$id" '{$host, kind: "release", release: $hold, by: "root on \($host)"}')'"
+      if ! [[ $id =~ ^[0-9a-f]{12}$ ]]; then
+        echo "clan-update-ask: the id of hold $id has a form no deploy program writes, so no command is given for it; read it in /var/log/deploy-record.jsonl on $host"
+        continue
+      fi
+      by_command=$(jq -cn --arg host "$host" --arg hold "$id" '{$host, kind: "release", release: $hold, by: "root on \($host)"}')
+      by_command="$append ${by_command@Q}"
       # Two people deploying by hand settle it between them.
       if [[ $session == hand ]]; then
         echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old, and a hand deploy runs no rollback watcher, so ask $by whether that run goes on; the hold ends with it, or at $until"

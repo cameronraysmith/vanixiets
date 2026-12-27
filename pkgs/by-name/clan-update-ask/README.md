@@ -12,6 +12,7 @@ It then prints how to tell whether that deploy is dead, the command that release
 Another hand deploy's hold counts for as long as it is active, also once its system was activated, because a restart into that system writes the activation line while the run may still switch.
 It ends when that run ends, or at its expiry, and no `release` through the fleet deployer ends it earlier while that deploy has not activated.
 Once it has, the command also prints how to release the hold, for a run that is known to have ended.
+For a hold whose id is not 12 hexadecimal digits it prints no command, since no deploy program writes one.
 
 Just before `clan machines update` it reads whether its own hold still stands, and stops when someone released it; a release after that read goes unseen, because clan evaluates and asks for the key before it activates.
 

@@ -13,6 +13,9 @@
 # names the new system, as on darwin after the reload: given the earlier read
 # it writes that as previous_closure, given an empty read it writes none, and
 # without one it reads the link, as on NixOS.
+# Last, deploy-record-append takes every kind of line the programs write and
+# refuses a planted hold id, host name, `by`, `session` or second object, each
+# with the mutant that takes it; a host whose name it refuses does not evaluate.
 #
 # The real scripts are judged by modules/checks/machines.nix on every
 # nixos-<host> and darwin-<host> check; the fixtures are literals, so this
@@ -80,15 +83,205 @@
             currentSystem = "/build/current-system";
             profile = "/build/profiles/system";
           };
+          # Every kind of line a program writes, in the shapes they are written.
+          written = pkgs.writeText "deploy-record-written.jsonl" (
+            lib.concatMapStrings (line: builtins.toJSON ({ host = "h"; } // line) + "\n") [
+              {
+                kind = "activation";
+                closure = "/nix/store/0c-nixos-system-h-27.05+x?=y";
+                previous_closure = "/nix/store/0b-darwin-system-h";
+                generation = "42";
+              }
+              {
+                kind = "hold";
+                hold = "0123456789ab";
+                by = "cameron";
+                session = "van.round_1-1224";
+                commit = "0492282a927e0000000000000000000000000000";
+                closure = "/nix/store/0c-nixos-system-h-27.05+x?=y";
+                until = "2026-12-01T12:00:00.000Z";
+              }
+              {
+                kind = "hold";
+                hold = "0123456789ab";
+                by = "op";
+                commit = "c";
+                until = "2026-12-01T12:00:00.000Z";
+              }
+              {
+                kind = "hold";
+                hold = "0123456789ab";
+                by = "op";
+                session = "repair b9748cdf01bc";
+                commit = "c";
+                closure = "/nix/store/a";
+                until = "2026-12-01T12:00:00.000Z";
+              }
+              {
+                kind = "release";
+                release = "0123456789ab";
+                by = "agent-for-cameron";
+              }
+              {
+                kind = "release";
+                release = "0123456789ab";
+                by = "op";
+                steering = true;
+              }
+              {
+                kind = "release";
+                release = "0123456789ab";
+                by = "root on h";
+              }
+              {
+                kind = "converged";
+                converged = "d";
+                commit = "c";
+                closure = "/nix/store/a";
+                generation = "42";
+              }
+              {
+                kind = "converged";
+                converged = "d";
+                commit = "c";
+                closure = "/nix/store/a";
+                activated = false;
+              }
+              {
+                kind = "rejected";
+                rejected = "d";
+                commit = "c";
+                reason = "failed unit \"x\"; it's\nsaid `$(y)`";
+              }
+              {
+                kind = "waiting";
+                waiting = "machine-key";
+                commit = "c";
+              }
+            ]
+          );
+          # Lines that would put a text of their writer's choosing before a
+          # person: <the mutant that takes it> <the line>.
+          planted =
+            let
+              hold = {
+                host = "h";
+                kind = "hold";
+                hold = "0123456789ab";
+                by = "op";
+                commit = "c";
+                until = "2026-12-01T12:00:00.000Z";
+              };
+              release = {
+                host = "h";
+                kind = "release";
+                release = "0123456789ab";
+                by = "op";
+              };
+              ids = [
+                "0123456789ab'; id; '"
+                "0123456789ab\n"
+                "0123456789ab\nid"
+                "$(id)"
+                "0123456789ab0"
+                "0123456789AB"
+                ""
+              ];
+              texts = [
+                "op'; id"
+                "op\nrun this"
+                "op\u001b[2K"
+                "$(id)"
+                "`id`"
+                "op\"x"
+                (lib.concatStrings (lib.genList (_: "a") 129))
+              ];
+            in
+            map (id: [
+              "anyId"
+              (hold // { hold = id; })
+            ]) ids
+            ++ map (id: [
+              "anyId"
+              (release // { release = id; })
+            ]) ids
+            ++ map (text: [
+              "anyText"
+              (hold // { by = text; })
+            ]) texts
+            ++ map (text: [
+              "anyText"
+              (hold // { session = text; })
+            ]) texts
+            ++ map (text: [
+              "anyText"
+              (release // { by = text; })
+            ]) texts
+            ++ [
+              [
+                "anyText"
+                (hold // { until = "2026-12-01\nrun this"; })
+              ]
+              [
+                "anyText"
+                (hold // { commit = "c'"; })
+              ]
+              [
+                "anyHost"
+                {
+                  host = "h'; id; '";
+                  kind = "waiting";
+                  waiting = "needs-push";
+                  commit = "c";
+                }
+              ]
+              [
+                "anyHost"
+                {
+                  host = "h\n";
+                  kind = "activation";
+                  closure = "/nix/store/a";
+                }
+              ]
+            ];
+          mutants =
+            lib.mapAttrs
+              (
+                name:
+                { from, to }:
+                pkgs.runCommand "deploy-record-append-${name}" { } ''
+                  cp ${append} $out
+                  chmod +w $out
+                  substituteInPlace $out --replace-fail ${lib.escapeShellArg from} ${lib.escapeShellArg to}
+                ''
+              )
+              {
+                anyId = {
+                  from = ''def id: form("[0-9a-f]{12}");'';
+                  to = "def id: true;";
+                };
+                anyText = {
+                  from = ''(.by | name) and ((has("session") | not) or (.session | name)) and all(del(.hold, .release)[]; plain)'';
+                  to = "true";
+                };
+                anyHost = {
+                  from = ".host | form($host)";
+                  to = ''.host | type == "string"'';
+                };
+                manyObjects = {
+                  from = "length == 1 and (.[0]";
+                  to = "(.[-1]";
+                };
+              };
           newestClosure = pkgs.writeText "deploy-record-newest-closure.jq" self.lib.deployRecordNewestClosure;
           mixed = pkgs.writeText "deploy-record-mixed.jsonl" ''
             {"host":"h","closure":"/nix/store/old","ts":"2026-11-01T00:00:00Z"}
             {"host":"h","kind":"activation","closure":"/nix/store/running","previous_closure":"/nix/store/old","generation":"7","ts":"2026-11-02T00:00:00.000Z"}
-            {"host":"h","kind":"hold","hold":"abc","by":"op","session":"s","commit":"c","until":"2026-11-03T00:00:00Z","ts":"2026-11-02T00:00:00.001Z"}
-            {"host":"h","kind":"release","release":"abc","by":"op","ts":"2026-11-02T00:00:00.002Z"}
+            {"host":"h","kind":"hold","hold":"abcabcabcabc","by":"op","session":"s","commit":"c","until":"2026-11-03T00:00:00Z","ts":"2026-11-02T00:00:00.001Z"}
+            {"host":"h","kind":"release","release":"abcabcabcabc","by":"op","ts":"2026-11-02T00:00:00.002Z"}
           '';
           holdOnly = pkgs.writeText "deploy-record-hold-only.jsonl" ''
-            {"host":"h","kind":"hold","hold":"abc","by":"op","session":"s","commit":"c","until":"2026-11-03T00:00:00Z","ts":"2026-11-02T00:00:00.001Z"}
+            {"host":"h","kind":"hold","hold":"abcabcabcabc","by":"op","session":"s","commit":"c","until":"2026-11-03T00:00:00Z","ts":"2026-11-02T00:00:00.001Z"}
           '';
         in
         self.lib.judgeCases
@@ -144,11 +337,11 @@
               [ -e "$f.lock" ] || fail "no lock file beside the record"
 
               printf '%s\n' '{"host":"h","kind":"activation","closure":"/nix/store/x","ts":"2026-11-30T12:00:01.250Z"}' >>"$f"
-              ${append} --file "$f" '{"host":"h","kind":"release","release":"abc","by":"op"}'
+              ${append} --file "$f" '{"host":"h","kind":"release","release":"abcabcabcabc","by":"op"}'
               [ "$(jq -r .ts <<<"$(last "$f")")" = "2026-11-30T12:00:01.251Z" ] ||
                 fail "a clock one second behind the last line: $(last "$f")"
               printf '%s\n' '{"host":"h","closure":"/nix/store/y","ts":"2026-11-30T12:00:05Z"}' >>"$f"
-              ${append} --file "$f" '{"host":"h","kind":"release","release":"abc","by":"op"}'
+              ${append} --file "$f" '{"host":"h","kind":"release","release":"abcabcabcabc","by":"op"}'
               [ "$(jq -r .ts <<<"$(last "$f")")" = "2026-11-30T12:00:05.001Z" ] ||
                 fail "a clock behind a last line without milliseconds: $(last "$f")"
 
@@ -184,6 +377,39 @@
               [ "$(jq -r .commit "$w" | paste -s -d ' ' -)" = "a b c" ] || fail "the waiting line did not land last: $(paste -s -d ' ' "$w")"
               [ "$(cat /build/wait.err)" = "deploy-record-append: waiting for $w.lock, which another writer or fleet-converge-gate holds" ] ||
                 fail "the wait was not said once: $(cat /build/wait.err)"
+
+              while read -r line; do
+                ${append} --file /build/written.jsonl "$line" || fail "a line the programs write was refused: $line"
+              done <${written}
+              [ "$(jq -c 'del(.ts)' /build/written.jsonl)" = "$(cat ${written})" ] || fail "a line was changed: $(cat /build/written.jsonl)"
+
+              # A planted line is refused, says so without its raw text, and
+              # is taken by the program without the rule.
+              refused() {
+                status=0
+                ${append} --file /build/planted.jsonl "$2" 2>/build/planted.err || status=$?
+                [ "$status" = 2 ] && [ ! -e /build/planted.jsonl ] || fail "exit $status for the planted line $2"
+                [ "$(wc -l </build/planted.err)" = 1 ] || fail "the refusal repeats a planted text: $(cat /build/planted.err)"
+                case $1 in
+                  ${lib.concatStrings (
+                    lib.mapAttrsToList (name: program: "${name}) mutant=${program} ;;\n") mutants
+                  )}
+                esac
+                ${pkgs.runtimeShell} "$mutant" --file "/build/$1.jsonl" "$2" || fail "the mutant $1 refuses $2 too"
+              }
+              ${lib.concatMapStrings (
+                case: "refused ${lib.head case} ${lib.escapeShellArg (builtins.toJSON (lib.last case))}\n"
+              ) planted}
+              refused manyObjects '{"host":"h","kind":"release","release":"$(id)","by":"op"} {"host":"h","kind":"waiting","waiting":"needs-push","commit":"c"}'
+              ${lib.optionalString
+                (builtins.tryEval (
+                  self.lib.deployRecordScript {
+                    inherit pkgs append;
+                    hostName = "h'";
+                  }
+                )).success
+                ''fail "a host whose name the helper refuses evaluates"''
+              }
 
               before=$(wc -l <"$f")
               for bad in '{"host":"h","waiting":"needs-push"}' '{"host":"h","kind":"waiting","ts":"2026-11-30T12:00:00Z"}' '[]' 'not json'; do

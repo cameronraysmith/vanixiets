@@ -105,7 +105,7 @@ in
       hold = until: commit: {
         host = "cinnabar";
         kind = "hold";
-        hold = "r-1";
+        hold = "0123456789a1";
         by = "cameron";
         session = "s-1";
         inherit commit until;
@@ -114,7 +114,7 @@ in
       release = {
         host = "cinnabar";
         kind = "release";
-        release = "r-1";
+        release = "0123456789a1";
         by = "cameron";
         ts = "2026-11-30T10:30:00.000Z";
       };
@@ -132,7 +132,7 @@ in
         (
           deployHold "2026-11-30T13:00:00.000Z" m1
           // {
-            hold = "r-0";
+            hold = "0123456789a0";
             by = "raquel";
             ts = "2026-11-30T09:59:00.000Z";
           }

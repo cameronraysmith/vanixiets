@@ -196,6 +196,8 @@ It holds `/var/log/deploy-record.jsonl.lock`, takes a `kind` and stamps `ts` at 
 When the clock is not later than the last line's `ts`, it stamps 1 ms after that, because `devloop.deploy_record` keeps one row per host and timestamp.
 The same check runs it under a frozen clock, and while another process holds the lock, which it waits for, saying so once on stderr.
 
+It refuses (exit 2) a host name NixOS would not admit, a hold id that is not 12 hexadecimal digits, and in a hold or release line any quote, control character or other character a shell reads. `deploy-record.nix` refuses such a host name at evaluation, since a refused line would fail the activation.
+
 A line written before `kind` existed is an activation. Readers take the newest line carrying a `closure` (`flake.lib.deployRecordNewestClosure`), not the last line.
 
 ### Who may reach a web service
