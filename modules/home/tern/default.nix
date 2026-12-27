@@ -117,6 +117,9 @@ in
         xdg.desktopEntries.Tern = lib.mkIf (!isDarwin) {
           name = "Tern";
           exec = lib.getExe pkgs.stencil-tern;
+          icon = pkgs.stencil-tern.appId;
+          # The bar and the window switcher find a window's entry by this name.
+          settings.StartupWMClass = pkgs.stencil-tern.appId;
           terminal = false;
           categories = [
             "System"
