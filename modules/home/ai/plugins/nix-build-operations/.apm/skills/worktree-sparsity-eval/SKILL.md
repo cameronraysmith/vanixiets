@@ -17,8 +17,9 @@ Collect repository metrics and determine whether worktrees should use sparse che
 Three conditions must all hold for sparse checkout to be recommended.
 
 This skill sizes a separate working copy that is already warranted; it does not decide whether to create one.
-That decision belongs to the `jj-version-control` skill's `tiered-ceremony.md`, whose default in jj mode is the diamond workflow's development join in a single working copy — which needs no sparsity evaluation.
-In a flake repository the separate working copy is a git worktree or a colocated jj workspace (jj 0.46.0 or later), never a non-colocated jj workspace; the `git sparse-checkout` recipes below apply to a git worktree, and a jj workspace narrows its checkout with `jj sparse set` instead.
+That decision belongs to the `jj-version-control` skill's `tiered-ceremony.md`, whose default in jj mode is the diamond workflow's development join in a single working copy, which needs no sparsity evaluation.
+In a flake repository the separate working copy is a git worktree or a colocated jj workspace (jj 0.46.0 or later), never a non-colocated jj workspace.
+The `git sparse-checkout` recipes below apply to a git worktree, and a jj workspace narrows its checkout with `jj sparse set` instead.
 Before creating a worktree in a jj-colocated repository, read `jj-version-control` §"Worktree interop" for the branch-ownership and return-by-ref discipline.
 
 ## Needs
@@ -78,7 +79,7 @@ It reports each delta above the threshold (e.g., "File count: 98432 -> 104500 (6
 ### 3. Commit
 
 The commit goes in the repository containing the *resolved* CLAUDE.md target, not necessarily the evaluated repository.
-The update script prints the resolved target path and repository — use that for `git -C`.
+The update script prints the resolved target path and repository; use that for `git -C`.
 
 Commit the updated metrics per the `preferences-git-version-control` conventions.
 The commit goes in `<target-repo>` against `<resolved-claude-md>`.

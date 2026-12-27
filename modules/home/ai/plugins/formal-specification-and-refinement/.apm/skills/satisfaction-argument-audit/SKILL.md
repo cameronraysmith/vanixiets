@@ -23,11 +23,15 @@ An *institution* here is a proof system with its own kind of statements and its 
 **Gate one, program satisfies specification (`P ⊨ S`), discharged per institution.**
 Gate one asks for the evidence the project chose for each obligation, and every obligation leaves it as proved, as tested, or as a finding.
 
-- **Proved**, as `preferences-validation-assurance` defines it; in practice a theorem about the program itself: `dafny verify` for Dafny, `verus` for Verus, `lake build` with `#print axioms` on each claimed theorem for a program written in Lean, because the build alone passes with `sorry`, and for Rust the Charon-and-Aeneas lift with a theorem over the lifted model, whose axioms are read in the same way.
-  A search that covered every input of the code counts as well.
+- **Proved**, as `preferences-validation-assurance` defines it; in practice a theorem about the program itself.
+  For Dafny that is `dafny verify`, and for Verus `verus`.
+  For a program written in Lean it is `lake build` with `#print axioms` on each claimed theorem, because the build alone passes with `sorry`.
+  For Rust it is the Charon-and-Aeneas lift with a theorem over the lifted model, whose axioms are read in the same way.
+  In any language, a search that covered every input of the code counts as proved as well.
 - A theorem about a hand-written Lean model of a program in another language is a result about the design, and it leaves the obligation open.
 - **Tested** is the default for a Rust implementation: differential and property tests that compare it with the executable Lean specification.
-  An obligation counts as tested only if the comparison was shown able to fail, by a planted fault that it caught, and if the inputs it generated are stated, because the evidence reaches no further; without both it is judged, which is a finding.
+  An obligation counts as tested only if the comparison was shown able to fail, by a planted fault that it caught, and if the inputs it generated are stated, because the evidence reaches no further.
+  If either is missing, the obligation is judged, which is a finding.
 - Tested is never reported as proved, and a missing lift is a finding only where the project claims a proof or where the rule in `preferences-validation-assurance`, "How far to verify a promise", asks for one.
 - A Lean specification that only type-checks is no evidence about the code and discharges nothing; it is kept for the design, as `spec-anchored-architecture` describes, and its absence is a finding of its own.
 - Never verify a stale generated artifact: run every generation step before the verifier, every time, because otherwise the proofs are about code that no longer exists.
@@ -38,7 +42,8 @@ Gate one runs on every edit that touches a verified artifact, so by a milestone 
 No checker can discharge this link: the specification type-checks and the theorem proves whether or not it says what was meant.
 The link holds only together with what is assumed about the world, the `W` in `preferences-requirements-engineering`, "The two obligations".
 The procedure is below.
-It runs whenever the text of an obligation or of its intent changes, and only once gate one is green for that obligation: before that, a confirmed verdict speaks about the specification and must not be reported as evidence about the code.
+It runs whenever the text of an obligation or of its intent changes, and only once gate one is green for that obligation.
+Before then, a confirmed verdict speaks about the specification and must not be reported as evidence about the code.
 
 **Gate three, the milestone audit.**
 In a fresh context without the conversation that produced the work, re-run gate one, inventory the trust surface, fill in the claims status table, and draft the external wording.
@@ -157,8 +162,9 @@ How much confidence the evidence buys, and when it has gone stale, is in `prefer
 ## Where the audit runs in the workflow
 
 A workflow that plans each change against written specifications, as OpenSpec does, can run a light check at the verify step of every change.
-That check asks whether every term in the change's behavioral requirements stands in the designation table, whether each requirement names what discharges it, and whether the specification speaks only of what the program and its surroundings share; `preferences-requirements-engineering` has the rules for the first and the last.
-It records findings without blocking the change, and it does not replace gate three: a specification can pass it and still be unverified, or verified against the wrong intent.
+That check asks whether every term in the change's behavioral requirements stands in the designation table, whether each requirement names what discharges it, and whether the specification speaks only of what the program and its surroundings share.
+`preferences-requirements-engineering` has the rules for the first and the last of these.
+The check records findings without blocking the change, and it does not replace gate three: a specification can pass it and still be unverified, or verified against the wrong intent.
 Gate three covers everything accumulated so far, and does not replace the check on each change either.
 
 Where a project keeps a table of what discharges each requirement, rebuild the whole table from the main specifications whenever a change is merged into them, and never patch single rows, because a patched table keeps stale ones.
@@ -166,8 +172,8 @@ The same holds for gate three's report: write it anew each time, never as an ame
 
 ## See also
 
-- `preferences-requirements-engineering` — the WRSPM model, the two discharge obligations, the side conditions on shared vocabulary, and the designation table that this audit checks against.
-- `refinement-driven-development` — for Lean and Rust: the three check tiers and how to choose between them, what a proof does not show, and the trust surface of a lift.
-- `preferences-theoretical-foundations` — what an institution is, in `references/institution-theory.md`.
-- `preferences-essential-complexity` — how to treat unfinished proofs and other marked debt.
-- `preferences-validation-assurance` — how much evidence a promise needs, and the words for reporting it.
+- `preferences-requirements-engineering`: the WRSPM model, the two discharge obligations, the side conditions on shared vocabulary, and the designation table that this audit checks against.
+- `refinement-driven-development`, for Lean and Rust: the three check tiers and how to choose between them, what a proof does not show, and the trust surface of a lift.
+- `preferences-theoretical-foundations`: what an institution is, in `references/institution-theory.md`.
+- `preferences-essential-complexity`: how to treat unfinished proofs and other marked debt.
+- `preferences-validation-assurance`: how much evidence a promise needs, and the words for reporting it.

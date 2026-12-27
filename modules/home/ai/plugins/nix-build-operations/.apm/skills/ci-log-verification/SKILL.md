@@ -78,4 +78,4 @@ rg "error:" "$log_dir/nix-ci-${build_id}.log"
 ```
 
 Dispatch subagent Tasks to analyze specific log files for the problem at hand rather than manually reading large logs inline.
-This approach provides a complete, well-organized view of CI results and avoids the antipattern of fragmented API-based log retrieval that never yields a clear picture of what happened.
+Downloaded whole, the logs give a complete, well-organized view of CI results; log fragments retrieved through repeated API calls never yield a clear picture of what happened.

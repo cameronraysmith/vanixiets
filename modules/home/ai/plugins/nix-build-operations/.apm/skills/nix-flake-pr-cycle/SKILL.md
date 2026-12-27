@@ -10,9 +10,9 @@ description: >
 
 This skill is the agent operationalizing the CCV closure operator on the local flake.
 The phases cover local validation, publication, CI feedback, and external handoff through `git-stacked-pr-integration` §Queue authorization.
-Phase 1 (enumerate and probe) is a legitimate stop-point on its own — an audit-only invocation that asks "does the current check set cover everything relevant in this repository?" without intending to push.
+Phase 1 (enumerate and probe) is a legitimate stop-point on its own: an audit-only invocation that asks "does the current check set cover everything relevant in this repository?" without intending to push.
 The later phases compose into the full validate-to-merge cycle when the intent is integration.
-For the theoretical anchor — operating-envelope-plus-regulator pairs composing into a single closure operator over the build graph — see `preferences-compositional-continuous-verification`.
+For the theoretical anchor (operating-envelope-plus-regulator pairs composing into a single closure operator over the build graph), see `preferences-compositional-continuous-verification`.
 
 Enumeration surveys the check suite; targeted probes and local validation exercise selected checks on `currentSystem`.
 Publication exposes the change to CI, while the policy owner governs authorization and asynchronous landing.
@@ -44,12 +44,13 @@ Audit coverage of the other systems by evaluating each declared system or readin
 Feedback from a laptop whose system CI does not build is a separate observation, not a preview of the CI result.
 
 VM-based (`nixosTest`) and nspawn-container check kinds may fail at `nix build` locally when the workstation's nix daemon lacks the system features they require: `kvm` and `nixos-test` for VM checks, `uid-range` and `nixos-test` for container checks.
-Such failures during Phase 1 probing are worker-capability gaps in the local environment, not check-set gaps in the flake — the same attribute will build correctly on properly-configured Nix CI builders (see `preferences-nix-ci-cd-integration` §"Pipeline architecture for multi-system repositories" on builder capabilities).
+Such failures during Phase 1 probing are worker-capability gaps in the local environment, not check-set gaps in the flake: the same attribute will build correctly on properly-configured Nix CI builders (see `preferences-nix-ci-cd-integration` §"Pipeline architecture for multi-system repositories" on builder capabilities).
 Record the gap as an environmental note rather than a finding against the regulator.
 
-Phase 1 invocations terminate here when the intent is audit-only — no push, no PR, no monitor.
+Phase 1 invocations terminate here when the intent is audit-only: no push, no PR, no monitor.
 The output of the audit is typically a tracker issue (or update to an existing issue) describing the unchecked artifact and the regulator that needs to exist, rather than an immediate code change.
-Per the no-leak principle in `preferences-compositional-continuous-verification`, an artifact discovered to be unchecked is a structural obligation toward traceability — wire the regulator in the same commit that touches the artifact, or open an issue when wiring is out of scope for the current session.
+Per the no-leak principle in `preferences-compositional-continuous-verification`, an artifact discovered to be unchecked is a structural obligation toward traceability.
+So wire the regulator in the same commit that touches the artifact, or open an issue when wiring is out of scope for the current session.
 
 ## Phase 2 — full local validation
 
@@ -102,7 +103,9 @@ CI shows that every check still evaluates and builds; only a comparison shows th
 - Start from the change's own checks.
   Then evaluate, with the stock evaluator, at the base and at the change, the derivation path of each configuration the diff reaches: a host's system, a home's activation package.
   Say which configurations were compared and which were not.
-- Compare every configuration of the flake only when the diff does not show what it reaches, such as a library or module that many configurations import, a module moved between aggregates, or a change to how hosts and homes are composed; and when a refactor claims to change no derivation, because then this is the cheapest proof of the claim.
+- Apart from a bump, which the next item covers, compare every configuration of the flake only in two cases.
+  The first is when the diff does not show what it reaches, such as a library or module that many configurations import, a module moved between aggregates, or a change to how hosts and homes are composed.
+  The second is when a refactor claims to change no derivation, because then this comparison is the cheapest proof of the claim.
 - For a bump of a flake input or of nixpkgs, read the input's source diff first, and compare everything only when that diff gives a specific reason.
 - Such a comparison usually takes more than five minutes, so say before starting it what it proves that the narrower one cannot.
 
@@ -132,7 +135,8 @@ Push the non-default task bookmark to the GitHub remote.
 jj git push -b <bookmark-name>
 ```
 
-A push to the default branch, by `jj git push` or `git push`, forced or not, needs the person's explicit confirmation, or a standing one that the person gave for that repository and that the repository's README states with its conditions; a push to a task bookmark does not.
+A push to the default branch, by `jj git push` or `git push`, forced or not, needs the person's explicit confirmation, or a standing one that the person gave for that repository and that the repository's README states with its conditions.
+A push to a task bookmark needs no such confirmation.
 A standing confirmation covers a forced push only if it says so.
 Where the agent harness gates commands with a permission hook, read what the hook lets through before relying on it.
 A sound gate permits a push to a task bookmark and asks for a push to the default branch without a standing confirmation that covers it, a deleted ref, and `--mirror` or `--all`.
@@ -148,15 +152,17 @@ gh pr create -d -a "@me" -B main -H <bookmark-name> -t "<conventional-commits ti
 ```
 
 The flags are `-d` for draft, `-a "@me"` to self-assign, `-B main` for the base branch, `-H <bookmark>` for the head, and `-b ""` to leave the body empty.
-Per the user's PR creation protocol — referenced in full via the GitHub PR safety section of `preferences-git-version-control` — the body stays empty at creation while the description goes in as a post-creation comment.
+Per the user's PR creation protocol (referenced in full via the GitHub PR safety section of `preferences-git-version-control`), the body stays empty at creation while the description goes in as a post-creation comment.
 
 ```bash
 gh pr comment <N> --body "<markdown description>"
 ```
 
-Title and body can be edited later, but an edit does not recall the notification already sent, and earlier versions of the body stay readable until someone deletes each revision from the edit history, so the description goes in a comment, which can be deleted as a whole.
+Title and body can be edited later, but an edit does not recall the notification already sent, and earlier versions of the body stay readable until someone deletes each revision from the edit history.
+So the description goes in a comment, which can be deleted as a whole.
 Keep the PR title descriptive under the referenced creation protocol: title and description say what the PR changes, in the terms `preferences-style-and-conventions` §Terms the reader can resolve allows, wrapped and referenced as its §Forge and tracker text sets.
-Before `gh pr create`, and again before posting the description comment, run the cold read in `git-stacked-pr-integration` §Cold read before publishing: a reader with none of the conversation lists every term it cannot resolve from the title, description, commit messages and diff, and every change justified by who decided it, and each is fixed before publishing.
+Before `gh pr create`, and again before posting the description comment, run the cold read in `git-stacked-pr-integration` §Cold read before publishing.
+In a cold read, a reader with none of the conversation lists every term it cannot resolve from the title, description, commit messages and diff, and every change justified by who decided it, and each is fixed before publishing.
 
 For multi-chain work, `jj-version-control/diamond-workflow.md` §Phase 4 preserves local linearization and returns a verified chain ref for stack publication.
 Queue-managed GitHub repositories follow `git-stacked-pr-integration` §Queue authorization; do not create an extra aggregate PR as a separate merge gate.
@@ -200,13 +206,14 @@ The `logs/` directory at the repo root is the canonical evidence directory and i
 On failure, keep the local check logs and `logs/<category>/nix-ci-*.log` for the duration of the investigation so subagents have stable input.
 Retain verification evidence needed for the handoff; an authorization report must not claim that landing has already completed.
 The naming convention uses ISO-8601 timestamps for local check runs and the CI build identifier for Nix CI fetches so the filename itself answers "which run is this?" without requiring the contents to be opened.
-Subagents tasked with failure analysis should be pointed at the specific log file path rather than at the `logs/` directory in general, both to avoid loading unrelated history into their context and to make the evidence chain explicit for later session checkpoints.
+Subagents tasked with failure analysis should be pointed at the specific log file path rather than at the `logs/` directory in general.
+This avoids loading unrelated history into their context and makes the evidence chain explicit for later session checkpoints.
 
 ## NOTICEs at meaningful transitions
 
 Where the person has a push-notification command, use it at meaningful transitions; `<notify>` below stands for that command.
 Useful transitions include task publication, PR draft creation with its URL, CI failure, PR readiness, and queue handoff.
-Keep messages short — repo name plus state plus PR number is sufficient.
+Keep messages short: repo name plus state plus PR number is sufficient.
 
 ```bash
 <notify> "<repo> PR #<N> draft created — <url>"
@@ -222,16 +229,16 @@ Suppress NOTICEs during dense local iteration (rapid push-monitor-fix cycles) an
 Phase 2 without a named system covers `currentSystem` only; follow the owner's CI-warming route before publication for this protocol.
 Every queue-managed external handoff follows `git-stacked-pr-integration` §Queue authorization, independently of local VCS mode or author identity.
 
-The phase numbering is procedural rather than rigid — entering at Phase 3 with an already-validated chain is legitimate, as is iterating Phase 1–2 multiple times before any push.
+The phase numbering is procedural rather than rigid: entering at Phase 3 with an already-validated chain is legitimate, as is iterating Phase 1–2 multiple times before any push.
 The numbering reflects the natural order when starting from a fresh chain and pursuing integration; it is not a sequence the agent is obligated to execute monolithically.
 Use the narrowest validation that can falsify the change: targeted Phase 1 probes for a scoped edit and the broader Phase 2 pass when the affected check set warrants it.
 
 ## Cross-references
 
-- `preferences-compositional-continuous-verification` — theoretical anchor; canonical source for the enumeration commands
-- `preferences-nix-checks-architecture` — flake-side check taxonomy and meta-check derivation patterns; §"Choosing among integration regulators" for the three-way process-compose / nspawn / full VM regulator-kind framing referenced in Phase 1 worker-capability gap diagnosis
-- `preferences-nix-ci-cd-integration` — the Nix CI as the closure-operator executor in CI; effect system; migration patterns
-- `preferences-validation-assurance` — severity, evidence quality, confidence promotion chain
-- `preferences-git-version-control` — GitHub PR creation safety, branch workflow, working branch isolation
-- `jj-version-control/diamond-workflow.md` §Phase 4 — local chain linearization and return-by-ref
-- `git-stacked-pr-integration` §Queue authorization — CI warming, authorization, and asynchronous landing; §Fleet upstream overrides — stack publication constraints
+- `preferences-compositional-continuous-verification`: theoretical anchor; canonical source for the enumeration commands
+- `preferences-nix-checks-architecture`: flake-side check taxonomy and meta-check derivation patterns; §"Choosing among integration regulators" for the three-way process-compose / nspawn / full VM regulator-kind framing referenced in Phase 1 worker-capability gap diagnosis
+- `preferences-nix-ci-cd-integration`: the Nix CI as the closure-operator executor in CI; effect system; migration patterns
+- `preferences-validation-assurance`: severity, evidence quality, confidence promotion chain
+- `preferences-git-version-control`: GitHub PR creation safety, branch workflow, working branch isolation
+- `jj-version-control/diamond-workflow.md` §Phase 4: local chain linearization and return-by-ref
+- `git-stacked-pr-integration` §Queue authorization: CI warming, authorization, and asynchronous landing; §Fleet upstream overrides: stack publication constraints

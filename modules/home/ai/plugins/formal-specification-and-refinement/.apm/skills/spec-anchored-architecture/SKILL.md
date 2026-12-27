@@ -19,6 +19,7 @@ It has to type-check, and it need not prove anything.
 That is what earns its place, even where it repeats the implementation's types: it holds the parts together without the details of the code, so no further case has to be made for it.
 People and agents work on that map alone, before and beside the code, and then write the code that realizes it.
 It stays in the repository beside the code, and it is the record of the design: whoever asks how the system is meant to fit together reads the map.
+
 Record in one line of the repository's development documentation that it has a map, or, where none is feasible, that it has none and why.
 Designs cite that line and do not argue the question anew.
 A codebase that could have a map and has none breaks this rule.

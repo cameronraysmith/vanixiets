@@ -94,7 +94,8 @@ Where one value lies in two stores, both read as the same value; `preferences-di
 ## When a proof is worth it
 
 Tests are the default evidence, and a missing proof is not a failure of the method.
-Lift the Rust into Lean and prove a promise about it only when the promise passes the rule in `preferences-validation-assurance`, "How far to verify a promise": running code depends on it, a failure is costly or cannot be undone, and generated cases cannot reach what would cause it.
+Lift the Rust into Lean and prove a promise about it only when the promise passes the rule in `preferences-validation-assurance`, "How far to verify a promise".
+It passes when running code depends on it, a failure is costly or cannot be undone, and generated cases cannot reach what would cause the failure.
 The proof comes on top of the comparison and does not replace it.
 
 The lift has two steps, each a tool of its own: Charon turns the Rust into LLBC, a form with explicit borrows, and Aeneas turns that into a pure Lean model.
