@@ -58,7 +58,7 @@ Whether to go further, to a solver, a model checker or a proof, is decided for e
 | What tests cannot reach | Go to |
 |---|---|
 | An attacker, or a mistake nobody foresaw | Make it impossible by construction, or add a second, independent control. One planted fault caught proves little: an attacker picks another |
-| An order of events, a crash between steps, two machines | A model of the design in TLA+, or in Veil where the promise must hold without bounds (`design-model-checking`), and tests that force the bad order in the code |
+| An order of events, a crash between steps, two machines | A model of the design in Veil, checked within bounds, and proved there where the promise must hold without bounds (`design-model-checking`), and tests that force the bad order in the code |
 | Too many inputs to one pure function | A proof about the code itself, for Rust through Charon and Aeneas (`refinement-driven-development`), which cannot take concurrent or unsafe code |
 | Arithmetic limits, or unsafe Rust | A checker that reads the Rust directly, such as Kani, whose searches are usually bounded, or Verus |
 
