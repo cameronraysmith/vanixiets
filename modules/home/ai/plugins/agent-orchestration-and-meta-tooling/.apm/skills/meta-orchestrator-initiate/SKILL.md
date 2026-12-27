@@ -31,7 +31,8 @@ User > Master > AC > WO > Ephemeral subagents
 - **User directives win.**
   A directive the user gives in the conversation supersedes every earlier one, also one that master, AC or WO has just approved.
 - **Who authorizes.**
-  Whatever leaves the machine or cannot be undone (a push, a pull request or a comment on it, a merge) is authorized by the user, for this case or beforehand for a named kind of work.
+  Whatever leaves the machine (a push, a pull request or a comment on it, a merge) or cannot be undone (a sent mail, deleted data without a copy) is authorized by the user, for this case or beforehand for a named kind of work.
+  A push or a merge can be taken back, because a branch is a name that a forced push moves; out of reach are only the copies others have made, so the question before publishing is whether it would do harm if somebody had read it.
   The master may hold it back, and never permits it on its own; no more does an AC or a WO.
   A permission to push is not a permission to merge.
   Record each authorization in your notes in the user's words, with what it covers.
@@ -64,7 +65,7 @@ Show the streams with repository and deliverable, the file lists, the dependenci
 
 Whatever goes to the user is plain text that can be understood and answered alone, by someone who has not seen the messages between the agents.
 It uses none of this skill's vocabulary: no AC, WO, master or stream letter.
-Say what each thing is: "the session that works on the parser", "merging cannot be undone, only reverted by a new commit".
+Say what each thing is: "the session that works on the parser", "a sent mail cannot be taken back".
 A question follows `preferences-prose-clarity` §"A text that asks for a decision or an action"; where you keep a queue for the user, it goes there (`operator-decision-queue`).
 
 ## Starting a pair
