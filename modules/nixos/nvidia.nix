@@ -107,7 +107,7 @@
       # Environment variables for ML frameworks (JAX/PyTorch)
       # These help CUDA libraries find the correct paths on NixOS
       environment.variables = {
-        # CUDA library path (set by videoDrivers, but explicit for clarity)
+        # Where hardware.graphics links the driver's libraries, CUDA's among them
         LD_LIBRARY_PATH = "/run/opengl-driver/lib";
       };
     };

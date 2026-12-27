@@ -38,8 +38,9 @@
 # activation is therefore possible in that mode. It does not exist in ours today.
 #
 # The home view: every home-manager user of a host, bridged or not, gets the
-# home option flake.modules.homeManager.secrets (modules/system/secrets.nix).
-# It is set to the host's `vanixiets.secrets` entries with a file that user
+# home option `vanixiets.secrets`, which flake.modules.homeManager.secrets
+# (modules/system/secrets.nix) declares. It is set to the host's
+# `vanixiets.secrets` entries with a file that user
 # owns, projected to each file's delivered `path` and sops `placeholder`,
 # never its contents. The view is set from a shared home module keyed on
 # `home.username`, because a host-level definition of `home-manager.users`

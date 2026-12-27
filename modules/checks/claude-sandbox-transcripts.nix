@@ -11,7 +11,9 @@
 #   allowlist would hide real secrets that share a line with that metadata.
 #
 # The build runs gitleaks with the config; it fails on any finding in the
-# metadata fixture and on a canary fixture with no finding.
+# metadata fixture and on a canary fixture with no finding. It then runs the
+# hook itself in three checkouts, and fails unless the one that is vanixiets
+# itself pushes and the other two do not.
 { lib, ... }:
 {
   perSystem =

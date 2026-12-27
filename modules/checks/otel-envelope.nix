@@ -128,7 +128,8 @@
       # text (fixtures/top/, stibnite's own on 2026-11-06 with the pids
       # rewritten to the launchctl stub's and the MEM values the cases name).
       # The top stub prints that text for the pids the launchctl stub prints.
-      # The second is the limits typed here, 268,435,456 B and 134,217,728 B,
+      # The second is the limits typed here, 268,435,456 B and 134,217,728 B, and
+      # 671,088,640 B for the agent-session collector in the cases that judge it,
       # which the fragment passes too. The ps stub's resident sizes are what
       # a C5 reading RSS, the c5ReadsRss mutant, would see instead.
       # The darwin targets are rendered by otelCollectorDarwin, the library's

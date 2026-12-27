@@ -12,9 +12,10 @@
 # before its Macs.
 # pixel11 joins by invitation with tincr's client. pixel7, a declared device
 # on vlan 1, runs C tinc 1.1 (nixpkgs tinc_pre), as the Android app does. Its
-# directory is laid out as pixel7's tincapp-network bundle: tinc.conf, its own
-# key and every member's host file as the peers render it, the pq peers'
-# files with their SPTPSCipher and SPTPSKex lines.
+# directory is as it is after the phone's join: tinc.conf and the other members'
+# host files as pixel7's tincapp-network bundle holds them, and its own key and
+# host file, which the bundle leaves to the join. The pq peers'
+# files have their SPTPSCipher and SPTPSKex lines.
 #
 # Every machine's tincr-vanixiets var comes from the committed
 # tincr-mesh/clan-vars (flake.lib.clanTestVarsFixture), written by the

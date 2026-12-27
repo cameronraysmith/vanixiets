@@ -23,8 +23,8 @@
 # PostgreSQL, give no problem.
 #
 # The job must also carry the copies that services write themselves
-# (withOwnCopies). Each case named in brackets below is one problem, although a
-# second service is in order:
+# (withOwnCopies). Each case named in brackets below is one problem; in all but
+# ownWithoutPostgresql a second service is in order:
 #   - a copy the job does not upload (ownNotUploaded) or uploads unencrypted
 #     (ownPlainUploaded);
 #   - a service that writes none (ownWritesNone);

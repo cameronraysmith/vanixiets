@@ -75,6 +75,8 @@ UNIT = r"\d+(?:\.\d+)?\s?(?:ms|µs|us|ns|s|sec|seconds?|min(?:utes?)?|h|hours?|[
 # - parentheses around it;
 # - a lettered part after it;
 # - its use as a label that opens a comment or a clause.
+#
+# An id with one of the prefixes AC, OQ, CAM and DEC counts without any of them.
 ID_TOKEN = r"(?<![\w/.-])(?:D|Q|F|A|T|W|G)\d{1,4}[a-z]?(?![\w-])"
 ID_INTRODUCER = (
     r"(?i:\b(?:design|decision|question|finding|task|stage|wave|round|phase|step|assumption|requirement|risk|option|warning"

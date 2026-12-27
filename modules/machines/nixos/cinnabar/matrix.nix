@@ -172,8 +172,8 @@ in
             tokenFile = config.vanixiets.secrets.tuwunel-registration-token.files."token".path;
             cameronPasswordFile = config.vanixiets.secrets.matrix-password-cameron.files."password".path;
             # hermes-agent clan-service instance declares the matrix-password-hermes
-            # entry of `vanixiets.secrets` inside perInstance.nixosModule. When the instance is wired
-            # (nix-gyy.10), this generator is present and hermes is registered as
+            # entry of `vanixiets.secrets` inside perInstance.nixosModule. When the instance is
+            # wired, this generator is present and hermes is registered as
             # a sibling user. Until then, the hermes registration line stays inert.
             hermesGenerator = config.vanixiets.secrets.matrix-password-hermes or null;
             hermesPasswordFile =

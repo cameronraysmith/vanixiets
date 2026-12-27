@@ -60,8 +60,7 @@
       # because it throttles and never kills. The others stay out, because
       # MemoryMax or any OOM* knob would move the OOM domain off nixbot's
       # delegated eval leaf onto the whole service and put the daemon itself in
-      # the kernel's victim pool
-      # (logs/nixbot-memorymax-oom-victim.md). The match is by name, so an
+      # the kernel's victim pool. The match is by name, so an
       # unrelated hardening property such as MemoryDenyWriteExecute would also
       # be matched here and has to be admitted deliberately.
       nixbotUnit = magnetite.systemd.services.nixbot.serviceConfig;

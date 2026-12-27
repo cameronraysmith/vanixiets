@@ -35,7 +35,7 @@
 #   - a writer or a configured root that spells the root with a doubled slash,
 #     a `.` or `..` segment or a trailing slash;
 #   - a `cluster status` answer that is not one JSON object with a string or
-#     null lock_id (not JSON, an array, a number lock_id, nothing);
+#     null lock_id (not JSON, two objects, an array, a number lock_id, nothing);
 #   - jq missing from the program's PATH;
 #   - a step that fails where the program has no guard of its own (its working
 #     directory cannot be made).

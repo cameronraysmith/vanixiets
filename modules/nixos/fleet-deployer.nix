@@ -10,8 +10,8 @@
 #   makes a classical age identity (age.key) and a post-quantum one
 #   (age-pq.key, public half age-pq.pub), each only when absent, and assembles
 #   ageKeyFile from them, post-quantum first. No request hands sops either
-#   identity: a deploy uploads no secret and decrypts none. It
-#   makes one SSH key of each type in sshKeyFiles, each only when absent, so
+#   identity: a deploy uploads no secret and decrypts none. fleet-deployer-keys
+#   also makes one SSH key of each type in sshKeyFiles, each only when absent, so
 #   a new type is added beside the key in use and the deployer can be moved
 #   to it while every target trusts both. The deployer offers offeredKeyFile
 #   alone, through its SSH configuration and fleet-deploy-request's `-i`.
@@ -19,6 +19,7 @@
 #   - the keys' modes or owner differ from what the flake declares;
 #   - keys.age is held by no identity in ageKeyFile, or an identity file is
 #     missing from ageKeyFile;
+#   - age-pq.pub is not the public half of age-pq.key;
 #   - a declared SSH public half is held by none of the key files;
 #   - the offered key file does not hold keys.ssh.current.
 # - fleet-deploy-notify, started by a path unit on requests.jsonl, posts one

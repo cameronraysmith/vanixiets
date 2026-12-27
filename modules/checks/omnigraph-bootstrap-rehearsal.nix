@@ -583,7 +583,7 @@
             reject_row "rejected root gs" ${lib.getExe gsBootstrap} \
               "unsupported storage scheme in gs://${bucket}/root"
 
-            # Seeded graphs dev and ops: pending markers only on first
+            # The graphs magnetite seeds: pending markers only on first
             # initialization, written before the apply.
             run_seeded() {
               if [ "$backend" = s3 ]; then run ${lib.getExe s3SeededBootstrap}; else run ${lib.getExe localSeededBootstrap}; fi

@@ -333,9 +333,8 @@
       #
       # The source `vanixiets.secrets` entry (modules/nixos/kanidm.nix) declares
       # `restartUnits = [ "matrix-synapse.service" ]` so secret rotations
-      # automatically trigger a unit restart, defeating the LoadCredential
-      # snapshot-staleness invariant (memory reference:
-      # reference_loadcredential-snapshot-staleness).
+      # automatically trigger a unit restart. Without it the unit would keep
+      # the copy LoadCredential made at its last start.
       #
       # preStart curl-polls the kanidm root before synapse starts, mitigating
       # the synapse-boots-before-kanidm startup race. Pattern is the

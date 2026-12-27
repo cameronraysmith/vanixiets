@@ -13,9 +13,10 @@ let
     let
       inherit (config.programs.agents-md) profile;
 
-      # Strip an *.instructions.md fragment's leading YAML frontmatter block
-      # before concatenation, since apm's own compiler elides frontmatter and
-      # this generator must reproduce that behavior without depending on apm.
+      # Splits an *.instructions.md fragment into its leading YAML frontmatter
+      # block and its body. Only the body is concatenated (stripFrontmatter),
+      # since apm's own compiler elides frontmatter and this generator must
+      # reproduce that behavior without depending on apm.
       # The block is delimited by a "---" line immediately at the start of the
       # file and the next "---" line. The function fails loudly, via `throw`,
       # rather than silently emitting frontmatter when a fragment lacks the

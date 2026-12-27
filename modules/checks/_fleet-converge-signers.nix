@@ -2,9 +2,9 @@
 # changed unit or, on a Mac, a changed allowed-signers list, with stand-ins for
 # comin, systemctl and launchctl. comin restarts once, only when it started with
 # something else, and never while it deploys, is about to deploy, does not
-# answer, while a switch runs, or while the deploy record's lock is held. A wait past the bound is posted once, with its
-# reason, and outlives a failed post. Each rule has a mutant of the program
-# that must fail its case.
+# answer, while a switch runs, or while the deploy record's lock is held. A
+# wait past the bound is posted once, with its reason, and outlives a failed
+# post. Each rule has a mutant of the program that must fail its case.
 {
   pkgs,
   lib,

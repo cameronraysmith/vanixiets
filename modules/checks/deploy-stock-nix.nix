@@ -1,6 +1,6 @@
 # checks.x86_64-linux.deploy-stock-nix: what a host, a cluster or a gate
 # consumes is evaluated by the fleet's stock Nix even where `nix` is iets'
-# classic mode (lib/nix-classic.nix). Two lists, one place:
+# classic mode (modules/lib/nix-classic.nix). Two lists, one place:
 # - `programs`: each entry point and the program in it that runs `nix` from
 #   PATH (nh before activation, nixidy rendering manifests). The check builds
 #   the PATH the entry point gives the program (an app's exported prefix, the

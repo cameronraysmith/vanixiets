@@ -768,7 +768,8 @@ in
         # (modules/lib/agent-session-collector.nix) for this host, with the
         # credentials the unit loads. The unit exports over mTLS with the host's
         # otel-cert: elsewhere to otlp/mesh like the host's collector, on the
-        # ingress host to its loopback receiver otlp/loopback.
+        # ingress host to its loopback receiver otlp/loopback. Where the
+        # host sets langfuse, it also sends the spans to Langfuse Cloud.
         (lib.mkIf agentTelemetry (
           let
             langfuse = config.vanixiets.otelCollector.langfuse;

@@ -15,9 +15,9 @@
 #
 # A cf stub records each invocation's argv, working directory and the
 # cloudflare.config.ts deploy.sh wrote there. The stub then runs the pinned real
-# cf with the identical argv, so deploy.sh is judged by cf's own grammar and
-# config loading. That run is a --dry-run for `deploy` (it has no API-free mode
-# otherwise), and for every other command a real one against the loopback API
+# cf with the same argv, so deploy.sh is judged by cf's own grammar and
+# config loading. For `deploy` it appends --dry-run (cf has no other API-free
+# mode for it), and every other command is a real run against the loopback API
 # through CLOUDFLARE_API_BASE_URL. The stub fails a call the real cf rejected,
 # and one where cf asked for a confirmation: without a TTY cf aborts there, so a
 # missing --force on `previews delete` fails loudly either way.

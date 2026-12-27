@@ -253,8 +253,7 @@ for i in "${!published[@]}"; do
   composed_count=0
   expected_count=0
   if [ "${rc}" -eq 0 ] && [ "${kind}" = instructions ]; then
-    # empirically verified (see task discovery notes): a dependency-only
-    # consumer with NO first-party .apm/instructions/ of its own composes
+    # a dependency-only consumer with NO first-party .apm/instructions/ of its own composes
     # every dependency fragment into AGENTS.md fine -- no seed fragment is
     # required. what IS required is that apm.yml and apm_modules/ resolve
     # from the same directory. apm compile's project-source resolution

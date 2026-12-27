@@ -26,8 +26,10 @@
 # none. The isolated onSchedule output is pinned too (its name, filtered
 # `when`, checkout request and absent audience). nix-unit shows that an entry
 # with no trigger fails, naming every kind. It also shows that herculesCI's
-# evaluation fails, naming the effect, when a signing secret is declared by an
-# effect other than its holder, or by another trigger of the holder.
+# evaluation fails, naming the effect, when any effect declares
+# DEPLOY_SIGNING_KEY, which has no holder. For a signing secret with a holder,
+# nix-unit calls the registry's guard directly over a fixture table: it fails
+# for every effect but the holder and for another trigger of the holder.
 #
 # The live browser-evidence and flake-update registrations, read from the
 # flake's herculesCI output, are pinned too:

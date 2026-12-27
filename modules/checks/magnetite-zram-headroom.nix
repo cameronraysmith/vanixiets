@@ -7,7 +7,7 @@ let
   # The oracle is the invariant the number was chosen to satisfy, not a second
   # copy of the declaration: magnetite's compressed-swap capacity must exceed
   # the swap high-water mark measured for the `8 x 4096` nix-eval-jobs
-  # configuration in logs/magnetite-zram-headroom-experiment.md §6.2.
+  # configuration on magnetite.
   #
   # 33.68 GB (31.4 GiB) is run C1's peak `memory.swap.current`, the winning
   # configuration. Production swap before this change was a single zram0 at

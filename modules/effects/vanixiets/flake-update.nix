@@ -513,7 +513,7 @@ in
   # update of it can change stdenv and so rebuild everything, so it has a
   # program of its own that runs an hour after the other
   # (./effects.nix). flake-update takes every other root input of
-  # flake.lock, read from the lock at each run.
+  # flake.lock but playwright-web-flake, read from the lock at each run.
   flake.lib.flakeUpdateSelections =
     let
       held = [ "nixpkgs" ];

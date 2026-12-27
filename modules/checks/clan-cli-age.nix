@@ -4,7 +4,7 @@
 # age from the CLI's wrapper, and holds clan-update-ask's and the terranix
 # wrapper's scripts to exactly the clan-cli package's derivation.
 # The dev shell, fleet-deployer and the nix-builders dispatcher are held only
-# by a scan of lib/, modules/ and pkgs/ for an uncommented line naming
+# by a scan of modules/ and pkgs/ for an uncommented line naming
 # clan-core's packages outside pkgs/by-name/clan-cli and this file. The scan
 # matches text, so a spelling such as `inherit (inputs.clan-core) packages;`
 # escapes it.

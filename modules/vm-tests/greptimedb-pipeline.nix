@@ -367,8 +367,8 @@
                       sql("public", f"CREATE DATABASE IF NOT EXISTS ttl_reference_{db} WITH (ttl = '{want}')")
                       assert ttl(db) == ttl(f"ttl_reference_{db}"), (db, ttl(db), want)
 
-              # The schema job's table and pipeline, read back as the
-              # regulator and run through the store's own dry run
+              # The schema job's table, read back as the regulator, and its
+              # pipeline, run as admin through the store's own dry run
               # (src/servers/src/http/event.rs:603-690 at v1.2.1). The dry
               # run's records are shaped as the OTLP logs handler hands them
               # to a pipeline (src/servers/src/otlp/logs.rs:142-197).

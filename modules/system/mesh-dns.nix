@@ -32,9 +32,7 @@ in
   # getaddrinfo(AF_UNSPEC) for names /etc/hosts lists took 30.004-30.005 s.
   # There, mDNSResponder answered the AAAA question from the hosts file at once
   # and sent the A question to the two resolvers 8 times until it timed out at
-  # 30 s (logs/cam109-15.6-steady-before-20261118-130026.log and its
-  # -mdnsresponder.log). /etc/resolver/zt keeps `a aaaa`
-  # (modules/system/zt-dns.nix).
+  # 30 s. /etc/resolver/zt keeps `a aaaa` (modules/system/zt-dns.nix).
   # checks.x86_64-linux.darwin-mesh-resolver-flags holds every Mac to it.
   flake.modules.darwin.base-mesh-dns = {
     environment.etc."resolver/${fleet.domain}" = {

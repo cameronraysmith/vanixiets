@@ -12,8 +12,7 @@
 # /etc/resolver already point at /etc/static and are left alone, so no event
 # is raised and configd keeps the previous generation's flags and name
 # servers. After #4002 `scutil --dns` showed both zones A-only until
-# `sudo touch -h` on the two links (logs/cam109-evidence/9.10-stibnite-*.log,
-# 9.10-stibnite-after-touch-*.log).
+# `sudo touch -h` on the two links.
 #
 # Every activation therefore runs `touch -h` on each enabled environment.etc
 # entry whose target is under resolver/, which changes the link's own times

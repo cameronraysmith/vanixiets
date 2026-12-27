@@ -17,8 +17,8 @@ let
   #
   # Input names are resolved through the root node's input map rather than
   # indexed directly, because a lock node's key is not its input name once nix
-  # deduplicates: the root's "nixpkgs" is the node "nixpkgs_9" here, and any
-  # input can acquire such a suffix as the graph changes.
+  # deduplicates: the root's "nixpkgs" is a node named "nixpkgs_<n>" here, and
+  # any input can acquire such a suffix as the graph changes.
   lock = builtins.fromJSON (builtins.readFile ../../flake.lock);
   declaredRef = name: lock.nodes.${lock.nodes.root.inputs.${name}}.original.ref or null;
   dmsSrcVersion = lib.trim (builtins.readFile "${inputs.dms-src}/quickshell/VERSION");

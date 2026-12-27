@@ -9,7 +9,8 @@
 # following makes the watcher return the host with one rejected line naming
 # the cause:
 # - a wrong closure;
-# - a deployment comin does not record as done;
+# - a deployment comin does not record as done, but for one whose failed units
+#   work again, described below;
 # - a record naming another closure;
 # - a unit failed since the arm;
 # - an org.nixos.* job stopped with another status than at the arm;
@@ -34,7 +35,8 @@
 # listsJudged, statusJudged, statusHidesAll, suppressedUnread, olderSwitch,
 # neverRan, oldRunCounts, targetsHaveVersions, targetsSuffice, loopCounts,
 # stopsWaited, goneCounts, noWait, anyExit and failedBeforeCounts each fail
-# their case.
+# their case. So does the program itself in a unit whose PATH lacks nix-env
+# (unitWithoutNixEnv).
 # It also builds ./_fleet-converge-signers.nix, the restart of comin for what
 # it started with.
 {

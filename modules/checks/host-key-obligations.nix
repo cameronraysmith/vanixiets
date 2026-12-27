@@ -4,7 +4,8 @@
 # for a host absent from hostKeys. A host with no openssh generator gives no
 # failure either. The judge finds exactly one failure for a value one character
 # off, and for the value with its trailing " \n" trimmed, since that ending is
-# part of the pinned bytes.
+# part of the pinned bytes. A host whose generator has no public file gives
+# exactly one failure too.
 #
 # The per-host fact is a module assertion on every NixOS host
 # (modules/lib/host-keys.nix), which the nixos-<host> checks build. No host is

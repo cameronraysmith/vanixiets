@@ -209,8 +209,9 @@ in
       # after = [ systemd-modules-load systemd-ask-password-console ] and no ordering on
       # cryptsetup of any kind, because it is written for pools whose vdevs are ordinary
       # partitions. Here the vdev is /dev/mapper/cryptroot, produced by
-      # systemd-cryptsetup@cryptroot.service. wants (not requires) so a wrong instance name
-      # degrades to the import script's own ~60s poll loop rather than failing the boot.
+      # systemd-cryptsetup@cryptroot.service, which `after` names. A wrong instance name
+      # there orders nothing, so the import falls back to its script's own ~60s poll loop
+      # rather than failing the boot. cryptsetup.target is wanted, not required.
       # The container is named cryptroot in disko.nix, which is what fixes this unit name.
       #
       # boot.initrd.luks.fido2Support is deliberately NOT set: it selects the legacy
@@ -545,9 +546,8 @@ in
       # Nothing on this machine suspends itself on idle. Resume from suspend fails in roughly
       # one cycle in five (7 failures against 30 successes across 14 boots). The failures have
       # no identified signature: the last journal line before a failure is byte-identical to the
-      # last line before a success (logs/pyrite-resume-failure-diagnosis.md §0, §1.3, §4.4).
-      # disable-lid-wakeup above leaves the power button as the machine's only wake source
-      # (ibid. §5.2), so any failed unattended resume costs a physical trip. This is harm
+      # last line before a success. disable-lid-wakeup above leaves the power button as the
+      # machine's only wake source, so any failed unattended resume costs a physical trip. This is harm
       # reduction, not a fix: manual suspend stays available and still carries the risk.
       #
       # Both halves of each pair are set, and the -type key is the durable one. In
@@ -557,8 +557,7 @@ in
       # timeout and a "nothing" type each independently stop the idle watch from ever being
       # registered; neither merely declines to fire an already-armed watch. The -type keys are
       # kept because they still hold if a nonzero timeout is later written back into the user
-      # database, which is exactly what GNOME Settings did on 2026-09-08
-      # (logs/pyrite-graphical-session-idle-evidence.md §5). idle-delay stays 1800: the panel
+      # database, as GNOME Settings has done on this machine. idle-delay stays 1800: the panel
       # must still blank and lock at 30 minutes; only suspend is disabled.
       # gsd-media-keys intercepts the power key with a block inhibitor, bypassing
       # logind's HandlePowerKey; GNOME needs its own power-button-action = "nothing".
@@ -680,7 +679,7 @@ in
       # the thread count in machines/pyrite/facter.json rather than against
       # these literals, so a retune stays legal and an oversubscription does not.
       #
-      # Measured, not inferred (logs/pyrite-nix-concurrency-report.md): one
+      # Measured, not inferred: one
       # fixed workload of eight from-source builds (re2, fmt, capnproto,
       # ripgrep, fd, hyperfine, yaml-cpp, jq, each salted so nothing
       # substitutes) run at six (max-jobs, cores) points on this machine,

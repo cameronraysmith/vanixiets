@@ -9,8 +9,9 @@
 # matches. The command therefore removes a live server's lock as readily as a
 # dead one's (omnigraph 0.16.0, docs/user/operations/storage-failures.md;
 # crates/omnigraph-cluster/src/store.rs force_unlock). So the program itself
-# proves the lock stale before it unlocks, and clears it only when all of
-# these hold, in this order:
+# proves the lock stale before it unlocks. It takes these steps in this order,
+# ends at the first when there is no lock, and clears a lock only when every
+# later step holds:
 #   1. no lock file: exit 0, nothing run;
 #   2. the process table can be read: it lists, and every process with a
 #      command line has a readable executable and, where the next step needs

@@ -25,9 +25,9 @@ let
   # Browsers come from playwright-web-flake on both platforms. The Linux tree
   # used to be synthesised from nixpkgs chromium on the theory that Chrome for
   # Testing binaries crash in a nix build sandbox. A differential experiment on
-  # x86_64-linux disproved that (see logs/playwright-nix-architecture-survey.md
-  # and the commit that removed the wrapper). The single real sandbox failure
-  # was WebKit's missing EGL display, addressed by linuxBrowserEnv below.
+  # x86_64-linux disproved that (see the commit that removed the wrapper).
+  # The single real sandbox failure was WebKit's missing EGL display, addressed
+  # by linuxBrowserEnv below.
   playwrightBrowsers = playwrightDriver.browsers;
 
   # Linux-only browser environment. Everything here is required for the

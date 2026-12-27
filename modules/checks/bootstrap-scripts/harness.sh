@@ -110,9 +110,10 @@ row() {
 
 # rule LABEL GLOB STATUS [ACTION]: a call of LABEL whose arguments match
 # GLOB exits STATUS after ACTION. For a comma list as STATUS, the nth match
-# exits with the nth entry, the last repeating. ACTION is text to print, or
-# @installer to write a recorder at the -o path. Unmatched calls exit 0; the
-# first match wins.
+# exits with the nth entry, the last repeating. ACTION is text to print,
+# @mktemp to make a directory in the row's tmp/ and print it, @interrupt to
+# send the caller SIGINT, or @installer to write a recorder at the -o path.
+# Unmatched calls exit 0; the first match wins.
 rule() {
   printf '%s|%s|%s\n' "$2" "$3" "${4:-}" >>"$rowdir/rules/${1//\//_}"
 }

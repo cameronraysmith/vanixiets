@@ -1,7 +1,7 @@
 # niks3 binary cache service for magnetite
 #
-# Provides clan vars generators for niks3 credentials and will configure
-# the niks3 service once the flake input is added.
+# Provides clan vars generators for niks3 credentials and configures
+# the niks3 service.
 # Generators define the credential slots; values are populated via:
 #   - niks3-s3: manual `clan vars set` (R2 S3 credentials from Cloudflare dashboard)
 #   - niks3-api-token: auto-generated

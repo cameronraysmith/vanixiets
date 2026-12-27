@@ -89,11 +89,13 @@ in
       };
     };
 
-  # Every filter and transform but the prompt copy propagates its errors, so
-  # a statement that cannot run refuses the batch rather than passing it on;
-  # the prompt copy ignores its own, since the span allow-list after it drops
-  # what it would have read. The collector exports over mTLS: on the ingress
-  # host to its loopback receiver otlp/loopback, elsewhere to otlp/mesh.
+  # Every filter and transform but the prompt copy and Langfuse's propagates
+  # its errors, so a statement that cannot run refuses the batch rather than
+  # passing it on. The prompt copy ignores its own, since the span allow-list
+  # after it drops what it would have read. filter/langfuse and
+  # transform/langfuse ignore theirs too. The collector exports over mTLS: on
+  # the ingress host to its loopback receiver otlp/loopback, elsewhere to
+  # otlp/mesh. Given Langfuse's keys, it also sends the spans to Langfuse Cloud.
   flake.lib.agentSessionCollector =
     {
       hostName,

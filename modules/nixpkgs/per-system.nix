@@ -34,15 +34,14 @@
       # extend legacyPackages.${system}. lazyAttrsOf merges per-key, but
       # `lib.mkForce pkgs` claims the whole attrset at priority 50 and silently
       # drops sibling-module contributions. Per-key mkForce preserves the
-      # priority-50 win for keys we own (resolving the original collision with
-      # pkgs-by-name-for-flake-parts on key `packages`, which is a lambda in
-      # nixpkgs but an attrset in the framework). Novel keys are left at default
+      # priority-50 win for keys we own. Novel keys are left at default
       # priority for other modules to define (e.g. modules/containers exposes
       # Darwin container variants under legacyPackages to escape strict forcing
       # by `nix flake check`).
       #
-      # `packages` is excluded so pkgs-by-name-for-flake-parts can write its own
-      # attrset there without triggering a lambda/attrset type clash.
+      # `packages` is a lambda in nixpkgs and an attrset in
+      # pkgs-by-name-for-flake-parts. It is removed before the mkForce, so that
+      # the framework can write its own attrset there without a type clash.
       legacyPackages = lib.mapAttrs (_: lib.mkForce) (removeAttrs pkgs [ "packages" ]);
 
       # Custom packages via pkgs-by-name auto-discovery

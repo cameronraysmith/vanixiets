@@ -5,6 +5,8 @@
 # - no setting that names a model reaches a training provider except at the
 #   last entry of a list in backstopLists, at the review role's own site, or
 #   in task.perCallModelAllow while task.perCallModel is not off;
+# - task.perCallModelAllow is not empty while task.perCallModel is not off;
+# - no terms entry accepts a use beyond those exceptions;
 # - a list entry on a training provider is reached only after a usage limit,
 #   and its model keys an empty list;
 # - the list of a role on a training provider is empty;
@@ -12,7 +14,8 @@
 # - every required role has a list of its own;
 # - unusable providers are disabled;
 # - generate_image is off;
-# - live.endpoint names a host a local terms entry lists, with no live.apiKey;
+# - live.endpoint is an http URL on a host a local terms entry lists, with no
+#   live.apiKey;
 # - no endpoint the terms table cannot class is declared;
 # - Stencil Spotlight is off: models.noSpotlight true,
 #   spotlight.experiment.enabled false, both compaction method orders declared

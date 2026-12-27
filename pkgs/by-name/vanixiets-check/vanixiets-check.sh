@@ -32,7 +32,8 @@ EOF
 # Every lane evaluates with the evaluating host's nix-eval-jobs, which its memory
 # in flake.lib.hosts makes iets (bounded in workers and, on Linux, per-worker
 # memory, with nix-eval-jobs-stock beside it) or stock (modules/README.md,
-# Evaluators). The lane says which it used.
+# Evaluators). A local evaluation says which it used; a remote one names only the
+# host.
 #
 # The native system builds locally into the local store. Any other system is
 # routed with --remote <host> --no-download, so the remote store is populated and

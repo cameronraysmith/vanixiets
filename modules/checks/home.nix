@@ -1,7 +1,7 @@
 # Home-manager activationPackage build-realization checks.
 #
 # Wires each homeConfigurations."<user>@<system>" activationPackage as a flake
-# check, closing the silently-no-op build gap reported in bead nix-144.4. The
+# check, so that a home that does not build fails the checks. The
 # activationPackage is the already-built derivation that `home-manager switch`
 # activates, so binding it as a check following ironstar's package-as-check
 # idiom (modules/rust.nix:249-251) exercises the full home closure per system.
@@ -36,8 +36,6 @@
 # which changed the derivation hash and broke drvPath equality with what
 # `home-manager switch` actually evaluates. The check then built one drv and
 # activation built another, and CI cache fills could not serve activation back.
-#
-# Closes: nix-144.4
 {
   config,
   self,

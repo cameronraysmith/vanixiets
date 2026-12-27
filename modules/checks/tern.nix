@@ -4,6 +4,12 @@
 # - fish only on a session host;
 # - the two widths app-owned;
 # - the package and its desktop entry on a Linux viewer only;
+# - the session agent on a Mac that is a viewer and a session host, and nowhere
+#   else;
+# - that agent under the label and command Tern looks for, listening on the
+#   mesh address alone, without a relay;
+# - that agent with its keys file in the store and the declared state
+#   directory;
 # - nothing delivered where viewer is false or no record exists.
 #
 # The comparisons run in the builder.

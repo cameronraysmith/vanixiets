@@ -19,7 +19,10 @@
 # write is the control that the write probe can observe success.
 #
 # shared-reference-tree-migration establishes the tag fetches of updates, whose
-# fixture its migration case reuses, and migration. An administrator's tree
+# fixture its migration case reuses, and that an update makes the commits it
+# brought in readable, while a read the writer did not prepare fails at once. It
+# also establishes that lazygit's start-up fetch is off beneath the shared root,
+# and migration. An administrator's tree
 # moves in place unless an entry carries an ACL. The move drops setuid, and its
 # rollback is exact, including records in the earlier tool's format and a
 # rollback resumed after a failure. A non-administrator's tree is refused and
