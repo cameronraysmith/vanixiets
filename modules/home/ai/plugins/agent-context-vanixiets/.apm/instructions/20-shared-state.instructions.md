@@ -33,10 +33,7 @@ Sessions sharing one checkout run every jj command that mutates the repository o
 
 ## People's Macs
 
-No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) without the repository owner's explicit go for that step.
-A task whose verification is such a step cites that go.
-A system-level effect is one that reaches beyond the acting account's own home, preferences and keychain: another account, privacy grants, the system's accounts and groups, launchd's system domain, `/etc`, or the boot.
-A passing darwin clone test may stand in for the go once clone tests exist and one covers the step; today none does (`modules/README.md` §On-demand darwin clone tests).
+No live step whose effects reach beyond the acting account's own home, preferences and keychain runs on a person's Mac without the repository owner's explicit go for that step: read `modules/README.md` §Live steps on a person's Mac first.
 
 ## Where runtime tests run
 
@@ -50,18 +47,15 @@ The enormous tests, `fleet-ingress-outage` and `devloop-ingest-reconcile`, run w
 ## Evaluators and builds
 
 A host's memory decides whether its `nix-eval-jobs` is iets or stock; `modules/README.md` §Evaluators has the per-host table, how to tell which one runs, and what iets refuses.
-The lock serializes only the evaluations that take it, and only the lock-wrapped names do: the host's `nix-eval-jobs` and `nix-eval-jobs-stock`, and the same packages `just nix eval-identity` builds from a commit's host configuration.
-`nix-eval-jobs: waiting for the host evaluation lock held by …` every 30 seconds is queueing behind nixbot or another user, not a hang; a second evaluation beside it only queues too.
-On a NixOS host, run a many-attribute evaluation (nix-eval-jobs or iets over a check set or a host set) only through the host's `nix-eval-jobs` or `nix-eval-jobs-stock` as PATH resolves them, as `just check-fast` does, or through `just nix eval-identity`, never an unwrapped evaluator called by its store path or built from a flake, which takes no lock and runs beside nixbot's evaluation.
-On magnetite a many-attribute evaluation needs 14 to 18 GiB of the host's 30 GiB, so two do not fit.
-Evaluation cost is measured not on magnetite but in a memory-limited scope on a host whose bound leaves headroom.
+Before a many-attribute evaluation, read `modules/README.md` §Running a large evaluation, and stopping a process.
+On a NixOS host, start one only through the host's own `nix-eval-jobs` or `nix-eval-jobs-stock`, `just check-fast` or `just nix eval-identity`, never through an evaluator's store path or a flake.
+On a Mac, start one only when no other is running.
 
 Builds have their own lock: on a NixOS host with the evaluation lock, run every build you start in a shell there, as root or as yourself, through `nix-build-locked`, e.g. `nix-build-locked nix build --no-link .#checks.x86_64-linux.<name>`.
 It may wait, and exits 75 without building when it gives up (`modules/README.md` §The build lock).
 While a round of builds runs, copy nothing large to a builder's store and delete nothing large from it: that holds up all builds.
 
-The Macs have no evaluation lock, and several agents run at once on them, so their evaluations add up: before a many-attribute evaluation on a Mac, check `pgrep -fl '(^|/)(nix-eval-jobs(-stock)?|iets)( |$)'` and wait for a running one rather than start a second.
-Never stop a process by name or pattern (`pkill`, `killall`, `kill $(pgrep …)`): end only a process whose pid you started yourself, and never an evaluation you did not start.
+Never stop a process by name or pattern, except in a written repair step: end only one you started yourself, by its pid, and never an evaluation somebody else started (the same section).
 
 Before the first deploy or home activation that carries a new `iets`, its source diff is read, and when that diff touches what decides a derivation, `just nix eval-identity` first passes at the bump's commit (`modules/README.md` §Validating a lock bump).
 Run it too on any change to how a host chooses, bounds, locks or wraps its evaluator.

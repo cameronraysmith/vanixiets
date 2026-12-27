@@ -15,7 +15,7 @@ A file must also be tracked by git before a flake build can see it, because flak
 This document is the map.
 It says what kinds of thing the tree holds and where each lives, where a new addition goes, where order is written, and how a named module reaches a configuration.
 It also lists the read-only commands that answer what a configuration is composed of.
-Reference sections follow for the host registry, secrets, shared CLI tools, evaluators and the build lock, gated checks, fleet obligations, runtime tests and remote builders.
+Reference sections follow for the host registry, secrets, shared CLI tools, evaluators and the build lock, gated checks, fleet obligations, runtime tests, live steps on a person's Mac and remote builders.
 
 ## The unit: a named module, grouped by concern
 
@@ -260,16 +260,7 @@ Stock stays beside it as `nix-eval-jobs-stock`; a host without a bound keeps sto
 A host's PATH changes only when that host is deployed, so a server can still have stock as `nix-eval-jobs` after the change reached `main`.
 `command -v nix-eval-jobs-stock` succeeds only where `nix-eval-jobs` is iets, which is also how the recipes decide: `just check-ifd` and the local lane of `just check-fast` print `evaluating ... with iets` or `with stock`, while the remote lane prints only `with its nix-eval-jobs`, so run the same `command -v` over ssh to learn what a remote has.
 
-Every NixOS host imports `nixos/nix-eval-lock.nix`, enabled wherever iets is (an assertion), and both names are lock-wrapped, because iets fails a whole evaluation when the OOM killer takes one worker.
-On the NixOS hosts both evaluator names take a host-wide evaluation lock, so a remote run may print `nix-eval-jobs: waiting for the host evaluation lock held by ...` every 30 seconds while nixbot or another user evaluates.
-That is queueing, not a hang, and a second evaluation started beside it only queues too.
-The lock serialises only the evaluations that go through these names, and the same packages `just nix eval-identity` builds from a commit's host configuration; an evaluator called by its store path or built from a flake takes no lock.
-On magnetite a many-attribute evaluation needs 14 to 18 GiB of the host's 30 GiB, so two at once do not fit: on 2026-11-27 one called by its store path ran beside nixbot's and the host reset.
-
 On darwin, `darwin/nix-eval-jobs.nix` installs both names at system level.
-The Macs have no evaluation lock, and several agents run at once on them, so their evaluations add up: before starting a many-attribute evaluation on a Mac, check `pgrep -fl '(^|/)(nix-eval-jobs(-stock)?|iets)( |$)'` and wait for a running one rather than start a second.
-The pattern is anchored to the program name because `pgrep -f` matches a regular expression against whole command lines, and a bare `iets` matches `vanixiets` in the command line of every agent session started in this repository.
-
 Homes install whatever their host chose (`home/development/nix-tools.nix`), so the user profile never shadows it; a standalone home gets stock.
 
 | host | memory | evaluator | bound | lock |
@@ -281,6 +272,21 @@ Homes install whatever their host chose (`home/development/nix-tools.nix`), so t
 | stibnite | 64 GiB | iets | 3 workers | none on darwin |
 | argentum, rosegold | 8 GiB | iets | 1 worker | none on darwin |
 | blackphos | unknown (reserved name, no machine) | stock | | none |
+
+### Running a large evaluation, and stopping a process
+
+Every NixOS host imports `nixos/nix-eval-lock.nix`, enabled wherever iets is (an assertion), and both names, `nix-eval-jobs` and `nix-eval-jobs-stock`, are lock-wrapped, because iets fails a whole evaluation when the OOM killer takes one worker.
+So a run there, or a remote run on such a host, may print `nix-eval-jobs: waiting for the host evaluation lock held by ...` every 30 seconds while nixbot or another user evaluates.
+That is queueing, not a hang, and a second evaluation started beside it only queues too.
+
+On a NixOS host, run a many-attribute evaluation (a check set or a host set) only through these two names as PATH resolves them, as `just check-fast` does, or through `just nix eval-identity`, which builds the same locked packages from a commit's host configuration.
+Never call an evaluator there by its store path or build one from a flake: it takes no lock and runs beside nixbot's evaluation.
+On magnetite a many-attribute evaluation needs 14 to 18 GiB of the host's 30 GiB, so two at once do not fit: on 2026-11-27 one called by its store path ran beside nixbot's and the host reset.
+
+The Macs have no evaluation lock, and several agents run at once on them, so their evaluations add up: before starting a many-attribute evaluation on a Mac, check `pgrep -fl '(^|/)(nix-eval-jobs(-stock)?|iets)( |$)'` and wait for a running one rather than start a second.
+The command is for looking only.
+Never stop a process by name or pattern, except in a written repair step; end only one that you started yourself, by its pid, and never an evaluation that somebody else started.
+The pattern is anchored to the program name because `pgrep -f` matches a regular expression against whole command lines, and a bare `iets` matches `vanixiets` in the command line of every agent session started in this repository.
 
 ### Measurements behind the bounds
 
@@ -1341,12 +1347,14 @@ On a Mac the driver runs with the priority of an ordinary program instead of nix
 `just cluster up <name>` starts the same machines and leaves them running until Ctrl-C, which removes them and all they stored. It prints a kubeconfig, an ssh command for a shell on the server and, for `local`, the pages' addresses, such as `https://greptimedb.127.0.0.1.sslip.io:8443/dashboard/`, which any browser on that computer opens. sslip.io answers with the address in the name, 127.0.0.1, whose port 8443 leads to the gateway; the port is open to that computer only. A browser warns about the certificate, because the cluster makes its own root at each start.
 What `up` changes in the machines stands under the test's `interactive` options (`modules/clusters/visit.nix`, `modules/clusters/local/tests/default.nix`), so the test itself stays as it is.
 
-## On-demand darwin clone tests
+## Live steps on a person's Mac
 
 No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) without the repository owner's explicit go for that step.
 A task whose verification is such a step cites that go.
 A system-level effect is one that reaches beyond the acting account's own home, preferences and keychain: another account, privacy grants, the system's accounts and groups, launchd's system domain, `/etc`, or the boot.
-A passing clone test may stand in for that go once clone tests exist and one covers the step; today none does.
+A passing darwin clone test (the next section) may stand in for that go once clone tests exist and one covers the step; today none does.
+
+## On-demand darwin clone tests
 
 A darwin clone test runs in a disposable macOS virtual machine on stibnite, cloned from a suspended base and deleted after the run.
 Tests are declared as `darwinVmTests.aarch64-darwin.<name>` (`vm-tests/darwin/default.nix`): a reduced nix-darwin configuration of the fleet's modules with fixtures, a script, mutants the script must fail, and the packages a passing run records.
