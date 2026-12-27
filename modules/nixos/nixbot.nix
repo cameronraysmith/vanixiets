@@ -78,6 +78,14 @@ in
   # sharing a build got no build_finished, so a required status set by one
   # never came and the queue waited for ever. The shared-build-events patch
   # delivers the events to each sharing head once, after the two before it.
+  #
+  # A pushed tag runs the tagged commit's own effects, and the commit need
+  # not be on main. nixbot asks a secret's `condition` only for an effect
+  # that declares a secretsMap, so an effect without one could read a secret
+  # limited to the default branch: the secret-conditions patch asks it for
+  # every effect. Its log line then also names a pushed tag, which
+  # queue-bypass-probe reads.
+  #
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
   #
@@ -94,6 +102,7 @@ in
     ./nixbot-pushed-branch.patch
     ./nixbot-shared-build-effects.patch
     ./nixbot-shared-build-events.patch
+    ./nixbot-secret-conditions.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with
@@ -104,6 +113,40 @@ in
   # succeed, so the patch asks the store once which it holds and skips the
   # rest. Without `nix-store` on the uploader's PATH it queries them all.
   flake.lib.niks3ClientPatches = [ ./niks3-realisation-lookup.patch ];
+
+  # The projects held enabled or disabled at every start of nixbot, over the
+  # web page's switch. nixbot builds a repository and runs its effects while
+  # its row in `projects` is enabled. Taking its name off repoAllowlist does
+  # not stop that: it only ends the row's updates (nixbot/repos.py), and events
+  # are matched by GitHub's repository id, which a rename and a transfer keep,
+  # so the rows are named by it. sciexp/ironstar is written from
+  # sciexp/orbifold, whose builds cover its content, and its own effects would
+  # deploy sites and release packages from what is written there.
+  flake.lib.nixbotProjects = [
+    {
+      id = "807284872";
+      names = [ "cameronraysmith/vanixiets" ];
+      enabled = true;
+    }
+    {
+      id = "1118588280";
+      names = [ "sciexp/ironstar" ];
+      enabled = false;
+    }
+  ];
+
+  # A new database has no `projects` before nixbot's first start.
+  flake.lib.nixbotProjectsSql = lib: projects: ''
+    SELECT to_regclass('projects') IS NOT NULL AS migrated \gset
+    \if :migrated
+    UPDATE projects SET enabled = held.enabled, updated_at = now()
+    FROM (VALUES ${
+      lib.concatMapStringsSep ", " (p: "('${p.id}', ${lib.boolToString p.enabled})") projects
+    }) AS held (id, enabled)
+    WHERE forge = 'github' AND forge_repo_id = held.id
+      AND projects.enabled <> held.enabled;
+    \endif
+  '';
 
   flake.modules.nixos.nixbot =
     {
@@ -250,6 +293,9 @@ in
           # Everything built for a repository on this list, a private one
           # included, is uploaded to a cache that anyone can read; nixbot
           # hides only a private repository's pages and logs.
+          # Every name in flake.lib.nixbotProjects stays here, a repository
+          # that is never built included: discovery deletes a disabled row it
+          # no longer finds, and its builds and logs with it.
           repoAllowlist = [
             "cameronraysmith/vanixiets"
             "sciexp/ironstar"
@@ -399,28 +445,18 @@ in
         config.services.nixEvalLock.wrap config.vanixiets.nixbot.ietsEvaluator
       );
 
-      # nixbot builds and runs effects for a repository while its row in
-      # `projects` is enabled. Taking its name off repoAllowlist does not stop
-      # that: it only ends the row's updates (nixbot/repos.py), and events are
-      # matched by GitHub's repository id, which a transfer keeps. So the row
-      # named here is set at each start, over the web page's switch. A name
-      # must stay on the allowlist while its row is disabled: discovery deletes
-      # a disabled row it no longer finds, and its builds and logs with it.
+      # flake.lib.nixbotProjects; checks.x86_64-linux.nixbot-projects runs it.
       systemd.services.nixbot.serviceConfig.ExecStartPre =
-        let
-          vanixiets = {
-            id = "807284872";
-            enabled = true;
-          };
-        in
-        "${lib.getExe' config.services.postgresql.package "psql"} -X -q -v ON_ERROR_STOP=1 -h /run/postgresql -d nixbot -f ${pkgs.writeText "nixbot-project-enabled.sql" ''
-          SELECT to_regclass('projects') IS NOT NULL AS migrated \gset
-          \if :migrated
-          UPDATE projects SET enabled = ${lib.boolToString vanixiets.enabled}, updated_at = now()
-          WHERE forge = 'github' AND forge_repo_id = '${vanixiets.id}'
-            AND enabled <> ${lib.boolToString vanixiets.enabled};
-          \endif
-        ''}";
+        "${lib.getExe' config.services.postgresql.package "psql"} -X -q -v ON_ERROR_STOP=1 -h /run/postgresql -d nixbot -f ${pkgs.writeText "nixbot-projects.sql" (flakeLib.nixbotProjectsSql lib flakeLib.nixbotProjects)}";
+
+      assertions = [
+        {
+          assertion = lib.all (name: lib.elem name config.services.nixbot.github.repoAllowlist) (
+            lib.concatMap (project: project.names) flakeLib.nixbotProjects
+          );
+          message = "nixbot: every name in flake.lib.nixbotProjects must stay on repoAllowlist, or nixbot deletes a disabled project with its builds and logs.";
+        }
+      ];
 
       services.nixbot.packages.nixbot =
         options.services.nixbot.packages.nixbot.default.overridePythonAttrs
