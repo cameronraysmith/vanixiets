@@ -19,7 +19,8 @@ Only when the work needs one of its own:
 - two states are compared side by side.
 
 Whether a change has such a need is a property of the change, so confirm the choice at the apply gate from its Risks and Open Questions.
-Read `jj-version-control` §"Worktree interop" and the page it names before you create or remove a tree: they have the choice between a jj workspace and a git worktree, who owns a branch, how work comes back, and which git commands destroy work in the shared checkout.
+Read `jj-version-control` §"Worktree interop" and the page it names before you create or remove a tree.
+They describe the choice between a jj workspace and a git worktree, who owns a branch, how work comes back, and which git commands destroy work in the shared checkout.
 
 ## Where the harness asks first
 

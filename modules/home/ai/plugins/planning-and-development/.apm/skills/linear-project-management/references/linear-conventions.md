@@ -38,6 +38,7 @@ A question about a piece of work is answered in Linear, and a question about a s
 
 The two touch where the first checked step, the verification record or the archive implies a Linear state.
 An agent that crosses such a point moves the issue at once, so that Linear can be relied on.
-A write that failed is a fault to repair, not an accepted delay: say so in the session's report, with the issue and the state it should have, and repeat it at the next opportunity unless the issue has moved since.
+A write that failed is a fault to repair, not an accepted delay.
+So say in the session's report that the write failed, with the issue and the state it should have, and repeat the write at the next opportunity unless the issue has moved since.
 Where the two disagree for any other reason, for example because a person moved the issue, report the disagreement and change neither side to fit the other.
 `openspec-linear-sync` has the mechanics.

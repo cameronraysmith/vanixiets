@@ -18,7 +18,8 @@ Omitting the selector can resolve through environment or config credentials befo
 
 Never run mutating `linear auth` commands (`linear auth login`, `linear auth logout`, `linear auth default`, `linear auth migrate`, or any auth subcommand that writes credentials).
 Never run `linear auth token`: it prints the key or access token, which then stands in the transcript.
-Where credentials are managed declaratively, they can be a read-only (0400) inline `credentials.toml` rendered from an encrypted source (flat `<workspace> = "<api-key>"` keys plus a top-level `default = "<workspace>"`), and a mutating `linear auth` fails against that file; where the store is writable, it can change which workspace every later command reaches.
+Where credentials are managed declaratively, they can be a read-only (0400) inline `credentials.toml` rendered from an encrypted source (flat `<workspace> = "<api-key>"` keys plus a top-level `default = "<workspace>"`), and a mutating `linear auth` fails against that file.
+Where the store is writable, a mutating `linear auth` can change which workspace every later command reaches.
 linear-cli also supports an OS-keyring credential mode (macOS Keychain via `/usr/bin/security`; Linux secret-tool/libsecret; Windows CredentialManager), so find out which mode is in use before concluding anything from an inline file that is present or missing.
 Treat the auth surface as read-only: `linear auth whoami` confirms identity, nothing more, and `linear auth list` shows the stored workspaces.
 
@@ -37,7 +38,7 @@ The credential precedence has five tiers, highest first:
 4. The `workspace` option: `LINEAR_WORKSPACE` from the process environment, then from a `.env` file, then project config, then global config; a nonempty result resolves in the credentials store and an unknown one fails the same way as tier 3.
 5. The `credentials.toml` `default` key, or the only stored workspace when the file stores exactly one.
 
-`LINEAR_WORKSPACE` resolves at tier 4 — above the `credentials.toml` default but below `--workspace` and below the API-key tiers; a `whoami` run with a bogus `LINEAR_WORKSPACE` plus a valid `--workspace` reports the flag's workspace.
+`LINEAR_WORKSPACE` resolves at tier 4, above the `credentials.toml` default but below `--workspace` and below the API-key tiers; a `whoami` run with a bogus `LINEAR_WORKSPACE` plus a valid `--workspace` reports the flag's workspace.
 Because tier 4 sits under tier 3 and tiers 1-2, a `--workspace` flag or an `api_key` silently outranks whatever `LINEAR_WORKSPACE` names, and because it is an environment variable it can be set out from under you.
 A gate keyed on `LINEAR_WORKSPACE` therefore gives a false sense of which workspace a mutation will actually hit.
 
@@ -50,7 +51,8 @@ Before running the `linear auth whoami` gate, assert that both `LINEAR_API_KEY` 
 `LINEAR_API_KEY` is tier 1; without the selector it chooses the credentials, and with the selector it causes an error, so refuse to proceed while it is present.
 linear-cli refuses with exit status 2 and `Cannot use --workspace while LINEAR_API_KEY is set` when a nonempty `LINEAR_API_KEY` from the process environment or a `.env` file meets a nonempty `--workspace`.
 `LINEAR_WORKSPACE` is tier 4 and env-overridable, so it too must be unset to keep the gate keyed on the explicit workspace and confirmed credentials.
-The shell-env assertion is necessary but not sufficient: `load_env` reads `.env` from the working directory, or when that is absent from the repository root (the nearest ancestor holding `.git` or a `.jj` directory), and injects `LINEAR_*` keys the process environment does not already set into its process, invisible to a shell check; `LINEAR_IGNORE_ENV_FILE=1` turns that off.
+The shell-env assertion is necessary but not sufficient: `load_env` reads `.env` from the working directory, or when that is absent from the repository root (the nearest ancestor holding `.git` or a `.jj` directory).
+From that file it injects `LINEAR_*` keys the process environment does not already set into its process, invisible to a shell check; `LINEAR_IGNORE_ENV_FILE=1` turns that off.
 The parser accepts leading whitespace, an optional `export`, and whitespace around `=`; the assertion below rejects those forms for both credential variables in both candidate files.
 A nonempty `api_key` in a config file (tier 2) passes this assertion and overrides `--workspace` without an error, so only the workspace that `whoami` reports shows it.
 

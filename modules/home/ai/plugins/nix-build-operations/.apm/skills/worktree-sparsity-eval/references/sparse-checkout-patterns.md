@@ -1,7 +1,7 @@
 # Sparse checkout path patterns
 
 Guidance for choosing paths with `git sparse-checkout set` after initializing `--cone` mode.
-Cone mode operates at directory granularity — you include entire directories, not individual files.
+Cone mode operates at directory granularity: you include entire directories, not individual files.
 Files in the repository root are always included.
 
 ## General heuristic
@@ -16,9 +16,9 @@ Nix flake repos (like nixpkgs) typically need:
 
 - Root is always included (covers `flake.nix`, `flake.lock`)
 - Target package path, e.g. `pkgs/by-name/he/hello/`
-- `lib/` — most packages reference nixpkgs lib functions
-- `pkgs/stdenv/` — if the package uses stdenv internals
-- `pkgs/build-support/` — for common builders (fetchurl, fetchFromGitHub, etc.)
+- `lib/`: most packages reference nixpkgs lib functions
+- `pkgs/stdenv/` if the package uses stdenv internals
+- `pkgs/build-support/` for common builders (fetchurl, fetchFromGitHub, etc.)
 
 Example for editing a package in nixpkgs:
 
