@@ -15,7 +15,7 @@ Why a role exists and how its tool is used stand in the skill that each entry na
 
 | Page | Roles | Choices today |
 |---|---|---|
-| [`specification-and-evidence.md`](specification-and-evidence.md) | Specification, comparing code with it, tests, models of a design, proofs | Lean 4, proptest, cargo-nextest, TLA+, Veil, Charon and Aeneas |
+| [`specification-and-evidence.md`](specification-and-evidence.md) | Specification, comparing code with it, tests, models of a design, proofs | Lean 4, proptest, cargo-nextest, Veil, Charon and Aeneas |
 | [`application.md`](application.md) | A service or tool in Rust: domain types, decisions, stored and sent forms, state, long-running work, access rules, its surfaces | Rust, nutype, fmodel-rust, serde, Turso, duroxide, Cedar, axum, clap, rmcp |
 | [`data.md`](data.md) | Tables, queries, what was built from what, formats from outside | Arrow, Lance, DataFusion, a ledger table |
 | [`models-and-computation.md`](models-and-computation.md) | Simulation, inference, trained networks, rented machines | Python as the interface, Julia, JumpProcesses.jl, BayesFlow on JAX, Burn |
@@ -57,7 +57,7 @@ Why a role exists and how its tool is used stand in the skill that each entry na
 | Is a retry harmless? | L9, retry | Unique keys in Turso, duroxide activities | Tests that repeat after another write, and after a crash |
 | Is this result current, and what made it? | L10, rebuild | A ledger table, Nix store paths | Rebuild and compare |
 | How likely is it right, and what do two such claims give together? | L11, evidence | The diagnostics of the inference library, which give one part its probability | Calibration and coverage, each with the data it used |
-| Does it survive every order of events? | no numbered law | TLA+, Veil | Model checking, then a proof where earned |
+| Does it survive every order of events? | no numbered law | Veil | Model checking, then a proof where earned |
 | Who may do this? | no numbered law | Cedar | Tests of the policy |
 | How is it served? | L5 at each surface | axum, Datastar, clap, rmcp | One test through the whole path |
 | Does every clause have a check that can fail? | no numbered law | Nix flake checks, GreptimeDB, Perses | A planted fault per check; alerts |
