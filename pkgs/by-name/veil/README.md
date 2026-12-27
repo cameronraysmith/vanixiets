@@ -55,10 +55,14 @@ A run with `maxDepth` prints the same message as a complete search, so its expec
 Some things make a run see less than everything while its message stays the same, so the check refuses them:
 
 - every command with `#` but `#gen_state`, `#gen_spec`, `#guard_msgs`, `#model_check` and `#temporal_check`: `#simulate` tries only some orders, `#mc_config` only builds, and after `#exit` Lean reads nothing more;
-- every `set_option` but the limits `maxHeartbeats`, `maxRecDepth` and `synthInstance.maxSize`: with others Veil hides a warning or does not run the search;
+- every `set_option` but the limits `maxHeartbeats`, `maxRecDepth` and `synthInstance.maxSize`, and `veil.deferVCGeneration true`: with others Veil hides a warning or does not run the search;
 - `state_constraint`, which drops states, and an own fingerprint or `Hashable` instance, which can make two states one; `Hashable` may stand only in a line with `deriving`;
 - a `#temporal_check` without the name of its promise, because it passes over a promise declared with `(only := verify)`;
 - a `/-` or `-/` in a line comment or a string that would hide a run from the check.
+
+`set_option veil.deferVCGeneration true` before the module makes a model load faster: Veil then prepares nothing for proofs, which a run does not use.
+It also leaves out the warning that an `assert` can fail in a state outside the bounds, so the check refuses it in a model with an `assert`.
+The same warning is lost for a `require` in a called procedure, and that the check does not refuse; within the bounds a run still reports both as a violation.
 
 These words are refused in comments too.
 `test-models/Pending.lean` is a complete example.

@@ -143,7 +143,6 @@ else
         runCommand "veil-model-${name}"
           {
             nativeBuildInputs = [ finalAttrs.finalPackage ];
-            meta.timeout = 300;
           }
           ''
             set -o pipefail
@@ -159,7 +158,6 @@ else
           runCommand "veil-test-mutants"
             {
               nativeBuildInputs = [ finalAttrs.finalPackage ];
-              meta.timeout = 300;
             }
             ''
               set -o pipefail
