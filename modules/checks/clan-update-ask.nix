@@ -151,7 +151,7 @@
         def t: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
         .[0] | .host == $host and .kind == "hold" and .by == $by and .session == "hand"
           and .commit == $rev and .closure == "${deployed}" and (.hold | test("^[0-9a-f]{12}$"))
-          and ((.until | t) - (.ts | t) - 7200 | if . < 0 then -. else . end) <= 5
+          and ((.until | t) - (.ts | t) - 86400 | if . < 0 then -. else . end) <= 5
       '';
       older = "/nix/store/66666666666666666666666666666666-darwin-system-beta";
       deployingHost = import ./_deploying-host.nix { inherit pkgs lib; };

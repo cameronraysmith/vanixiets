@@ -156,8 +156,10 @@ fi
 # runs, and its commit and closure are what attribute the deployed commit to
 # the host afterwards. It is the line fleet-deploy-request writes, with the
 # session `hand`, which the deployer reserves for a person's own deploys. It
-# lasts until the update ends; `until` bounds a run that dies before that, and
-# covers the wait for comin and the update. It is appended as root through the
+# lasts until the update ends; `until` bounds a run that dies before that. It
+# must outlast every run, since a release is accepted once it passes: after the
+# wait for comin, clan evaluates, builds and switches in one command, which
+# leaves no moment to renew the hold. It is appended as root through the
 # record's helper. A host whose system predates the helper runs no gate, so it
 # is activated without a hold.
 append=/run/current-system/sw/bin/deploy-record-append
@@ -203,7 +205,7 @@ judge() {
 hold=
 if ssh "$target" test -x "$append"; then
   hold=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
-  expires=$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%S.%3NZ)
+  expires=$(date -u -d '+24 hours' +%Y-%m-%dT%H:%M:%S.%3NZ)
   # The line can be there though the answer was lost.
   held=1
   if ! record "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$person" --arg commit "$rev" \

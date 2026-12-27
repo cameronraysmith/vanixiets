@@ -28,10 +28,11 @@ Before it activates, a deploy appends a hold line to the host's deploy record, 2
 When an older deploy of the host has not finished, meaning its hold is active and its system was not activated since, the new one releases its own hold, activates nothing and ends busy, naming the older hold.
 Otherwise it waits until no rollback watcher of an earlier deploy or convergence runs on the host and comin there has no evaluation, build or deployment in progress (a host without comin counts as idle).
 It activates only while its own hold is active and its own rollback watcher runs on the host, so a deploy whose hold someone released, or whose host restarted in between, ends failed with nothing activated.
+
 While any hold on the host is active, comin's gate converges nothing there, so the session can keep working on what it deployed.
 A hold ends only when it expires or is released; a merge to `main` does not end it.
 `release <host>` ends every active hold on the host that its caller may release: for a session the holds it set (the same requester and the same `--session`), for the person steering, through their steering key, which releases holds and deploys nothing, all of them.
-Neither ends the hold of a hand deploy that has not finished; it ends with that deploy or expires, 2 h after it was set.
+Neither ends the hold of a hand deploy that has not finished; it ends with that deploy or expires, 24 h after it was set.
 While a deploy of the host holds its lock, a release ends busy.
 A deploy that ends without activating (busy, or failed before or during the activation while the host is read running another system) releases its own hold, and says so; one whose host runs the new system, or cannot be read, after a failed activation keeps it.
 
@@ -40,9 +41,10 @@ Until then a restart returns the host to the system it started from before, and 
 The step gives way when another deploy's hold followed this one's, or when the host runs another system by then: the deploy ends failed, saying that a later deploy took over.
 When a rollback watcher on the host had ended failed, the first line of the log names it, because a return to an earlier system may not have completed.
 
-A person's own `just host update-ask <host>` holds the host too, with the session `hand`, only while it runs: it releases the hold when its update ends, activated or not, and the hold expires after 2 h if the run dies or the host no longer answers.
+A person's own `just host update-ask <host>` holds the host too, with the session `hand`, only while it runs. It releases the hold when its update ends, activated or not, and the hold expires after 24 h if the run dies or the host no longer answers.
 It gives way to an older unfinished deploy as well, and then prints how to tell whether that deploy is dead and, for a deploy through the fleet deployer, the command that releases its hold as root on the host and what follows from running it.
 Only an account holding a root key can run the update, because it uploads the host's stored machine key, which only the root keys and the recovery key open; the fleet deployer opens no machine key and uploads nothing.
+
 It runs `with-root-key --alone clan machines update <host>` from a clean clone of `main` as it has just fetched it from the source setting's repository (`modules/lib/_fleet-source.nix`) with your own git credentials, for cinnabar, magnetite, pyrite, argentum and rosegold, and asks for the key's PIN and one touch.
 It stops before building anything where no root identity is available, as in an agent's session elsewhere, and where the fetch fails, since the local `origin/main` may be older and hold an earlier machine key.
 It refuses a `main` that does not descend from the floor in `modules/lib/secret-rotation/_activation-floor.nix`, the one `vanixiets-activate --rev` has, and refuses to update when the clone is no longer the fetched commit unchanged.
@@ -50,6 +52,7 @@ The recipe also runs the program of the `main` it fetches: the local `origin/mai
 A checkout whose working tree predates `--from-main` still has the old recipe, which runs the program of its local `origin/main` directly; when that `origin/main` predates the fetch too, the deploy gets neither the fetch nor the floor and nothing says so.
 The protection starts at the first checkout whose working tree has the recipe with `--from-main`.
 The fetches leave the checkout's refs as they are.
+
 A Mac whose configuration has a `launchd.user.agents` entry activates only while its primary user is logged in at its desktop, because nix-darwin loads those agents in that user's desktop session and otherwise aborts the activation partway; `update-ask` refuses such a Mac before building or holding it, and nix-darwin PR [#1759](https://github.com/nix-darwin/nix-darwin/pull/1759) would remove the condition.
 A Mac's activation restarts its tincr daemon whenever its mesh host files change, and clan runs that activation in the foreground of the ssh session, so a remote deploy of a Mac whose change touches its mesh host files goes over a path outside the mesh, the Mac's LAN address set as its `HostName` in `~/.ssh/custom_config`, with ssh keep-alives (`ServerAliveInterval`).
 `hand` is a reserved session name that no request may use.

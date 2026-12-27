@@ -4,7 +4,8 @@
 [Deploy delegation](../../../packages/docs/src/content/docs/development/operations/deploy-delegation.md) describes the hold it writes.
 
 The hold lasts while the command runs: it is written before the wait below and released when the update ends, whether that activated or not.
-Its expiry, 2 h after it was written, bounds a run that dies or can no longer reach the host.
+Its expiry, 24 h after it was written, bounds a run that dies or can no longer reach the host.
+It must outlast every run, because the host takes a release once it passes, and clan evaluates, builds and switches in one command.
 
 When an older deploy of the host has not finished, the command releases its own hold, activates nothing and exits 4.
 It then prints how to tell whether that deploy is dead, the command that releases its hold, and that hold alone, as root on the host, and what follows from running it.

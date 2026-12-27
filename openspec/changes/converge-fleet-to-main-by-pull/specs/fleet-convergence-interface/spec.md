@@ -622,7 +622,7 @@ A hold's `until` SHALL be 24 h after its `ts` by default. `deploy <machine> [<co
 
 `release <machine> [--session <id>]` SHALL append one release line for every active hold on the host that its caller may release: for a session, the holds its own requests set (same requester and `--session`); for the person steering's own key, every active hold but a hand deploy's. It SHALL be refused when there is none. No `release` SHALL end a hand deploy's active hold: it is refused, naming that hold and its `until`. `hand` SHALL be a reserved session name no request may give.
 
-**Reason for the exception**: with a hand deploy's hold gone while it still runs, a release or a deploy may activate at the same time as the hand deploy, a rejected release may stay the running system, and the running and start-up systems may differ until the next deploy. That hold ends with the hand deploy, or at its `until`, at most 2 h after it was written. Added on 2026-12-23; as built a steering key releases it.
+**Reason for the exception**: with a hand deploy's hold gone while it still runs, a release or a deploy may activate at the same time as the hand deploy. A rejected release may then stay the running system, and the running and start-up systems may differ until the next deploy. That hold ends with the hand deploy, or at its `until`, at most 24 h after it was written. Added on 2026-12-23; as built a steering key releases it.
 
 #### Scenario: release over fixtures
 - **WHEN** the check sends `release pyrite` from the holding session, from another session of the same requester, and with the person steering's own key
@@ -668,15 +668,15 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: A hand deploy holds its host only while it runs
 
-`clan-update-ask` (`just host update-ask`) SHALL append a hold before it waits for comin, with `by` the person running it as `flake.lib.personOf` maps the local account, `session` `hand`, the commit and closure it deploys and `until` 2 h after its `ts`. When its update ends, activated or not, it SHALL append a release of that hold. The hold line and an activation line after it that names its closure SHALL attribute the commit to the host, as a deployer's do.
+`clan-update-ask` (`just host update-ask`) SHALL append a hold before it waits for comin, with `by` the person running it as `flake.lib.personOf` maps the local account, `session` `hand`, the commit and closure it deploys and `until` 24 h after its `ts`. When its update ends, activated or not, it SHALL append a release of that hold. The hold line and an activation line after it that names its closure SHALL attribute the commit to the host, as a deployer's do.
 
-**Reason**: the hold does two things while the hand deploy runs: the gate accepts nothing, so comin and the hand deploy do not activate at once, and its commit and closure are what attribute the deployed commit to the host afterwards. It need not outlast the deploy: a hand deploy deploys only `main`'s newest commit, and the gate refuses anything older than what the host runs. The 2 h are a bound for a run that dies before it can release, not a pause.
+**Reason**: the hold does two things while the hand deploy runs. The gate accepts nothing, so comin and the hand deploy do not activate at once, and the hold's commit and closure are what attribute the deployed commit to the host afterwards. It need not outlast the deploy: a hand deploy deploys only `main`'s newest commit, and the gate refuses anything older than what the host runs. The 24 h are a bound for a run that dies before it can release, not a pause. They must outlast every run: after the wait for comin, `clan machines update` evaluates, builds and switches in one command, and a hold that runs out before the switch lets the gate accept a release beside it.
 
-**Commentary**: until 2026-12-23 this hold lasted 24 h, stayed after an update that activated, and could be released early only with a steering key, so the program stopped for a person without one. That stop goes with the 24 h. A release the program cannot append, because the target no longer answers, is left to the hold's `until`. No `release` ends such a hold before then, a steering key's included (`Only the requesting session or the person steering releases a hold`).
+**Commentary**: until 2026-12-23 this hold stayed for its 24 h after an update that activated, and could be released early only with a steering key, so the program stopped for a person without one. That stop went with the stay. A release the program cannot append, because the target no longer answers, is left to the hold's `until`. No `release` ends such a hold before then, a steering key's included (`Only the requesting session or the person steering releases a hold`).
 
 #### Scenario: the hold and its release
 - **WHEN** `checks.x86_64-linux.clan-update-ask` runs the program against a fixture target as the alias account `crs58`, and `checks.x86_64-linux.fleet-converge-gate` judges the record it leaves
-- **THEN** the record holds a hold line by `cameron` with session `hand` and `until` 2 h after its `ts`, then the activation line, then a release of that hold; and the gate finds no active hold and takes the hold's commit as the host's attributed commit
+- **THEN** the record holds a hold line by `cameron` with session `hand` and `until` 24 h after its `ts`, then the activation line, then a release of that hold. The gate finds no active hold and takes the hold's commit as the host's attributed commit
 
 #### Scenario: an update that fails
 - **WHEN** the check's clan update fails before activating, in a second run after activating, and in a third on a target that cannot be reached afterwards
