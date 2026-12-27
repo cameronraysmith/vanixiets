@@ -100,5 +100,9 @@ If a remaining case takes 10 s or 66 s, by where its process lands against a 60 
 - A gate check fails on a check without an entry, an entry that names no check, an enormous check, and a large one without a reason.
   It reads names and literal entries only, so it forces no check's derivation.
 - Judge drift and staleness on recorded runs, never on one, except for the absolute cap of an hour.
-  Flag a check whose median over at least three runs in 30 days exceeds its limit; an unmeasured one that now has three runs; a runtime test whose newest three runs' median exceeds the older ones' by more than a tenth of its limit, or whose range is wider than its margin; and an enormous test with no passing or already-built result within its schedule period plus a margin.
+  Flag:
+  - a check whose median over at least three runs in 30 days exceeds its limit;
+  - an unmeasured one that now has three runs;
+  - a runtime test whose newest three runs' median exceeds the older ones' by more than a tenth of its limit, or whose range is wider than its margin; and
+  - an enormous test with no passing or already-built result within its schedule period plus a margin.
 - CI's records hold only finished CI builds: no local build, and no runtime test run outside CI.

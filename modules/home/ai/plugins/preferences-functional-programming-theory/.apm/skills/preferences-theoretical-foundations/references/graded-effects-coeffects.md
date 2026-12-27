@@ -18,7 +18,7 @@ With the semiring `{0, 1, ω}` the checker knows unused, used once, and used wit
 
 - **Keep two annotations.** An effect type on the result does not say how often a token may be used, and a linear parameter does not say that the function writes to disk.
 - In most languages part of this is already there: Rust's ownership limits the use of a value (a moved value is used at most once), and a capability passed as a parameter shows what the function can do.
-  Reach for more only where exceeding the bound does harm, such as an idempotency key used twice, a budget, or a secret that may be read once.
+  Add grading beyond that only where exceeding the bound does harm, such as an idempotency key used twice, a budget, or a secret that may be read once.
 - Where the type cannot carry the grade, count it in the handler and assert the bound in a test.
 - An exact count and an upper bound are different grades; say which one is meant.
   Branches of different cost have a common upper bound and no common exact count.

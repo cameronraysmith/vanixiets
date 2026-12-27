@@ -13,7 +13,8 @@ Other work shared the machine, so the engines rank against each other, and no si
 Measure again when any of these versions changes: several findings are properties of Lance's table provider, which is under active development.
 
 With datafusion-python 56.0.0 and pyarrow 27.0.0, small trials gave the same results for float literals, for filters on unsigned columns and for hash joins that do not spill.
-None of these trials read a Lance table through DataFusion, which fails with 56.0.0 (see "Versions move together"): the float literals needed no table, the joins read Parquet files, and the filters ran in Polars and in Lance's own scanner.
+None of these trials read a Lance table through DataFusion, which fails with 56.0.0 (see "Versions move together").
+The float literals needed no table, the joins read Parquet files, and the filters ran in Polars and in Lance's own scanner.
 The times and the memory figures were not measured again.
 
 ### Not measured
@@ -51,7 +52,7 @@ On five heavy TPC-H queries, Rust and Python ran DataFusion within about 10% of 
 
 - **Polars' own filters fail on unsigned columns in Lance.** Polars passes filters to Lance as pyarrow expressions, and on `uint8`, `uint16`, `uint32` and `uint64` columns the query fails, for example with `ArrowInvalid`; Polars does not fall back by itself. Give Lance the filter as a SQL string, `ds.scanner(filter="k < 10")`, and let Polars read the result, which also uses indexes. Or pass `allow_pyarrow_filter=False` to `pl.scan_pyarrow_dataset`, which reads every row of the columns used and filters in Polars.
 - **`scan_pyarrow_dataset` is marked unstable.** Its documentation warns that pushed-down comparisons with nulls can give other results than Polars, and that predicates pass through Python's `eval`, so never build them from untrusted input. `allow_pyarrow_filter=False` avoids the pushdown.
-- **Large joins can be killed.** In these runs the kernel killed the process when the limit was below the join's working set. No memory budget was set for them. `POLARS_OOC_MEMORY_BUDGET_MB` sets one for the streaming engine: in a separate trial on one Mac, with a budget of 500 MB, a join of two Parquet tables of 40 million rows peaked at 2.2 to 2.3 GB instead of 4.75 GB and took 2.7 to 2.9 s instead of 1.0 s. The peak was still more than four times the budget, and the setting was not tried over Lance or under a hard limit, so set it well below the container's limit and test under that limit. Without it, size the container above the largest join's working set. The heaviest of these at SF100 peaked at about 12 GiB: all six queries finished under a 12 GiB limit with almost no room left, and three were killed at 6 GiB.
+- **Large joins can be killed.** In these runs the kernel killed the process when the limit was below the join's working set. No memory budget was set for them; `POLARS_OOC_MEMORY_BUDGET_MB` sets one for the streaming engine. In a separate trial on one Mac, with a budget of 500 MB, a join of two Parquet tables of 40 million rows peaked at 2.2 to 2.3 GB instead of 4.75 GB. In the same trial the join took 2.7 to 2.9 s instead of 1.0 s. The peak was still more than four times the budget, and the setting was not tried over Lance or under a hard limit, so set it well below the container's limit and test under that limit. Without it, size the container above the largest join's working set. The heaviest of these at SF100 peaked at about 12 GiB: all six queries finished under a 12 GiB limit with almost no room left, and three were killed at 6 GiB.
 
 ## Indexes
 

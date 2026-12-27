@@ -21,7 +21,8 @@ Lance (used by `slaf-project/slaf`) is an Arrow-native format optimized for ML a
 DuckDB supports Lance via extension, and Lance files are lakehouse-compatible.
 
 For DuckLake tables the practical stance is Parquet today, with Vortex and Lance as they mature.
-DuckDB reads Parquet, Vortex and Lance, so query consumers get Arrow record batches whichever format backs the data; that a table reads as the same values after a change of format is shown by reading it back (`refinement-driven-development`, "Stored data", check 1).
+DuckDB reads Parquet, Vortex and Lance, so query consumers get Arrow record batches whichever format backs the data.
+That a table reads as the same values after a change of format is shown by reading it back (`refinement-driven-development`, "Stored data", check 1).
 
 ## SQLMesh integration
 

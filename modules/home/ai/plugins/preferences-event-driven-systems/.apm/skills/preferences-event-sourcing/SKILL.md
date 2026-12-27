@@ -136,7 +136,7 @@ A process manager consumes events and issues commands, and has a state of its ow
 
 - It remembers how far it has read, and its commands can be repeated safely, because it can receive an event twice (`preferences-distributed-systems`, "Repeated messages").
   Each command carries an id derived from the event that caused it and from its place among the commands of that event, so that three compensations for one failure have three ids.
-- When a step fails for good, it undoes the completed steps in reverse order.
+- When a step fails permanently, it undoes the completed steps in reverse order.
   A step whose outcome is unknown, for example after a timeout, is settled first: ask, or repeat it with the same key.
 - A compensation is a new event, such as `ReservationReleased`; the log keeps both.
 - It performs no outside work itself.

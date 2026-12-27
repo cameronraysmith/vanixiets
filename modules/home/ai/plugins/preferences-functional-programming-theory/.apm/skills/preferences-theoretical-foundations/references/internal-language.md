@@ -6,8 +6,10 @@ Good architecture factors every concern through an adjunction.
 The companion file on abstraction-as-adjunction (see abstraction-as-adjunction.md) carries that routing heuristic and its defining laws; this file names the ideal the whole apparatus converges toward.
 
 That ideal is a single typed calculus.
-It is *not* a monad-transformer stack: a transformer stack is merely one leaky interpreter of a capability interface (see effects-handlers.md for why the capability interface, not any carrier, is the stable primitive).
-The convergent ideal is instead the conjectural internal language of compositional software architecture — a calculus in which the capabilities a program demands, the resources it consumes, the modalities it crosses, and the dependencies its types track all live in one judgement, so that a well-typed term is correct-by-construction along every one of those axes at once.
+It is not a monad-transformer stack: a transformer stack is merely one leaky interpreter of a capability interface (see effects-handlers.md for why the capability interface, not any carrier, is the stable primitive).
+The convergent ideal is instead the conjectural internal language of compositional software architecture.
+That language is a calculus in which the capabilities a program demands, the resources it consumes, the modalities it crosses, and the dependencies its types track all live in one judgement.
+In such a calculus, a well-typed term would be correct-by-construction along every one of those axes at once.
 
 The word *conjectural* is essential to that claim and is not softened anywhere below.
 This calculus does not exist as a single built or proven object.
@@ -18,14 +20,17 @@ We approach the ideal asymptotically; we do not claim to have reached it.
 
 State the full descriptive name once and then unpack it.
 
-The ideal is *a quantitative (graded) multimodal adjoint dependent type theory of higher-order algebraic effects and coeffects — the conjectural internal language of compositional software architecture*.
+The ideal is *a quantitative (graded) multimodal adjoint dependent type theory of higher-order algebraic effects and coeffects, the conjectural internal language of compositional software architecture*.
 
 Each adjective is a recognizable fragment of the contemporary type-theory literature, and each maps to exactly one citable axis.
 
-The *graded / quantitative* adjective is resource grading carried in the type, so that a grade is a static index rather than a runtime fact: over a semiring for usage (Atkey 2018, on the syntax and semantics of quantitative type theory; Moon, Eades, and Orchard 2021, on graded modal types), and over an ordered monoid for effects (Katsumata 2014, on parametric effect monads).
+The *graded / quantitative* adjective is resource grading carried in the type, so that a grade is a static index rather than a runtime fact.
+For usage the grading is over a semiring (Atkey 2018, on the syntax and semantics of quantitative type theory; Moon, Eades, and Orchard 2021, on graded modal types).
+For effects it is over an ordered monoid (Katsumata 2014, on parametric effect monads).
 The *multimodal* adjective is a host mode theory that lets several modalities coexist in one calculus, parameterized by a 2-category of modes (Gratzer, Kavvos, Nuyts, and Birkedal 2021, multimodal dependent type theory, MTT).
 The *adjoint* adjective is the value/computation split as an `F ⊣ U` adjunction between a category of values and a category of computations (Levy 2004, call-by-push-value, together with the broader tradition of adjoint logic).
-The *higher-order algebraic effects* adjective is scoped and higher-order operations with their handlers, where an operation may take a computation as an argument rather than only first-order parameters (Wu, Schrijvers, and Hinze 2014, on scoped effect handlers; Bach Poulsen and van der Rest 2023, on hefty algebras for higher-order effects).
+The *higher-order algebraic effects* adjective is scoped and higher-order operations with their handlers.
+Such an operation may take a computation as an argument rather than only first-order parameters (Wu, Schrijvers, and Hinze 2014, on scoped effect handlers; Bach Poulsen and van der Rest 2023, on hefty algebras for higher-order effects).
 The *dependent* adjective is dependency itself, modeled as a fibration of typed contexts so that types may mention terms.
 
 Each fragment is real and citably mapped to its one axis.
@@ -36,7 +41,8 @@ The discipline is therefore strict: cite a fragment paper only for its own axis,
 
 ## Initiality, not a limit point
 
-The property the calculus would have is *initiality*: its syntax would be the initial object among the models of its doctrine, so that a model is the same thing as a structure-preserving map out of the syntax, unique up to isomorphism (Lawvere's functorial semantics, 1963).
+The property the calculus would have is *initiality*.
+That is, its syntax would be the initial object among the models of its doctrine, so that a model is the same thing as a structure-preserving map out of the syntax, unique up to isomorphism (Lawvere's functorial semantics, 1963).
 
 It is not a limit of the fragments.
 A limit of the fragment theories would be what they have in common, which is less than each of them; the calculus would contain each of them, so it is an amalgamation from above, a colimit.

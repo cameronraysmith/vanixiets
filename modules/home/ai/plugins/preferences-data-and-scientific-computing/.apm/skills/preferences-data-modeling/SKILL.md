@@ -66,7 +66,8 @@ A check fails when the layer names a column the schema does not have; whether a 
 - State each table's grain (its primary key) with the table, and check it for uniqueness and nulls.
 - A derived table is computed again in full by default.
   An update in place of the full computation, such as replacing one time partition, is licensed by the law of change, and a repeat by the law of retry (`preferences-workflow-orchestration-algebra`, `03-fp-discipline-and-enforcement.md`, "Merging partitions"; `preferences-distributed-systems`, "Repeated messages").
-  Particular to tables: rows that arrive later than the range an update reads are missed without a sign, so the test against the full computation includes such rows; and readers open the version that the ledger names, never the newest (`04-durable-workflows-and-ledger.md`, "Rules for the steps").
+  Particular to tables: rows that arrive later than the range an update reads are missed without a sign, so the test against the full computation includes such rows.
+  Also particular to tables: readers open the version that the ledger names, never the newest (`04-durable-workflows-and-ledger.md`, "Rules for the steps").
 - Define each metric once, in version control, for every tool to read.
 
 ## Data engineering as refinement
