@@ -44,9 +44,24 @@ This guards the bucket and the repository's password, not the machine: magnetite
 Each night's file is stored whole, because an encrypted file shares nothing with the one before; at about 60 KB for Kanidm and a megabyte for Rauthy that is nothing.
 No unencrypted copy of either was ever uploaded: no revision of `modules/nixos/postgresql-backup.nix` on `main` named one before the encryption was there.
 
-Kanidm's copy holds, once decrypted, in the clear: names, mail addresses, groups and sessions; **the private keys Kanidm signs sessions and tokens with** (`DbValueKeyInternal` in `server/lib/src/be/dbvalue.rs` of Kanidm 1.12.4); every OAuth2 client's secret; reset links not used yet; and, where a person has them, the secrets of one-time codes and of RADIUS. Passwords are in it as Argon2id hashes, passkeys as public halves.
+Kanidm's copy holds, once decrypted, in the clear:
+- names, mail addresses, groups and sessions;
+- **the private keys Kanidm signs sessions and tokens with** (`DbValueKeyInternal` in `server/lib/src/be/dbvalue.rs` of Kanidm 1.12.4);
+- every OAuth2 client's secret;
+- reset links not used yet;
+- where a person has them, the secrets of one-time codes and of RADIUS.
 
-Rauthy's copy holds names, e-mail addresses and the public halves of passkeys, people's roles and groups, their address, telephone number and date of birth where they entered them, from which IP addresses and browsers they signed in and when, the apps and their addresses, and the one-time links not used yet. Its signing keys and client secrets are encrypted with the key in clan var `rauthy-main-encryption-1`, which the custodian keys and magnetite can open. There is no password in it, because this server accepts none.
+Passwords are in Kanidm's copy as Argon2id hashes, passkeys as public halves.
+
+Rauthy's copy holds:
+- names, e-mail addresses and the public halves of passkeys;
+- people's roles and groups;
+- people's address, telephone number and date of birth, where they entered them;
+- from which IP addresses and browsers people signed in, and when;
+- the apps and their addresses;
+- the one-time links not used yet.
+
+The signing keys and client secrets in Rauthy's copy are encrypted with the key in clan var `rauthy-main-encryption-1`, which the custodian keys and magnetite can open. There is no password in the copy, because this server accepts none.
 
 **A deleted account stays in the copies.** Weekly and monthly copies keep it for up to about six months, in Kanidm's and in Rauthy's, and nothing removes one person from a copy already made. After that no snapshot shows the copy, but its encrypted bytes can lie in the bucket somewhat longer: restic's clean-up leaves a file that is still partly in use alone while at most 5% of the repository is unused. Rauthy's own copies on magnetite's disk go after three days, Kanidm's after seven newer ones.
 Restoring an old copy brings a deleted account or credential back. After a restore `rauthy-main deletions` names the accounts that are back.
@@ -56,8 +71,8 @@ Kanidm keeps no such list, and nothing warns before or after its restore: whoeve
 
 At 02:30 UTC (with up to 15 min of random delay, and at the next boot if a night was missed) the timer starts `restic-backups-postgresql.service`:
 
-1. Its prepare step starts, one at a time, `postgresqlBackup-<db>.service` for every database and then `postgresql-dump-globals.service`. Each writes an uncompressed `pg_dump -C` file, `<db>.sql`, or `globals.sql`, to `/var/backup/postgresql-nightly`, keeping the previous night's `<db>.sql` as `<db>.prev.sql`. If any dump fails, the job fails before uploading anything, so restic never uploads an old dump as tonight's. The step then starts a check for each service that writes its own copy, `kanidm-backup-check.service` and `rauthy-main-backup-check.service`. It accepts the newest copy only if it is at most 24 h old, complete and restorable by the version the host runs, then encrypts it through a pipe, Rauthy's together with `deletions.txt`, without writing a second plain copy, and writes its version and name to `/var/lib/<service>-backup/version`. Kanidm's must be of the host's release series; Rauthy's must not be from a newer version. Rauthy's check also fails when `deletions.txt` beside the copy is missing or more than 24 h old, but the accounts are uploaded then too: one copied without the list can be deleted again after a restore, one never copied is lost.
-2. `restic unlock` removes the repository's stale locks: one more than 30 minutes old, which a running restic refreshes every 5 minutes, or one taken on this host by a process that is gone (restic 0.20.0, `internal/repository/lock_file.go`). A run interrupted in its prune or check leaves an exclusive lock, and restic refuses a backup while any exclusive lock is in the repository, so this step comes before the backup. It also removes the lock of a restic that is still running when that lock has not been refreshed for 30 minutes: a restic suspended, or cut off from the repository, that long, one on another host whose clock is more than 30 minutes behind this one, or this host's clock stepped more than 30 minutes forward. The job is its repository path's only locking writer, so a locking restic run by hand at 02:30 under one of those conditions is the one that could lose its lock.
+1. Its prepare step starts, one at a time, `postgresqlBackup-<db>.service` for every database and then `postgresql-dump-globals.service`. Each writes an uncompressed `pg_dump -C` file, `<db>.sql`, or `globals.sql`, to `/var/backup/postgresql-nightly`, keeping the previous night's `<db>.sql` as `<db>.prev.sql`. If any dump fails, the job fails before uploading anything, so restic never uploads an old dump as tonight's. The step then starts a check for each service that writes its own copy, `kanidm-backup-check.service` and `rauthy-main-backup-check.service`. Each check accepts the newest copy only if it is at most 24 h old, complete and restorable by the version the host runs. It then encrypts the accepted copy through a pipe, Rauthy's together with `deletions.txt`, without writing a second plain copy, and writes that copy's version and name to `/var/lib/<service>-backup/version`. Kanidm's must be of the host's release series; Rauthy's must not be from a newer version. Rauthy's check also fails when `deletions.txt` beside the copy is missing or more than 24 h old, but the accounts are uploaded then too: one copied without the list can be deleted again after a restore, one never copied is lost.
+2. `restic unlock` removes the repository's stale locks: one more than 30 minutes old, which a running restic refreshes every 5 minutes, or one taken on this host by a process that is gone (restic 0.20.0, `internal/repository/lock_file.go`). A run interrupted in its prune or check leaves an exclusive lock, and restic refuses a backup while any exclusive lock is in the repository, so this step comes before the backup. It also removes the lock of a restic that is still running when that lock has not been refreshed for 30 minutes. This happens to a restic that is suspended, or cut off from the repository, for that long, and to one on another host whose clock is more than 30 minutes behind this one. It also happens when this host's clock is stepped more than 30 minutes forward. The job is its repository path's only locking writer, so a locking restic run by hand at 02:30 under one of those conditions is the one that could lose its lock.
 3. `restic backup` uploads exactly those files, and each other service's encrypted file with its version file, if its check accepted the copy, to the repository `s3:https://1ece4a9a8f092f8cbdd679d22b9ecb1f.r2.cloudflarestorage.com/sciexp-postgresql-backup/<host>`.
 4. `restic forget --prune` keeps 7 daily, 4 weekly and 6 monthly snapshots. Restic owns every deletion in the bucket: never add an age-based lifecycle rule to `sciexp-postgresql-backup`, because deleting packs behind restic's back corrupts the repository.
 5. `restic check --read-data-subset=10%` reads back a random tenth of the repository, so the whole repository is verified every few weeks.
@@ -418,7 +433,9 @@ To run Rauthy on another host than magnetite, that host also needs the encryptio
 
 ## The off-host drill
 
-The drill restores all six databases and the roles from the bucket into a scratch PostgreSQL on a Mac, compares them with magnetite's own dump files of the same night, decrypts the newest copies of Kanidm and Rauthy, restores Kanidm's into a scratch database, opens Rauthy's with its key, and deletes everything again.
+The drill restores all six databases and the roles from the bucket into a scratch PostgreSQL on a Mac and compares them with magnetite's own dump files of the same night.
+It also decrypts the newest copies of Kanidm and Rauthy, restores Kanidm's into a scratch database and opens Rauthy's with its key.
+At the end it deletes everything again.
 The script is `scripts/postgresql-restore-drill/drill.sh`.
 
 ### When to run it
@@ -448,7 +465,7 @@ git clone --depth 1 https://github.com/cameronraysmith/vanixiets /tmp/restore-dr
 ```
 
 1. The script reads the comparison values of the last night from magnetite, read-only, unless it has some that are at most 5 days old.
-2. When it says `NOW`, type the PIN if asked and touch the key when it blinks. There are five touches: the first for the repository password, the second for the bucket key, then after a pause, in which the copies are fetched, the third to decrypt Kanidm's copy, the fourth to decrypt Rauthy's and the fifth for Rauthy's encryption key, with one more for each older encryption key still in the repository; the PIN is asked once or more often. If no PIN prompt appears within about 15 seconds and the key is not blinking, press Ctrl-C and type nothing.
+2. When it says `NOW`, type the PIN if asked and touch the key when it blinks. There are five touches, with one more for each older encryption key of Rauthy still in the repository. The first is for the repository password and the second for the bucket key. Then, after a pause in which the copies are fetched, the third is to decrypt Kanidm's copy, the fourth to decrypt Rauthy's and the fifth for Rauthy's encryption key. The PIN is asked once or more often. If no PIN prompt appears within about 15 seconds and the key is not blinking, press Ctrl-C and type nothing.
 3. After `You are done` it runs alone. The last line is the result. A run takes about two minutes.
 
 It refuses to start between 02:20 and 02:55 UTC, while the nightly backup runs.
@@ -482,8 +499,8 @@ Each time the name of the copy must appear, for Rauthy with `deletions.txt`, and
 - the roles load with one error, `role "postgres" already exists`, and the six databases with none;
 - every file's SHA-256, and every table's row count and checksum, equal those of magnetite's dump files of that night;
 - Gitea opens its restored database, accepts its schema version and lists as many accounts as the database holds;
-- the newest snapshot holding Kanidm has a copy that the root key decrypts, the Kanidm version named beside it restores it with the line `Restore Success!`, and the people, OAuth2 clients, groups and memberships read back from the restored database equal those in the copy. The result line gives that snapshot's time, which can be of an older night than PostgreSQL's;
-- the newest snapshot holding Rauthy has a copy that the root key decrypts, with a whole database with its `deletions.txt`, Rauthy's encryption key from the repository opens every signing key and client secret in it, and at least one account has a passkey. That snapshot's time is in the result line too.
+- the newest snapshot holding Kanidm has a copy that the root key decrypts, and the Kanidm version named beside it restores it with the line `Restore Success!`. The people, OAuth2 clients, groups and memberships read back from the restored database equal those in the copy. The result line gives that snapshot's time, which can be of an older night than PostgreSQL's;
+- the newest snapshot holding Rauthy has a copy that the root key decrypts, with a whole database and its `deletions.txt`. Rauthy's encryption key from the repository opens every signing key and client secret in that copy, and at least one account in it has a passkey. That snapshot's time is in the result line too.
 
 A pass holds for the script at the commit its log names on the line `repository:`, which is the script that ran when it was started from a fresh clone as above.
 
@@ -656,7 +673,8 @@ It passes only when the first failure is the sentinel check in the subtest compa
 Its log prints the exception it accepted.
 
 `vmTests.x86_64-linux.kanidm-backup-restore` restores invented accounts from the job's own snapshot and queries a server started on the result.
-It also plants a missing, a stale, a cut-short and a foreign backup and two ways for the encryption to fail, and requires of each that the run fails, that PostgreSQL's copy is uploaded, and that the restore lacks the line `Restore Success!`.
+It also plants a missing, a stale, a cut-short and a foreign backup and two ways for the encryption to fail.
+It requires of each that the run fails, that PostgreSQL's copy is uploaded, and that the restore lacks the line `Restore Success!`.
 
 `vmTests.x86_64-linux.rauthy-backup-restore` backs up two Rauthy servers on one host and restores one from the job's own snapshot onto an emptied directory. With a planted fault in one server's copy or list, everything else is uploaded, and the run fails and names that server.
 

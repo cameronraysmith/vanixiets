@@ -24,7 +24,9 @@ Which of these a consumer receives depends on the route.
 | skills CLI, docs site | `npx skills add https://infra.cameronraysmith.net --list`, then `--skill <name>` | any of the 108 skills, one by one | first-party skills only, each download checked against its sha256 digest in the index |
 
 Only apm resolves the remote dependencies, because only apm reads each group's `apm.yml`; the other routes read generated files that name each group's directory, or its skills, and nothing else.
-The docs-site route reads the [Agent Skills discovery index](https://github.com/cloudflare/agent-skills-discovery-rfc) at `/.well-known/agent-skills/index.json`, which lists each skill with its description and the sha256 digest of its download, a `SKILL.md` or, for a skill with supporting files, a zip archive; it is generated from the skill directories and published with every deploy of this site from `main`.
+The docs-site route reads the [Agent Skills discovery index](https://github.com/cloudflare/agent-skills-discovery-rfc) at `/.well-known/agent-skills/index.json`, which lists each skill with its description and the sha256 digest of its download.
+The download is a `SKILL.md` or, for a skill with supporting files, a zip archive.
+The index is generated from the skill directories and published with every deploy of this site from `main`.
 
 ## Quick start
 

@@ -109,7 +109,8 @@ The program prints the commit it resolved and whether it is on `main`, and refus
 It also refuses a commit from before the re-encryption of every secret to post-quantum readers, whose secrets the hosts' present keys cannot decrypt; the floor is recorded in `modules/lib/secret-rotation/_activation-floor.nix`.
 `nix run .#vanixiets-activate -- --help` lists the resolution rules.
 
-It would be best to first understand the more verbose ways of accomplishing similar tasks described below and then revert to using various relevant variations of the above command as the output is much more informative and easier to understand thanks to use of nix flake apps that call relevant subcommands of the [nh cli](https://github.com/nix-community/nh) and thus use the [nix-output-monitor](https://github.com/maralorn/nix-output-monitor) and [dix diff](https://github.com/faukah/dix).
+It would be best to first understand the more verbose ways of accomplishing similar tasks described below, and then revert to using various relevant variations of the above command, because its output is much more informative and easier to understand.
+That comes from its use of nix flake apps that call relevant subcommands of the [nh cli](https://github.com/nix-community/nh) and thus use the [nix-output-monitor](https://github.com/maralorn/nix-output-monitor) and [dix diff](https://github.com/faukah/dix).
 
 **For NixOS hosts** (local access):
 
@@ -120,9 +121,8 @@ nixos-rebuild switch --flake .#electrum
 
 **For NixOS hosts** (remote or local via clan):
 :::note
-If you are activating a configuration on a remote machine that has the same system platform and architecture
-as your local machine, the default behavior is to build on the local machine and transfer the build outputs
-to the remote machine over ssh.
+If the remote machine has the same system platform and architecture as your local machine, its configuration is by default built on the local machine.
+The build outputs are then transferred to the remote machine over ssh.
 :::
 
 ```bash
