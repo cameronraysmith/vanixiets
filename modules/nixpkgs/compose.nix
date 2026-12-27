@@ -33,6 +33,7 @@ let
     "geos"
     "zig_0_15"
     "wezterm"
+    "pytest-test-utils"
   ];
   named = config.nixpkgsOverlaysByName;
   unordered = lib.subtractLists overlayOrder (lib.attrNames named);
