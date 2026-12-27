@@ -21,6 +21,7 @@ enum variant = {retry, claim, key, guarded, doneFirst, noRestart}
 
 immutable individual design : variant
 immutable individual maxCrash : Nat
+immutable individual withIdle : Bool   -- true for `#temporal_check`, false for `#model_check`
 
 individual entry : record        -- the stored record; survives a crash
 individual effects : Nat       -- how often the receiver has carried the request out
@@ -89,6 +90,13 @@ action Restart (p : proc) {
   pc p := read
 }
 
+/- Nothing happens for a while. `#temporal_check` follows only runs that go on while any step is
+   possible, so without this step a promise could rest on a step that nobody promised to take.
+   `#model_check` runs without it, because with it no state would be a deadlock. -/
+action Idles {
+  require withIdle = true
+}
+
 -- Any other state without a next step is reported as a deadlock.
 termination [allEnded] ∀ p, pc p = ended
 
@@ -110,6 +118,12 @@ temporal [SettlesDone]
   (∀ p, 𝒲ℱ (Read p)) ∧ (∀ p, 𝒲ℱ (Write p)) ∧ (∀ p, 𝒲ℱ (Claim p)) ∧ (∀ p, 𝒲ℱ (Send p)) ∧
   (∀ p, 𝒲ℱ (Finish p)) ∧ (∀ p, 𝒲ℱ (Restart p)) →
     ◇ □ ⌜ entry = done ⌝
+-- No promise: `Finishes` without the condition that a crashed process starts again. Only a run that
+-- may stand still shows that the condition is missing.
+temporal [FinishesUnaided]
+  (∀ p, 𝒲ℱ (Read p)) ∧ (∀ p, 𝒲ℱ (Write p)) ∧ (∀ p, 𝒲ℱ (Claim p)) ∧ (∀ p, 𝒲ℱ (Send p)) ∧
+  (∀ p, 𝒲ℱ (Finish p)) →
+    ◇ ⌜ entry = done ⌝
 
 #gen_spec
 
@@ -122,90 +136,96 @@ file is the check. -/
 
 /-- error: ❌ Violation: safety_failure (violates: AtMostOnce) -/
 #guard_msgs (error, substring := true) in
-#model_check interpreted { proc := Fin 1 } { design := retry, maxCrash := 2 }
+#model_check interpreted { proc := Fin 1 } { design := retry, maxCrash := 2, withIdle := false }
 
 /-- error: ❌ Violation: safety_failure (violates: AtMostOnce) -/
 #guard_msgs (error, substring := true) in
-#model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0 }
+#model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0, withIdle := false }
 
 -- The violation needs six steps, so a search that stops after five misses it.
 
 /-- info: ✅ No violation (explored 25 states) -/ -- to depth 5
 #guard_msgs in
-#model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0 } (maxDepth := 5)
+#model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0, withIdle := false } (maxDepth := 5)
 
 -- The first remedy keeps R1 and R2 and breaks R3.
 
 /-- info: ✅ No violation (explored 87 states) -/
 #guard_msgs in
-#model_check interpreted { proc := Fin 2 } { design := claim, maxCrash := 2 }
+#model_check interpreted { proc := Fin 2 } { design := claim, maxCrash := 2, withIdle := false }
 
 /-- error: ❌ Violation: liveness_failure (violates: Finishes) -/
 #guard_msgs (error, substring := true) in
-#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := claim, maxCrash := 2 }
+#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := claim, maxCrash := 2, withIdle := true }
 
 -- The second remedy breaks R4, which the formula written first does not see.
 
 /-- info: ✅ No violation (explored 168 states) -/
 #guard_msgs in
-#model_check interpreted { proc := Fin 2 } { design := key, maxCrash := 2 }
+#model_check interpreted { proc := Fin 2 } { design := key, maxCrash := 2, withIdle := false }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 168 product states) -/
 #guard_msgs in
-#temporal_check [SettlesDone] interpreted { proc := Fin 2 } { design := key, maxCrash := 2 }
+#temporal_check [SettlesDone] interpreted { proc := Fin 2 } { design := key, maxCrash := 2, withIdle := true }
 
 /-- error: ❌ Violation: liveness_failure (violates: DoneIsFinal) -/
 #guard_msgs (error, substring := true) in
-#temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := key, maxCrash := 0 }
+#temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := key, maxCrash := 0, withIdle := true }
 
 -- The third remedy keeps all four.
 
 /-- info: ✅ No violation (explored 144 states) -/
 #guard_msgs in
-#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2, withIdle := false }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 141 product states) -/
 #guard_msgs in
-#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2, withIdle := true }
 
-/-- info: ✅ No liveness violation (checked 1 properties, explored 161 product states) -/
+/-- info: ✅ No liveness violation (checked 1 properties, explored 175 product states) -/
 #guard_msgs in
-#temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+#temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2, withIdle := true }
 
 /-- info: ✅ No violation (explored 703 states) -/
 #guard_msgs in
-#model_check interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2 }
+#model_check interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2, withIdle := false }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 658 product states) -/
 #guard_msgs in
-#temporal_check [Finishes] interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2 }
+#temporal_check [Finishes] interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2, withIdle := true }
 
-/-- info: ✅ No liveness violation (checked 1 properties, explored 892 product states) -/
+/-- info: ✅ No liveness violation (checked 1 properties, explored 943 product states) -/
 #guard_msgs in
-#temporal_check [DoneIsFinal] interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2 }
+#temporal_check [DoneIsFinal] interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2, withIdle := true }
 
 /-- info: ✅ No violation (explored 205 states) -/
 #guard_msgs in
-#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3 }
+#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3, withIdle := false }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 201 product states) -/
 #guard_msgs in
-#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3 }
+#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3, withIdle := true }
 
-/-- info: ✅ No liveness violation (checked 1 properties, explored 229 product states) -/
+/-- info: ✅ No liveness violation (checked 1 properties, explored 247 product states) -/
 #guard_msgs in
-#temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3 }
+#temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3, withIdle := true }
 
 -- The planted fault for R2.
 
 /-- error: ❌ Violation: safety_failure (violates: DoneMeansSent) -/
 #guard_msgs (error, substring := true) in
-#model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2 }
+#model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2, withIdle := false }
+
+-- The planted fault that only a run standing still finds.
+
+/-- error: ❌ Violation: liveness_failure (violates: FinishesUnaided) -/
+#guard_msgs (error, substring := true) in
+#temporal_check [FinishesUnaided] interpreted { proc := Fin 1 } { design := guarded, maxCrash := 1, withIdle := true }
 
 -- The planted fault for the end of a run: a crashed process never starts again.
 
 /-- error: ❌ Violation: deadlock -/
 #guard_msgs (error, substring := true) in
-#model_check interpreted { proc := Fin 1 } { design := noRestart, maxCrash := 1 }
+#model_check interpreted { proc := Fin 1 } { design := noRestart, maxCrash := 1, withIdle := false }
 
 end Pending
