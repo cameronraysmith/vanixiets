@@ -1,8 +1,8 @@
-# tlx, a TLA+ model checker. No C compiler is wrapped in: a search longer than
+# tlx, a TLA+ model checker. No C compiler is wrapped in. A search longer than
 # about 1.5 s looks for `cc` (or $CC) on the caller's PATH to build generated C
-# into ~/.cache/tlx, and without one tlx stays on its built-in JIT, which is
-# how tests.models runs it. Built with nixpkgs' rustc, not the version
-# upstream's rust-toolchain.toml pins for its lint gate.
+# into ~/.cache/tlx. Without a C compiler on that PATH, tlx stays on its
+# built-in JIT, which is how tests.models runs it. Built with nixpkgs' rustc,
+# not the version upstream's rust-toolchain.toml pins for its lint gate.
 # source: https://github.com/tlaplus-x/tlx
 {
   lib,

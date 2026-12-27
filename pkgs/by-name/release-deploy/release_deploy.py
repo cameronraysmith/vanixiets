@@ -9,10 +9,11 @@ Run by a person at a workstation. It takes COMMIT, or the newest main commit
 `deploy-proposed` names, prints it with what it adds to the current release,
 and asks for `yes`. What it adds is listed by commit, newest landing first,
 without the merge commits, whose number it gives; commits whose author has an
---updates-by address come last and are cut short. It then makes the release commit (that commit's tree and,
-as parents, the `deploy` head and the commit, or the commit alone for the
-first release), signs it, verifies it against FILE, and pushes it to
-`deploy`, with the credentials git has for URL.
+--updates-by address come last and are cut short. It then makes the release
+commit, signs it, verifies it against FILE, and pushes it to `deploy`, with
+the credentials git has for URL. The release commit has the tree of the main
+commit it releases and, as parents, the `deploy` head and that main commit, or
+that main commit alone for the first release.
 Commits on `deploy` that are no releases are listed and passed by: the new
 release goes on top of them, and may then release the current commit again.
 

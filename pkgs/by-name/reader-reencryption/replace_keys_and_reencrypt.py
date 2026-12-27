@@ -38,10 +38,10 @@ The steps run in this order; each is named before it runs and followed by
      (`stored`) and the ones it keeps outside it (`outside`);
    - no scratch file of an interrupted run is left in the tree or in
      `DIR/private`;
-   - the commit under the working copy is COMMIT, and it is the prepared
-     change: at that commit every place the plan names still holds the
-     recipient the plan expects there, and every stored key file still has
-     a reader that is not post-quantum;
+   - the commit under the working copy is COMMIT, the prepared change. At
+     that commit every place the plan names still holds the recipient the
+     plan expects there, and every stored key file still has a reader that is
+     not post-quantum;
    - the files the plan lists under `mustLack` lack that leaf, at that
      commit and in the working copy;
    - the working copy differs from that commit only in files this procedure
@@ -85,8 +85,8 @@ of an earlier run, so the same command resumes after any stop:
 
 - a key whose public half is in `DIR/public` under its final name is done;
 - a stored file that has exactly its planned readers holds the new key, and
-  is never written again: with a `<name>.new` beside it in `DIR/public`
-  the public half is renamed, without one the run stops, since the public
+  is never written again. With a `<name>.new` beside it in `DIR/public`
+  the public half is renamed; without one the run stops, since the public
   half of a stored key is lost;
 - a `<name>.new` whose stored file still has its earlier readers names a
   key that was never stored; it is removed and the key is made again;
@@ -111,30 +111,38 @@ usage. This program runs no jj command, commits nothing and changes nothing
 outside the repository and DIR.
 
 With `--machine-key NAME` it replaces one running machine's key, the
-plan's entry for NAME, and nothing else, decrypting with that machine's own
-current key, which it reads from standard input before it prints anything:
-the machine's installed key file, piped in by `sudo cat`, so that sudo asks
-for its password at the terminal. The key is held in memory and handed only
-to the sops processes that need it, as `SOPS_AGE_KEY`, in an environment
-holding no other identity source and an empty HOME. COMMIT is the prepared
-change's commit, which must be the commit under the working copy or one of
-its ancestors, as in a working copy whose parent joins several changes; the
-files this run writes must be the same there as under the working copy. The
-current key is the one `sops/machines/NAME/key.json` names at COMMIT, and the
-stored file there must not already have the planned readers. The steps:
-start checks; the new key stored ahead of the earlier one, which is the
-piped identity of the current key, so the stored file holds the new identity
-and the current one and no other; the public halves; the re-encryption of
-every file the current key reads; leftover files; the comparison, which
-opens each rotated file with the new identity alone and compares it with its
-version at COMMIT opened with the current key; and the installed key, which
-reads FILE (default /var/lib/sops-nix/key.txt) through `sudo`, refuses unless
-it holds NAME's current key, so that another machine's key file is never
-replaced, writes the stored file's contents there with mode 400, as clan's
-upload does, and reads back its public halves. A run that finds the new
-key stored by an earlier run takes the new identity from the stored file with
-the caller's own identity, as `with-root-key` gives it, and never makes the
-key again. Besides the repository and DIR it writes only FILE.
+plan's entry for NAME, and nothing else. It decrypts with that machine's own
+current key, which it reads from standard input before it prints anything.
+That input is the machine's installed key file, piped in by `sudo cat`, so
+that sudo asks for its password at the terminal. The key is held in memory
+and handed only to the sops processes that need it, as `SOPS_AGE_KEY`, in an
+environment holding no other identity source and an empty HOME. COMMIT is the
+prepared change's commit, which must be the commit under the working copy or
+one of its ancestors, as in a working copy whose parent joins several changes.
+The files this run writes must be the same at COMMIT as under the working
+copy. The current key is the one `sops/machines/NAME/key.json` names at
+COMMIT, and the stored file there must not already have the planned readers.
+The steps:
+
+1. start checks;
+2. the new key stored ahead of the earlier one, which is the piped identity
+   of the current key, so the stored file holds the new identity and the
+   current one and no other;
+3. the public halves;
+4. the re-encryption of every file the current key reads;
+5. leftover files;
+6. the comparison, which opens each rotated file with the new identity alone
+   and compares it with its version at COMMIT opened with the current key;
+7. the installed key. This step reads FILE (default
+   /var/lib/sops-nix/key.txt) through `sudo` and refuses unless FILE holds
+   NAME's current key, so that another machine's key file is never replaced.
+   It then writes the stored file's contents there with mode 400, as clan's
+   upload does, and reads back FILE's public halves.
+
+A run that finds the new key stored by an earlier run takes the new identity
+from the stored file with the caller's own identity, as `with-root-key` gives
+it, and never makes the key again. Besides the repository and DIR it writes
+only FILE.
 
 With `--install-over-ssh LOGIN@HOST` FILE is on HOST, not here: it is read
 and written through `ssh LOGIN@HOST`, directly when LOGIN is root and

@@ -12,18 +12,18 @@ already in a commit's note is never written again, so a rerun over the same
 commits adds nothing, and pushes nothing unless the local ref holds notes the
 remote lacks.
 
-The commits examined are, given a rev-list range, that range; otherwise the
-commits of --rev that no noted commit reaches, which after the first full run
-are the commits of the pushes since the last run that recorded anything, so a
-run that failed is caught up by the next.
+Given a rev-list range, the commits examined are that range. Otherwise they
+are the commits of --rev that no noted commit reaches. After the first full
+run those are the commits of the pushes since the last run that recorded
+anything, so a run that failed is caught up by the next.
 
 The run fetches the remote's notes ref, writes every new note in one notes
 commit through git fast-import, and pushes the ref without force whenever it
-is ahead of the remote's; --no-push stops before the push, leaving the notes
-for review in the local ref, which a later run pushes. A rejected push is
-followed by one fetch, a `git notes merge -s cat_sort_uniq` of the remote's
-notes, and one more push; a second rejection ends the run with status 1. The
-API token is read from GITHUB_TOKEN.
+is ahead of the remote's. With --no-push the run stops before the push, leaving
+the notes for review in the local ref, which a later run pushes. A rejected
+push is followed by one fetch, a `git notes merge -s cat_sort_uniq` of the
+remote's notes, and one more push; a second rejection ends the run with
+status 1. The API token is read from GITHUB_TOKEN.
 """
 
 import argparse

@@ -1,6 +1,6 @@
 # tmux-command-palette - fzf-powered keybinding palette for tmux
 #
-# Searchable popup palette surfacing all tmux keybindings and custom commands.
+# Searchable popup palette of all tmux keybindings and custom commands.
 # Overrides prefix+? with an fzf interface, prefix+Backspace for root table,
 # and prefix+M-m for custom command lists.
 #

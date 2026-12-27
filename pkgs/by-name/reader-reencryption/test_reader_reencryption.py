@@ -853,12 +853,12 @@ if 'encrypt' in args:
 
 
 class Prepared(Scratch):
-    """A committed tree as the prepared change leaves it: a machine that is
-    running and one that is switched off, the home key both hold, a key kept
-    outside the repository, and a key made elsewhere whose public half is
-    already in the directory of public halves. `second` adds another running
-    machine; as "unreadable", its stored key is one the leaving identity
-    does not open."""
+    """A committed tree as the prepared change leaves it. It has a machine that
+    is running and one that is switched off, the home key both hold, a key kept
+    outside the repository, and a key made elsewhere. The public half of the
+    key made elsewhere is already in the directory of public halves. `second`
+    adds another running machine; as "unreadable", its stored key is one the
+    leaving identity does not open."""
 
     HOME, K3D = "secrets/home.yaml", "secrets/k3d.yaml"
     RUN1, OFF1 = "vars/per-machine/run1/g/f/secret", "vars/per-machine/off1/g/f/secret"
@@ -1514,14 +1514,14 @@ class Replace(unittest.TestCase):
 
 
 class MachineTree(Scratch):
-    """A prepared change for replacing running machines' keys, m1 and m2:
-    each stored file holds the machine's post-quantum identity and a classical
-    one and is read by the root, the recovery key and a home key; m1 and m2
-    each read a var of their own and share one; the commit under the working
-    copy joins the prepared change with another one; `installed` and
-    `installed2` stand for their installed key files, written through a
-    stand-in for sudo, or for ssh, which logs the login and the command it is
-    given and runs the command here."""
+    """A prepared change for replacing running machines' keys, m1 and m2.
+    Each stored file holds the machine's post-quantum identity and a classical
+    one and is read by the root, the recovery key and a home key. Each of m1
+    and m2 reads a var of its own, and they share one. The commit under the
+    working copy joins the prepared change with another one. `installed` and
+    `installed2` stand for the machines' installed key files, written through a
+    stand-in for sudo, or for ssh. The stand-in for ssh logs the login and the
+    command it is given and runs the command here."""
 
     STORED, OWN = "sops/secrets/m1-age.key/secret", "vars/per-machine/m1/g/f/secret"
     SHARED, OTHER = "vars/shared/s/f/secret", "vars/per-machine/m2/g/f/secret"
