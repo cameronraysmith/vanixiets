@@ -478,12 +478,14 @@
         # the pushed commit finished, which may be an older build of the same
         # files. A build run again adds a second `judged` row. `pushed_at`
         # orders the pushes; `ts` is when the row's event happened. `failing`
-        # names the first few failed checks.
+        # names the first few failed checks. A `stepped` row is the result of
+        # one effect, `step`, that nixbot ran for the pushed commit.
         main_event = {
           columns = [
             (column "project" "string")
             (column "kind" "string")
             (column "commit_sha" "string")
+            (column "step" "string")
             (column "subject" "string")
             (column "actor" "string")
             (column "pushed_at" "timestamp")
@@ -498,6 +500,7 @@
             "project"
             "kind"
             "commit_sha"
+            "step"
           ];
           timeIndex = "ts";
         };

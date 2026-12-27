@@ -6,25 +6,48 @@ OVERRIDING SYSTEM VALUE
 VALUES (2, 'github', '2', 'acme', 'served', 'main', 'https://github.example/acme/served', true),
        (3, 'github', '3', 'acme', 'off', 'main', 'https://github.example/acme/off', false);
 
-INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, merged_pr_number, status, created_at, finished_at)
+INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, merged_pr_number, status, created_at, finished_at, effects_branch, effects_pr_number)
 OVERRIDING SYSTEM VALUE
-SELECT v.id, 2, v.id - 200, repeat(v.digit, 40), v.branch, NULL, v.merged_pr_number, v.status, c.t0 - interval '3 hours', c.t0 - v.finished_ago
+SELECT v.id, 2, v.id - 200, repeat(v.digit, 40), v.branch, NULL, v.merged_pr_number, v.status, c.t0 - interval '3 hours', c.t0 - v.finished_ago, v.effects_branch, v.effects_pr_number
 FROM fixture_clock c,
      (VALUES
        -- a request's failed build, which the push of commit a took over
-       (201, 'f', 'main', 5, 'failed', interval '2 hours'),
+       (201, 'f', 'main', 5, 'failed', interval '2 hours', 'main', NULL::bigint),
        -- a request's failed build that lost its number to a second request
-       (202, 'e', 'main', NULL, 'failed', interval '30 minutes'),
+       (202, 'e', 'main', NULL, 'failed', interval '30 minutes', NULL, NULL),
        -- the queue's own build of commit b, which then became main
-       (203, 'b', 'gitea-mq/batch/9', NULL, 'succeeded', interval '50 minutes'),
+       (203, 'b', 'gitea-mq/batch/9', NULL, 'succeeded', interval '50 minutes', 'main', NULL),
        -- still running, or running again
-       (204, 'c', 'main', NULL, 'building', NULL)
-     ) AS v (id, digit, branch, merged_pr_number, status, finished_ago);
+       (204, 'c', 'main', NULL, 'building', NULL, 'main', NULL),
+       -- a batch of the queue that failed, so main never moved to it
+       (205, '6', 'gitea-mq/batch/10', NULL, 'failed', interval '20 minutes', NULL, NULL),
+       -- green on main, but its steps ran for a request, or for a batch
+       (206, 'd', 'main', NULL, 'succeeded', interval '24 minutes', 'main', 7),
+       (207, '7', 'main', NULL, 'succeeded', interval '22 minutes', 'gitea-mq/batch/11', NULL)
+     ) AS v (id, digit, branch, merged_pr_number, status, finished_ago, effects_branch, effects_pr_number);
 
 INSERT INTO build_attributes (build_id, attr, system, status)
 SELECT 201, 'checks.x86_64-linux.' || v.name, 'x86_64-linux', v.status
 FROM (VALUES ('g-ok', 'succeeded'), ('h-ok', 'skipped_local'), ('f', 'failed'), ('e', 'failed_eval'),
              ('d', 'dependency_failed'), ('c', 'cached_failure'), ('b', 'failed'), ('a', 'failed')) AS v (name, status);
+
+INSERT INTO effect_runs (project_id, build_id, kind, name, status, finished_at)
+SELECT 2, v.build, v.kind, v.name, v.status, c.t0 - v.ago
+FROM fixture_clock c,
+     (VALUES
+       (203, 'push', 'publish', 'failed', interval '3 minutes'),
+       -- ran before main came back to the commit
+       (203, 'push', 'deploy', 'succeeded', interval '40 minutes'),
+       (203, 'push', 'left-out', 'skipped', interval '3 minutes'),
+       (203, 'push', 'after-publish', 'dependency_failed', interval '3 minutes'),
+       (203, 'push', 'stopped', 'cancelled', interval '3 minutes'),
+       (203, 'push', 'running', 'running', NULL),
+       (203, 'check', 'push.publish', 'failed', interval '3 minutes'),
+       (203, 'tag:v1', 'publish', 'failed', interval '3 minutes'),
+       (201, 'push', 'publish', 'failed', interval '3 minutes'),
+       (206, 'push', 'publish', 'failed', interval '3 minutes'),
+       (207, 'push', 'publish', 'failed', interval '3 minutes')
+     ) AS v (build, kind, name, status, ago);
 
 INSERT INTO work_queue (kind, dedup_key, payload, created_at)
 SELECT 'change', 'main-fixture-' || row_number() OVER (),
@@ -33,11 +56,14 @@ SELECT 'change', 'main-fixture-' || row_number() OVER (),
        c.t0 - v.ago
 FROM fixture_clock c,
      (VALUES
-       ('2', 'main', 'a', E'fix: one\n\nthe body', NULL, NULL, interval '60 minutes'),
+       ('2', 'main', 'a', E'fix:\tone\u202e\u001b\n\nthe body', NULL, NULL, interval '60 minutes'),
        ('2', 'main', 'b', 'feat: two', NULL, NULL, interval '45 minutes'),
        ('2', 'main', 'c', '', NULL, NULL, interval '30 minutes'),
        ('2', 'main', '1', 'a pull request', 9, NULL, interval '29 minutes'),
        ('2', 'main', '2', 'a tag of that name', NULL, 'main', interval '28 minutes'),
+       ('2', 'gitea-mq/batch/10', '6', 'a batch', NULL, NULL, interval '27 minutes'),
+       ('2', 'main', 'd', repeat('long ', 30), NULL, NULL, interval '25 minutes'),
+       ('2', 'main', '7', 'feat: seven', NULL, NULL, interval '23 minutes'),
        ('2', 'topic', '3', 'another branch', NULL, NULL, interval '27 minutes'),
        ('2', 'main', '4', 'docs: [Skip CI] four', NULL, NULL, interval '26 minutes'),
        ('3', 'main', '5', 'a repository nixbot does not build', NULL, NULL, interval '25 minutes'),
@@ -48,4 +74,4 @@ FROM fixture_clock c,
 INSERT INTO work_queue (kind, dedup_key, payload, created_at)
 SELECT 'deliver', 'main-fixture-told-' || v.build, jsonb_build_object('kind', 'build_finished', 'build_id', v.build, 'rev', repeat(v.digit, 40)), c.t0 - v.ago
 FROM fixture_clock c,
-     (VALUES (201, 'a', interval '59 minutes'), (202, 'e', interval '30 minutes'), (203, 'b', interval '4 minutes')) AS v (build, digit, ago);
+     (VALUES (201, 'a', interval '59 minutes'), (202, 'e', interval '30 minutes'), (203, 'b', interval '4 minutes'), (205, '6', interval '20 minutes')) AS v (build, digit, ago);

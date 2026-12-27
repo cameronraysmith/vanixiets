@@ -320,21 +320,34 @@
           '';
         }
         {
-          label = "main_event: each push of main, and the verdict of the build that stands for it, also one taken over from a request, and of no build whose commit was never main";
+          label = "main_event: each push of main, and the verdict of the build that stands for it, also one taken over from a request, the result of each step that ran for main, and nothing of a build whose commit was never main";
           script = ''
             mainEvents first
             [ "$(mainEvents first)" = ${
               lib.escapeShellArg (
                 lib.concatStringsSep "\n" [
-                  "acme/served|judged|a|fix: one|someone|failed|1|8|6|a, b, c, d, e|60 59"
-                  "acme/served|judged|b|feat: two|someone|succeeded|3|0|0||6 4"
-                  "acme/served|moved|a|fix: one|someone||||||60 60"
-                  "acme/served|moved|b|feat: two|someone||||||45 45"
-                  "acme/served|moved|b|feat: two|someone||||||6 6"
-                  "acme/served|moved|c||someone||||||30 30"
+                  "acme/served|judged|7||feat: seven|someone|succeeded|7|0|0||23 22"
+                  "acme/served|judged|a||fix: one|someone|failed|1|8|6|a, b, c, d, e|60 59"
+                  "acme/served|judged|b||feat: two|someone|succeeded|3|0|0||6 4"
+                  "acme/served|judged|d||long long long long long long long long long long long long long long long long long long long long|someone|succeeded|6|0|0||25 24"
+                  "acme/served|moved|7||feat: seven|someone||||||23 23"
+                  "acme/served|moved|a||fix: one|someone||||||60 60"
+                  "acme/served|moved|b||feat: two|someone||||||45 45"
+                  "acme/served|moved|b||feat: two|someone||||||6 6"
+                  "acme/served|moved|c|||someone||||||30 30"
+                  "acme/served|moved|d||long long long long long long long long long long long long long long long long long long long long|someone||||||25 25"
+                  "acme/served|stepped|b|deploy|feat: two|someone|succeeded|3||||6 6"
+                  "acme/served|stepped|b|publish|feat: two|someone|failed|3||||6 3"
                 ]
               )
-            } ] && [ "$(mainEvents recent)" = "acme/served|judged|b|feat: two|someone|succeeded|3|0|0||6 4" ]
+            } ] && [ "$(mainEvents recent)" = ${
+              lib.escapeShellArg (
+                lib.concatStringsSep "\n" [
+                  "acme/served|judged|b||feat: two|someone|succeeded|3|0|0||6 4"
+                  "acme/served|stepped|b|publish|feat: two|someone|failed|3||||6 3"
+                ]
+              )
+            } ]
           '';
         }
         {
@@ -510,12 +523,32 @@
               to = "";
             };
             mainUnfinished = {
-              from = "WHERE v.status IN ('succeeded', 'failed')";
-              to = "";
+              from = "WHERE v.status IN ('succeeded', 'failed')\nUNION";
+              to = "UNION";
             };
             mainFirstPush = {
               from = "s.commit_sha, s.pushed_at DESC";
               to = "s.commit_sha, s.pushed_at";
+            };
+            stepsChecked = {
+              from = "e.kind = 'push' AND ";
+              to = "";
+            };
+            stepsOfRequests = {
+              from = " AND b.effects_pr_number IS NULL";
+              to = "";
+            };
+            stepsOfBatches = {
+              from = "b.effects_branch = s.default_branch AND ";
+              to = "";
+            };
+            stepsOfRedMain = {
+              from = "WHERE v.status = 'succeeded' AND v.steps_ran";
+              to = "WHERE v.steps_ran";
+            };
+            stepsNotRun = {
+              from = " AND e.status IN ('succeeded', 'failed')";
+              to = "";
             };
             mainEveryName = {
               from = " AND a.place <= 5";
@@ -550,6 +583,10 @@
         mainSkipped = {
           from = "~* '";
           to = "~ '";
+        };
+        mainControlCharacters = {
+          from = "split_part(payload ->> 'commit_message', chr(10), 1), '[";
+          to = "split_part(payload ->> 'commit_message', chr(10), 1), 'Q[";
         };
       }
       // {
@@ -666,11 +703,11 @@
             # commit's first digit and the minutes since the push and the event.
             mainEvents() {
               psql -X -q -A -t -F '|' -v ON_ERROR_STOP=1 -U postgres -d "$db" <<SQL
-            CREATE TEMP TABLE got (body text, project text, kind text, commit_sha text, subject text, actor text, pushed_at text, status text, build_number text, checks text, failed text, failing text, ts text);
+            CREATE TEMP TABLE got (body text, project text, kind text, commit_sha text, step text, subject text, actor text, pushed_at text, status text, build_number text, checks text, failed text, failing text, ts text);
             \\copy got FROM '$(result main_event "$1")' WITH (FORMAT csv, DELIMITER E'\t', HEADER, NULL '~')
-            SELECT project, kind, left(commit_sha, 1), subject, actor, status, build_number, checks, failed, failing,
+            SELECT project, kind, left(commit_sha, 1), step, subject, actor, status, build_number, checks, failed, failing,
               round(extract(epoch FROM t0 - pushed_at::timestamptz) / 60) || ' ' || round(extract(epoch FROM t0 - ts::timestamptz) / 60)
-            FROM got, fixture_clock ORDER BY project, kind, commit_sha, pushed_at;
+            FROM got, fixture_clock ORDER BY project, kind, commit_sha, step, pushed_at;
             SQL
             }
 

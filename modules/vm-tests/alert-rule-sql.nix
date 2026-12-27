@@ -1592,6 +1592,79 @@ in
                 ):
                     rejects(name, UNJUDGED, old, new, lambda query: sorted(rows(query)), unjudged)
 
+            with subtest("MainStepFailed returns each step that fails after a green main"):
+                STEP = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "MainStepFailed")
+
+                def stepped(project, commit, pushed, step, status, ended):
+                    sql(
+                        "admin",
+                        'INSERT INTO "main_event" ("project", "kind", "commit_sha", "step", "subject", "pushed_at", "status", "build_number", "ts") VALUES '
+                        f"('{project}', 'stepped', '{commit * 40}', '{step}', 'fix: it', '{at(pushed * HOUR)}', '{status}', 7, '{at(ended * HOUR)}')",
+                    )
+
+                # One step of two fails, on two pushes in a row, after an
+                # earlier failure that was mended.
+                main_moved("s/twice", "9", 20, "succeeded", 19)
+                stepped("s/twice", "9", 20, "publish", "failed", 18)
+                main_moved("s/twice", "0", 10, "succeeded", 9)
+                stepped("s/twice", "0", 10, "publish", "succeeded", 8)
+                main_moved("s/twice", "a", 6, "succeeded", 5.5)
+                stepped("s/twice", "a", 6, "publish", "failed", 5)
+                main_moved("s/twice", "b", 4, "succeeded", 3.5)
+                stepped("s/twice", "b", 4, "publish", "failed", 3)
+                stepped("s/twice", "b", 4, "deploy", "succeeded", 2.9)
+                # Green on a later push, though the older run ends last.
+                main_moved("s/mended", "a", 6, "succeeded", 5.5)
+                main_moved("s/mended", "b", 4, "succeeded", 3.5)
+                stepped("s/mended", "b", 4, "publish", "succeeded", 3)
+                stepped("s/mended", "a", 6, "publish", "failed", 1)
+                # A later push without steps is no news.
+                main_moved("s/no-news", "a", 6, "succeeded", 5.5)
+                stepped("s/no-news", "a", 6, "publish", "failed", 5)
+                main_moved("s/no-news", "b", 4, "succeeded", 3.5)
+                # It fails while a newer main is red already.
+                main_moved("s/red", "a", 6, "succeeded", 5.5)
+                main_moved("s/red", "b", 5, "failed", 4, 1, "x")
+                stepped("s/red", "a", 6, "publish", "failed", 3)
+                # The same, and main is green again.
+                main_moved("s/red-over", "a", 6, "succeeded", 5.5)
+                main_moved("s/red-over", "b", 5, "failed", 4, 1, "x")
+                stepped("s/red-over", "a", 6, "publish", "failed", 3)
+                main_moved("s/red-over", "c", 2, "succeeded", 1)
+                # It failed before main turned red, and once more since.
+                main_moved("s/red-later", "a", 6, "succeeded", 5.5)
+                stepped("s/red-later", "a", 6, "publish", "failed", 5)
+                main_moved("s/red-later", "b", 4, "failed", 3, 1, "x")
+                stepped("s/red-later", "a", 6, "publish", "failed", 2)
+
+                def step_fails(project, commit, since):
+                    return [
+                        project, "publish",
+                        f"main was built, but the step publish after it fails since {minute(since * HOUR)}. Commit {commit * 12} \"fix: it\". "
+                        f"Details: https://nixbot.scientistexperience.net/repos/github/{project}/builds/7",
+                    ]
+
+                failing = [
+                    step_fails("s/no-news", "a", 5),
+                    step_fails("s/red-later", "a", 5),
+                    step_fails("s/red-over", "a", 3),
+                    step_fails("s/twice", "b", 5),
+                ]
+                got = sorted(rows(STEP))
+                print(f"MainStepFailed: {got}", flush=True)
+                assert got == failing, got
+                assert [row[0] for row in sorted(rows(RED)) if row[0].startswith("s/")] == ["s/red", "s/red-later"]
+                for name, old, new in (
+                    ("stepNewestRun", "ORDER BY pushed_at DESC, ts DESC) AS place FROM main_event WHERE kind = 'stepped'", "ORDER BY ts DESC) AS place FROM main_event WHERE kind = 'stepped'"),
+                    ("stepOnceFailed", "n.place = 1 AND ", ""),
+                    ("stepSinceEver", " AND (g.pushed_at IS NULL OR s.pushed_at > g.pushed_at)", ""),
+                    ("stepWhileRed", " WHERE q.project IS NULL", ""),
+                    ("stepQuietForever", " AND j.place = 1 AND j.status = 'failed'", " AND j.place = 1"),
+                    ("stepEndsWithRed", " WHERE j.ts <= f.at", ""),
+                    ("stepAnyStep", "CAST(step AS STRING) ORDER BY", "'any' ORDER BY"),
+                ):
+                    rejects(name, STEP, old, new, lambda query: sorted(rows(query)), failing)
+
             with subtest("no SQL rule's plan reads a table in partitions that split its groups"):
                 for rule in SQL_RULES:
                     scans = refuse_split_groups(rule["alert"], rule["database"], rule["expr"])

@@ -137,12 +137,16 @@ let
     # The ten newest pushes are enough. A row is never changed later: a build
     # that runs, or runs again, has no `judged` row, and its next one has a
     # later time. nixbot builds no commit marked [skip ci].
+    #
+    # A step is an effect of kind `push` that ran for the default branch: a
+    # `check` of the same name only shows that it can be built. One that was
+    # skipped, cancelled or waited for a failed one has no row.
     main_event = {
       from = ''
         (WITH event AS MATERIALIZED (
           SELECT * FROM ${queueView}
         ), push AS (
-          SELECT p.id AS project_id, p.owner || '/' || p.name AS project, w.*
+          SELECT p.id AS project_id, p.default_branch, p.owner || '/' || p.name AS project, w.*
           FROM projects p CROSS JOIN LATERAL (
             SELECT created_at AS pushed_at, commit_sha, subject, actor
             FROM event
@@ -158,6 +162,7 @@ let
           GROUP BY 1, 2
         ), verdict AS (
           SELECT DISTINCT ON (s.project_id, s.commit_sha) s.*, b.id AS build_id, b.number, b.status,
+            b.effects_branch = s.default_branch AND b.effects_pr_number IS NULL AS steps_ran,
             greatest(s.pushed_at, b.finished_at, f.told_at) AS ts
           FROM push s
           JOIN builds b ON b.project_id = s.project_id
@@ -165,11 +170,11 @@ let
           WHERE b.commit_sha = s.commit_sha OR f.build_id IS NOT NULL
           ORDER BY s.project_id, s.commit_sha, s.pushed_at DESC, b.id DESC
         )
-        SELECT 'moved' AS kind, project, commit_sha, subject, actor, pushed_at, NULL AS status,
+        SELECT 'moved' AS kind, project, commit_sha, NULL AS step, subject, actor, pushed_at, NULL AS status,
           NULL::bigint AS number, NULL::bigint AS checks, NULL::bigint AS failed, NULL AS failing, pushed_at AS ts
         FROM push
         UNION ALL
-        SELECT 'judged', v.project, v.commit_sha, v.subject, v.actor, v.pushed_at, v.status, v.number, n.checks, n.failed, n.failing, v.ts
+        SELECT 'judged', v.project, v.commit_sha, NULL, v.subject, v.actor, v.pushed_at, v.status, v.number, n.checks, n.failed, n.failing, v.ts
         FROM verdict v CROSS JOIN LATERAL (
           SELECT count(*) AS checks, count(*) FILTER (WHERE a.bad) AS failed,
             string_agg(regexp_replace(a.attr, '^checks\.[^.]+\.', '''), ', ' ORDER BY a.attr) FILTER (WHERE a.bad AND a.place <= 5) AS failing
@@ -181,11 +186,16 @@ let
             ) x
           ) a
         ) n
-        WHERE v.status IN ('succeeded', 'failed')) m'';
+        WHERE v.status IN ('succeeded', 'failed')
+        UNION ALL
+        SELECT 'stepped', v.project, v.commit_sha, e.name, v.subject, v.actor, v.pushed_at, e.status, v.number, NULL, NULL, NULL, greatest(v.pushed_at, e.finished_at)
+        FROM verdict v JOIN effect_runs e ON e.build_id = v.build_id
+        WHERE v.status = 'succeeded' AND v.steps_ran AND e.kind = 'push' AND e.status IN ('succeeded', 'failed')) m'';
       selects = {
         project = "m.project";
         kind = "m.kind";
         commit_sha = "m.commit_sha";
+        step = oneLine "m.step";
         subject = "m.subject";
         actor = "m.actor";
         pushed_at = "m.pushed_at";
@@ -249,6 +259,8 @@ let
         "started_at"
         "finished_at"
         "eval_duration_ms"
+        "effects_branch"
+        "effects_pr_number"
       ];
       build_attributes = [
         "build_id"
@@ -273,6 +285,13 @@ let
         "name"
         "default_branch"
         "enabled"
+      ];
+      effect_runs = [
+        "build_id"
+        "kind"
+        "name"
+        "status"
+        "finished_at"
       ];
     };
     devloop-reconcile = {

@@ -1445,8 +1445,41 @@ in
           for = "0s";
           severity = "warning";
           annotations = {
-            summary = "The branch main of the repository below does not build. Until it does, the merge queue cannot take any request either. Mend it with an ordinary push or request; there is no second message while it stays red, and one when it is green again";
+            summary = "The branch main of the repository below does not build. Until it does, only a request that mends it passes the merge queue; an ordinary push mends it as well. There is no second message while it stays red, and one when it is green again";
             resolved = "The branch main of the repository below is green again";
+          };
+        }
+        # A step is judged by its result for the newest push it ran for. A
+        # push it did not run for changes nothing, so a step that is removed
+        # while it fails never ends. A step that began to fail while main was
+        # red waits until main is green: MainRed has told of that push.
+        {
+          alert = "MainStepFailed";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "WITH judged AS (${judgedMain}), stepped AS ("
+            "SELECT CAST(project AS STRING) AS project, CAST(step AS STRING) AS step, CAST(commit_sha AS STRING) AS commit_sha, subject, status, build_number, pushed_at, ts,"
+            "row_number() OVER (PARTITION BY CAST(project AS STRING), CAST(step AS STRING) ORDER BY pushed_at DESC, ts DESC) AS place FROM main_event WHERE kind = 'stepped'),"
+            "good AS (SELECT project, step, max(pushed_at) AS pushed_at FROM stepped WHERE status = 'succeeded' GROUP BY project, step),"
+            "since AS (SELECT s.project, s.step, min(s.ts) AS at FROM stepped AS s LEFT JOIN good AS g ON g.project = s.project AND g.step = s.step"
+            "WHERE s.status = 'failed' AND (g.pushed_at IS NULL OR s.pushed_at > g.pushed_at) GROUP BY s.project, s.step),"
+            "failing AS (SELECT n.project, n.step, n.commit_sha, n.subject, n.build_number, coalesce(f.at, n.ts) AS at"
+            "FROM stepped AS n LEFT JOIN since AS f ON f.project = n.project AND f.step = n.step WHERE n.place = 1 AND n.status = 'failed'),"
+            "known AS (SELECT f.project, f.step, j.status, row_number() OVER (PARTITION BY f.project, f.step ORDER BY j.pushed_at DESC, j.ts DESC) AS place"
+            "FROM failing AS f JOIN judged AS j ON j.project = f.project WHERE j.ts <= f.at),"
+            "quiet AS (SELECT k.project, k.step FROM known AS k JOIN judged AS j ON j.project = k.project WHERE k.place = 1 AND k.status = 'failed' AND j.place = 1 AND j.status = 'failed')"
+            "SELECT f.project AS repository, f.step, concat("
+            "'main was built, but the step ', f.step, ' after it fails since ', ${utcMinute "f.at"}, '. Commit ', substr(f.commit_sha, 1, 12),"
+            "CASE WHEN f.subject IS NULL THEN '' ELSE concat(' \"', f.subject, '\"') END,"
+            "'. Details: ${nixbotBuildUrl}', f.project, '/builds/', CAST(f.build_number AS STRING)) AS value"
+            "FROM failing AS f LEFT JOIN quiet AS q ON q.project = f.project AND q.step = f.step WHERE q.project IS NULL"
+          ];
+          for = "0s";
+          severity = "warning";
+          annotations = {
+            summary = "A step that nixbot runs after a green build of main, publishing for example, failed, so what it should have done has not happened. The build's page has its log and can run it again. There is no second message while the step keeps failing, and one when it runs green again";
+            resolved = "The step below runs green again after main of the repository below";
           };
         }
         # A push that nixbot never heard of has no row, so this sees a nixbot
