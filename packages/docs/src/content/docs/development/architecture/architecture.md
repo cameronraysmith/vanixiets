@@ -721,7 +721,7 @@ All machines deployed with deferred module composition + clan architecture.
 Darwin workstations (stibnite, blackphos) and NixOS VPS (cinnabar, electrum) operational.
 New machines (rosegold, argentum) created using established patterns.
 
-Result: 8-machine fleet operational under unified architecture.
+Result: the whole fleet operational under unified architecture.
 
 ### GCP infrastructure expansion (December 2024)
 

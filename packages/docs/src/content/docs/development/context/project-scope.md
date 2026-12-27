@@ -73,7 +73,7 @@ NixOS laptop (x86_64-linux):
 - Multi-channel stable fallbacks: surgical package fixes without holding back entire channel
 - Secrets management: clan vars with declarative generation and deployment
 - Development environment: direnv integration, just task runner
-- CI/CD: GitHub Actions with cachix, automated testing
+- CI/CD: nixbot builds the checks and gitea-mq lands pull requests; GitHub Actions runs the k3d integration tests and the container image builds, started by hand
 - Multi-host orchestration: clan inventory with tags, roles, service instances
 
 **Architectural decisions** (see ADRs):

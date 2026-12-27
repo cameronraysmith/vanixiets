@@ -1,6 +1,6 @@
 # Disabled packages
 
-`modules/nixpkgs/per-system.nix:51` sets `pkgsDirectory = ../../pkgs/by-name`, the tree that `pkgs-by-name-for-flake-parts` auto-discovers into the package set.
+`modules/nixpkgs/per-system.nix` sets `pkgsDirectory = ../../pkgs/by-name`, the tree that `pkgs-by-name-for-flake-parts` auto-discovers into the package set.
 This directory is not that tree, so nothing in it is auto-discovered: none of these derivations exist in `.#packages`, `.#checks`, or anywhere else the flake exposes packages, even though the files remain in the repository.
 
 Most entries here are complete, working derivations moved out for a reason unrelated to breakage:

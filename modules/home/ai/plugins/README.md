@@ -218,7 +218,8 @@ Issue tracking for this repository runs through Linear and OpenSpec, not a local
 <summary>Frozen snapshot of the proactive-read skill index, taken 2026-08-26, removed from <code>../../tools/agents-md.nix</code></summary>
 
 This list is not maintained.
-It copies from `agents-md.nix` the descriptive glosses that were force-loaded or that a session read on its own initiative, as they stood when they were deleted from that file, without the entries of skills that have since been removed.
+It copies from `agents-md.nix` the descriptive glosses that were force-loaded or that a session read on its own initiative, as they stood when they were deleted from that file.
+Entries of skills removed since then have been taken out, except `nucleus-platform`, whose pattern is now the skill `spec-anchored-architecture`.
 It is kept only so a reader can see what a session used to be told to read.
 Do not treat any gloss below as current: a skill's own `description` frontmatter in its `SKILL.md` is the authoritative, currently-maintained source, and drift between these glosses and that frontmatter has already been observed at least once.
 Each entry's reference below is normalized to a bare skill name.

@@ -34,9 +34,9 @@ Infra operates within the Nix ecosystem providing declarative, reproducible infr
 
 **Key capabilities**:
 - **Type-safe configuration**: Every file is a flake-parts module, eliminating specialArgs antipattern
-- **Multi-host coordination**: Clan inventory system managing 8 machines (4 darwin + 4 nixos), services, and relationships
+- **Multi-host coordination**: Clan inventory system managing the machines of `modules/lib/hosts.nix`, services, and relationships
 - **Declarative secrets**: Clan vars system with automatic generation and deployment
-- **Overlay networking**: Zerotier VPN providing secure communication between all 8 hosts
+- **Overlay networking**: Zerotier VPN providing secure communication between all hosts
 - **Cross-platform composition**: Single modules targeting multiple platforms (darwin + nixos + home-manager)
 - **Multi-channel nixpkgs stable fallbacks**: Surgical package fixes without system rollback
 - **VPS infrastructure**: Always-on NixOS servers (cinnabar, electrum, galena, scheelite)
@@ -49,9 +49,9 @@ Infra operates within the Nix ecosystem providing declarative, reproducible infr
 
 **Achieved capabilities**:
 - **Maximum type safety**: Deferred module evaluation, specialArgs antipattern eliminated ✓
-- **Multi-host coordination**: Clan inventory system managing 8 machines, services, and relationships ✓
+- **Multi-host coordination**: Clan inventory system managing machines, services, and relationships ✓
 - **Declarative secrets**: Clan vars system with automatic generation and deployment ✓
-- **Overlay networking**: Zerotier VPN providing secure 8-machine mesh network ✓
+- **Overlay networking**: Zerotier VPN providing a secure mesh network ✓
 - **Cross-platform composition**: Single modules targeting multiple platforms (darwin + nixos + home-manager) ✓
 - **Systematic service deployment**: Service instances with roles spanning multiple machines ✓
 - **Multi-channel nixpkgs stable fallbacks**: Surgical package fixes without system rollback ✓
@@ -59,9 +59,10 @@ Infra operates within the Nix ecosystem providing declarative, reproducible infr
 - **CI/CD integration**: Automated testing with binary caching ✓
 
 **Infrastructure deployment**:
-- **4 NixOS VPS machines**: cinnabar (Hetzner zerotier controller), electrum (Hetzner), galena (GCP CPU), scheelite (GCP GPU) ✓
-- **3 Darwin workstations**: stibnite, rosegold, argentum (all aarch64-darwin), and blackphos, a reserved name with no machine whose configuration is the template for the next MacBook ✓
-- **8-machine overlay network**: Zerotier mesh with cinnabar as controller, all others as peers ✓
+- **NixOS VPS machines**: cinnabar (Hetzner zerotier controller), electrum and magnetite (Hetzner), galena (GCP CPU), scheelite (GCP GPU) ✓
+- **NixOS laptop**: pyrite ✓
+- **Darwin workstations**: stibnite, rosegold, argentum (all aarch64-darwin), and blackphos, a reserved name with no machine whose configuration is the template for the next MacBook ✓
+- **Overlay network**: Zerotier mesh with cinnabar as controller, the other NixOS machines as peers, and the Macs as external members ✓
 - **Migration complete**: All hosts migrated from nixos-unified to deferred module composition + clan architecture ✓
 
 ## Rich picture: Current architecture
@@ -96,15 +97,18 @@ External Dependencies                System Boundary
                                      ┌──────────────▼──────────────────┐
                                      │   Clan Inventory System          │
                                      │  ┌───────────────────────────┐  │
-                                     │  │ Machines (8 total):       │  │
+                                     │  │ Machines (see hosts.nix): │  │
                                      │  │ NixOS VPS:                │  │
                                      │  │  - cinnabar (hetzner)     │  │
                                      │  │  - electrum (hetzner)     │  │
+                                     │  │  - magnetite (hetzner)    │  │
                                      │  │  - galena (gcp-cpu)       │  │
                                      │  │  - scheelite (gcp-gpu)    │  │
+                                     │  │ NixOS laptop:             │  │
+                                     │  │  - pyrite (bare metal)    │  │
                                      │  │ Darwin Workstations:      │  │
                                      │  │  - stibnite (aarch64)     │  │
-                                     │  │  - blackphos (aarch64)    │  │
+                                     │  │  - blackphos (reserved)   │  │
                                      │  │  - rosegold (aarch64)     │  │
                                      │  │  - argentum (aarch64)     │  │
                                      │  └───────────────────────────┘  │
@@ -121,7 +125,7 @@ External Dependencies                System Boundary
               │                                                          │
    ┌──────────▼─────────┐                              ┌────────────────▼────────┐
    │  VPS Infrastructure│                              │  Darwin Workstations    │
-   │  (4 machines)      │                              │  (3 + 1 reserved)       │
+   │  (cloud servers)   │                              │  (one name reserved)    │
    │                    │                              │                         │
    │  ┌──────────────┐  │                              │  ┌──────────────────┐   │
    │  │ cinnabar     │  │                              │  │ stibnite         │   │
@@ -129,7 +133,7 @@ External Dependencies                System Boundary
    │  │              │  │                              │  │ rosegold         │   │
    │  │ Roles:       │  │                              │  │ argentum         │   │
    │  │ - ZT ctrl    │◄─┼──────────────────────────────┼─►│ (all aarch64)    │   │
-   │  │ - SSH server │  │    Zerotier 8-Machine Mesh   │  │                  │   │
+   │  │ - SSH server │  │        Zerotier Mesh         │  │                  │   │
    │  │ - Core svcs  │  │    (Encrypted, Private)      │  │ Roles:           │   │
    │  └──────────────┘  │                              │  │ - ZT peer        │   │
    │  ┌──────────────┐  │                              │  │ - SSH client     │   │
@@ -216,7 +220,7 @@ Secrets Flow:
 
 **Description**: Coordinated management of multiple hosts with shared services.
 
-**Status**: OPERATIONAL - Clan inventory system managing 8 machines with tags, roles, and service instances.
+**Status**: OPERATIONAL - Clan inventory system managing the machines with tags, roles, and service instances.
 
 **User benefit**: Single source of truth, automated service deployment across hosts.
 
@@ -224,7 +228,7 @@ Secrets Flow:
 
 **Description**: Secure private network connecting all hosts regardless of physical location.
 
-**Status**: OPERATIONAL - Zerotier VPN 8-machine mesh via clan service instance, controller on cinnabar.
+**Status**: OPERATIONAL - Zerotier VPN mesh via clan service instance, controller on cinnabar.
 
 **User benefit**: Secure inter-host communication, works across networks/NAT.
 
@@ -248,7 +252,7 @@ Secrets Flow:
 
 **Description**: Always-on server infrastructure for services requiring high availability.
 
-**Status**: OPERATIONAL - 4 VPS machines deployed (cinnabar/electrum on Hetzner, galena/scheelite on GCP).
+**Status**: OPERATIONAL - VPS machines defined on Hetzner (cinnabar, electrum, magnetite) and GCP (galena, scheelite); `modules/lib/cloud-machines.nix` says which are switched on.
 
 **User benefit**: Zerotier controller independent of darwin hosts, compute infrastructure for CPU/GPU workloads.
 
@@ -270,7 +274,7 @@ Secrets Flow:
 - **UC-004**: Deploy coordinated service across hosts (see [usage-model](/development/requirements/usage-model/#uc-004-deploy-coordinated-service-across-hosts)).
 - **UC-005**: Handle broken packages with multi-channel fallback (see [usage-model](/development/requirements/usage-model/#uc-005-handle-broken-package-with-multi-channel-fallback)).
 - **UC-006**: Establish secure overlay network (see [usage-model](/development/requirements/usage-model/#uc-006-establish-secure-overlay-network)).
-- **UC-007**: Update packages across all 8 hosts.
+- **UC-007**: Update packages across all hosts.
 - **UC-008**: Deploy configuration changes with rollback capability.
 - **UC-009**: Set up development environment on new machine.
 
@@ -332,7 +336,7 @@ Detailed use cases are documented in [usage-model](/development/requirements/usa
 **Objective**: Deploy VPS infrastructure as foundation with core services.
 
 **Key features enabled**:
-- F-009: VPS infrastructure (4 machines: cinnabar, electrum, galena, scheelite)
+- F-009: VPS infrastructure (cinnabar, electrum, galena, scheelite)
 - F-006: Overlay networking (controller role on cinnabar)
 - F-008: Type-safe configuration (deferred module composition on NixOS)
 
@@ -345,7 +349,7 @@ Detailed use cases are documented in [usage-model](/development/requirements/usa
 **Key features enabled**:
 - F-007: Cross-platform module composition
 - F-008: Type-safe configuration (deferred module composition on darwin)
-- F-005: Multi-host coordination (8-machine inventory)
+- F-005: Multi-host coordination (clan inventory)
 - F-006: Overlay networking (peer role on all darwin hosts)
 - F-003: Declarative secrets (clan vars)
 
@@ -355,7 +359,7 @@ Detailed use cases are documented in [usage-model](/development/requirements/usa
 
 **Objective**: Remove nixos-unified, complete migration to deferred module composition + clan.
 
-**Outcome**: Full deferred module composition + clan architecture operational across all 8 machines.
+**Outcome**: Full deferred module composition + clan architecture operational across all machines.
 
 **Status**: Complete.
 
@@ -373,10 +377,10 @@ Detailed use cases are documented in [usage-model](/development/requirements/usa
 - ✓ Deferred module composition adopted - OPERATIONAL
 - ✓ Clan integration functional (inventory, vars, services) - OPERATIONAL
 - ✓ Type safety maximized through module system (F-008) - OPERATIONAL
-- ✓ Multi-host coordination operational (F-005) - 8 machines managed
-- ✓ Overlay network established (F-006) - 8-machine zerotier mesh
+- ✓ Multi-host coordination operational (F-005) - all machines managed
+- ✓ Overlay network established (F-006) - zerotier mesh
 - ✓ Cross-platform composition enabled (F-007) - OPERATIONAL
-- ✓ VPS infrastructure deployed (F-009) - 4 VPS machines operational
+- ✓ VPS infrastructure deployed (F-009) - OPERATIONAL
 - ✓ Declarative secrets working (F-003) - Clan vars operational
 
 ### Migration validation (COMPLETE)

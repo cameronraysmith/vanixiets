@@ -53,9 +53,10 @@ Constraints are non-negotiable restrictions arising from business context, laws,
 
 ### Hardware constraints
 
-**Existing hosts**:
-- Three darwin hosts: stibnite, rosegold, argentum (all aarch64-darwin); the name blackphos is reserved for the next MacBook and has no machine
-- Four NixOS VPS hosts: cinnabar, electrum (Hetzner), galena, scheelite (GCP) (all x86_64-linux)
+**Existing hosts** (`modules/lib/hosts.nix` is the authoritative list):
+- Darwin hosts: stibnite, rosegold, argentum (all aarch64-darwin); the name blackphos is reserved for the next MacBook and has no machine
+- NixOS VPS hosts: cinnabar, electrum, magnetite (Hetzner), galena, scheelite (GCP) (all x86_64-linux)
+- NixOS laptop: pyrite (x86_64-linux)
 - Cannot change existing hardware architecture
 - Reason: Physical hardware availability
 

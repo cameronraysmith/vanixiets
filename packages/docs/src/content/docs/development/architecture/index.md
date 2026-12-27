@@ -4,8 +4,8 @@ title: Architecture
 
 Architecture documentation for the vanixiets multi-machine infrastructure configuration.
 
-This repository manages a heterogeneous fleet of 8 machines across 2 platforms using declarative Nix configuration.
-The infrastructure coordinates nix-darwin laptops (argentum, rosegold, stibnite; blackphos is a reserved name with no machine) and 4 nixos servers (cinnabar, electrum, galena, scheelite) through deferred module composition, clan multi-machine orchestration, and terranix cloud provisioning.
+This repository manages a heterogeneous fleet of darwin and NixOS machines, listed in `modules/lib/hosts.nix`, using declarative Nix configuration.
+The infrastructure coordinates nix-darwin laptops (argentum, rosegold, stibnite; blackphos is a reserved name with no machine), NixOS cloud servers (cinnabar, electrum, galena, magnetite, scheelite) and a NixOS laptop (pyrite) through deferred module composition, clan multi-machine orchestration, and terranix cloud provisioning.
 
 ## Overview
 

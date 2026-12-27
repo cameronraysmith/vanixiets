@@ -13,7 +13,7 @@ The context layer considers the context of the system under consideration, inclu
 
 This documentation captures the architecture and operational context for the deferred module composition + clan infrastructure.
 
-**Current state**: Deferred module composition with clan integration managing 8 hosts (4 darwin, 4 nixos) with multi-machine coordination, declarative secrets, and overlay networking.
+**Current state**: Deferred module composition with clan integration managing the darwin and NixOS hosts of `modules/lib/hosts.nix` with multi-machine coordination, declarative secrets, and overlay networking.
 
 ## Context documents
 
