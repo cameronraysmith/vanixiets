@@ -16,7 +16,7 @@ The orchestrator alone orders the returned refs and publishes their pull-request
 It follows `git-stacked-pr-integration` §Queue authorization, including the installation-readiness hold, then hands landing to the queue asynchronously without waiting.
 
 Git is the baseline and jj is an upgrade path rather than a fork in the protocol.
-The `Change-Id` trailer format is shared, so moving the orchestrator or an individual worker to jj changes nothing about stack identity, pull-request bookkeeping, or landing.
+The `Change-Id` trailer format is shared, so moving the orchestrator or an individual worker to jj does not change stack identity, pull-request bookkeeping, or landing.
 The signal to switch is conflict volume in the orchestrator's integration step, not preference.
 
 Repository-mode detection therefore selects local authoring and working-copy mechanics only.
