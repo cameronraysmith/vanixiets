@@ -9,14 +9,19 @@ Home-manager aspects for AI coding agents: the harnesses themselves, the skill c
 
 Two boundaries here account for most wrong edits in this subtree, and neither is visible from a directory listing.
 
-**Generated outputs versus their generators.** `../tools/agents-md.nix` is the single source for every user-level agent context file — `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and the rest, plus pi's `context` option, which is also what serves atomic through its legacy scan. Those destination files are nix-managed outputs. Edit the generator, never the generated file.
+**Generated outputs versus their generators.** `../tools/agents-md.nix` is the single source for every user-level agent context file: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and the rest, plus pi's `context` option, which is also what serves atomic through its legacy scan.
+Those destination files are nix-managed outputs.
+Edit the generator, never the generated file.
 
 `../../lib/agent-context.nix` (`flake.lib.agentContext`) holds, for each of those files, pi's `context` and the repository's own `AGENTS.md`, a budget in bytes and the fragments it lists, in order.
-When a text is over its budget, `checks.x86_64-linux.agent-context-budgets` fails, judging every surface and every profile's own lists from the fragments; evaluating a home only warns, so that a text cannot keep a host from being deployed, and says so when a harness is known to cut it; and `apm-context-compile` warns and exits non-zero when the `AGENTS.md` it wrote is over.
-Each names the budget's place.
+When a text is over its budget, `checks.x86_64-linux.agent-context-budgets` fails, judging every surface and every profile's own lists from the fragments.
+Evaluating a home with such a text only warns, so that the text cannot keep a host from being deployed, and says so when a harness is known to cut it.
+`apm-context-compile` warns and exits non-zero when the `AGENTS.md` it wrote is over its budget.
+Each of the three names the budget's place.
 A surface that lists a missing fragment or has no budget fails evaluation.
 The commit that raises a budget says what was added and why every session must load it, rather than a README or a skill holding it.
 `just agents context-sizes` prints every fragment's bytes and each total against its budget.
+
 A list that omits `core/010-context-composition` gets one line at its head saying that the file is generated, and `flake.lib.agentContext.profiles.<profile>.<surface>` replaces a surface's list in the homes that set `programs.agents-md.profile`.
 On workstations the `gemini` list leaves out `core/110-long-running-commands` for lack of room, a known loss: a Gemini session there is not told to capture a long command's output or to announce a long run.
 That list is a few bytes under its budget, so `agent-context-budgets` also stops an ordinary edit that lengthens one of its fragments: shorten the same fragment by as much, and leave the removal of a rule to its owner.
@@ -44,17 +49,17 @@ The lighter human `agents` aggregate does not import it.
 
 ## Children
 
-- `plugins/` — the first-party skill corpus, eighteen apm packages; indexed by its own README.
-- `skills/` — composition and delivery of the corpus to each harness's skill directory.
-- `playwright-cli/` — the pinned agent CLI; packaging and smoke tests live in `pkgs/by-name/playwright-cli/` at the repository root.
+- `plugins/`: the first-party skill corpus, eighteen apm packages; indexed by its own README.
+- `skills/`: composition and delivery of the corpus to each harness's skill directory.
+- `playwright-cli/`: the pinned agent CLI; packaging and smoke tests live in `pkgs/by-name/playwright-cli/` at the repository root.
   Its matching upstream skill is a selected Git dependency of `planning-and-development/apm.yml`, delivered through the shared APM composition rather than `aiSkills.extraSkills`.
   The offline compose cache reuses the CLI's source and checks the manifest revision and source version against the package.
   Composition verifies both harness trees against the complete upstream skill directory, including its references.
   Regenerate the planning plugin's lock with `apm install --update -t agent-skills,claude` from that plugin directory.
   APM 0.32 records deployment ownership in this lock; upgrading its former 0.24 lock also reconciles the other dependencies to the revisions already declared in the manifest.
   The repository-root lock instead consumes published plugin paths at `#main`: run `just agents relock` after publication, not to capture unpublished local manifest changes.
-- `openspec/` — the OpenSpec CLI, its schema bundles, and vendored artifact refresh.
-- `agent-settings.nix` — settings shared across harnesses.
+- `openspec/`: the OpenSpec CLI, its schema bundles, and vendored artifact refresh.
+- `agent-settings.nix`: settings shared across harnesses.
 
 Harness-specific modules, each configuring one agent's settings, hooks, MCP servers, and wrappers: `atomic/`, `claude-code/`, `codex/`, `omp/`, `opencode/`, `pi/`.
 
