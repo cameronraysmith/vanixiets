@@ -506,6 +506,8 @@ Only builds started through the command take the lock; nixbot's builds, builds d
 So does `just host repair`, on purpose: a repair of magnetite or pyrite does not wait for the build lock, and may run beside a build that holds it.
 `checks.x86_64-linux.nix-build-lock-rehearsal` (`checks/nix-build-lock-rehearsal.nix`) runs the wrapper against a stub build and a pressure fixture.
 
+While a round of builds runs, nothing large is copied to a builder's store or deleted from it, because that holds up the store and the disk for all its builds.
+
 ## Gated checks that need no runtime host
 
 `checks.x86_64-linux.zerotier-mss-clamp` compares zerotier controller and peer role membership with `TCPMSS --set-mss 1300` in each nixosConfiguration's firewall commands.
