@@ -9,7 +9,7 @@
     in
     {
       options.proseGate = {
-        enable = lib.mkEnableOption "the commit hook that refuses stock phrases on added or edited lines";
+        enable = lib.mkEnableOption "the commit hook that refuses stock phrases and long sentences on added or edited lines";
         package = lib.mkOption {
           type = lib.types.package;
           default = self'.packages.prose-gate;

@@ -1,0 +1,85 @@
+# How vanixiets differs from the common list, pkgs/by-name/prose-gate/kit/rules.ini.
+# RULE | error, warning, NO or max NUMBER | REASON; pkgs/by-name/prose-gate/README.md says who may add a line.
+
+# Limits.
+STE.SentenceLength | max 40 | Of 42 sentences over 40 words that were read, 35 are better in two.
+STE.ParagraphLength | max 8 | With one sentence to a line, seven or eight sentences still read as one subject.
+Prose.ChangesNothing | error | Only the empty form; the plain statement passes.
+
+# The Prose rule of the same name has its useful part, without the words that are exact here.
+Slop.Ceremony | NO | Prose.Ceremony takes its place: `a note that` and `in other words` in a table.
+Slop.Headers | NO | Prose.Headers takes its place: `best practices` in a title that is quoted.
+Slop.Hedging | NO | Prose.Hedging takes its place: as in the gate before.
+Slop.Metaphor | NO | Prose.Metaphor takes its place: `provenance` and `stands in for` are terms.
+Slop.NegativeParallelism | NO | Prose.NegativeParallelism takes its place: it takes two plain sentences for a contrast.
+Slop.Overused | NO | Prose.Overused takes its place: `a holistic review` and `elevated privileges` are terms.
+Slop.SelfPraise | NO | Prose.SelfPraise takes its place: `best practices` in quoted titles, `degrades gracefully`.
+Slop.VagueReasons | NO | Prose.VagueReasons takes its place: `fails as expected` says what a mutant does.
+
+# Plain or exact words here.
+Slop.Anthropomorphism | NO | A person wants, and a monitor expects a ping.
+Slop.EmDash | NO | ai-tells.EmDashUsage finds each of these dashes.
+Slop.EmptyQualifiers | NO | `the corresponding file` and `the requested commit` point at a thing just named.
+Slop.RestatesCode | NO | `this file holds` opens a file whose neighbour holds the rest.
+Prose.Shorthand | NO | `etc.` after examples of a named kind hides nothing.
+STE.Contractions | NO | It finds real contractions, 276 of them outside the OpenSpec changes, most in tutorials that address the reader; writing them out makes no sentence clearer.
+STE.OneInstruction | NO | It takes a list of what happens in order for an instruction.
+STE.ProcedureLength | NO | It counts a list item as a step, and most items are statements.
+ai-tells.AIAdjectiveNounPairs | NO | It finds `holistic review`, a step of ours; Prose.Overused has the adjectives.
+ai-tells.AICompoundPhrases | NO | `a real cost` stands in the title of a requirement.
+ai-tells.AbstractionSubject | NO | `that asymmetry is` refers to the sentence before.
+ai-tells.AffirmativeFormulas | NO | `the fact is the same on every system` is about a recorded fact.
+ai-tells.AnnouncementHeadings | NO | A tutorial has the heading `What you will learn`.
+ai-tells.AnthropomorphicAdjectives | NO | A server is healthy: a term of monitoring.
+ai-tells.AnthropomorphicJustification | NO | `stands alone`, `holds its own key` and `does no harm` are meant literally.
+ai-tells.ColloquialAssessments | NO | It takes the noun line before `lands` for a figure.
+ai-tells.ConclusionMarkers | NO | It finds `on the whole disk` and `in summary space`.
+ai-tells.ConsequenceParticiple | NO | `, leaving no stamp` states a result briefly.
+ai-tells.DepletionMetaphors | NO | A program stalls on a question; a pool is degraded.
+ai-tells.EmptyPadding | NO | `a given state` is any one state.
+ai-tells.EmptyPaddingStacked | NO | `given explicit permission` is a condition.
+ai-tells.FigurativeClears | NO | An alert is cleared.
+ai-tells.FigurativeDraws | NO | A service draws on its host's memory.
+ai-tells.FigurativeEarns | NO | `earns a proof` is a rule of our specification skills.
+ai-tells.FigurativeFalls | NO | Control falls through to the next case.
+ai-tells.FigurativeHolds | NO | A rule, a lock or an assumption holds.
+ai-tells.FigurativeKeeps | NO | `keeps the whole output` is literal.
+ai-tells.FigurativeLands | NO | A change lands in main: the word of the queue.
+ai-tells.FigurativeLives | NO | Where a file lives is a common word for its place.
+ai-tells.FigurativeLoud | NO | `fails loudly` is the opposite of failing without a message.
+ai-tells.FigurativeMints | NO | A credential is minted.
+ai-tells.FigurativePays | NO | It finds measured costs in bytes and seconds.
+ai-tells.FigurativeQuiet | NO | A rule or a host is silent: a term of monitoring.
+ai-tells.FigurativeRuns | NO | It finds `running dry activation`.
+ai-tells.FigurativeSettles | NO | A measurement settles a question.
+ai-tells.FigurativeSits | NO | It mostly names a place.
+ai-tells.FigurativeStays | NO | `stays open` and `stays zero` are the plain words.
+ai-tells.FigurativeTravels | NO | It mostly names what is sent along with what.
+ai-tells.FigurativeTrips | NO | A guard is tripped.
+ai-tells.ShipOveruse | NO | A release ships a file: the common word for it.
+ai-tells.FigurativeWins | NO | The last definition wins: a term of precedence.
+ai-tells.FigurativeWorth | NO | Whether a step is worth its cost is often the question.
+ai-tells.FusionMetaphors | NO | Imports collapse into one; a commit is folded into another.
+ai-tells.HollowAcknowledgment | NO | It finds the title of a requirement.
+ai-tells.HouseStyle | NO | It finds the words house style themselves.
+ai-tells.IncompleteComparison | NO | The one finding gives the figure in the same sentence.
+ai-tells.JourneyMetaphors | NO | A process on its way out has not ended yet.
+ai-tells.MicDropHeadings | NO | It takes a heading that states a comparison for a flourish.
+ai-tells.MortalityMetaphors | NO | State survives a restart, and a process dies.
+ai-tells.NamedAdjective | NO | `the named files` are those a list names.
+ai-tells.NarrativePivots | NO | `something changed` is meant literally.
+ai-tells.NegatedObject | NO | `holds no key` is the shortest true form.
+ai-tells.NegatedSubject | NO | `no host reads it` is the shortest true form.
+ai-tells.NominalizedScopeChange | NO | A narrowing is a step of ours for a key.
+ai-tells.OverusedVocabularyVerbs | NO | A harness is a program, and a page is navigated.
+ai-tells.PointVerdict | NO | `where speed is the point` names a purpose.
+ai-tells.RestatementMarkers | NO | `the same holds for` extends a rule to a second case.
+ai-tells.RhetoricalDevices | NO | A checklist asks.
+ai-tells.ScopePartition | NO | The read side and the write side are parts of a design.
+ai-tells.SequencingMarkers | NO | `The first key` counts.
+ai-tells.StrategyBuzzwords | NO | It finds `exec and network effect`.
+ai-tells.StrawmanContrast | NO | `rather than` names an alternative somebody did propose.
+ai-tells.SycophancyMarkers | NO | `certainly or possibly` is a distinction.
+ai-tells.UnderRegime | NO | `Under A46` names an assumption.
+ai-tells.VagueAttributions | NO | It finds `domain experts say what is missing`.
+ai-tells.VerbTricolonDensity | NO | A program that does three things has three verbs.

@@ -1,4 +1,4 @@
-# Only this phrase of `Slop.Metaphor`: the others name real things here,
+# The first phrase is from `Slop.Metaphor`, whose others name real things here,
 # such as the provenance of a file, a sentinel row or a fixture that stands in
 # for a host.
 extends: existence
@@ -8,3 +8,4 @@ ignorecase: true
 nonword: true
 tokens:
   - '\bload[-\s]bearing\b'
+  - '\bblast\s+radius\b'

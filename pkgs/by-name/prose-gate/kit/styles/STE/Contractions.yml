@@ -1,0 +1,16 @@
+# The rule of vale-llm-slop, changed: a possessive such as `the host's` is no
+# contraction, and neither are the name Let's Encrypt and the principle
+# "parse, don't validate".
+# From https://github.com/Syntaf/vale-llm-slop (MIT, copyright 2026 Grant Mercer).
+extends: existence
+message: "STE: expand the contraction '%s'."
+link: https://github.com/Syntaf/vale-llm-slop#stecontractions
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\b\w+n[''’]t\b(?!\s+validate)'
+  - '\b\w+[''’](?:re|ve|ll)\b'
+  - '\b(?:it|that|there|here|what|who|he|she)[''’]s\b'
+  - '\blet[''’]s\b(?!\s+Encrypt)'
+  - '\b(?:I|you|we|they|he|she|it)[''’](?:m|d)\b'

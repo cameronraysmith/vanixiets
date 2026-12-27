@@ -1,13 +1,13 @@
 # `Slop.Overused` without the words that are exact here: underscore the
 # character, utilization the metric, a holistic review, an elevated privilege,
-# `stands as a`, and `leverage` as a noun.
+# `stands as a`, `leverage` as a noun, and `robust to` a named disturbance.
 extends: existence
 message: "'%s' is a stock word: say what is meant, or leave it out."
 level: error
 ignorecase: true
 nonword: true
 tokens:
-  - '\brobust\b'
+  - '\brobust\b(?!\s+to\b)'
   - '\bseamless(?:ly)?\b'
   - '\bmyriad\b'
   - '\bplethora\b'

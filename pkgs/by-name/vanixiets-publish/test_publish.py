@@ -316,7 +316,7 @@ class Publish(Scratch):
         before = self.remote_refs()
         result = self.publish(change, "feature", "docs: add y")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn(f"PROSE_GATE_BLOCKED {self.commit_of(change)[:12]} docs: add y\ny.md:1: Overused: ", result.stderr)
+        self.assertIn(f"PROSE_GATE_BLOCKED {self.commit_of(change)[:12]} docs: add y\ny.md:1: Prose.Overused: ", result.stderr)
         self.assertEqual(self.remote_refs(), before)
         self.assertEqual(self.gh_calls(), [])
 
