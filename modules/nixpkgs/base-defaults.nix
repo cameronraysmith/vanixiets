@@ -55,10 +55,7 @@ let
   # to be re-examined; remove it once a release no longer carries the advisory.
   # Cinnabar's configuration evaluates the package although its node is off
   # (modules/machines/nixos/cinnabar/radicle.nix).
-  permittedInsecurePackages = [
-    "radicle-node-1.10.3"
-    "radicle-node-1.11.0"
-  ];
+  permittedInsecurePackages = [ "radicle-node-1.11.0" ];
 
   defaults =
     { config, ... }:
