@@ -621,6 +621,22 @@
           primaryKey = [ "head" ];
           timeIndex = "ts";
         };
+        # main's head at the forge at each run of release-record.service, by
+        # magnetite's clock, read without nixbot; `skip_ci` when its message
+        # asks nixbot not to build it.
+        main_head = {
+          columns = [
+            (column "project" "string")
+            (column "commit_sha" "string")
+            (column "skip_ci" "boolean")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "project"
+            "commit_sha"
+          ];
+          timeIndex = "ts";
+        };
         # One row per nixbot evaluation, from its `evaluation finished`
         # journal line (modules/nixos/nixbot-evaluation-record.patch). A
         # build evaluated twice keeps two rows, told apart by ts.

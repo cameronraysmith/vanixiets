@@ -385,6 +385,10 @@
                 "systemctl start release-record.service",
             )
             wait_rows("deploy_head", 2)
+            wait_rows("main_head", 2)
+            main = store.succeed("runuser -u release-record -- ${lib.getExe pkgs.git} -C ${deployRepository} rev-parse refs/heads/main").strip()
+            got = gsql('SELECT DISTINCT "project", "commit_sha", "skip_ci" FROM "main_head"')
+            assert got == [["${self.lib.fleetConvergence.sourceSlug}", main, False]], got
             assert gsql(HEAD_EXPR) == [], gsql(HEAD_EXPR)
             assert _count("release") == 2, "the second run stored a release again"
             print("ok: releaseRecord", flush=True)

@@ -117,6 +117,7 @@ def reset_devloop():
         f": > {ALERT_TRANSITIONS}",
         ": > /var/log/release-record/releases.jsonl",
         ": > /var/log/release-record/deploy-heads.jsonl",
+        ": > /var/log/release-record/main-heads.jsonl",
     )
 
 

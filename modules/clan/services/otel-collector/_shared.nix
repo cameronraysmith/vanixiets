@@ -54,9 +54,9 @@ let
     devloop_deploy_record = mib 4;
     devloop_eval_run = mib 4;
     devloop_runtime_test_result = mib 1;
-    # Six devloop tables beyond those 53 MiB: 1 MiB each holds months of
+    # Seven devloop tables beyond those 53 MiB: 1 MiB each holds months of
     # main's few dozen pushes and the merge queue's few dozen lines, the alert evaluator's few
-    # transitions, the 96 heads of `deploy` and the releases a day, and days
+    # transitions, the 96 heads of `deploy` and of main and the releases a day, and days
     # of the fleet's accepted logins.
     devloop_mq_event = mib 1;
     devloop_main_event = mib 1;
@@ -64,6 +64,7 @@ let
     devloop_login_event = mib 1;
     devloop_release = mib 1;
     devloop_deploy_head = mib 1;
+    devloop_main_head = mib 1;
   };
 
   # Imported by both roles. `package` accepts a single definition, and the

@@ -1549,11 +1549,22 @@ in
                 # Red, and the next push waits for its result.
                 main_moved("m/waits", "a", 6, "failed", 5, 0, None, None)
                 main_moved("m/waits", "b", 3)
+                main_moved("m/waits", "d", 2.5)
                 main_moved("m/waits", "c", 1)
                 # A push nobody judged, because a newer one was; and a young one.
                 main_moved("m/passed-over", "a", 6)
                 main_moved("m/passed-over", "b", 5, "succeeded", 4)
                 main_moved("m/passed-over", "c", 1)
+
+                READ = "cameronraysmith/vanixiets"
+
+                def main_read(commit, *hours_ago, skip="false"):
+                    """Readings of main's head at the forge."""
+                    sql(
+                        "admin",
+                        'INSERT INTO "main_head" ("project", "commit_sha", "skip_ci", "ts") VALUES '
+                        + ", ".join(f"('{READ}', '{commit * 40}', {skip}, '{at(ago * HOUR)}')" for ago in hours_ago),
+                    )
 
                 def broken(project, since, commit, checks, by=' "fix: it", pushed by ada'):
                     return [
@@ -1572,8 +1583,10 @@ in
                 assert got == red, got
                 unjudged = [[
                     "m/waits",
-                    f"no result since {minute(3 * HOUR)}, when main moved to {'b' * 12}. Its builds: https://nixbot.scientistexperience.net/repos/github/m/waits",
+                    f"no result since {minute(3 * HOUR)}, when main was at {'b' * 12}. Its builds: https://nixbot.scientistexperience.net/repos/github/m/waits",
                 ]]
+                main_read("e", 0.1)
+                main_moved(READ, "e", 0.3, "succeeded", 0.2)
                 got = rows(UNJUDGED)
                 print(f"MainNotJudged: {got}", flush=True)
                 assert got == unjudged, got
@@ -1588,9 +1601,70 @@ in
                 for name, old, new in (
                     ("waitsNotAtAll", "INTERVAL '2 hours'", "INTERVAL '0 hours'"),
                     ("waitsForPassedOver", " AND (j.pushed_at IS NULL OR m.pushed_at > j.pushed_at)", ""),
-                    ("waitsForNewest", "ORDER BY m.pushed_at)", "ORDER BY m.pushed_at DESC)"),
+                    ("waitsForNewest", "ORDER BY rank, since)", "ORDER BY rank, since DESC)"),
                 ):
                     rejects(name, UNJUDGED, old, new, lambda query: sorted(rows(query)), unjudged)
+
+            with subtest("MainNotJudged asks the forge for main, past nixbot"):
+
+                def fresh():
+                    for table in ("main_event", "main_head"):
+                        sql("admin", f'DELETE FROM "{table}"')
+
+                def silent(since, commit):
+                    return [[READ, f"no result since {minute(since * HOUR)}, when main was at {commit * 12}. Its builds: https://nixbot.scientistexperience.net/repos/github/{READ}"]]
+
+                def unread(when):
+                    return [[READ, f"main was not read from GitHub {when}, so nobody asks whether its newest commit was judged"]]
+
+                def says(want, *mutants):
+                    got = rows(UNJUDGED)
+                    print(f"MainNotJudged: {got}", flush=True)
+                    assert got == want, (got, want)
+                    for name, old, new in mutants:
+                        rejects(name, UNJUDGED, old, new, rows, want)
+
+                forge_forgotten = ("forgeForgotten", "WHERE NOT r.skip_ci AND", "WHERE false AND")
+                # Judged, and read ever since.
+                fresh()
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("a", 8, 5, 3, 0.1)
+                says([], ("forgeJudgedToo", "AND (l.ts IS NULL OR r.ts > l.ts)", ""))
+                # nixbot deaf: no row of a new head, first under two hours.
+                fresh()
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("a", 8, 5, 3)
+                main_read("b", 1.9, 0.2)
+                says([], ("forgeAtOnce", "WHERE since < now() - INTERVAL '2 hours'", "WHERE true"))
+                main_read("b", 2.1)
+                says(silent(2.1, "b"), forge_forgotten)
+                # Another head on top does not start the wait anew.
+                main_read("c", 2.02, 0.05)
+                says(silent(2.1, "b"), ("forgeNewestHead", "ORDER BY rank, since)", "ORDER BY rank, since DESC)"))
+                # The newest is judged, by a build the older one never had.
+                main_moved(READ, "c", 0.05, "failed", 0.01)
+                says([])
+                # A head that nixbot does not build is not awaited.
+                fresh()
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("a", 4)
+                main_read("d", 3, 0.1, skip="true")
+                says([], ("forgeSkippedToo", "WHERE NOT r.skip_ci AND", "WHERE"))
+                # The table of pushes is empty: every reading lacks a verdict.
+                fresh()
+                main_read("a", 5, 0.1)
+                says(silent(5, "a"), forge_forgotten)
+                # The forge does not answer, though the last head was judged.
+                fresh()
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("a", 2.1)
+                says(unread(f"since {minute(2.1 * HOUR)}"), ("forgeSilenceForgotten", "WHERE r.ts IS NULL OR r.ts <", "WHERE false AND r.ts <"))
+                fresh()
+                says(unread("in the last 7 days"), ("forgeNeverRead", "WHERE r.ts IS NULL OR r.ts <", "WHERE r.ts <"))
+                # Both at once are one message, the missing verdict first.
+                main_read("a", 3)
+                says(silent(3, "a"), ("forgeReadingFirst", "ORDER BY rank, since)", "ORDER BY rank DESC, since)"))
+                fresh()
 
             with subtest("MainStepFailed returns each step that fails after a green main"):
                 STEP = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "MainStepFailed")

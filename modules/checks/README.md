@@ -117,11 +117,11 @@ From a build's attribute rows it writes the repository and the commit onto `ci_b
 
 ### Releases
 
-`checks.x86_64-linux.release-record-rehearsal` runs `release-record` against a local repository. That program records the releases on `deploy` and the branch's head for the telemetry store. The first cases are no `deploy` branch, and two releases under an unsigned head. Three more are a head signed by a key that is not a steering key, a signed commit that names no `main` commit, and a branch on which nothing verifies. The last are a head that holds all of `main`, and an outage shorter and longer than an hour.
+`checks.x86_64-linux.release-record-rehearsal` runs `release-record` against a local repository. That program records main's head, the releases on `deploy` and that branch's head for the telemetry store. The first cases are main's head with and without a mark that nixbot shall not build it, no `deploy` branch, and two releases under an unsigned head. Three more are a head signed by a key that is not a steering key, a signed commit that names no `main` commit, and a branch on which nothing verifies. The last are a head that holds all of `main`, and an outage shorter and longer than an hour.
 Each mutant must fail exactly the cases listed for it.
 Its output, that repository with throwaway keys, is what `devloop-ingest`'s `releaseRecord` case collects.
 
-The rules that read the two tables are bounded for the store's 512 MiB per query. `release` gains one row per release and is read whole. `deploy_head` gains 96 rows a day and is read for 30 days by `DeployHeadUnverified` and for one day by `ReleaseAwaited`.
+The rules that read its tables are bounded for the store's 512 MiB per query. `release` gains one row per release and is read whole. `deploy_head` gains 96 rows a day and is read for 30 days by `DeployHeadUnverified` and for one day by `ReleaseAwaited`. `main_head` gains 96 rows a day and is read for 7 days by `MainNotJudged`.
 
 ### Login record
 
