@@ -74,7 +74,7 @@ Write the bounds at the top of the model and beside every result: "holds for two
 A random simulation, or a run that was stopped or hit a limit, has not tried every order; report it as such.
 
 Give the number of processes at the run, such as `proc := Fin 3`, and set every other bound with a constant inside the steps, such as `crashes < maxCrash`.
-A `state_constraint` can make the result on a temporal promise wrong, so do not use one in a model that has such a promise.
+Do not use a `state_constraint`: it drops states without saying so, and can make the result on a temporal promise wrong.
 
 ## Read a counterexample and change the design
 
@@ -121,11 +121,11 @@ Model, bounds, planted faults and expected results stand in one Lean file, and b
 
 ```lean
 /-- info: ✅ No violation (explored 144 states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 141 product states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
 ```
 
@@ -134,18 +134,31 @@ Model, bounds, planted faults and expected results stand in one Lean file, and b
 - The first braces give the number of processes, always as `Fin n`, and the second the constants, here the variant of the design and the number of crashes.
 - `interpreted` is enough for small bounds.
   Without the word, Veil translates the model to a program in the background, which is for large ones; this is from its guide.
-- `#guard_msgs` compares what the run reports with the comment above it.
-  A planted fault has the message that names its promise there, such as `error: ❌ Violation: safety_failure (violates: AtMostOnce)`.
-  It also swallows the trace of the fault it expects: to read the trace, take away the comment and the `#guard_msgs` line above that run and run `lake env lean Pending.lean`.
+- **A run that must pass stands under `#guard_msgs in`**, which compares the whole of what the run reports with the comment above it, so another number of states or a warning fails it.
+- **A planted fault stands under `#guard_msgs (error, substring := true) in`**, and its comment names the promise it must break, such as `error: ❌ Violation: safety_failure (violates: AtMostOnce)`.
+  The guard also swallows the trace of the fault it expects: to read the trace, take away the comment and the `#guard_msgs` line above that run and run `lake env lean Pending.lean`.
+- **A search with `(maxDepth := N)` prints the same message as a complete one**, so its comment ends with the bound, `-- to depth N`, after the closing `-/`.
 
 `lake build` ends with 0 when every run found what stands above it, and otherwise with 1.
 Status 1 alone does not say what is wrong; read the message.
 "Docstring on `#guard_msgs` does not match generated message" means that a run found something else than expected.
 A deadlock is a finding about the design: a state from which nothing can go on, reported as `❌ Violation: deadlock` with the steps that led there, as for a broken `safety` promise; if that state is an intended end, the `termination` clause must include it.
 
+On x86_64-linux, the repository that holds this skill has a package `veil` (`pkgs/by-name/veil`), which holds Veil compiled with its Lean and makes a model file a check without a Lake project; inside that repository it is called like this:
+
+```nix
+self'.packages.veil.checkModel {
+  name = "pending";
+  model = ./Pending.lean;
+}
+```
+
+That check takes the two guards above and no others, and compares the bound of a run to depth N with its comment.
+It demands an expectation above every run, a name at every `#temporal_check` and at least one run that finds a violation, and it refuses what lets a run see less than everything, such as `state_constraint` and `#exit`.
+It runs only searches with `interpreted`; the package's README has the whole list.
+
 **No second checker confirms Veil's verdict.**
 Two things stand in its place, and only in part: the planted faults, which show that the checker can find what each promise forbids, and the number of states explored, which is written above every run that must pass, `#temporal_check` included.
-A `#temporal_check` whose expected message stops before that number would also pass if it had explored nothing.
 Keep both in the file, so that every run checks them again.
 If the number differs from the expected one, the result decides nothing until you know why.
 By its source, Veil also keeps only a fingerprint of 63 bits for each state, so two states with the same fingerprint would hide one of them.
@@ -161,7 +174,8 @@ By its source, Veil also keeps only a fingerprint of 63 bits for each state, so 
 - **Space and time:** 1.9 GB in the project once built, besides Lean's own toolchain, and 2 minutes for the first build from nothing (8 minutes of processor time).
   The worked example then takes 10 to 13 seconds and 1.3 GB of memory; most of that time prepares the model, which happens once for each file.
 
-These figures come from one Mac; nothing here was run on Linux.
+These figures come from one Mac.
+On x86_64-linux the package's check runs the worked example, 19 runs, in about half a minute.
 
 ### Traps
 

@@ -143,85 +143,91 @@ file is the check. -/
 -- The first design: a crash alone breaks it, and two processes alone.
 
 /-- error: ❌ Violation: safety_failure (violates: AtMostOnce) -/
-#guard_msgs (substring := true) in
+#guard_msgs (error, substring := true) in
 #model_check interpreted { proc := Fin 1 } { design := retry, maxCrash := 2 }
 
 /-- error: ❌ Violation: safety_failure (violates: AtMostOnce) -/
-#guard_msgs (substring := true) in
+#guard_msgs (error, substring := true) in
 #model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0 }
+
+-- The violation needs six steps, so a search that stops after five misses it.
+
+/-- info: ✅ No violation (explored 25 states) -/ -- to depth 5
+#guard_msgs in
+#model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0 } (maxDepth := 5)
 
 -- The first remedy keeps R1 and R2 and breaks R3.
 
 /-- info: ✅ No violation (explored 87 states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #model_check interpreted { proc := Fin 2 } { design := claim, maxCrash := 2 }
 
 /-- error: ❌ Violation: liveness_failure (violates: Finishes) -/
-#guard_msgs (substring := true) in
+#guard_msgs (error, substring := true) in
 #temporal_check [Finishes] interpreted { proc := Fin 2 } { design := claim, maxCrash := 2 }
 
 -- The second remedy breaks R4, which the formula written first does not see.
 
 /-- info: ✅ No violation (explored 168 states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #model_check interpreted { proc := Fin 2 } { design := key, maxCrash := 2 }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 168 product states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #temporal_check [SettlesDone] interpreted { proc := Fin 2 } { design := key, maxCrash := 2 }
 
 /-- error: ❌ Violation: liveness_failure (violates: DoneIsFinal) -/
-#guard_msgs (substring := true) in
+#guard_msgs (error, substring := true) in
 #temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := key, maxCrash := 0 }
 
 -- The third remedy keeps all four.
 
 /-- info: ✅ No violation (explored 144 states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 141 product states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 161 product states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
 
 /-- info: ✅ No violation (explored 703 states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #model_check interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2 }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 658 product states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #temporal_check [Finishes] interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2 }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 892 product states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #temporal_check [DoneIsFinal] interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2 }
 
 /-- info: ✅ No violation (explored 205 states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3 }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 201 product states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3 }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 229 product states) -/
-#guard_msgs (substring := true) in
+#guard_msgs in
 #temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3 }
 
 -- The planted fault for R2.
 
 /-- error: ❌ Violation: safety_failure (violates: DoneMeansSent) -/
-#guard_msgs (substring := true) in
+#guard_msgs (error, substring := true) in
 #model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2 }
 
 -- The planted fault for the end of a run: a crashed process never starts again.
 
 /-- error: ❌ Violation: deadlock -/
-#guard_msgs (substring := true) in
+#guard_msgs (error, substring := true) in
 #model_check interpreted { proc := Fin 1 } { design := noRestart, maxCrash := 1 }
 
 end Pending
@@ -244,9 +250,11 @@ name = "Pending"
 ```
 
 Then `lake build` in that directory is the whole check; `SKILL.md`, "What a project needs", says what must be there before the first build.
+The same file is the test model of the package `veil` in the repository that holds this skill (`pkgs/by-name/veil/test-models/Pending.lean`), where `veil.checkModel` runs it as a check.
 
 The design that is to hold is checked for every promise: one `#model_check` for the two `safety` promises, and one `#temporal_check` for each `temporal` promise.
-A run that is meant to fail has the promise it must break in the message above it.
+A run that must pass stands under `#guard_msgs in`, and one that is meant to fail under `#guard_msgs (error, substring := true) in`, with the promise it must break in the message above it.
+The run to depth 5 says so at the end of its comment: it stops one step before the fault of the first design and finds nothing, which shows why a bounded search is reported as bounded.
 For other bounds, change `Fin 2`, for instance to `Fin 1`, or `maxCrash`, and what the run must find.
 
 ## The results
@@ -260,6 +268,7 @@ Two rows, `retry` with two processes and two crashes and `key` with `DoneIsFinal
 | `retry`, the first design | 2, 2 | `AtMostOnce` is broken | stopped at the fault |
 | `retry` | 1, 2 | `AtMostOnce` is broken | stopped at the fault |
 | `retry` | 2, 0 | `AtMostOnce` is broken | stopped at the fault |
+| `retry`, searched to depth 5 only | 2, 0 | no violation within five steps; the fault needs six | 25, to depth 5 |
 | `claim`, the first remedy | 2, 2 | `Finishes` is broken | 87 |
 | `key`, the second remedy, with `AtMostOnce`, `DoneMeansSent` and `SettlesDone` | 2, 2 | all three hold | 168 |
 | `key` | 2, 2 | `DoneIsFinal` is broken | not printed |
