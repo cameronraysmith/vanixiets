@@ -74,6 +74,23 @@ Report each promise by its evidence:
 - **Checked in the design only:** a model or a specification was proved or searched, within its bounds and assumptions. This never marks the promise as kept by the code; only a test or a proof of the code does, and until then an audit reports a finding for the code (`satisfaction-argument-audit`, gate one).
 - **Judged:** everything else.
 
+## Evidence for two parts together
+
+A claim about a whole often rests on two parts whose evidence is not a proof: each part is shown to hold with probability at least `p₁` or `p₂`, and that statement is itself trusted at a confidence `c₁` or `c₂`.
+The law of evidence (L11 in `refinement-driven-development`, `references/the-laws.md`) says how much is left for the whole: both parts hold with probability at least `p₁ + p₂ − 1`, with confidence at least `c₁ + c₂ − 1`, whatever data the two pieces of evidence share.
+If the pieces of evidence are independent, the confidence is at least `c₁ · c₂`, which is never lower; the bound on the probability stays the same.
+Two parts that each hold with probability 0.95 give at least 0.90 for both; if each of those statements is trusted at confidence 0.99, the one about both is trusted at 0.98 on shared data and at 0.9801 on independent data.
+A proof counts as 1 for exactly the statement proved, under its assumptions; what ties that statement to the running code is evidence of its own.
+The share of lines that tests cover, or the share of tests that pass, is no such probability.
+
+Both probabilities must be about the same distribution of inputs to the whole; a part tested on other inputs than the whole gives it has no `p` to add here.
+The law joins two parts that must both hold, and not two checks of the same part: more evidence for one part never lowers what is known about it.
+Record with each piece of evidence which data it used, because only evidence known to be independent may use the product.
+Independent here means that the data were drawn separately, not that somebody else wrote the test.
+The law does not say how the size of a numerical error grows over several steps; for that see `preferences-data-modeling`, "What no law settles".
+
+The bound on the probability and the product for independent evidence are those of Vin and others, "ScenicProver", 2025; the bound for shared data follows from the same union bound, applied to the confidences.
+
 ## Evidence quality dimensions
 
 Judge a piece of evidence on five separate questions, and say which of them is weak:
