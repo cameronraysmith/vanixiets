@@ -530,14 +530,18 @@ in
                 # RestrictNamespaces is required. Upstream defaults already align
                 # with the posture. Only the kernel-hardening directives are added.
                 #
-                # PrivateDevices intentionally NOT set, because Claude CLI may use /dev/null
-                # and /dev/urandom for entropy/IO.
+                # PrivateDevices keeps /dev/null, /dev/urandom, /dev/shm and pseudo-terminals
+                # and hides sound cards, GPUs, disks, /dev/kvm and /dev/net/tun. A chat over
+                # Matrix needs none of these: voice messages are files, and Whisper uses the
+                # CPU where it finds no GPU.
                 systemd.services.hermes-agent = lib.mkIf settings.enable {
                   serviceConfig = {
                     # v0.16.0 gateway drains up to restart_drain_timeout (180s) on stop/restart;
                     # systemd's default TimeoutStopSec=90s would SIGKILL it mid-drain. The gateway
                     # startup self-check expects TimeoutStopSec >= drain + 30s.
                     TimeoutStopSec = 210;
+
+                    PrivateDevices = true;
 
                     # Defensive kernel hardening (rationale per directive):
                     ProtectKernelTunables = true; # block /proc/sys, /sys writes (hermes doesn't tune kernel)
@@ -601,6 +605,7 @@ in
                     ProtectSystem = "strict";
                     ProtectHome = false;
                     PrivateTmp = true;
+                    PrivateDevices = true;
                     ReadWritePaths = [
                       userHome
                       "${userHome}/workspace"

@@ -11,6 +11,7 @@
       inherit (self.lib.fleet) domain;
       parked = {
         units = [ ];
+        unitsWithPrivateDevices = [ ];
         activationSteps = [ ];
         sites = [ ];
         names = [ ];
@@ -22,6 +23,10 @@
       };
       running = parked // {
         units = [
+          "hermes-agent"
+          "hermes-agent-dashboard"
+        ];
+        unitsWithPrivateDevices = [
           "hermes-agent"
           "hermes-agent-dashboard"
         ];
@@ -74,6 +79,20 @@
             published = true;
             facts = running // {
               units = [ "hermes-agent" ];
+            };
+            problems = 1;
+          };
+          runningGatewaySeesDevices = {
+            published = true;
+            facts = running // {
+              unitsWithPrivateDevices = [ "hermes-agent-dashboard" ];
+            };
+            problems = 1;
+          };
+          runningDashboardSeesDevices = {
+            published = true;
+            facts = running // {
+              unitsWithPrivateDevices = [ "hermes-agent" ];
             };
             problems = 1;
           };
