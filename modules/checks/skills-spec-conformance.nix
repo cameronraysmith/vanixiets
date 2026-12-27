@@ -16,6 +16,11 @@
 # preferences-hypermedia-development pass instead of failing the "not structured
 # as a skill" ratio.
 #
+# It also fails when a skill's frontmatter names a tool that preferred-stack
+# marks "Documented alternative" as if it were the choice; the rule and its
+# two exceptions are in skills-spec-conformance/documented-alternatives.sh,
+# which reads the marks from preferred-stack's tables and keeps no list.
+#
 # One system: the skill sources do not depend on the platform.
 { self, lib, ... }:
 {
@@ -64,6 +69,26 @@
                     ;;
                 esac
               done
+
+              index=${skills}/preferences-programming-languages/.apm/skills/preferred-stack
+              alternatives=${./skills-spec-conformance/documented-alternatives.sh}
+              bash "$alternatives" "$index" ${skills}/*/.apm/skills/*/ || status=1
+
+              # The rule can fail: a frontmatter that names an alternative as the
+              # way, and an index whose rows lost the state the rule reads.
+              mkdir -p mutant/named
+              printf -- '---\nname: named\ndescription: Lakehouse tables in DuckLake.\n---\n' > mutant/named/SKILL.md
+              if bash "$alternatives" "$index" mutant/named 2> /dev/null; then
+                echo "FAIL: a frontmatter that names DuckLake as the way passes" >&2
+                status=1
+              fi
+              cp -r "$index" mutant/index
+              chmod -R u+w mutant/index
+              sed -i 's/| Documented alternative |/| Ready |/' mutant/index/*.md
+              if bash "$alternatives" mutant/index mutant/named 2> /dev/null; then
+                echo "FAIL: an index without a documented alternative passes" >&2
+                status=1
+              fi
               [ "$status" -eq 0 ] || exit 1
               # Naming the validator makes it a reference of $out, so the upload
               # of this check carries it to the cache; nothing else builds it.
