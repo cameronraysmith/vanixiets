@@ -14,6 +14,13 @@
 # answer. ConvergenceWaitingForKey returns
 # exactly the host whose wait for its machine key no convergence ended.
 #
+# HandDeployUnfinished: a hand deploy's hold over 3 h old that is neither
+# released nor expired returns one row, on any host, with the command that
+# releases it and whether a steering key can. A younger, released, expired or
+# another session's hold returns none. A hold whose id, host or person is not
+# in the form our programs write returns its row too, without a command and
+# without that text. Each mutant changes the answer.
+#
 # ReleaseAwaited: one row with the newest reading's unreleased merges, and no
 # row when that reading counts none, holds no count, as before the first
 # release, or is over a day old. DeployHeadUnverified returns the newest head
@@ -138,6 +145,21 @@ let
       }).rules;
   dailyListOf = convergenceRuleOf "ConvergenceHeldOrWaiting";
   keyRuleOf = convergenceRuleOf "ConvergenceWaitingForKey";
+  handRule = convergenceRuleOf "HandDeployUnfinished" (
+    nobody plan
+    // {
+      hosts = map (n: "fh-${n}") [
+        "dead"
+        "switched"
+        "young"
+        "ended"
+        "expired"
+        "session"
+        "unnamed"
+        "odd"
+      ];
+    }
+  );
   awaitedRule = convergenceRuleOf "ReleaseAwaited" plan;
   headRule = convergenceRuleOf "DeployHeadUnverified" plan;
   deployed = dailyListOf plan;
@@ -648,9 +670,9 @@ in
 
             def line(host, hours_ago, kind, commit=None, hold=None, release=None, until=None, waiting=None, by=None, closure=None, session=None):
                 def text(value):
-                    return "NULL" if value is None else f"'{value}'"
+                    return "NULL" if value is None else "'" + value.replace("'", "'" * 2) + "'"
                 RECORD.append(
-                    f"('{host}', {text(kind)}, {text(closure)}, {text(commit)}, {text(hold)}, {text(release)}, "
+                    f"({text(host)}, {text(kind)}, {text(closure)}, {text(commit)}, {text(hold)}, {text(release)}, "
                     f"{text(None if until is None else at(-until * HOUR))}, {text(waiting)}, {text(by)}, {text(session)}, '{at(hours_ago * HOUR)}')"
                 )
 
@@ -697,6 +719,23 @@ in
             line("fx-observer", 2, "hold", commit=COMMIT["a"], hold="h-observer", until=20, by="sess-d")
             line("fx-observer", 1, "waiting", commit=COMMIT["d"], waiting="machine-key")
             line("fx-other", 2, "hold", commit=COMMIT["a"], hold="h-other", until=20, by="sess-e")
+            line("fh-dead", 4, "hold", commit=COMMIT["a"], hold="aa01aa01aa01", until=20, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-dead", 3.5, "activation", closure="/nix/store/other")
+            # Its older hold's system was activated, its newer one's not.
+            line("fh-switched", 6, "hold", commit=COMMIT["a"], hold="aa02aa02aa02", until=18, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-switched", 5, "activation", closure="/nix/store/hand")
+            line("fh-switched", 3.1, "hold", commit=COMMIT["b"], hold="aa03aa03aa03", until=20.9, by="bob", session="hand", closure="/nix/store/next")
+            line("fh-young", 2.9, "hold", commit=COMMIT["a"], hold="aa04aa04aa04", until=21.1, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-ended", 5, "hold", commit=COMMIT["a"], hold="aa05aa05aa05", until=19, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-ended", 4, "release", release="aa05aa05aa05", by="ada")
+            line("fh-expired", 30, "hold", commit=COMMIT["a"], hold="aa06aa06aa06", until=-6, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-session", 5, "hold", commit=COMMIT["a"], hold="aa07aa07aa07", until=19, by="ada", session="sess-o", closure="/nix/store/hand")
+            # Lines our programs do not write.
+            line("fh-odd", 6, "hold", commit=COMMIT["a"], hold="x'}'; touch /tmp/pwned; #", until=18, by="ada'; touch /tmp/pwned", session="hand")
+            line("fh-odd", 5, "hold", commit=COMMIT["a"], hold="x'}'; touch /tmp/pwned; #2", until=19, by="ada", session="hand")
+            line("fh-odd", 4, "hold", commit=COMMIT["a"], hold="aa09aa09aa09\n", until=20, by="ada", session="hand")
+            line("fh-else'; touch /tmp/pwned", 4, "hold", commit=COMMIT["a"], hold="aa10aa10aa10", until=20, by="ada", session="hand")
+            line("fh-unnamed", 5, "hold", commit=COMMIT["a"], hold="aa08aa08aa08", until=19, by="ada", closure="/nix/store/hand")
             sql(
                 "admin",
                 'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "session", "ts") VALUES '
@@ -770,6 +809,62 @@ in
                 got = rows(NONE_LISTED.replace(" HAVING count(*) > 0", ""))
                 assert got != [], "mutant noHaving left no row"
                 print(f"mutant noHaving rejected: {got}", flush=True)
+
+            with subtest("HandDeployUnfinished returns each hand deploy's hold that stands for over 3 h"):
+                HAND = json.loads(${builtins.toJSON (builtins.toJSON handRule.expr)})
+
+                def unfinished(host, hold, by, since, until, key):
+                    release = json.dumps({"host": host, "kind": "release", "release": hold, "by": f"root on {host}"}, separators=(",", ":"))
+                    return [
+                        host, hold, by,
+                        f"{host} takes no release and no other deploy since {minute(since * HOUR)}: a deploy by hand, started then by {by}, "
+                        f"has not ended. By itself this ends at {minute(-until * HOUR)}. {key} "
+                        f"The command, as root on {host}: /run/current-system/sw/bin/deploy-record-append '{release}'",
+                    ]
+
+                shut = "A security key cannot release it, because that deploy has not switched the server."
+                standing = [
+                    unfinished("fh-dead", "aa01aa01aa01", "ada", 4, 20, shut),
+                    unfinished("fh-switched", "aa02aa02aa02", "ada", 6, 18, "A security key can release it."),
+                    unfinished("fh-switched", "aa03aa03aa03", "bob", 3.1, 20.9, shut),
+                ]
+                NO_COMMAND = "So this message gives no command, and nothing from it is to be pasted anywhere: first find out who wrote that line"
+                ODD_ID = f"The record holds a hold with an unusual id, which none of our programs writes. {NO_COMMAND}"
+                OTHER_HOST = f"The record names a server that is not one of ours. {NO_COMMAND}"
+
+                def odd(host, hold, by, since, until, why):
+                    return [
+                        host, hold, by,
+                        f"{host} takes no release and no other deploy since {minute(since * HOUR)}: a deploy by hand, started then by {by}, "
+                        f"has not ended. By itself this ends at {minute(-until * HOUR)}. {why}",
+                    ]
+
+                def set_at(hours_ago):
+                    return f"an unusual id, set {at(hours_ago * HOUR).replace('T', ' ').replace('Z', ' UTC')}"
+
+                standing = sorted(standing + [
+                    odd("fh-odd", set_at(6), "an unusual name", 6, 18, ODD_ID),
+                    odd("fh-odd", set_at(5), "ada", 5, 19, ODD_ID),
+                    odd("fh-odd", set_at(4), "ada", 4, 20, ODD_ID),
+                    odd("unknown-server", "aa10aa10aa10", "ada", 4, 20, OTHER_HOST),
+                ])
+                got = sorted(rows(HAND))
+                assert "touch" not in json.dumps(got) and "aa09" not in json.dumps(got), got
+                print(f"HandDeployUnfinished: {got}", flush=True)
+                assert got == standing, got
+                for name, old, new in (
+                    ("handReleasedCounted", " AND r.host IS NULL", ""),
+                    ("handExpiredCounted", ' AND o."until" > now()', ""),
+                    ("handAnySession", """ AND o."session" = 'hand'""", ""),
+                    ("handAtOnce", " AND o.ts <= now() - INTERVAL '3 hours'", ""),
+                    ("handAnyActivation", " AND a.closure = h.closure", ""),
+                    ("handIdUnchecked", "'^[0-9a-f]{12}$'", "'.*'"),
+                    ("handHostUnchecked", "coalesce(h.host IN (", "coalesce(true OR h.host IN ("),
+                    ("handNameUnchecked", "'^[a-z_][a-z0-9_-]{0,31}$'", "'.*'"),
+                    ("handOddOnesOneInstance", "to_char(ts, '%Y-%m-%d %H:%M:%S%.6f UTC')", "'once'"),
+                    ("handOneHoldPerHost", ' AND a."hold" = h."hold"', ""),
+                ):
+                    rejects(name, HAND, old, new, lambda query: sorted(rows(query)), standing)
 
             BEHIND_DEPLOYED = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" self.lib.fleetConvergence).expr)})
             KEY = json.loads(${builtins.toJSON (builtins.toJSON (keyRuleOf fixture).expr)})

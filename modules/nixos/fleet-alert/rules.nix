@@ -68,7 +68,8 @@
 # selector `reporting` comes from. PullRequestQueueWaitBurn (design D1),
 # IetsEvaluationUnhealthy, CheckOutgrewItsClass, ChecksReadyToClassify,
 # RuntimeTestCostDrift, EnormousTestStale, ConvergenceBehind,
-# ConvergenceHeldOrWaiting, ConvergenceWaitingForKey, ReleaseAwaited,
+# ConvergenceHeldOrWaiting, HandDeployUnfinished,
+# ConvergenceWaitingForKey, ReleaseAwaited,
 # DeployHeadUnverified, SshLoginWithUndeclaredKey,
 # TernAttachWithUndeclaredKey, SshLoginRecordSilent and MergeQueueDeaf read
 # devloop's ci_build, eval_run, ci_attribute, runtime_test_result,
@@ -378,6 +379,16 @@ in
           laptops = inList "host_name" (map (r: r.name) (lib.filter (r: r.laptop) converging));
           hosts = inList "host" (map (r: r.name) converging);
         };
+      # The holds `o` of a rule's `record` that are neither released nor
+      # expired, as fleet-converge-gate counts them.
+      activeHolds = ''FROM record AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.kind = 'hold' AND o."until" > now() AND r.host IS NULL'';
+      ourHosts =
+        let
+          names = builtins.attrNames machineSystems;
+        in
+        assert lib.assertMsg (lib.all (n: builtins.match "[a-z0-9-]+" n != null) names)
+          "fleetAlertRules: host names must match [a-z0-9-]+, so no query or command needs an escape; got ${builtins.toJSON names}";
+        lib.concatMapStringsSep ", " (n: "'${n}'") names;
       # The daily window of ConvergenceHeldOrWaiting and ReleaseAwaited.
       convergenceMorning = {
         zone = "America/New_York";
@@ -1176,7 +1187,7 @@ in
             ''target_build AS (SELECT t.host, t.attr, min(b.built) AS built FROM target AS t JOIN builds AS b ON b.attr = t.attr AND b.commit_sha = t."commit" GROUP BY t.host, t.attr),''
             ''record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "until", "release", "commit", waiting, ts FROM deploy_record),''
             "running AS (SELECT host, closure FROM (SELECT d.host, d.closure, row_number() OVER (PARTITION BY d.host ORDER BY d.ts DESC) AS rn FROM record AS d JOIN h ON h.host = d.host WHERE d.closure IS NOT NULL AND d.kind IN ('activation', 'converged')) AS newest WHERE rn = 1),"
-            ''held AS (SELECT DISTINCT o.host FROM record AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.kind = 'hold' AND o."until" > now() AND r.host IS NULL),''
+            "held AS (SELECT DISTINCT o.host ${activeHolds}),"
             ''waiting AS (SELECT DISTINCT w.host FROM record AS w JOIN target AS t ON t.host = w.host JOIN releases AS r ON r."commit" = w."commit" AND r.position >= t.position WHERE w.kind = 'waiting'),''
             "current AS (SELECT t.host FROM target_build AS t JOIN running AS n ON n.host = t.host JOIN builds AS b ON b.attr = t.attr AND b.outputs_out = n.closure AND b.built >= t.built"
             ''UNION SELECT t.host FROM target AS t JOIN running AS n ON n.host = t.host JOIN record AS c ON c.host = t.host AND c.kind = 'converged' AND c.closure = n.closure JOIN releases AS r ON r."commit" = c."commit" AND r.position >= t.position)''
@@ -1205,7 +1216,7 @@ in
           language = "sql";
           expr = lib.concatStringsSep " " [
             ''WITH record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "by", "session", "release", "commit", "until", waiting, ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
-            ''held AS (SELECT host, "by", "session", "commit", "until" FROM (SELECT o.host, o."by", o."session", o."commit", o."until", row_number() OVER (PARTITION BY o.host ORDER BY o.ts DESC) AS rn FROM record AS o LEFT JOIN (SELECT DISTINCT host, "release" FROM record WHERE kind = 'release') AS r ON r.host = o.host AND r."release" = o."hold" WHERE o.kind = 'hold' AND o."until" > now() AND r.host IS NULL) AS active WHERE rn = 1),''
+            ''held AS (SELECT host, "by", "session", "commit", "until" FROM (SELECT o.host, o."by", o."session", o."commit", o."until", row_number() OVER (PARTITION BY o.host ORDER BY o.ts DESC) AS rn ${activeHolds}) AS active WHERE rn = 1),''
             ''waits AS (SELECT host, "commit", waiting, ts FROM (SELECT host, "commit", waiting, ts, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'waiting') AS newest WHERE rn = 1),''
             "ended AS (SELECT w.host FROM waits AS w JOIN record AS c ON c.host = w.host AND c.kind = 'converged' AND c.ts > w.ts UNION SELECT w.host FROM waits AS w JOIN record AS h ON h.host = w.host AND h.kind = 'hold' AND h.ts > w.ts JOIN record AS a ON a.host = h.host AND a.kind = 'activation' AND a.ts > h.ts AND a.closure = h.closure WHERE w.waiting = 'needs-push'),"
             ''waiting AS (SELECT w.host, w."commit", w.waiting FROM waits AS w LEFT JOIN ended AS e ON e.host = w.host WHERE e.host IS NULL),''
@@ -1216,6 +1227,33 @@ in
           severity = "info";
           window = convergenceMorning;
           annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. On a repair by hand: end it once a release exists that contains the repair, not earlier. To end it earlier, the session that set it runs `ssh fleet-deployer release <server> --session <id>`; to end it yourself with a security key, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
+        }
+        # A hand deploy's hold that outlasts every run of clan-update-ask, which
+        # releases it when it ends. Both ways to change the host stay shut while
+        # it stands, so every host counts, also one that follows no releases.
+        # The value holds the release command clan-update-ask prints. The
+        # deployer takes a steering key's release only once the hold's system
+        # was activated, so the value says which ways are open.
+        # A line's text reaches the post only in the form those programs write:
+        # a fleet host, 12 hex digits, an account name. The condition stays out
+        # of the WHERE, so an odd line posts too, and its time keeps two odd
+        # holds two instances. storedEvents keeps an odd host from freezing it.
+        {
+          alert = "HandDeployUnfinished";
+          database = "devloop";
+          language = "sql";
+          storedEvents = true;
+          expr = lib.concatStringsSep " " [
+            ''WITH record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "by", "session", "release", "until", ts FROM deploy_record),''
+            ''held AS (SELECT o.host, o."hold", o."by", o.closure, o."until", o.ts ${activeHolds} AND o."session" = 'hand' AND o.ts <= now() - INTERVAL '3 hours'),''
+            ''activated AS (SELECT DISTINCT h.host, h."hold" FROM held AS h JOIN record AS a ON a.host = h.host AND a.kind = 'activation' AND a.ts > h.ts AND a.closure = h.closure),''
+            ''judged AS (SELECT h.host, h."hold", h."by", h."until", h.ts, coalesce(h.host IN (${ourHosts}), false) AS known, coalesce(h."hold" ~ '^[0-9a-f]{12}$', false) AS plain, coalesce(h."by" ~ '^[a-z_][a-z0-9_-]{0,31}$', false) AS named, a.host IS NOT NULL AS switched FROM held AS h LEFT JOIN activated AS a ON a.host = h.host AND a."hold" = h."hold"),''
+            ''shown AS (SELECT CASE WHEN known THEN host ELSE 'unknown-server' END AS host, CASE WHEN plain THEN "hold" ELSE concat('an unusual id, set ', to_char(ts, '%Y-%m-%d %H:%M:%S%.6f UTC')) END AS "hold", CASE WHEN named THEN "by" ELSE 'an unusual name' END AS "by", "until", ts, known, plain, switched FROM judged)''
+            ''SELECT host AS host_name, "hold", "by", concat(host, ' takes no release and no other deploy since ', ${utcMinute "ts"}, ': a deploy by hand, started then by ', "by", ', has not ended. By itself this ends at ', ${utcMinute ''"until"''}, '. ', CASE WHEN NOT plain THEN 'The record holds a hold with an unusual id, which none of our programs writes. So this message gives no command, and nothing from it is to be pasted anywhere: first find out who wrote that line' WHEN NOT known THEN 'The record names a server that is not one of ours. So this message gives no command, and nothing from it is to be pasted anywhere: first find out who wrote that line' ELSE concat(CASE WHEN switched THEN 'A security key can release it. ' ELSE 'A security key cannot release it, because that deploy has not switched the server. ' END, 'The command, as root on ', host, ': /run/current-system/sw/bin/deploy-record-append ', chr(39), '{"host":"', host, '","kind":"release","release":"', "hold", '","by":"root on ', host, '"}', chr(39)) END) AS value FROM shown''
+          ];
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "Someone deployed to this server by hand (`just host update-ask`) more than 3 hours ago, and that run has not reported its end. Until it does, the server takes no release and no other deploy. First ask the person named below whether the run still goes on, in the terminal it was started from. If it does, leave it alone: a run that still switches the server would go on beside the next deploy. Only once you know that it has ended, for example because that computer was switched off, release it: with the command below, if there is one, as root on the server, or, if the line below says that a security key can, as the runbook releasing.md shows under End a hold, which ends every other hold on the server too";
         }
         # A wait for a machine key, from a converging host's newest waiting
         # line until a later converged line; no hold, activation or push

@@ -149,6 +149,7 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 | `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. With high priority and the word `other-files` it comes at once: the release is not what it says. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
 | `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
+| `HandDeployUnfinished` | A deploy by hand has not reported its end for over 3 hours. Until it does, the server takes no release and no other deploy. | Ask the person the post names. See [A deploy by hand that never ended](#a-deploy-by-hand-that-never-ended). |
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
 | `ConvergenceBehind` | The server should have the release by now and does not. No hold, missing push deploy or missing machine key keeps it back. | On the server, read the end of `/var/log/fleet-converge-gate.log`. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power. Otherwise run `sudo comin status` too. Deploying the release brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |
@@ -235,6 +236,13 @@ It asks for the PIN and a touch.
 The hold of a hand deploy still running is left alone. It ends with that deploy, or after 24 hours.
 
 The hold of a [repair by hand](/development/operations/break-glass-recovery/#repair-a-server-from-a-clone-on-your-disk) stays after the repair, for 72 hours. End it once a release exists that contains the repair; earlier, the next release brings the fault back.
+
+#### A deploy by hand that never ended
+
+`HandDeployUnfinished` names the server, the hold and the person.
+
+1. Ask that person whether the run still goes on, in the terminal it was started from. If it does, leave it alone: it would switch the server beside the next deploy.
+2. Only once you know that it has ended, release the hold. The post holds the command, to run as root on the server. If it says that the record holds an unusual id or server name, it gives none: paste nothing from it, and first find out who wrote that line in `/var/log/deploy-record.jsonl` there. If the post says that a security key can release it, the command under [End a hold](#end-a-hold) does too, and it ends every other hold on the server.
 
 ## Take a release back
 

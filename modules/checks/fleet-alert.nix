@@ -136,10 +136,11 @@
 #   dailyListLeg posts its list once a day there.
 # - releaseRulesClause: ReleaseAwaited posts at
 #   priority low, its window opening every day; ConvergenceWaitingForKey,
-#   which reads only the converging hosts' rows, and DeployHeadUnverified
-#   are warnings on every run; and the mutants
-#   awaitedWarning, awaitedEveryRun, keyInfo, keyEnrollmentIgnored and
-#   headInfo must each fail. The fixture legs releaseAwaitedLeg and
+#   which reads only the converging hosts' rows, DeployHeadUnverified and
+#   HandDeployUnfinished are warnings on every run, the last without a
+#   further wait; and the mutants awaitedWarning, awaitedEveryRun, keyInfo,
+#   keyEnrollmentIgnored, headInfo, handInfo, handMorningOnly,
+#   handLater and handFrozen must each fail. The fixture legs releaseAwaitedLeg and
 #   releaseWarningsLeg post each once.
 #
 # Relations within one host are assertions where the units are declared,
@@ -2979,6 +2980,7 @@
         "ReleaseAwaited"
         "ConvergenceWaitingForKey"
         "DeployHeadUnverified"
+        "HandDeployUnfinished"
       ];
       releaseRulesOf =
         convergence:
@@ -3018,7 +3020,14 @@
             [
               key
               head
+              r.HandDeployUnfinished
             ]
+        ++ lib.optional (
+          r.HandDeployUnfinished.for != "0s"
+        ) "HandDeployUnfinished waits longer than the 3 h its query asks for"
+        ++ lib.optional (
+          !(r.HandDeployUnfinished.storedEvents or false)
+        ) "HandDeployUnfinished never posts a line that names no fleet host"
         ++ lib.optional (
           !lib.hasInfix keyClause key.expr
         ) "ConvergenceWaitingForKey has no clause ${builtins.toJSON keyClause}";
@@ -3037,6 +3046,10 @@
             awaitedEveryRun.ReleaseAwaited = r: removeAttrs r [ "window" ];
             keyInfo.ConvergenceWaitingForKey = r: r // { severity = "info"; };
             headInfo.DeployHeadUnverified = r: r // { severity = "info"; };
+            handInfo.HandDeployUnfinished = r: r // { severity = "info"; };
+            handMorningOnly.HandDeployUnfinished = r: r // { inherit (releaseDeployed.ReleaseAwaited) window; };
+            handFrozen.HandDeployUnfinished = r: removeAttrs r [ "storedEvents" ];
+            handLater.HandDeployUnfinished = r: r // { for = "1h"; };
           }
         // {
           keyEnrollmentIgnored = releaseFindings (
@@ -3056,7 +3069,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) releaseMutants))
           }";
         pkgs.runCommand "fleet-alert-release-rules-clause" { } ''
-          echo "ok: ReleaseAwaited posts daily at priority low; ConvergenceWaitingForKey and DeployHeadUnverified are warnings"
+          echo "ok: ReleaseAwaited posts daily at priority low; ConvergenceWaitingForKey, DeployHeadUnverified and HandDeployUnfinished are warnings"
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head releaseMutants.${n}}"}
           '') (builtins.attrNames releaseMutants)}
