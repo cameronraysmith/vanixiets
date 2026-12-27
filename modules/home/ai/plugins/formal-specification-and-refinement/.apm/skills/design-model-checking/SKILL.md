@@ -106,7 +106,8 @@ Do not use a `state_constraint`: it drops states without saying so, and can make
 5. **A pass never marks a promise as kept by the code.**
    Report it as "checked in the design only", in the words of `preferences-validation-assurance`.
 
-[Omnigraph's models](https://github.com/ModernRelay/omnigraph/tree/68b7e7e8/verification/tla), written for another checker, show these rules at work: each configuration states the result it expects, a file lists the sources a model describes, and a script refuses a promise that has neither a planted fault nor a stated reason for having none.
+[Omnigraph's models](https://github.com/ModernRelay/omnigraph/tree/68b7e7e8/verification/tla), written for another checker, show these rules at work.
+In those models, each configuration states the result it expects, a file lists the sources a model describes, and a script refuses a promise that has neither a planted fault nor a stated reason for having none.
 
 ## Tools
 
@@ -142,7 +143,8 @@ Model, bounds, planted faults and expected results stand in one Lean file, and b
 `lake build` ends with 0 when every run found what stands above it, and otherwise with 1.
 Status 1 alone does not say what is wrong; read the message.
 "Docstring on `#guard_msgs` does not match generated message" means that a run found something else than expected.
-A deadlock is a finding about the design: a state from which nothing can go on, reported as `❌ Violation: deadlock` with the steps that led there, as for a broken `safety` promise; if that state is an intended end, the `termination` clause must include it.
+A deadlock is a finding about the design: a state from which nothing can go on, reported as `❌ Violation: deadlock` with the steps that led there, as for a broken `safety` promise.
+If that state is an intended end, the `termination` clause must include it.
 
 On x86_64-linux, the repository that holds this skill has a package `veil` (`pkgs/by-name/veil`), which holds Veil compiled with its Lean and makes a model file a check without a Lake project; inside that repository it is called like this:
 
@@ -158,8 +160,9 @@ It demands an expectation above every run, a name at every `#temporal_check` and
 It runs only searches with `interpreted`; the package's README has the whole list.
 A project that takes that repository as a flake input reaches the same function as `packages.x86_64-linux.veil.checkModel`; this was evaluated, not built.
 
-`set_option veil.deferVCGeneration true` before the module makes a model load faster, because Veil then prepares nothing for proofs, which a run does not use: one large model took 63 seconds in place of 122, with every verdict and every number of states the same.
-It also leaves out the warning that an `assert` can fail in a state outside the bounds, so the check refuses the option in a model with an `assert`.
+`set_option veil.deferVCGeneration true` before the module makes a model load faster, because Veil then prepares nothing for proofs, which a run does not use.
+One large model then took 63 seconds in place of 122, with every verdict and every number of states the same.
+The option also leaves out the warning that an `assert` can fail in a state outside the bounds, so the check refuses the option in a model with an `assert`.
 
 **No second checker confirms Veil's verdict.**
 Two things stand in its place, and only in part: the planted faults, which show that the checker can find what each promise forbids, and the number of states explored, which is written above every run that must pass, `#temporal_check` included.
@@ -198,7 +201,8 @@ A proof is about the design too, and never about the code.
 
 ## Afterwards, in the code
 
-- For every counterexample and every planted fault of order, write a test that forces that order in the real code: stop the process between the two steps and start it again, or hold one process after its reading until the other has finished.
+- For every counterexample and every planted fault of order, write a test that forces that order in the real code.
+  In that test, stop the process between the two steps and start it again, or hold one process after its reading until the other has finished.
   See the test fail on code that has the fault.
 - Test the assumptions against the real thing, for instance that the receiver does ignore a repeated key; the model took them as given.
 - Compare the code with its specification as `refinement-driven-development` describes; a checked model does not replace that.

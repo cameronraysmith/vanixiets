@@ -64,7 +64,8 @@ weak share year path
 `share` is the fraction of the shorter title's words that the file's title shares.
 
 An exact match has the surname, no year other than the one asked for, and the title: either the same title, or one of the two titles begins with the whole of the other.
-Only when there is no exact match does the finder report possible matches: files whose title matches in that way but whose year differs, and files of any year whose title and the asked one share every word of the shorter, in any order.
+Only when there is no exact match does the finder report possible matches.
+Possible matches are files whose title matches in that way but whose year differs, and files of any year whose title and the asked one share every word of the shorter, in any order.
 Titles that are not the same need at least four words in the shorter one to match in either way.
 Candidates of another year come last, and a `weak` file is at most one year from the year asked for.
 

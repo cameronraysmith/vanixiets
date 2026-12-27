@@ -65,7 +65,8 @@ mkdir -p .git/info && echo '<stem>/<stem>.json' >> .git/info/exclude
 ## Check the figures
 
 Compare every figure with the PDF: the service can cut off the right and bottom edge.
-Crop a clipped one again from the PDF: the `bbox` of its `Figure` block in the JSON is given in the units of the `bbox` of its `Page` block, so render the page with `pdftoppm`, scale the box to it, and widen it until no line crosses its edge.
+Crop a clipped one again from the PDF.
+The `bbox` of its `Figure` block in the JSON is given in the units of the `bbox` of its `Page` block, so render the page with `pdftoppm`, scale the box to it, and widen it until no line crosses its edge.
 
 ## Check and commit
 
@@ -86,7 +87,8 @@ python3 <skill-dir>/scripts/check_pdf_conversion.py --markdown "$md" --pdf <inpu
 - A paper with much mathematics and no display equation was not converted properly.
 - A line of prose repeated dozens of times is invented content.
 - `check=1`: something is lost.
-  `pages` names pages of the PDF whose prose is missing, `equation numbers` those printed in the PDF that number nothing in the markdown, `filler` the lines where the converter lost its place in a formula, and `illegible` those where it wrote `[illegible]` for what it could not read.
+  `pages` names pages of the PDF whose prose is missing, and `equation numbers` those printed in the PDF that number nothing in the markdown.
+  `filler` names the lines where the converter lost its place in a formula, and `illegible` those where it wrote `[illegible]` for what it could not read.
   An equation that stands only inside an image counts as missing: write it out below the image.
 - `check=3`: nothing failed, but this is no pass.
   Compare each place under `look at these` with the PDF: a harpoon read as an arrow, an element-of sign as an epsilon, or a reversed arrow changes what a formula says.

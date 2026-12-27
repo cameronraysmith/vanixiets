@@ -51,7 +51,7 @@ Refinement: the program meets the specification at their shared alphabet.
 Three side conditions make the pair honest rather than decorative.
 *W* and *S* together must be consistent, since a specification that contradicts the world discharges everything vacuously.
 *S* must be implementable using only interface phenomena.
-And no requirement may be smuggled into *S* that references world state the machine cannot observe — the most common failure, because it looks like progress.
+And no requirement may be smuggled into *S* that references world state the machine cannot observe; such smuggling is the most common failure, because it looks like progress.
 
 ## The four dark corners, as checkable discipline
 
@@ -80,14 +80,15 @@ Nothing else here is that cheap to check, which is why a project adopting one pi
 A designation table is also where domain ambiguity becomes visible instead of latent.
 A term with two rows is a term the project is using in two senses, and that is worth knowing before it reaches a specification.
 
-A corpus of maintained requirements has the same stability concern for a requirement's own cross-references: a requirement may reference another requirement already grounded in the corpus, since that identity persists, but never the change that introduced it, because a change's own record is transient by design and the reference dangles the moment it moves on.
+A corpus of maintained requirements has the same stability concern for a requirement's own cross-references.
+A requirement may reference another requirement already grounded in the corpus, since that identity persists, but never the change that introduced it, because a change's own record is transient by design and the reference dangles the moment it moves on.
 
 ## Obstacle analysis
 
 Above *R* sits the goal layer, and the discipline for it is van Lamsweerde's KAOS: goals refine through AND/OR graphs down to requirements assignable to agents.
 
 The part worth importing is obstacle analysis, which systematically negates goals to find the world behaviours under which $W \wedge S \Rightarrow R$ fails.
-This matters because it is a *generator* rather than a review.
+It is worth importing because it is a *generator* rather than a review.
 The trust-boundary and open-questions sections of a design document are otherwise produced by taste, which means they contain what the author happened to think of.
 Negating each goal in turn produces them by construction.
 
@@ -107,16 +108,17 @@ A requirements document that omits it has assumed perfect sensing without saying
 
 ## The shear against AMDiRE
 
-AMDiRE, the artefact-based approach of Méndez Fernández and Penzenstadler, is the industrially validated macro-form for organising these documents: an artefact model of a content model plus a structure model, with roles, milestones and a tailoring theory that WRSPM abstracts away.
+AMDiRE, the artefact-based approach of Méndez Fernández and Penzenstadler, is the industrially validated macro-form for organising these documents.
+It is an artefact model of a content model plus a structure model, with roles, milestones and a tailoring theory that WRSPM abstracts away.
 The two compose, but the naive layer mapping is wrong in a way worth stating precisely, because it changes where documents belong.
 
 AMDiRE's Context Specification is approximately *W* together with goals.
 Its Requirements Specification is approximately the *R*-to-*S* interface zone, not *R*: a usage or use-case model describes user-system interaction at the interface, which is *S*-side vocabulary.
-Its System Specification — component decomposition, behaviour automata — sits *below* *S*, in the territory WRSPM assigns to refinement toward *P*.
+Its System Specification (component decomposition, behaviour automata) sits *below* *S*, in the territory WRSPM assigns to refinement toward *P*.
 
 So the world/machine boundary falls in the middle of AMDiRE's Requirements layer, while AMDiRE's own problem/solution boundary falls lower.
 Two consequences follow for any AMDiRE-shaped documentation tree.
-Genuinely environment-referent requirements — statements about world phenomena the machine never touches — have no home in the Requirements layer and get exiled upward into goals, informally.
+Purely environment-referent requirements (statements about world phenomena the machine never touches) have no home in the Requirements layer and get exiled upward into goals, informally.
 And a document titled "System Specification" is usually carrying *S*-stratum content and sub-*S* content in one file without marking the seam.
 
 The cheapest high-leverage repair is to promote the glossary to a stratified designation table.
@@ -142,21 +144,27 @@ Cite them at that strength.
 
 ## Scope
 
-Reach for this skill when a requirements document is being written or reviewed, when it is unclear which stratum a statement belongs in, when a term needs grounding, when a satisfaction argument needs stating or repairing, or when an AMDiRE-shaped tree needs reconciling against the world/machine boundary.
+Use this skill:
 
-Do not reach for it to decide whether an implementation matches its specification — that is $P \Rightarrow S$ and belongs to `refinement-driven-development`.
-Do not reach for it to run the audit that checks a specification against intent, inventories a trust surface, or produces external wording — that is `satisfaction-argument-audit`.
-Do not reach for it to calibrate how much confidence a body of evidence warrants — that is `preferences-validation-assurance`, the home of the severity criterion.
+- when a requirements document is being written or reviewed,
+- when it is unclear which stratum a statement belongs in,
+- when a term needs grounding,
+- when a satisfaction argument needs stating or repairing, or
+- when an AMDiRE-shaped tree needs reconciling against the world/machine boundary.
+
+Do not reach for it to decide whether an implementation matches its specification; that is $P \Rightarrow S$ and belongs to `refinement-driven-development`.
+Do not reach for it to run the audit that checks a specification against intent, inventories a trust surface, or produces external wording; that is `satisfaction-argument-audit`.
+Do not reach for it to calibrate how much confidence a body of evidence warrants; that is `preferences-validation-assurance`, the home of the severity criterion.
 
 This skill states obligations; it does not itself grade the evidence that discharges them.
 
 ## See also
 
-- `satisfaction-argument-audit` — the operational sibling: the three-gate chain, blind informalization for specification-versus-intent, the trust-surface inventory, and safe external wording. This skill says what must hold; that one says how to check it and what may then be claimed.
-- `refinement-driven-development` — owns $P \Rightarrow S$, the Lean-to-Rust round trip, and translation validation.
-- `preferences-theoretical-foundations` — owns the institution-theoretic logic-independence these obligations rely on, and the assume-guarantee contract algebra for composing heterogeneously verified components.
-- `preferences-validation-assurance` — owns severity, evidence quality, and the confidence promotion chain.
-- `preferences-documentation` — owns the AMDiRE-shaped documentation tree this skill's shear analysis applies to.
-- `preferences-discovery-process` — owns the discovery activity that produces the world vocabulary a designation table records.
-- `ubiquitous-language` — owns the glossary audit whose per-term record a designation table extends.
-- `atdd-outer-loop` — its spec-leakage audit, which removes anything naming the machine from an acceptance specification, is the shared-phenomena restriction enforced at the acceptance layer.
+- `satisfaction-argument-audit`: the operational sibling (the three-gate chain, blind informalization for specification-versus-intent, the trust-surface inventory, and safe external wording). This skill says what must hold; that one says how to check it and what may then be claimed.
+- `refinement-driven-development`: owns $P \Rightarrow S$, the Lean-to-Rust round trip, and translation validation.
+- `preferences-theoretical-foundations`: owns the institution-theoretic logic-independence these obligations rely on, and the assume-guarantee contract algebra for composing heterogeneously verified components.
+- `preferences-validation-assurance`: owns severity, evidence quality, and the confidence promotion chain.
+- `preferences-documentation`: owns the AMDiRE-shaped documentation tree this skill's shear analysis applies to.
+- `preferences-discovery-process`: owns the discovery activity that produces the world vocabulary a designation table records.
+- `ubiquitous-language`: owns the glossary audit whose per-term record a designation table extends.
+- `atdd-outer-loop`: its spec-leakage audit, which removes anything naming the machine from an acceptance specification, is the shared-phenomena restriction enforced at the acceptance layer.

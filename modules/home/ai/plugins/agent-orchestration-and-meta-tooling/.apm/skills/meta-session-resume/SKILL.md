@@ -71,9 +71,9 @@ Output for user:
 
 The command prints exactly one line; map its sentinel to an action.
 
-- `ADDED: <cmd>` — confirm the command was added to atuin history and show `<cmd>`
-- `DISPLAY_ONLY: <cmd>` — history was skipped (nohist was passed or atuin is absent); show `<cmd>` so the user can copy it
-- `AUTODETECT_FAILED` — stop and ask the user for the session UUID
+- `ADDED: <cmd>`: confirm the command was added to atuin history and show `<cmd>`
+- `DISPLAY_ONLY: <cmd>`: history was skipped (nohist was passed or atuin is absent); show `<cmd>` so the user can copy it
+- `AUTODETECT_FAILED`: stop and ask the user for the session UUID
 
 Examples:
 
@@ -83,4 +83,4 @@ Examples:
 - `meta-session-resume abc123 nohist` - Uses provided UUID, generates command, skips atuin history
 - "Prepare this session for resumption" - Natural language trigger, same as `meta-session-resume`
 
-IMPORTANT: never run `ccds -r` yourself — the command only records or displays the resume string; executing it would spawn a recursive Claude session.
+IMPORTANT: never run `ccds -r` yourself, because that would start a Claude session inside this one; the command above only records or displays the resume string.

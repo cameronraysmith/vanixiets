@@ -122,8 +122,11 @@ The page shares `logs/todo/<session>/` with the queue's history copies.
 Those are named by time and end in `.md`, so nothing that reads the history reads a page.
 
 Give the human the page's path in the line, and show the page as soon as it is written or revised.
-On the local host, the session that writes or revises a page opens it in a browser block beside its own pane, in its own tab, and its message to the human says where to look, such as "review it in the browser block beside NORTH in tab plans", not the bare path.
-A session that relays the item opens the page beside the owner's pane, not its own, or points at the block already showing it; in Tern, `tern inspect` lists each tab's name and every pane's id and session title, and a session's own pane is `$TERN_PANE`.
+On the local host, the session that writes or revises a page opens it in a browser block beside its own pane, in its own tab.
+That session's message to the human then says where to look, such as "review it in the browser block beside NORTH in tab plans", not the bare path.
+A session that relays the item opens the page beside the owner's pane, not its own, or points at the block already showing it.
+In Tern, `tern inspect` lists each tab's name and every pane's id and session title, and a session's own pane is `$TERN_PANE`.
+
 Never open a page twice: every session, the owner too, lists the blocks first, and if one already shows the page's address, reloads it there on a revision and points at it.
 A block the person opened, which no session drives, is reloaded the same way and then handed back with `release`, so its settings are the person's again.
 If two blocks show the same page anyway, only the page's owner closes one: it keeps the block beside its own pane and says which block it closed and which stays.
@@ -146,6 +149,12 @@ The line must then be enough, which is why it always states what `[x]` takes.
 
 ## Credits
 
-The rules for options (nothing selected in advance, a tagged recommendation, the option that matches the present state, a "something else" row, labels that say what is gained and given up, one option being a fact), the answer placed before folded evidence, the tie between an answer and the version it was given to, and the no-network policy are adapted from the card authoring guide of Infinitary (`infinitary-labs/infinitary-apps`, MIT licence).
+The following are adapted from the card authoring guide of Infinitary (`infinitary-labs/infinitary-apps`, MIT licence):
+
+- the rules for options (nothing selected in advance, a tagged recommendation, the option that matches the present state, a "something else" row, labels that say what is gained and given up, one option being a fact);
+- the answer placed before folded evidence;
+- the tie between an answer and the version it was given to; and
+- the no-network policy.
+
 The control that copies every answer as one reply and the list of revisions are adapted from Lavish (`kunchenguid/lavish-axi`, MIT licence).
 The template's design tokens are a subset of Open Props, copied under its names with its values (`argyleink/open-props`, MIT licence, Copyright (c) 2021 Adam Argyle).
