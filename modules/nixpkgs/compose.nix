@@ -31,6 +31,7 @@ let
     "gfxstream"
     "debugpy"
     "geos"
+    "zig_0_15"
   ];
   named = config.nixpkgsOverlaysByName;
   unordered = lib.subtractLists overlayOrder (lib.attrNames named);
