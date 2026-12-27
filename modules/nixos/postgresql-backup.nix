@@ -35,13 +35,15 @@
 # unattended deploy would prompt for the key or generate the restic password
 # outside the repository. A host turns it on in the commit that adds its
 # generated vars, and leaves flake.lib.postgresqlBackup.awaitingSecrets in
-# that commit. flake.lib.postgresqlBackupObligations.failures, asserted on
-# every machine check by modules/checks/machines.nix, fails a PostgreSQL
-# host that neither backs up nor awaits its secrets, a host that backs up
-# without its vars in the repository, and every drift of the backup set,
-# the dumps' timers, the uploaded paths, the prepare step and the notified
-# units from each other; checks.x86_64-linux.postgresql-backup-obligations
-# judges the judge over literal fixtures.
+# that commit.
+#
+# flake.lib.postgresqlBackupObligations.failures, asserted on every machine
+# check by modules/checks/machines.nix, fails a PostgreSQL host that neither
+# backs up nor awaits its secrets, and a host that backs up without its vars in
+# the repository. It also fails every drift of the backup set, the dumps'
+# timers, the uploaded paths, the prepare step and the notified units from each
+# other. checks.x86_64-linux.postgresql-backup-obligations judges the judge over
+# literal fixtures.
 #
 # Imported by the host that enables it (machines/nixos/magnetite); the judge
 # reads every other host's vanixiets.postgresqlBackup.enable with `or false`.
@@ -72,14 +74,14 @@ let
   awaitingSecrets = [ ];
 
   # The services of a host that write their own copies.
-  #   file   extended regular expression of a copy's name; the names sort by
-  #          age and hold neither a space nor a slash
-  #   also   files beside the copy that go into the encrypted file with it;
-  #          without one, or with an old one, the copy is uploaded all the
-  #          same, and the run fails
-  #   disabled  why the service writes none; without it, it writes them
-  #   check  shell text over `$newest`, the newest copy; it calls
-  #          `refuse <reason>` or sets `version`
+  # - file: extended regular expression of a copy's name; the names sort by
+  #   age and hold neither a space nor a slash;
+  # - also: files beside the copy that go into the encrypted file with it;
+  #   without one, or with an old one, the copy is uploaded all the same, and
+  #   the run fails;
+  # - disabled: why the service writes none; without it, it writes them;
+  # - check: shell text over `$newest`, the newest copy; it calls
+  #   `refuse <reason>` or sets `version`.
   ownCopiesOf =
     hostConfig:
     let
@@ -155,20 +157,20 @@ let
   jobUnit = "restic-backups-${jobName}";
 
   # The pure judge (design D15). `facts`:
-  #   postgresql        { enable; ensureDatabases; }
-  #   enable            vanixiets.postgresqlBackup.enable
-  #   awaiting          the host is in awaitingSecrets
-  #   secretsGenerated  both generators' deployed files are in the repository
-  #   parked            vanixiets.postgresqlCollation.parkedDatabases
-  #   postgresqlBackup  { databases; compression; location; }
-  #   ownCopies         ownCopiesOf the host; name, title, directory and
-  #                     disabled are read
-  #   recipients        the age recipients of the encrypted copies
-  #   custodianKeys     the keys that must open them, and no other
-  #   machineKeys       the machines' keys
-  #   services          systemd.services
-  #   restic            services.restic.backups.postgresql, or null
-  #   notifiedUnits     the host's row in flake.lib.observabilityHosts
+  # - postgresql: { enable; ensureDatabases; };
+  # - enable: vanixiets.postgresqlBackup.enable;
+  # - awaiting: the host is in awaitingSecrets;
+  # - secretsGenerated: both generators' deployed files are in the repository;
+  # - parked: vanixiets.postgresqlCollation.parkedDatabases;
+  # - postgresqlBackup: { databases; compression; location; };
+  # - ownCopies: ownCopiesOf the host; name, title, directory and disabled are
+  #   read;
+  # - recipients: the age recipients of the encrypted copies;
+  # - custodianKeys: the keys that must open them, and no other;
+  # - machineKeys: the machines' keys;
+  # - services: systemd.services;
+  # - restic: services.restic.backups.postgresql, or null;
+  # - notifiedUnits: the host's row in flake.lib.observabilityHosts.
   problems =
     {
       postgresql,

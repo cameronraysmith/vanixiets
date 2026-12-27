@@ -1,10 +1,10 @@
 # omnigraph-probe: omnigraph-server's state for node_exporter's textfile
 # collector. omnigraph-server serves no metrics; its public /readyz reports
-# readiness and graph counts by state, and the bearer-token routes
+# readiness and graph counts by state. The bearer-token routes
 # `GET /graphs` (action `graph_list`) and `GET /graphs/<graph>/snapshot`
 # (action `read` on `main`) report each graph's state, entity counts,
-# manifest version and storage format (omnigraph 0.16.0,
-# crates/omnigraph-server/src/handlers.rs).
+# manifest version and storage format. See
+# crates/omnigraph-server/src/handlers.rs in omnigraph 0.16.0.
 #
 # Where services.omnigraph.enable is set on a host running node_exporter,
 # omnigraph-probe.service runs every 60 s as node_exporter's user and writes
@@ -12,18 +12,19 @@
 # (./node-exporter-textfile.nix) by write-then-rename:
 # - always: vanixiets_omnigraph_ready, 1 only when /readyz answers
 #   `ready: true` and 0 otherwise, the server down included;
-#   vanixiets_omnigraph_graphs{state} for served, ready, loading and
-#   blocked, while /readyz answers; and
-#   vanixiets_omnigraph_start_to_ready_seconds, from omnigraph-server's main
-#   process start to the end of its start job, whose ExecStartPost waits for
-#   readiness, while the unit is active;
+# - while /readyz answers: vanixiets_omnigraph_graphs{state} for served,
+#   ready, loading and blocked;
+# - while omnigraph-server.service is active:
+#   vanixiets_omnigraph_start_to_ready_seconds, from the server's main process
+#   start to the end of its start job, whose ExecStartPost waits for readiness;
 # - with the `monitor` actor's token (services.omnigraph.extraBearerTokenFiles):
 #   vanixiets_omnigraph_graph_reads_ok, 1 when `GET /graphs` and every ready
-#   graph's snapshot were read and 0 otherwise (a server down included), each
-#   failed request also one journal line `omnigraph-probe: GET <path>
-#   answered HTTP <status>` (000 for no answer), while the unit still exits
-#   0; and vanixiets_omnigraph_graph_entities, _graph_manifest_version and
-#   _graph_storage_format per ready graph, a graph whose read fails left out;
+#   graph's snapshot were read and 0 otherwise (a server down included). Each
+#   failed request is also one journal line `omnigraph-probe: GET <path>
+#   answered HTTP <status>` (000 for no answer), while the probe's unit still
+#   exits 0. The token also gives vanixiets_omnigraph_graph_entities,
+#   _graph_manifest_version and _graph_storage_format per ready graph, a graph
+#   whose read fails left out;
 # - on a local root: vanixiets_omnigraph_dataset_used_bytes, _quota_bytes and
 #   _snapshots of the ZFS dataset holding the root (the deepest mounted at
 #   the root's parent or one of its ancestors), and

@@ -1,47 +1,55 @@
 # zpool-probe: each ZFS pool's size, fullness and errors, and each dataset
 # with a quota against it, for node_exporter's textfile collector.
 # node_exporter's zfs collector (1.12.1, as run on magnetite) reports each
-# pool's state and per-dataset I/O counters from /proc/spl/kstat/zfs, and
-# no pool size, allocation, fragmentation or dataset space, so fleet-alert's
-# pool and quota rules read this probe instead.
+# pool's state and per-dataset I/O counters from /proc/spl/kstat/zfs. It
+# reports no pool size, allocation, fragmentation or dataset space, so
+# fleet-alert's pool and quota rules read this probe instead.
 #
 # Where node_exporter runs on a host with ZFS (boot.zfs.enabled),
 # zpool-probe.service runs every 60 s as node_exporter's user, which
-# /dev/zfs (0666) lets list pools, reads `zpool list -Hp` and writes
-# zpool.prom into the host's one textfile directory
-# (./node-exporter-textfile.nix) by write-then-rename, per pool under the
-# label `zpool`, as node_zfs_zpool_state carries it:
+# /dev/zfs (0666) lets list pools. The probe reads `zpool list -Hp` and
+# writes zpool.prom into the host's one textfile directory
+# (./node-exporter-textfile.nix) by write-then-rename.
+#
+# Per pool, under the label `zpool`, as node_zfs_zpool_state carries it, the
+# file has:
 # - vanixiets_zpool_size_bytes, _allocated_bytes and _free_bytes, the
 #   pool's raw space as `zpool list` reports it, before the 1/32 of the
 #   pool ZFS holds back as slop and before any dataset's reservation;
 # - vanixiets_zpool_capacity_ratio, allocated over size, the ratio `zpool
 #   list` rounds into CAP;
 # - vanixiets_zpool_fragmentation_ratio, FRAG over 100, the fragmentation
-#   of the pool's free space, left out where the pool reports none;
-# and, per dataset whose `quota` is set locally (`zfs get -s local`), under
-# the label `dataset`, so the layer datasets a container engine creates
-# below a dataset with a quota are not listed unless one sets its own:
+#   of the pool's free space, left out where the pool reports none.
+#
+# Of the datasets, the file lists only those whose `quota` is set locally
+# (`zfs get -s local`), so the layer datasets a container engine creates
+# below a dataset with a quota are not listed unless one sets its own. Per
+# listed dataset, under the label `dataset`, the file has:
 # - vanixiets_zfs_dataset_used_bytes, its USED, which counts its children
 #   and snapshots, as its quota does, where statfs on its mount counts
 #   neither;
 # - vanixiets_zfs_dataset_quota_bytes, its quota;
-# - vanixiets_zfs_dataset_snapshots_used_bytes, its USEDSNAP;
-# and, per pool under `zpool`, from `zpool status -jp --json-int` (OpenZFS
-# 2.3 and later), read with jq rather than from the status text:
+# - vanixiets_zfs_dataset_snapshots_used_bytes, its USEDSNAP.
+#
+# Per pool, under `zpool`, the file also has, from `zpool status -jp
+# --json-int` (OpenZFS 2.3 and later), read with jq rather than from the
+# status text:
 # - vanixiets_zpool_data_errors, the pool's `error_count`, the entries
 #   `zpool status -v` lists under `errors:`, which can be non-zero while the
 #   pool's state stays ONLINE and its device counters stay zero;
 # - vanixiets_zpool_device_errors, the sum of `read_errors`, `write_errors`
 #   and `checksum_errors` over every vdev of the pool, its root, interior,
-#   log, cache and spare vdevs included, so an error a mirror and its disk
-#   both count counts twice: the rule reads only whether it is above zero;
+#   log, cache and spare vdevs included. An error a mirror and its disk both
+#   count therefore counts twice: the rule reads only whether the sum is
+#   above zero;
 # - vanixiets_zpool_scrub_end_timestamp_seconds and
 #   vanixiets_zpool_scrub_errors, the end and error count of the pool's
-#   last scan where that scan is a finished scrub, left out while a scrub
-#   or resilver runs and where none has finished, so a stale error entry
-#   can be told from a fresh one.
-# Where `zpool status -j` fails, as before OpenZFS 2.3, the four are left
-# out and RuleSignalMissing reports the host.
+#   last scan where that scan is a finished scrub. The two are left out
+#   while a scrub or resilver runs and where none has finished. With the
+#   two, a stale error entry can be told from a fresh one.
+#
+# Where `zpool status -j` fails, as before OpenZFS 2.3, these last four are
+# left out and RuleSignalMissing reports the host.
 # omnigraph-probe also reports the used bytes and quota of the one dataset
 # holding an omnigraph root, quota or not, which the OmniGraph view reads;
 # these cover every dataset with a quota for the quota rule and the Fleet
@@ -51,8 +59,8 @@
 # ZfsDatasetQuotaFilling and the Fleet hosts view read; the pool byte series
 # stay on the host's node_exporter for reading there.
 # The assertions keep the keep-list, the textfile collector and the writer
-# from drifting apart from the probe, and hold every collecting NixOS row
-# of flake.lib.observabilityHosts to a host that runs the probe, because
+# from drifting apart from the probe. They also hold every collecting NixOS
+# row of flake.lib.observabilityHosts to a host that runs the probe, because
 # the pool rules expect its series there. HostProbeStale reports a probe
 # that stops writing.
 { config, lib, ... }:

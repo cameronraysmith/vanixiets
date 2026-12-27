@@ -19,7 +19,7 @@
 # per-group scopeMaps, claimMaps.groups) from the union of all registered
 # services' allowedGroups onto one shared `sso-gateway` kanidm client.
 #
-# Use this gateway for services that have no OIDC of their own — it terminates
+# Use this gateway for services that have no OIDC of their own: it terminates
 # auth in front of an opaque upstream. A service with built-in OIDC should
 # instead register a direct per-service kanidm client (see kanidm.nix's
 # `services.kanidm.provision.systems.oauth2.synapse`) and authenticate natively,
@@ -27,12 +27,15 @@
 # double-gate it.
 #
 # Realizes openspec/changes/sso-gateway/{design.md,specs/sso-gateway/spec.md}:
-#   D1 bespoke unit; D2 central auth subdomain + static client; D3 domain-wide
-#   cookie; D4 distinct cookie name `_sso_gateway` (oauth2-proxy non-interference);
-#   D5 per-group scopeMaps + claimMaps.groups (new vs synapse); D6 reusable
-#   registration auto-deriving the kanidm config; D7 per-vhost group auth via
-#   query-param allowed_groups with browser-vs-API 401 split; D8 secrets via
-#   LoadCredential with restart-on-rotation.
+# - D1: bespoke unit;
+# - D2: central auth subdomain + static client;
+# - D3: domain-wide cookie;
+# - D4: distinct cookie name `_sso_gateway` (oauth2-proxy non-interference);
+# - D5: per-group scopeMaps + claimMaps.groups (new vs synapse);
+# - D6: reusable registration auto-deriving the kanidm config;
+# - D7: per-vhost group auth via query-param allowed_groups with browser-vs-API
+#   401 split;
+# - D8: secrets via LoadCredential with restart-on-rotation.
 #
 # The browser-vs-API 401 split (D7) is keyed by the upstream location path: a
 # location under `/api` fails fast with `error_page 401 =401;` (API clients
@@ -41,7 +44,7 @@
 # `upstream = attrsOf str` (location -> proxyPass) per the spec.
 #
 # Tradeoff (D5, recorded): one shared kanidm client weakens per-service OAuth
-# isolation relative to per-service clients — a single client secret and a single
+# isolation relative to per-service clients: a single client secret and a single
 # token audience span every gated service. Accepted as the cost of shared-gateway
 # SSO and simplicity; per-service clients would restore isolation but reintroduce
 # per-consumer kanidm edits and fragment login.
@@ -166,9 +169,9 @@
       # tile launches the service's own landing URL; its scopeMap is scoped to
       # the service's authorized group(s) so the tile is visible to exactly the
       # members the gateway admits. Public clients omit basicSecretFile (nixpkgs
-      # assertion forbids it) and omit claimMaps entirely (the tile carries no
-      # group claim; gateway admission, not the tile, gates the real service —
-      # and an empty claimMap would trip the kanidm.nix:901 assertion).
+      # assertion forbids it) and omit claimMaps entirely: the tile carries no
+      # group claim; gateway admission, not the tile, gates the real service;
+      # and an empty claimMap would trip the kanidm.nix:901 assertion.
       portalScopeGroups = svc: if svc.allowedGroups != [ ] then svc.allowedGroups else [ ];
 
       portalClients = lib.listToAttrs (
@@ -371,7 +374,7 @@
       config = lib.mkIf cfg.enable {
         # OAuth2 client secret: openssl-random hex. Owned by kanidm:kanidm because
         # host-side kanidm-provision reads it directly (basicSecretFile) to upload
-        # the basic_secret to the OAuth2 resource server; the gateway unit also
+        # the basic_secret to the OAuth2 resource server. The gateway unit also
         # consumes it via LoadCredential (LoadCredential staging is root-side, so
         # the source ownership does not constrain the gateway side). restartUnits
         # names both real consumers: kanidm.service re-runs provision against the
@@ -390,7 +393,7 @@
           };
           runtimeInputs = [ pkgs.openssl ];
           # printf '%s' strips the trailing newline `openssl rand -hex 32 >` would
-          # leave: kanidm-provision .trim()s the basic_secret it stores but
+          # leave. kanidm-provision .trim()s the basic_secret it stores but
           # oauth2-proxy reads --client-secret-file verbatim, so a 65th newline
           # byte makes the presented secret mismatch kanidm's 64-char store and
           # fails the /oauth2/token exchange (401 -> oauth2-proxy 500 at callback).
@@ -510,7 +513,7 @@
           # portal) instead of the stock nginx welcome page; `/oauth2/*` is
           # unaffected because nginx longest-prefix routing keeps the callback,
           # start, and auth subrequests on the `/oauth2/` location. No
-          # auth_request guards `/` — it is a bare redirect, not a gated UI.
+          # auth_request guards `/`: it is a bare redirect, not a gated UI.
           ${cfg.authDomain} = {
             forceSSL = true;
             enableACME = true;

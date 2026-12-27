@@ -5,7 +5,7 @@
 # The collector's sqlquery receiver runs ./postgresql-collation/drift.sql
 # every 60 s over the local socket and emits the gauge
 # vanixiets_postgresql_collation_drift{datname, collversion_recorded,
-# collversion_actual}, 1 for a drifted database and 0 otherwise; the agent
+# collversion_actual}, 1 for a drifted database and 0 otherwise. The agent
 # fragment of the otel-collector clan service adds the receiver on every
 # host running PostgreSQL (Q68a), and fleet-alert's PostgresqlCollationDrift
 # fires on the 1s (modules/nixos/fleet-alert/rules.nix). Until Q68a a
