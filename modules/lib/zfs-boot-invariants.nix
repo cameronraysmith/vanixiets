@@ -1,7 +1,7 @@
 # flake.lib.zfsBootInvariants.<host>: the ZFS dataset properties a host
-# enforces at boot, one entry per oneshot unit, in unit order:
-#   { unit, dataset, property, value, when }
-# `when` is null (always), "postgresqlBackup" (only with
+# enforces at boot, one entry { unit, dataset, property, value, when } per
+# oneshot unit, in unit order.
+# In an entry, `when` is null (always), "postgresqlBackup" (only with
 # vanixiets.postgresqlBackup.enable) or "omnigraphLocalRoot" (only with
 # vanixiets.omnigraphRootStore = "local"), the conditions under which the
 # dataset exists.

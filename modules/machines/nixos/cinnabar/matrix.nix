@@ -1,12 +1,12 @@
 # flake.lib.tuwunelServerNameGuard pkgs { serverName }: the one-shot database
 # reset run before tuwunel starts, given tuwunel's real state directory as its
 # argument. A homeserver's server name is bound into every ID its database
-# holds and cannot be changed in place, so when the marker `.server-name` in
-# that directory names another server, or is absent while the directory holds
+# holds and cannot be changed in place. When the marker `.server-name` in the
+# state directory names another server, or is absent while that directory holds
 # data (a database made before the marker existed), the directory's contents
-# move to a sibling `<dir>.retired-<old>-<epoch>`. A missing directory is
-# created, so a first start is marked before tuwunel writes to it. The guard
-# then writes the configured name into the marker, so it acts once.
+# therefore move to a sibling `<dir>.retired-<old>-<epoch>`. A missing
+# directory is created, so a first start is marked before tuwunel writes to it.
+# The guard then writes the configured name into the marker, so it acts once.
 # checks.x86_64-linux.matrix-server-name-reset exercises the script and
 # vmTests.x86_64-linux.tuwunel-server-name-guard the unit
 # flake.modules.nixos.tuwunel-server-name-guard runs it in.

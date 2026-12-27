@@ -99,8 +99,8 @@
       # CLI, `docker` included through dockerCompat, ignores DOCKER_HOST.
       # extraInit reaches login shells, only where the session has a runtime
       # directory (su, cron and service-run shells have none, and an empty one
-      # would yield a broken socket path); environment.d reaches each user's
-      # systemd manager, so session-launched applications see it too.
+      # would yield a broken socket path). environment.d reaches each user's
+      # systemd manager, so session-launched applications see DOCKER_HOST too.
       environment.extraInit = ''
         if [ -n "''${XDG_RUNTIME_DIR-}" ]; then
           export DOCKER_HOST="${rootlessDockerHost}"

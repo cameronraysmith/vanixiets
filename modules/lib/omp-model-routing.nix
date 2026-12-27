@@ -1,18 +1,24 @@
 # flake.lib.ompModelRouting.problems { settings, watchdog, models, terms,
-# requiredRoles }: the problems in an omp home's declared routing, empty when
-# no setting that names a model reaches a training provider except at the
-# last entry of a list in backstopLists, at the review role's own site, or in
-# task.perCallModelAllow while task.perCallModel is not off, a list entry on
-# a training provider is reached only after a usage limit and its model keys
-# an empty list, the list of a role on a training provider is empty, a
-# zero-retention model carries its terms' routing block, every required role
-# has a list of its own, unusable providers are disabled, generate_image is
-# off, live.endpoint names a host a local terms entry lists, with no
-# live.apiKey, no endpoint the terms table cannot class is declared, and
-# Stencil Spotlight is off: models.noSpotlight true,
-# spotlight.experiment.enabled false, both compaction method orders declared
-# without spotlight, and no models.yml provider named stencil. It reads
-# modelRoles, retry.fallbackChains, task.agentModelOverrides,
+# requiredRoles }: the problems in an omp home's declared routing. The result
+# is empty when all of the following hold:
+#
+# - no setting that names a model reaches a training provider except at the
+#   last entry of a list in backstopLists, at the review role's own site, or
+#   in task.perCallModelAllow while task.perCallModel is not off;
+# - a list entry on a training provider is reached only after a usage limit,
+#   and its model keys an empty list;
+# - the list of a role on a training provider is empty;
+# - a zero-retention model carries its terms' routing block;
+# - every required role has a list of its own;
+# - unusable providers are disabled;
+# - generate_image is off;
+# - live.endpoint names a host a local terms entry lists, with no live.apiKey;
+# - no endpoint the terms table cannot class is declared;
+# - Stencil Spotlight is off: models.noSpotlight true,
+#   spotlight.experiment.enabled false, both compaction method orders declared
+#   without spotlight, and no models.yml provider named stencil.
+#
+# The function reads modelRoles, retry.fallbackChains, task.agentModelOverrides,
 # task.agentPrewalk/agentPrewalkAuto/agentAdvisor, task.perCallModelAllow,
 # prewalk.*, edit.magic.model, sharpshooter.model, find.verifyModel,
 # modelPresets, watchdog advisors, models.yml's per-model targets and
@@ -650,11 +656,11 @@ let
           ) providers
         );
 
-      # Spotlight is off on every path that can send it session content:
-      # src/spotlight/access.ts spotlightAllowed gates compaction, find
+      # Spotlight is off on every path that can send it session content.
+      # spotlightAllowed (src/spotlight/access.ts) gates compaction, find
       # ranking, shaping and omp spot, except for a session on provider
-      # stencil; the compaction defaults name spotlight
-      # (src/session/compaction/registry.ts); and the experiment switch
+      # stencil. The compaction defaults name spotlight
+      # (src/session/compaction/registry.ts), and the experiment switch
       # gates find ranking and shaping (src/spotlight/session.ts).
       methodOrderProblems =
         key:

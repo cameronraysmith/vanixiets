@@ -315,12 +315,16 @@ let
     };
   };
 
-  # Store and select must agree with the id, which the report and the checks
-  # match against the tree; a generator is entered whole or file by file,
-  # never both; a value of a class whose values are never replaced has no
-  # procedure and may have no place, and every other value has both; an
-  # issued value that its issuer may end says when, or that nobody knows. Each
-  # rule returns its problems as data, and `refuse` is the one place that
+  # The rules for the entries:
+  #
+  # - Store and select must agree with the id, which the report and the checks
+  #   match against the tree.
+  # - A generator is entered whole or file by file, never both.
+  # - A value of a class whose values are never replaced has no procedure and
+  #   may have no place. Every other value has both.
+  # - An issued value that its issuer may end says when, or that nobody knows.
+  #
+  # Each rule returns its problems as data, and `refuse` is the one place that
   # throws them.
   entryProblems =
     classes: secrets:
