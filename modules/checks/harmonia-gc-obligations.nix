@@ -1,11 +1,13 @@
 # checks.x86_64-linux.harmonia-gc-obligations: the judge of
 # flake.lib.harmoniaGcObligations (modules/system/harmonia-gc.nix) accepts a
 # NixOS unit bounded by TimeoutStartSec and a darwin job that runs harmonia-gc's
-# argv under `timeout` with its output and errors in the one log, both with the
-# open-file limit, and finds exactly one problem in each mutant: no
-# TimeoutStartSec, a different duration, no timeout wrapper, a wrapper around a
-# different argument list, no StandardOutPath, no StandardErrorPath, a log path
-# elsewhere, and on each platform no file limit and one below the minimum.
+# argv under `timeout` with its output and errors in the one log. Both must have
+# the open-file limit. The judge finds exactly one problem in each mutant. The
+# NixOS mutants lack TimeoutStartSec or give another duration. The darwin
+# mutants lack the timeout wrapper, wrap a different argument list, lack
+# StandardOutPath, lack StandardErrorPath, or have a log path elsewhere. On
+# each platform one mutant has no file limit and one has a limit below the
+# minimum.
 #
 # Per-host facts are asserted by modules/checks/machines.nix on every
 # nixos-<host> and darwin-<host> check, which already evaluates the

@@ -1,6 +1,6 @@
 # Fails unless flake.lib.sshLoginRecord's operators, run in a sandboxed
 # collector over recorded journal entries of sshd's `Accepted ` lines, write
-# exactly `expected`; a file_log receiver whose first operator turns each
+# exactly `expected`. A file_log receiver whose first operator turns each
 # JSON line into the body stands in for the journald receiver, which hands
 # the operators the same map of journal fields. The mutant
 # `fingerprintUncaptured` must yield `expected` without the fingerprint.

@@ -1,11 +1,14 @@
 # checks.x86_64-linux.host-list-keys: each host list written by hand beside
-# the registry names exactly the registry's hosts of its kind: the cloud
-# table the hosts tagged `cloud`, the observability table the hosts that run
-# Nix, the ssh logins every host, the pinned darwin host keys the enrolled
-# darwin hosts. Each name maps to whether it is in both, so the diff names a
-# missing or extra host; the `_phantom*` entries pin that mapping on its
-# three cases, and the `_darwinKey*` entries the darwin host-key rule on a
-# key for a host that is not enrolled, an enrolled host with no key and a
+# the registry names exactly the registry's hosts of its kind:
+# - the cloud table names the hosts tagged `cloud`;
+# - the observability table names the hosts that run Nix;
+# - the ssh logins name every host;
+# - the pinned darwin host keys name the enrolled darwin hosts.
+#
+# Each name maps to whether it is in both the list and the registry, so the
+# diff names a missing or extra host. The `_phantom*` entries pin that mapping
+# on its three cases. The `_darwinKey*` entries pin the darwin host-key rule on
+# a key for a host that is not enrolled, an enrolled host with no key and a
 # control.
 { self, lib, ... }:
 {

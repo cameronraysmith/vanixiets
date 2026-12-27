@@ -3,26 +3,32 @@
 # ZeroTier's retirement and ntfy.<fleet domain>; a file naming either is judged.
 #
 # The tree is every .sh, .bash, .nix, .py, .ts and .js file under modules/ and
-# pkgs/. Clause A fails on a curl or wget command line, continuations joined,
-# carrying -k, --insecure or a short-option cluster containing k, in a file
-# naming ntfy; its value sources are the file's text and curl's option
-# grammar (curl-8_22_0 docs/cmdline-opts/insecure.md). Clause B fails when a
+# pkgs/.
+#
+# Clause A looks only at files naming ntfy. It fails on a curl or wget command
+# line, continuations joined, carrying -k, --insecure or a short-option cluster
+# containing k. Its value sources are the file's text and curl's option grammar
+# (curl-8_22_0 docs/cmdline-opts/insecure.md). Clause B fails when a
 # declared client is missing or passes no --cacert; its sources are the
 # declared list and the file. Clause C fails when a file naming ntfy and
 # invoking curl or wget is in no list; its sources are the lists and the tree.
 # Clause C counts a mention of curl or wget anywhere in a file, comments
 # included, so a file that only mentions one beside an ntfy name is declared a
 # non-client with its reason.
+#
 # Clause D fails when a darwin sender's ntfy-send exports an NTFY_URL whose
-# host is a ZeroTier name (*.zt): macOS Local Network privacy refuses ZeroTier
-# to a store binary whose responsible program holds no grant, an agent session
-# under herdr for one (pkgs/by-name/ntfy-send/package.nix). The darwin senders
-# are, for each darwin machine of the clan inventory, the ntfy-send in its
-# system pkgs, which its launchd notify jobs run (flake.lib.observabilityNotifyRun),
-# and the one in each home-manager user's home.packages, which the permission
-# hooks share under useGlobalPkgs; each is judged by the NTFY_URL line of its
-# wrapper's text, read at evaluation, and its mutant sets the first sender's
-# ntfyUrl back to https://ntfy.zt and must fail naming that sender alone.
+# host is a ZeroTier name (*.zt). This is because macOS Local Network
+# privacy refuses ZeroTier to a store binary whose responsible program holds no
+# grant, an agent session under herdr for one
+# (pkgs/by-name/ntfy-send/package.nix). The darwin senders are two kinds of
+# ntfy-send on each darwin machine of the clan inventory. One is in the
+# machine's system pkgs, and the machine's launchd notify jobs run it
+# (flake.lib.observabilityNotifyRun). The other is in each home-manager user's
+# home.packages, and the permission hooks share it under useGlobalPkgs. Each
+# sender is judged by the NTFY_URL line of its wrapper's text, read at
+# evaluation. The mutant of this clause sets the first sender's ntfyUrl back to
+# https://ntfy.zt and must fail naming that sender alone.
+#
 # Each mutant of clauses A to C changes one copy of the tree and runs only its clause.
 # The same check judges flake.lib.caddyRootCheck, which cinnabar runs weekly,
 # against chains served by openssl s_server on loopback (design D6).

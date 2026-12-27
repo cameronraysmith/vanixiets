@@ -1,9 +1,13 @@
 # Behavioural check for nix-build-locked (modules/lib/nix-build-lock.sh): the
-# real wrapper around a stub build, against a pressure file in the format of
-# /proc/pressure/memory, waits on the lock's holder and on pressure and says
-# why, gives up at its bound without building, outlives a killed holder,
-# serialises with a flock(1) session on a symlink to the lock, passes
-# arguments and exit status through, and leaves the lock file in place.
+# real wrapper runs around a stub build, against a pressure file in the format
+# of /proc/pressure/memory. The wrapper:
+# - waits on the lock's holder and on pressure and says why;
+# - gives up at its bound without building;
+# - outlives a killed holder;
+# - serialises with a flock(1) session on a symlink to the lock;
+# - passes arguments and exit status through;
+# - leaves the lock file in place.
+#
 # x86_64-linux only: the hosts that install the wrapper are Linux.
 { self, lib, ... }:
 {

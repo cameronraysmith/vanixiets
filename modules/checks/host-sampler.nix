@@ -1,10 +1,16 @@
 # checks.x86_64-linux.host-sampler: host-sampler's sender, reading a fixture
-# /proc and /sys, against its receiver on loopback (host-sampler/cases.sh):
-# the wire format's values, malformed datagrams dropped, a pause recorded as
-# a stall, a killed sender as silence and then an unclean boot that is
-# posted, a receiver restart that records nothing twice, and a SIGTERM as a
-# clean end that is not posted. Two mutants, one counting a clean end as
-# unclean and one accepting any wire version, must fail the cases.
+# /proc and /sys, against its receiver on loopback (host-sampler/cases.sh).
+# The cases cover:
+# - the wire format's values;
+# - malformed datagrams, which are dropped;
+# - a pause, recorded as a stall;
+# - a killed sender, recorded as silence and then as an unclean boot that is
+#   posted;
+# - a receiver restart, which records nothing twice;
+# - a SIGTERM, recorded as a clean end that is not posted.
+#
+# Two mutants, one counting a clean end as unclean and one accepting any wire
+# version, must fail the cases.
 { lib, ... }:
 {
   perSystem =

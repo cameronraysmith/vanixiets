@@ -9,16 +9,19 @@
 # - steeringProblems fails a steering key that is also a session key,
 #   another steering key (once per holder, the same person's included), or
 #   a login or signing key.
-# - hostProblems fails a missing primary-user account, a non-target or a
-#   second account carrying one of the deployer's keys or a line with the
-#   deployer's options, a target whose deploy account does not carry exactly
-#   one restricted line per declared key (on the deployer host, the line
-#   that also admits loopback; elsewhere, the line that does not): a
-#   declared key missing, a line twice, or a deployer line with an
-#   undeclared key, with one key declared and with two during a key's
-#   replacement; a deployer account whose keys are not the
-#   requesters' forced-command lines, a deployer host whose key
-#   directory or key generation is declared wider, and a darwin target whose
+#
+# hostProblems fails each of these:
+# - a missing primary-user account;
+# - a non-target or a second account carrying one of the deployer's keys or a
+#   line with the deployer's options;
+# - a target whose deploy account does not carry exactly one restricted line
+#   per declared key: a declared key missing, a line twice, or a deployer line
+#   with an undeclared key. On the deployer host the restricted line is the one
+#   that also admits loopback; elsewhere it is the one that does not. The cases
+#   have one key declared, and two during a key's replacement;
+# - a deployer account whose keys are not the requesters' forced-command lines;
+# - a deployer host whose key directory or key generation is declared wider;
+# - a darwin target whose
 #   rollback watcher job is undeclared, bootstrapped outside launchd's system
 #   domain, run as another user, kept alive or running another program (F84).
 #

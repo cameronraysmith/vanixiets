@@ -4,11 +4,11 @@
 #
 # The check runs cinnabar's ntfy-alerter and ntfy-alerter-env generators in
 # the build sandbox exactly as clan does (finalScript: PATH from runtimeInputs
-# plus coreutils, then the script) and judges what they write against the
+# plus coreutils, then the script). It judges what they write against the
 # parse rules of the pinned ntfy 2.28.0, read at binwiederhier/ntfy@v2.28.0:
 #   - token: ^tk_[-_A-Za-z0-9]{29}$ (user/util.go:24, ValidToken);
-#   - NTFY_AUTH_USERS: name:hash:role, three fields (cmd/serve.go:620-645),
-#     hash accepted by ValidPasswordHash(hash, 10) (user/util.go:52-65): a
+#   - NTFY_AUTH_USERS: name:hash:role, three fields (cmd/serve.go:620-645).
+#     ValidPasswordHash(hash, 10) must accept the hash (user/util.go:52-65): a
 #     $2a$/$2b$/$2y$ prefix, a two-digit cost from 10 to 31, and the 53
 #     bcrypt characters GenerateFromPassword emits (golang.org/x/crypto
 #     v0.55.0 bcrypt/bcrypt.go:57-63,168-190,282-300);
@@ -23,9 +23,9 @@
 #
 # Mutants edit the subjects, never the validator (S1 review.md F11): a token
 # generator emitting tk_ plus 28 characters, an env generator writing the
-# unhashed password, an env generator provisioning a freshly generated token
-# instead of the shared one, and an auth-access entry naming alertr. Each
-# must be rejected, or the build fails.
+# unhashed password, and an env generator provisioning a freshly generated
+# token instead of the shared one. The last mutant is an auth-access entry
+# naming alertr. Each must be rejected, or the build fails.
 { self, lib, ... }:
 {
   perSystem =

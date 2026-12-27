@@ -3,21 +3,27 @@
 # It guards the secret name transform, a failure mode indistinguishable from
 # success by inspection. nixbot derives the systemd credential name it looks a
 # repository's secrets up under by substituting ":" and "/" in the
-# perRepoSecretFiles key; when that name does not match, the daemon finds no
-# secrets, delivers an empty set, and every effect stops at its own
-# missing-secret guard — exactly what an unwired service does. The check reads
-# the name off the evaluated unit, so it exercises nixbot's own module code
-# rather than a transcription of it. It also pins the facts that span modules
-# or upstream behaviour: the unit's memory/OOM knob set, the binary-cache
-# uploader set, that the allowlist admits both GitHub repositories, that every
-# declared effect secret is read by some trigger unless it is a signing
-# secret whose holder effect is not yet declared, which the check's output
-# names on every build, that nixbot evaluates and builds exactly
-# the systems the flake publishes checks for, that darwin checks are
-# required like every other check, with their derivations unchanged, and
-# that nixbot's per-attribute timeout ends before gitea-mq's batch check
-# timeout. Values set as literals in modules/nixos/nixbot.nix are not
-# restated here.
+# perRepoSecretFiles key. When that name does not match, the daemon finds no
+# secrets and delivers an empty set, and every effect stops at its own
+# missing-secret guard. An unwired service does exactly the same. The check
+# reads the name off the evaluated unit, so it exercises nixbot's own module
+# code rather than a transcription of it.
+#
+# It also pins the facts that span modules or upstream behaviour:
+# - the unit's memory/OOM knob set;
+# - the binary-cache uploader set;
+# - that the allowlist admits both GitHub repositories;
+# - that every declared effect secret is read by some trigger unless it is a
+#   signing secret whose holder effect is not yet declared, which the check's
+#   output names on every build;
+# - that nixbot evaluates and builds exactly the systems the flake publishes
+#   checks for;
+# - that darwin checks are required like every other check, with their
+#   derivations unchanged;
+# - that nixbot's per-attribute timeout ends before gitea-mq's batch check
+#   timeout.
+#
+# Values set as literals in modules/nixos/nixbot.nix are not restated here.
 #
 # The repository-root config file is nixbot.toml. nixbot prefers that name over
 # the legacy buildbot-nix.toml it also still reads
@@ -50,13 +56,14 @@
       );
 
       # Every memory/OOM property the evaluated unit carries, by name. This is
-      # the regulator for a deliberately near-empty set: MemoryHigh throttles
-      # and never kills, while MemoryMax or any OOM* knob would move the OOM
-      # domain off nixbot's delegated eval leaf onto the whole service and put
-      # the daemon itself in the kernel's victim pool
+      # the regulator for a deliberately near-empty set. MemoryHigh is in it,
+      # because it throttles and never kills. The others stay out, because
+      # MemoryMax or any OOM* knob would move the OOM domain off nixbot's
+      # delegated eval leaf onto the whole service and put the daemon itself in
+      # the kernel's victim pool
       # (logs/nixbot-memorymax-oom-victim.md). The match is by name, so an
       # unrelated hardening property such as MemoryDenyWriteExecute would also
-      # surface here and has to be admitted deliberately.
+      # be matched here and has to be admitted deliberately.
       nixbotUnit = magnetite.systemd.services.nixbot.serviceConfig;
       memoryAndOomKnobs = lib.naturalSort (
         builtins.filter (n: lib.hasInfix "Memory" n || lib.hasInfix "OOM" n) (builtins.attrNames nixbotUnit)
@@ -94,9 +101,9 @@
       queueCheckTimeout = durationSeconds magnetite.services.gitea-mq.checkTimeout;
 
       # A declared secret no trigger reads is admitted only while it is a
-      # flake.lib.effectSigningSecrets row whose holder effect is undeclared;
-      # the registry's guard keeps every other effect and trigger from
-      # reading it meanwhile, and declaring the holder ends the exemption.
+      # flake.lib.effectSigningSecrets row whose holder effect is undeclared.
+      # Meanwhile the registry's guard keeps every other effect and trigger
+      # from reading it, and declaring the holder ends the exemption.
       effectSecretUse =
         {
           declared,
@@ -212,12 +219,13 @@
             # step and started registering a whole-closure uploader instead
             # (Mic92/nixbot cb0e0719, nixosModules/niks3.nix:40). An empty
             # uploader set is a service that builds correctly and uploads
-            # nothing, which is indistinguishable from success by inspection,
-            # so it is asserted on its own line rather than left to fall out
-            # of a structural diff of the names. legacyPostBuildStepNames
-            # catches the inverse regression: postBuildSteps still exists
-            # upstream and unaliased, so something re-introducing a post-build
-            # step in place of an uploader would otherwise be silent.
+            # nothing, which is indistinguishable from success by inspection.
+            # That the set is not empty is therefore asserted on its own line
+            # rather than left to fall out of a structural diff of the names.
+            # legacyPostBuildStepNames catches the inverse regression:
+            # postBuildSteps still exists upstream and unaliased, so something
+            # re-introducing a post-build step in place of an uploader would
+            # otherwise be silent.
             uploadsSomewhere = nixbot.uploaders != [ ];
             uploaderNames = map (uploader: uploader.name) nixbot.uploaders;
             uploaderCommandsNonEmpty = lib.all (uploader: uploader.command != [ ]) nixbot.uploaders;
@@ -252,8 +260,9 @@
             # An attribute stuck past nixbot's timeout fails as itself only
             # if the timeout ends it before gitea-mq gives up on the whole
             # batch (Mic92/nixbot executor.py:935-962 against gitea-mq's
-            # checkTimeout); 2955 s, the longest successful attribute over the
-            # 30 days before the timeout was set, must not be cut.
+            # checkTimeout). An attribute that takes 2955 s, as the longest
+            # successful one did over the 30 days before the timeout was set,
+            # must not be cut.
             buildTimeoutBelowQueueTimeout =
               queueCheckTimeout != null && nixbot.buildTimeout < queueCheckTimeout;
             buildTimeoutAboveLongestSuccess = nixbot.buildTimeout > 2955;

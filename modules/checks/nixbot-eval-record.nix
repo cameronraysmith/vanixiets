@@ -1,6 +1,6 @@
 # Behavioural check of nixbot-evaluation-record.patch (CAM-111 design D5,
-# D6): the patched evaluation runner logs one `evaluation finished` record per
-# evaluation, on success, failure and timeout, reads the evaluation cgroup's
+# D6). The patched evaluation runner logs one `evaluation finished` record per
+# evaluation, on success, failure and timeout. It reads the evaluation cgroup's
 # counters before the cgroup is removed, counts nix-eval-jobs' two kill lines,
 # and keeps no text from the evaluator's output. The cases are in
 # ./nixbot-eval-record/test_eval_record.py and run against nixbot built from

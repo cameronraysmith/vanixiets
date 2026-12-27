@@ -1,11 +1,11 @@
 # Behavioural check of harmonia-gc-keep-store-mode.patch: the unit tests of
-# harmonia-store-gc's gc.rs, the file it changes, and the case of
-# ./harmonia-gc-store-mode/test.patch, built from the pinned harmonia input
-# with flake.lib.harmoniaPatches, the list every host's harmonia-gc is built
-# with. The case runs harmonia-gc over a store path holding an entry it cannot
-# delete, and fails unless the store directory keeps its mode. The mutant,
-# harmonia without the patches, must fail it. Defined for x86_64-linux only:
-# the code is the same on darwin.
+# harmonia-store-gc's gc.rs, the file the patch changes, and the case of
+# ./harmonia-gc-store-mode/test.patch. The tests and the case are built from
+# the pinned harmonia input with flake.lib.harmoniaPatches, the list every
+# host's harmonia-gc is built with. The case runs harmonia-gc over a store path
+# holding an entry it cannot delete, and fails unless the store directory keeps
+# its mode. The mutant, harmonia without the patches, must fail it. Defined for
+# x86_64-linux only: the code is the same on darwin.
 { config, inputs, ... }:
 let
   inherit (config.flake.lib) harmoniaPatches;

@@ -9,14 +9,14 @@
 # loading trouble.nvim, and lualine's config failed at every start; nixbot
 # passed that bump (#4120) because nothing ran the editor.
 #
-# The probe asserts that mapping for every dev plugin with Lua modules, fires
-# VeryLazy as a UI start does (lualine loads on it), and fails on any
-# "Failed to ..." report from lazy.nvim. Plugins lazyvim-nix does not provide
-# are cloned by lazy.nvim at run time; offline those clones fail and lazy.nvim
-# reports "Too many rounds of missing plugins", which is not judged. Until
-# lazyvim-nix v16.0.2 the generated init.lua bootstraps lazy.nvim from
-# stdpath("data")/lazy/lazy.nvim, so that path links the lazy.nvim the home
-# already ships, as a used machine has.
+# The probe asserts that mapping for every dev plugin with Lua modules. It
+# fires VeryLazy as a UI start does (lualine loads on it), and fails on any
+# report from lazy.nvim that begins with "Failed to". Plugins lazyvim-nix does
+# not provide are cloned by lazy.nvim at run time; offline those clones fail
+# and lazy.nvim reports "Too many rounds of missing plugins", which is not
+# judged. Until lazyvim-nix v16.0.2 the generated init.lua bootstraps lazy.nvim
+# from stdpath("data")/lazy/lazy.nvim, so that path links the lazy.nvim the
+# home already ships, as a used machine has.
 { self, lib, ... }:
 {
   perSystem =

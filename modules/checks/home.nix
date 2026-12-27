@@ -8,22 +8,24 @@
 #
 # Standalone homes are checked against one archetype per platform, not every
 # `homeConfigurations` entry. For each of x86_64-linux and aarch64-darwin, a
-# user is kept when either:
-#   (a) it is the canonical user (crs58), covering the standalone
-#       `homeConfigurations` / mk-home path itself on that platform; or
-#   (b) it is a `flake.users` key that is not a `flake.userAliases` key,
-#       whose `systems` include the system, and that no host of that system
-#       attaches (`flake.fleet.hosts.<host>.users`, lib/host-users.nix):
-#       host-embedded homes compose the same `flake.users.<u>.modules` recipe
-#       and are checked via the machine configurations.
+# user is kept when either (a) or (b) holds:
+#   (a) It is the canonical user (crs58), covering the standalone
+#       `homeConfigurations` / mk-home path itself on that platform.
+#   (b) It is a `flake.users` key that is not a `flake.userAliases` key, its
+#       `systems` include the system, and no host of that system attaches it
+#       (`flake.fleet.hosts.<host>.users`, lib/host-users.nix). The reason for
+#       the last condition: host-embedded homes compose the same
+#       `flake.users.<u>.modules` recipe and are checked via the machine
+#       configurations.
 # Aliases (e.g. cameron -> crs58) are dropped: they copy the target's
 # aggregates/systems/contentPrivate and differ only in
 # `home.username`/`home.homeDirectory`. aarch64-linux gets no home check.
 #
-# claude-sandbox and antigravity are embedded in no host; their checks are also
+# claude-sandbox and antigravity are embedded in no host. Their checks are also
 # what make nixbot build the activation packages and niks3 publish them to
-# cache.scientistexperience.net, from which Claude Code cloud sessions and
-# Antigravity remote environments substitute them (modules/apps/sandbox-setup.sh).
+# cache.scientistexperience.net. Claude Code cloud sessions and Antigravity
+# remote environments substitute them from that cache
+# (modules/apps/sandbox-setup.sh).
 #
 # The key set reads only attachment names, `flake.users` names, aliases and
 # each user's `systems`, so computing `checks.<system>` names never forces
@@ -32,8 +34,8 @@
 # Binds the activationPackage directly (no overrideAttrs wrapper). A prior
 # revision wrapped it with overrideAttrs to add a cosmetic meta.description,
 # which changed the derivation hash and broke drvPath equality with what
-# `home-manager switch` actually evaluates: the check built one drv, activation
-# built another, and CI cache fills could not serve activation back.
+# `home-manager switch` actually evaluates. The check then built one drv and
+# activation built another, and CI cache fills could not serve activation back.
 #
 # Closes: nix-144.4
 {

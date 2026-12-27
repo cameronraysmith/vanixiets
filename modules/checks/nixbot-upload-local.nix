@@ -1,7 +1,7 @@
 # Behavioural check of nixbot-upload-local-outputs.patch (F81): in every
 # build (pull requests, pushes to the default branch and to other branches),
 # an attribute whose outputs were already in the store (skipped_local) queues
-# all of them to every uploader, in one batch per build, and a
+# all of them to every uploader. They go in one batch per build, and a
 # buildDependenciesOnly attribute queues nothing. The cases are in
 # ./nixbot-upload-local/test_upload_local.py and run against nixbot built
 # from the pinned input with flake.lib.nixbotPatches, the same list

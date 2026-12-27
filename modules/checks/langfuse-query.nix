@@ -3,16 +3,20 @@
 # each call, keyed on the packaged CLI's own contract, and with the key files
 # the app itself carries.
 #
-# It fails when an allow-listed action is not a GET in the contract the CLI
-# sends requests by, when any operation that is not a GET, or any alias of
-# one, gets past the wrapper or reaches sops or the CLI, when a refused global
-# option (--host, --secret-key, --api-version, ...) is passed through, when a
-# convenience subcommand calls an action off the allow-list, when the key
-# appears in an argument list or fails to reach the CLI through its
-# environment, when an undecryptable key does not end the run with exactly
-# one stderr line before any request, while help still works without it, and
-# when the app's key files are not the Viewer key's clan secrets or are the
-# collectors' shared var: the stub sops decrypts only the Viewer ciphertext.
+# It fails in each of these cases:
+# - An allow-listed action is not a GET in the contract the CLI sends requests
+#   by.
+# - Any operation that is not a GET, or any alias of one, gets past the wrapper
+#   or reaches sops or the CLI.
+# - A refused global option (--host, --secret-key, --api-version, ...) is
+#   passed through.
+# - A convenience subcommand calls an action off the allow-list.
+# - The key appears in an argument list or fails to reach the CLI through its
+#   environment.
+# - An undecryptable key does not end the run with exactly one stderr line
+#   before any request, while help still works without it.
+# - The app's key files are not the Viewer key's clan secrets or are the
+#   collectors' shared var: the stub sops decrypts only the Viewer ciphertext.
 #
 # One system: the derivation runs shell scripts over JSON, and no input to it
 # differs by platform.
