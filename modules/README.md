@@ -12,7 +12,9 @@ A module assigns `deferredModule` values into class-organised namespaces, `flake
 Adding a file is enough to activate it: there is no registration step, so a file placed in this tree takes effect on the next evaluation whether or not that was intended.
 A file must also be tracked by git before a flake build can see it, because flake sources are git-tracked only and an untracked file is absent from the build rather than an error.
 
-This document is the map: what kinds of thing the tree holds and where each lives, where a new addition goes, where order is written, how a named module reaches a configuration, and the read-only commands that answer what a configuration is composed of.
+This document is the map.
+It says what kinds of thing the tree holds and where each lives, where a new addition goes, where order is written, and how a named module reaches a configuration.
+It also lists the read-only commands that answer what a configuration is composed of.
 Reference sections follow for the host registry, secrets, shared CLI tools, evaluators and the build lock, gated checks, fleet obligations, runtime tests and remote builders.
 
 ## The unit: a named module, grouped by concern
@@ -55,7 +57,7 @@ The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), 
 - `clan/`: clan inventory, services, and machine registration.
 - `containers/`: OCI image definitions.
 - `darwin/`: nix-darwin system aspects.
-- `devshells/`: development shells surfaced through direnv.
+- `devshells/`: development shells; direnv loads the default one.
 - `effects/`: deployment effects run outside the build sandbox.
 - `home/`: home-manager aspects; the largest subtree, indexed by its own README.
 - `lib/`: registries, relations and helper functions shared across modules.
@@ -87,12 +89,12 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 | Service described apart from the host that runs it | `services/<name>/`: a typed module that knows no host, and its rendering for NixOS ("A service described apart from its host" below) | `services/rauthy/` |
 | Web service nginx serves with a certificate | an entry `flake.fleet.webServices.<public name>` in `lib/web-services.nix` naming its host and its `reach`, `mesh` or `everyone` ("Who may reach a web service" below), its virtual host in the service's own module, its name in `lib/topology-facts.nix`, and its unproxied public record in `terranix/cloudflare.nix` | `nixos/perses.nix` and `obs.scientistexperience.net` |
 | Server service with roles on several hosts | a clan service under `clan/services/<name>/` importing plain named modules, and its instance in `clan/inventory/services/<name>.nix` | `clan/services/otel-collector/`, `clan/inventory/services/otel-collector.nix` |
-| Make a host a remote builder | an entry in `roles.builder.machines` in `clan/inventory/services/nix-builders.nix`, with the settings the existing entries set (`systems`, `maxJobs`, `speedFactor`, `supportedFeatures`, `address`); that role is the only builder path, and it provides `nix-grpc-daemon` on port 50051, its client certificates and the dispatchers' trust, the mesh firewall rule, every dispatcher's `nix.buildMachines` entry, a NixOS builder's `nix-sandbox-reaper`, and the daemon's metrics scrape ("Remote builders" below) | magnetite's entry in `clan/inventory/services/nix-builders.nix` |
+| Make a host a remote builder | an entry in `roles.builder.machines` in `clan/inventory/services/nix-builders.nix`, with the settings the existing entries set (`systems`, `maxJobs`, `speedFactor`, `supportedFeatures`, `address`). That role is the only builder path. It provides `nix-grpc-daemon` on port 50051, its client certificates and the dispatchers' trust, the mesh firewall rule and every dispatcher's `nix.buildMachines` entry. It also provides a NixOS builder's `nix-sandbox-reaper` and the daemon's metrics scrape ("Remote builders" below) | magnetite's entry in `clan/inventory/services/nix-builders.nix` |
 | Hand-entered secret | a `vanixiets.secrets.<name>` entry with a hidden prompt, `files.<f>.deploy = false`, and a script rendering the file the service reads (`system/secrets.nix`, "Secrets" below) | the `greptimedb-r2` entry in `nixos/greptimedb-server.nix` |
 | Home tool | a file under `home/<area>/` assigning into that area's aggregate | `home/tools/bottom.nix` into `homeManager.tools` |
 | Check | the cheapest rung of the ladder in `checks/README.md` | `darwin/resolver-reload.nix` (an obligation), `checks/sshd-no-keyboard-interactive.nix` (a standalone check) |
-| Command people or agents run | its logic in a package under `pkgs/by-name/<name>/`, a `writeShellApplication` listing every command it runs in `runtimeInputs` or a `writers.writePython3Bin`, made an app in `apps/`; its recipe in the justfile is only a name for it: at most three lines, each one command with no shell control, running the app as `.#<app>`, or as `git+file://$PWD?rev=$(git rev-parse origin/main)#<app>` when the package acts on a forge, a remote host, a secret file or the shared jj state or judges the change under review; a command of the dev shell with literal arguments needs no package; `checks/justfile-entry-points.nix` fails on a recipe that holds logic | `pkgs/by-name/clan-update-ask/`, `apps/clan-update-ask.nix` and the `clan-update-ask` recipe |
-| Derivation used by an app, the devshell, a check or a host | a package in `pkgs/by-name/<name>/package.nix`, with any script beside it read by the package, consumed as `config.packages.<name>` in apps (`lib.getExe`) and `self'.packages.<name>` in the devshell; a new package generates the check `checks.<system>.package-<name>` (`checks/packages.nix`), which needs a size-class entry on both gated systems, `x86_64-linux` and `aarch64-darwin`, unless the package file yields null on the systems it does not support (`pkgs/by-name/greptimedb-bin`; `meta.platforms` alone leaves the package and its check on every system); it also enters every host's package set through the overlay (`nixpkgs/compose.nix`) and shadows an upstream package of the same name unless listed in `customPackageExcludes` | `pkgs/by-name/vanixiets-docs/`, consumed by `devshells/docs.nix` and `checks/docs-evidence-cache.nix`, with its size classes in `checks/packages.nix`; `nixos/renovate.nix` lists `renovate` in `customPackageExcludes` |
+| Command people or agents run | its logic in a package under `pkgs/by-name/<name>/`, a `writeShellApplication` listing every command it runs in `runtimeInputs` or a `writers.writePython3Bin`, made an app in `apps/`. Its recipe in the justfile is only a name for it: at most three lines, each one command with no shell control. The recipe runs the app as `.#<app>`, or as `git+file://$PWD?rev=$(git rev-parse origin/main)#<app>` when the package acts on a forge, a remote host, a secret file or the shared jj state or judges the change under review. A command of the dev shell with literal arguments needs no package. `checks/justfile-entry-points.nix` fails on a recipe that holds logic | `pkgs/by-name/clan-update-ask/`, `apps/clan-update-ask.nix` and the `clan-update-ask` recipe |
+| Derivation used by an app, the devshell, a check or a host | a package in `pkgs/by-name/<name>/package.nix`, with any script beside it read by the package, consumed as `config.packages.<name>` in apps (`lib.getExe`) and `self'.packages.<name>` in the devshell. A new package generates the check `checks.<system>.package-<name>` (`checks/packages.nix`). That check needs a size-class entry on both gated systems, `x86_64-linux` and `aarch64-darwin`, unless the package file yields null on the systems it does not support (`pkgs/by-name/greptimedb-bin`; `meta.platforms` alone leaves the package and its check on every system). A new package also enters every host's package set through the overlay (`nixpkgs/compose.nix`) and shadows an upstream package of the same name unless listed in `customPackageExcludes` | `pkgs/by-name/vanixiets-docs/`, consumed by `devshells/docs.nix` and `checks/docs-evidence-cache.nix`, with its size classes in `checks/packages.nix`; `nixos/renovate.nix` lists `renovate` in `customPackageExcludes` |
 
 The `structure-aspect-parts` check fails a class-wide part missing from its class's `base` list, and the `compositionRoutes` fleet obligation fails a named module that reaches a host by none of the routes `modules/lib/composition.nix` names.
 
@@ -130,7 +132,8 @@ A named module's node has a `file` ending `, via option flake.modules.<class>.<n
 The `compositionRoutes` fleet obligation (`lib/composition.nix`, where these kinds are written) judges route kinds for the named modules of every NixOS and darwin host, in their machine checks: it fails on a named module whose route is none of these kinds.
 It does not judge unnamed modules (inline modules, srvos, nixos-hardware) or homes, integrated or standalone; and a named module below another named module is `include` whatever alias form imports it.
 
-A home integrated into a host is a submodule of the host's evaluation and has no graph of its own: its composition is the standalone home of the same account, plus the integration's class home parts, plus the imports its attachment's fields select, plus the attachment's `extraImports` (`lib/host-users.nix`).
+A home integrated into a host is a submodule of the host's evaluation and has no graph of its own.
+Its composition is the standalone home of the same account, plus the integration's class home parts, plus the imports its attachment's fields select, plus the attachment's `extraImports` (`lib/host-users.nix`).
 What the commands below report is what the fleet description composes at a commit; what a host runs is that only once it is deployed.
 
 ## Read-only commands
@@ -142,9 +145,11 @@ What the commands below report is what the fleet description composes at a commi
 
 Each fleet member is one typed record, `flake.fleet.hosts.<name>` (`lib/hosts.nix`); `flake.lib.hosts` is its read-only alias.
 A record declares `system` (null for a phone), endpoints, public addresses, deploy user, services, ZeroTier address, memory, `nixClassic`, `machineCheck`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
-A Mac's record may also carry `sshClientVersion`, the version `/usr/bin/ssh -V` printed on that Mac (default null; a NixOS host leaves it null and its homes read the packaged openssh's version); a home renders the post-quantum `KexAlgorithms` (`home/core/ssh.nix`) only when its host's client is 9.9 or later, since an older ssh refuses every connection on reading those names, and `checks.x86_64-linux.ssh-pq-kex` tests that judge.
+A Mac's record may also carry `sshClientVersion`, the version `/usr/bin/ssh -V` printed on that Mac (default null; a NixOS host leaves it null and its homes read the packaged openssh's version).
+A home renders the post-quantum `KexAlgorithms` (`home/core/ssh.nix`) only when its host's client is 9.9 or later, since an older ssh refuses every connection on reading those names, and `checks.x86_64-linux.ssh-pq-kex` tests that judge.
 To turn it on for a newly measured Mac, set `sshClientVersion` in its record to what `/usr/bin/ssh -V` prints there, for example `"10.5p1"`.
 Derived from it: `class`, `fqdn`, `address`, `targetHost`, `memoryGiB`, `enrolled` (its clan machine key is committed), `cloud` (from `flake.lib.cloudMachines`) and `primaryUser`.
+
 Every NixOS and darwin host has a machine check, `checks.<system>.nixos-<host>` or `darwin-<host>` (`checks/machines.nix`), which judges every fleet obligation and the host's assertions.
 `machineCheck` says what it does with the toplevel: `"build"` (the default) builds it, and `"evaluate"` builds only a text file of its drvPath, as `checks/vm-test-evaluates.nix` does for a runtime test.
 `"evaluate"` fails evaluation, naming the host, on a host with no cloud server or whose `cloud.enabled` is true, because a deploy target's toplevel must have been built in CI; scheelite is the one host it is set on.
@@ -170,7 +175,9 @@ A Hetzner host's boot loader follows its server type (`nixos/hetzner-cloud.nix`)
 Both provider aspects import `nixos/rented-server.nix`, so every rented server takes it with its provider and no host is named.
 clan-core's recommended defaults (`nixosModules/clanCore/networking.nix`) open UDP 5353, multicast DNS, on every interface of every NixOS host, which suits a machine on a home or office network, where neighbours find it by its `.local` name; pyrite keeps it.
 A rented server has no such neighbours on its uplink, so the aspect leaves 5353 out of the ports its firewall opens on every interface.
-A list definition cannot take an element out of `networking.firewall.allowedUDPPorts`, and replacing the list would drop every port a later module adds; the firewall builds its rules from `networking.firewall.allInterfaces`, so the aspect restates that option from its own default with the one list filtered.
+
+A list definition cannot take an element out of `networking.firewall.allowedUDPPorts`, and replacing the list would drop every port a later module adds.
+The firewall builds its rules from `networking.firewall.allInterfaces`, so the aspect instead restates that option from its own default with the one list filtered.
 `allowedUDPPorts` itself therefore still reads 5353 on these hosts, and the ports a server opens are read from `allInterfaces.default`.
 An assertion fails the host when `allowedUDPPorts` holds no 5353, and evaluation fails if nixpkgs renames `allInterfaces`, so the removal cannot stay behind unnoticed.
 With it a server neither answers multicast DNS queries nor receives answers to its own, on any interface: its `<host>.local` name does not resolve for ZeroTier members, the one link on which clan's ZeroTier service turns multicast DNS on.
@@ -179,8 +186,16 @@ Fleet names come from the hosts files and the mesh resolvers and do not use it.
 ### Accounts and workers on a host
 
 People's accounts on a host are declared once, as `flake.fleet.hosts.<name>.users.<account>` (`lib/host-users.nix`).
-A record says whether the account is the host's primary person or nix-darwin's admin, its darwin uid, whether its age key is bridged (NixOS), whether its home holds a graph store client token (`omnigraphClient`), the Zen profile directory it opts into (`zenBrowser.profilePath`, allowed only on a host tagged `workstation`), the serial of the root key's YubiKey that lives at the host and is used from the account (`rootKey.serial`, allowed only on a host tagged `workstation`, on at most one attachment per host and once per serial in the fleet), and the pair's extra home modules and overrides.
-Generated from them:
+A record says:
+- whether the account is the host's primary person or nix-darwin's admin;
+- its darwin uid;
+- whether its age key is bridged (NixOS);
+- whether its home holds a graph store client token (`omnigraphClient`);
+- the Zen profile directory it opts into (`zenBrowser.profilePath`, allowed only on a host tagged `workstation`);
+- the serial of the root key's YubiKey that lives at the host and is used from the account (`rootKey.serial`, allowed only on a host tagged `workstation`, on at most one attachment per host and once per serial in the fleet);
+- the pair's extra home modules and overrides.
+
+Generated from these records:
 - the clan user instances' machine lists (`flake.lib.hostsOfAccount`) and `primaryUser`;
 - the omnigraph-access client role, from the attachments marked `omnigraphClient`;
 - the smart-card daemon on a NixOS host with a `rootKey` attachment (`nixos/root-key.nix`);
@@ -193,7 +208,8 @@ A host gains a person's account by adding an attachment, never by writing `home-
 Omnigent worker accounts are a separate relation, `flake.fleet.workers.<owner>` (`lib/fleet-workers.nix`), whose records carry each account's uid on a NixOS host; it generates the omnigent inventory's host roles, each NixOS host's worker accounts and groups, `flake.lib.workerAccountsOn` and the fleet deployer's requesters.
 
 A test account is an account on a Mac that belongs to no person and is used by hand to try a home configuration or an application from a fresh start: `flake.fleet.hosts.<name>.testAccounts.<account>` (`lib/test-accounts.nix`), never also an attachment.
-`darwin/test-accounts.nix`, imported by `darwin-workstation`, declares the account to nix-darwin, adds its uid to the integration's activation-time comparison, removes it from `admin` at every activation and warns while it holds a SecureToken; its `testAccounts` fleet obligation fails a Mac on which the account shares its uid, is under the integration, keeps an administrator's or Nix's trust, or has a Dock application the Mac does not install.
+`darwin/test-accounts.nix`, imported by `darwin-workstation`, declares the account to nix-darwin, adds its uid to the integration's activation-time comparison, removes it from `admin` at every activation and warns while it holds a SecureToken.
+The file's `testAccounts` fleet obligation fails a Mac on which the account shares its uid, is under the integration, keeps an administrator's or Nix's trust, or has a Dock application the Mac does not install.
 The account's home is its standalone `homeConfigurations."<account>@<system>"`, which only the account's own activation writes; `test-account-shell` starts its shell without the Mac's shell contributions and reports the rest (`flake.lib.testAccountConfounders`), and `test-account-reset` empties one application's state (`flake.testAccountAppResets`) or the whole home while the account is logged out.
 
 ## Secrets
@@ -245,12 +261,15 @@ A host's PATH changes only when that host is deployed, so a server can still hav
 `command -v nix-eval-jobs-stock` succeeds only where `nix-eval-jobs` is iets, which is also how the recipes decide: `just check-ifd` and the local lane of `just check-fast` print `evaluating ... with iets` or `with stock`, while the remote lane prints only `with its nix-eval-jobs`, so run the same `command -v` over ssh to learn what a remote has.
 
 Every NixOS host imports `nixos/nix-eval-lock.nix`, enabled wherever iets is (an assertion), and both names are lock-wrapped, because iets fails a whole evaluation when the OOM killer takes one worker.
-On the NixOS hosts both evaluator names take a host-wide evaluation lock, so a remote run may print `nix-eval-jobs: waiting for the host evaluation lock held by ...` every 30 seconds while nixbot or another user evaluates; that is queueing, not a hang, and a second evaluation started beside it only queues too.
+On the NixOS hosts both evaluator names take a host-wide evaluation lock, so a remote run may print `nix-eval-jobs: waiting for the host evaluation lock held by ...` every 30 seconds while nixbot or another user evaluates.
+That is queueing, not a hang, and a second evaluation started beside it only queues too.
 The lock serialises only the evaluations that go through these names, and the same packages `just nix eval-identity` builds from a commit's host configuration; an evaluator called by its store path or built from a flake takes no lock.
 On magnetite a many-attribute evaluation needs 14 to 18 GiB of the host's 30 GiB, so two at once do not fit: on 2026-11-27 one called by its store path ran beside nixbot's and the host reset.
+
 On darwin, `darwin/nix-eval-jobs.nix` installs both names at system level.
 The Macs have no evaluation lock, and several agents run at once on them, so their evaluations add up: before starting a many-attribute evaluation on a Mac, check `pgrep -fl '(^|/)(nix-eval-jobs(-stock)?|iets)( |$)'` and wait for a running one rather than start a second.
 The pattern is anchored to the program name because `pgrep -f` matches a regular expression against whole command lines, and a bare `iets` matches `vanixiets` in the command line of every agent session started in this repository.
+
 Homes install whatever their host chose (`home/development/nix-tools.nix`), so the user profile never shadows it; a standalone home gets stock.
 
 | host | memory | evaluator | bound | lock |
@@ -287,9 +306,13 @@ Every iets run gave the same drvPath, system, outputs and error status as stock 
 
 #### Planning and recording an evaluation
 
-Plan memory from these peaks, measured on 2026-11-23 with nixbot's arguments: on argentum (8 GiB) at 1 worker, `checks.aarch64-darwin` reached a 4.8 GiB footprint and both systems 12.8 GiB with 5.3 GiB in swap; on stibnite (64 GiB) at 5 workers, 10.2-10.5 GiB and 17.1 GiB, with 2.2-3.8 GiB per worker; on magnetite, user evaluations stop at the 10.1 GiB `MemoryHigh` of `user.slice` and are throttled there.
+Plan memory from these peaks, measured on 2026-11-23 with nixbot's arguments:
+- on argentum (8 GiB) at 1 worker, `checks.aarch64-darwin` reached a 4.8 GiB footprint and both systems 12.8 GiB with 5.3 GiB in swap;
+- on stibnite (64 GiB) at 5 workers, the same two evaluations reached 10.2-10.5 GiB and 17.1 GiB, with 2.2-3.8 GiB per worker;
+- on magnetite, user evaluations stop at the 10.1 GiB `MemoryHigh` of `user.slice` and are throttled there.
 
-An evaluation-cost number is evidence only with its conditions, so every one you record or compare names the evaluator (iets or stock, and its version or input revision), the host, the worker count and memory limit, the attribute scope, and whether another evaluation was running at the time.
+An evaluation-cost number is evidence only with its conditions.
+So every one you record or compare names the evaluator (iets or stock, and its version or input revision), the host, the worker count and memory limit, the attribute scope, and whether another evaluation was running at the time.
 Numbers from different evaluators are not comparable: the worker sizing table in `preferences-nix-ci-cd-integration` and the per-check figures in `preferences-nix-checks-architecture` were measured with stock, and iets evaluated the same check sets 3 to 5 times faster on 2026-11-23.
 Evaluation-cost measurements are not made on magnetite, which runs CI, the binary cache, telemetry and OmniGraph, but on a host whose bound leaves headroom for them, inside a memory-limited scope.
 `preferences-nix-checks-architecture` `references/evaluation-cost.md` holds the protocol.
@@ -327,31 +350,52 @@ It needs a host with iets and queues on the lock where there is one.
 The run prints the evaluator store paths and the pinned iets revision.
 Run it on any change to how a host chooses, bounds, locks or wraps its evaluator, and name the result in the change description.
 The rule for deploying a host after an `iets` bump is in §Validating a lock bump.
+
 `just drv-diff <before> <after> [allow]` (`apps/drv-diff`) judges a change across commits: with the evaluator fixed, it diffs the drvPath of every host toplevel, home `activationPackage`, `checks.<system>` and `vmTests.<system>` against the change's declared differences.
-Run it when the diff does not show which configurations the change reaches (a widely imported `lib` or module, a module moved between aggregates, a change to how hosts or homes are composed) or when a refactor claims to change no derivation, and state the reason first; a lock bump needs a specific reason found in its source diff.
-Otherwise the evidence is the change's own checks and, typed by hand because the recipe narrows only by system, `nix-stock eval --raw` of the drvPaths of the hosts and homes it touches, at both commits.
+Run it when one of these is true, and state the reason first:
+- the diff does not show which configurations the change reaches (a widely imported `lib` or module, a module moved between aggregates, a change to how hosts or homes are composed);
+- a refactor claims to change no derivation.
+
+For a lock bump, the run needs a specific reason found in the bump's source diff.
+For any change without such a reason, a lock bump or not, the evidence is the change's own checks and the drvPaths of the hosts and homes it touches, at both commits.
+Take those drvPaths with `nix-stock eval --raw`, typed by hand because the recipe narrows only by system.
 A system in its `systems` that the flake publishes no checks for at a commit, as aarch64-linux, is dumped there as an empty map, so `systems="x86_64-linux aarch64-darwin aarch64-linux"` still runs; the flake publishes `checks` only for `flake.lib.gatedSystems` (`systems.nix`).
-A host running the fleet-alert evaluator (magnetite) renders `flake.lib.checkSizes` into `CheckOutgrewItsClass` and `ChecksReadyToClassify`, so adding or re-classing a check changes its toplevel; the table reaches it only through `services.fleet-alert.evaluator.checkSizes`, and drv-diff evaluates such a host's after toplevel with the before commit's table and lists the host, and its `nixos-<host>` check, as "explained by the size table" when that equals the before drvPath, with no allow-list entry; any other difference, or a failed evaluation, stays undeclared (`nix run .#drv-diff -- --help`, "Size table").
-That evaluation, 13 to 15 s for magnetite on stibnite, runs only for a host whose toplevel differs, so a run in which no host differs pays nothing for it.
+
+A host running the fleet-alert evaluator (magnetite) renders `flake.lib.checkSizes` into `CheckOutgrewItsClass` and `ChecksReadyToClassify`, so adding or re-classing a check changes its toplevel.
+The table reaches the toplevel only through `services.fleet-alert.evaluator.checkSizes`.
+drv-diff evaluates such a host's after toplevel with the before commit's table.
+When the drvPath from that evaluation equals the before drvPath, drv-diff lists the host, and its `nixos-<host>` check, as "explained by the size table", with no allow-list entry.
+Any other difference, or a failed evaluation, stays undeclared (`nix run .#drv-diff -- --help`, "Size table").
+The evaluation with the before commit's table, 13 to 15 s for magnetite on stibnite, runs only for a host whose toplevel differs, so a run in which no host differs pays nothing for it.
 `checks.x86_64-linux.fleet-alert` renders the same table and is declared in the change's allow-list as before, as is a re-classed or added check's own difference.
 
 ### Validating a lock bump
 
 A lock bump, of `iets`, `nixpkgs` or any other flake input, is validated in proportion to what it changes, so its source diff is read before anyone chooses validation beyond nixbot's checks for it, and before any expensive run.
-A bump that nixbot built green needs no reading before it merges, and the updaters switch auto-merge on for theirs; the exceptions, which `gh-queue-open-prs` must not be used to enqueue in bulk, are in `packages/docs/src/content/docs/about/contributing/ci-cd-setup.md` §Which updates merge by themselves, and the `iets` reading required below before the first deploy or home activation that carries the new iets still applies.
-The diff runs between the old and the new revision `flake.lock` locks for the input, read in the input's copy under `$(ghq root)`: `ghq-sync <url>` acquires a missing copy and `ghq-sync --hydrate <rev>` fetches each revision's contents (the `dependency-source-acquisition` skill).
+A bump that nixbot built green needs no reading before it merges, and the updaters switch auto-merge on for theirs.
+The exceptions, which `gh-queue-open-prs` must not be used to enqueue in bulk, are in `packages/docs/src/content/docs/about/contributing/ci-cd-setup.md` §Which updates merge by themselves.
+For `iets`, the reading required below before the first deploy or home activation that carries the new iets still applies.
+
+The source diff runs between the old and the new revision `flake.lock` locks for the input, read in the input's copy under `$(ghq root)`: `ghq-sync <url>` acquires a missing copy and `ghq-sync --hydrate <rev>` fetches each revision's contents (the `dependency-source-acquisition` skill).
 Whoever validates the bump posts the reading as a comment on the bump's pull request: the two revisions, what changed, and the checks that change calls for.
 An expensive run, `just nix eval-identity` or the whole-fleet derivation comparison `just drv-diff`, needs a specific reason found in that diff and is never scheduled blind.
 A `nixpkgs` bump that nixbot built green needs no `just drv-diff` unless its diff gives a specific reason.
 A bump whose diff calls for no further check deploys like any other change, and a host that misbehaves after it rolls back to its previous generation.
 
-A bump of the `iets` flake input is merged on nixbot's checks like any other input: nixbot evaluates a pull request with the iets in magnetite's deployed configuration, not the one the pull request brings, so the merge changes no host's evaluator.
-The new iets starts evaluating by three routes: a host's `nix-eval-jobs` at that host's deploy; the primary user's `nix` at a home activation on a host where classic mode is on; and `nix` inside this repository's dev shell, on such a host, at the first entry on a commit that has the bump.
+A bump of the `iets` flake input is merged on nixbot's checks like any other input.
+nixbot evaluates a pull request with the iets in magnetite's deployed configuration, not the one the pull request brings, so the merge changes no host's evaluator.
+The new iets starts evaluating by three routes:
+1. a host's `nix-eval-jobs` at that host's deploy;
+2. the primary user's `nix` at a home activation on a host where classic mode is on;
+3. `nix` inside this repository's dev shell, on such a host, at the first entry on a commit that has the bump.
+
 Before the first two, read the `iets` source diff between the old and the new revision `flake.lock` locks for it, as every lock bump requires.
 `just nix eval-identity` passes at the bump's commit before either route when that diff touches what decides a derivation: evaluation semantics, primops, derivation construction, hashing, store-path computation, or the lock and fetcher logic that decides a source's hash.
-A diff that touches none of these needs no run, and the bump deploys like any other input; restrict-eval or allowed-uris enforcement is such a change, because its fault is a loud `forbidden` error rather than a different derivation, and so are credential handling, tests and documentation.
+A diff that touches none of these needs no run, and the bump deploys like any other input.
+Enforcement of restrict-eval or allowed-uris counts as touching none of them, because its fault is a loud `forbidden` error rather than a different derivation, and so do credential handling, tests and documentation.
 Whoever validates the bump posts the reading as a comment on the bump's pull request (branch `update-iets`), merged or not: the two revisions, the paths that changed, whether any decides a derivation, and the `just nix eval-identity` result when one ran.
-The third route has no gate: between the merge and that reading, `nix` in the dev shell on such a host is an iets no one has judged, which can affect drvPaths computed there and never what a host runs, since every deploy path evaluates with stock Nix.
+The third route has no gate: between the merge and that reading, `nix` in the dev shell on such a host is an iets no one has judged.
+That iets can affect drvPaths computed there and never what a host runs, since every deploy path evaluates with stock Nix.
 A difference the oracle finds is a finding: report the attribute and both drvPaths on the bump's pull request, and do not pin, exclude or rewrite anything to make the two agree.
 
 ### What the checks judge
@@ -406,7 +450,8 @@ Upstream's open numtide/iets#359 lists evaluation differences; where iets fails 
 Where iets succeeds and Nix fails, the constructs are unused by this repository's modules and out of the wrapper's reach, since it takes over `nix` only.
 They are `${''…''}` names in `rec`, `<nix/derivation.nix>`, `__json`, `fetchClosure` and `nix-instantiate`'s walk.
 So for configurations stock Nix evaluates without error, none changes a result.
-That oracle is part of the run §Validating a lock bump requires before a host is deployed or a home activated with an `iets` bump whose diff touches what decides a derivation, and a difference is a finding to report, as for the `nix-eval-jobs` oracle.
+That oracle is part of the run §Validating a lock bump requires before a host is deployed or a home activated with an `iets` bump whose diff touches what decides a derivation.
+A difference the oracle finds is a finding to report, as for the `nix-eval-jobs` oracle.
 That evaluation of every host system took about 13 minutes on stibnite on 2026-11-23.
 
 #### The traps
@@ -426,9 +471,11 @@ Use `nix-stock` yourself in three cases:
 
 #### The switches
 
-`rm ~/.config/nix-classic/enabled` turns classic off at once for every shell and agent of that user until the next home activation, and `IETS_NIX_FALLBACK=always` turns it off for one environment; removing the host from `nixClassic` turns it off for good.
+`rm ~/.config/nix-classic/enabled` turns classic off at once for every shell and agent of that user until the next home activation, and `IETS_NIX_FALLBACK=always` turns it off for one environment; removing the host from `nixClassic` turns it off permanently.
 Flipping either switch changes what every other agent on the host runs, so never do it silently: say in your report that you did it and why.
-iets' tracing cache is off by default (`IETS_CACHE=1` turns it on for one run): a cache hit is only as right as iets' record of the files an evaluation read, and a gap in that record would return a stale result without any sign, while every uncached call is still a full evaluation at the speed above.
+iets' tracing cache is off by default (`IETS_CACHE=1` turns it on for one run), because a cache hit is only as right as iets' record of the files an evaluation read.
+Without the cache, every call is still a full evaluation at the speed above.
+With it, a gap in iets' record would return a stale result without any sign.
 Do not set `IETS_CACHE` in a shell profile, recipe or environment file to make repeated calls faster.
 
 ### The build lock
@@ -464,7 +511,8 @@ So does `just host repair`, on purpose: a repair of magnetite or pyrite does not
 `checks.x86_64-linux.zerotier-mss-clamp` compares zerotier controller and peer role membership with `TCPMSS --set-mss 1300` in each nixosConfiguration's firewall commands.
 `checks.x86_64-linux.zerotier-mss-clamp-hooks` runs the clamp's iptables hooks against a stub and requires each to exit with the status of a failing listing, deletion or insertion.
 
-`checks.x86_64-linux.structure-fleet` and `structure-home-configurations` (`checks/structure/flake-shape.nix`) pin the inventory's machines with their classes, and the names of `homeConfigurations`, to literals, because the asserts in `checks/machines.nix` only make the machine sources agree with each other and miss a machine or user dropped from all of them; adding or retiring a machine or user updates those literals.
+`checks.x86_64-linux.structure-fleet` and `structure-home-configurations` (`checks/structure/flake-shape.nix`) pin the inventory's machines with their classes, and the names of `homeConfigurations`, to literals, because the asserts in `checks/machines.nix` only make the machine sources agree with each other and miss a machine or user dropped from all of them.
+Adding or retiring a machine or user means updating those literals.
 `checks.x86_64-linux.home-module-exports` (`checks/validation.nix`) requires every primary user's `contentPrivate` slot to resolve to a non-empty configuration, and `secrets-encryption-integrity` beside it requires every file under `secrets/` (dotfiles aside) and every clan vars `secret` file to be sops-encrypted in its format.
 
 nixbot requires every check of `checks.x86_64-linux` and `checks.aarch64-darwin`, the darwin ones included, and `checks.x86_64-linux.nixbot-wiring` fails when the checks carry hercules-ci's `ignoreFailure`, which nixbot reads per job to keep a failure out of the build status.
@@ -509,7 +557,8 @@ It requires:
 - `abandoned` to be true only for the row carrying `flake.lib.devloopCollection.abandonMarker`, the error nixbot wrote until 2026-11-25, so the marker now matters only for rows stored before then;
 - no result cell to contain a fixture error string;
 - `outputs_out` to be empty for a null `outputs`;
-- `built` to be true for the shortest log that announces the attribute's build and false for one a byte shorter and for the upload's line alone, and the length it compares with to be what the fleet's Nix prints for a build;
+- `built` to be true for the shortest log that announces the attribute's build, and false for one a byte shorter and for the upload's line alone;
+- the length that `built` compares with to be what the fleet's Nix prints for a build;
 - `built` to be false for a build stored without a log size, and empty, never false, for a row without a derivation to compare;
 - the build query to carry each build's `commit_sha` and `merged_pr_number`, the number nixbot keeps when a push to `main` or a merge-queue batch takes over a pull request's build and clears its `pr_number`;
 - the five-minute overlap and tied rows to be read.
@@ -523,7 +572,8 @@ The receivers, the store's pipelines and `devloop-reconcile` against the real st
 
 The change-flow view classifies a build's lane from `ci_build` alone: `pr_number` or `merged_pr_number` on any of the build's rows, or `commit_sha` equal to an `enqueued PR` head in `mq_event`, joined when the panel runs, so a queue entry stored after the build still counts.
 No query of that view reads `ci_attribute` except `failing-checks`, within the panel's range; `perses-greptimedb` asserts that bound over the view file.
-`devloop-classify-builds` runs once after each deploy that changes the `ci_build` export query, with the view closed: from a build's attribute rows it writes the repository and the commit onto `ci_build` rows stored without them, and the pull-request number into `merged_pr_number` on rows with neither number, leaving `pr_number` nixbot's.
+`devloop-classify-builds` runs once after each deploy that changes the `ci_build` export query, with the view closed.
+From a build's attribute rows it writes the repository and the commit onto `ci_build` rows stored without them, and the pull-request number into `merged_pr_number` on rows with neither number, leaving `pr_number` nixbot's.
 
 ### Releases
 
@@ -541,7 +591,12 @@ A real sshd's lines, the store's `received_at` and the route through both collec
 
 `checks.x86_64-linux.fleet-alert` replays `SshLoginWithUndeclaredKey`'s answer for one login, which must post one `[FIRING] SshLoginWithUndeclaredKey <host>` at priority high carrying the account, key type, fingerprint and method and nothing on the next run, and `SshLoginRecordSilent`'s, which must post once at priority default after its hour.
 The login rule sets `storedEvents`, so `transition.jq` does not freeze it while its host reports no host memory: a login answered for a host that reports none must post at once, and the mutant `storedEventsFrozen`, the freeze applied to it, must post nothing.
-The check's `declaredLoginsClause` runs `flake.lib.fleetAlertDeclaredLogins`, which writes the declared set into the evaluator's configuration at build time: over fixture rows the login rule's expression must equal the rule rendered with those rows and every other rule must pass through byte for byte, the program must refuse an empty set, a table with no placeholder and one with two, and magnetite's configuration must hold the real set and Gitea's account as the one exemption.
+The check's `declaredLoginsClause` runs `flake.lib.fleetAlertDeclaredLogins`, which writes the declared set into the evaluator's configuration at build time.
+The clause requires:
+- over fixture rows, the login rule's expression to equal the rule rendered with those rows, and every other rule to pass through byte for byte;
+- the program to refuse an empty set, a table with no placeholder and one with two;
+- magnetite's configuration to hold the real set, and Gitea's account as the one exemption.
+
 `checks.x86_64-linux.login-envelope` requires the real set to hold root's keys on every collecting NixOS host and none for Gitea's account on magnetite.
 The rules' SQL is run on a real store by `alert-rule-sql` and, against a real sshd's logins, by `fleet-ingress`'s `loginRecord` case.
 
@@ -600,19 +655,30 @@ Every virtual host that nginx serves with a certificate has an entry in `flake.f
 The word covers what nginx serves with a certificate and nothing else: a virtual host without one, or another program's port, is outside it.
 `everyone` changes nothing in nginx.
 `mesh` makes `flake.modules.nixos.base-web-reach` (`nixos/web-reach.nix`), which every NixOS host imports, write the refusal into the virtual host, ahead of every location; the service's module writes only its locations.
-`publicRequests` in the entry lists the requests a `mesh` service answers from everywhere, each a method and a path that must match exactly as the client wrote them, because nginx forwards the client's own spelling of the path; the service has to authenticate them itself.
+
+`publicRequests` in the entry lists the requests a `mesh` service answers from everywhere, each a method and a path that must match exactly as the client wrote them, because nginx forwards the client's own spelling of the path.
+The service has to authenticate these requests itself.
 The merge queue at `mq.scientistexperience.net` has one, `POST /webhook/github`, whose signature gitea-mq checks.
+
 Changing `mesh` to `everyone` publishes the service to the internet; review its sign-in, rate limits and backup first.
 `mesh` says which machine connects, not which person: agents, and every process on the server itself, count as inside, so the service keeps its own sign-in.
 Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback and ZeroTier, on purpose, because it guards scrapes.
-The certificate comes by HTTP-01, so the public record exists from the start and port 80 answers the challenge to anyone; the rest of port 80 sends to `https://`, by nixpkgs' redirect, which gives back only the path that was asked for, unless the service brings a server of its own there, as Rauthy does; the record stays unproxied, because behind Cloudflare the server would judge Cloudflare's address instead of the client's.
 
-A `mesh` name resolves to the host's mesh address for members: from the hosts file on NixOS and the Macs, with a dnscrypt-proxy cloaking rule that keeps a Mac from also asking for the public IPv4 address, and from the mesh resolvers on a phone.
+The certificate comes by HTTP-01, so the public record exists from the start and port 80 answers the challenge to anyone.
+The rest of port 80 sends to `https://`, by nixpkgs' redirect, which gives back only the path that was asked for, unless the service brings a server of its own there, as Rauthy does.
+The public record stays unproxied, because behind Cloudflare the server would judge Cloudflare's address instead of the client's.
+
+A `mesh` name resolves to the host's mesh address for members: from the hosts file on NixOS and the Macs, and from the mesh resolvers on a phone.
+A dnscrypt-proxy cloaking rule keeps a Mac from also asking for the public IPv4 address.
 With the private network off, a phone gets the public address and so the refusal page, and a Mac or NixOS host gets a connection error.
 A Mac or NixOS host that has not been activated since the entry was added still resolves the public address, so it meets the refusal although its private network is on; the refusal text says so.
 A reload soon after turning the private network on can still be refused, because the browser reuses its connection to the public address until that closes.
 
-The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligations`) fails a host's machine check when a virtual host with a certificate has no entry, when a mesh service's virtual host lacks the refusal or nginx the list of who is outside, and when another virtual host that does not refuse strangers proxies to a mesh service's backend.
+The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligations`) fails a host's machine check when any of these is true:
+- a virtual host with a certificate has no entry;
+- a mesh service's virtual host lacks the refusal, or nginx the list of who is outside;
+- another virtual host that does not refuse strangers proxies to a mesh service's backend.
+
 While a `mesh` service exists, cinnabar's `web-reach-probe` asks each one every minute by its server's public IPv4 and IPv6 addresses and by the mesh, and compares its public record with the server's addresses.
 `MeshServiceOpen` posts when a stranger is served or the record names another address, such as a proxy's, and `MeshServiceUnproven` when no answer shows either way; both are rendered only while a `mesh` service exists (`checks.x86_64-linux.web-reach-rules`).
 
@@ -628,8 +694,17 @@ Each of these judges also runs over fixtures and its mutants in its own check on
 - `flake.lib.cacheNixosOrgObligations` (`lib/cache-nixos-org.nix`; check `checks.x86_64-linux.cache-nixos-org-obligations`): every NixOS and darwin machine's `nix.settings` lists `https://cache.nixos.org` and `lib/caches.nix`'s `cache.nixos.org-1` key, so the host keeps that cache whether or not nixpkgs or nix-darwin also appends it.
 - `flake.lib.omnigraphAccess` (`lib/omnigraph-access.nix`; check `checks.x86_64-linux.omnigraph-access-obligations`): on every NixOS and darwin machine declaring an `omnigraph-access` person's token, an attachment of the person owns it and that home reads it as its server target's `file` source; on the instance's server, the person's `extraBearerTokenFiles` entry is that same file.
 - `flake.lib.hermesAgentObligations` (`clan/inventory/services/hermes-agent.nix`; check `checks.x86_64-linux.hermes-agent-obligations`): on cinnabar, the units, activation steps, caddy sites and mesh names of hermes-agent all exist when its role sets `enable` to true and none does when it is false; its vars generators are declared either way.
-- `flake.lib.loginEnvelope` (`lib/login-envelope.nix`; check `checks.x86_64-linux.login-envelope`): on every NixOS machine, each account's `users.users.<account>.openssh.authorizedKeys.keys` equal, as a set, the lines the registries declare for it (the people's login keys on crs58 and on each attached account whose clan user service sets them, root as the union of the wheel accounts' lines plus the fleet deployer's target lines, and the requesters' lines on cinnabar's `fleet-deployer`), and no key source the judge cannot read at evaluation (`authorizedKeys.keyFiles`, an `AuthorizedKeysCommand`, an unlisted `AuthorizedKeysFile`) is configured. Initrd SSH keys are outside it. A key change edits the registry, never this judge. Its fingerprints, built with magnetite's system, are the set `SshLoginWithUndeclaredKey` reads.
-  sshd on every host reads only the authorized-keys files the repository writes, never an account's `~/.ssh/authorized_keys` (`system/sshd-declared-keys.nix` on NixOS, srvos' darwin profile on the Macs); Gitea's account on magnetite reads only the file Gitea writes (`nixos/gitea.nix`), and `loginSources` (`lib/commit-signing.nix`), through `commitSigningObligations`, fails a host's machine check on any other key source, so the envelope equals what sshd accepts on every NixOS host but Gitea's account.
+- `flake.lib.loginEnvelope` (`lib/login-envelope.nix`; check `checks.x86_64-linux.login-envelope`): on every NixOS machine, each account's `users.users.<account>.openssh.authorizedKeys.keys` equal, as a set, the lines the registries declare for it, and no key source is configured that the judge cannot read at evaluation (`authorizedKeys.keyFiles`, an `AuthorizedKeysCommand`, an unlisted `AuthorizedKeysFile`).
+  On crs58 and on each attached account whose clan user service sets them, the declared lines are the people's login keys.
+  For root they are the union of the wheel accounts' lines plus the fleet deployer's target lines, and on cinnabar's `fleet-deployer` the requesters' lines.
+  Initrd SSH keys are outside the envelope.
+  A key change edits the registry, never this judge.
+  The envelope's fingerprints, built with magnetite's system, are the set `SshLoginWithUndeclaredKey` reads.
+
+  sshd on every host reads only the authorized-keys files the repository writes, never an account's `~/.ssh/authorized_keys` (`system/sshd-declared-keys.nix` on NixOS, srvos' darwin profile on the Macs).
+  The exception is Gitea's account on magnetite, for which sshd reads only the file Gitea writes (`nixos/gitea.nix`).
+  `loginSources` (`lib/commit-signing.nix`), through `commitSigningObligations`, fails a host's machine check on any other key source.
+  With these rules the envelope equals what sshd accepts on every NixOS host but Gitea's account.
 - `flake.lib.loginKeyFloor` (`lib/login-key-floor.nix`; check `checks.x86_64-linux.login-envelope`): on every fleet deployer target, the evaluated configuration accepts crs58's current login key (`loginKeys.current`), without options, on the account that reaches root (root on NixOS, where `services.openssh.enable` must be true; the primary user with its passwordless sudo rule on a Mac).
   The envelope cannot see a key removed from the registry, because both sides it compares change alike; this rule fails when `current` is null or a host lacks it, and neither a phone key nor `previous` stands in for it.
   To withdraw a compromised `current`, name another key he holds as `current` in the same change, since hosts authorize only declared keys.
@@ -639,8 +714,10 @@ Each of these judges also runs over fixtures and its mutants in its own check on
 
 The fleet deployer's evaluation-time regulators are in the PR lane:
 - every NixOS and darwin machine check asserts `flake.lib.fleetDeployer.failures`:
-  a primary user's account, exactly the deployer's declared keys (`keys.ssh.current`, and `keys.ssh.previous` while one is declared) only on targets' deploy accounts, and the deployer account and key modes only on cinnabar;
-  on darwin targets, a rollback watcher job declared in launchd's system domain, run as root and not kept alive, since one in the deploy user's domain can neither confirm nor roll back;
+  - an account on the host for its primary user, where it has one;
+  - exactly the deployer's declared keys (`keys.ssh.current`, and `keys.ssh.previous` while one is declared) only on targets' deploy accounts;
+  - the deployer account and key modes only on cinnabar;
+  - on darwin targets, a rollback watcher job declared in launchd's system domain, run as root and not kept alive, since one in the deploy user's domain can neither confirm nor roll back;
 - the machine checks module asserts `flake.lib.fleetDeployer.problems` (no disabled or excluded target, no reach outside the role policy);
 - `checks.x86_64-linux.fleet-deployer-obligations` runs both judges over fixtures and mutants;
 - `checks.x86_64-linux.fleet-deploy-request` runs the forced command's parser and deploys to a fixture target, as a NixOS host and as a Mac, whose commands run against files.
@@ -731,9 +808,11 @@ A class says what a test may touch or wait on and how long one run may take, aft
 | reaches anything outside the Nix sandbox or the test's own VMs and containers | no | no | no | no |
 
 Behaviour whose point is the passage of time (an outage window, a queue filling at its real rate, a crash loop, the next UTC day) runs only in `fleet-ingress-outage` and `devloop-ingest-reconcile`, held there by the exact case lists of the `declare-test-size-classes` interface.
-Each runtime test's timeout is its class limit, which Bazel's advice to set a timeout "as tight as you can without incurring any flakiness" ([test encyclopedia](https://bazel.build/reference/test-encyclopedia)) asks of it; a case whose time varies with its own timers is fixed in the test, not given a looser timeout or a larger class.
+Each runtime test's timeout is its class limit, which Bazel's advice to set a timeout "as tight as you can without incurring any flakiness" ([test encyclopedia](https://bazel.build/reference/test-encyclopedia)) asks of it.
+Where a case's time varies with its own timers, fix that in the test, and do not give the case a looser timeout or a larger class.
 nixbot's pull-request gate builds `checks.x86_64-linux` on Magnetite's store and `checks.aarch64-darwin` on Stibnite, both required; small and medium checks belong there, and a large check belongs there only with its reason recorded beside its definition.
-nixbot records each attribute's build in the `build_attributes` table of its PostgreSQL database on Magnetite, from builder-slot acquisition to completion, and the dev-loop collection copies those rows into the telemetry store's `devloop` database; an uncached run there is the measurement a check's class rests on.
+nixbot records each attribute's build in the `build_attributes` table of its PostgreSQL database on Magnetite, from builder-slot acquisition to completion, and the dev-loop collection copies those rows into the telemetry store's `devloop` database.
+An uncached run in those rows is the measurement a check's class rests on.
 VM and container tests run on Pyrite, a container test with `--builders ''`; their class is their test script's time, the driver's `test script finished in`, and the driver and node builds a cold run adds are build cost outside the class.
 
 Each test declares its size class in `testSizes.vmTests` beside its definition (`checks/test-sizes.nix` declares the option and `flake.lib.testSizeLimits`).
@@ -754,18 +833,34 @@ The `preferences-nix-checks-architecture` skill's `references/test-sizes.md` cov
 The three `vmTests.aarch64-linux` tests are declared medium with `measured = false`, because the fleet has no aarch64-linux builder.
 `flake.lib.enormousTests` lists the enormous x86_64-linux tests, `devloop-ingest-reconcile` and `fleet-ingress-outage`.
 
-Every check on the gated systems declares its class in `testSizes.checks` beside its definition, and a module that generates check names (`packages.nix`, `package-tests.nix`, `home.nix`, `machines.nix`, `devshells.nix`, `containers.nix`, `vm-test-evaluates.nix`) declares a literal set keyed by the generated names; the class is the median of the nixbot runs that built the check, over 30 days when there are three, otherwise over all its runs, and a check with fewer than three runs is medium with `measured = false`.
+Every check on the gated systems declares its class in `testSizes.checks` beside its definition, and a module that generates check names (`packages.nix`, `package-tests.nix`, `home.nix`, `machines.nix`, `devshells.nix`, `containers.nix`, `vm-test-evaluates.nix`) declares a literal set keyed by the generated names.
+The class is the median of the nixbot runs that built the check, over 30 days when there are three, otherwise over all its runs.
+A check with fewer than three runs is medium with `measured = false`.
+
 The telemetry store's `devloop.ci_attribute` holds nixbot's attribute records with a `project` column, and a query there filters on `project`, because another project's checks share names such as `treefmt` and `gitleaks`.
-The builds that count for this flake are those of the repository the servers follow (`flake.lib.fleetConvergence.source`) and of the one nixbot builds (`flake.lib.fleetConvergence.built`, with the prefix its flake puts before the check names), and of those `flake.lib.fleetConvergence.builtBefore` lists, the repositories nixbot built it in earlier; `flake.lib.nixbotBuilds` renders the condition for the alert rules, the Perses views and `just nix classify-ready`, and with one repository in all three it is `project = 'cameronraysmith/vanixiets'`.
-For one check, the median is taken over its rows with `status = 'succeeded'`, `NOT cached` and `built`, in the 30 days before the query when there are at least three, otherwise over all its rows when there are at least three; a check with fewer is declared `measured = false`.
-`built` leaves out the runs in which Nix fetched the check's output from the cache, which nixbot records as uncached successes of a few seconds: it is true when nixbot's log of the attribute (`build_attributes.log_size`) is long enough to hold Nix's announcement of the build, and `cached` leaves out the fetches Nix announces, whose logs are as long.
+The builds that count for this flake are those of these repositories:
+- the one the servers follow (`flake.lib.fleetConvergence.source`);
+- the one nixbot builds (`flake.lib.fleetConvergence.built`, with the prefix its flake puts before the check names);
+- those `flake.lib.fleetConvergence.builtBefore` lists, the repositories nixbot built this flake in earlier.
+
+`flake.lib.nixbotBuilds` renders the condition for the alert rules, the Perses views and `just nix classify-ready`.
+With one repository in all three, that condition is `project = 'cameronraysmith/vanixiets'`.
+
+For one check, the median is taken over its rows with `status = 'succeeded'`, `NOT cached` and `built`, in the 30 days before the query when there are at least three, otherwise over all its rows when there are at least three.
+A check with fewer than three such rows in all is declared `measured = false`.
+`built` leaves out the runs in which Nix fetched the check's output from the cache, which nixbot records as uncached successes of a few seconds.
+`built` is true when nixbot's log of the attribute (`build_attributes.log_size`) is long enough to hold Nix's announcement of the build.
+`cached` leaves out the fetches Nix announces, whose logs are as long.
 A fetch that Nix announces and nixbot does not mark `cached` still counts as a build.
 The measurement behind a class goes in the commit message that sets it, not in a comment beside the entry.
 GreptimeDB's `median` over those rows is exact, so a class computed there equals the one from nixbot's database.
 
 #### The gate
 
-`checks.x86_64-linux.test-size-classes` and `checks.aarch64-darwin.test-size-classes` (`checks/test-size-classes.nix`) fail the gate on a check with no entry, an entry naming no attribute, an enormous check or a large check with no `reason`, and the x86_64-linux one also on a `vmTests` attribute of x86_64-linux or aarch64-linux with no entry or an entry naming none; so a new check is not mergeable until its class is declared. The flake publishes `checks` only for the gated systems, `flake.lib.gatedSystems` (`modules/systems.nix`), which nixbot's `evalSystems` and `buildSystems` also read, so there is no `checks.aarch64-linux`.
+`checks.x86_64-linux.test-size-classes` and `checks.aarch64-darwin.test-size-classes` (`checks/test-size-classes.nix`) fail the gate on a check with no entry, an entry naming no attribute, an enormous check, or a large check with no `reason`.
+A new check is therefore not mergeable until its class is declared.
+The x86_64-linux `test-size-classes` also fails the gate on a `vmTests` attribute of x86_64-linux or aarch64-linux with no entry, or an entry naming none.
+The flake publishes `checks` only for the gated systems, `flake.lib.gatedSystems` (`modules/systems.nix`), which nixbot's `evalSystems` and `buildSystems` also read, so there is no `checks.aarch64-linux`.
 A new x86_64-linux runtime test therefore needs two entries: its own in `testSizes.vmTests` and one for its `vm-test-evaluates-<name>` check in the literal set of `modules/checks/vm-test-evaluates.nix`.
 `test-size-classes` compares attribute names with the literal entries only, so evaluating it forces no check's or test's derivation.
 Because it also compares the `vmTests` names of x86_64-linux and aarch64-linux with their entries, `omnigent-worker-isolation.nix` and `zerotier-mss-clamp-runtime.nix` key their tests on `system` rather than on `pkgs`.
@@ -773,36 +868,92 @@ Because it also compares the `vmTests` names of x86_64-linux and aarch64-linux w
 #### The alert rules
 
 Two fleet-alert rules of severity `info` judge each check's builds against its declared class, from the `devloop` copy of nixbot's records, over the runs that built it in the 30 whole UTC days before the day they run.
-`flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path, from which two fleet-alert rules (`nixos/fleet-alert/rules.nix`) render their per-check lists: `CheckOutgrewItsClass` its per-check limits and the IN list its scan filters on, which `checks.x86_64-linux.fleet-alert` pins to one tuple and one IN-list entry per gated check with its class limit, and `ChecksReadyToClassify` an IN list of the checks declared `measured = false` only, `false` when there is none.
+`flake.lib.checkSizes` lists every gated check's class and `measured` by its full attribute path.
+The two rules (`nixos/fleet-alert/rules.nix`) render their per-check lists from it:
+- `CheckOutgrewItsClass` renders its per-check limits and the IN list its scan filters on, which `checks.x86_64-linux.fleet-alert` pins to one tuple and one IN-list entry per gated check with its class limit;
+- `ChecksReadyToClassify` renders an IN list of the checks declared `measured = false` only, `false` when there is none.
+
 Both post at low priority (`info`) to the evaluator's topic; the evaluator sends a windowed rule's query only inside its window, and deletes its instance outside it.
+
 `CheckOutgrewItsClass` evaluates once a day: its daily window opens at 08:30 America/New_York for 5 minutes.
-It posts one post per check, naming the conditions the check met: a median over its class limit with at least three runs, or a run over an hour; the value gives the median, slowest run, run count and the class the median gives.
+It posts one post per check, naming the conditions the check met: a median over its class limit with at least three runs, or a run over an hour.
+The post's value gives the median, slowest run, run count and the class the median gives.
 The window's five evaluations post a check once, and a check that stays outgrown is posted again each morning.
+
 `ChecksReadyToClassify` evaluates once a week: its window opens on Mondays at 08:30 America/New_York for 5 minutes.
-It returns one row with no labels when any check declared `measured = false` has three runs, so its instance is one fleet-wide post; the value lists those checks one line each, ordered by attribute, with the declared class, median, run count and the class the median gives, at most 25 lines and then `and N more`, and an empty list returns no row.
-So a Monday whose list is not empty posts once, with one `fired` and one `resolved` row in `devloop.alert_event`, a list that changes inside the window does not post again, the next Monday posts again, the same list or a changed one, and a Monday with nothing ready posts nothing and records nothing.
+It returns one row with no labels when any check declared `measured = false` has three runs, so its instance is one fleet-wide post.
+The value lists those checks one line each, ordered by attribute, with the declared class, median, run count and the class the median gives.
+The list has at most 25 lines and then `and N more`, and an empty list returns no row.
+So a Monday whose list is not empty posts once, with one `fired` and one `resolved` row in `devloop.alert_event`, and a list that changes inside the window does not post again.
+The next Monday posts again, the same list or a changed one, while a Monday with nothing ready posts nothing and records nothing.
 A Monday window the evaluator misses, because it was held or down, posts nothing and records nothing; the list, which the rule computes afresh each time, simply carries to the next Monday.
-A post is a reminder to classify, not a fault: `just nix classify-ready` (`apps/classify-ready.nix`) prints, for every check declared `measured = false` in the working copy, its run count, its 30-day median, the median of its newest five runs, its slowest run, the class the median gives and the file and line of its `testSizes.checks` entry (`flake.lib.checkSizeDeclarations`), reading the store as `obs-query` does; a row marked ready is applied by setting its class to the one its median gives and removing `measured = false`.
-Because they judge only days before the one they run on, their scans read only flushed rows: GreptimeDB 1.2.1 charges each scanned memtable row with its batch's whole key dictionary against the 512 MiB scan memory limit, and applies the field filters only to flushed rows.
-On magnetite on 2026-12-05 `CheckOutgrewItsClass`'s query scanned 438,652 rows (the repository's rows in those 30 days were 513,877, of which 31,244 were runs) in about 0.1 s, the scan's output counted 28.9 MiB against that limit, the largest operator's `peak_mem_used` was 785.9 KiB, and it returned 223 checks; the scan's count grows with the table, about 66 bytes a row.
+
+A post is a reminder to classify, not a fault.
+`just nix classify-ready` (`apps/classify-ready.nix`), which reads the store as `obs-query` does, prints a row for every check declared `measured = false` in the working copy.
+The row gives the check's run count, its 30-day median, the median of its newest five runs, its slowest run, the class the median gives and the file and line of its `testSizes.checks` entry (`flake.lib.checkSizeDeclarations`).
+To apply a row marked ready, set the check's class to the one its median gives and remove `measured = false`.
+
+Because the two rules judge only days before the one they run on, their scans read only flushed rows.
+That matters because GreptimeDB 1.2.1 charges each scanned memtable row with its batch's whole key dictionary against the 512 MiB scan memory limit, and applies the field filters only to flushed rows.
+On magnetite on 2026-12-05 `CheckOutgrewItsClass`'s query scanned 438,652 rows (the repository's rows in those 30 days were 513,877, of which 31,244 were runs) in about 0.1 s, and it returned 223 checks.
+The scan's output counted 28.9 MiB against the scan memory limit, and the largest operator's `peak_mem_used` was 785.9 KiB.
+The scan's count grows with the table, about 66 bytes a row.
 On 2026-12-19, over the 10 checks then declared `measured = false`, `ChecksReadyToClassify`'s scan output 121 rows and 64.1 KiB, its largest operator's `peak_mem_used` was 200.5 KiB, and it listed one check.
+
 `fleetAlertRules`'s `withdrawn` keeps a rule rendered and tested but out of the evaluator's and promtool's rules; no rule is withdrawn (`checks/fleet-alert.nix`'s `withdrawnClause`).
 
 #### The weekly run
 
-An enormous test never gates a pull request: `fleet-ingress-outage` (about 28 minutes of script on Pyrite, the outage, queue, crash-loop, long-run and Langfuse-timer cases split out of `fleet-ingress`) and `devloop-ingest-reconcile` (1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg, 1,490.54 s of script and 1,506 s for the whole build on 2026-11-24 before it, `devloop-reconcile` and its mutant legs split out of `devloop-ingest`) run weekly on Pyrite, and any other run of them is on demand and announced first.
-Pyrite's `enormous-tests.timer` starts `enormous-tests.service` on Sundays at 03:00 America/New_York (at boot after a missed Sunday): it fetches `main` once, evaluates every `vmTests.x86_64-linux` test under the host evaluation lock, builds each with `--builders ''`, the enormous ones first, and writes one result per test into the telemetry store's `devloop.runtime_test_result` (`passed` with the driver's script time, `timed_out` with the class limit, `failed`, `present` when the test's output was already built and nothing ran, which is not a run, or `not_run`); a failed, timed-out, unevaluated or not run test fails the unit, which posts a failure notice.
-Every build of the run goes through `nix-build-locked`. A test whose `testSizes.vmTests` entry has `guestMemoryMiB` starts only when the host has that much usable and 3.75 GiB more, usable being `MemAvailable` plus the ZFS cache above its minimum, looked at once the lock is held; the figure is the sum its VMs are configured with, or a measured peak recorded beside it. A test without the figure starts unasked.
+An enormous test never gates a pull request.
+The two enormous tests run weekly on Pyrite, and any other run of them is on demand and announced first:
+- `fleet-ingress-outage` takes about 28 minutes of script on Pyrite.
+  It holds the outage, queue, crash-loop, long-run and Langfuse-timer cases split out of `fleet-ingress`.
+- `devloop-ingest-reconcile` took 1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg, and 1,490.54 s of script and 1,506 s for the whole build on 2026-11-24 before it had that leg.
+  It holds `devloop-reconcile` and its mutant legs, split out of `devloop-ingest`.
+
+Pyrite's `enormous-tests.timer` starts `enormous-tests.service` on Sundays at 03:00 America/New_York (at boot after a missed Sunday).
+The service fetches `main` once, evaluates every `vmTests.x86_64-linux` test under the host evaluation lock, builds each with `--builders ''`, the enormous ones first, and writes one result per test into the telemetry store's `devloop.runtime_test_result`.
+A failed, timed-out, unevaluated or not run test fails the unit, which posts a failure notice.
+Each test's result is one of these:
+- `passed`, with the driver's script time;
+- `timed_out`, with the class limit;
+- `failed`;
+- `present`, when the test's output was already built and nothing ran, which is not a run;
+- `not_run`.
+
+Every build of the run goes through `nix-build-locked`.
+A test whose `testSizes.vmTests` entry has `guestMemoryMiB` starts only when the host has that much memory usable and 3.75 GiB more, which the service checks while it holds the lock.
+Usable memory is `MemAvailable` plus the ZFS cache above its minimum.
+The figure in `guestMemoryMiB` is the sum the test's VMs are configured with, or a measured peak recorded beside it.
+A test without the figure starts unasked.
+
 A test that waited in vain gives `not_run`, with the reason in the column `reason`: too little memory, the lock never free, or memory pressure that did not fall. Each record of a test that was looked at holds what was usable (`available_mib`, `zfs_cache_mib`), and of a test with the figure what it needed (`needed_mib`).
-A test looks for memory for about 10 minutes, and each look may wait 10 for the lock or the pressure. A run that has waited 2 hours in all starts no further test and records the rest as `not_run`, so its waits come to 2 hours and 10 minutes at most: a run still going on Sunday morning may be waiting, and its journal names the test. The unit's limit of 8 h covers every class limit and these waits.
-The notice says only that the unit failed; the journal's last line counts the failed and the not run tests. The notifier posts once and then not again until the unit has succeeded, so a test that is not run week after week shows in `EnormousTestStale`. What each test last did, and when it last passed: `SELECT test, max(finished_at) AS last_seen, max(CASE WHEN outcome IN ('passed', 'present') THEN finished_at END) AS last_good FROM runtime_test_result GROUP BY test`, in `devloop`.
-Deploy magnetite before pyrite when the table gains a column: an older store keeps a record but drops the columns its ingest pipeline does not name, so a `not_run` from a pyrite that is ahead is stored without its reason, which only the journal then has.
+A test looks for memory for about 10 minutes, and each look may wait 10 for the lock or the pressure.
+A run that has waited 2 hours in all starts no further test and records the rest as `not_run`, so its waits come to 2 hours and 10 minutes at most.
+A run still going on Sunday morning may therefore be waiting, and its journal names the test.
+The unit's limit of 8 h covers every class limit and these waits.
+
+The failure notice says only that the unit failed; the journal's last line counts the failed and the not run tests.
+The notifier posts once and then not again until the unit has succeeded, so a test that is not run week after week shows in `EnormousTestStale`.
+What each test last did, and when it last passed: `SELECT test, max(finished_at) AS last_seen, max(CASE WHEN outcome IN ('passed', 'present') THEN finished_at END) AS last_good FROM runtime_test_result GROUP BY test`, in `devloop`.
+
+Deploy magnetite before pyrite when the table gains a column, because an older store keeps a record but drops the columns its ingest pipeline does not name.
+A `not_run` from a pyrite that is ahead is then stored without its reason, which only the journal has.
+
 `flake.lib.runtimeTestSizes` gives every x86_64-linux runtime test's class, limit and `guestMemoryMiB`; Pyrite's weekly `enormous-tests.service` (`nixos/enormous-tests.nix`) records it with each result in `devloop.runtime_test_result`.
 `checks/enormous-tests.nix` runs the service's script against a stub `nix` and `nix-eval-jobs`.
-A runtime test's cost drift and an enormous test's staleness are judged on the weekly run's records, never on one run, by two deployed rules: `RuntimeTestCostDrift` (severity `info`) posts a test whose script time grows against its own recorded runs or spreads wider than its margin under its class limit.
+
+A runtime test's cost drift and an enormous test's staleness are judged on the weekly run's records, never on one run, by two deployed rules.
+`RuntimeTestCostDrift` (severity `info`) posts a test whose script time grows against its own recorded runs or spreads wider than its margin under its class limit.
 `RuntimeTestCostDrift` reads a test's `passed` and `timed_out` records, a timed-out one counting as its class limit, and takes the newest 8 within 180 days, judged by the class and limit of the newest.
-It posts a test with at least 6 such runs whose newest 3 runs' median exceeds the older runs' by more than a tenth of the limit, or a test with at least 2 whose margin under the limit (limit minus median) is smaller than its range.
-`EnormousTestStale` (warning) posts an enormous test with no `passed` or `present` record in 8 days, or none at all, and any other test that the run recorded within 8 days but that has no such record in 15, once its first record is 7 days old; neither rule sees an on-demand `vmTests` run, a darwin clone test's run would be recorded from stibnite (none has run), and a lost record of a non-enormous test goes undetected.
+It posts a test when one of these is true:
+- the test has at least 6 such runs, and its newest 3 runs' median exceeds the older runs' by more than a tenth of the limit;
+- the test has at least 2 such runs, and its margin under the limit (limit minus median) is smaller than its range.
+
+`EnormousTestStale` (warning) posts an enormous test with no `passed` or `present` record in 8 days, or none at all.
+It also posts any other test that the run recorded within 8 days but that has no such record in 15, once its first record is 7 days old.
+A darwin clone test's run would be recorded from stibnite (none has run).
+Neither rule sees an on-demand `vmTests` run, and a lost record of a non-enormous test goes undetected.
 So a week in which the weekly run does not happen or its records do not reach the store, as when Pyrite is off or off the mesh, shows only as `EnormousTestStale`, and only for the enormous tests, never for all the others at once.
 
 ### Mutants
