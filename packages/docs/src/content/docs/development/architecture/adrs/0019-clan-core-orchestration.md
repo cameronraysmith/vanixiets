@@ -57,7 +57,8 @@ Adopt **clan** for multi-machine orchestration, secrets generation, and service 
 Understanding clan's role requires drawing an analogy to Kubernetes in the container ecosystem.
 Kubernetes orchestrates containers across a cluster but doesn't replace Docker - it uses Docker (or other runtimes) to actually run the containers.
 Similarly, clan orchestrates NixOS deployments across machines but doesn't replace the NixOS module system or home-manager - it uses these tools to actually build and activate configurations.
-This separation of concerns means clan handles the coordination layer (which machine gets which configuration, how secrets are distributed, how services discover each other) while the underlying module system handles the configuration layer (what packages are installed, which services are enabled, how they're configured).
+This separation of concerns means clan handles the coordination layer: which machine gets which configuration, how secrets are distributed, how services discover each other.
+The underlying module system handles the configuration layer: what packages are installed, which services are enabled, how they're configured.
 The distinction becomes clearer when considering that clan's inventory system answers "which machines run the zerotier controller versus peers" while NixOS modules answer "what zerotier configuration does each role need."
 
 ### What clan manages
@@ -82,8 +83,8 @@ clan.machines = {
 The clan machine registry imports deferred modules from the `flake.modules.*` namespaces.
 These are deferredModule type (nixpkgs `lib/types.nix` primitive) that delay evaluation until the configuration is computed.
 When clan calls nixosSystem or darwinSystem for a machine, it triggers evalModules with the imported modules from the machine's imports list.
-The deferred evaluation resolves at that point with system-specific arguments—the final configuration, pkgs, lib, and other module arguments become available.
-This explains the seamless integration: deferred module composition exports deferred modules to namespaces, clan imports those modules into machine configurations, and the module system's fixpoint computation handles evaluation with the appropriate context for each platform.
+The deferred evaluation resolves at that point with system-specific arguments: the final configuration, pkgs, lib, and other module arguments become available.
+This explains why the integration works smoothly: deferred module composition exports deferred modules to namespaces, clan imports those modules into machine configurations, and the module system's fixpoint computation handles evaluation with the appropriate context for each platform.
 
 Inventory system via `clan.inventory.*`:
 
@@ -163,7 +164,7 @@ Clan modules handle the coordination logic.
 
 ### colmena
 
-Colmena provides robust deployment orchestration and was a serious contender, but its architecture required maintaining two separate systems for concerns that clan-core unifies.
+Colmena provides reliable deployment orchestration and was a serious contender, but its architecture required maintaining two separate systems for concerns that clan-core unifies.
 Colmena handles deployment well but doesn't provide an inventory abstraction for service coordination - we would need to manually track which machines run the zerotier controller versus peers, and ensure that peer configurations know how to discover the controller.
 For an 8-machine fleet with services like zerotier VPN spanning darwin laptops and nixos servers, this bookkeeping burden would be significant.
 Colmena's secrets management also requires fully separate sops-nix setup rather than integrating generated secrets (SSH host keys, machine identities) into the deployment workflow.
@@ -224,7 +225,7 @@ This declarative coordination scales naturally - the complexity of adding machin
 The architecture benefits from clan's active development by Chaos Computer Club members and the growing ecosystem of clan modules.
 Regular releases provide new features and bug fixes, and the responsive issue handling means blockers can be resolved quickly.
 More importantly, clan is built as a flake-parts module, which means it integrates naturally with the deferred module composition pattern this infrastructure uses.
-The clan machine registry consumes the same namespace exports (`flake.modules.darwin.*`, `flake.modules.nixos.*`) that the deferred module composition organization produces, creating seamless architectural coherence without impedance mismatch between layers.
+The clan machine registry consumes the same namespace exports (`flake.modules.darwin.*`, `flake.modules.nixos.*`) that the deferred module composition organization produces, creating architectural coherence without impedance mismatch between layers.
 
 ### Negative
 
@@ -235,19 +236,20 @@ More problematically, the workaround requires maintenance when clan updates its 
 
 The clan abstractions (inventory, vars, generators) impose a learning curve that compounds the flake-parts learning investment required by the deferred module composition pattern.
 Contributors must understand how the inventory system maps services to machines (`roles.controller.machines."cinnabar"`), how vars generators create secrets from templates, and how the secrets architecture divides responsibilities between clan vars (machine identities) and sops-nix (user credentials during migration).
-While clan documentation has improved substantially during 2024, it remains less comprehensive than NixOS module documentation - many patterns are documented primarily through example configurations rather than thorough conceptual guides.
-This means new contributors face a steeper ramp-up period before they can confidently modify clan configurations or add new machines to the inventory.
+While clan documentation has improved substantially during 2024, it remains less complete than NixOS module documentation - many patterns are documented primarily through example configurations rather than thorough conceptual guides.
+New contributors therefore face a steeper ramp-up period before they can confidently modify clan configurations or add new machines to the inventory.
 
 Vars encryption ties secret lifecycle to age key management, which introduces operational risk if keys are lost or compromised.
 The vars system encrypts all generated secrets using age keys that are stored in `vars/` and must be carefully backed up.
 These are the same age keys used by sops-nix for user-level secrets, which provides consistency but also means a single key management failure affects both the clan vars and legacy sops-nix systems.
 If age keys are lost, all vars-managed secrets must be regenerated, which for this fleet means recreating SSH host keys (breaking known_hosts), regenerating zerotier network identities (breaking VPN connectivity), and potentially recreating LUKS/ZFS passphrases (preventing disk access).
-The vars system provides no key recovery mechanism - the encryption is designed to be unbreakable, which is exactly what makes key loss catastrophic.
+The vars system provides no key recovery mechanism - the encryption is designed to be unbreakable, and that is what makes key loss catastrophic.
 
 Deployment requires network access to target machines, which creates operational dependencies that can block urgent updates.
 Running `clan machines update cinnabar` requires SSH connectivity to cinnabar, and if the zerotier VPN is down or the target machine is unreachable, deployment cannot proceed.
 This contrasts with alternative deployment models where configurations could be prepared offline and applied later when connectivity is restored.
-For this fleet's remote VPS infrastructure (cinnabar and electrum on Hetzner, galena and scheelite on GCP), the zerotier network must be operational to reach machines, which creates a bootstrapping challenge - if zerotier configuration breaks, deploying the fix requires zerotier to be working.
+For this fleet's remote VPS infrastructure (cinnabar and electrum on Hetzner, galena and scheelite on GCP), the zerotier network must be operational to reach machines.
+This creates a bootstrapping challenge: if zerotier configuration breaks, deploying the fix requires zerotier to be working.
 The solution requires maintaining out-of-band SSH access through cloud provider consoles, but this represents an additional operational burden and potential failure mode.
 
 ### Neutral
@@ -261,7 +263,7 @@ However, this does mean contributors need to understand both systems and their i
 Home-manager configurations remain unchanged in their definition and authoring - they're still standard home-manager modules defined in the deferred module composition structure.
 Clan's role is purely deployment - it imports and deploys the full system configuration including home-manager, but provides no home-manager-specific abstractions or integration beyond that.
 User environment configuration continues to be written using standard home-manager patterns, and clan simply ensures those configurations are activated on the appropriate machines.
-This means home-manager expertise remains directly applicable - contributors don't need to learn clan-specific approaches to home-manager configuration, they just write normal home-manager modules in the deferred module composition structure and clan handles the deployment mechanics.
+Home-manager expertise therefore remains directly applicable - contributors don't need to learn clan-specific approaches to home-manager configuration, they just write normal home-manager modules in the deferred module composition structure and clan handles the deployment mechanics.
 
 NixOS modules similarly remain standard NixOS modules in their implementation, with clan providing deployment orchestration rather than configuration abstraction.
 System configuration continues to use the NixOS module system with its familiar option declarations, configuration merging, and module composition patterns.

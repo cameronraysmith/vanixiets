@@ -360,7 +360,7 @@ gh workflow run ci.yaml -f force_run=true
 
 **Reduced GitHub Actions costs:**
 - Fewer redundant job executions
-- Especially impactful for expensive jobs (nix builds)
+- Matters most for expensive jobs (nix builds)
 - Typical savings: 40-60% on retry scenarios
 
 **Preserved dependency tree:**
@@ -545,7 +545,7 @@ secrets-workflow:
 
 **Problem:** Git diff logic was basic and error-prone, lacking proper handling of edge cases and file type detection.
 
-**Solution:** Integrated `tj-actions/changed-files@v44` for robust file change detection:
+**Solution:** Integrated `tj-actions/changed-files@v44` for reliable file change detection:
 
 ```yaml
 # Before: Basic git diff
@@ -653,7 +653,7 @@ check-name: "nix-{hash} (packages, x86_64-linux)"
 
 **Problem:** Check name format fragility and lack of automated testing.
 
-**Solution:** Add runtime validation and comprehensive test workflow.
+**Solution:** Add runtime validation and a thorough test workflow.
 
 **Check name validation:**
 ```bash
@@ -959,7 +959,7 @@ echo "# doc update" >> README.md
 - 5 files modified for core implementation
 - 1 test workflow added
 - 1 troubleshooting guide added
-- Comprehensive documentation updates
+- Extensive documentation updates
 
 ### Production Metrics
 

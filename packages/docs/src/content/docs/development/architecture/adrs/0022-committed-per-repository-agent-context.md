@@ -14,7 +14,8 @@ That file names the repository's architecture, its conventions, and the paths wo
 
 Until now these files have been kept outside the repositories they describe.
 A separate planning repository holds one Markdown file per project under `contexts/`, and each working checkout carries a `CLAUDE.md` symlink pointing into that directory.
-A manifest named `symlinks.conf` records which checkout points at which context file, and recipes in the planning repository's justfile reconcile manifest and filesystem: they list live symlinks, report broken links and context files with no inbound link, regenerate the manifest from what exists, and recreate missing links from the manifest.
+A manifest named `symlinks.conf` records which checkout points at which context file.
+Recipes in the planning repository's justfile reconcile manifest and filesystem: they list live symlinks, report broken links and context files with no inbound link, regenerate the manifest from what exists, and recreate missing links from the manifest.
 Each symlink is excluded from its repository through `.git/info/exclude` rather than `.gitignore`, so the exclusion is machine-local and the context file never enters the repository's history.
 
 That arrangement suited one person working in one checkout per project, where coordination across projects mattered more than context inside any one of them.
@@ -64,7 +65,7 @@ Both files are tracked in git and reviewed like any other file in the tree.
 The files are maintained under the marker-block model that openwiki implements.
 openwiki is a CLI that generates and refreshes a Markdown wiki for a repository; for agent instructions it rewrites only the region between `<!-- OPENWIKI:START -->` and `<!-- OPENWIKI:END -->` and leaves everything outside those markers untouched.
 Hand-written material therefore survives regeneration, and generated material is replaced rather than merged into whatever preceded it.
-A scheduled workflow runs the refresh and opens a pull request when the generated block changes, so divergence between tree and description surfaces as a reviewable diff instead of accumulating in silence.
+A scheduled workflow runs the refresh and opens a pull request when the generated block changes, so divergence between tree and description appears as a reviewable diff instead of accumulating in silence.
 
 ### The planning repository retires
 

@@ -81,7 +81,8 @@ Constraints are non-negotiable restrictions arising from business context, laws,
 **Disk encryption**:
 - Workstations encrypt their disks: pyrite with LUKS, unlocked at its own keyboard, and the Macs with FileVault
 - Rented hosts run unencrypted roots
-- Reason: the provider can read a running rented host's disk and memory whatever its disk encryption, so encryption there would guard only a copy of a stopped disk, and a host that waited after each reboot for a person to unlock it would stop CI and alerting until someone did
+- Reason: the provider can read a running rented host's disk and memory whatever its disk encryption, so encryption there would guard only a copy of a stopped disk.
+  A host that waited after each reboot for a person to unlock it would also stop CI and alerting until someone did.
 
 ### Licensing constraints
 

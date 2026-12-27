@@ -25,7 +25,8 @@ This integration works because both deferred module composition and clan use the
 Deferred modules are deferredModule type (nixpkgs `lib/types.nix` primitive) that delay evaluation until the final configuration is computed.
 The `flake.modules.*` option has type `lazyAttrsOf deferredModule`, creating a namespace of deferred modules that can be imported into any evaluation context.
 When clan machines import these deferred modules via their imports list, the modules are added to evalModules and evaluated with clan's module arguments (the final system configuration).
-This explains why the integration is seamless: both systems use the same underlying module system primitives (deferredModule, evalModules, fixpoint computation), just with different evaluation contexts—flake-parts evaluates with class "flake" to build the namespace, while clan evaluates with nixosSystem or darwinSystem to build machine configurations.
+This explains why the integration works smoothly: both systems use the same underlying module system primitives (deferredModule, evalModules, fixpoint computation), just with different evaluation contexts.
+Flake-parts evaluates with class "flake" to build the namespace, while clan evaluates with nixosSystem or darwinSystem to build machine configurations.
 
 **Module discovery vs machine registry**:
 - import-tree auto-discovers all `*.nix` files as flake-parts modules

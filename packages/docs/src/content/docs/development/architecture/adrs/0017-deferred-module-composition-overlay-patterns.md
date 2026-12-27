@@ -29,9 +29,11 @@ The migration from nixos-unified to deferred module composition + clan architect
 **Module system foundation**:
 Overlay composition in this architecture uses the module system's list merge semantics.
 Multiple modules defining the same `flake.nixpkgsOverlays` option automatically merge via list concatenation because the option type is `listOf types.unspecified`.
-This is how the module system handles list-typed options: the definitions of an option form a list, the priority filter keeps those at the highest priority present, and the list type's merge concatenates what remains in the order the modules were collected.
+This is how the module system handles list-typed options.
+The definitions of an option form a list, and the priority filter keeps those at the highest priority present.
+The list type's merge then concatenates what remains in the order the modules were collected.
 Concatenation is associative but neither commutative nor idempotent, so the order of the overlays is the order of the definitions, and a definition that arrives twice appears twice.
-This explains why the pattern of multiple files exporting to the same namespace works without explicit composition code—the module system's evalModules handles the merging during fixpoint computation.
+This explains why the pattern of multiple files exporting to the same namespace works without explicit composition code: the module system's evalModules handles the merging during fixpoint computation.
 
 ## Decision
 

@@ -47,7 +47,7 @@ bun run --filter '@vanixiets/*' test
 
 ## Rationale
 
-- **Fast package installation** - significantly faster than npm/yarn/pnpm
+- **Fast package installation** - much faster than npm/yarn/pnpm
 - **Shared dependencies hoisted** to root automatically
 - **Simple workspace filtering** with `--filter` flag
 - **Native TypeScript support** - no transpilation needed for scripts
