@@ -228,7 +228,8 @@ The fifth builds the `claude-sandbox` profile, which runs in a hosted agent sand
 - `database/`: database engines and clients (PostgreSQL, SQLite, DuckDB, DataFusion, Turso, Supabase).
 - `development/`: editors (LazyVim neovim, helix), version control (git, jujutsu, radicle), terminal emulators (ghostty, wezterm) and the fonts they render, general and Nix development tools, and their configuration; agent CLIs live in `agents/`.
   Its parts some homes cannot take are their own aggregates.
-  `development-radicle` is a Radicle node with its key `radicle-key`; it is in no shared list, so a home that runs such a node appends it.
+  `development-radicle` is a Radicle node with its key `radicle-key`; a home that takes it gets a running node.
+  It is in no shared list, so such a home appends it.
   `development-gui` has ghostty, wezterm, Zed's settings, dino and the fonts.
   `development-vcs-personal` has the personal git, gh and jujutsu variants and `vcs-signing`.
 - `herdr/`: the herdr terminal multiplexer, `browser-terminal`, its ttyd front end for the sandbox, and the `htab` and `osc52-pane` helpers; secret-free.
