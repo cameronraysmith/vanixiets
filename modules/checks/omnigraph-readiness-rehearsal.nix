@@ -3,8 +3,8 @@
 #
 # The probe from modules/lib/omnigraph-readiness.nix is the server unit's
 # ExecStartPost. omnigraph-server exits within seconds when it cannot boot and
-# opens graphs only at startup, so a dead main process, a graph blocked after
-# loading or a short served-graph count can never turn into readiness; before
+# opens graphs only at startup. So a dead main process, a graph blocked after
+# loading or a short served-graph count can never turn into readiness. Before
 # this probe each of them held the start job open for the full readiness
 # timeout.
 #

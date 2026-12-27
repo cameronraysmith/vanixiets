@@ -1,13 +1,18 @@
 # R3.1 and R1.2 over magnetite's collector (design D11; tasks.md 4.4, 10.8, 10.9).
 #
 # R3.1 judges relations in magnetite's evaluated configuration that a
-# plausible edit would break silently: every listener and scrape target on
-# loopback except the ingress receivers, otlp/mesh on the address ZeroTier
-# assigned to magnetite and otlp/mesh-tincr on magnetite's registry mesh
-# address with otlp/mesh's TLS, the alias transform in the host pipeline, queue sizes against
-# the assumed rate, the validation override's scope, the failure-notifier
-# wiring against the failure path's policy, the limiter under the unit's
-# ceiling and the collector's order after the schema job. It does not copy
+# plausible edit would break silently:
+#   - every listener and scrape target on loopback except the ingress
+#     receivers, otlp/mesh on the address ZeroTier assigned to magnetite and
+#     otlp/mesh-tincr on magnetite's registry mesh address with otlp/mesh's TLS;
+#   - the alias transform in the host pipeline;
+#   - queue sizes against the assumed rate;
+#   - the validation override's scope;
+#   - the failure-notifier wiring against the failure path's policy;
+#   - the limiter under the unit's ceiling;
+#   - the collector's order after the schema job.
+#
+# R3.1 does not copy
 # the module's literals; the process identity attributes, node_exporter's
 # firewall, the unit cap and the owner aliases are agent assertions on every
 # host (design D6). Since S2 it also judges the devloop logs routes: each
@@ -15,12 +20,12 @@
 # and none taking an OTLP receiver but the two ingress receivers. R1.2 requires the exponential-histogram conversion
 # while the store is below 1.3.0 (ADR-001). Since agent-session-telemetry
 # design D14 it also reads magnetite's agent-session collector, a unit of
-# its own: its clauses judge that unit's configuration and unit, its
+# its own. The clauses for that collector judge its configuration and unit, its
 # hand-off to the ingress's otlp/loopback, and that the host's collector
 # runs no agent-session receiver or pipeline. Each mutant edits the
 # evaluated input and must produce a non-empty failure list
 # (modules/checks/omnigent-environment.nix pattern). The configuration files
-# themselves are validated at build when magnetite's toplevel builds. It
+# themselves are validated at build when magnetite's toplevel builds. The check
 # also judges the comin scrape over magnetite's collector with comin's
 # enable option set and unset and the darwin collector rendered both ways,
 # and the nix-grpc-daemon scrape over magnetite's collector with the
@@ -39,7 +44,7 @@
       # every disk-share oneshot, every dev-loop unit (S2 design D11), the
       # collector and its envelope (S4 design D7), and the agent-session
       # collector and its envelope (agent-session-telemetry design D14)
-      # notify, so a new unit of these kinds fails the check until it is
+      # notify. A new unit of these kinds therefore fails the check until it is
       # listed.
       notifiedByPolicy =
         name:
@@ -375,10 +380,10 @@
             "keep_keys(scope.attributes, [])"
           ];
           # The span path's statements, whole (design D13, D15): the copy of
-          # the newest user message, only on a step-0 chat span of a
-          # top-level, non-oneshot run with native tools, found in the
-          # attribute's last 64 KiB without parsing the history, then the
-          # span allow-list.
+          # the newest user message, then the span allow-list. The copy is
+          # made only on a step-0 chat span of a top-level, non-oneshot run
+          # with native tools. The message is found in the attribute's last
+          # 64 KiB without parsing the history.
           source = ''span.attributes["${session.spans.promptSource}"]'';
           expectedPromptStatements = [
             ''delete_key(span.attributes, "last_user_message")''
@@ -670,11 +675,11 @@
             )
           )
           # The hand-off (design D14): the agent-session collector exports
-          # only to otlp/loopback, which takes HTTP only, requires otlp/mesh's
-          # client certificate, so no local account writes past otlp/local's
-          # allow-lists, and feeds exactly the three ingress pipelines; each
-          # exporter verifies the ingress against the CA and the name its
-          # certificate carries.
+          # only to otlp/loopback. That receiver takes HTTP only, requires
+          # otlp/mesh's client certificate, so no local account writes past
+          # otlp/local's allow-lists, and feeds exactly the three ingress
+          # pipelines. Each exporter verifies the ingress against the CA and
+          # the name its certificate carries.
           (check
             "R3.1: the agent-session collector does not hand off over mTLS to otlp/loopback, an HTTP-only receiver with otlp/mesh's TLS feeding the ingress pipelines"
             (
@@ -736,8 +741,8 @@
           # Content: exactly two traces pipelines (agent-session-telemetry
           # design D13, D14), the agent-session collector's on otlp/local
           # into its traces exporter and the ingress's into
-          # otlp_http/agent_span, which writes agent.agent_span through
-          # greptime_trace_v1 without creating tables or columns; the table's
+          # otlp_http/agent_span. That exporter writes agent.agent_span through
+          # greptime_trace_v1 without creating tables or columns. The table's
           # attribute columns are exactly agentSession.spans' keys, so what
           # the host keeps and what the store accepts agree.
           (check
@@ -935,8 +940,9 @@
           # Langfuse Cloud (design D16): where observabilityHosts sets
           # langfuse, and only there, traces/agent-session's spans, after its
           # last stage, fan out through forward/langfuse to traces/langfuse
-          # alone, whose stages ignore their errors and include no limiter,
-          # so the branch cannot refuse what the store path took.
+          # alone. The stages of traces/langfuse ignore their errors and
+          # include no limiter, so the branch cannot refuse what the store path
+          # took.
           (check
             "R3.1: traces/langfuse exists where observabilityHosts does not set langfuse or is missing where it does, or is not fed by forward/langfuse from traces/agent-session alone, after all its stages, through stages that cannot refuse, or sends the fleet's routing attributes, host.name, service.version, tool_use_id, duration_ms, a copied full_command or file_path, omp's helper requests (startup, job caption and widget) or the oneshot kind"
             (
@@ -1908,8 +1914,9 @@
         };
         # The copy's gate loses one condition (design D15), so it runs on a
         # span whose newest user message can be a tool result or injected
-        # context: any span, a step after a tool, an advisor's or subagent's,
-        # a oneshot's, or one under an in-band tool dialect.
+        # context. In the order of the five mutants below, that is any span, a
+        # step after a tool, an advisor's or subagent's, a oneshot's, or one
+        # under an in-band tool dialect.
         promptGateNoChat = promptGateWithout ''IsMatch(span.name, "^chat ") and '';
         promptGateNoStep = promptGateWithout ''and span.attributes["omp.gen_ai.agent.step.number"] == 0'';
         promptGateNoAgentId = promptGateWithout ''and span.attributes["gen_ai.agent.id"] == nil'';

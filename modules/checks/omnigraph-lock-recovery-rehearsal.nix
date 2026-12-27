@@ -3,50 +3,62 @@
 # (modules/lib/omnigraph-lock-recovery.nix).
 #
 # Each row runs the program inside bubblewrap with a fresh /var/lib of its
-# own, laid out as on a host: /var/lib/omnigraph a plain directory, the
-# root /var/lib/omnigraph/clusters/example and
-# its __cluster/lock.json, and the counter under /var/lib/omnigraph-metrics.
-# The program is built with a stub `omnigraph`, which logs its arguments,
-# answers `cluster status --json` with the lock file's lock_id (or the row's,
-# or the row's raw answer) and removes the lock on `cluster force-unlock`;
-# with a stub ntfy-send,
-# which logs its arguments and NTFY_TOKEN_FILE; and with a scripted process
-# table, a directory of `<pid>/exe` links, `<pid>/cmdline` files and
-# `<pid>/status` files holding the owner's uids, and a `stat` holding
-# btime; an /etc/passwd names root, `omnigraph` and one other user. A row
-# asserts the exit status, the stub's argument log, the lock file
-# (unchanged, byte for byte, or removed), the counter, the notices posted
-# and, for a refusal, the reason printed and the one notice carrying that
-# reason and the manual step and nothing of the lock file's content or of
-# any process's arguments, which only the journal gets.
+# own, laid out as on a host. There /var/lib/omnigraph is a plain directory,
+# the root is /var/lib/omnigraph/clusters/example with its __cluster/lock.json,
+# and the counter is under /var/lib/omnigraph-metrics.
+#
+# The program is built with three stand-ins:
+#   - a stub `omnigraph`, which logs its arguments, answers `cluster status
+#     --json` with the lock file's lock_id (or the row's, or the row's raw
+#     answer) and removes the lock on `cluster force-unlock`;
+#   - a stub ntfy-send, which logs its arguments and NTFY_TOKEN_FILE;
+#   - a scripted process table: a directory of `<pid>/exe` links,
+#     `<pid>/cmdline` files and `<pid>/status` files holding the owner's uids,
+#     and a `stat` holding btime.
+#
+# An /etc/passwd names root, `omnigraph` and one other user.
+#
+# A row asserts the exit status, the `omnigraph` stub's argument log, the lock
+# file (unchanged, byte for byte, or removed), the counter and the notices
+# posted. For a refusal it also asserts the reason printed and the one notice.
+# That notice must carry the reason and the manual step, and nothing of the
+# lock file's content or of any process's arguments, which only the journal
+# gets.
 #
 # There is one row per scenario of the requirement `The server's start
 # clears a stale serve lock` (openspec change serve-omnigraph-from-local-disk,
-# graph-store-interface), and rows for an unconfirmed unlock, a failed
-# recovery notice, a failed refusal notice, a counter that already holds a
-# count, a counter that cannot be written, the processes the scan counts as
-# writers, a writer or a configured root that spells the root with a
-# doubled slash, a `.` or `..` segment or a trailing slash, a `cluster
-# status` answer that is not one JSON object with a string or null lock_id
-# (not JSON, an array, a number lock_id, nothing), jq missing from the
-# program's PATH, and a step that fails where the program has no guard of
-# its own (its working directory cannot be made). The row `packaged-record`
-# runs the packaged omnigraph instead: it applies a one-graph cluster to the
-# root,
-# starts omnigraph-server, kills it with SIGKILL, and requires the record it
-# left to have exactly the fields the program reads, the program built with
-# the packaged omnigraph and the real /proc to clear it, and the server to
-# serve again; so a release that changes the record's shape fails here.
+# graph-store-interface). There are also rows for:
+#   - an unconfirmed unlock;
+#   - a failed recovery notice, and a failed refusal notice;
+#   - a counter that already holds a count, and one that cannot be written;
+#   - the processes the scan counts as writers;
+#   - a writer or a configured root that spells the root with a doubled slash,
+#     a `.` or `..` segment or a trailing slash;
+#   - a `cluster status` answer that is not one JSON object with a string or
+#     null lock_id (not JSON, an array, a number lock_id, nothing);
+#   - jq missing from the program's PATH;
+#   - a step that fails where the program has no guard of its own (its working
+#     directory cannot be made).
 #
-# Each mutant is the program with one line replaced: scanSkipped skips the
-# process scan, and the rows running-writer and running-server must fail
-# under it; btimeUnchecked accepts any boot time, and the rows btime-missing
-# and stat-unreadable must fail; omnigraphAtPidExcused lets the boot time
-# excuse an omnigraph server at the lock's pid, and the row
-# stepped-clock-server must fail; statusUnguarded reads `cluster status`
-# without its guard, and the row status-answers must fail; errTrapRemoved
-# drops the trap on unexpected failures, and the row later-step-fails must
-# fail.
+# The row `packaged-record` runs the packaged omnigraph instead. It applies a
+# one-graph cluster to the root, starts omnigraph-server and kills it with
+# SIGKILL. The row then requires that:
+#   - the record the server left has exactly the fields the program reads;
+#   - the program, built with the packaged omnigraph and the real /proc, clears
+#     that record;
+#   - the server serves again.
+#
+# So a release that changes the record's shape fails here.
+#
+# Each mutant is the program with one line replaced, and the rows in brackets
+# must fail under it:
+#   - scanSkipped skips the process scan (running-writer and running-server);
+#   - btimeUnchecked accepts any boot time (btime-missing and stat-unreadable);
+#   - omnigraphAtPidExcused lets the boot time excuse an omnigraph server at
+#     the lock's pid (stepped-clock-server);
+#   - statusUnguarded reads `cluster status` without its guard
+#     (status-answers);
+#   - errTrapRemoved drops the trap on unexpected failures (later-step-fails).
 { self, lib, ... }:
 {
   perSystem =

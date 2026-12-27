@@ -9,10 +9,10 @@
 # The package and test names are declared here rather than read from
 # self'.packages, so the check names are static: computing them never
 # evaluates a package. Every check's value asserts that the declaration
-# matches the passthru.tests of every package outside the packages.nix-shaped
-# blacklist (entries already exposed under another check name or intentional
-# effect-input-wires), so adding, removing or renaming a test fails each
-# package test until this list is updated.
+# matches the passthru.tests of every package outside the blacklist, so adding,
+# removing or renaming a test fails each package test until this declaration is
+# updated. The packages.nix-shaped blacklist holds entries already exposed
+# under another check name or intentional effect-input-wires.
 { lib, ... }:
 {
   perSystem =

@@ -10,23 +10,31 @@
 # program ran, and what happened to the marker.
 #
 # `omnigraph` is a stub answering `--target <root> cluster status --json` the
-# way omnigraph 0.15 does, scripted per row: a ledger status and exit 0 when
-# the root holds state, the single `state_missing` diagnostic and exit 1 when
-# it does not, another diagnostic and exit 1 for a failed read, or exit 0
-# without a ledger status; it logs its argv. The
+# way omnigraph 0.15 does, scripted per row:
+#   - a ledger status and exit 0 when the root holds state;
+#   - the single `state_missing` diagnostic and exit 1 when it does not;
+#   - another diagnostic and exit 1 for a failed read;
+#   - exit 0 without a ledger status.
+#
+# The `omnigraph` stub logs its argv. The
 # converge program is a stub that logs each run, notes whether the marker
 # already existed, and fails on request. S3 markers go to a loopback S3
 # stand-in that serves HEAD and PUT from a directory, logs every request with
 # its Authorization header, and answers HEAD with 500 on request; local
 # markers live under a fresh directory per row.
 #
-# Asserted for both backends: state and marker present is a no-op; state
-# without a marker adopts the root by writing the marker and never applies; no
-# state and no marker applies once, then writes the marker; no state with a
-# marker refuses, never applies, leaves the marker, and names the marker and
-# the deliberate-reset instruction; a failed apply exits 1 with no marker; a
-# failed status call, or a successful one without a ledger status, exits 1
-# without applying. The marker sits in
+# Asserted for both backends:
+#   - state and marker present is a no-op;
+#   - state without a marker adopts the root by writing the marker and never
+#     applies;
+#   - no state and no marker applies once, then writes the marker;
+#   - no state with a marker refuses, never applies, leaves the marker, and
+#     names the marker and the deliberate-reset instruction;
+#   - a failed apply exits 1 with no marker;
+#   - a failed status call, or a successful one without a ledger status, exits
+#     1 without applying.
+#
+# The marker sits in
 # `_omnigraph-markers/` beside the root, never inside it. For S3, a HEAD
 # answering 500 exits 1 without applying, AWS_ENDPOINT_URL serves when
 # AWS_ENDPOINT_URL_S3 is unset, and every request is path-style and
@@ -35,31 +43,38 @@
 # anything. First initialization of a local root creates its missing
 # directory (mode 0700) before the apply, leaves an existing one unchanged,
 # and an s3:// root gets no local directory.
-# A root whose creation was cut off, one with a ledger no deployment completed
-# in or a local one with only omnigraph's lock, is not adopted: a local one is
-# renamed with its contents and created anew, an s3:// one is refused.
+# A root whose creation was cut off is not adopted: a local one is renamed with
+# its contents and created anew, an s3:// one is refused. Such a root is one
+# with a ledger no deployment completed in, or a local one with only
+# omnigraph's lock.
 #
 # Seed-pending markers, for a bootstrap with the seeded graphs magnetite
 # declares (one per cookbook), on both backends:
-# the first-initialization branch writes
-# `_omnigraph-markers/<root>.<graph>.seed-pending` for every one of them
-# before the apply runs (so before `.initialized`), and they stay when the
-# apply fails; the adopt, no-op and refusal branches write none; a bootstrap
-# without seeded graphs writes none in any branch (the rows above).
+#   - the first-initialization branch writes
+#     `_omnigraph-markers/<root>.<graph>.seed-pending` for every one of these
+#     graphs before the apply runs (so before `.initialized`), and the markers
+#     stay when the apply fails;
+#   - the adopt, no-op and refusal branches write none.
+#
+# A bootstrap without seeded graphs writes no seed-pending marker in any branch
+# (the rows above).
 #
 # The seed program (flake.lib.omnigraphSeed) runs against a loopback stand-in
 # for the server's `POST /graphs/<graph>/load/ndjson`, reached through
 # http_proxy because its URL is fixed at build time, answering as scripted
-# per row. Asserted: with no pending marker it exits 0 and sends nothing; a
-# 200 append commit deletes the marker; a 409 `key_conflict` with effects
-# `none` deletes it; a 409 `key_conflict` with partial effects, a 500
-# `outcome_unknown`, a 200 that is not an append commit, a request that times
-# out and an unreadable token each exit 1 and keep it. A 400 `@card`
-# violation, the answer omnigraph gives a replayed seed with edges under a
-# `@card` maximum, exits 1 with effects `none` (0.18.1) and `unknown`
-# (0.16.0) alike, keeps the marker
-# and prints the graph, the marker and the systemd-run command that clears
-# it; `--clear-pending` deletes the marker without a load, on both backends.
+# per row. Asserted:
+#   - with no pending marker the program exits 0 and sends nothing;
+#   - a 200 append commit deletes the marker;
+#   - a 409 `key_conflict` with effects `none` deletes the marker;
+#   - a 409 `key_conflict` with partial effects, a 500 `outcome_unknown`, a 200
+#     that is not an append commit, a request that times out and an unreadable
+#     token each exit 1 and keep the marker.
+#
+# A 400 `@card` violation is the answer omnigraph gives a replayed seed with
+# edges under a `@card` maximum. The program then exits 1, with effects `none`
+# (0.18.1) and `unknown` (0.16.0) alike, keeps the marker and prints the graph,
+# the marker and the systemd-run command that clears it. `--clear-pending`
+# deletes the marker without a load, on both backends.
 # Every load is `mode=append` on `main` and carries the bearer token, the HTTP
 # contract the packaged omnigraph reports and the seed as NDJSON. For S3 the
 # marker is deleted with a signed DELETE.

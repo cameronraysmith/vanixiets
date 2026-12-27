@@ -7,11 +7,14 @@
 # no longer includes that format therefore cannot serve the root at all. The
 # range is printed offline by `omnigraph version --json` as
 # `internal_schema.serves` ([lowest, highest]; docs/user/install.md), so the
-# check runs the packaged binary and compares it with
-# services.omnigraph.cluster.createdAtFormat, the format magnetite's root was
-# created at, and services.omnigraph.cluster.servesFloor, the floor the
-# configuration records so that evaluation (which cannot run the binary) can
-# warn while the root sits on the floor. Outcomes, first match wins:
+# check runs the packaged binary and compares the range with two settings:
+#   - services.omnigraph.cluster.createdAtFormat, the format magnetite's root
+#     was created at;
+#   - services.omnigraph.cluster.servesFloor, the floor the configuration
+#     records so that evaluation (which cannot run the binary) can warn while
+#     the root sits on the floor.
+#
+# Outcomes, first match wins:
 #
 #   createdAtFormat outside serves  fail: the root must be recreated
 #   servesFloor != serves[0]        fail: update the recorded floor

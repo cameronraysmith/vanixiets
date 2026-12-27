@@ -1,14 +1,19 @@
 # checks.x86_64-linux.omnigraph-access-obligations: the judges of
-# flake.lib.omnigraphAccess. instanceFailures accepts a server, two clients
-# (one attaching the person by account) and a host without the token, and
-# finds exactly one problem in each mutant: a token no attachment of the
-# person owns, an owning home reading the secure store, an owning home without
-# omnigraph, and a server actor reading another file. problemsIn accepts an
-# instance whose marked attachments are the person's (one by account) beside
-# an unmarked stranger, and finds exactly one problem in each mutant: a marked
-# attachment of a person with no instance, a second server, and roles naming
-# two persons. The fixtures are literals, so the check runs on x86_64-linux
-# only; hosts are judged in modules/checks/machines.nix.
+# flake.lib.omnigraphAccess.
+#
+# instanceFailures accepts a server, two clients (one attaching the person by
+# account) and a host without the token. It finds exactly one problem in each
+# mutant: a token no attachment of the person owns, an owning home reading the
+# secure store, an owning home without omnigraph, and a server actor reading
+# another file.
+#
+# problemsIn accepts an instance whose marked attachments are the person's (one
+# by account) beside an unmarked stranger. It finds exactly one problem in each
+# mutant: a marked attachment of a person with no instance, a second server,
+# and roles naming two persons.
+#
+# The fixtures are literals, so the check runs on x86_64-linux only; hosts are
+# judged in modules/checks/machines.nix.
 { self, lib, ... }:
 {
   perSystem =

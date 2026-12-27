@@ -4,105 +4,121 @@
 # `main` on default-branch pushes) against nixbot, R2 and a pull request.
 #
 # A python server stands in for nixbot's build API and pr-comment API and
-# for R2's S3 API at a path prefix, storing objects in $TMPDIR (where a row
-# may seed a baseline receipt or a pull request marker) and logging every
-# request (as JSONL, with each S3 request's credential scope and prefix, and
-# raw bytes). nix-store is the real one against a chroot store in $TMPDIR
-# holding the report fixtures, which are sandbox inputs and so readable at
-# their real store paths.
+# for R2's S3 API at a path prefix. It stores objects in $TMPDIR, where a row
+# may seed a baseline receipt or a pull request marker. It logs every request,
+# as JSONL with each S3 request's credential scope and prefix, and as raw
+# bytes. The nix-store command is the real one, against a chroot store in
+# $TMPDIR holding the report fixtures, which are sandbox inputs and so readable
+# at their real store paths.
 #
 # The report fixtures are synthetic trees in the artifact contract's shape
 # (packages/docs/tests/report/README.md), built from the repository's own
 # policy.ts matrix. A failed attempt carries, as Playwright's does, a PNG
-# screenshot, video.webm, error-context.md and trace.zip. A control first
-# runs the repository validator on each: the publisher's rejections below
-# are then its own, not the validator's, except for the invalid-evidence row
-# and the absolute path, which the validator would reject too. One fixture
-# renames the failing test to hold a backtick and a `|`: the validator admits
-# only policy.ts's names, so that row runs the real publisher with its
-# validator path pointed at a copy of the report tools whose policy.ts holds
-# that name.
+# screenshot, video.webm, error-context.md and trace.zip.
+#
+# A control first runs the repository validator on each fixture. The
+# publisher's rejections below are then its own, not the validator's, except
+# for the invalid-evidence row and the absolute path, which the validator would
+# reject too. One fixture renames the failing test to hold a backtick and a
+# `|`. The validator admits only policy.ts's names, so the row of that fixture
+# runs the real publisher with its validator path pointed at a copy of the
+# report tools whose policy.ts holds that name.
 #
 # Asserted: a passing and an assertion-failing report are published with the
-# exact bundle (run.json, completion.json, and every screenshot, video,
-# error context and trace the attempts reference) and the schemaVersion 3
-# receipt, a function of the report alone: its identity
-# is [attribute, outPath] and <obs> the first 32 hex of that identity's
-# compact JSON's SHA-256, so another build of the same report (a failed
-# aggregate, a skipped_local attribute) reproduces it byte for byte. A
-# repeat run is a no-op and a fresh destination receives identical bytes.
-# Every rejected run exits 1 with its exact message and leaves no receipt
-# or staging directory behind: another report's --out, a missing,
-# unfetchable or unrealisable report, a failed report outside a failed
-# event build (main mode, or a build nixbot records as succeeded), traversal,
-# absolute or symlinked
-# attachments (a screenshot, a video), a screenshot that is not PNG, a video
-# that is not EBML, a trace that is not a ZIP, an error context that is not
-# UTF-8 or holds a NUL, build/report identity mismatches, a wrong event
-# kind, malformed events and invalid evidence. Rows rejected from the event
+# exact bundle and the schemaVersion 3 receipt. The bundle is run.json,
+# completion.json, and every screenshot, video, error context and trace the
+# attempts reference. The receipt is a function of the report alone: its
+# identity is [attribute, outPath] and <obs> the first 32 hex of that
+# identity's compact JSON's SHA-256. So another build of the same report (a
+# failed aggregate, a skipped_local attribute) reproduces the receipt byte for
+# byte. A repeat run is a no-op and a fresh destination receives identical
+# bytes.
+#
+# Every rejected run exits 1 with its exact message and leaves no receipt or
+# staging directory behind. The rejected cases are:
+#   - another report's --out;
+#   - a missing, unfetchable or unrealisable report;
+#   - a failed report outside a failed event build (main mode, or a build
+#     nixbot records as succeeded);
+#   - traversal, absolute or symlinked attachments (a screenshot, a video);
+#   - a screenshot that is not PNG, a video that is not EBML, a trace that is
+#     not a ZIP, an error context that is not UTF-8 or holds a NUL;
+#   - build/report identity mismatches, a wrong event kind, malformed events
+#     and invalid evidence.
+#
+# Rows rejected from the event
 # alone make no API request. An attachment of any other extension (.txt) is
 # neither checked, uploaded, listed nor linked.
 #
 # Upload rows, each with its exact exit status, output lines, S3 requests
 # (method, key, Content-Type, status, credential scope and prefix), comments
 # and marker: main uploads to ttl-90d/v1/<obs>/ receipt last and never
-# comments, and another main build of the same report writes nothing. A
-# pull request build first probes ttl-90d/v1/ for main's receipt of its
-# report with a read-only credential:
-# present, it is unaffected and uploads nothing; absent, it uploads to
+# comments, and another main build of the same report writes nothing.
+#
+# A pull request build first probes ttl-90d/v1/ for main's receipt of its
+# report with a read-only credential. When the receipt is present, the build is
+# unaffected and uploads nothing. When it is absent, the build uploads to
 # ttl-30d with a credential confined to ttl-30d/, upserts one marker comment
-# and records a `current` marker at ttl-30d/pr/<n>.json; a probe failure
-# names its key. The comment is asserted byte for byte: its failed-attempt
-# table, collapsed in a <details> element under a summary naming each
-# failing test (at most three, then how many more) with each browser's
-# failed attempts out of its attempts, links each attempt's screenshot,
-# video, context and trace (the trace through trace.playwright.dev with the
-# URI-encoded Worker URL), only for the files published, with the test name
-# sanitised; a recovered attempt is still listed, and a report without a
-# failed attempt says `No failed attempts.`. Retries and later builds of one
-# report write no new objects. A reverted pull request supersedes its
-# current comment once. The stub
-# accepts only requests SigV4-signed with a temporary credential minted from
-# the parent secret, enforces the token's scope and prefixPaths (negative
-# controls sign their own read-only and ttl-30d credentials), no pull request
-# row ever writes into ttl-90d, and no request in any row carries the parent
-# secret. Other builds land under ttl-90d without probe or comment; a failed
-# PUT names its key and writes no receipt; a corrupted remote receipt
+# and records a `current` marker at ttl-30d/pr/<n>.json. A probe failure names
+# its key.
+#
+# The comment is asserted byte for byte. Its failed-attempt table is collapsed
+# in a <details> element under a summary naming each failing test (at most
+# three, then how many more) with each browser's failed attempts out of its
+# attempts. The table links each attempt's screenshot, video, context and trace
+# (the trace through trace.playwright.dev with the URI-encoded Worker URL),
+# only for the files published, with the test name sanitised. A recovered
+# attempt is still listed, and a report without a failed attempt says
+# `No failed attempts.`.
+#
+# Retries and later builds of one report write no new objects. A reverted pull
+# request supersedes its current comment once.
+#
+# The stub accepts only requests SigV4-signed with a temporary credential
+# minted from the parent secret, and enforces the token's scope and prefixPaths
+# (negative controls sign their own read-only and ttl-30d credentials). No pull
+# request row ever writes into ttl-90d, and no request in any row carries the
+# parent secret. Other builds land under ttl-90d without probe or comment; a
+# failed PUT names its key and writes no receipt; a corrupted remote receipt
 # conflicts; missing R2 variables or NIXBOT_API_URL (main) fail before any
 # request.
 #
 # One run per settled pull request build: `event` takes both pull_request
 # and build_finished, and rejects any other kind. A pull_request event of a
-# succeeded build publishes as the affected row does. nixbot reuses a
-# terminal build for a head commit with an identical tree, so the event's
-# build rev may differ from pullRequest.headRev: the comment then names both
-# ("reused for head ..., same tree"), every marker records `head` (the build
-# rev when the event has no headRev), and a reused build of main's report
-# supersedes a current comment.
+# succeeded build publishes as the affected row does.
+#
+# For a head commit with an identical tree nixbot reuses a terminal build, so
+# the event's build rev may differ from pullRequest.headRev. The comment then
+# names both ("reused for head ..., same tree"). Every marker records `head`
+# (the build rev when the event has no headRev), and a reused build of main's
+# report supersedes a current comment.
 #
 # A failed build that stopped before producing the report (evaluation
 # failed with no attributes, or the report attribute failed or
 # dependency_failed) declines: `no report (build N: <status>)`, exit 0,
 # nothing published. For a pull request with a current comment it posts the
 # exact superseded body naming both revs and writes a superseded marker with
-# a null obs, which later decline, unaffected and affected runs parse; an
-# affected run replaces it with a current marker. Without a marker it stays
-# silent.
+# a null obs. Later runs parse that marker, whether they decline, are
+# unaffected or are affected, and an affected run replaces it with a current
+# one. Without a marker a declined build stays silent.
 #
 # Rendered views: a report whose passing attempt references view-fleet and
 # view-network screenshots at Playwright's hashed attachment paths
 # (attachments/view-fleet-<sha1>.png) gets a `Rendered views` section after its
 # failed-attempt result, asserted byte for byte. The base is the report
 # nixbot built for the base revision, read from ttl-90d with the read-only
-# credential only. With a merge base (GitHub's compare API, stubbed) whose
-# report main never published, both base cells say so
-# (pr-views-unpublished-base); with a merge base whose report a real main
-# run published carrying a view-fleet screenshot only, under another hash,
-# so the match is by view name without the hash, the fleet row shows the base
-# image and the network row says the base report has none (pr-views-base);
-# without a merge base, the newest of main's commits whose report is
-# published is the base (pr-views-main-fallback); a report without views
-# gets no section and makes no base request (pr-views-none).
+# credential only. The rows are:
+#   - with a merge base (GitHub's compare API, stubbed) whose report main never
+#     published, both base cells say so (pr-views-unpublished-base);
+#   - with a merge base whose report a real main run published carrying a
+#     view-fleet screenshot only, the fleet row shows the base image and the
+#     network row says the base report has none (pr-views-base). That
+#     screenshot has another hash, so the match is by view name without the
+#     hash;
+#   - without a merge base, the newest of main's commits whose report is
+#     published is the base (pr-views-main-fallback);
+#   - a report without views gets no section and makes no base request
+#     (pr-views-none).
 { ... }:
 {
   perSystem =
@@ -172,10 +188,10 @@
       evidenceOrigin = "https://evidence.vanixiets.net/vanixiets/browser-evidence";
 
       # node fixture.mjs <variant> <out> <policy.ts>: one synthetic report.
-      # The reader journey of the first project carries the failed attempt,
-      # retried to a pass (flaky) in `passing` and `recovered` (the same
-      # report under another store path, which main has not published) and
-      # final everywhere else it fails; in `cap` instead the first four cases
+      # The reader journey of the first project carries the failed attempt. It
+      # is retried to a pass (flaky) in `passing` and `recovered` (the same
+      # report under another store path, which main has not published), and
+      # final everywhere else it fails. In `cap` instead the first four cases
       # fail in every project. `steady` passes at the first attempt, so it
       # has no attachments. `views` and `base-views` pass as `steady` does,
       # but the passing attempt of one Chromium case (the fleet-topology
@@ -397,10 +413,10 @@
           }/policy.ts"
       );
 
-      # The stub's S3 endpoint stands in for R2 at a path prefix: it accepts
+      # The stub's S3 endpoint stands in for R2 at a path prefix. It accepts
       # only requests SigV4-signed with a temporary credential whose session
       # token is an HS256 JWT signed by the parent secret, with the claims
-      # authenticate-r2-temp-credentials.mdx sets, and refuses (403) keys
+      # authenticate-r2-temp-credentials.mdx sets. It refuses (403) keys
       # outside the token's prefixPaths and writes (PUT, DELETE) under an
       # object-read-only scope, as R2 does. Every S3 request is logged with
       # the scope and prefixPaths of its credential (null when refused
@@ -2264,11 +2280,11 @@
             rm -rf "$objects"
             mv "$TMPDIR/objects.v3" "$objects"
 
-            # 8 pr-credential-confinement, the program's half: across every
-            # pull request row, ttl-90d was only read (HEAD, or GET for a
+            # 8 pr-credential-confinement, the program's half, across every
+            # pull request row: ttl-90d was only read (HEAD, or GET for a
             # base report's views) and only with the read-only credential,
-            # every other request used the ttl-30d read-write one, and
-            # ttl-90d still holds exactly main's objects.
+            # and every other request used the ttl-30d read-write one. After
+            # those rows ttl-90d still holds exactly main's objects.
             name=pr-credential-confinement
             jq -se --arg ttl90 "$ttl90/" --arg ttl30 "$ttl30/" '
               [.[] | select(.row | startswith("pr-"))]

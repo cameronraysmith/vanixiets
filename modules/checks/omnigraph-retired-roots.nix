@@ -4,31 +4,40 @@
 #
 # A root is in use while a host serves it, from the bucket or from its disk
 # under the same name, or while it is kept as the way back
-# (flake.lib.omnigraphClusterRoots.rollback). Every host that serves a root
-# in the bucket or under localDirectory asserts at evaluation, in the
-# omnigraph module, that the retired list leaves its root alone, so a host
-# configured onto a retired root fails to evaluate. This check holds the
-# rollback roots and magnetite's root to the same rule, and shows on fixed
-# lists that each way of reaching a kept root is reported: the kept root
-# itself listed as retired, and a retired root whose data or marker prefix
-# shares objects with the kept root's; while the separators keep
-# `cookbooks-f17` from reaching `cookbooks-f17-r2`. It also pins the two
-# prefixes a retired root's rules delete.
+# (flake.lib.omnigraphClusterRoots.rollback).
 #
-# It pins uriIn and rootOf for both root stores, and reads magnetite on
-# both: as committed, on the store flake.lib.omnigraphClusterRoots.stores
-# names for it, and on the other one, through extendModules with
-# vanixiets.omnigraphRootStore forced to it and the notified units set to
-# magnetite's row of flake.lib.observabilityHostsFor on that store, which
-# is what the otel-collector agent role sets once `stores` names it. On
-# each it reads only the values the way between the stores has failed on:
-# the storage URI, omnigraph-server's R2 environment and environment file,
-# the omnigraph-r2 generator, the backup's option, whether the backup's
-# textfile is among the files the textfile directory's activation keeps
-# (vanixiets.nodeExporter.textfiles), which local-root units
-# are notified, and for each notified unit whether it is a service with an
-# ExecStart, as the agent role asserts. It reads none of magnetite's
-# assertions, whose evaluation all of them force, so the rest of the
+# Every host that serves a root in the bucket or under localDirectory asserts
+# at evaluation, in the omnigraph module, that the retired list leaves its root
+# alone, so a host configured onto a retired root fails to evaluate. This check
+# holds the rollback roots and magnetite's root to the same rule. It also shows
+# on fixed lists that each way of reaching a kept root is reported: the kept
+# root itself listed as retired, and a retired root whose data or marker prefix
+# shares objects with the kept root's. The lists show too that the separators
+# keep `cookbooks-f17` from reaching `cookbooks-f17-r2`. The check also pins the
+# two prefixes a retired root's rules delete.
+#
+# It pins uriIn and rootOf for both root stores, and reads magnetite on both:
+#   - as committed, on the store flake.lib.omnigraphClusterRoots.stores names
+#     for it;
+#   - on the other store, through extendModules with
+#     vanixiets.omnigraphRootStore forced to that store and the notified units
+#     set to magnetite's row of flake.lib.observabilityHostsFor on it, which is
+#     what the otel-collector agent role sets once `stores` names it.
+#
+# On each store it reads only the values the way between the stores has failed
+# on:
+#   - the storage URI;
+#   - omnigraph-server's R2 environment and environment file;
+#   - the omnigraph-r2 generator;
+#   - the backup's option;
+#   - whether the backup's textfile is among the files the textfile directory's
+#     activation keeps (vanixiets.nodeExporter.textfiles);
+#   - which local-root units are notified;
+#   - for each notified unit, whether it is a service with an ExecStart, as the
+#     agent role asserts.
+#
+# The check reads none of magnetite's assertions, because reading one evaluates
+# all of them, which costs too much on every pull request. So the rest of the
 # assertion set on the other store is not checked here.
 { self, lib, ... }:
 {
