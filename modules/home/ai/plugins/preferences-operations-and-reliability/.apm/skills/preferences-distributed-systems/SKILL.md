@@ -15,7 +15,7 @@ Name the authority in the design before choosing any technology.
 |---|---|---|
 | **The service's database**, with events as notifications. The default | Current state is what matters | History has to be added; state and message must be saved together (next section) |
 | **Event log as authority** | The history itself is required: an audit, questions about the past | Reads go through projections that lag behind, and old event types stay readable forever |
-| **Both**: a log for recovery, state for operation | Long-running work that must resume after a crash | Log and state must be written atomically; prefer an existing engine for durable workflows (which one, and how ready it is: `preferred-stack`) |
+| **The run's log as authority**, with the state for operation derived from it | Long-running work that must resume after a crash | Log and state must be written atomically; prefer an existing engine for durable workflows (which one, and how ready it is: `preferred-stack`) |
 
 With the event log as authority, a command is decided on state rebuilt from the log, never on a projection, and appended against the version it was decided on (`preferences-event-sourcing`).
 
@@ -74,7 +74,7 @@ COMMIT;
 ```
 
 - `caller`, `operation` and `key` are `NOT NULL`, because two rows with a `NULL` there do not conflict.
-- An overlapping request with the same key waits at the `INSERT` until the first one commits or rolls back.
+- In PostgreSQL, an overlapping request with the same key waits at the `INSERT` until the first one commits or rolls back.
   Looking the key up first and storing it afterwards lets both run.
 - The key counts for one caller and one operation, so that nobody receives another caller's result.
 - Store results that are final, refusals included.
