@@ -37,11 +37,12 @@
 #   they mean the fan-out refused spans at otlp/local. The lines are
 #   rendered only where the list is non-empty.
 # - C5 memory (darwin, with `darwinMemory` = { launchctl; top; limits; }):
-#   launchd bounds no memory, so each label of `limits` whose job prints a
-#   pid in `launchctl print system/<label>` has its physical footprint read
-#   from the MEM field of `top -l 1 -pid <pid> -stats pid,mem` (a number with
-#   a B, K, M or G suffix and an optional trailing + or -), and fails above
-#   its limit in bytes, the NixOS MemoryMax analogue. The footprint is the
+#   launchd bounds no memory. The clause therefore reads the physical
+#   footprint of each label of `limits` whose job prints a pid in
+#   `launchctl print system/<label>`, and a label fails above its limit in
+#   bytes, the NixOS MemoryMax analogue. The footprint comes from the MEM
+#   field of `top -l 1 -pid <pid> -stats pid,mem` (a number with a B, K, M or
+#   G suffix and an optional trailing + or -). The footprint is the
 #   kernel's own accounting (jetsam's, Activity Monitor's), where the
 #   resident size also counts the mapped binary's file-backed pages; top is
 #   setuid root, so the envelope's unprivileged user reads it for root's
@@ -59,8 +60,8 @@
 # With `budget` = { storeUrl; notifiedUnits; databases; } (the ingress host,
 # S4 design D8), a run whose minute is 00 (OTEL_ENVELOPE_MINUTE, default the
 # UTC minute of OTEL_ENVELOPE_NOW, itself default `date -u +%s`, both read
-# before C1) or with OTEL_ENVELOPE_FORCE_HOURLY=1 is a budget run: it also
-# judges the store as its read-only `regulator`, through
+# before C1) or with OTEL_ENVELOPE_FORCE_HOURLY=1 is a budget run. A budget
+# run also judges the store as its read-only `regulator`, through
 # flake.lib.greptimedbSql, whose failure (no answer, an error, a missing
 # table, no rows) fails the clause that sent the query:
 #
@@ -74,16 +75,19 @@
 #   one metric in the last hour. A column within the limit across all
 #   metrics is within it for each, so only a column above it is grouped by
 #   metric; an agent table is named `agent.<table>`.
-# - B3 per-host: a host with over budget.processNames
-#   process_executable_name values standing, stored in at least
-#   budget.processStandingMinutes minutes of the last hour, or over
-#   budget.processNamesDaily of them at all in the last 24 h, over
-#   OTEL_ENVELOPE_MAX_UNITS (default budget.units) systemd_unit_name values
-#   other than notifier instances, or over budget.launchdLabels
-#   launchd_label values in the last hour; the launchd count is skipped,
-#   with a note, while no table carries that label. A build runs dozens of
-#   programs for a few minutes each; only the daily limit counts those, and
-#   names that change with each launch once the host passes it.
+# - B3 per-host: a host that exceeds one of these limits:
+#   - budget.processNames: process_executable_name values standing, stored in
+#     at least budget.processStandingMinutes minutes of the last hour;
+#   - budget.processNamesDaily: process_executable_name values at all in the
+#     last 24 h;
+#   - OTEL_ENVELOPE_MAX_UNITS (default budget.units): systemd_unit_name values
+#     in the last hour, other than notifier instances;
+#   - budget.launchdLabels: launchd_label values in the last hour.
+#
+#   The launchd count is skipped, with a note, while no table carries the
+#   label launchd_label. A build runs dozens of programs for a few minutes
+#   each; only the daily limit counts those, and names that change with each
+#   launch once the host passes it.
 # - B4 notifier-instances: an `observability-notify@<unit>.service.service`
 #   instance stored for a host whose `notifiedUnits` lacks `<unit>`.
 # - B5 devloop-rows: over budget.devloopRows rows in devloop's tables with a
@@ -94,8 +98,9 @@
 # Every run with `budget`, budget run or not, also judges:
 #
 # - B1 to B6 carried: a run that is not a budget run repeats each clause the
-#   last budget run failed, with its message, so the failure episode lasts
-#   until a budget run passes it rather than ending at the next run with a
+#   last budget run failed, with its message. The failure episode
+#   therefore lasts until a budget run passes the clause rather
+#   than ending at the next run with a
 #   false RESOLVED (review F1).
 # - B0 budget-run: the last budget run was over 65 min ago, the hourly
 #   calendar's 60 plus the timer's 1 min accuracy and a run's own minutes. A
@@ -107,10 +112,11 @@
 # StateDirectory sets on NixOS and the launchd job's EnvironmentVariables on
 # darwin. $STATE_DIRECTORY/state holds one `<key> <value>` line per loss series,
 # keyed without the labels that change at every collector start, plus
-# `telemetry 0|1` and `down:<target> 0|1`, and with `budget` one
+# `telemetry 0|1` and `down:<target> 0|1`. With `budget` it also holds one
 # `budget:<clause> ok|FAIL <message>` line per budget clause (its spaces as
-# `:`), `budget-run <epoch>` or, before the first, `budget-since <epoch>`; it
-# is replaced as a whole at the end of each run.
+# `:`), and `budget-run <epoch>` or, before the first budget run,
+# `budget-since <epoch>`. The file is replaced as a whole at the end of each
+# run.
 # checks.x86_64-linux.otel-envelope replaces each line marked
 # `# mutant: <name>`, in the script or in this file, and requires that
 # mutant's case to fail.
@@ -132,9 +138,9 @@ let
   flakeLib = config.flake.lib;
 
   # C2 does not probe the agent-session collector's telemetry, which the
-  # host collector scrapes only for Langfuse's counters: that collector's
-  # own envelope judges it, so its outage does not hold the host's fleet
-  # envelope failed and mute a fleet failure behind it
+  # host collector scrapes only for Langfuse's counters. The agent-session
+  # collector's own envelope judges it, so an outage of that collector does
+  # not hold the host's fleet envelope failed and mute a fleet failure behind it
   # (darwin-agent-session-telemetry design D18; operator, 2026-11-24).
   # mutant: nixGrpcDaemonExemptEverywhere
   c2Exempt = [ "otelcol-agent-session" ];
