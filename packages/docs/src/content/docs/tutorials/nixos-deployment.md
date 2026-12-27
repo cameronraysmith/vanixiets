@@ -71,7 +71,7 @@ Cloud VMs cost money when running.
 The infrastructure uses toggle patterns to enable/disable machines:
 
 ```nix
-# In modules/terranix/hetzner.nix or gcp.nix
+# In modules/lib/cloud-machines.nix
 cinnabar.enabled = true;   # Always on - zerotier controller
 electrum.enabled = false;  # Disabled by default - enable when needed
 galena.enabled = false;    # Enable when needed
@@ -432,11 +432,12 @@ Let's understand the multi-cloud strategy.
 Hetzner provides cost-effective European hosting:
 
 ```nix
-# modules/terranix/hetzner.nix
-resource.hcloud_server.cinnabar = {
-  server_type = "cx22";  # 2 vCPU, 4GB RAM, ~$5/month
-  location = "fsn1";     # Falkenstein, Germany
-  image = "ubuntu-24.04";
+# modules/lib/cloud-machines.nix
+hetzner.cinnabar = {
+  enabled = true;
+  serverType = "cx43";  # 8 vCPU, 16GB RAM
+  location = "fsn1";    # Falkenstein, Germany
+  image = "debian-12";
 };
 ```
 
@@ -450,13 +451,11 @@ Use Hetzner for:
 GCP provides access to GPUs and burst compute:
 
 ```nix
-# modules/terranix/gcp.nix
-resource.google_compute_instance.galena = {
-  machine_type = "e2-standard-8";  # 8 vCPU, 32GB RAM
-  zone = "us-west1-b";
-
-  # Toggle pattern
-  count = var.galena_enabled ? 1 : 0;
+# modules/lib/cloud-machines.nix
+gcp.galena = {
+  enabled = false;  # Toggle pattern
+  machineType = "e2-standard-8";  # 8 vCPU, 32GB RAM
+  zone = "us-central1-b";
 };
 ```
 
@@ -471,7 +470,7 @@ The toggle pattern prevents surprise bills:
 
 ```bash
 # Disable expensive resources when not needed
-# In gcp.nix, set: scheelite.enabled = false
+# In modules/lib/cloud-machines.nix, set: scheelite.enabled = false
 
 # Then plan, review, and apply
 just terraform plan

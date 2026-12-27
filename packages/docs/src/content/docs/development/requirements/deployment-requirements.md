@@ -366,11 +366,8 @@ launchctl list | grep <service>  # darwin
 
 **Example** (zerotier deployment across several machines):
 ```bash
-# Generate vars for all hosts
-# NixOS VPS: cinnabar (controller), electrum, galena, scheelite (peers)
-# Darwin: stibnite, rosegold, argentum (peers); blackphos is a reserved name with
-# no machine, so it is neither generated for nor deployed
-for host in cinnabar electrum galena scheelite stibnite rosegold argentum; do
+# Generate vars for the NixOS hosts: cinnabar (controller), electrum, galena, scheelite (peers)
+for host in cinnabar electrum galena scheelite; do
   clan vars generate $host
 done
 
@@ -382,10 +379,12 @@ clan machines update electrum
 clan machines update galena
 clan machines update scheelite
 
-# Deploy Darwin peers
-clan machines update stibnite
-clan machines update rosegold
-clan machines update argentum
+# On each Mac (stibnite, rosegold, argentum), join the network by hand
+sudo zerotier-cli join <network-id>
+
+# Record the Mac's ZeroTier address and member ID in modules/lib/hosts.nix,
+# then deploy the controller again, which admits it as an external member
+clan machines update cinnabar
 
 # Verify zerotier network
 zerotier-cli listnetworks

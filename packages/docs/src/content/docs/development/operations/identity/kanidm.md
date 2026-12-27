@@ -57,7 +57,7 @@ Notes on each step:
   Deliver the raw reset URL through Signal, iMessage, an in-person QR scan, or encrypted email.
   Enclosing it in an encrypted, one-time `https://yopass.se` share is also accepted practice; give the intended recipient the share link and do not record either bearer link in logs or tickets.
   Do not send the raw reset URL through plain SMS, plain email, Slack, Discord, or another logged channel.
-  The default reset-token TTL is 3600 seconds; for a longer window pass seconds explicitly, for example `kanidm person credential create-reset-token <user> 86400` for 24 hours.
+  The reset token is valid for 3600 seconds by default; for a longer window pass `--ttl` with the seconds, for example `--ttl 86400` for 24 hours, which is the most the server grants.
   The wrapper does not extend the Kanidm token's expiry, and the recipient must redeem the reset URL before it expires.
 - The user opens the URL in their own browser and registers a passkey. The household policy is passkey-only for kanidm credentials, because passkeys are phishing-resistant and WebAuthn is broadly supported on modern devices. If a password recovery rail is ever needed, the admin uses the `kanidmd recover-account` disaster-recovery path described in the next section rather than provisioning a per-user password.
 - `group add-members matrix_users` is what actually grants the new user matrix scope. Without it, the OIDC SSO flow from synapse to kanidm completes the user authentication, but kanidm denies the OAuth2 scope request, and the user sees an "Access Denied" page with an Operation ID. Group membership is managed operationally rather than declaratively because per-user declarative entries are destructive on re-provision (see the "Why operational, not declarative" section below).
@@ -87,7 +87,8 @@ The disaster-recovery path is `kanidmd recover-account`:
 
 ```bash
 ssh magnetite.vanixiets.internal
-sudo /run/current-system/sw/bin/kanidmd recover-account <user>
+# The path of kanidmd is taken from the service.
+sudo "$(systemctl cat kanidm | sed -n 's|^ExecStart=\(/[^ ]*/kanidmd\) .*|\1|p')" recover-account -c /etc/kanidm/server.toml <user>
 # Outputs a one-time recovery password. Hand to the user via a secure channel.
 ```
 
