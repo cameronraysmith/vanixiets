@@ -4,7 +4,7 @@
 # Usage: machine-key-guard <host> <expected-public-key> [--dry]
 # Exit 0 when the installed key file holds one identity whose public key equals
 # the expected one, or two of which the first is post-quantum and has the
-# expected public key; 1 otherwise (with a message naming the command that
+# expected public key. Exit 1 otherwise (with a message naming the command that
 # installs the key on that host). Prints public keys only.
 # MACHINE_KEY_FILE overrides the key path (default /var/lib/sops-nix/key.txt).
 #

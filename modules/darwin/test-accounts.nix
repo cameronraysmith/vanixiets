@@ -2,7 +2,7 @@
 # imported by darwin-workstation. For each record of the host it declares the
 # account to nix-darwin, adds its uid to the integration's activation-time
 # comparison, removes it from admin at each activation and warns while it
-# holds a SecureToken; a host without a record gets none of these.
+# holds a SecureToken. A host without a record gets none of these.
 # fleetObligations.testAccounts judges each record on every darwin machine
 # check, and checks.x86_64-linux.test-account-obligations runs that judge
 # over a fixture and one mutant per clause.
@@ -18,7 +18,7 @@ let
 
   # nix-darwin has no supplementary-group option, and declaring
   # users.groups.admin would make it own a system group, so a snippet removes
-  # the membership; under set -e a failing dseditgroup stops the activation
+  # the membership. Under set -e a failing dseditgroup stops the activation
   # before the deploy record (activationOrder.testAccounts precedes
   # activationOrder.deployRecord).
   adminRemovalFor = account: ''
@@ -55,12 +55,13 @@ let
     );
 
   # The judge of a host's configuration against `registry`, the host's
-  # flake.fleet.hosts.<host>.testAccounts: the aspect's records must equal
-  # it, and for each record, one line per broken clause: (1) the recorded uid
-  # is the account's and no other account's; (2) the account is outside the
-  # home-manager integration; (3) the activation removes it from admin and no
-  # Nix trust, sudo rule or declared group reaches it; (4) the Mac installs
-  # every application of its Dock list.
+  # flake.fleet.hosts.<host>.testAccounts. The aspect's records must equal
+  # `registry`. For each record, the judge gives one line per broken clause:
+  # - (1) the recorded uid is the account's and no other account's;
+  # - (2) the account is outside the home-manager integration;
+  # - (3) the activation removes it from admin and no Nix trust, sudo rule or
+  #   declared group reaches it;
+  # - (4) the Mac installs every application of its Dock list.
   failuresFor =
     registry: name: hostConfig:
     let

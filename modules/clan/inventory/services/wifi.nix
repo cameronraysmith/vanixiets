@@ -5,8 +5,8 @@
 # pyrite`. The SSID is a var alongside the PSK because the NetworkManager profile
 # the service emits is a world-readable store path. Both are repository state
 # rather than machine state because the install path is re-runnable and starts by
-# blkdiscarding the disk, so anything kept on the machine is destroyed on every
-# re-install and the machine must associate with nothing typed into it. "fleet"
+# blkdiscarding the disk. Every re-install therefore destroys anything kept on
+# the machine, and the machine must associate with nothing typed into it. "fleet"
 # is this instance's identifier for the network, not the SSID. Members are the
 # enrolled NixOS laptops of flake.fleet.hosts; an unenrolled host is left out
 # because it cannot decrypt the shared vars at deploy.

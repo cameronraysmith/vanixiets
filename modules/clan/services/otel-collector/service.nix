@@ -4,17 +4,17 @@
 # Both roles' NixOS fragments merge into one services.opentelemetry-collector,
 # because the NixOS module runs one collector per host. On magnetite, which
 # holds both roles, the agent pipelines export to an in-process `forward`
-# connector that the ingress pipelines receive from; every other agent host
+# connector that the ingress pipelines receive from. Every other agent host
 # exports over mutual TLS to the ingress's otlp/mesh receiver on magnetite's
 # ZeroTier address (S4 design D2, D3). The ingress converts
-# exponential histograms while the store is below 1.3.0 (ADR-001 R1.2), routes
-# metrics on the `vanixiets.database` resource attribute and logs on it and
-# `vanixiets.table`, and writes each database, and each devloop table, through
+# exponential histograms while the store is below 1.3.0 (ADR-001 R1.2), and
+# routes metrics on the `vanixiets.database` resource attribute and logs on it
+# and `vanixiets.table`. It writes each database, and each devloop table, through
 # its own otlp_http exporter with a persistent queue, authenticating as the
 # store's write-only `collector` user.
 #
 # The fragments are plain NixOS modules, flake.modules.nixos.otel-collector-
-# agent and -ingress, so the container test imports them without clan; only
+# agent and -ingress, so the container test imports them without clan. Only
 # the clan roles read `vanixiets.secrets`: the agent role's otel-ca and
 # otel-cert entries and the ntfy-alerter token on every host of
 # flake.lib.observabilityHosts, and the ingress role's collector password.
@@ -249,8 +249,9 @@ in
             # the fragment's OTEL_CERT_SHA256 reloads the agent on a reissue.
             # Where the row sets agentTelemetry, the agent-session daemon's
             # own account _otelagent, so that only it can read the Langfuse
-            # keys, as only otel-agent-session.service loads them on NixOS;
-            # the client key both collectors present is then group _otelcert's
+            # keys, as only otel-agent-session.service loads them on NixOS.
+            # With agentTelemetry set, the client key both collectors present
+            # is group _otelcert's
             # at 0440 (darwin-agent-session-telemetry design D3, D5).
             darwinModule =
               {

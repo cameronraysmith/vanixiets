@@ -25,7 +25,7 @@
 #   directories, as a boot task it waits for (strings of /sbin/launchd on
 #   macOS 26.7.1). Should it run after the mount, its walk uses FTS_XDEV and
 #   rmdir, which neither enters nor removes a mounted RAM disk
-#   (system_cmds-550.10 dirhelper.tproj/dirhelper.c:192-260); the daily
+#   (system_cmds-550.10 dirhelper.tproj/dirhelper.c:192-260). The daily
 #   cleanup deletes only regular files it reaches without crossing a mount.
 # - /Users and /Library/LaunchDaemons share the Data volume, so the age key
 #   file is readable whenever this plist has been loaded; a missing key fails

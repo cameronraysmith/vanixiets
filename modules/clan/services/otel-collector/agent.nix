@@ -2,7 +2,7 @@
 # clan agent role imports on each collecting host (see service.nix).
 #
 # The agent imports the failure notifier, flake.modules.nixos.observability-
-# notify (modules/nixos/observability-notify.nix); the agent role lists the
+# notify (modules/nixos/observability-notify.nix). The agent role lists the
 # host's notified units from flake.lib.observabilityHosts, and imports the
 # agent fragment only where the host's `collect` is true (S4 design D6).
 #
@@ -306,9 +306,9 @@ in
                   }
                 ];
                 # A process whose comm fills the kernel's 15 bytes is named by
-                # the base of its argv[0] (gopsutil@v4.26.5:process/process_linux.go:847-860),
-                # which a process that rewrites its title, as Chromium does,
-                # fills with its whole command line. Cut the name at its first
+                # the base of its argv[0] (gopsutil@v4.26.5:process/process_linux.go:847-860).
+                # A process that rewrites its title, as Chromium does, fills
+                # argv[0] with its whole command line. Cut the name at its first
                 # space, so that no command line reaches the store (ADR-004's
                 # label bans) or mints a series per launch.
                 "transform/process-name".metric_statements = [
@@ -570,11 +570,11 @@ in
           };
         }
 
-        # Every agent host's record files into their devloop tables: the
-        # deploy record into devloop.deploy_record, with the receiver id and
-        # settings magnetite has used since S2, so its stored offset carries
+        # Every agent host's record files into their devloop tables. The
+        # deploy record goes into devloop.deploy_record, with the receiver id
+        # and settings magnetite has used since S2. Its stored offset therefore carries
         # over (S4 design D5), and whatever a host adds to devloopRecordFiles,
-        # as pyrite adds the weekly runtime-test results
+        # as pyrite adds the weekly runtime-test results, goes into the table its entry names
         # (declare-test-size-classes design D11). On an ingress host the
         # records reach the store only through `logs/ingress`, which exists
         # where the store declares the devloop pipelines; without it,
@@ -758,17 +758,17 @@ in
         # Agent sessions' telemetry, where the host table sets agentTelemetry
         # (agent-session-telemetry design D3, D8, D14, D15), in a collector
         # unit of its own, otel-agent-session.service, so that agent traffic
-        # can cost only agent telemetry: `otlp/local` on loopback feeds
-        # exactly the three agent-session pipelines, each of which drops
+        # can cost only agent telemetry. `otlp/local` on loopback feeds
+        # exactly the three agent-session pipelines. Each of them drops
         # every service, metric, event, span key and key off schema.nix's
-        # agentSession allow-list (events and spans then cut every kept value
-        # to 64 KiB and mask credential shapes in it) before it stamps the
-        # host and the routing attributes. Its settings are
-        # flake.lib.agentSessionCollector's (modules/lib/
-        # agent-session-collector.nix) for this host, with the credentials
-        # the unit loads; it exports over mTLS with the host's otel-cert:
-        # elsewhere to otlp/mesh like the host's collector, on the ingress
-        # host to its loopback receiver otlp/loopback.
+        # agentSession allow-list before it stamps the host and the routing
+        # attributes. Between those two steps, the event and span pipelines
+        # cut every kept value to 64 KiB and mask credential shapes in it.
+        # The unit's settings are flake.lib.agentSessionCollector's
+        # (modules/lib/agent-session-collector.nix) for this host, with the
+        # credentials the unit loads. The unit exports over mTLS with the host's
+        # otel-cert: elsewhere to otlp/mesh like the host's collector, on the
+        # ingress host to its loopback receiver otlp/loopback.
         (lib.mkIf agentTelemetry (
           let
             langfuse = config.vanixiets.otelCollector.langfuse;
@@ -1040,10 +1040,10 @@ in
         })
 
         # F78: on 2026-11-19 at 03:09:10Z a deploy stopped the collector and
-        # PostgreSQL in one transaction with no ordering between them;
+        # PostgreSQL in one transaction with no ordering between them.
         # PostgreSQL's fast shutdown closed the sqlquery receivers'
-        # connections at 03:09:11.10, and their shutdown then wrote to the
-        # closed sockets, so the collector exited 1 ("failed to shutdown
+        # connections at 03:09:11.10. The receivers' shutdown then wrote to
+        # the closed sockets, so the collector exited 1 ("failed to shutdown
         # pipelines: write unix @->/run/postgresql/.s.PGSQL.5432: write:
         # broken pipe", twice) and posted a FAILED notice. After= makes
         # systemd stop the collector before PostgreSQL, and start it after.

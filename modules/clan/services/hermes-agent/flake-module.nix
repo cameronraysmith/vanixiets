@@ -172,10 +172,10 @@ in
 
                 # ─── secrets → environmentFiles adapter (nix-gyy.3) ─────────
                 # A wrapper that exports each secret at exec (export
-                # VAR="$(cat path)") does NOT work for hermes-agent: upstream's activation script
-                # cat-appends each environmentFiles entry into
-                # ${stateDir}/.hermes/.env (see nixosModules.nix:826-838) which
-                # load_hermes_dotenv() reads at python startup. systemd
+                # VAR="$(cat path)") does NOT work for hermes-agent, because upstream's
+                # activation script cat-appends each environmentFiles entry into
+                # ${stateDir}/.hermes/.env (see nixosModules.nix:826-838).
+                # load_hermes_dotenv() reads that file at python startup. systemd
                 # EnvironmentFile= is not consulted.
                 #
                 # Contract for the secret entries' output (enforced in nix-gyy.4):
@@ -194,7 +194,7 @@ in
 
                 # nixpkgs rolled patchelf back from 0.19.2 to 0.15.2, but upstream's
                 # nix/pm-packages.nix applies the 0.19-only fix for NixOS/patchelf#674
-                # (patchelf#672) unconditionally, and it does not apply to 0.15.2, so
+                # (patchelf#672) unconditionally. That fix does not apply to 0.15.2, so
                 # every pm package and its consumers (hermes-agent, hermes-tui, web,
                 # webapp) fail to build. 0.15.2 predates the regression the patch
                 # fixes, so below 0.19 the pm packages are rebuilt with an unpatched
@@ -259,7 +259,7 @@ in
                         retention_days = 90; # upstream's documented suggested value
                       };
                       lsp.install_strategy = "manual"; # upstream default "auto" leaks into sealed nix venv
-                      security.allow_lazy_installs = false; # sealed nix venv — lazy installs fail; disable cleanly
+                      security.allow_lazy_installs = false; # sealed nix venv: lazy installs fail; disable cleanly
                       stt.enabled = false; # no whisper model bundled on cinnabar
                       kanban.dispatch_in_gateway = false; # kanban dispatcher ticks every 60s; unused on cinnabar
 
@@ -276,7 +276,7 @@ in
 
                       # Fallback chain triggers on HTTP 429 (post-retry-exhaustion), 5xx (post-retry),
                       # 401/403/404 (immediate). Turn-scoped (each new user message restarts from
-                      # primary). Re-uses OPENROUTER_API_KEY — no new credential class needed.
+                      # primary). Re-uses OPENROUTER_API_KEY, so no new credential class is needed.
                       # Per fallback-providers.md:32-44 valid shape: list of {provider, model} dicts.
                       fallback_providers = [
                         {
@@ -285,7 +285,7 @@ in
                         }
                       ];
 
-                      # Native matrix.* policy keys — gateway/config.py:1124-1143 YAML→env bridge.
+                      # Native matrix.* policy keys (gateway/config.py:1124-1143 YAML→env bridge).
                       # All values match upstream defaults for the single-user matrix-DM bot posture
                       # on cinnabar. Set explicitly so the modification touch-point is obvious; flip
                       # any of these here if behavior needs to change.
@@ -336,7 +336,7 @@ in
                   # extraDependencyGroups as the documented lever to add an
                   # optional group to the immutable venv (nix-setup.md:659).
                   # The journal's "Run: pip install mautrix[encryption]" hint is
-                  # unusable here — the Nix venv is sealed at build time.
+                  # unusable here, because the Nix venv is sealed at build time.
                   # firecrawl + fal: even via the Nous Tool Gateway
                   # (use_gateway=true) hermes builds the LOCAL backend client and
                   # re-points it at the gateway, so the client lib must be sealed
@@ -353,21 +353,21 @@ in
                     "voice"
                   ];
 
-                  # MATRIX_HOMESERVER and MATRIX_USER_ID are required for upstream's
-                  # pre-adapter gate at gateway/platforms/matrix.py:234-241
-                  # (check_matrix_requirements reads os.getenv("MATRIX_HOMESERVER", "")
-                  # directly; if empty returns False; adapter never created) and for the
-                  # unguarded overwrite at gateway/config.py:1400 (clobbers
-                  # config.platforms[MATRIX].extra["homeserver"] with empty env value;
-                  # symmetric overwrites for user_id/password/device_id at 1401-1411 all
-                  # have if-X-guards; only homeserver lacks one).
+                  # MATRIX_HOMESERVER and MATRIX_USER_ID are required for two places upstream.
+                  # The first is the pre-adapter gate at gateway/platforms/matrix.py:234-241:
+                  # check_matrix_requirements reads os.getenv("MATRIX_HOMESERVER", "")
+                  # directly, and if that is empty it returns False and the adapter is never
+                  # created. The second is the unguarded overwrite at gateway/config.py:1400,
+                  # which clobbers config.platforms[MATRIX].extra["homeserver"] with an empty
+                  # env value. The symmetric overwrites for user_id/password/device_id at
+                  # 1401-1411 all have if-X-guards; only homeserver lacks one.
                   #
                   # The declarative settings.platforms.matrix.extra.* block above is
-                  # currently INERT at runtime — it survives YAML parsing and the deep-
-                  # merge at gateway/config.py:759-779 but gets overwritten by
-                  # _apply_env_overrides before the adapter constructor's
+                  # currently INERT at runtime. It survives YAML parsing and the deep-
+                  # merge at gateway/config.py:759-779, but _apply_env_overrides
+                  # overwrites it before the adapter constructor's
                   # config.extra.get("homeserver") fallback path (matrix.py:328-329) ever
-                  # executes. We keep it as schema documentation, ready to become
+                  # executes. We keep the block as schema documentation, ready to become
                   # authoritative if upstream adds the missing guard at line 1400 and a
                   # YAML→env bridge symmetric to gateway/config.py:1124-1143.
                   #
@@ -426,10 +426,10 @@ in
                 # activation becomes a no-op instead of a corruption.
                 #
                 # This is a defect in the vendor's closed-source moshi-hook
-                # binary, not in hermes-agent: 0.3.16, 0.3.26 and 0.4.30 all
-                # corrupt the same input, and nix/configMergeScript.nix is
-                # byte-identical at the pinned rev, at v2026.9.14 and at
-                # upstream main. moshi-hook fixed it in 0.4.47, as verified
+                # binary, not in hermes-agent. The evidence is that moshi-hook
+                # 0.3.16, 0.3.26 and 0.4.30 all corrupt the same input, and that
+                # nix/configMergeScript.nix is byte-identical at the pinned rev,
+                # at v2026.9.14 and at upstream main. moshi-hook fixed it in 0.4.47, as verified
                 # against 0.4.55; the guard stays until a real hermes deploy
                 # on the fixed binary confirms it can go.
                 system.activationScripts =
@@ -546,14 +546,14 @@ in
                 # ─── Systemd hardening tuning for login-user posture (nix-gyy.5) ───
                 # Upstream hermes-agent nixosModule already sets defaults compatible
                 # with our login-user model (see nixosModules.nix:901-910):
-                #   - ProtectHome     = false      (permissive; REQUIRED for /home/cameron access — no override needed)
+                #   - ProtectHome     = false      (permissive; REQUIRED for /home/cameron access; no override needed)
                 #   - ProtectSystem   = "strict"   (compatible; ReadWritePaths auto-extended to stateDir + workingDirectory)
                 #   - NoNewPrivileges = true       (acceptable)
                 #   - PrivateTmp      = true       (acceptable)
                 #   - UMask           = "0007"     (acceptable; shared-state group-writable)
                 #   - ReadWritePaths  = [ stateDir workingDirectory ]
                 # Upstream does NOT set RestrictNamespaces (Claude CLI may use namespaces; no override).
-                # Upstream does NOT set kernel-hardening directives — we add them defensively below.
+                # Upstream does NOT set kernel-hardening directives; we add them defensively below.
                 #
                 # Net effect: NO mkForce override for ProtectHome / ProtectSystem /
                 # RestrictNamespaces is required. Upstream defaults already align
@@ -561,7 +561,7 @@ in
                 # ProtectSystem/RestrictNamespaces) was approximate; recon shows
                 # the actual override set is narrower (kernel-hardening only).
                 #
-                # PrivateDevices intentionally NOT set — Claude CLI may use /dev/null
+                # PrivateDevices intentionally NOT set, because Claude CLI may use /dev/null
                 # and /dev/urandom for entropy/IO.
                 systemd.services.hermes-agent = lib.mkIf settings.enable {
                   serviceConfig = {

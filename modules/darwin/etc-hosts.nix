@@ -10,11 +10,11 @@
 #
 # `vanixiets.hosts` therefore maps an address to its names with the type of
 # NixOS's option, and activation splices those lines into the real
-# /etc/hosts between marker lines (flake.lib.etcHostsSplice), the way
-# krebs/kartei keeps retiolum's names on Macs (modules/retiolum/darwin.nix at
-# 06e8a4e). Lines outside the markers are never touched; an empty set removes
-# the block. It runs at the end of nix-darwin's networking activation, after
-# that restore.
+# /etc/hosts between marker lines (flake.lib.etcHostsSplice). The repository
+# krebs/kartei keeps retiolum's names on Macs the same way
+# (modules/retiolum/darwin.nix at 06e8a4e). Lines outside the markers are
+# never touched; an empty set removes the block. The splice runs at the end of
+# nix-darwin's networking activation, after that restore.
 { config, ... }:
 let
   inherit (config.flake.lib) etcHostsSplice;

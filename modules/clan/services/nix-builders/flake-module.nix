@@ -15,14 +15,14 @@
 # which launchd can try before the store volume is mounted and then never
 # retries, so the arguments are restated behind /bin/wait4path. launchd has no
 # ordering between jobs either, so at boot the daemon can also start before
-# sops-install-secrets has written its key; the same start polls, bounded, for
-# every argument that is one of the machine's sops secrets or templates
-# (flake.lib.launchdSecretPoll, which says why not wait4path).
+# sops-install-secrets has written its key. The same start command therefore
+# polls, bounded, for every argument that is one of the machine's sops secrets
+# or templates (flake.lib.launchdSecretPoll, which says why not wait4path).
 #
 # Identities are entries of `vanixiets.secrets`: one shared CA whose private
 # key is never deployed, and one certificate per machine with the machine name
-# as CN and both serverAuth and clientAuth, so a builder presents it as server
-# and a dispatcher as client.
+# as CN. That certificate has both serverAuth and clientAuth, so a builder
+# presents it as server and a dispatcher as client.
 # Builder certificates carry the builder's ZeroTier address and its mesh
 # address from the registry as IP SANs, because dispatchers connect to a
 # literal address rather than through DNS, and name the machine under both
@@ -30,7 +30,7 @@
 #
 # Nix names a per-builder lock file after the whole store URI, which overflows
 # NAME_MAX once the URI spells out store paths, so the URI carries only
-# `ca-cert`; putting the instance CA in the system bundle instead would make
+# `ca-cert`. Putting the instance CA in the system bundle instead would make
 # every TLS client on the host trust it. The client certificate and key resolve
 # from the plugin's default directory, /run/nix-grpc-store, as symlinks that
 # survive secret regeneration. NixOS creates them with tmpfiles; darwin empties
@@ -409,12 +409,12 @@ in
                   idleTimeout = null;
                   # nix-grpc-store's Seatbelt profile (474723d) is applied
                   # before the listening port is added and allows binding only
-                  # the listening ports, never port 0, so gRPC's IPv6 probe (a
-                  # bind to [::1]:0) fails and gRPC treats IPv6, the only kind
-                  # of address a darwin builder listens on (its mesh address),
-                  # as unsupported: with --sandbox the daemon exits with
-                  # "Address family not supported by protocol family" on [::1]
-                  # as on the mesh address, and binds without it.
+                  # the listening ports, never port 0. gRPC's IPv6 probe (a bind to
+                  # [::1]:0) therefore fails, and gRPC treats IPv6 as unsupported.
+                  # IPv6 is the only kind of address a darwin builder listens on
+                  # (its mesh address), so with --sandbox the daemon exits with
+                  # "Address family not supported by protocol family" on [::1] as
+                  # on the mesh address. Without --sandbox it binds.
                   sandbox.enable = false;
                   # Loopback only; the host's fleet collector scrapes it
                   # (flake.lib.otelCollectorDarwin's nixGrpcDaemonMetrics).
