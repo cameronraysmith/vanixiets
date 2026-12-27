@@ -1,5 +1,5 @@
 ---
-description: Stacked delivery roles, the one-commit-one-pull-request unit, and the division of labour between a worker returning a verified ref and the orchestrator publishing and authorizing the stack for asynchronous queue landing.
+description: Stacked delivery roles, the one-commit-one-pull-request unit, and the division of labor between a worker returning a verified ref and the orchestrator publishing and authorizing the stack for asynchronous queue landing.
 ompSubagentRules:
   - "A worker prepares and verifies one step"
 ---
@@ -10,7 +10,7 @@ The dispatched unit remains an OpenSpec change, normally bound to one Linear sto
 
 A worker prepares and verifies one step, maintains its single delivery commit, and returns that commit's ref together with its evidence, without publishing or landing anything.
 Corrections amend or update that same delivery commit.
-That narrowly overrides the atomic-commit and never-amend rule stated in the commit-behaviour fragment beside this one, and it overrides it only for the delivery commit of a stack unit; it never permits rewriting unrelated history.
+That narrowly overrides the atomic-commit and never-amend rule stated in the commit-behavior fragment beside this one, and it overrides it only for the delivery commit of a stack unit; it never permits rewriting unrelated history.
 
 The orchestrator alone orders the returned refs and publishes their pull-request stack through `mergify-stack`, subject to the first-party overrides in `git-stacked-pr-integration`.
 It follows `git-stacked-pr-integration` §Queue authorization, including the installation-readiness hold, then hands landing to the queue asynchronously without waiting.

@@ -50,7 +50,7 @@ The enormous tests, `fleet-ingress-outage` and `devloop-ingest-reconcile`, run w
 ## Evaluators and builds
 
 A host's memory decides whether its `nix-eval-jobs` is iets or stock; `modules/README.md` §Evaluators has the per-host table, how to tell which one runs, and what iets refuses.
-The lock serialises only the evaluations that go through it, and only the lock-wrapped names take it: the host's `nix-eval-jobs` and `nix-eval-jobs-stock`, and the same packages `just nix eval-identity` builds from a commit's host configuration.
+The lock serializes only the evaluations that go through it, and only the lock-wrapped names take it: the host's `nix-eval-jobs` and `nix-eval-jobs-stock`, and the same packages `just nix eval-identity` builds from a commit's host configuration.
 `nix-eval-jobs: waiting for the host evaluation lock held by …` every 30 seconds is queueing behind nixbot or another user, not a hang, and a second evaluation started beside it only queues too.
 On a NixOS host, run a many-attribute evaluation (nix-eval-jobs or iets over a check set or a host set) only through the host's `nix-eval-jobs` or `nix-eval-jobs-stock` as PATH resolves them, as `just check-fast` does, or through `just nix eval-identity`, never an unwrapped evaluator called by its store path or built from a flake, which takes no lock and runs beside nixbot's evaluation.
 On magnetite a many-attribute evaluation needs 14 to 18 GiB of the host's 30 GiB, so two at once do not fit.
