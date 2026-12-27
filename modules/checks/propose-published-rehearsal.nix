@@ -1,11 +1,11 @@
 # checks.x86_64-linux.propose-published-rehearsal: pkgs/by-name/propose-published
 # run as built, with the real advance-deploy, against a local bare repository
-# whose main is a published commit, then each mutant below, built with one
-# rule removed, which must fail exactly the cases listed for it. It reaches no
-# forge: git's insteadOf turns the https:// target into the local repository,
-# and a stand-in for ssh, which records the settings the real ssh reads from
-# its arguments, serves the SSH target from it. Where a credential goes is read
-# from a stand-in for advance-deploy that prints what it was given.
+# whose main is a published commit. Then each mutant below, built with one rule
+# removed, is run and must fail exactly the cases listed for it. The check
+# reaches no forge: git's insteadOf turns the https:// target into the local
+# repository, and a stand-in for ssh, which records the settings the real ssh
+# reads from its arguments, serves the SSH target from it. Where a credential
+# goes is read from a stand-in for advance-deploy that prints what it was given.
 { config, lib, ... }:
 let
   mutate = config.flake.lib.rehearsalMutant;

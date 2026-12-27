@@ -1,11 +1,12 @@
 # Runtime regulator for ACP state isolation. Atomic's pi-acp must receive
-# PI_ACP_PI_COMMAND and PI_CODING_AGENT_DIR (set by its own ACP command), while
-# Oh My Pi and any undeclared generic ACP agent must receive neither, even with
-# both present in the host environment: since omnigent 0.23.0 every generic ACP
-# child inherits the names in OMNIGENT_RUNNER_ENV_PASSTHROUGH. The packaged
-# omnigent computes the runner and ACP spawn environments from each real NixOS
-# worker's unit environment and rendered settings, and strace records the
-# environment of each agent program's execve (omnigent-acp-spawn-env.py).
+# PI_ACP_PI_COMMAND and PI_CODING_AGENT_DIR (set by its own ACP command).
+# Oh My Pi and any undeclared generic ACP agent must receive neither variable,
+# even with both present in the host environment: since omnigent 0.23.0 every
+# generic ACP child inherits the names in OMNIGENT_RUNNER_ENV_PASSTHROUGH. The
+# packaged omnigent computes the runner and ACP spawn environments from each
+# real NixOS worker's unit environment and rendered settings, and strace
+# records the environment of each agent program's execve
+# (omnigent-acp-spawn-env.py).
 { config, lib, ... }:
 {
   perSystem =

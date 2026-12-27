@@ -2,18 +2,19 @@
 # the pinned omnigraph-cookbooks, loads its seed under the packaged omnigraph
 # and answers through its stored queries.
 #
-# The check applies magnetite's rendered cluster configuration (the directory
-# deployed at /etc/omnigraph/cluster, with only its `storage:` line pointed at
-# a local root under $TMPDIR) as the cluster actor, starts omnigraph-server on
-# that root with --require-all-graphs as magnetite runs it, and drives it over
-# loopback the way the omnigraph-seed-<graph> units and clients do. Nothing
-# reaches R2 or any other network.
+# As the cluster actor, the check applies magnetite's rendered cluster
+# configuration. That configuration is the directory deployed at
+# /etc/omnigraph/cluster, with only its `storage:` line pointed at a local root
+# under $TMPDIR. The check then starts omnigraph-server on that root with
+# --require-all-graphs as magnetite runs it, and drives the server over loopback
+# the way the omnigraph-seed-<graph> units and clients do. Nothing reaches R2 or
+# any other network.
 #
 # It fails when:
 #   - the pinned package holds a cookbook (a top-level directory with a
 #     schema.pg and a seed.jsonl, found at build time) that magnetite does not
-#     serve as a seeded graph, or magnetite seeds a graph from a directory the
-#     package lacks;
+#     serve as a seeded graph;
+#   - magnetite seeds a graph from a directory the package lacks;
 #   - a seed does not load with `mode=append` on `main` as the graph's seed
 #     actor, under the policy magnetite applies to the graph;
 #   - the graph then holds, per node and edge type, other counts than its
@@ -34,22 +35,25 @@
 # register each stored query and type-check it against its graph's schema.
 #
 # Featured questions whose stored query reads the current time are held to
-# rows only, since an exact answer would change as the date moves:
-# `ready` of beads (documented in its seed.md), `overdue_recommendations` of
-# health-record (documented in its seed.md) and `tasks_next` of second-brain.
+# rows only, since an exact answer would change as the date moves. These
+# questions are `ready` of beads (documented in its seed.md),
+# `overdue_recommendations` of health-record (documented in its seed.md) and
+# `tasks_next` of second-brain.
 # Featured questions no README.md or seed.md answers explicitly are held to
 # rows only too: beads' `ancestor_blockers` and `downstream`, industry-intel's
 # `pattern_momentum`, `recent_signals` and `pattern_signals`, and every
 # featured question of pharma-intel, second-brain and vc-os.
 #
-# The expected results are those documented at the cookbooks revision pinned
-# in pkgs/by-name/omnigraph-cookbooks/pin.json. A pin update that changes a
+# The expected results are those documented at the cookbooks revision that
+# pkgs/by-name/omnigraph-cookbooks/pin.json pins. A pin update that changes a
 # seed or what those files document updates them in the same pull request,
-# and this check failing is the signal to do so. dev-graph's `ready` orders
-# only by priority, so its three priority-2 issues are held as a set, not in a
-# tie order the query does not define; for `release_prs` its README states two
-# pull requests, one of which caused the presence leak incident, which seed.md
-# names as pr-presence-optimize.
+# and this check failing is the signal to do so.
+#
+# In dev-graph, `ready` orders only by priority, so its three priority-2 issues
+# are held as a set, not in a tie order the query does not define. For
+# `release_prs` the README of dev-graph states two pull requests, one of which
+# caused the presence leak incident; seed.md names that one as
+# pr-presence-optimize.
 { self, lib, ... }:
 let
   slugs = column: "map(.[\"${column}\"]) | sort";

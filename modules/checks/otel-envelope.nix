@@ -13,21 +13,25 @@
 # modules/lib/otel-envelope.nix for a `source` mutant, with one line marked
 # `# mutant: <name>` replaced, built for every variant; it runs its named
 # case alone, which must fail, printed as `mutant <name> rejected: <case>`.
-# budgetOnlyHourly holds the hourly clauses to the minute and to `budget`:
-# with a store that does not answer, a run at minute 05 is judged by C1 to
-# C4 alone, as is one at minute 00 without `budget`, and one at minute 00
-# with it fails B1. The cases budgetBreachCarried, budgetBreachCleared,
+#
+# budgetOnlyHourly holds the hourly clauses to the minute and to `budget`. Its
+# store does not answer. A run at minute 05 is judged by C1 to C4 alone, as is
+# one at minute 00 without `budget`, and one at minute 00 with it fails B1. The
+# cases budgetBreachCarried, budgetBreachCleared,
 # budgetRunStale and budgetFreshState run the `budgetStore` variant against
 # the stub's store on OTEL_ENVELOPE_NOW's clock (review F1).
-# budgetBuildHour, budgetDesktopHour, budgetStanding* and budgetNames* run it
-# over stored process names. fixtures/store/ holds two hours, each name with
+#
+# budgetBuildHour, budgetDesktopHour, budgetStanding* and budgetNames* run the
+# `budgetStore` variant over stored process names. The directory
+# fixtures/store/ holds two hours, each name with
 # the minutes it was stored in: build-hour.json, recorded on magnetite while
 # it built, passes; desktop-hour.json, whose names each stay for most of the
 # hour, fails. The second is not a recorded hour. It is made from a saved
-# listing of stibnite's points per name, before darwin's memory floor was
-# raised, by spreading each name's points evenly over 681 scrapes, the count
-# that most often recurs in it, and its names are replaced by numbers. One
+# listing of stibnite's points per name, from before darwin's memory floor was
+# raised. Each name's points are spread evenly over 681 scrapes, the count that
+# most often recurs in the listing, and the names are replaced by numbers. One
 # name over either limit of B3 fails.
+#
 # vmTests.x86_64-linux.fleet-ingress runs the unit itself on a real store,
 # and the budget's clauses there.
 { self, lib, ... }:
@@ -119,11 +123,12 @@
         ];
       # stibnite's envelope: the darwin renderer's job names on the target
       # stub's port, its exporters, and C5 over stubbed launchctl and top.
-      # Value sources for C5: the physical footprints in the recorded top
+      # C5 compares two value sources. The first is the physical footprints in
+      # the recorded top
       # text (fixtures/top/, stibnite's own on 2026-11-06 with the pids
-      # rewritten to the launchctl stub's and the MEM values the cases name)
-      # that the top stub prints for the pids the launchctl stub prints,
-      # against the limits typed here, 268,435,456 B and 134,217,728 B,
+      # rewritten to the launchctl stub's and the MEM values the cases name).
+      # The top stub prints that text for the pids the launchctl stub prints.
+      # The second is the limits typed here, 268,435,456 B and 134,217,728 B,
       # which the fragment passes too. The ps stub's resident sizes are what
       # a C5 reading RSS, the c5ReadsRss mutant, would see instead.
       # The darwin targets are rendered by otelCollectorDarwin, the library's

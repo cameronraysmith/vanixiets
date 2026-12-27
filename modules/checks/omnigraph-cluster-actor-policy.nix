@@ -1,19 +1,22 @@
-# Behavioural check: the policy magnetite applies to its omnigraph graphs lets
-# the host's cluster actor run the operations its units and its
-# omnigraph-cluster wrapper perform, and nothing more; lets the seed actor
-# load into `main`, and nothing more; lets the monitor actor list the graphs
-# and read them, and nothing more; lets each person's own actor list, read,
-# query, load, branch and merge, and nothing more; and keeps the bearer-token
-# actor `admin`'s access.
+# Behavioural check: the policy magnetite applies to its omnigraph graphs
+#   - lets the host's cluster actor run the operations its units and its
+#     omnigraph-cluster wrapper perform, and nothing more;
+#   - lets the seed actor load into `main`, and nothing more;
+#   - lets the monitor actor list the graphs and read them, and nothing more;
+#   - lets each person's own actor list, read, query, load, branch and merge,
+#     and nothing more;
+#   - keeps the bearer-token actor `admin`'s access.
 #
 # omnigraph judges a direct write to a cluster graph by the policy the cluster
 # applied to that graph and denies an actor the policy does not name
-# (docs/user/operations/policy.md#actor-identity in omnigraph 0.16.0). Its
-# `policy test` command reads only applied bundles, so the check applies
-# magnetite's rendered cluster configuration (the directory deployed at
-# /etc/omnigraph/cluster, with only its `storage:` line pointed at a local
-# root under $TMPDIR) and runs `omnigraph policy test` against it with the
-# packaged binary. Nothing reaches R2 or any network.
+# (docs/user/operations/policy.md#actor-identity in omnigraph 0.16.0).
+#
+# omnigraph's `policy test` command reads only applied bundles. The check
+# therefore applies magnetite's rendered cluster configuration and runs
+# `omnigraph policy test` against it with the packaged binary. That
+# configuration is the directory deployed at /etc/omnigraph/cluster, with only
+# its `storage:` line pointed at a local root under $TMPDIR. Nothing reaches R2
+# or any network.
 #
 # The root is first initialized with a policy that names only `admin`, the
 # shape of a cluster whose applied policy predates the cluster actor's grants,

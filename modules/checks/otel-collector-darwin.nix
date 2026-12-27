@@ -1,13 +1,19 @@
 # checks.x86_64-linux.otel-collector-darwin: the darwin agent's and
 # otelcol-process's configurations, rendered by flake.lib.otelCollectorDarwin
-# from flake.lib data only, judged by R3.1's darwin clauses (ADR-003:240) and
-# validated by the root pin's otelcol-contrib 0.155.0, the version stibnite
-# runs: validation reads component configuration, not the platform. Later
-# cases run the probe's parser over launchctl, smartctl, sysctl and vm_stat
-# output recorded on stibnite at macOS 26.7.1 and over composed ps listings,
-# the NixOS nix-daemon probe over the same ps parser with a stubbed
-# systemctl, the notifier wrapper over a
-# recording ntfy-send, and otelcol-process's processors over process points. Each
+# from flake.lib data only. They are judged by R3.1's darwin clauses
+# (ADR-003:240) and validated by the root pin's otelcol-contrib 0.155.0, the
+# version stibnite runs: validation reads component configuration, not the
+# platform.
+#
+# Later cases run:
+#   - the probe's parser over launchctl, smartctl, sysctl and vm_stat output
+#     recorded on stibnite at macOS 26.7.1 and over composed ps listings;
+#   - the NixOS nix-daemon probe over the same ps parser with a stubbed
+#     systemctl;
+#   - the notifier wrapper over a recording ntfy-send;
+#   - otelcol-process's processors over process points.
+#
+# Each
 # clause names its two value sources; each mutant changes
 # one input and runs only its own clause or case, printed as
 # `mutant <name> rejected: <case>`. Relations within one host are the darwin
@@ -199,22 +205,27 @@
         "process.owner"
       ];
 
-      # Value sources, per clause: nodeTextfileOnLoopback, the renderer's
-      # `node` against ADR-003 item 23's flags typed here;
-      # processIdentityOff, the rendered scraper against ADR-004:89's list;
-      # processNoListenerNoCredential, the rendered otelcol-process
-      # configuration against the telemetry level read from the collector's
-      # service module v0.155.0 (otelconftelemetry/metrics.go:28-30) and the
-      # credential paths this check passes in; strictIncludes, the rendered
-      # scrapers against ADR-003 item 21 and ADR-004:100; loopbackButIngress,
-      # the rendered endpoints against the loopback pattern and against the
-      # address in vars/, where the renderer reads flake.lib.hosts;
-      # probeLabelsSelected, flake.lib.otelHostProbeLabels over schema.nix's
-      # launchdLabels and the fixture labels, against ADR-004:121's selection;
-      # limitersAsDeclared and c5LimitsAsDeclared, stibnite's evaluated
-      # fragment against ADR-003 item 8 and its darwin envelope (:227-228),
-      # typed here; otlpFeedsHostOnly, the fragment's agent pipelines against
-      # ADR-003 item 22's routing of otelcol-process's points.
+      # Value sources, per clause:
+      #   - nodeTextfileOnLoopback: the renderer's `node` against ADR-003 item
+      #     23's flags typed here;
+      #   - processIdentityOff: the rendered scraper against ADR-004:89's list;
+      #   - processNoListenerNoCredential: the rendered otelcol-process
+      #     configuration against the telemetry level read from the collector's
+      #     service module v0.155.0 (otelconftelemetry/metrics.go:28-30) and
+      #     the credential paths this check passes in;
+      #   - strictIncludes: the rendered scrapers against ADR-003 item 21 and
+      #     ADR-004:100;
+      #   - loopbackButIngress: the rendered endpoints against the loopback
+      #     pattern and against the address in vars/, where the renderer reads
+      #     flake.lib.hosts;
+      #   - probeLabelsSelected: flake.lib.otelHostProbeLabels over
+      #     schema.nix's launchdLabels and the fixture labels, against
+      #     ADR-004:121's selection;
+      #   - limitersAsDeclared and c5LimitsAsDeclared: stibnite's evaluated
+      #     fragment against ADR-003 item 8 and its darwin envelope (:227-228),
+      #     typed here;
+      #   - otlpFeedsHostOnly: the fragment's agent pipelines against ADR-003
+      #     item 22's routing of otelcol-process's points.
       clauses = i: {
         nodeTextfileOnLoopback =
           i.r.node.listenAddress == "127.0.0.1"
@@ -389,8 +400,8 @@
         # design D12: stibnite's daemon runs pyrite's pipelines. Each NixOS
         # agent-telemetry host's settings are flake.lib.agentSessionCollector
         # over its host facts alone (the otel-collector agent role's assertion,
-        # evaluated by checks.x86_64-linux.nixos-pyrite), so that call over
-        # placeholder facts, with stibnite's Langfuse flag, must equal
+        # evaluated by checks.x86_64-linux.nixos-pyrite). The same call over
+        # placeholder facts, with stibnite's Langfuse flag, must therefore equal
         # stibnite's settings after normaliseAgentSession replaces every fact.
         agentSessionEqualsPyrite =
           let
@@ -434,9 +445,10 @@
           };
         # design D9: where stibnite's row sets langfuse, its fleet collector
         # scrapes the daemon's own telemetry listener, typed here as
-        # 127.0.0.1:8890, keeping Langfuse's sent and failed span counters
-        # alone without the instance id, as otel-collector-config's
-        # langfuseScrape holds on NixOS; elsewhere no such job.
+        # 127.0.0.1:8890. The scrape keeps Langfuse's sent and failed span
+        # counters alone without the instance id, as otel-collector-config's
+        # langfuseScrape holds on NixOS. Where the row does not set langfuse
+        # there is no such job.
         agentSessionScrape =
           let
             jobs = builtins.filter (

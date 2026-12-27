@@ -1,8 +1,8 @@
 # pin-contract (openspec change automate-package-version-bumps, design D9):
 # the package pin type of lib/_pins.nix against valid and malformed fixtures
-# (lib/_pins.test.nix), and the `passthru.pin` of every package with a
-# pin.json, which is evaluated here, so a malformed package pin fails the
-# check's evaluation. The realizer hashes a sourceBuild artifact and a
+# (lib/_pins.test.nix), and, for every package with a pin.json, its
+# `passthru.pin`. Each package's pin is evaluated here, so a malformed one fails
+# the check's evaluation. The realizer hashes a sourceBuild artifact and a
 # fixedOutputHash companion through `nix-update --custom-dep`, which reads
 # `<package>.<attribute>`, so each must name an attribute carrying an
 # `outputHash`; whether it does is recorded here and asserted in the cases.

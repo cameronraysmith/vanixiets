@@ -1,11 +1,12 @@
 """Observe the environment each rendered ACP agent's program is executed with.
 
 Drives the packaged omnigent's own code path from a worker's real host unit
-environment: the runner environment (omnigent.host.connect._build_runner_env),
-the generic ACP spawn environment (AcpExecutor._build_spawn_env), then the
-agent's rendered argv executed as omnigent executes it (shlex-split, no shell)
-under strace, which records the environment of the execve that starts the
-agent program, through any wrapper in between.
+environment. It builds the runner environment
+(omnigent.host.connect._build_runner_env), then the generic ACP spawn
+environment (AcpExecutor._build_spawn_env), and executes the agent's rendered
+argv as omnigent executes it (shlex-split, no shell) under strace. The trace
+records the environment of the execve that starts the agent program, through
+any wrapper in between.
 
 Atomic's state selectors are present in the host environment in every case, so
 a passthrough that forwards them is caught whatever the unit declares.

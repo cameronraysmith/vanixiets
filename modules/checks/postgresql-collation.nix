@@ -1,17 +1,18 @@
 # checks.x86_64-linux.postgresql-collation (F61, Q68a): the collector's
 # sqlquery/postgresql-collation receiver, flake.lib.postgresqlCollation's
-# receiver in magnetite's otelcol-contrib, runs as a role holding no grant
-# against a PostgreSQL started by nixpkgs' postgresqlTestHook over the
-# databases of ./postgresql-collation/setup.sql, with `parked` parked, and
-# its first export through the file exporter must be exactly
+# receiver in magnetite's otelcol-contrib, runs as a role holding no grant. It
+# runs against a PostgreSQL that nixpkgs' postgresqlTestHook starts over the
+# databases of ./postgresql-collation/setup.sql, with `parked` parked.
+#
+# The receiver's first export through the file exporter must be exactly
 # ./postgresql-collation/expected.prom, written as
 # name{attributes} value with each attribute value JSON-quoted, its @glibc@
-# the glibc version magnetite's PostgreSQL is linked against: a drifted
-# database 1, a matching one 0, one with no recorded version 0, the parked
-# one absent, and a name with a quote and a backslash carried whole; the
-# hook's own C-locale databases, test_db among them, record no version and
-# report 0. Every point must be an int gauge with no unit, so the store
-# keeps the name. The mutants, each of which must change the output:
+# the glibc version magnetite's PostgreSQL is linked against. In it a drifted
+# database is 1, a matching one 0 and one with no recorded version 0, the
+# parked one is absent, and a name with a quote and a backslash is carried
+# whole. The hook's own C-locale databases, test_db among them, record no
+# version and report 0. Every point must be an int gauge with no unit, so the
+# store keeps the name. The mutants, each of which must change the output:
 # selfCompared (the recorded version compared with itself), parkedIgnored
 # (the parked list not applied) and nullCounted (a null recorded version
 # counted as drift).
