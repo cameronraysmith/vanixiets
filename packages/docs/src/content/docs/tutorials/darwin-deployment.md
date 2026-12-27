@@ -10,7 +10,7 @@ You'll understand how darwin differs from NixOS, set up zerotier mesh networking
 
 ## What you will learn
 
-By the end of this tutorial, you will understand:
+After this tutorial, you will understand:
 
 - How nix-darwin provides declarative macOS configuration
 - Why darwin uses different patterns than NixOS (and the practical implications)
@@ -150,7 +150,7 @@ Common aggregates include:
 - **aggregate-development** - Development tools (git, editors, etc.)
 - **aggregate-ai** - AI tooling (claude-code, etc.)
 
-This pattern means changes to an aggregate affect all users who import it, reducing duplication.
+Because users import aggregates, a change to one affects all users who import it, which reduces duplication.
 
 ## Step 2: Verify your machine configuration exists
 
@@ -200,9 +200,11 @@ darwin-rebuild --list-generations | head -10
 darwin-rebuild switch --rollback
 ```
 
-This provides safety: if a change breaks something, you can roll back immediately.
+Rollback makes changes safer: if one breaks something, you can roll back immediately.
 
-One exception holds for the mesh: stibnite, argentum and rosegold each set their `meshCrypto` in `modules/lib/hosts.nix` to `"pq"`, and a Mac and its tincr peers must run commits on the same side of a change to that Mac's `meshCrypto`, because a pair whose host files disagree does not fall back to the classical key exchange and does not connect, so none of the three is ever activated from, or rolled back to, a commit older than its switch.
+One exception holds for the mesh: stibnite, argentum and rosegold each set their `meshCrypto` in `modules/lib/hosts.nix` to `"pq"`, and none of the three may ever be activated from, or rolled back to, a commit older than its switch to that value.
+This is because a Mac and its tincr peers must run commits on the same side of a change to that Mac's `meshCrypto`.
+A pair whose host files disagree does not fall back to the classical key exchange and does not connect.
 
 ## Step 4: Deploy your darwin configuration
 

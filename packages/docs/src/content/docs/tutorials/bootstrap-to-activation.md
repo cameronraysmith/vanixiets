@@ -9,7 +9,7 @@ This tutorial guides you through setting up a new machine with this infrastructu
 
 ## What you will learn
 
-By the end of this tutorial, you will understand:
+After this tutorial, you will understand:
 
 - How Nix flakes provide reproducible, declarative system configuration
 - What the deferred module composition pattern is and why we organize modules by aspect rather than by host
@@ -58,11 +58,11 @@ This infrastructure combines four complementary technologies:
 4. **Overlays** provide stable fallbacks through multi-channel nixpkgs access
 
 **Module system foundation**: The deferred module composition pattern uses deferred modules that delay evaluation until fixpoint computation.
-This enables the cross-cutting configuration patterns you'll see below.
+These deferred modules make possible the cross-cutting configuration patterns you'll see below.
 See [Deferred Module Composition](/concepts/deferred-module-composition/) for conceptual explanation.
 
 You don't need to understand all of this deeply right now.
-The key insight is that your machine configuration is just one piece of a larger, well-organized system.
+The most important point is that your machine configuration is just one piece of a larger, well-organized system.
 
 For deeper understanding, see [Architecture overview](/concepts/architecture-overview).
 
@@ -347,7 +347,7 @@ source ~/.zshrc
 
 ### Build fails with hash mismatch
 
-This usually means a flake input was updated but not locked:
+A hash mismatch usually means a flake input was updated but not locked:
 
 ```bash
 nix flake update

@@ -10,7 +10,7 @@ You'll understand infrastructure provisioning with terranix, deployment orchestr
 
 ## What you will learn
 
-By the end of this tutorial, you will understand:
+After this tutorial, you will understand:
 
 - How terranix translates Nix expressions into Terraform configurations
 - The multi-cloud strategy for Hetzner and GCP deployments
