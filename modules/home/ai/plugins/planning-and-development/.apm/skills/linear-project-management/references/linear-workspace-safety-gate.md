@@ -11,8 +11,8 @@ Never propose a Linear mutation until the correct personal-versus-work workspace
 Confirm explicitly which workspace `whoami` reports before any create, update, transition, comment, or document write.
 Run it in the directory in which the write will run, because the tool's configuration can differ by directory.
 
-Every linear-cli read or mutation must pass an explicit workspace-selecting `--workspace <slug>`; refuse commands that do not expose that selector.
-`--workspace <slug>` is a global option that every command accepts.
+Every linear-cli read or mutation must pass an explicit `--workspace <slug>`.
+It is a global option that every command accepts; should one not accept it, do not run that command.
 For `label list`, the label filter that shows only workspace-level labels is `--workspace-only`, so `--workspace <slug>` there selects the workspace like everywhere else.
 Omitting the selector can resolve through environment or config credentials before reaching the credentials default, so do not rely on an ambient workspace.
 

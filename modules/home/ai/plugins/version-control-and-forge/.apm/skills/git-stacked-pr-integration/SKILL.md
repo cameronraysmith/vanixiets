@@ -46,7 +46,7 @@ Independent authors use the same policy directly for their own PRs and stacks.
 ## Cold read before publishing
 
 Before a pull request is opened or a stack is pushed, the publisher (the orchestrator, or an author publishing their own work) has the titles, bodies and commit messages read by someone with none of the conversation.
-That reader is a fresh subagent given only that text and the diff, or, when no subagent is available, the publisher rereading them alone.
+That reader is a fresh subagent given only that text and the diff, or, when no subagent is available, the publisher rereading them alone, which is weaker, because he knows the conversation.
 The reader lists every term it cannot resolve from that text and the repository, and every sentence that justifies a change by who decided it rather than by a reason.
 The publisher replaces each listed term with what it refers to, or defines it where it stands, and each listed sentence with the reason, following `preferences-style-and-conventions` §Terms the reader can resolve, and then publishes.
 Nothing enforces this step; it is not a gate.

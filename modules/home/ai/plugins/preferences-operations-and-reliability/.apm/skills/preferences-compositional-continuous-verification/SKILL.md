@@ -33,9 +33,9 @@ Rice's theorem and Ashby's Law of Requisite Variety jointly make perfect coverag
 
 In assume-guarantee contract terms (Benveniste et al.), the operating envelope is the assumption half of a contract, and the regulator tests the guarantee inside it.
 A green run is the conjunction of these results; it says something about the whole only where one part's guarantee is shown to discharge its neighbour's assumption.
-`preferences-theoretical-foundations/references/assume-guarantee-contracts.md` owns that algebra (the refinement order, parallel composition, and conjunction) and is not restated here; this skill states only the system-level realization.
+`preferences-theoretical-foundations/references/assume-guarantee-contracts.md` owns that algebra (the refinement order, parallel composition, and conjunction), which is not restated here; this skill states only the system-level realization.
 
-The operational headline below restates the same commitment in five clauses suitable for quotation by downstream skills.
+The operational headline below restates the same commitment in one sentence suitable for quotation by downstream skills.
 
 ## Operational headline
 
@@ -76,7 +76,7 @@ A mutation campaign over the whole suite, which measures a kill rate per regulat
 The reverse direction of that chain is the order in which a discipline must achieve the four properties.
 First ensure regulators exist, then ensure they cover all artifacts, then ensure they cover each artifact's declared envelope, then ensure they actually fail on regression.
 
-Alongside the four properties sits an exemption audit as a fifth wheel preventing silent erosion.
+Alongside the four properties sits an exemption audit as a fifth part, which prevents silent erosion.
 Real repositories accumulate legitimate exemptions (an internal helper exercised transitively by other tests, or a temporary exemption while a check is being authored).
 The audit derivation enumerates these, validates that each has an owner and an unexpired timestamp, and fails on stale or unowned entries.
 Without this regulator the exemption mechanism becomes a silent drift channel where the apparatus's coverage shrinks over time without anyone noticing.
@@ -163,7 +163,7 @@ How `preferences-adaptive-planning` should take up the no-leak principle is stil
 
 Observability checks as first-class CCV regulators is the settled one.
 `preferences-observability-engineering` §"Observability checks as first-class CCV regulators" owns the build-time observability-contract regulator pattern (bring up a local OTel collector and trace store under process-compose, drive synthetic traffic through the application, assert the expected spans appear in the backend's query API).
-The "process-compose (or analog)" phrasing in that pattern intentionally generalizes across peer regulator kinds: process-compose realizes application-composition envelopes, nspawn-based clan tests realize service-on-NixOS envelopes where the deployed system is itself NixOS, and full NixOS VM tests realize NixOS-module-plus-kernel envelopes.
+That pattern holds for more than process-compose: process-compose realizes application-composition envelopes, nspawn-based clan tests realize service-on-NixOS envelopes where the deployed system is itself NixOS, and full NixOS VM tests realize NixOS-module-plus-kernel envelopes.
 The choice among these three is an envelope choice: the same observability contract (or any other integration-level assertion) can be discharged by any of the three regulator kinds depending on what the artifact's deployment target actually is.
 See `preferences-nix-checks-architecture` §"Choosing among integration regulators" for the escalation rules.
 

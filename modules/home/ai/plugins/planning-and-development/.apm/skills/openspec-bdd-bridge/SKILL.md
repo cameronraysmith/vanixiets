@@ -50,7 +50,7 @@ The verdict table applies Gate 1's behavioral-surface boundary to the change's o
 The stratum column extends the same table rather than adding a second one beside it, because the stratum is an input to the modality verdict, not a parallel axis.
 A capability's `world`, `interface`, or `behavioral` tag, set in the proposal per the schema's Capabilities instruction, constrains which modality Gate 1's proposition-class routing can actually reach for that requirement.
 
-A `behavioral`-stratum requirement is the only stratum eligible for a Gherkin scenario in the usual sense: business-facing ubiquitous-language steps bound through `bdd-step-definitions`, following Gate 1's four behavioral rows unchanged.
+`behavioral` is the only stratum eligible for a Gherkin scenario in the usual sense: business-facing ubiquitous-language steps bound through `bdd-step-definitions`, following Gate 1's four behavioral rows unchanged.
 A `world`-stratum requirement never routes to a Gherkin scenario, regardless of what its proposition class alone would suggest.
 Its OpenSpec scenario is already a violation or monitoring condition in the schema's required form, `WHEN <the assumption drifts> THEN <the assumption is void and the requirements relying on it lose their discharge>`, and that condition is the witness.
 A `world` requirement states what is true regardless of what is built, not a system behavior a stakeholder observes at the surface, so it is recorded in design.md with `modality` set to this violation-condition witness rather than `BDD scenario`.

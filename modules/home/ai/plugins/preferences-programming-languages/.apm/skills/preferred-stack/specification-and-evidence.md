@@ -18,8 +18,8 @@ How far to verify a promise is decided for each promise, in `preferences-validat
 
 - **cargo-nextest is not built into crate2nix's checks** (seen in its documentation of December 2026, which shows a check of one's own that runs it).
   Without such a check the tests in Nix run under the plain harness, so a test that passes only under nextest's settings fails there.
-- **Aeneas takes a subset of safe Rust:** no unsafe code and no concurrency.
-  Inside safe Rust it takes neither `break` or `continue` to an outer loop, `return` in a nested loop, nor a generic type instantiated with a mutable reference (all of this seen in the README of its main branch on the day above).
+- **Aeneas takes a subset of Rust:** no unsafe code and no concurrency.
+  Of safe Rust it does not take `break` or `continue` to an outer loop, `return` in a nested loop, or a generic type instantiated with a mutable reference (all of this seen in the README of its main branch on the day above).
   Charon, its front end, calls itself beta software.
   `refinement-driven-development`, `references/lift-charon-aeneas.md`, has the versions and the commands.
 - **Veil makes no promise of stability** that its README states; each release is for one release of Lean and carries its number.

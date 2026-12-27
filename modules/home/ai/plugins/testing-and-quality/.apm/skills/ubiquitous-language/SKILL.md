@@ -141,7 +141,7 @@ For each term, record:
 - **Stratum**: Whether that phenomenon is world-only or
   shared with the machine
 
-These two columns turn a definition into a designation: they
+These two fields turn a definition into a designation: they
 force each term to name the phenomenon in the world it stands
 for, not just how the codebase spells it.
 A term with two candidate phenomena is a term the project is

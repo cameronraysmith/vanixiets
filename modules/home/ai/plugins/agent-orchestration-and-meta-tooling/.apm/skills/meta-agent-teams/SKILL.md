@@ -24,7 +24,7 @@ Keep both in sync: when a team task completes, update the corresponding story or
 
 Teammate lifecycle management integrates with the orient/checkpoint pattern.
 Instruct every new teammate to establish context first, from the repository's AGENTS.md, the items it is to work on, the state of the branch, and its predecessor's handoff note where there is one.
-Teammates should monitor context usage and, when approaching 50% capacity (approximately 100k tokens), update the status of their items and write a handoff note for the successor: what was done, what was learned, and what remains.
+Teammates should monitor context usage and, when approaching 50% of the context, update the status of their items and write a handoff note for the successor: what was done, what was learned, and what remains.
 After that the teammate requests shutdown; the orchestrator spawns a replacement that starts from the note.
 This creates a clean lifecycle: orient, work, checkpoint, shutdown, replace.
 

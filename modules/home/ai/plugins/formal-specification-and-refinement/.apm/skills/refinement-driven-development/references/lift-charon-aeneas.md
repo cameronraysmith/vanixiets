@@ -53,7 +53,7 @@ aeneas -backend lean -loops-to-rec -split-files \
 - `--preset=aeneas` is required.
   `--error-on-warnings` matters because Charon otherwise ends with status 0 after it has left out an item; the file then says `"has_errors": true`.
 - A single file is lifted with `charon rustc --preset=aeneas --error-on-warnings --dest-file f.llbc -- f.rs --crate-name=f --crate-type=rlib --edition=2021`.
-  Without `--crate-type=rlib` it is taken for a program and fails for want of `main`.
+  Without `--crate-type=rlib` it is taken for a program and fails because it has no `main`.
 - `--start-from <crate>::<module>::<Type>::<function>` lifts one function and what it uses.
   So derived Serde code, which stops the lift of a whole crate, can stay in it.
   For a method, name the module of the type, not that of the `impl`.
