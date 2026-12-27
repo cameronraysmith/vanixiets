@@ -1,7 +1,7 @@
 # host-sampler-sender.service sends one sample a second of this host to a
 # host-sampler receiver (receiver.nix) on another host. It locks its memory
 # and is among the last processes the OOM killer picks, so it keeps sending
-# while this host's userspace is starved; its samples stop when the host
+# while this host's userspace is starved. Its samples stop when the host
 # does, and a stop at shutdown sends the datagram that marks a clean end.
 {
   flake.modules.nixos.host-sampler-sender =

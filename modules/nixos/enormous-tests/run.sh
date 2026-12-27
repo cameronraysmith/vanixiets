@@ -6,21 +6,22 @@
 # `nix`, `nix-build-locked` and the host's lock-wrapped `nix-eval-jobs` on PATH, which
 # checks.x86_64-linux.enormous-tests replaces with stubs.
 #
-# One run: fetch the flake reference once into the store; read that
-# revision's lib.runtimeTestSizes; evaluate every vmTests.x86_64-linux test
-# once, under the host evaluation lock; then, one test at a time, the
-# enormous ones first, record one result per test:
-#   present    the test's output was already in the store, or the build
-#              succeeded without the driver's `test script finished in` line
-#              in this build's own log (substituted, or built meanwhile by
-#              another run): it passes at this derivation, and nothing ran;
-#   passed     the build ran the script to its end: its script time;
-#   timed_out  the driver's timer fired: the class limit as its script time,
-#              since the script ran at least that long;
-#   not_run    the test waited in vain for the memory its guestMemoryMiB asks,
-#              for the host's build lock or for memory pressure to fall, or the
-#              run had no waiting left: `reason` says which;
-#   failed     any other failed build, or a test that did not evaluate.
+# One run fetches the flake reference once into the store and reads that
+# revision's lib.runtimeTestSizes. It evaluates every vmTests.x86_64-linux test
+# once, under the host evaluation lock. Then, one test at a time, the enormous
+# ones first, it records one result per test:
+# - present: the test's output was already in the store, or the build succeeded
+#   without the driver's `test script finished in` line in this build's own log
+#   (substituted, or built meanwhile by another run). The test passes at this
+#   derivation, and nothing ran;
+# - passed: the build ran the script to its end; the record has its script time;
+# - timed_out: the driver's timer fired; the record has the class limit as the
+#   script time, since the script ran at least that long;
+# - not_run: the test waited in vain for the memory its guestMemoryMiB asks,
+#   for the host's build lock or for memory pressure to fall, or the run had no
+#   waiting left: `reason` says which;
+# - failed: any other failed build, or a test that did not evaluate.
+#
 # Exit 1 when a test failed, timed out, did not evaluate or was not run; exit 2
 # when the reference, its sizes or its tests cannot be read.
 

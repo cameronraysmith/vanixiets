@@ -1,10 +1,11 @@
-# How this fleet serves omnigraph (flake.modules.nixos.omnigraph, which stays
-# free of clan vars so the runtime tests can import it with their own
-# credentials): magnetite's cookbook cluster, its four generators (the R2
-# credentials, the admin, seeder and monitor bearer tokens), the server's
-# settings and vanixiets.omnigraphRootStore, the option that says which store
-# the root lives on. The policies name magnetite as the cluster operator
-# (machines/nixos/magnetite/omnigraph/), and the cluster's actor is magnetite.
+# How this fleet serves omnigraph: magnetite's cookbook cluster, its four
+# generators (the R2 credentials, the admin, seeder and monitor bearer tokens),
+# the server's settings and vanixiets.omnigraphRootStore, the option that says
+# which store the root lives on. The module that runs the server,
+# flake.modules.nixos.omnigraph, stays free of clan vars so the runtime tests
+# can import it with their own credentials. The policies name magnetite as the
+# cluster operator (machines/nixos/magnetite/omnigraph/), and the cluster's
+# actor is magnetite.
 { config, ... }:
 let
   inherit (config.flake.lib) fleet;
@@ -217,9 +218,9 @@ in
 
           # omnigraph-server takes one --bind, and cinnabar's TLS fronts reach
           # it on both magnetite's ZeroTier and tincr addresses, so it binds the
-          # wildcard; 8090 is opened only on the mesh interfaces (the host's
-          # firewall) and is absent from the global allowedTCPPorts, so the
-          # firewall keeps it off the public interface.
+          # wildcard. Port 8090 is opened only on the mesh interfaces (the
+          # host's firewall) and is absent from the global allowedTCPPorts, so
+          # the firewall keeps it off the public interface.
           bindAddress = "::";
           port = 8090;
           requireAllGraphs = true;
@@ -235,10 +236,10 @@ in
           # omnigraph-server stops itself when two thirds of its cluster lock's
           # lease pass without an acknowledged heartbeat to R2, and requests to
           # the bucket stall for 8 to 20 s without an error. A 120 s lease
-          # tolerates about 39 s, where the default 30 s tolerates about 9 s; a
-          # successor then waits 180 s instead of 45 s to take over a crashed
-          # server's lock (OMNIGRAPH_CLUSTER_LEASE_SECONDS, omnigraph
-          # docs/user/operations/storage-failures.md).
+          # tolerates about 39 s, where the default 30 s tolerates about 9 s.
+          # With the 120 s lease, a successor waits 180 s instead of 45 s to
+          # take over a crashed server's lock (OMNIGRAPH_CLUSTER_LEASE_SECONDS,
+          # omnigraph docs/user/operations/storage-failures.md).
           extraEnvironment.OMNIGRAPH_CLUSTER_LEASE_SECONDS = lib.mkIf omnigraphOnR2 "120";
 
           environmentFile = lib.mkIf omnigraphOnR2 config.vanixiets.secrets.omnigraph-r2.files."env".path;

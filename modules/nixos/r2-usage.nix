@@ -11,9 +11,10 @@
 #   Read token, and no other unit names it (D5).
 # - r2-usage-publish.service copies the record every minute into the host's
 #   one textfile directory (./node-exporter-textfile.nix) as r2-usage.prom,
-#   so the file stays fresh for HostProbeStale between hourly polls, and
-#   seeds the record with only its last-success time when none exists, so a
-#   poller that never succeeds ages too. fleet-alert's R2UsageStale fires
+#   so the file stays fresh for HostProbeStale between hourly polls. The
+#   service also seeds the record with only its last-success time when
+#   none exists, so a poller that never succeeds ages too.
+#   fleet-alert's R2UsageStale fires
 #   2 h after the last successful poll (D7).
 #
 # The series reach the store through node_exporter and the collector's
@@ -26,11 +27,11 @@
 # flake.lib.r2Usage.awaitingSecrets and adds r2-usage to its notifiedUnits
 # (D6, as back-up-postgresql-off-host D16). flake.lib.r2UsageObligations,
 # asserted on every machine check by modules/checks/machines.nix, fails the
-# poller host when it neither polls nor awaits its secrets, any other host
-# that polls, and an enabled poller without its vars in the repository, not
-# notified on failure, or whose token another unit loads;
-# checks.x86_64-linux.r2-usage judges the judge over literal fixtures, and
-# runs the poller's formatting against a recorded response.
+# poller host when it neither polls nor awaits its secrets, and any other host
+# that polls. It also fails an enabled poller without its vars in the
+# repository, one not notified on failure, and one whose token another unit
+# loads. checks.x86_64-linux.r2-usage judges the judge over literal fixtures,
+# and runs the poller's formatting against a recorded response.
 #
 # Imported by the host that enables it (machines/nixos/magnetite); the judge
 # reads every other host's vanixiets.r2Usage.enable with `or false`.
@@ -122,8 +123,8 @@ let
   # The storage the account may hold before R2CostProjected warns, in
   # GB-month for a billing period (operator decision, 2026-11-20). Set
   # against the operator's dashboard for Oct 23 - Nov 23 2026: 257.39 GB
-  # stored, 1.22M Class A and 1.58M Class B operations, $7.76 billable, of
-  # which $3.26 storage and $4.50 Class A (the 0.22M over the free tier,
+  # stored, 1.22M Class A and 1.58M Class B operations, $7.76 billable. Of
+  # that, $3.26 is storage and $4.50 Class A (the 0.22M over the free tier,
   # rounded up to one million). Storage above the free tier costs linearly,
   # so this budget, not the free tier, is the edge worth a notice.
   storageBudgetGBMonth = 300;
@@ -195,14 +196,14 @@ let
     } (builtins.readFile ./r2-usage/poller.py);
 
   # The pure judge (design D6). `facts`:
-  #   isHost           the host is flake.lib.r2Usage.host
-  #   enable           vanixiets.r2Usage.enable
-  #   awaiting         the host is in awaitingSecrets
-  #   secretsGenerated the generator's deployed token is in the repository
-  #   notifiedUnits    the host's row in flake.lib.observabilityHosts
-  #   tokenOwner       the deployed token file's owner
-  #   tokenConsumers   the units whose LoadCredential or EnvironmentFile
-  #                    names the token file
+  # - isHost: the host is flake.lib.r2Usage.host;
+  # - enable: vanixiets.r2Usage.enable;
+  # - awaiting: the host is in awaitingSecrets;
+  # - secretsGenerated: the generator's deployed token is in the repository;
+  # - notifiedUnits: the host's row in flake.lib.observabilityHosts;
+  # - tokenOwner: the deployed token file's owner;
+  # - tokenConsumers: the units whose LoadCredential or EnvironmentFile names
+  #   the token file.
   problems =
     {
       isHost,

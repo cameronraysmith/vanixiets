@@ -12,7 +12,7 @@
   message: "an SQL query names a table without its database; views use no CTEs, whose names cannot carry one"
 # GreptimeDB's plugin steps an SQL chart's grid by the smallest gap between
 # two rows, and the chart hides a point with a gap on both sides unless it
-# draws bars or every point: rows at event times draw nothing over days.
+# draws bars or every point. So rows at event times draw nothing over days.
 - name: sql-chart-bins
   target: '$.spec.panels[*].spec'
   assertion: 'dyn(value).all(s, s.plugin.kind != "TimeSeriesChart" || s.queries.all(q, q.spec.plugin.kind != "GreptimeDBTimeSeriesQuery" || q.spec.plugin.spec.query.matches("(?i)date_bin\\(\\s*interval\\s+''[^'']+''\\s*,[^()]*,\\s*to_timestamp_millis\\(\\$__from\\)\\s*\\)")))'
