@@ -43,6 +43,9 @@ project []         == mempty
 project (xs ++ ys) == project xs <> project ys
 ```
 
+This is the law of parts (L8 in `refinement-driven-development`, `references/the-laws.md`).
+It is a property of the definition of `project` itself, which many functions lack and no way of splitting supplies, so test it before the work is split.
+
 Check: compare the real incremental or sharded path with a full recomputation.
 A read model that is always folded from start to end in order needs no `<>` and no such law.
 
@@ -71,7 +74,7 @@ Illegal states are excluded there (Rule 1), the law of a read model can be prove
 - That every useful abstraction is a Galois connection.
 - That finally-tagless and mtl are proved to be the same; they are the same pattern.
 - That the unified calculus exists, or that a paper on one of its parts supports the whole.
-- That components verified with different tools make a system verified end to end; the composition holds under the assumptions that nobody has discharged, and is as weak as its weakest guarantee.
+- That components verified with different tools make a system verified end to end; the composition holds only under the assumptions between the tools, which nobody has discharged, and the evidence for the whole can be weaker than the evidence for any single part (`preferences-validation-assurance`, "Evidence for two parts together").
 
 Before citing a paper for one of these subjects, look into [references/reading-map.md](references/reading-map.md), which says what each one does and does not support.
 

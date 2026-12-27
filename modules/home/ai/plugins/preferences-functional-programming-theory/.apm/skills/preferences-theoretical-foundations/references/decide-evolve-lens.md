@@ -22,6 +22,7 @@ A Decider does not require that events be stored.
 - **State is a fold.** `currentState = foldl evolve initial events`, oldest event first.
   Any other way of keeping the state, such as a cached value or a table that is updated step by step, equals this fold exactly when two things hold: it starts at `initial`, and appending `e` changes it as `evolve` does.
   Those two conditions are the test for a hand-written incremental version.
+  They are the law of change for this fold (L7, stated in `preferences-workflow-orchestration-algebra`, `03-fp-discipline-and-enforcement.md`); where the store computes the update, as in SQL, the law of operations applies to it too (L5, stated in `refinement-driven-development`, "Stored data").
 - **The structure is in `evolve`.** With the initial state it is an algebra for `F X = 1 + X × Event`, whose initial algebra is the list that grows at its end, and the fold is the unique map out of it.
   On a list built from the front, the same construction is a right fold and would apply the newest event first.
 - **`decide` reads.** It gives, for a state, the answer to every command.
