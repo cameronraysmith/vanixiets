@@ -1,7 +1,7 @@
 # The source gate of pyrite's two out-of-tree kernel modules fails on each kind
-# of change it exists to catch: every mutant alters one entry of a module's
+# of change it exists to catch. Every mutant alters one entry of a module's
 # record, its kernel.dev source tree, its Module.symvers or the kernel's
-# applied patches and must fail naming that entry, while the module's own gate
+# applied patches, and must fail naming that entry, while the module's own gate
 # passes. The mutants reuse the module builds; only the comparison runs again.
 {
   config,

@@ -1,8 +1,9 @@
 # What nixbot and the evaluation lock need from the iets evaluator package
 # (CAM-111 design D3; tasks.md 3.3), checked on flake.lib.mkNixEvalJobsIets
-# built from the pinned iets input and nixbot's own stock nix-eval-jobs (the
-# derivation magnetite's services.nixbot.packages.nix-eval-jobs.default is),
-# so no host configuration is evaluated here:
+# built from the pinned iets input and nixbot's own stock nix-eval-jobs. So no
+# host configuration is evaluated here. That stock evaluator is the same
+# derivation as magnetite's services.nixbot.packages.nix-eval-jobs.default. Of
+# the package it checks:
 # - its only executable is bin/nix-eval-jobs, a link to iets' bin/iets;
 # - pname is nix-eval-jobs, evaluator is iets, version is iets' version;
 # - its nix is the stock evaluator's nix, by derivation;
@@ -12,11 +13,11 @@
 # Over the host evaluators (modules/lib/nix-eval-jobs-host.nix):
 # - the bound rules give every Linux rule a worker and a per-worker memory
 #   bound and every darwin rule a worker bound only, and every member that
-#   runs Nix has a memory; mutant `linuxMemoryDropped` (the Linux rules
+#   runs Nix has a memory. Mutant `linuxMemoryDropped` (the Linux rules
 #   without their memory bound) must be reported;
 # - the lock's judgement (flake.lib.nixEvalLockUnwrapped, which the lock
 #   module asserts over every profile and service PATH of a locked host)
-#   passes the lock-wrapped iets and nix-eval-jobs-stock and reports
+#   passes the lock-wrapped iets and nix-eval-jobs-stock. It reports
 #   mutants `ietsUnlocked` (the bounded iets without the lock on nixbot's
 #   service PATH) and `stockUnlocked` (nix-eval-jobs-stock over unwrapped
 #   stock);
@@ -25,10 +26,10 @@
 #   reports each mutant of it: `boundDropped`, `lockDisabled`,
 #   `stockMissing`, `homeShadows`, `nixbotUnwrapped`, `nixbotUnbounded`,
 #   and blackphos (memory unknown) carrying iets, `unclassifiedIets`;
-# - built over a stub evaluator that prints its arguments, the bounded
-#   wrapper at the largest Linux rule supplies the bound when the caller
-#   gives none, caps a request above it (and a memory of 0, no limit), keeps
-#   one below it and passes every other argument through; mutant
+# - the bounded wrapper at the largest Linux rule, built over a stub evaluator
+#   that prints its arguments, supplies the bound when the caller gives none.
+#   It caps a request above the bound (and a memory of 0, no limit), keeps a
+#   request below it and passes every other argument through. Mutant
 #   `memoryUnbounded` (the same wrapper built without the memory bound) must
 #   fail the first case.
 # The attribute properties are judged at evaluation and the files at build

@@ -1,19 +1,22 @@
 # Behavioural check for the host evaluation lock around nix-eval-jobs
 # (modules/lib/nix-eval-lock.sh, installed by modules/nixos/nix-eval-lock.nix).
 #
-# What matters is runtime behaviour no reading of the script shows: that the
-# lock survives the exec into the evaluator, that a second evaluation really
-# waits and says who it is waiting for, that it proceeds the moment the holder
-# exits however it exits, and that the evaluator's exit status and arguments
-# pass through untouched. Each row runs the real wrapper, built by the same
-# function the hosts use, around a stub evaluator that reports its arguments
-# and oom_score_adj and can be held open until the row releases it.
+# What matters is runtime behaviour no reading of the script shows:
+# - that the lock survives the exec into the evaluator;
+# - that a second evaluation really waits and says who it is waiting for;
+# - that the waiting evaluation proceeds the moment the holder exits, however
+#   the holder exits;
+# - that the evaluator's exit status and arguments pass through untouched.
+#
+# Each row runs the real wrapper, built by the same function the hosts use,
+# around a stub evaluator that reports its arguments and oom_score_adj and can
+# be held open until the row releases it.
 #
 # The rows that need /proc check the oom_score_adj the evaluator runs at, the
 # holder named from /proc/locks, and nixbot's situation reproduced with
-# bubblewrap — the lock reached through a read-only bind mount from a separate
-# PID namespace, in both directions. Defined for x86_64-linux only: the hosts
-# that install the wrapper are Linux.
+# bubblewrap. There the lock is reached through a read-only bind mount from a
+# separate PID namespace, in both directions. Defined for x86_64-linux only:
+# the hosts that install the wrapper are Linux.
 #
 # The last rows run nix-eval-locked (pkgs/by-name/nix-eval-locked), the `nix`
 # comin runs on a converging host, around the same stub as `nix`, with

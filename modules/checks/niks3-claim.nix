@@ -1,8 +1,8 @@
 # Behavioural check of niks3-claim-without-exception.patch (F65): upstream's
-# claim tests, built from the pinned niks3 input with flake.lib.niks3Patches,
-# the same list magnetite's niks3-server is built with, plus
-# ./niks3-claim/claim-test.patch. That test claims a key another push has
-# committed, without a transaction, and fails unless the call answers
+# claim tests, plus ./niks3-claim/claim-test.patch. They are built from the
+# pinned niks3 input with flake.lib.niks3Patches, the same list magnetite's
+# niks3-server is built with. The test in claim-test.patch claims a key another
+# push has committed, without a transaction, and fails unless the call answers
 # needs_transaction and keeps no claim. The test PostgreSQL logs to the
 # output, so the check also fails on any `claim needs a transaction` there.
 # Upstream's tests start their own PostgreSQL and rustfs, as its

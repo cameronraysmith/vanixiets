@@ -1,25 +1,33 @@
 # checks.x86_64-linux.fleet-converge-health: comin's post-deployment command
-# beside the real rollback watcher armed as fleet-converge-gate arms it, with
-# stand-ins for comin, systemctl and launchctl, a file: URL for the cache, in
-# one case a server that refuses urllib's User-Agent as Cloudflare does, and a
-# local repository for the forge, in one case one that refuses an anonymous read.
-# A pass confirms the watcher and appends one convergence line; a wrong
-# closure, a deployment comin does not record as done, a record naming
-# another, a unit failed since the arm, an org.nixos.* job stopped with
-# another status than at the arm, a probe silent through the settle, the
-# collector down or a comin status that never answers make the watcher return
-# the host with one rejected line naming the cause.
+# beside the real rollback watcher armed as fleet-converge-gate arms it.
+# Stand-ins take the place of comin, systemctl and launchctl. The cache is a
+# file: URL, and in one case a server that refuses urllib's User-Agent as
+# Cloudflare does. The forge is a local repository, and in one case one that
+# refuses an anonymous read.
+#
+# A pass confirms the watcher and appends one convergence line. Each of the
+# following makes the watcher return the host with one rejected line naming
+# the cause:
+# - a wrong closure;
+# - a deployment comin does not record as done;
+# - a record naming another closure;
+# - a unit failed since the arm;
+# - an org.nixos.* job stopped with another status than at the arm;
+# - a probe silent through the settle;
+# - the collector down;
+# - a comin status that never answers.
+#
 # On NixOS the confirmed release becomes the system the host starts from
-# before its line is written: a confirmation refused because the watcher's
-# window ended leaves the profile and the boot entry alone and writes no line;
-# a start-up step that fails, or outlasts its bound, writes none, returns
-# nothing and is posted once at high priority. A release comin activated
-# nothing of, since it changes a switch inhibitor of the running system, is
-# rejected with the command that takes it. A deployment comin records as
-# failed because units failed in the switch passes only when the switch's
-# output, read from the journal, names those units alone and each works again
-# within `recover`; the output's texts are held against the source of
-# switch-to-configuration. The mutants startUpFirst,
+# before its line is written. There a confirmation refused because the
+# watcher's window ended leaves the profile and the boot entry alone and
+# writes no line. A start-up step that fails, or outlasts its bound, writes no
+# line, does not return the host and is posted once at high priority. A
+# release comin activated nothing of, since it changes a switch inhibitor of
+# the running system, is rejected with the command that takes it. A deployment
+# comin records as failed because units failed in the switch passes only when
+# the switch's output, read from the journal, names those units alone and each
+# works again within `recover`. The output's texts are held against the source
+# of switch-to-configuration. The mutants startUpFirst,
 # lineBeforeStartUp, refusalIgnored, lineAfterFailure, unbounded,
 # inhibitorsUnread, everyUnchanged, fromAnySystem, withoutCredential,
 # defaultAgent, unitsNeverRecover, statusAlone, brokenUnread, unknownIgnored,
@@ -571,11 +579,16 @@ in
             unitStatus=("× post.service - Fleet alert evaluator" "     Active: failed (Result: exit-code) since Thu 2026-12-24 19:24:11 UTC; 17s ago"
               "Dec 24 19:24:11 pyrite post[7]: warning: heartbeat post failed" "Dec 24 19:24:11 pyrite systemd[1]: post.service: Failed with result 'exit-code'.")
 
-            # A minute's timer unit that failed while the network restarted
-            # and ran again, one that waited for its automatic restart, a
-            # socket unit with an escaped name, a target that requires one of
-            # them and stayed active, one the release dropped, and one that
-            # started anew after its stop had failed.
+            # The units that failed, or failed to stop, in a switch that
+            # passes:
+            # - a minute's timer unit that failed while the network
+            #   restarted and ran again;
+            # - a unit that waited for its automatic restart;
+            # - a socket unit with an escaped name;
+            # - a target that requires one of these units and stayed active;
+            # - a unit the release dropped;
+            # - a unit that started anew after its stop had failed.
+            #
             # An earlier switch to the same release said worse.
             failedAndRecovered() {
               unitsFailed "units failed in the switch and recovered"

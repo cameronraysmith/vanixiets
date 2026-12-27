@@ -3,9 +3,9 @@
 # Everything runs against a stubbed `gh` backed by fixture files, in scratch
 # jj repositories:
 # - jj-pr-sync registration and rendering: a reused branch resolves to its open
-#   PR, an open PR queued by auto-merge or by the merge-queue label is marked,
-#   a merged slash-named branch is marked, a PR-less bookmark renders nothing,
-#   and the mapping stays inside its repository;
+#   PR, and the mapping stays inside its repository. An open PR queued by
+#   auto-merge or by the merge-queue label is marked, a merged slash-named
+#   branch is marked, and a PR-less bookmark renders nothing;
 # - jj-pr-sync --all: refreshes every registered repository, keeps a file
 #   untouched when GitHub is unreachable for it, and unregisters a repository
 #   that no longer exists;

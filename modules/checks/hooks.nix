@@ -1,9 +1,9 @@
 # Behavioral checks for the PreToolUse Bash hooks in modules/home/tools/hooks.
 #
 # The hooks are plain scripts read by writeShellApplication in the home module,
-# so a check can drive the same file directly: feed it a hook JSON payload on
-# stdin and assert whether it emits an "ask" decision or exits silently to fall
-# through to the blanket Bash allow.
+# so a check can drive the same file directly. It feeds the script a hook JSON
+# payload on stdin and asserts whether the script emits an "ask" decision or
+# exits silently to fall through to the blanket Bash allow.
 { ... }:
 {
   perSystem =
@@ -65,7 +65,7 @@
             # stalled an agent worker on two read-only ripgrep searches.
             "allow rg -n \"process group|kill -.*-\\$|setsid|pgid|kill_tree|_drain\" bin/*.sh | head -40"
             "allow rg -n 'watchdog|kill -9' modules/ | head -20"
-            # A genuine process termination next to a quoted pattern still gates.
+            # A `kill` that is a command still gates next to a quoted pattern.
             "ask rg -n \"kill\" bin/*.sh | head -5; kill $WATCHER_PID"
 
             # nix run/shell is ungated in every form. An "ask" is a hard stall for

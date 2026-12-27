@@ -10,12 +10,12 @@
 # start with the flag repeated.
 #
 # The build runs the text of magnetite's node-exporter-textfile activation
-# entry, its directory swapped for one of the build's own, holding every
-# declared writer's file, a writer's `.tmp` file and a file no writer
-# declares, with node_exporter's textfile collector reading it: the script
-# removes the undeclared file and prints its removal, keeps the others byte
-# for byte, and node_exporter's next scrape has the declared series and not
-# the removed one's. The mutant cleanupDoesNothing, the same build with the
+# entry, its directory swapped for one of the build's own. That directory holds
+# every declared writer's file, a writer's `.tmp` file and a file no writer
+# declares, and node_exporter's textfile collector reads it. The script removes
+# the undeclared file and prints its removal, and keeps the others byte for
+# byte. The next scrape of node_exporter has the declared series and not the
+# removed file's. The mutant cleanupDoesNothing, the same build with the
 # entry's text replaced by `true`, must fail on the missing removal.
 { self, lib, ... }:
 let

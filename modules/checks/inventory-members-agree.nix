@@ -14,11 +14,13 @@
 # this check at evaluation, as a bump that changes the rule fails its
 # `fleet` case.
 #
-# The cases judge the fleet's declared inventory against clan's resolution
-# (no mismatch), clan's resolution with one member dropped from one role,
-# and a declared role given an extra tag that a non-member carries against
-# clan's unchanged resolution (one mismatch each), so the comparator is
-# shown to see a difference from either side.
+# The `fleet` case judges the fleet's declared inventory against clan's
+# resolution and yields no mismatch. The `resolvedDropsMember` case judges it
+# against clan's resolution with one member dropped from one role. The
+# `declaredGainsTag` case gives a declared role an extra tag that a non-member
+# carries and judges it against clan's unchanged resolution. These last two
+# yield one mismatch each, so the comparator is shown to see a difference from
+# either side.
 #
 # modules/lib/inventory-members.nix stays as it is: its nix-unit tests and
 # fleet-topology's import it by store path, so editing it would change those
