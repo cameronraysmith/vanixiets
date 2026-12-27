@@ -141,7 +141,9 @@ let
   # 2026-11-18 to 2026-11-20 Cloudflare sampled every bucket every 10 to 60
   # minutes, the empty omicsberg hourly, the busiest every 10; two hours is
   # twice the longest gap seen. R2BucketUndeclared's `for` exceeds this
-  # plus the hourly poll, so a deleted bucket never fires it.
+  # plus the hourly poll, so a deleted bucket never fires it. The poller
+  # looks back as far past a sample of all zeros, which reaches at least one
+  # earlier sample at the longest gap seen.
   storageFreshSeconds = 7200;
 
   pollerConfig = {

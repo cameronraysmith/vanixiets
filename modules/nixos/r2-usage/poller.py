@@ -1,16 +1,23 @@
 """The account's R2 usage as node_exporter textfile series (r2-usage).
 
 One GraphQL Analytics API request per run reads two datasets for every
-bucket in the account (no bucket list is configured):
-  r2StorageAdaptiveGroups over the last day, by bucketName and datetime; the
+bucket in the account (no bucket list is configured).
+
+  r2StorageAdaptiveGroups over the last day, by bucketName and datetime. The
     latest sample of each bucket gives
     vanixiets_r2_bucket_payload_bytes{bucket}, _metadata_bytes{bucket},
     vanixiets_r2_bucket_objects{bucket} and
     vanixiets_r2_bucket_pending_uploads{bucket} (uploadCount, the pending
     multipart uploads). A bucket whose latest sample is older than the
-    configured storageFreshSeconds writes no storage series: Cloudflare was
+    configured storageFreshSeconds writes no storage series. Cloudflare was
     seen sampling every existing bucket, empty ones too, at least hourly,
-    so such a bucket has been deleted;
+    so such a bucket has been deleted.
+
+    Cloudflare sometimes answers a sample of all zeros for a full bucket. So
+    where the latest sample is all zeros, the latest other one of the
+    storageFreshSeconds before it is taken. A bucket reads as empty once all
+    its samples of that time are zeros.
+
   r2OperationsAdaptiveGroups from the start of the billing period to now,
     by bucketName and actionType, summed into
     vanixiets_r2_operations{bucket,class}: class A, B or free per
@@ -123,16 +130,21 @@ def format_usage(response, now, config):
     start, end = billing_period(now, config["billingAnchorDay"])
 
     fresh = timedelta(seconds=config["storageFreshSeconds"])
-    latest = {}
+    samples = {}
     for row in account["storage"]:
         bucket = row["dimensions"]["bucketName"]
-        moment = row["dimensions"]["datetime"]
-        if bucket not in latest or moment > latest[bucket][0]:
-            latest[bucket] = (moment, row["max"])
-    latest = {
-        bucket: sample for bucket, sample in latest.items()
-        if now - datetime.fromisoformat(sample[0].replace("Z", "+00:00")) <= fresh
-    }
+        moment = datetime.fromisoformat(row["dimensions"]["datetime"].replace("Z", "+00:00"))
+        samples.setdefault(bucket, []).append((moment, row["max"]))
+    latest = {}
+    for bucket, taken in samples.items():
+        taken.sort(key=lambda sample: sample[0], reverse=True)
+        newest, zeros = taken[0]
+        if now - newest <= fresh:
+            latest[bucket] = next(
+                (sizes for moment, sizes in taken
+                 if newest - moment <= fresh and any(int(size) for size in sizes.values())),
+                zeros,
+            )
 
     operations = {}
     for row in account["operations"]:
@@ -149,7 +161,7 @@ def format_usage(response, now, config):
     for name, field, help_text in STORAGE_SERIES:
         lines += [f"# HELP {name} {help_text}", f"# TYPE {name} gauge"]
         for bucket in sorted(latest):
-            value = int(latest[bucket][1][field])
+            value = int(latest[bucket][field])
             lines.append(f'{name}{{bucket="{bucket}"}} {value}')
     name = "vanixiets_r2_operations"
     lines += [

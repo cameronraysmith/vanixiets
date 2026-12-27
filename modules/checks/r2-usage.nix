@@ -9,6 +9,9 @@
 #   - each bucket's latest storage sample and not an older one;
 #     idle-archive's, sampled two hours before, exactly
 #     storageFreshSeconds, is kept;
+#   - misread-archive's sizes from the sample before its latest, which is
+#     all zeros, though that sample is older than storageFreshSeconds;
+#   - emptied-archive at zero, its last full sample 3 h before its latest;
 #   - no storage series for deleted-scratch, whose last sample is 2 h 10 min
 #     old, and its operations kept with gone="true";
 #   - operations summed by pricing class from flake.lib.r2Usage.classes,
@@ -18,12 +21,15 @@
 #     GetBucketNotificationConfiguration and GetBucketSippyConfiguration,
 #     which the pricing page does not name, are unclassified;
 #   - the billing period Oct 23 - Nov 23.
-# - Five mutants must each change a named line of ./r2-usage/expected.prom:
+# - Eight mutants must each change a named line of ./r2-usage/expected.prom:
 #   - unitConfusion reads the sizes as KiB;
 #   - classMapping prices ListObjects as class B;
 #   - bucketDropped keeps only the rows at the newest sample's time, which
 #     drops idle-archive;
 #   - noFreshness widens the bound to the query's whole day;
+#   - zerosTaken believes the latest sample whatever it says;
+#   - lookBackFromNow counts the time it looks back from the poll;
+#   - emptiedNeverShown looks back over the query's whole day;
 #   - deleteObjectsFree counts DeleteObjects as free.
 # - The judge of flake.lib.r2UsageObligations accepts the polling host, the
 #   host awaiting its token, and another host with the poller off; it finds
@@ -152,8 +158,8 @@ in
       legs = {
         format = format "accepted" (pollerOf "accepted" source) config' null;
         unitConfusion = format "unitConfusion" (pollerOf "unit-confusion" (
-          mutateText "unitConfusion" "value = int(latest[bucket][1][field])"
-            "value = int(latest[bucket][1][field]) // 1024"
+          mutateText "unitConfusion" "value = int(latest[bucket][field])"
+            "value = int(latest[bucket][field]) // 1024"
             source
         )) config' ''vanixiets_r2_bucket_payload_bytes{bucket="sciexp"} 88412736512'';
         classMapping = format "classMapping" (pollerOf "accepted" source) (configOf "class-mapping" (
@@ -166,13 +172,22 @@ in
           }
         )) ''vanixiets_r2_operations{bucket="sciexp",class="A"} 799167'';
         bucketDropped = format "bucketDropped" (pollerOf "bucket-dropped" (
-          mutateText "bucketDropped" "if bucket not in latest or moment > latest[bucket][0]:"
-            ''if moment == account["storage"][0]["dimensions"]["datetime"]:''
+          mutateText "bucketDropped" ''in account["storage"]:''
+            ''in [r for r in account["storage"] if r["dimensions"]["datetime"] == account["storage"][0]["dimensions"]["datetime"]]:''
             source
         )) config' ''vanixiets_r2_bucket_payload_bytes{bucket="idle-archive"} 0'';
         noFreshness = format "noFreshness" (pollerOf "no-freshness" (
-          mutateText "noFreshness" "<= fresh" "<= fresh * 12" source
+          mutateText "noFreshness" "now - newest <= fresh" "now - newest <= fresh * 12" source
         )) config' ''vanixiets_r2_operations{bucket="deleted-scratch",class="A",gone="true"} 6'';
+        zerosTaken = format "zerosTaken" (pollerOf "zeros-taken" (
+          mutateText "zerosTaken" "any(int(size) for size in sizes.values())" "True" source
+        )) config' ''vanixiets_r2_bucket_payload_bytes{bucket="misread-archive"} 7340032'';
+        lookBackFromNow = format "lookBackFromNow" (pollerOf "look-back-from-now" (
+          mutateText "lookBackFromNow" "newest - moment <= fresh" "now - moment <= fresh" source
+        )) config' ''vanixiets_r2_bucket_payload_bytes{bucket="misread-archive"} 7340032'';
+        emptiedNeverShown = format "emptiedNeverShown" (pollerOf "emptied-never-shown" (
+          mutateText "emptiedNeverShown" "newest - moment <= fresh" "newest - moment <= fresh * 12" source
+        )) config' ''vanixiets_r2_bucket_payload_bytes{bucket="emptied-archive"} 0'';
         deleteObjectsFree = format "deleteObjectsFree" (pollerOf "accepted" source) (configOf
           "delete-objects-free"
           (
@@ -208,7 +223,7 @@ in
               pkgs.runCommand "r2-usage"
                 {
                   passthru = legs;
-                  meta.description = "the R2 usage poller formats a recorded GraphQL response and rejects five mutants; the poller's obligation judge; the dashboard's cost queries";
+                  meta.description = "the R2 usage poller formats a recorded GraphQL response and rejects eight mutants; the poller's obligation judge; the dashboard's cost queries";
                 }
                 ''
                   ${lib.concatMapStrings (leg: "test -e ${leg}\n") (lib.attrValues legs)}
