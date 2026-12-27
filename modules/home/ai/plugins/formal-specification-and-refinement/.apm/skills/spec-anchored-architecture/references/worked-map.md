@@ -44,7 +44,7 @@ What to notice:
 
 - **A wrong state cannot be written.** A closed run carries a proof that it does not end before it starts.
 - **Effects are only signatures.** `m` stands for whatever carries out reading and saving, so the map names no database.
-- **Open behaviour stays open.** `Architecture` says that there is a `decide` and what it takes and returns, not yet what it answers.
+- **Open behavior stays open.** `Architecture` says that there is a `decide` and what it takes and returns, not yet what it answers.
 - **The dangerous call asks for what makes it safe.** `append` demands the version the decision was made on, so whoever writes a save has to say which one it was.
 - **`autoImplicit` is off.** Rename `Version` where it is declared and delete the first line: the file still type-checks, with `history`, `append` and `handle` now taking any type in its place. With the line, Lean reports the unknown name.
 

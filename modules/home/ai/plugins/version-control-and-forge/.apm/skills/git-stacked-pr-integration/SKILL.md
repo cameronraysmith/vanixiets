@@ -97,7 +97,7 @@ After warming and any required review, authorize according to shape:
    That act authorizes the queue to merge the PR; approving a review does not, because no ruleset requires review and the App bypasses rulesets.
    `--rebase` matters only on the single up-to-date entry path, where the forge performs the merge; a batch lands by fast-forward to the tested SHA regardless.
    For several PRs at once, a script can derive the required set from the live rulesets, report each PR's verdict, and enqueue the green ones.
-   Such a script must report rather than enqueue any PR that is draft, conflicting, already queued, labelled `merge-queue`, or based on a branch other than the target, so that bulk authorization cannot trip the stack hazard below.
+   Such a script must report rather than enqueue any PR that is draft, conflicting, already queued, labeled `merge-queue`, or based on a branch other than the target, so that bulk authorization cannot trip the stack hazard below.
 2. For a registered stack, publish with `mergify stack push --trunk origin/main -R` under §Fleet upstream overrides.
    Verify actual GitHub-native membership, that all intended lower-member heads are ancestors of the selected head, and that the selected head descends from the intended target.
    Command success or `Depends-On:` headers alone do not establish native registration; withhold authorization until missing membership or ancestry evidence is resolved.

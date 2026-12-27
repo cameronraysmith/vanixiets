@@ -93,7 +93,7 @@ Before citing a paper for one of these subjects, look into [references/reading-m
 | [references/internal-language.md](references/internal-language.md) | The conjectural calculus itself, and where static grading stops |
 | [references/worked-example/correspondence.md](references/worked-example/correspondence.md) | A small Lean program with grades in its types and a proved read model, beside the Python program it specifies |
 
-## Neighbours
+## Neighbors
 
 - `spec-anchored-architecture`: how to write and keep the Lean map.
 - `refinement-driven-development`: making code and map agree.

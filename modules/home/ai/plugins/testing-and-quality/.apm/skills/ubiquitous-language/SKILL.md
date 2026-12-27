@@ -37,7 +37,7 @@ in order of authority:
 | **Commands / Use cases** | Application layer, command handler | The verbs — what users can do |
 | **CLI surface** | CLI commands, flags, help text | How users encounter the language |
 | **Feature files** | See detailed guidance below | The richest source of natural-language domain terms |
-| **Other tests** | Unit test names, integration test names | How developers talk about behaviour |
+| **Other tests** | Unit test names, integration test names | How developers talk about behavior |
 | **Documentation** | README, ADRs, design docs | How the team explains the system |
 
 #### Reading Feature Files
@@ -104,7 +104,7 @@ Signs of imperative Gherkin:
 | Smell | What it looks like | Why it's bad |
 |-------|--------------------|-------------|
 | **Shell commands in steps** | `When I run "orders create ..."` | Steps are coupled to CLI implementation, not domain |
-| **Output parsing** | `Then the output contains "..."` | Tests the rendering, not the behaviour |
+| **Output parsing** | `Then the output contains "..."` | Tests the rendering, not the behavior |
 | **Multi-step mechanics** | Many steps to set up one domain state | Business rule is hard to find among the setup steps |
 | **UI/CLI navigation** | "I type", "I press", "I see" | Not domain language |
 | **No domain nouns** | Steps use generic terms like "output", "command", "result" | The ubiquitous language is absent |
@@ -309,7 +309,7 @@ A healthy ubiquitous language has these properties:
 - Eric Evans: "Domain-Driven Design" (2003), Chapter 2
 - Vaughn Vernon: "Implementing Domain-Driven Design" (2013)
 - Alberto Brandolini: "Introducing EventStorming" (the
-  shared language emerges from collaborative modelling)
+  shared language emerges from collaborative modeling)
 - "Declarative vs Imperative Gherkin Scenarios"
   (itsadeliverything.com): why steps should express
   business intent, not implementation mechanics

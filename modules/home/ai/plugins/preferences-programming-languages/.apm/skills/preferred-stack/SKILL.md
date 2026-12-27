@@ -50,7 +50,7 @@ Why a role exists and how its tool is used stand in the skill that each entry na
 | Does meeting the specification give what is wanted? | L1, world | Lean, with each term's meaning in the world written beside it | Review, reading back blind |
 | Do the parts add up to the whole? | L2, contracts | Lean structures | Type-checking; proofs where cheap |
 | Which states and operations exist? | the laws of each algebra | Rust enums and structs, nutype | The compiler, proptest |
-| Does the code do what the contract says? | L3, behaviour | Lean functions run beside the Rust | proptest on the same cases; Charon and Aeneas when a proof is earned |
+| Does the code do what the contract says? | L3, behavior | Lean functions run beside the Rust | proptest on the same cases; Charon and Aeneas when a proof is earned |
 | Does stored data mean the same fact? | L4, L5 | serde, serde_arrow, Turso `CHECK`, Lance | Round trips through the real store |
 | What happens to old data? | L6, evolution | Old formats read into new types | Migrations run on recorded rows |
 | May I update instead of computing again? | L7, change | Computing again by default; dbsp when that is too slow | Agreement with the full computation |

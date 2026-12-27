@@ -92,7 +92,7 @@ Which tool serves each row is in `preferred-stack`.
 ## What no law settles
 
 Four things in work with data remain when the laws are met.
-Each begins as a judgement that no check can make; once written down, it is a clause of the contract like any other and gets a check that can fail:
+Each begins as a judgment that no check can make; once written down, it is a clause of the contract like any other and gets a check that can fail:
 
 - **How uncertain a value is.**
   The laws join certainties about parts; none says how the size of an error grows over several steps.

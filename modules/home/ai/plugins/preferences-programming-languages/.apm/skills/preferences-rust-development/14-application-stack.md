@@ -16,7 +16,7 @@ Other languages keep what they do best:
 |---|---|
 | Lean 4 | The specification of the codebase's types and architecture, written first and type-checked throughout; the Rust types mirror it, and it need not prove anything (`spec-anchored-architecture`) |
 | Nix | Builds, checks and environments |
-| Python | The interface people and libraries use for modelling, and a home for what only it has, such as JAX and BayesFlow (`preferences-python-development`) |
+| Python | The interface people and libraries use for modeling, and a home for what only it has, such as JAX and BayesFlow (`preferences-python-development`) |
 | Julia | Numerical simulation, called as a library inside the process of the Python or Rust program that runs the work |
 
 Data crosses between them as Arrow and rests in Lance tables, so a table a simulation wrote is read back by the Rust service without a conversion step.
@@ -33,7 +33,7 @@ Keep something in its own process when it has a reason to be there:
 - a dependency whose versions conflict with the binary's, or
 - work that runs on rented machines.
 
-## One catalogue of operations, several interpreters
+## One catalog of operations, several interpreters
 
 Define each operation once, as a function with typed input, output and errors, and derive every surface from it:
 
@@ -43,8 +43,8 @@ Define each operation once, as a function with typed input, output and errors, a
 - tools for a language model inside the same process (rig).
 
 A surface holds only what is particular to it, such as status codes or argument names.
-Business rules in a handler are the sign that the catalogue is being bypassed.
-The rule is the catalogue, not the library that derives the surfaces: writing the adapters by hand satisfies it.
+Business rules in a handler are the sign that the catalog is being bypassed.
+The rule is the catalog, not the library that derives the surfaces: writing the adapters by hand satisfies it.
 
 ## Libraries
 

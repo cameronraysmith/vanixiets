@@ -43,7 +43,7 @@ A handler record has none of the last two, and makes the first a visible decisio
 
 Catching an error, a transaction, a timeout, a resource that must be released, or running two things at once takes a program as its argument.
 Plain operations and a simple handler do not express these.
-Use the construct of the language or of its effect library, and test what happens to state and resources when the inner program fails or is cancelled.
+Use the construct of the language or of its effect library, and test what happens to state and resources when the inner program fails or is canceled.
 The theory for them is that of scoped effects and hefty algebras (`reading-map.md`).
 
 ## Protocols with an order

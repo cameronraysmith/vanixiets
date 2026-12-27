@@ -15,7 +15,7 @@ This way of working is called regulated contract refinement, after its three ter
 - A **regulator** is a check that is bound to one clause of a contract and can fail: a type, a proof, a test or a monitor at run time.
 
 How strong the evidence is belongs to the regulator and not to the contract, so a proof in place of a test leaves the contract as it was.
-The checks in this skill and its neighbours serve eleven laws around one relation, refinement; [`references/the-laws.md`](references/the-laws.md) lists them and the skill that states each.
+The checks in this skill and its neighbors serve eleven laws around one relation, refinement; [`references/the-laws.md`](references/the-laws.md) lists them and the skill that states each.
 
 ## When code and specification differ
 
@@ -46,7 +46,7 @@ So cases are generated inside those conditions, and where the specification perm
 - For code that keeps state, a case is a sequence of commands.
 - Every later commit that changes the function or the rule runs the comparison before it is merged.
 - Where the rule is prose, the table of cases takes the place of the running specification, from the same commit on.
-- Where the specification gives only a signature because the behaviour is still open, there is nothing to run yet; settle the rule before writing the function.
+- Where the specification gives only a signature because the behavior is still open, there is nothing to run yet; settle the rule before writing the function.
 - What the comparison leaves out is written down beside it.
 
 The Lean specification is kept whether or not anything is ever lifted or proved; `spec-anchored-architecture` has that rule and shows how to write it.

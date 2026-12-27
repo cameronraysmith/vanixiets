@@ -61,7 +61,7 @@ No herdr call has a timeout of its own, so a hung herdr server can hold the scri
 
 ## What the script does, in order
 
-1. Creates the tab unfocused, labelled with the title, in the caller's workspace.
+1. Creates the tab unfocused, labeled with the title, in the caller's workspace.
 2. Starts omp there with a fresh session id and the brief.
 3. Waits until the first turn has ended (the agent is idle or done and the transcript holds a reply), at most `--timeout`.
    It stops with `failed` at once if the pane disappears, and after 60 s if no omp carrying the session id runs in the pane while its shell sits idle at the prompt.

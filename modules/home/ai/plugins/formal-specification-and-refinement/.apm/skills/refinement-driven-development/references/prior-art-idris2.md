@@ -15,7 +15,7 @@ It is drawn from a single port, so check in yours what is called usual here.
   Prefer a Rust enum with a payload for each variant; if the struct stays, define the map between the two and test it.
 - **Bounds that only the code knows,** such as a length limit in a Rust constructor.
   Move them into the Lean specification.
-- **An identifier modelled differently on each side,** such as a composite key in the specification and a surrogate key in the code.
+- **An identifier modeled differently on each side,** such as a composite key in the specification and a surrogate key in the code.
   Decide which is right before porting.
 
 Records of functions, such as a Decider, and the combination of two of them port without change.

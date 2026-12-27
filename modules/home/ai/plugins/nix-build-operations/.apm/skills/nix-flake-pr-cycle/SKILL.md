@@ -86,7 +86,7 @@ On failure, drop to `nix build .#checks.<system>.<name> -L --show-trace` for the
 The single-slice rebuild with `-L --show-trace` is also the right form for capturing a clean trace for the issue tracker when the failure cause is non-obvious from the parallel output.
 Keep `logs/` gitignored at the repo root, so failure logs persist on disk without polluting tracked state; the `preferences-style-and-conventions` skill's "Log capture and scratch output" section says how `<category>` is chosen and which logs are kept.
 
-Some behaviour is covered only by a runtime test that no gating check runs, such as a NixOS VM or container test kept off the pull-request gate.
+Some behavior is covered only by a runtime test that no gating check runs, such as a NixOS VM or container test kept off the pull-request gate.
 A change to what such a test covers runs it before merge, with its output kept in `logs/<category>/`, and the pull request names that log and the result.
 
 The relationship between `nix-fast-build` and `nix flake check` is one of execution strategy rather than coverage: both evaluate the same `.#checks.<currentSystem>` attrset against the same pinned inputs and produce the same pass-or-fail decision modulo parallel scheduling order.

@@ -93,7 +93,7 @@ Lifecycle, the task list and the edit gate are in `meta-agent-teams`; do not get
 ## Messages between sessions
 
 - Say who writes, and what the receiver has to do or judge.
-  A message that asks for neither needs no answer, and a bare acknowledgement gets none.
+  A message that asks for neither needs no answer, and a bare acknowledgment gets none.
 - What one stream needs from another goes through the master, who sees all of them; ACs do not agree it among themselves, nor do WOs.
   Announcements about a shared working copy, such as paths about to be edited or an operation on the join, go directly to every session that shares it, as the version-control rules require.
 - An AC reports to the master when the WO needs something the AC cannot decide, when a stream goes from planning to work or is ready to publish, or when a session has to be replaced.

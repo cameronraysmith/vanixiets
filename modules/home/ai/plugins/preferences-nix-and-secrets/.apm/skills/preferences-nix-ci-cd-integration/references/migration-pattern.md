@@ -47,7 +47,7 @@ Go on when nixbot has posted `nixbot/nix-eval` and `nixbot/nix-build` on a test 
 - Effects whose target is GitHub or a registry (`SKILL.md`, "Effect execution strategies").
 - A fast-forward check, where no merge queue lands pull requests.
 - Pull requests that update the lock file, unless a scheduled effect makes them; nixbot checks the result like any other.
-- Labelling, triage and notifications.
+- Labeling, triage and notifications.
 
 ## Variations
 

@@ -107,8 +107,8 @@ Prefer the harness UI when a readable full-session view is needed.
 
 ## Where results may go
 
-The archive can mix sessions from separate organisations and from personal work.
-Quote a hit only back into the context it came from; when writing into another organisation's repository, tracker or document, restate the point in your own words without quoting the session.
+The archive can mix sessions from separate organizations and from personal work.
+Quote a hit only back into the context it came from; when writing into another organization's repository, tracker or document, restate the point in your own words without quoting the session.
 
 ## Recall
 

@@ -81,7 +81,7 @@ Simulator bugs are the most common source of failure in this workflow, and they 
 
 **Step 5: construct summary functions.**
 Choose functions of the parameters for prior pushforward checks.
-**[D]** Use derived quantities that show the behaviour a configuration implies: steady states, periods, bifurcation indicators, reproduction numbers, Lyapunov exponents.
+**[D]** Use derived quantities that show the behavior a configuration implies: steady states, periods, bifurcation indicators, reproduction numbers, Lyapunov exponents.
 **[A]** If a network will learn summaries, decide here which hand-made statistics stay beside it: people can judge only those, and Steps 7, 13 and 14 need them.
 
 **Step 6: simulate the Bayesian ensemble.**
@@ -135,7 +135,7 @@ So test whether the observation lies inside their distribution:
 - further simulations near the inferred posterior, to check the approximation there.
 
 With MCMC, check the sampler's diagnostics on this fit.
-**[D]** A regime that the prior avoids, such as oscillation under a prior that favours fixed points, gives an unreliable posterior, however good the global calibration.
+**[D]** A regime that the prior avoids, such as oscillation under a prior that favors fixed points, gives an unreliable posterior, however good the global calibration.
 
 **Step 14: posterior retrodictive checks (Question 4).**
 Draw from the posterior, simulate again with all noise, and compare with the observation through the summary statistics.
@@ -166,7 +166,7 @@ The model is adequate for this question in the tested domain, and new data, ques
 - **[D] Low contraction has two causes once the approximator is known to use the data.**
   A structural one lies in the model, such as only a ratio being identifiable: reparameterize or accept it.
   A practical one lies in the data: more observations or less noise would resolve it, so redesign the experiment.
-- **Stronger priors may cure a computational problem only if the behaviour they suppress really conflicts with domain expertise.**
+- **Stronger priors may cure a computational problem only if the behavior they suppress really conflicts with domain expertise.**
   Otherwise they are a bias.
 - Less ambitious goals and a simpler model are a legitimate outcome.
 - Document every version of the model and the approximator, and every analysis tried, so that others can detect overfitting.

@@ -1,7 +1,7 @@
 # A service or tool in Rust
 
 Read this when choosing the libraries of a new application.
-What belongs in Rust and what in another language, one binary, the catalogue of operations and the working loop are in `preferences-rust-development`, `14-application-stack.md`.
+What belongs in Rust and what in another language, one binary, the catalog of operations and the working loop are in `preferences-rust-development`, `14-application-stack.md`.
 
 | Role | Tool | State | Why | What would change it | Checked |
 |---|---|---|---|---|---|
@@ -13,10 +13,10 @@ What belongs in Rust and what in another language, one binary, the catalogue of 
 | Stored and sent forms | serde on the stored or sent type, not on the domain type; serde_arrow for Arrow; schemars for JSON Schema | Ready; serde_arrow and schemars not yet used in a program of ours | The stored form then changes only when somebody changes it, never with a field of the domain type | | 2026-12-26 |
 | State that one program keeps for itself, whose tasks take turns at writing | Turso | Usable; tried | Written in Rust and compatible with SQLite | Its release 1.0 makes it Ready. SQLite, a C library, is the way back | 2026-12-26 |
 | Long-running work that must survive a crash | duroxide | Usable; tried with a store of our own on Turso, not yet in production | Workflows and activities run inside the program, with no service beside it | Its README calls it a preview. An outbox table and a worker are the way back (`preferences-rust-development`, `12-distributed-systems.md`) | 2026-12-26 |
-| Who may do what | Cedar | Ready by its documentation; not yet used in a program of ours | Policies are data that can be read, tested and analysed apart from the code | | 2026-12-26 |
+| Who may do what | Cedar | Ready by its documentation; not yet used in a program of ours | Policies are data that can be read, tested and analyzed apart from the code | | 2026-12-26 |
 | HTTP server, command line | axum, clap | Ready; tried | | | 2026-12-26 |
 | Tools for agents over the Model Context Protocol | rmcp | Ready, with frequent major versions | It is the protocol's official Rust library | | 2026-12-26 |
-| One definition, several surfaces | server-less | Usable | It derives the axum, clap and Model Context Protocol surfaces from one `impl` block | It is young; adapters written by hand are the way back, and the rule is the one catalogue of operations, not this library | 2026-12-26 |
+| One definition, several surfaces | server-less | Usable | It derives the axum, clap and Model Context Protocol surfaces from one `impl` block | It is young; adapters written by hand are the way back, and the rule is the one catalog of operations, not this library | 2026-12-26 |
 | Calls to a language model | rig | Usable | | Its README says that releases break its interface; a plain HTTP client is the way back | 2026-12-26 |
 | Pages driven by the server | the crate `datastar` | Usable; tried | A thin layer over server-sent events, cheap to replace ([`web-and-documents.md`](web-and-documents.md)) | | 2026-12-26 |
 | A database that many programs on several machines write to | PostgreSQL | Documented alternative | `preferences-schema-versioning` and `preferences-distributed-systems` describe its use | | |

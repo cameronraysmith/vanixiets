@@ -12,7 +12,7 @@ Three of the laws are that relation, three carry it over to data, four permit a 
 |---|---|---|
 | L2, contracts | A contract may replace another when it assumes no more and, under the old assumption, guarantees no less: `A ⇒ A′` and `A ∧ G′ ⇒ G` | `preferences-theoretical-foundations`, `references/assume-guarantee-contracts.md` |
 | L1, world | What is assumed about the world, together with the specification, gives what is required: `W ∧ S ⇒ R` | `preferences-requirements-engineering` |
-| L3, behaviour | For every input the contract's assumption allows, the program's result is among those the specification permits: `A x → P x ∈ S x` | [`../SKILL.md`](../SKILL.md#compare-from-the-first-commit) |
+| L3, behavior | For every input the contract's assumption allows, the program's result is among those the specification permits: `A x → P x ∈ S x` | [`../SKILL.md`](../SKILL.md#compare-from-the-first-commit) |
 
 L1 has the form of L2, between "the specification holds in this world" and "the requirement holds in this world".
 It stands apart because of its evidence: it speaks of the world, so no program can check it.
@@ -29,12 +29,12 @@ L5 alone holds for a store that keeps nothing, so it says something only togethe
 `abs` gives nothing for a stored value that breaks the type's rules, so L5 also says that every operation keeps them; a refusal counts as a result.
 L6 compares two contracts of which neither refines the other: the new one chooses what an old value means, and the law says only that the kept operations respect that choice.
 
-## A licence to compute it another way
+## A license to compute it another way
 
 The simple computation is the definition.
 Each of these laws names a property that is shown first; after that a cheaper or repeated run may stand for the simple one.
 
-| Law | The licence | What has to be shown | Stated in |
+| Law | The license | What has to be shown | Stated in |
 |---|---|---|---|
 | L7, change | Update a result instead of computing it again | The update gives what the full computation gives: `f (x + Δ) = f x + f_Δ (x, Δ)` | `preferences-workflow-orchestration-algebra`, `03-fp-discipline-and-enforcement.md` |
 | L8, parts | Split the work | The function of the whole is the combination of the functions of its parts, and of nothing the neutral value: `f (x · y) = f x ⊗ f y` | `preferences-theoretical-foundations`, rules 3 and 4 |
@@ -62,7 +62,7 @@ It says how far the evidence for the laws above reaches when it is not a proof.
 | A fact that cannot be computed again is kept, unless a duty to delete goes before; a result that can be is recorded with its key and may be deleted | `preferences-data-modeling`, "Checking and changing data" |
 | The simple version is the definition, and a fast version must agree with it | [`../SKILL.md`](../SKILL.md#stored-data) |
 | What a store cannot refuse needs a named check | [`../SKILL.md`](../SKILL.md#stored-data), check 2 |
-| Behaviour is written on both sides and compared; generating one side from the other shows nothing | [`../SKILL.md`](../SKILL.md) |
+| Behavior is written on both sides and compared; generating one side from the other shows nothing | [`../SKILL.md`](../SKILL.md) |
 | The table is written first and the ledger second, and readers trust only versions the ledger names | `preferences-workflow-orchestration-algebra`, `04-durable-workflows-and-ledger.md` |
 | Record which data each piece of evidence used | `preferences-validation-assurance`, "Evidence for two parts together" |
 

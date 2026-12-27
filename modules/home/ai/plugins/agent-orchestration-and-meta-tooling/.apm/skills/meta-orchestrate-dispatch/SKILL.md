@@ -1,6 +1,6 @@
 ---
 name: meta-orchestrate-dispatch
-description: Carry out a task as orchestrator, by dividing it among subagents so that your own context stays free for judgement and synthesis.
+description: Carry out a task as orchestrator, by dividing it among subagents so that your own context stays free for judgment and synthesis.
 argument-hint: <task-description> [--context=XX%]
 disable-model-invocation: true
 ---

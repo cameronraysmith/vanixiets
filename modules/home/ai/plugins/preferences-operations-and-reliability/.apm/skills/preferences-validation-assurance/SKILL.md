@@ -41,7 +41,7 @@ Severity comes first and freedom second.
 This is a guide for one claim and not a scale of maturity: that a user can finish a workflow needs an integration test, however many laws are tested.
 
 That the program meets its specification is one obligation.
-That the specification, together with how the world behaves, fulfils the requirement is another, and belongs to `preferences-requirements-engineering`.
+That the specification, together with how the world behaves, fulfills the requirement is another, and belongs to `preferences-requirements-engineering`.
 
 ## How far to verify a promise
 

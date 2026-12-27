@@ -71,7 +71,7 @@ A source is named where the rule surprises.
 
 ### Right tool
 
-1. Use one only for a property that needs a running init system, real networking between services, kernel features, boot, specialisation switching, setuid, or several machines.
+1. Use one only for a property that needs a running init system, real networking between services, kernel features, boot, `specialisation` switching, setuid, or several machines.
 2. Use a container unless `SKILL.md`, "Choosing among integration regulators", lists the property for QEMU.
    Containers share VLANs too, each a bridge with a veth per container.
 3. Cover parsing and decision logic in the package's unit tests; this test covers integration only.
@@ -93,13 +93,13 @@ A source is named where the rule surprises.
 
 ### Store, closures, caches
 
-12. Build the systems a guest switches to on the host, as specialisations or as another node's `system.build.toplevel`, and activate them with `switch-to-configuration`.
+12. Build the systems a guest switches to on the host, as `specialisation`s or as another node's `system.build.toplevel`, and activate them with `switch-to-configuration`.
     Evaluate in the guest only when that is what is tested.
 13. When the guest evaluates a flake, register every input's source at its locked narHash in `additionalPaths`, take outputs only from a test cache, and set `max-jobs = 0` and `builders = ""`, so that a miss fails instead of building.
     - `max-jobs = 0` refuses every local build, `preferLocalBuild` included, whatever the setting's description says (Nix, `derivation-building-goal.cc`).
-    - A derivation with `allowSubstitutes = false` (the NixOS toplevel, every `writeText*` and `runCommandLocal` output) is not substituted when Nix realises it as a derivation, so it fails here.
-      Set `always-allow-substitutes = true`, or realise output paths (Nix, `derivation-goal.cc`).
-14. Ship no closure over a bare `.drv` into the guest, and a realised build closure only when the guest builds; see [The `.drvPath` footgun](#the-drvpath-footgun).
+    - A derivation with `allowSubstitutes = false` (the NixOS toplevel, every `writeText*` and `runCommandLocal` output) is not substituted when Nix realizes it as a derivation, so it fails here.
+      Set `always-allow-substitutes = true`, or realize output paths (Nix, `derivation-goal.cc`).
+14. Ship no closure over a bare `.drv` into the guest, and a realized build closure only when the guest builds; see [The `.drvPath` footgun](#the-drvpath-footgun).
 15. Build caches with `pkgs.mkBinaryCache` and sign them, since it does not: `nix store sign --store file://… --key-file` on a copy, or harmonia with `signKeyPaths`.
     Keep `require-sigs` on, trust only that key, make the test cache the only substituter, and pass no `--no-check-sigs`.
 16. Judge presence and absence by the guest's Nix database (`nix-store --check-validity`, `nix path-info`), never by `test -e`: the mounted host store shows every path of the test's closure, registered or not.
@@ -124,7 +124,7 @@ A source is named where the rule surprises.
 Copy the closest before writing a new one.
 Paths are in nixpkgs, `nixos/tests/`, unless they begin with `clan-core:`.
 
-- Switching systems: `switch-test.nix`, with toplevels and specialisations built on the host; `nix/upgrade.nix`, to a specialisation, offline.
+- Switching systems: `switch-test.nix`, with toplevels and `specialisation`s built on the host; `nix/upgrade.nix`, to a `specialisation`, offline.
 - Substituting from a cache: `harmonia.nix`, a signed cache over HTTP.
   Take only `mkBinaryCache` and the substitution log from `binary-cache.nix`: it turns signature checks off and tests absence with `[ ! -d ]`.
 - Evaluating a flake in the guest: `clan-core:checks/flash/flake-module.nix`, with inputs registered and passed by `--override-input`; `clan-core:checks/update/flake-module.nix`, with inputs in a `closureInfo`.
@@ -136,7 +136,7 @@ What a `.drvPath` brings into the guest depends on its string context.
 
 - **A bare `.drv`**, `builtins.unsafeDiscardOutputDependency x.drvPath`: do not ship it.
   `closureInfo` adds the outputs of every `.drv` in the graph, so the closure fails to build when one is missing on the builder, and silently includes them when all are there.
-- **`x.drvPath` with its context**, as `system.includeBuildDependencies` ships it: the whole realised build closure, down to the bootstrap tools, with `x`'s own outputs.
+- **`x.drvPath` with its context**, as `system.includeBuildDependencies` ships it: the whole realized build closure, down to the bootstrap tools, with `x`'s own outputs.
   It is right only when the guest builds.
   In a substitution test a cache miss would then build in the guest, and the test would pass without substituting anything.
 - **A substitution test** registers the running system's closure and, for evaluation, only the flake inputs' sources, sets `max-jobs = 0` (rule 13), and judges by the guest's database (rule 16).

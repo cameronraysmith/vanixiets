@@ -8,7 +8,7 @@ The companion file on abstraction-as-adjunction (see abstraction-as-adjunction.m
 That ideal is a single typed calculus.
 It is not a monad-transformer stack: a transformer stack is merely one leaky interpreter of a capability interface (see effects-handlers.md for why the capability interface, not any carrier, is the stable primitive).
 The convergent ideal is instead the conjectural internal language of compositional software architecture.
-That language is a calculus in which the capabilities a program demands, the resources it consumes, the modalities it crosses, and the dependencies its types track all live in one judgement.
+That language is a calculus in which the capabilities a program demands, the resources it consumes, the modalities it crosses, and the dependencies its types track all live in one judgment.
 In such a calculus, a well-typed term would be correct-by-construction along every one of those axes at once.
 
 The word *conjectural* is essential to that claim and is not softened anywhere below.
@@ -71,7 +71,7 @@ What can be done:
 - **Cap the run.** With a limit of `n` steps, `n` times the cost of a step is an upper bound that can be stated and checked.
 - **Say which of the two it is**, and do not write a static bound that nothing enforces.
 
-A type that follows a run whose length depends on its data, together with usage, modalities and higher-order effects in one judgement, is the hardest instance of the unbuilt calculus.
+A type that follows a run whose length depends on its data, together with usage, modalities and higher-order effects in one judgment, is the hardest instance of the unbuilt calculus.
 
 ## What we can do today
 

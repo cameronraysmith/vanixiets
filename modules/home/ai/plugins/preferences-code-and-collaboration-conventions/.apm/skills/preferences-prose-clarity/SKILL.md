@@ -61,6 +61,8 @@ Inside a running exchange, where the reader has the situation in front of them, 
 - **A figure, a quotation or a source stands in the text only as it was found**, never invented or filled in from memory.
 - **The text agrees with itself**: no recommendation goes past a limit it states.
 - **Certainty matches the evidence.** Keep a hedge that carries information ("n = 3", "not checked"), cut one that carries none, and never pile them up.
+- **Write American English** in prose, names, messages and pages: `license`, `color`, `behavior`, `canceled`, `organize`.
+  A quotation, a name that others own and a dated record keep their spelling, and so does an existing interface until it is renamed on purpose.
 
 ## What to take out
 
@@ -97,7 +99,7 @@ An answer.
 Do not: "I traced through the retry logic; timeouts might fall into a category that isn't fully covered, though it's hard to say."
 Do: "No: `fetch_with_backoff` retries only on 5xx, a timeout raises at once, and the caller in `sync.rs:112` does not catch it, so a slow network drops the sync silently."
 
-## Neighbours
+## Neighbors
 
 `preferences-documentation` has the structure of documents, `preferences-style-and-conventions` formatting, names and code comments.
 Long-lived and binding texts, such as specifications and AGENTS.md files, get the check above from a reader without any context.

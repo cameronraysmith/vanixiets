@@ -25,7 +25,7 @@ The idea is Google's [test sizes](https://testing.googleblog.com/2010/12/test-si
 
 What the test asserts says which class it should fit.
 An assertion about configuration, filtering, routing or a pure function is small or medium.
-Only behaviour whose point is the passage of time, such as an outage window, backoff or a crash loop, justifies a large or enormous case; a medium test may wait on an interval as a means.
+Only behavior whose point is the passage of time, such as an outage window, backoff or a crash loop, justifies a large or enormous case; a medium test may wait on an interval as a means.
 
 What it measures says which class it has:
 

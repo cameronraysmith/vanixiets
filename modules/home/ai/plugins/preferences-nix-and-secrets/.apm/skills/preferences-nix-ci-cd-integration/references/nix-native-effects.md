@@ -83,7 +83,7 @@ The flake-parts options `hercules-ci.flake-update`, `hercules-ci.github-pages` a
 
 ## When an effect runs
 
-nixbot starts a build's effects after all its attributes succeeded, in parallel unless `after` orders them or a `lock` serialises them.
+nixbot starts a build's effects after all its attributes succeeded, in parallel unless `after` orders them or a `lock` serializes them.
 Pushes to the default branch and tags run effects; on every other build nixbot evaluates them and builds their dependencies only, so a deployment that no longer builds fails before the merge.
 Order effects of a tag with a shared `lock`, because one with `after` is skipped there.
 

@@ -51,7 +51,7 @@ An OpenSpec change's own files, ADRs and other decision records may keep both th
 
 ## Factual commentary
 
-In code comments, documentation and commit messages, state what the code does, without judgement.
+In code comments, documentation and commit messages, state what the code does, without judgment.
 Do not guess at causes, motives or intent when you saw only an effect, and do not make a habit ("often", "always", "tends to") out of one observation.
 Refer to a source instead of inventing an explanation.
 
@@ -68,10 +68,10 @@ The test is whether an editor who never read it would break something.
 - a trap in correctness, security, concurrency or numerical stability that the next editor would plausibly bring back.
 
 A design's reasoning qualifies only as the constraint it leaves; the alternatives and the evidence stay in the design file.
-When a comment would explain surprising behaviour of our own code, change the code instead: a name, a type, an extraction.
+When a comment would explain surprising behavior of our own code, change the code instead: a name, a type, an extraction.
 
 **What never goes in:** history, dates, measurements, task or ticket ids, `logs/` paths, section banners.
-History and evidence belong in the commit message, where `git blame` leads; behaviour in the option's description or the documentation comment.
+History and evidence belong in the commit message, where `git blame` leads; behavior in the option's description or the documentation comment.
 A repository's comment gate, where it has one, judges the comments of each published commit for these.
 
 Documentation comments stay required where the language skills require them (Rust `///` and `//!`, Haddock, Python and TypeScript docstrings, Nix option descriptions), and the same limits hold for what they say; so they do for comments in scripts embedded in Nix strings.
@@ -89,7 +89,7 @@ These limits are never relaxed:
 - Never touch vendored, third-party, generated, upstream-mirrored or otherwise externally owned trees, including any path marked `DO NOT EDIT` or named by the repository as a mirror.
 - When you are unsure whether a comment is needed or a tree is ours, leave it and ask. One lost reason costs more than several redundant comments.
 - Never remove or rewrite these as cleanup:
-  - licence and SPDX headers, and copyright notices a licence requires;
+  - license and SPDX headers, and copyright notices a license requires;
   - shebangs, and encoding declarations (`# -*- coding: utf-8 -*-`);
   - linter and type-checker pragmas: `# type: ignore`, `# noqa`, `# pyright: ignore`, `# ruff: noqa`, `# shellcheck disable=SCxxxx`, `// eslint-disable`, `// @ts-expect-error`, GHC `{-# ... #-}`;
   - formatter directives: `# fmt: off` and `# fmt: on`, `// prettier-ignore`, `// rustfmt::skip`, those of Nix formatters;

@@ -39,7 +39,7 @@ uncomment offers:
 - case-sensitive substring `preserve_patterns` in a `.uncomment.toml` (global merges into per-language; `-i` on the command line is case-sensitive too).
 
 A glob argument that matches nothing makes `--check` inspect zero files and exit 0, so read the "N file(s) checked" count rather than trusting the exit code alone.
-A `~keep` on any line of a contiguous run of line comments keeps the whole run (scan reports the neighbours as `extended_by_neighbour_marker`), so one marker can shield prose you meant to cut.
+A `~keep` on any line of a contiguous run of line comments keeps the whole run (scan reports the neighbors as `extended_by_neighbour_marker`), so one marker can shield prose you meant to cut.
 Unknown config keys are a load error that aborts the run (exit 1, or 2 under `--check`).
 The legacy `.uncommentrc.toml` and bare `uncomment.toml` names are still read but print a deprecation warning, which is why a walk over this skill's own directory picks up the template beside it as config.
 

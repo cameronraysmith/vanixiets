@@ -1,7 +1,7 @@
 # Lift Rust into Lean with Charon and Aeneas
 
 Read this when a promise about Rust code has earned a proof (`check-translation-validation.md`, "Choosing a tier") and the code is to be lifted.
-Commands and behaviour were checked with the Aeneas release `nightly-2026.12.22-6aaefc2`, whose Charon is 0.1.343 and whose Lean backend needs `leanprover/lean4:v4.36.0`.
+Commands and behavior were checked with the Aeneas release `nightly-2026.12.22-6aaefc2`, whose Charon is 0.1.343 and whose Lean backend needs `leanprover/lean4:v4.36.0`.
 Both tools change often, so check these three against the release you use, and prefer its own `documentation/` directory where it disagrees with this page.
 
 ## Versions belong together
