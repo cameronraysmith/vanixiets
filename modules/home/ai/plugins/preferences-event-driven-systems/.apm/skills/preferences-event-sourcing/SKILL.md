@@ -39,6 +39,7 @@ Here it is not, because every replay, projection and consumer has to handle an e
 
 - **Append against the version the decision was made on**, read together with the events, not looked up while saving.
   On a conflict nothing is saved; load again and decide again, a limited number of times.
+  When the answer to a saved command was lost, its retry conflicts with the command's own events: recognize it by the command's key, recorded with those events, and answer as before (`preferences-distributed-systems`, "Repeated messages").
 - All events of one command are saved, or none.
 - **fmodel-rust's handler for event-sourced aggregates does not make this check.**
   `preferences-rust-development`, `12-distributed-systems.md`, has a handler that does, and the append in SQL.
@@ -65,7 +66,8 @@ Here it is not, because every replay, projection and consumer has to handle an e
 - Everything in a projection comes from events: not from the clock, from another projection, or from a default the projector assumes.
 - One projector writes a projection, and no other projector reads it.
 - **Save the position in the same transaction as the change it stands for.**
-  Where the read store cannot do that, applying an event twice must give the same result.
+  Where the read store cannot do that, record the event's id in the same write as its change, and let an event whose id is already recorded change nothing, whatever was written in between (`preferences-distributed-systems`, "Repeated messages").
+  Keep the ids for as long as an event can be delivered again.
 - **A position in a table of all events is not safe by itself.**
   In PostgreSQL, sequence numbers are given out before the commit, so a reader that has seen 5 may never see 4, which commits later.
   Store the transaction id (`xid8`) with each event, let the position be the pair of transaction id and sequence number, and read only below `pg_snapshot_xmin(pg_current_snapshot())`; or let one writer at a time append.
@@ -138,7 +140,7 @@ A process manager consumes events and issues commands, and has a state of its ow
   A step whose outcome is unknown, for example after a timeout, is settled first: ask, or repeat it with the same key.
 - A compensation is a new event, such as `ReservationReleased`; the log keeps both.
 - It performs no outside work itself.
-  Code at the edge does that and must tolerate the same event twice.
+  Code at the edge does that, and recognizes an event it has already handled by its key, whatever came in between.
 
 ### Choreography vs orchestration
 
