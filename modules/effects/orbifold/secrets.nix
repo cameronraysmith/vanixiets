@@ -9,9 +9,14 @@
 # for each, with the repository's name in them.
 { lib, ... }:
 let
-  # nixbot takes one file for each repository whose effects it runs, so a
-  # second name here also needs something that joins the files.
   published = [ "ironstar" ];
+  joiner = "nixbot-secrets-orbifold";
+
+  # nixbot takes one file for each repository whose effects it runs, so a unit
+  # joins these before nixbot starts: a name for each, and the generator whose
+  # `secrets` it is.
+  joined.ironstar = pushKeyOf "ironstar";
+
   keyOf = repository: "projection-deploy-key-${repository}";
   pushKeyOf = repository: "projection-push-key-${repository}";
   forEach =
@@ -22,6 +27,7 @@ in
   flake.modules.nixos.effects-orbifold-secrets =
     {
       config,
+      lib,
       pkgs,
       ...
     }:
@@ -57,12 +63,15 @@ in
           dependencies = [ (keyOf repository) ];
 
           files = {
-            # The joined file: this key and the signing key above it. systemd
+            # This key and the signing key above it, in one file. systemd
             # loads it as a credential, which PID 1 reads as root, so the
             # default root owner suffices.
             secrets = {
               secret = true;
-              restartUnits = [ "nixbot.service" ];
+              restartUnits = [
+                "${joiner}.service"
+                "nixbot.service"
+              ];
             };
             "ssh.id_ed25519.pub".secret = false;
           };
@@ -87,8 +96,32 @@ in
         });
 
       # Forge-prefixed, unlike the allowlist entry in modules/nixos/nixbot.nix.
-      services.nixbot.effects.perRepoSecretFiles."github:sciexp/orbifold" =
-        config.vanixiets.secrets.${pushKeyOf "ironstar"}.files.secrets.path;
+      services.nixbot.effects.perRepoSecretFiles."github:sciexp/orbifold" = "/run/${joiner}/secrets.json";
+
+      # nixbot requires it: without the file nixbot would not start either, and
+      # a restart here restarts nixbot, which reads its credentials at start.
+      systemd.services.${joiner} = {
+        description = "Join the secrets files of sciexp/orbifold's effects";
+        before = [ "nixbot.service" ];
+        requiredBy = [ "nixbot.service" ];
+        # Stopping it first would stop nixbot and leave it stopped.
+        stopIfChanged = false;
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          RuntimeDirectory = joiner;
+          RuntimeDirectoryMode = "0700";
+          LoadCredential = lib.mapAttrsToList (
+            name: generator: "${name}:${config.vanixiets.secrets.${generator}.files.secrets.path}"
+          ) joined;
+          ExecStart = "${lib.getExe pkgs.join-effect-secrets} /run/${joiner}/secrets.json ${
+            lib.concatMapStringsSep " " (name: "%d/${name}") (lib.attrNames joined)
+          }";
+          PrivateNetwork = true;
+          ProtectSystem = "strict";
+          NoNewPrivileges = true;
+        };
+      };
     };
 
   # The joined file holds the signing key too, so replacing either key makes

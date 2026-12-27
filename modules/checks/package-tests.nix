@@ -40,6 +40,7 @@
           "handler-history"
           "wrapper"
         ];
+        join-effect-secrets = [ "unit" ];
         live-voice-bridge = [ "unit" ];
         ntfy-send = [
           "tls-verification"
@@ -171,6 +172,7 @@
             package-ghq-shared-test-handler-boundary.class = "small";
             package-ghq-shared-test-handler-history.class = "small";
             package-ghq-shared-test-wrapper.class = "small";
+            package-join-effect-secrets-test-unit.class = "small";
             package-live-voice-bridge-test-unit.class = "small";
             package-ntfy-send-test-tls-verification.class = "small";
             package-ntfy-send-test-token-transport.class = "small";
@@ -273,6 +275,7 @@
             package-ghq-shared-test-handler-boundary.class = "medium";
             package-ghq-shared-test-handler-history.class = "medium";
             package-ghq-shared-test-wrapper.class = "small";
+            package-join-effect-secrets-test-unit.class = "small";
             package-live-voice-bridge-test-unit.class = "small";
             package-ntfy-send-test-tls-verification.class = "small";
             package-ntfy-send-test-token-transport.class = "medium";

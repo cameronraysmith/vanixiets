@@ -161,6 +161,7 @@
             package-icp-cli-bin.class = "small";
             package-impressive.class = "small";
             package-justfile-reference.class = "small";
+            package-join-effect-secrets.class = "small";
             package-k3d-cluster-config.class = "small";
             package-key-table.class = "small";
             package-langfuse-cli.class = "small";
@@ -417,6 +418,7 @@
             package-icp-cli-bin.class = "small";
             package-impressive.class = "medium";
             package-justfile-reference.class = "small";
+            package-join-effect-secrets.class = "small";
             package-k3d-cluster-config.class = "medium";
             package-key-table.class = "small";
             package-langfuse-cli.class = "small";
