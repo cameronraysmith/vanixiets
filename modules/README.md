@@ -990,16 +990,26 @@ What it establishes: the header of `modules/vm-tests/omnigraph-seed.nix`.
 
 ### `omnigraph-local-root` and `omnigraph-state-directory-transitions`
 
-Both are medium tests on Pyrite (`kvm`), each one QEMU VM with a ZFS dataset: `omnigraph-local-root` (85.23 s of script on Pyrite on 2026-12-02) serves, recovers, backs up and restores a local omnigraph root on the dataset, and `omnigraph-state-directory-transitions` (63.99 s) moves the units' state directory between generations and stores.
+Both are medium tests on Pyrite (`kvm`), each one QEMU VM with a ZFS dataset.
+`omnigraph-local-root` (85.23 s of script on Pyrite on 2026-12-02) serves, recovers, backs up and restores a local omnigraph root on the dataset.
+`omnigraph-state-directory-transitions` (63.99 s) moves the units' state directory between generations and stores.
 What each establishes: the header of its module.
 `checks.x86_64-linux.node-exporter-textfile` holds the textfile directory's activation cleanup, which needs no VM.
 
 ### `kanidm-backup-restore`
 
-`kanidm-backup-restore`, a medium test on Pyrite or Magnetite (`uid-range`), backs up and restores Kanidm with invented accounts through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container, and plants four faulty backups and two ways for the encryption to fail (50.60 s of script on Pyrite on 2026-12-24, before the encryption).
-It establishes that the job uploads Kanidm's newest online backup, encrypted, and its version, that no name in it can be read in the snapshot, that it opens with throwaway keys of the root and recovery keys' kinds and not with a machine's, that the newest snapshot holding them is found after later runs without them, and that a server on the database restored from it accepts `idm_admin`'s password and holds a person and a membership added after an older backup, and an OAuth2 client with its secret.
+`kanidm-backup-restore`, a medium test on Pyrite or Magnetite (`uid-range`), backs up and restores Kanidm with invented accounts through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container.
+It plants four faulty backups and two ways for the encryption to fail.
+Its script ran 50.60 s on Pyrite on 2026-12-24, before the encryption was added.
+It establishes that:
+- the job uploads Kanidm's newest online backup, encrypted, and its version;
+- no name in the backup can be read in the snapshot;
+- the encrypted backup opens with throwaway keys of the root and recovery keys' kinds, and not with a machine's key;
+- the newest snapshot that holds the backup and its version is found after later runs without them;
+- a server on the database restored from that snapshot accepts `idm_admin`'s password, and holds a person and a membership added after an older backup, and an OAuth2 client with its secret.
+
 A missing, stale, cut-short or foreign backup must fail the run, leave PostgreSQL's copy uploaded and its time recorded, stop only Kanidm's, and give a restore without `kanidmd`'s line `Restore Success!`.
-It does not establish R2, the real secrets, the nightly timers, whether half an hour suffices to write magnetite's backup, retention, or a sign-in with a passkey.
+The test does not establish R2, the real secrets, the nightly timers, whether half an hour suffices to write magnetite's backup, retention, or a sign-in with a passkey.
 
 ### `postgresql-backup-restore`
 
@@ -1010,20 +1020,39 @@ What it establishes: the header of `modules/vm-tests/postgresql-backup-restore.n
 ### `rauthy`
 
 `rauthy`, a large test on Pyrite or Magnetite (`uid-range`), runs one instance of `flake.modules.nixos.rauthy` with apps, an OpenID provider, a mail server and people who use a headless Chromium with virtual passkeys, in three systemd-nspawn containers.
-The package is pinned ahead of nixpkgs. Renovate opens no pull request for it until a person approves the update on its dashboard: at once when a release closes a security fault or repairs something we need, otherwise once a month, because each costs a long build. No update of it merges by itself. When nixpkgs has 0.38.5 or later, `pkgs/by-name/rauthy/` and its rule in `.github/renovate.json` go.
+
+The package is pinned ahead of nixpkgs.
+Renovate opens no pull request for it until a person approves the update on its dashboard: at once when a release closes a security fault or repairs something we need, otherwise once a month, because each costs a long build.
+No update of it merges by itself.
+When nixpkgs has 0.38.5 or later, `pkgs/by-name/rauthy/` and its rule in `.github/renovate.json` go.
 Run the test on every new version before the deploy: it alone shows that Rauthy still refuses every password and that `rauthy-<name> link` still understands the database.
-What it does not show is listed in D13 of `openspec/changes/add-rauthy-sign-in-server/design.md`.
+What the test does not show is listed in D13 of `openspec/changes/add-rauthy-sign-in-server/design.md`.
 What it establishes: the header of `modules/vm-tests/rauthy.nix`.
+
 `rauthy-mesh`, a medium test beside it, covers an instance at a name with reach `mesh`, as magnetite's is; its header says what it establishes.
 Run it before merging a change to the virtual hosts in `services/rauthy/nixos.nix` or to `nixos/web-reach.nix`.
-`rauthy-<name> link`, `restore` and `forbid-passwords` each write a line under `rauthy_used_<name>` and send a mail to the account's owner or the administrators, after a restore to those from before it too. `link` for an account without a valid link leaves no line. The lines stay on the host; anybody there can add one under the tag, and only root can remove one. `link` refuses without a terminal, and the others then name accounts by number only, because an agent's commands and their output go into the telemetry. That guards against accident only: a pseudo-terminal gets past it.
+
+`rauthy-<name> link`, `restore` and `forbid-passwords` each write a line under `rauthy_used_<name>` and send a mail to the account's owner or the administrators, after a restore to those from before it too.
+`link` for an account without a valid link leaves no line.
+The lines stay on the host; anybody there can add one under the tag, and only root can remove one.
+`link` refuses without a terminal, and the others then name accounts by number only, because an agent's commands and their output go into the telemetry.
+That guards against accident only: a pseudo-terminal gets past it.
 The unit reads the password policy only when it starts: a policy changed on a running server is found at the next start, which can be weeks away.
 
 ### `rauthy-backup-restore`
 
-`rauthy-backup-restore`, a medium test on Pyrite or Magnetite (`uid-range`), backs up two Rauthy servers with invented accounts through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container, plants eight faults in one server's copy or its list of deletions, and restores that server onto an emptied directory from the job's own snapshot.
-It establishes that a bad copy is left out alone, that a copy whose list is missing or old is uploaded all the same, that no name of an account can be read in the snapshot without the key, that either fault fails the run with the server's name and stops only that server's recorded time, and that the restored server has its former account, signing keys and list of deletions.
-The uploaded copy opens with each of three keys and not with a machine's. These are throwaway keys, two of the YubiKey root keys' kind in software, so the test does not establish that the real ones open a copy; nor R2, the real secrets, the nightly timers, or a sign-in with a passkey after the restore, which `rauthy` shows.
+`rauthy-backup-restore`, a medium test on Pyrite or Magnetite (`uid-range`), backs up two Rauthy servers with invented accounts through `flake.modules.nixos.postgresql-backup` in one systemd-nspawn container.
+It plants eight faults in one server's copy or its list of deletions, and restores that server onto an emptied directory from the job's own snapshot.
+It establishes that:
+- a bad copy is left out alone;
+- a copy whose list is missing or old is uploaded all the same;
+- no name of an account can be read in the snapshot without the key;
+- a bad copy, and a list that is missing or old, each fail the run with the server's name and stop only that server's recorded time;
+- the restored server has its former account, signing keys and list of deletions.
+
+The uploaded copy opens with each of three keys and not with a machine's.
+These are throwaway keys, two of the YubiKey root keys' kind in software, so the test does not establish that the real ones open a copy.
+Nor does it establish R2, the real secrets, the nightly timers, or a sign-in with a passkey after the restore, which `rauthy` shows.
 
 ### `sshd-declared-keys`
 
@@ -1046,12 +1075,15 @@ It ran 42.67 s of script on Pyrite on 2026-12-02, with the effective UMask and N
 `shared-reference-tree` and `shared-reference-tree-migration`, small tests on Pyrite (`kvm`), each boot one QEMU VM with the shared ghq reference tree.
 What they establish: the header of `modules/vm-tests/shared-reference-tree.nix`.
 `shared-reference-tree` ran 40.10 s of script on Pyrite on 2026-12-02.
-Its mutants `shared-reference-tree-group-writable` and `shared-reference-tree-broken-control` each pass only when the access script fails in the subtest that judges what they break, with the message that subtest's assertion gives, which they did after 33.01 s and 32.24 s of script on 2026-12-02.
+Its mutants `shared-reference-tree-group-writable` and `shared-reference-tree-broken-control` each pass only when the access script fails in the subtest that judges what they break, with the message that subtest's assertion gives.
+They passed in this way on 2026-12-02, after 33.01 s and 32.24 s of script.
 
 ### `greptimedb-pipeline`
 
 `greptimedb-pipeline`, a medium test on Pyrite or Magnetite (`uid-range`), runs the telemetry store and both collector roles in one systemd-nspawn container, with Magnetite's databases, TTLs and `greptimedb-users` credentials.
-It is medium because its store-restart leg waits on the fleet exporter's retry, which the test sets to one second; the leg first waits for the exporter's failed send while the store is down (20.16 s of script on Pyrite on 2026-12-03, against 23.14 s on 2026-12-02 at the production retry interval).
+It is medium because its store-restart leg waits on the fleet exporter's retry, which the test sets to one second.
+That leg first waits for the exporter's failed send while the store is down.
+The test's script ran 20.16 s on Pyrite on 2026-12-03, against 23.14 s on 2026-12-02 at the production retry interval.
 What it establishes: the header of `modules/vm-tests/greptimedb-pipeline.nix`.
 It uses local `File` storage, so it establishes nothing about R2; a container shares the build host's kernel, so it establishes nothing about OOM behaviour.
 
@@ -1059,19 +1091,42 @@ It uses local `File` storage, so it establishes nothing about R2; a container sh
 
 All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
-`devloop-ingest` runs the collection-path and alert-rule cases, a medium run (247.33 s of script, 264 s for the whole build on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`, 266.11 s of script on 2026-11-30, 89% of its limit, 257.16 s on 2026-12-02 with the queue lines and the alert transition file, 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them, 264.93 s on 2026-12-05 with `convergenceRule`, which took 6.37 s, and 247.64 s later that day without `sizeRule`, whose case moved to `alert-rule-sql`, and 260.23 s on 2026-12-23 with `releaseRecord`). Its script stands close to its 300 s limit (266.01 s on 2026-12-24), so a further case goes into another test.
-`devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run (1,549.93 s of script on Pyrite on 2026-12-02 with the C9 and C10 leg; 1,490.54 s of script, 1,506 s for the whole build, on 2026-11-24 before that leg; `reconcile` starts about 15 s into the script).
-`reconcile` runs clauses C1 to C8 within one UTC day, waiting for the next when fewer than 27 minutes remain, and then the C9 and C10 leg within one UTC day, waiting for the next when fewer than 7 minutes remain; on 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start and the C9 and C10 leg 24.86 s.
-`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote, a medium run because its cases wait on the receivers' polls (26.39 s of script on Pyrite on 2026-12-02; 27.00 s on 2026-12-03 with its cases as subtests and the journal vacuumed by size, against 29.15 s on 2026-12-02 before).
 
-What they establish: the header of `modules/vm-tests/devloop-ingest.nix`, and also that:
+`devloop-ingest` runs the collection-path and alert-rule cases, a medium run.
+The times of its script:
+- 247.33 s, and 264 s for the whole build, on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`;
+- 266.11 s on 2026-11-30, 89% of its limit;
+- 257.16 s on 2026-12-02 with the queue lines and the alert transition file;
+- 265.77 s on 2026-12-03 with its cases as subtests, against 267.87 s on 2026-12-02 before them;
+- 264.93 s on 2026-12-05 with `convergenceRule`, which took 6.37 s;
+- 247.64 s later that day without `sizeRule`, whose case moved to `alert-rule-sql`;
+- 260.23 s on 2026-12-23 with `releaseRecord`.
+
+The script of `devloop-ingest` stands close to its 300 s limit (266.01 s on 2026-12-24), so a further case goes into another test.
+
+`devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run.
+Its script took 1,549.93 s on Pyrite on 2026-12-02 with the C9 and C10 leg.
+On 2026-11-24, before it had that leg, the script took 1,490.54 s and the whole build 1,506 s.
+`reconcile` starts about 15 s into the script.
+It runs clauses C1 to C8 within one UTC day, waiting for the next day when fewer than 27 minutes remain.
+It then runs the C9 and C10 leg within one UTC day, waiting for the next day when fewer than 7 minutes remain.
+On 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start, and the C9 and C10 leg 24.86 s.
+
+`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote.
+It is a medium run because its cases wait on the receivers' polls.
+Its script took 26.39 s on Pyrite on 2026-12-02.
+On 2026-12-03, with its cases as subtests and the journal vacuumed by size, it took 27.00 s, against 29.15 s on 2026-12-02 before these changes.
+
+What the three tests establish: the header of `modules/vm-tests/devloop-ingest.nix`, and also that:
 - no table has a `body` column;
 - rows re-read on three polls are stored once;
 - each `devloop-reconcile` clause fails on its mutant and passes on the fixture day;
 - `PullRequestQueueWaitBurn`'s query returns a row only for its firing fixture;
 - `IetsEvaluationUnhealthy`'s query returns a row for each killed or crashed iets evaluation record and none for a clean one;
 - runtime-test result lines written to the weekly run's file reach `runtime_test_result`, and `RuntimeTestCostDrift` and `EnormousTestStale` return exactly their firing fixtures;
-- `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its target, the laptop behind after a day of reporting and the host whose hold a release named, and no row with nothing released, with later builds that no release contains, or when rendered with nothing enrolled; it counts as builds of `main` those of merge-queue batches, and not a pull request's, another branch's, another project's or a cancelled one;
+- `ConvergenceBehind`'s query, rendered over fixture hosts, returns exactly the host behind its target, the laptop behind after a day of reporting and the host whose hold a release named;
+- the same query returns no row with nothing released, with later builds that no release contains, or when rendered with nothing enrolled;
+- the same query counts as builds of `main` those of merge-queue batches, and not a pull request's, another branch's, another project's or a cancelled one;
 - the releases on a fixture `deploy` reach `release` once each and its unsigned head does not, and `DeployHeadUnverified` returns that head until a release is the head;
 - the three documented questions return their fixture answers.
 
@@ -1088,21 +1143,34 @@ Name each log in the pull request.
 
 `fleet-ingress` runs in one systemd-nspawn container: the telemetry store, a collector of both roles with its `otlp/mesh` receiver on loopback, and Electrum's evaluated non-ingress collector exporting to it over mutual TLS with throwaway certificates.
 `fleet-ingress` is the test to run for a change to what the collectors filter, route or store.
-`fleet-ingress` is a medium run, each case inside a subtest of its name (163.04 s of script on Pyrite on 2026-12-21 with the rule half of `loginRecord`, which then took 9.81 s; 146.93 s earlier that day with `loginRecord`'s record half alone, which took 7.01 s; 154.70 s on 2026-12-03 before that case, with its waits polling each second and its fixed sleeps removed, against 204.71 s on 2026-12-02 before them).
-`fleet-ingress-outage`, the enormous run of its outage, queue, crash-loop, long-run and Langfuse-timer cases, measured 1,660.34 s of script and 1,676 s whole on Pyrite on 2026-11-24, and 1,588.96 s of script on 2026-12-03 with its cases as subtests (langfuse 176.91 s, backPressure 399.96 s, lossControls 275.68 s, crashLoop 395.92 s, longRun 286.73 s, absentClientCa 41.92 s).
-Its telemetry reads fail when a collector's endpoint does not answer, so a stopped collector never reads as an empty queue or as no failed send.
-It establishes that:
+`fleet-ingress` is a medium run, each case inside a subtest of its name.
+The times of its script:
+- 163.04 s on Pyrite on 2026-12-21 with the rule half of `loginRecord`, which then took 9.81 s;
+- 146.93 s earlier that day with `loginRecord`'s record half alone, which took 7.01 s;
+- 154.70 s on 2026-12-03 before that case, with its waits polling each second and its fixed sleeps removed, against 204.71 s on 2026-12-02 with the old waits and sleeps.
+
+`fleet-ingress-outage` is the enormous run of the outage, queue, crash-loop, long-run and Langfuse-timer cases.
+It measured 1,660.34 s of script and 1,676 s whole on Pyrite on 2026-11-24.
+On 2026-12-03, with its cases as subtests, it measured 1,588.96 s of script (langfuse 176.91 s, backPressure 399.96 s, lossControls 275.68 s, crashLoop 395.92 s, longRun 286.73 s, absentClientCa 41.92 s).
+
+The telemetry reads of both tests fail when a collector's endpoint does not answer, so a stopped collector never reads as an empty queue or as no failed send.
+Together the two tests establish that:
 - the receiver refuses a client without a certificate, with a rogue CA's certificate or at TLS 1.2;
 - metrics and deploy records cross the ingress into the store;
-- logins to a real sshd in the container with an Ed25519, an RSA and an ECDSA key made in the test reach `devloop.login_event` exactly once through each collector, the ingress host's own and Electrum's, with the key type and fingerprint `ssh-keygen -l` prints, the client's address and port, the `sshd-session` process that logged the line, and the store's `received_at` not before `ts`; `SshLoginWithUndeclaredKey`, as magnetite renders it, with a set declaring the Ed25519 and RSA keys returns exactly the ECDSA login on each host, nothing with the ECDSA key declared too, and the Ed25519 login as well without it;
+- logins to a real sshd in the container with an Ed25519, an RSA and an ECDSA key made in the test reach `devloop.login_event` exactly once through each collector, the ingress host's own and Electrum's;
+- each of these rows has the key type and fingerprint `ssh-keygen -l` prints, the client's address and port, the `sshd-session` process that logged the line, and the store's `received_at` not before `ts`;
+- `SshLoginWithUndeclaredKey`, as magnetite renders it, returns exactly the ECDSA login on each host when the declared set holds the Ed25519 and RSA keys;
+- the same rule returns nothing when the set holds the ECDSA key too, and the Ed25519 login as well as the ECDSA one when the set holds the RSA key alone;
 - back-pressure from a stopped store or a refusing limiter fills the agent's queue without loss;
 - each envelope clause fails on its negative control when run as its unit;
 - each budget fixture fails its clause on the ingress host's unit.
 
-Its loopback stands in for Magnetite's ZeroTier address and it generates its own certificates.
+The container's loopback stands in for Magnetite's ZeroTier address, and the test generates its own certificates.
 It therefore establishes nothing about the real address, the `zt+` firewall opening, the deployed certificates or the refusal over the mesh, which are observed at deployment.
 
-`fleet-ingress-login-fingerprint-uncaptured`, a medium test not yet measured as a class (15.94 s of script on Pyrite on 2026-12-21, and 17.65 s later that day with `loginRecord`'s rule half, which it does not reach), runs `loginRecord` alone with Electrum's `journald/sshd-login` operators missing the fingerprint capture, and passes only when `loginRecord` fails on Electrum's rows.
+`fleet-ingress-login-fingerprint-uncaptured`, a medium test not yet measured as a class, runs `loginRecord` alone with Electrum's `journald/sshd-login` operators missing the fingerprint capture.
+It passes only when `loginRecord` fails on Electrum's rows.
+The test's script ran 15.94 s on Pyrite on 2026-12-21, and 17.65 s later that day with `loginRecord`'s rule half, which it does not reach.
 
 ### `caddy-root-from-vars`
 
@@ -1118,17 +1186,28 @@ Those are covered by cinnabar's build-time check, its deploy and `caddy-root-che
 ### `web-reach`
 
 `web-reach`, a medium test, runs three systemd-nspawn containers: nginx with `flake.modules.nixos.base-web-reach` and an invented mesh service beside an open one, a mesh member and a stranger.
-It establishes that the member gets the service, and that the stranger gets the refusal by every address of the server, at locations that answer or allow by themselves, for the right name sent on a connection opened for another name, with a forged `X-Forwarded-For`, and on an open service's HTTP/2 connection.
-The ACME challenge on port 80 stays open to him, and a connection he sends on the public side with a source address from the mesh's range gets no answer.
-It also establishes that `web-reach-probe` tells the refusing service from the open one and finds a public record that names another server.
+It establishes that the member gets the service, and that the stranger gets the refusal:
+- by every address of the server;
+- at locations that answer or allow by themselves;
+- for the right name sent on a connection opened for another name;
+- with a forged `X-Forwarded-For`;
+- on an open service's HTTP/2 connection.
+
+The ACME challenge on port 80 stays open to the stranger, and a connection he sends on the public side with a source address from the mesh's range gets no answer.
+The test also establishes that `web-reach-probe` tells the refusing service from the open one and finds a public record that names another server.
 Run it before merging a change to `nixos/web-reach.nix`, to `pkgs/by-name/web-reach-probe`, or to how nixpkgs renders nginx virtual hosts.
 It stands a second VLAN in for the mesh, so it establishes nothing about tincr, real certificates, or how a Mac or a phone resolves the name.
 
 ### `gitea-mq-reach`
 
 `gitea-mq-reach`, a medium test not yet measured, runs three systemd-nspawn containers: nginx with `flake.modules.nixos.base-web-reach` in front of the real gitea-mq as `flake.modules.nixos.gitea-mq` configures it, a mesh member and an outsider.
-It establishes that the outsider gets the refusal for every page and every other spelling of the webhook's path, without a connection to gitea-mq, that his `POST /webhook/github` reaches gitea-mq, which answers 401 unless the signature is right, that the member gets the page, and that `/metrics` answers at the loopback listener only.
-The same requests go to three weakened copies of the refusal, and the test fails unless they get through there.
+It establishes that:
+- the outsider gets the refusal for every page and every other spelling of the webhook's path, without a connection to gitea-mq;
+- the outsider's `POST /webhook/github` reaches gitea-mq, which answers 401 unless the signature is right;
+- the member gets the page;
+- `/metrics` answers at the loopback listener only.
+
+The requests that must get the refusal also go to three weakened copies of it, and the test fails unless they get through there.
 Run it before merging a change to `nixos/gitea-mq.nix` or `nixos/web-reach.nix`, or a new gitea-mq.
 It reaches no GitHub, so it establishes nothing about real deliveries.
 
@@ -1149,8 +1228,13 @@ Its script ran 11.64 s on Pyrite on 2026-12-02, and 23.81 s in a QEMU VM on 2026
 
 ### `perses-greptimedb`
 
-`perses-greptimedb`, a small test, runs in one systemd-nspawn container, with native login in place of Kanidm (22.17 s of script on Pyrite on 2026-12-02, with the change-flow expectation case and its mutants; 24.38 s the same day with the write refusals held to 405 after a 200 read of the same path, against 26.92 s for the run before; 23.96 s on 2026-12-23 with the fleet-convergence case and its mutants).
-It holds the telemetry store with Magnetite's databases, devloop tables and store accounts, Perses from `flake.modules.nixos.perses`, and nginx with the module's vhost on plain HTTP.
+`perses-greptimedb`, a small test, runs in one systemd-nspawn container, with native login in place of Kanidm.
+The times of its script:
+- 22.17 s on Pyrite on 2026-12-02, with the change-flow expectation case and its mutants;
+- 24.38 s the same day with the write refusals held to 405 after a 200 read of the same path, against 26.92 s for the run before;
+- 23.96 s on 2026-12-23 with the fleet-convergence case and its mutants.
+
+The container holds the telemetry store with Magnetite's databases, devloop tables and store accounts, Perses from `flake.modules.nixos.perses`, and nginx with the module's vhost on plain HTTP.
 What it establishes: the header of `modules/vm-tests/perses-greptimedb.nix`; the refusal of a request without a session is a 401.
 It establishes nothing about Kanidm's refusal or admission, TLS and ACME, R2 storage, OOM behaviour, or what a chart renders.
 Run it on Magnetite before merging any change to `modules/nixos/perses.nix`, its resources or `perses-bin`, and name its log in the pull request.
@@ -1182,18 +1266,69 @@ Its script ran 47.85 s and 55.96 s on Pyrite on 2026-12-02, most of it the boot,
 `cluster-from-git`, a large test on Pyrite (`kvm`), boots three NixOS VMs with k3s, one server and two agents, 5 GB of memory together, and lets Flux take everything after itself from a Git branch.
 What it establishes, and what only stands in for a real cluster: the header of `modules/clusters/from-git/tests/default.nix`; what it is cited for: `openspec/changes/k3s-nixos-vm-tests`.
 Its script ran 536.70 s on Pyrite on 2026-12-24.
-`cluster-from-git-cilium`, also large, is the same cluster with Cilium in the place of k3s's own network and of kube-proxy; commits add and change a network policy that refuses one of two clients. It does not repeat the change of version or the missing path. Its server has 3 GB of memory instead of 2, so its VMs take 6 GB together. Its script ran 524.70 s and 524.39 s on Pyrite on 2026-12-24.
-`cluster-from-git-stream`, also large, is that cluster with a program that holds streams of server-sent events open; a commit replaces its pod, and a client that names the last event it saw when it connects again misses none, while one that does not loses some. The event log is a file on the server node, in the place of a database that both pods can read; its other limits: the header of `modules/clusters/from-git/tests/stream.nix`. Its script ran 529.98 s on Pyrite on 2026-12-24.
-`cluster-local`, also large, is another cluster, `modules/clusters/local/`: a server and one agent with Cilium, the Gateway API, cert-manager, step-ca and, behind a gateway, GreptimeDB and a page that shows what Flux reconciles, everything after the network and Flux from Git. Every part passes its Chainsaw test, and a third machine that is no node gets both pages over HTTPS, checked against the root certificate, and gets no Secret, ConfigMap, log or action from Flux's page; the Flux Operator puts back a flag taken from Flux, and its FluxInstance cannot be deleted; then a commit updates GreptimeDB on the one agent. Its stand-ins: the header of `modules/clusters/local/tests/default.nix`. Its script ran 511.13 s on Pyrite on 2026-12-24, before Flux's page was added.
-Flux's page, `https://flux.<domain>/` (`modules/kubernetes/flux-page.nix`), has no sign-in: whoever reaches the gateway sees Flux's objects, the nodes and the specifications of pods and workloads, though no content of a Secret or ConfigMap. A cluster whose gateway others reach needs a sign-in in front of the page first.
-In every cluster k3s lays in the Flux Operator, and the operator installs Flux from one FluxInstance (`modules/kubernetes/flux.nix`); why so, and what it may do: `docs/notes/development/kubernetes/decisions/ADR-008-reconciler-and-artifact-transport.md`, D8.2.
+
+`cluster-from-git-cilium`, also large, is the same cluster with Cilium in the place of k3s's own network and of kube-proxy; commits add and change a network policy that refuses one of two clients.
+It does not repeat the change of version or the missing path.
+Its server has 3 GB of memory instead of 2, so its VMs take 6 GB together.
+Its script ran 524.70 s and 524.39 s on Pyrite on 2026-12-24.
+
+`cluster-from-git-stream`, also large, is the cluster with Cilium again, with a program that holds streams of server-sent events open.
+A commit replaces the program's pod.
+A client that names the last event it saw when it connects again misses none, while one that does not loses some.
+The event log is a file on the server node, in the place of a database that both pods can read; the test's other limits: the header of `modules/clusters/from-git/tests/stream.nix`.
+Its script ran 529.98 s on Pyrite on 2026-12-24.
+
+`cluster-local`, also large, is another cluster, `modules/clusters/local/`: a server and one agent with Cilium, the Gateway API, cert-manager, step-ca and, behind a gateway, GreptimeDB and a page that shows what Flux reconciles, everything after the network and Flux from Git.
+Every part passes its Chainsaw test.
+A third machine that is no node gets both pages over HTTPS, checked against the root certificate, and gets no Secret, ConfigMap, log or action from Flux's page.
+The Flux Operator puts back a flag taken from Flux, and its FluxInstance cannot be deleted.
+Then a commit updates GreptimeDB on the one agent.
+The test's stand-ins: the header of `modules/clusters/local/tests/default.nix`.
+Its script ran 511.13 s on Pyrite on 2026-12-24, before Flux's page was added.
+
+Flux's page, `https://flux.<domain>/` (`modules/kubernetes/flux-page.nix`), has no sign-in: whoever reaches the gateway sees Flux's objects, the nodes and the specifications of pods and workloads, though no content of a Secret or ConfigMap.
+A cluster whose gateway others reach needs a sign-in in front of the page first.
+
+In every cluster k3s installs the Flux Operator, and the operator installs Flux from one FluxInstance (`modules/kubernetes/flux.nix`).
+Why so, and what the operator may do: `docs/notes/development/kubernetes/decisions/ADR-008-reconciler-and-artifact-transport.md`, D8.2.
 To remove a cluster's FluxInstance and keep its Flux, first run `kubectl annotate fluxinstance -n flux-system flux fluxcd.controlplane.io/reconcile=disabled`; without that the cluster refuses.
-Give no controller or person `list` on Secrets "for the names only": it shows the contents, and even a tool that hides `data` shows the annotation `objectset.rio.cattle.io/applied`, in which k3s keeps the first 64 characters of every value of a Secret from its own files. `sops-age` is one of them.
-To move Flux, change `version` in `modules/kubernetes/flux.nix` and the tags and digests of its three images in `modules/kubernetes/images.json`, which `config/data/flux-images/v<version>/upstream-alpine.yaml` of the operator's source lists. A version that the operator's release does not hold needs a newer operator first: its image in the same file and `nix run .#realize-pin -- flux-web-ui <version>`, both at the same version. Take `hashes` out of every image changed, and `nix run .#regenerate-nixkube` fills them in again. The build fails when the images, the versions or the operator's release do not match. A running cluster gets the change with its nodes' configuration, the agents before the server, because the image has to be there first; the operator then replaces Flux's controllers one by one. It refuses to go back to a lower minor version.
-`checks.x86_64-linux.package-cluster-<name>-files` renders every manifest of a cluster on the gate, those of its repository and those that k3s applies itself, and fails unless the API server of the cluster's own k3s, started in the build without a node, accepts each object as a dry run (`modules/clusters/judge-objects.sh`). The Flux Operator runs there too and makes what it would make in the cluster, whose images have to be pinned ones and in which each patch of the FluxInstance has to have taken effect; its health checks, its later corrections and what Flux's controllers do are not seen. The rest is judged object by object: unknown fields, wrong types, kinds and namespaces that nothing in the cluster creates, selectors that miss their labels and mounts of undeclared volumes are refused, and so is a Service whose port no container behind it declares, unless that workload declares no port at all and the Service gives a number, as GreptimeDB's does; an object that appears twice in one unit is refused too, and so is a file that ends in neither `.yaml` nor `.yml`, which nothing would judge. It does not see a cluster's encrypted Secrets, which are not in the package, nor whether an object names a Secret or a ConfigMap that exists; whether the parts work together only the runtime tests show.
+
+Give no controller or person `list` on Secrets "for the names only": it shows the contents.
+Even a tool that hides `data` shows the annotation `objectset.rio.cattle.io/applied`, in which k3s keeps the first 64 characters of every value of a Secret from its own files.
+`sops-age` is one such Secret.
+
+To move Flux, change `version` in `modules/kubernetes/flux.nix` and the tags and digests of its three images in `modules/kubernetes/images.json`, which `config/data/flux-images/v<version>/upstream-alpine.yaml` of the operator's source lists.
+A version that the operator's release does not hold needs a newer operator first: its image in the same file and `nix run .#realize-pin -- flux-web-ui <version>`, both at the same version.
+Take `hashes` out of every image changed, and `nix run .#regenerate-nixkube` fills them in again.
+The build fails when the images, the versions or the operator's release do not match.
+A running cluster gets the change with its nodes' configuration, the agents before the server, because the image has to be there first; the operator then replaces Flux's controllers one by one.
+It refuses to go back to a lower minor version.
+
+`checks.x86_64-linux.package-cluster-<name>-files` renders every manifest of a cluster on the gate, those of its repository and those that k3s applies itself.
+It fails unless the API server of the cluster's own k3s, started in the build without a node, accepts each object as a dry run (`modules/clusters/judge-objects.sh`).
+The Flux Operator runs there too and makes what it would make in the cluster.
+The images of what it makes have to be pinned ones, and each patch of the FluxInstance has to have taken effect there.
+The check does not see the operator's health checks, its later corrections or what Flux's controllers do.
+
+The cluster's other objects are judged one by one.
+The check refuses:
+- unknown fields, wrong types, and kinds and namespaces that nothing in the cluster creates;
+- selectors that miss their labels, and mounts of undeclared volumes;
+- a Service whose port no container behind it declares, unless the workload behind it declares no port at all and the Service gives a number, as GreptimeDB's does;
+- an object that appears twice in one unit;
+- a file that ends in neither `.yaml` nor `.yml`, which nothing would judge.
+
+The check does not see a cluster's encrypted Secrets, which are not in the package, nor whether an object names a Secret or a ConfigMap that exists; whether the parts work together only the runtime tests show.
+
 What healthy means for a part is written as a Chainsaw test in `modules/kubernetes/tests/<part>/`; the runtime tests run them, and `chainsaw test modules/kubernetes/tests` runs the same against the cluster of the current kubeconfig, which it only reads.
-All four also exist as `vmTests.aarch64-darwin.<name>`, whose machines are aarch64-linux and whose driver runs QEMU on the Mac; building one needs an aarch64-linux builder. `cluster-local` ran 252.08 s and 236.97 s there on 2026-12-24, on a Mac with 18 cores and little else running; no check on the gate evaluates them. How to run them at a desk: §Clusters on the computer one sits at.
-To move nixkube, run `nix run .#regenerate-nixkube -- <commit>`, which writes `nixkube.yaml` and nixkube's entries in `modules/kubernetes/images.json`, each with one hash per processor; without a commit it writes them again from the one they came from. No check and no test compares them with nixkube's source: only a run of that command without a commit that changes neither file shows that they are what the commit gives. A pull request that moves nixkube names the log of such a run.
+
+All four cluster tests also exist as `vmTests.aarch64-darwin.<name>`, whose machines are aarch64-linux and whose driver runs QEMU on the Mac; building one needs an aarch64-linux builder.
+`cluster-local` ran 252.08 s and 236.97 s there on 2026-12-24, on a Mac with 18 cores and little else running; no check on the gate evaluates them.
+How to run them at a desk: §Clusters on the computer one sits at.
+
+To move nixkube, run `nix run .#regenerate-nixkube -- <commit>`, which writes `nixkube.yaml` and nixkube's entries in `modules/kubernetes/images.json`, each with one hash per processor; without a commit it writes them again from the one they came from.
+No check and no test compares them with nixkube's source: only a run of that command without a commit that changes neither file shows that they are what the commit gives.
+A pull request that moves nixkube names the log of such a run.
 
 ### Clusters on the computer one sits at
 
@@ -1205,7 +1340,8 @@ What `up` changes in the machines stands under the test's `interactive` options 
 
 ## On-demand darwin clone tests
 
-No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) without the repository owner's explicit go for that step, and a task whose verification is such a step cites that go.
+No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) without the repository owner's explicit go for that step.
+A task whose verification is such a step cites that go.
 A system-level effect is one that reaches beyond the acting account's own home, preferences and keychain: another account, privacy grants, the system's accounts and groups, launchd's system domain, `/etc`, or the boot.
 A passing clone test may stand in for that go once clone tests exist and one covers the step; today none does.
 
@@ -1226,14 +1362,36 @@ The app runs only on stibnite, as its deploy account, and refuses while another 
 ### The base
 
 The base, `vanixiets-darwin-base` in `~/.tart`, is made from Cirrus's `macos-tahoe-vanilla` image, macOS 26.6.2 past setup with System Integrity Protection on, pulled from `ghcr.io/cirruslabs/macos-tahoe-vanilla` by its pinned digest (`flake.lib.darwinVmTestBase`, `vm-tests/darwin/base.nix`); if Cirrus removes that digest, a newer one is pinned and the base baked again.
-The bake (`just host darwin-vm-test-bake`) adds the Tart guest agent built from source (`pkgs/by-name/tart-guest-agent`) as a root daemon serving `tart exec` before any login, the fleet's Nix installed by hand from stibnite's store, a key the run cache signs with and a seeded store, turns Gatekeeper on and network time off, removes the image's automatic login as `admin`, so a clone boots with no one logged in, installs no nix-darwin, and suspends the VM.
-A command the guest agent runs has no Full Disk Access, so macOS denies it some writes, `/etc/fstab` among them; the bake gives `admin` a guest-local ssh key and runs such a step as `/usr/bin/ssh admin@localhost 'sudo -n …'` through `tart exec`, on the guest's own loopback, so Remote Login stays on in the base with sshd taking keys only.
+
+The bake (`just host darwin-vm-test-bake`) does this:
+- it adds the Tart guest agent built from source (`pkgs/by-name/tart-guest-agent`) as a root daemon serving `tart exec` before any login;
+- it adds the fleet's Nix installed by hand from stibnite's store, a key the run cache signs with, and a seeded store;
+- it turns Gatekeeper on and network time off;
+- it removes the image's automatic login as `admin`, so a clone boots with no one logged in;
+- it suspends the VM.
+
+The bake installs no nix-darwin.
+
+A command the guest agent runs has no Full Disk Access, so macOS denies it some writes, `/etc/fstab` among them.
+The bake therefore gives `admin` a guest-local ssh key and runs such a step as `/usr/bin/ssh admin@localhost 'sudo -n …'` through `tart exec`, on the guest's own loopback.
+For this, Remote Login stays on in the base, with sshd taking keys only.
+
 The system's APFS container keeps the image's size, about 44 GB: macOS refuses to delete the recovery container that follows it while System Integrity Protection is on, and the image's free space lies after the recovery container.
-The Nix store gets that free space as an APFS container of its own, mounted at `/nix`, once the bake has repaired the partition map that enlarging the disk leaves too small; the bake refuses any other disk layout and fails when the container comes out more than 1 GB short of the free space or of what it added to the disk.
+The Nix store gets that free space as an APFS container of its own, mounted at `/nix`, once the bake has repaired the partition map that enlarging the disk leaves too small.
+The bake refuses any disk layout other than the source image's.
+It fails when the store's container comes out more than 1 GB short of the free space or of what the bake added to the disk.
 The homes, `/var` and the guest's temporary files stay on the system container, so a test that writes there has its free space, which the manifest records.
-The bake writes a manifest beside the base, in `~/.tart/vanixiets-darwin-base/`, holding the base's MAC address, the store container's size and the system container's free space among the rest, and a run refuses the base when its digest, agent or Nix differs from the revision's, when `tart list` shows no base, or when the base's MAC differs from the manifest's.
-Each run resumes a clone rather than booting it and sets the guest's clock from stibnite's; it moves the test configuration's closure into the guest from a harmonia cache bound to the clone's gateway, or through `tart exec` when the guest cannot fetch the cache within 10 seconds, and a Local Network prompt on stibnite is never answered.
-The bake runs from Terminal.app on stibnite or over ssh into stibnite: its first contact with the guest runs Apple's `ssh`, which, started from an agent's session or another terminal app, raises the Local Network prompt, and that prompt is never answered.
+
+The bake writes a manifest beside the base, in `~/.tart/vanixiets-darwin-base/`, holding the base's MAC address, the store container's size and the system container's free space among the rest.
+A run refuses the base when its digest, agent or Nix differs from the revision's, when `tart list` shows no base, or when the base's MAC differs from the manifest's.
+
+Each run resumes a clone rather than booting it and sets the guest's clock from stibnite's.
+It moves the test configuration's closure into the guest from a harmonia cache bound to the clone's gateway, or through `tart exec` when the guest cannot fetch the cache within 10 seconds.
+A Local Network prompt on stibnite is never answered.
+
+The bake runs from Terminal.app on stibnite or over ssh into stibnite.
+The reason is its first contact with the guest, which runs Apple's `ssh`: started from an agent's session or another terminal app, that `ssh` raises the Local Network prompt, and that prompt is never answered.
+
 The manifest refusal and the closure transfer pass their driver cases but have not yet run against a clone.
 
 ### Records
@@ -1249,7 +1407,8 @@ No run has written either file yet.
 Each test declares its class in `testSizes.darwinVmTests` beside its definition; a test with no entry fails evaluation, and `checks.aarch64-darwin.test-size-classes` compares the names with the entries.
 A test is declared medium with `measured = false` when added and set from its first run.
 The app arms a timer at the class limit when the clone resumes, with the closure transfer and any restart inside it; when it fires, the run ends `timed_out` and the clone is deleted.
-A clone test reaches outside any build sandbox, to Tart and Virtualization.framework, a harmonia listener and stibnite's clock: this is its exception to the rule that a runtime test is a derivation, and why it is an app rather than a check.
+A clone test reaches outside any build sandbox, to Tart and Virtualization.framework, a harmonia listener and stibnite's clock.
+For that reason it is an exception to the rule that a runtime test is a derivation, and is an app rather than a check.
 
 Every pull request evaluates each test, its mutants and its exercised packages through `checks.aarch64-darwin.darwin-vm-test-evaluates-<name>`, of which there is none while no test is declared, and `checks.aarch64-darwin.darwin-vm-test-driver` compiles every script and runs `TartMachine` against a stub `tart`.
 A new clone test needs its `testSizes.darwinVmTests` entry and a `testSizes.checks` entry for its `darwin-vm-test-evaluates-<name>` check.
@@ -1331,7 +1490,7 @@ It builds what the NixOS tests that run on the Mac itself need, `vmTests.aarch64
 - Logs: `/var/log/linux-builder.log` for the daemon, `/usr/bin/log show --last 10m --predicate 'subsystem == "systems.applicative.vzvm"'` for the VM.
 - Turn it off until the next boot: `sudo launchctl bootout system/org.nixos.linux-builder`.
   On again: `sudo launchctl bootstrap system /Library/LaunchDaemons/org.nixos.linux-builder.plist`.
-- Turn it off for good: remove `linux-builder` from the imports in `machines/darwin/stibnite/default.nix` and activate, which also deletes `/var/lib/linux-builder`.
+- Turn it off permanently: remove `linux-builder` from the imports in `machines/darwin/stibnite/default.nix` and activate, which also deletes `/var/lib/linux-builder`.
   `/etc/nix/builder_ed25519`, its `.pub` and the log stay and can be deleted by hand.
 
 The guest is nixpkgs' published one, unchanged, because no machine of the fleet, nixbot included, can build an aarch64-linux system, and nixbot builds stibnite's configuration.
@@ -1347,7 +1506,8 @@ nix path-info --store https://cache.nixos.org "$(nix eval --raw .#darwinConfigur
 
 The last command prints the guest's path when it is published and `is not valid` when it is not.
 Move the pin when a weekly nixpkgs update brings a security fix in Nix, the kernel or OpenSSH, and otherwise once a quarter.
-That is enough only while the builder builds nothing but what stibnite itself evaluates from sources we trust: before it is offered to CI, to another person or for a foreign flake, the input returns to the moving channel and its weekly updates.
+That is enough only while the builder builds nothing but what stibnite itself evaluates from sources we trust.
+Before the builder is offered to CI, to another person or for a foreign flake, the input has to return to the moving channel and its weekly updates.
 An unpublished guest shows on the pull request as a red `nixbot/nix-build`, whose failure in `darwin-stibnite` names an aarch64-linux derivation; take another release then.
 
 Settings on the host's side (cores, memory, disk size, port, idle timeout, `vz.package`, `additionalPaths`) leave the guest as it is; its services, networking and `nix.settings` do not.
@@ -1370,36 +1530,36 @@ These are the upstream sources worth reading, by topic; each is looked up with `
 
 For clan orchestration, secrets, and networking:
 
-- `clan/clan-core` — clan source
-- `clan/clan-infra` — the primary production reference, flake-parts without import-tree
-- `Qubasa/infra`, `Mic92/dotfiles`, `pinpox/nixos` — clan-core maintainers' own clan configurations
-- `jfly/snow`, `Enzime/dotfiles-nix`, `onixcomputer/onix-core` — third-party clan usage
+- `clan/clan-core`: clan source
+- `clan/clan-infra`: the primary production reference, flake-parts without import-tree
+- `Qubasa/infra`, `Mic92/dotfiles`, `pinpox/nixos`: clan-core maintainers' own clan configurations
+- `jfly/snow`, `Enzime/dotfiles-nix`, `onixcomputer/onix-core`: third-party clan usage
 
 For the flake's module structure:
 
-- `hercules-ci/flake-parts` — flake-parts source
-- `vic/import-tree` — the auto-discovery mechanism
-- `mightyiam/dendritic` — the original pattern description
-- `vic/dendrix`, `drupol/infra`, `mightyiam/infra`, `GaetanLepage/nix-config` — reference implementations
-- `molybdenumsoftware/nixpkgs.molybdenum.software` — a minimal dendritic plus clan combination
-- `denful/den` and `sini/gen` — vocabulary and principles for aspects, entities, relations and policies; not adopted
-- `https://gist.github.com/sini/23a94fc1265cc973ded1201c7326e7a9` — sini's analysis of how gen could restructure clan-core's inventory resolution and evaluation; upstream proposals, not adopted here
-- `nix-community/nix-unit` and `cameronraysmith/nix-unit-flake-parts` — Nix unit testing
+- `hercules-ci/flake-parts`: flake-parts source
+- `vic/import-tree`: the auto-discovery mechanism
+- `mightyiam/dendritic`: the original pattern description
+- `vic/dendrix`, `drupol/infra`, `mightyiam/infra`, `GaetanLepage/nix-config`: reference implementations
+- `molybdenumsoftware/nixpkgs.molybdenum.software`: a minimal dendritic plus clan combination
+- `denful/den` and `sini/gen`: vocabulary and principles for aspects, entities, relations and policies; not adopted
+- `https://gist.github.com/sini/23a94fc1265cc973ded1201c7326e7a9`: sini's analysis of how gen could restructure clan-core's inventory resolution and evaluation; upstream proposals, not adopted here
+- `nix-community/nix-unit` and `cameronraysmith/nix-unit-flake-parts`: Nix unit testing
 
 For the build, Kubernetes, and cloud-provisioning layers:
 
-- `nix-community/buildbot-nix` and `Mic92/niks3` — the CI and binary-cache NixOS modules
-- `arnarg/nixidy` and `arnarg/cluster` — ArgoCD rendered-manifest generation, with an example cluster configuration
-- `Lillecarl/easykubenix` and `Lillecarl/hetzkube` — Cluster API on Hetzner, with an example
-- `terranix/terranix` — the Terraform-from-Nix layer
-- `syself/cluster-api-provider-hetzner` — the Cluster API infrastructure provider
-- `hetznercloud/terraform-provider-hcloud`, `cloudflare/terraform-provider-cloudflare`, `carlpett/terraform-provider-sops` — Terraform providers in use
-- `isindir/sops-secrets-operator`, `smallstep/helm-charts` — in-cluster secrets and PKI
+- `nix-community/buildbot-nix` and `Mic92/niks3`: the CI and binary-cache NixOS modules
+- `arnarg/nixidy` and `arnarg/cluster`: ArgoCD rendered-manifest generation, with an example cluster configuration
+- `Lillecarl/easykubenix` and `Lillecarl/hetzkube`: Cluster API on Hetzner, with an example
+- `terranix/terranix`: the Terraform-from-Nix layer
+- `syself/cluster-api-provider-hetzner`: the Cluster API infrastructure provider
+- `hetznercloud/terraform-provider-hcloud`, `cloudflare/terraform-provider-cloudflare`, `carlpett/terraform-provider-sops`: Terraform providers in use
+- `isindir/sops-secrets-operator`, `smallstep/helm-charts`: in-cluster secrets and PKI
 
 ### Domain modeling sources
 
 The `preferences-domain-driven-architecture`, `preferences-event-driven-systems`, and `preferences-functional-programming-theory` skill packages synthesize three sources, and the skills' vocabulary is easier to follow with the attribution in hand:
 
-- Scott Wlaschin, *Domain Modeling Made Functional* (2018) — practical type-driven patterns in F#: smart constructors, workflows as pipelines, making illegal states unrepresentable, railway-oriented programming
-- Debasish Ghosh, *Functional and Reactive Domain Modeling* (2016) — algebraic foundations in Scala: signatures, algebras and interpreters, laws as specifications, the module algebra pattern
-- Kevin Hoffman, *Real World Event Sourcing* (2024) — event sourcing depth in Rust: aggregate design, projections, process managers, operational concerns
+- Scott Wlaschin, *Domain Modeling Made Functional* (2018). Practical type-driven patterns in F#: smart constructors, workflows as pipelines, making illegal states unrepresentable, railway-oriented programming
+- Debasish Ghosh, *Functional and Reactive Domain Modeling* (2016). Algebraic foundations in Scala: signatures, algebras and interpreters, laws as specifications, the module algebra pattern
+- Kevin Hoffman, *Real World Event Sourcing* (2024). Event sourcing depth in Rust: aggregate design, projections, process managers, operational concerns
