@@ -1,5 +1,5 @@
 ---
-description: vanixiets building, checking and testing (entry points, adding a check, size classes, lock bumps and Nix code rules).
+description: vanixiets building, checking and testing, covering entry points, adding a check, size classes, lock bumps and Nix code rules.
 ---
 
 ## Building, checking, and testing

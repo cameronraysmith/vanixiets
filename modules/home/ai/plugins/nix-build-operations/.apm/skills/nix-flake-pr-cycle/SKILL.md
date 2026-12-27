@@ -12,7 +12,7 @@ This skill is the agent operationalizing the CCV closure operator on the local f
 The phases cover local validation, publication, CI feedback, and external handoff through `git-stacked-pr-integration` §Queue authorization.
 Phase 1 (enumerate and probe) is a legitimate stop-point on its own: an audit-only invocation that asks "does the current check set cover everything relevant in this repository?" without intending to push.
 The later phases compose into the full validate-to-merge cycle when the intent is integration.
-For the theoretical anchor (operating-envelope-plus-regulator pairs composing into a single closure operator over the build graph), see `preferences-compositional-continuous-verification`.
+The theoretical anchor is operating-envelope-plus-regulator pairs composing into a single closure operator over the build graph; see `preferences-compositional-continuous-verification`.
 
 Enumeration surveys the check suite; targeted probes and local validation exercise selected checks on `currentSystem`.
 Publication exposes the change to CI, while the policy owner governs authorization and asynchronous landing.
@@ -152,7 +152,8 @@ gh pr create -d -a "@me" -B main -H <bookmark-name> -t "<conventional-commits ti
 ```
 
 The flags are `-d` for draft, `-a "@me"` to self-assign, `-B main` for the base branch, `-H <bookmark>` for the head, and `-b ""` to leave the body empty.
-Per the user's PR creation protocol (referenced in full via the GitHub PR safety section of `preferences-git-version-control`), the body stays empty at creation while the description goes in as a post-creation comment.
+Per the user's PR creation protocol, the body stays empty at creation while the description goes in as a post-creation comment.
+That protocol is referenced in full via the GitHub PR safety section of `preferences-git-version-control`.
 
 ```bash
 gh pr comment <N> --body "<markdown description>"

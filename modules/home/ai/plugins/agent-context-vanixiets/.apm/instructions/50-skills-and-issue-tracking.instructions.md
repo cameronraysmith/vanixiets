@@ -1,5 +1,5 @@
 ---
-description: vanixiets agent skills and issue tracking (where a skill is edited and where work is tracked).
+description: vanixiets agent skills and issue tracking, covering where a skill is edited and where work is tracked.
 ---
 
 ## Skills and issue tracking

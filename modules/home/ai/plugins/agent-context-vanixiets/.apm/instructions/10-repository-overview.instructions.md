@@ -1,5 +1,5 @@
 ---
-description: vanixiets repository overview (where detail lives, what the repository manages, and its layout).
+description: vanixiets repository overview, covering where detail lives, what the repository manages, and its layout.
 ---
 
 ## Repository overview

@@ -160,7 +160,7 @@ This skill states obligations; it does not itself grade the evidence that discha
 
 ## See also
 
-- `satisfaction-argument-audit`: the operational sibling (the three-gate chain, blind informalization for specification-versus-intent, the trust-surface inventory, and safe external wording). This skill says what must hold; that one says how to check it and what may then be claimed.
+- `satisfaction-argument-audit`: the operational sibling. It holds the three-gate chain, blind informalization for specification-versus-intent, the trust-surface inventory, and safe external wording. This skill says what must hold; that one says how to check it and what may then be claimed.
 - `refinement-driven-development`: owns $P \Rightarrow S$, the Lean-to-Rust round trip, and translation validation.
 - `preferences-theoretical-foundations`: owns the institution-theoretic logic-independence these obligations rely on, and the assume-guarantee contract algebra for composing heterogeneously verified components.
 - `preferences-validation-assurance`: owns severity, evidence quality, and the confidence promotion chain.

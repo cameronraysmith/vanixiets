@@ -1,5 +1,5 @@
 ---
-description: jj-mode dispatch-protocol pointers (the three-tier ceremony model and the diamond workflow's development join for multi-stream parallel work).
+description: jj-mode dispatch-protocol pointers to the three-tier ceremony model and to the diamond workflow's development join for multi-stream parallel work.
 ---
 
 ## Dispatch protocol in jj mode

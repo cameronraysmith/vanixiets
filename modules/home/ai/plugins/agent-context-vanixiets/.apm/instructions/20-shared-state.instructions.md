@@ -1,5 +1,5 @@
 ---
-description: vanixiets shared state (landing and publishing, the shared jj checkout, people's Macs, and where runtime tests, evaluations and builds may run).
+description: vanixiets shared state, covering landing and publishing, the shared jj checkout, people's Macs, and where runtime tests, evaluations and builds may run.
 ---
 
 ## Version control

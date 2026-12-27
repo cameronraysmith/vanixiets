@@ -1,5 +1,5 @@
 ---
-description: Direction of travel toward compositional, type-driven architecture (capability interfaces over transformer stacks, and the Lean-spec-beside-implementation practice today).
+description: Direction of travel toward compositional, type-driven architecture, covering capability interfaces over transformer stacks, and the Lean-spec-beside-implementation practice today.
 ---
 
 ## Compositional architecture and type discipline

@@ -96,7 +96,8 @@ The overlay does not modify that upstream skill's built-in check: it is advisory
 
 For a behavioral scenario, the reconciliation confirms that a witnessing `.feature` scenario and a bound step definition exist and that the change's traceability guard test passes.
 For a scenario Gate 1 routed to a non-behavioral modality, no feature witness is expected, so its absence from the feature files is not a defect.
-For a requirement whose design.md `modality` is EST-routed (`est-property`, `est-contract`, or `est-symbolic`), the same reconciliation additionally confirms (as a WARNING only, never blocking archive) that an EST witness exists for it.
+For a requirement whose design.md `modality` is EST-routed (`est-property`, `est-contract`, or `est-symbolic`), the same reconciliation additionally confirms that an EST witness exists for it.
+This check is a WARNING only; it never blocks archive.
 The witness is a committed property test, icontract contract, or CrossHair check corresponding to the artifact laid out pre-apply.
 This confirmation of an EST witness mirrors the `.feature` witness check for behavioral scenarios.
 When the design.md verdict table carries no EST-routed row this check is N/A and emits nothing, preserving the soft, guidance-only character of the surrounding layer.

@@ -1,5 +1,5 @@
 ---
-description: vanixiets machine and user conventions (provisioning state, admin-username split, and where the authoritative fleet inventory lives).
+description: vanixiets machine and user conventions, covering provisioning state, admin-username split, and where the authoritative fleet inventory lives.
 ---
 
 ## Machine configuration

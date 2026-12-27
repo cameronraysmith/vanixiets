@@ -1,5 +1,5 @@
 ---
-description: vanixiets agent context composition (how the generated AGENTS.md and CLAUDE.md come to exist, and where to actually make an edit).
+description: vanixiets agent context composition, covering how the generated AGENTS.md and CLAUDE.md come to exist, and where to actually make an edit.
 ---
 
 ## Agent context composition
