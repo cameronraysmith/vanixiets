@@ -28,6 +28,7 @@ let
     "aeneas"
     "llm-agents"
     "ntfy-sh"
+    "gfxstream"
   ];
   named = config.nixpkgsOverlaysByName;
   unordered = lib.subtractLists overlayOrder (lib.attrNames named);
