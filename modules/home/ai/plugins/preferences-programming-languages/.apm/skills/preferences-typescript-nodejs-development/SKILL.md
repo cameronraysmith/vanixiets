@@ -10,7 +10,7 @@ For interfaces in React, see `preferences-react-tanstack-ui-development`.
 ## Conventions
 
 - TypeScript with `strict: true`, ES modules, and `unknown` rather than `any`.
-- `tsc --noEmit` and ESLint with its TypeScript rules pass before a commit.
+- `tsc --noEmit` and Biome, which formats and lints in place of ESLint with Prettier, pass before a commit.
 
 ## Effect
 

@@ -9,6 +9,7 @@ Nearly every role on this page is owned by another skill; the entries below are 
 | Datastar from Rust | the crate `datastar`, from the repository `datastar-rust` | Usable; tried | A thin layer over server-sent events | It is cheap to replace by a few functions of one's own | 2026-12-26 |
 | Components with reactive markup | Datastar's Rocket, or Lit | Open | | | |
 | A documentation site | mdBook | Ready | One program, written in Rust, with no build of a web application around the text | | 2026-12-26 |
+| Formatting and linting of TypeScript and JavaScript | Biome | Ready; tried | One tool formats and lints, in place of ESLint with Prettier | | 2026-12-26 |
 
 ## Owned by other skills
 
