@@ -19,7 +19,8 @@ let
   # One member's host file. SPTPSCipher and SPTPSKex take effect on a link
   # only when both ends' host files carry them (tincr docs/COMPAT.md), and
   # every node renders a member's file from that member's own setting, so
-  # both ends of a link agree; a device's file never carries them.
+  # both ends of a link agree. A device's file never carries SPTPSCipher or
+  # SPTPSKex.
   hostFile =
     {
       address,

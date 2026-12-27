@@ -3,8 +3,8 @@
 # images are preloaded, as a build has no network. The keys are made in the guest
 # at each run; the build's store holds only k3s's join token, a dummy.
 # The first test puts k3s's own network in the place of Cilium; -cilium changes
-# a network policy; -stream replaces a pod that holds event streams open: a
-# client that names its last event misses none, one that does not loses some.
+# a network policy. The test -stream replaces a pod that holds event streams
+# open: a client that names its last event misses none, one that does not loses some.
 # "Another version" is the same program (greptimedb-renumbered), and its data are
 # in a directory that every change discards: no test shows an upgrade of data.
 {

@@ -138,8 +138,8 @@ in
       };
       # launchd can start a collector at boot before sops-install-secrets has
       # written the files its settings name; its script polls, bounded, for
-      # them (flake.lib.launchdSecretPoll, which says why not wait4path), and
-      # an assertion requires the poll for every /run path in its settings.
+      # them (flake.lib.launchdSecretPoll, which says why not wait4path). An
+      # assertion requires the poll for every /run path in those settings.
       secretPoll =
         settings:
         flakeLib.launchdSecretPoll.prefix { } (
@@ -240,13 +240,13 @@ in
             # C5's limits. otelcol-process's 128 MiB came from one footprint of
             # 102 MiB at its first start (2026-11-06, commit 585128280). On
             # stibnite on 2026-11-19, after 5.3 days up, `footprint` read
-            # otelcol-process at 111 MB: 41 MB dirty __DATA_CONST (the contrib
-            # binary's load-time cost, the same in otelcol), about 60 MB of Go
-            # runtime memory (untagged VM_ALLOCATE, 56 MB of it compressed but
-            # still counted) and 10 MB else, with a peak of 133.4 MiB (vmmap)
-            # and one C5 failure at 131 MiB (2026-11-19T00:50Z). otelcol read
-            # 133.5 MiB, peak 137.3 MiB, under its 256 MiB. The check takes
-            # 44 MiB as the fixed floor that GOMEMLIMIT cannot reduce.
+            # otelcol-process at 111 MB. Of that, 41 MB was dirty __DATA_CONST
+            # (the contrib binary's load-time cost, the same in otelcol), about
+            # 60 MB Go runtime memory (untagged VM_ALLOCATE, 56 MB of it
+            # compressed but still counted) and 10 MB else. otelcol-process's
+            # peak was 133.4 MiB (vmmap), with one C5 failure at 131 MiB
+            # (2026-11-19T00:50Z). otelcol read 133.5 MiB, peak 137.3 MiB, under its
+            # 256 MiB. The check takes 44 MiB as the fixed floor that GOMEMLIMIT cannot reduce.
             envelopeMemoryLimits = {
               "org.nixos.otelcol" = 268435456;
               "org.nixos.otelcol-process" = 134217728;
@@ -337,9 +337,10 @@ in
             };
             # R3.2 on the host (design D6): every 300 s, which skips sleep and
             # needs no zone (design D8), under the wrapper that posts its own
-            # FAILED and RESOLVED to fleet-alerts, because a broken export path
-            # would also stop a notice sent through the store. The token
-            # reaches ntfy-send only as the path the wrapper sets for its calls.
+            # FAILED and RESOLVED to fleet-alerts. The wrapper posts them itself
+            # because a broken export path would also stop a notice sent
+            # through the store. The token reaches ntfy-send only as the path
+            # the wrapper sets for its calls.
             otel-envelope = {
               command = lib.concatStringsSep " " [
                 (lib.getExe (

@@ -39,19 +39,21 @@ in
         # fragment edit reaches them on the next one. The unchanged case
         # must exec nothing: the compile wrapper's runtimeInputs (apm, git,
         # yq-go, coreutils, findutils) exec roughly 20 non-Apple binaries
-        # even just to hash the inputs, and each exec of non-Apple code on
-        # macOS triggers a syspolicyd Gatekeeper adjudication -- paying that
+        # even just to hash the inputs. Each exec of non-Apple code on
+        # macOS triggers a syspolicyd Gatekeeper adjudication, and paying that
         # cost on every shell entry and direnv reload, across every
-        # worktree, contributed to a syspolicyd lockup. So the prefilter
-        # below uses only bash builtins (globs, `-nt`, `read`) and execs the
-        # compiler only when an output is missing or a symlink, the digest
-        # stamp is missing, the recorded compile key (compiler store path
-        # plus tier) differs, or apm.yml or a fragment (or its directory,
-        # which catches removals) is newer than the stamp. The compiler's
+        # worktree, contributed to a syspolicyd lockup.
+        #
+        # So the prefilter below uses only bash builtins (globs, `-nt`, `read`). It
+        # execs the compiler only when an output is missing or a symlink, the
+        # digest stamp is missing, the recorded compile key (compiler store path,
+        # tier) differs, or apm.yml, a fragment or its directory is newer than the
+        # stamp. Looking at the directory catches removals. The compiler's
         # `--if-stale` then decides on a content hash, and touches the stamp
         # when the hash still matches, so a jj rewrite that only moved
-        # mtimes costs one exec, not one per entry. Stamp and key live in
-        # the git-ignored .agents/. `--auto` picks the repository tier vs
+        # mtimes costs one exec, not one per entry.
+        #
+        # Stamp and key live in the git-ignored .agents/. `--auto` picks the repository tier vs
         # every tier from the user-level context file, the same test the
         # prefilter uses for the key. The directory is found by walking up
         # from $PWD to apm.yml beside the file vanixiets-root looks for, so
@@ -103,10 +105,10 @@ in
           fi
 
           # git-hooks.nix (via inputsFrom, whose shellHook runs first) writes
-          # core.hooksPath relative to the checkout it installs from, so a value
-          # written from the primary checkout resolves to nothing in a linked
-          # worktree or colocated jj workspace, whose `.git` is a file, and git
-          # there silently runs no hooks. The absolute common-dir path names the
+          # core.hooksPath relative to the checkout it installs from. A value
+          # written from the primary checkout therefore resolves to nothing in a
+          # linked worktree or colocated jj workspace, whose `.git` is a file, and
+          # git there silently runs no hooks. The absolute common-dir path names the
           # same directory from every checkout. mergify's hooks mint the
           # Change-Id trailer for git-native commits; jj commits get theirs from
           # templates.commit_trailers and run no git hooks. stack setup asks a
@@ -160,10 +162,10 @@ in
 
         # The playwright-web-flake default devShell is intentionally not inherited;
         # select the browser set explicitly. Use the full flake set (chromium,
-        # firefox, webkit) on both platforms: the fork carries a side-by-side
-        # darwin webkit layout whose newest base build is macOS-26 (rev 2388,
-        # matching playwright 1.65.0) alongside a macOS-14 fallback, plus the
-        # Linux webkit builds, so the all-browser local `just docs test` passes.
+        # firefox, webkit) on both platforms: the fork carries webkit builds for darwin
+        # and for Linux, so the all-browser local `just docs test` passes. The fork's darwin
+        # webkit layout is side-by-side, with a newest base build of macOS-26
+        # (rev 2388, matching playwright 1.65.0) alongside a macOS-14 fallback.
         # The hermetic e2e check in pkgs/by-name/vanixiets-docs/package.nix now
         # uses this same browser set on both platforms; the nixpkgs-chromium
         # wrapper it used to carry was removed after a differential experiment

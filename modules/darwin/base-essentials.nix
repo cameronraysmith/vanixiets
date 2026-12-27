@@ -46,8 +46,8 @@ in
       # `lib.mkDefault (if stateVersion < 5 then 30000 else 350)`, and every
       # host here has stateVersion 4 in the registry, so a second mkDefault
       # ties with it and fails evaluation. A host whose nixbld group really is
-      # 30000 must say so with lib.mkForce; a mismatch surfaces as an
-      # activation error, not silently.
+      # 30000 must say so with lib.mkForce; a mismatch is reported as an
+      # activation error, not passed over silently.
       ids.gids.nixbld = 350;
 
       # The host's state version, from its registry record

@@ -37,7 +37,7 @@ in
 
           # The read-only store image under the writable store: the guest's own
           # garbage collection, which has no root for these paths, hides them
-          # from /nix/store for good.
+          # from /nix/store permanently.
           inImage = path: "/nix/.ro-store/${baseNameOf path}";
 
           dnsUnit = host.writeText "doh.service" ''

@@ -1,8 +1,10 @@
 # A program that serves an event log as server-sent events, and two clients: one
 # names the last event it saw when it connects again, as a browser does, the
 # other does not and shows what that loses. The test asks for an event of the
-# old pod more than 3 s after it was told to stop; that moment is known in whole
-# seconds, rounded down, so what it shows is more than 2 s. Limits: the clients
+# old pod more than 3 s after it was told to stop. That moment is known in whole
+# seconds, rounded down, so what the test shows is more than 2 s.
+#
+# Limits: the clients
 # are stream-client.py's own loop, the event log is a file with one writer that is
 # never pruned, and both revisions are the same program under another number.
 _: {
