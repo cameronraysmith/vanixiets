@@ -25,6 +25,8 @@ Where rules conflict, the one that saves this reader more work wins, and any of 
   An editor who can verify a name or a definition adds it, which is not a new claim; one who cannot says what is missing.
 - **Leave out what the reader said or already accepted**, and the story of how the text or the work came about.
   Write about the subject, not about the document, the page or the system that shows it.
+- **Introduce a thing by what it is for**, before you say what it is or how it works.
+  A reader who knows which problem a part serves can judge the rest.
 
 ## A text that asks for a decision or an action
 
@@ -101,5 +103,5 @@ Do: "No: `fetch_with_backoff` retries only on 5xx, a timeout raises at once, and
 
 ## Neighbors
 
-`preferences-documentation` has the structure of documents, `preferences-style-and-conventions` formatting, names and code comments.
+`preferences-documentation` has the structure of documents and the order in which a project's texts lead from its problem to its parts and back; `preferences-style-and-conventions` has formatting, names and code comments.
 Long-lived and binding texts, such as specifications and AGENTS.md files, get the check above from a reader without any context.
