@@ -16,11 +16,11 @@ This module landed via beads epic `nix-gyy` (Hermes Agent on cinnabar).
 Issue `nix-gyy.2` produced this scaffold.
 The full wrapper body is filled in by subsequent issues:
 
-- `nix-gyy.3` — clan-vars-to-environmentFiles adapter (OPENROUTER_API_KEY, MATRIX_PASSWORD)
-- `nix-gyy.4` — clan-vars generators (hermes-openrouter-api-key, matrix-password-hermes)
-- `nix-gyy.5` — systemd hardening tuning (mkForce overrides where upstream defaults clash with createUser=false)
-- `nix-gyy.6` — sibling hermes-agent-dashboard systemd unit (loopback listener; reverse-proxied via nginx)
-- `nix-gyy.7` — matrix channel wiring and deep settings merge (allowlist, devices, history)
+- `nix-gyy.3`: clan-vars-to-environmentFiles adapter (OPENROUTER_API_KEY, MATRIX_PASSWORD)
+- `nix-gyy.4`: clan-vars generators (hermes-openrouter-api-key, matrix-password-hermes)
+- `nix-gyy.5`: systemd hardening tuning (mkForce overrides where upstream defaults clash with createUser=false)
+- `nix-gyy.6`: sibling hermes-agent-dashboard systemd unit (loopback listener; reverse-proxied via nginx)
+- `nix-gyy.7`: matrix channel wiring and deep settings merge (allowlist, devices, history)
 
 ## Settings (current scaffold)
 
