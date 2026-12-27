@@ -105,11 +105,12 @@ Each effect lists the rehearsal checks for its program among its inputs, so ever
   - the parent secret's absence from every request.
 - `checks.<system>.flake-update-rehearsal` runs the `flake-update` and `flake-update-nixpkgs` programs, built by the same function as production with only a stand-in `nix`, against a fake GitHub on loopback with a test App key generated in the build.
   The fake GitHub serves its API itself, and git's smart HTTP protocol through `git http-backend`.
-  The check runs two rounds over a lock with `nixpkgs`, `playwright-web-flake`, `systems` and `utils`, each running `flake-update` and then `flake-update-nixpkgs`.
+  The check runs two rounds over a lock with `nixbot`, `nixpkgs`, `playwright-web-flake`, `systems` and `utils`, each running `flake-update` and then `flake-update-nixpkgs`.
   - Every run of the two rounds must sign a JWT the fake forge verifies against the test key and App id, and mint a token restricted to the repository and to `contents` and `pull_requests` write.
     It must make every later API and git request with that token and never with the checkout's, and revoke the token at exit.
-  - In the first round `flake-update` must leave `update-systems` and `update-utils` one commit ahead of `main`, authored and committed by the App's bot user, with a pull request each and no `update-nixpkgs` or `update-playwright-web-flake`.
+  - In the first round `flake-update` must leave `update-nixbot`, `update-systems` and `update-utils` one commit ahead of `main`, authored and committed by the App's bot user, with a pull request each and no `update-nixpkgs` or `update-playwright-web-flake`.
     Then `flake-update-nixpkgs` must add `update-nixpkgs` the same way and update no other input.
+    Auto-merge must be requested for each of these pull requests except `update-nixbot`'s.
   - The second round must change no branch head.
   - An installation lookup answering 404 must fail the run with no push and no pull request call.
   - After every run no file in the checkout, its git objects, the forge or `$HOME` may hold a line of the key, and the program's private directory must be gone.
@@ -216,7 +217,7 @@ On a pull request event, `deploy-docs pull-request`:
    - a fork is trusted only when the actor or the author has `write` or `admin`, so a maintainer previews a fork by adding any label to it;
    - an untrusted fork completes the check run as `neutral` ("Docs preview skipped", naming the reason and that remedy) and exits 0 without fetching or deploying anything;
    - an event without a boolean `isFork` fails;
-4. fetches the pull request's nixbot build from nixbot's API, without evaluating any pull-request code, and requires the build to have succeeded and its `checks.x86_64-linux.package-vanixiets-docs` attribute to be `succeeded` or `skipped_local` (nixbot reports a cached output as `skipped_local`);
+4. fetches the pull request's nixbot build from nixbot's API, without evaluating any pull-request code, and requires the build to have succeeded and its `checks.x86_64-linux.package-vanixiets-docs-payload` attribute to be `succeeded` or `skipped_local` (nixbot reports a cached output as `skipped_local`);
 5. deploys that payload's static assets with `cf previews deploy <assets> --preview-name pr-<number>` as the Cloudflare Preview `pr-<number>` of the `infra-docs` Worker.
    It deploys from a `cloudflare.config.ts` it writes itself, holding the Worker name, the payload's shape-checked compatibility settings and nothing else, so the payload adds no code, domain or binding.
    `cf` applies the Worker's Previews base configuration to the Preview, which is why that configuration stays unset (ADR-0013);
@@ -283,7 +284,7 @@ See [Semantic Release Preview](/about/contributing/semantic-release-preview/) fo
 
 ### browser-evidence
 
-The `browser-evidence` effect runs the `publish-evidence` program, which publishes the docs browser report nixbot already built (`checks.x86_64-linux.package-vanixiets-docs-test-e2e-report`) as screenshots and JSON metadata:
+The `browser-evidence` effect runs the `publish-evidence` program, which publishes the docs browser report nixbot already built (`checks.x86_64-linux.package-vanixiets-docs-test-e2e-report`) as JSON metadata and the attachments of its test attempts:
 
 | Trigger | nixbot effect | Program | Lock |
 |---------|---------------|---------|------|
@@ -297,7 +298,7 @@ A per-pull-request `{pr}` lock is not usable here: nixbot also delivers `build_f
 nixbot delivers `pull_request` after every pull request build that settles succeeded, whether it built afresh or reused an earlier build of an identical tree.
 It delivers `build_finished` only for a newly finished build.
 The `buildFinished` trigger is restricted to failed builds (`when.status = [ "failed" ]`), since a failing suite still leaves a report.
-Each settled pull request build therefore gets exactly one run:
+Each settled pull request build therefore gets at most one run:
 
 | Pull request build | Succeeded | Failed |
 |--------------------|-----------|--------|
@@ -313,7 +314,8 @@ The trust gate is nixbot's CI approval instead, and the program never evaluates 
 A landing on `main` reuses the merge-queue build and nixbot sends no `build_finished` for a reused build, so the `main` trigger looks the landed commit up in nixbot's builds API instead.
 
 Neither mode evaluates or builds anything.
-Both realise the recorded report output, validate it with the program's own validator, and upload only `run.json`, `completion.json`, the referenced PNG screenshots, and a `receipt.json` (schema version 3).
+Both realise the recorded report output, validate it with the program's own validator, and upload only `run.json`, `completion.json`, the attachments its test attempts reference, and a `receipt.json` (schema version 3).
+The attachments are PNG screenshots, WebM videos, Markdown error contexts and ZIP traces.
 The receipt identifies the report by attribute and output path and names no build.
 Objects go to the R2 bucket `sciexp` under `projects/vanixiets/browser-evidence/<tier>/v1/<obs>/`, where `<obs>` is derived from the report's attribute and Nix output path only.
 Every build with the same report writes the same keys, each tier receives a report at most once, and an identical existing receipt logs `PUBLISH-EVIDENCE: unchanged`.
@@ -322,7 +324,7 @@ Every build with the same report writes the same keys, each tier receives a repo
 A pull request build first checks whether `main` has already published this exact report, by probing for its receipt under `ttl-90d`.
 If so, the pull request is unaffected: the program uploads nothing, posts no comment, and logs `PUBLISH-EVIDENCE: unaffected (report <obs> already published from main)`.
 Otherwise it uploads to `ttl-30d` and posts one comment through nixbot's `pr-comment` API, and it edits that same comment on later builds.
-The comment has the verdict, the build, links to the screenshots and receipt, the retention, and a note that no identical report has been published from `main` in the last 90 days.
+The comment has the verdict, the build, links to the attachments and receipt, the retention, and a note that no identical report has been published from `main` in the last 90 days.
 A report that differs from every report published from `main` in the last 90 days is treated as affected, for example when `main`'s evidence has expired or its publish run failed.
 
 The report's output path is input-addressed, so a dependency bump in the site's closure is affected even when its screenshots are pixel-identical to `main`'s.
@@ -336,7 +338,7 @@ The program never uses the R2 token for requests.
 Each run signs temporary credentials valid for 15 minutes, read-write on its own tier's prefix and, for a pull request, read-only on `projects/vanixiets/browser-evidence/ttl-90d/`.
 It then unsets the token.
 With only these credentials left, a pull request run cannot write into `main`'s tier.
-The Worker `sciexp-evidence` (`packages/evidence-worker/`, deployed with wrangler) serves the evidence read-only at `https://evidence.vanixiets.net/vanixiets/browser-evidence/<tier>/v1/<obs>/<file>`, the object key after `projects/`: GET and HEAD only, `.png` and `.json` only, no directory listing, with `nosniff` and a sandboxing content security policy.
+The Worker `sciexp-evidence` (`packages/evidence-worker/`, deployed with wrangler) serves the evidence read-only at `https://evidence.vanixiets.net/vanixiets/browser-evidence/<tier>/v1/<obs>/<file>`, the object key after `projects/`: GET and HEAD only, `.png`, `.json`, `.webm`, `.md` and `.zip` only, no directory listing, with `nosniff` and a content security policy.
 `vanixiets.net` is dedicated to untrusted CI content and hosts no authentication, sessions, or cookies.
 
 A failed upload or comment fails the effect run.

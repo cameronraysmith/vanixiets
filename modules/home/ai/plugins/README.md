@@ -186,7 +186,7 @@ Where no user-level context exists, as in an ephemeral clone, composing every ti
 `../../tools/agents-md.nix` used to carry a hand-maintained, alphabetically-flat index of skills for a session to read on its own initiative, roughly 76 bullets long.
 All nine consumer harnesses already inject their own name-and-description catalog of this same skill tree at load time, so that index duplicated a catalog everywhere it was force-loaded.
 Its one piece of non-duplicated value was the topical grouping the flat list implied by its ordering, the hand-written glosses, and the two `@` force-load inlines it carried.
-The topical grouping is preserved below as a maintained orientation layer; the index itself is preserved verbatim as a dated, frozen archive further down.
+The topical grouping is preserved below as a maintained orientation layer; the index itself is kept further down as a dated, frozen archive, which says how it differs from the original.
 
 ### Topical clusters across packages
 

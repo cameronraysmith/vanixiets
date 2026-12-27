@@ -174,7 +174,8 @@ The obligations also own the real-host credential facts:
 
 The obligations' `credentialDelivery` case owns the real-host delivery ordering.
 On Linux, that is each credentialed worker's SOPS installation, its unit ordering, and its readiness check, which requires the rendered Linear template rather than the Home Manager link to that template.
-On Darwin, the fail-closed SOPS installer line in `system.activationScripts.launchd.text` runs after the worker accounts are created and before the launchd services load.
+On Darwin, the case requires the fail-closed SOPS installer line in `system.activationScripts.launchd.text` to come before the launchd services load.
+The worker accounts are created earlier, in nix-darwin's own activation order.
 The case compares whole lines of that script, split on newlines, rather than splitting the activation script on the installer command.
 
 A failing obligation names its case in the machine check's assertion message, which also reproduces that host's own failing assertion messages.
@@ -184,11 +185,12 @@ For a mutation that breaks both an obligation and a module guard, that message t
 
 - the clan host/server role matrices;
 - clan settings serialization without `extraHomeModules`;
-- Janette's canonical metadata and public recipient entry;
+- Janette's public recipient entry in `.sops.yaml`;
 - the `meta.gitEmail` fixtures;
 - the `vcsAuthor` literal;
 - the refusal of an owner that is not a profile key;
-- the `authorBound` control with its wrong-name, empty-name, git-jj-mismatch, missing-git-name and expected-drift mutants.
+- the `authorBound` control with its wrong-name, empty-name, git-jj-mismatch, missing-git-name and expected-drift mutants;
+- the control of the worker signing-key rule (`commitSigningObligations.workerSigningKey`), with one mutant that expects a login key and one whose generator prompts for the key.
 
 Full validity of the real machine configurations is owned by those same per-machine checks, and the Linux and Darwin adapter checks own module guards, disabled preparation and enabled supervision on fixture hosts.
 This slice no longer evaluates synthetic-delivery copies of the real machines, so the following are not covered by any check:
@@ -206,16 +208,17 @@ The comparison is gone because, while a worker is unenrolled, the machine check 
 Controller gates compare complete protected projections against fixed, same-role chain and integrated baselines, allowing only Janette's asserted Git/jj mail, signer principal, GitHub username and their generated artifacts.
 Live Linux collisions, allocated IDs, effective sudo/trust and actual home permissions must still be checked before authorized activation or enablement as specified in the deployment plan.
 
-### Stibnite obligations are outside CI
+### Where stibnite's obligations are enforced
 
-`nixbot.toml` scopes evaluation to `checks.x86_64-linux`, so nixbot never evaluates `checks.aarch64-darwin.darwin-stibnite`, and stibnite's fleet obligations — which now assert solely on that Darwin machine check — are no longer enforced by CI.
-They are verified locally, or by anyone who evaluates that system, and by nothing else.
-That covers stibnite's Keychain scope and its machine-local keychain secret; the Darwin branch of the account obligations, including UID/GID `551`, `knownUsers` and `knownGroups` membership, the `omnigent-host-cameron` launchd daemon, the absent `home-manager.users` entry and the `/etc/omnigent/workers/cameron` generation; and stibnite's roster, enablement and credential declarations with each selected source's generator ownership, mode, `neededFor` and secrecy.
+nixbot evaluates and builds the checks of `aarch64-darwin` as well as those of `x86_64-linux`, and requires both (`attribute = "checks"` in `nixbot.toml`, `flake.lib.gatedSystems` in `modules/systems.nix`).
+Stibnite's fleet obligations are asserted on `checks.aarch64-darwin.darwin-stibnite`, whose evaluation fails when one is unmet, so they gate every pull request as magnetite's and pyrite's do.
+They cover:
 
-This is accepted rather than repaired.
-The fleet has x86_64-linux cloud workers available to nixbot and no aarch64-darwin server, so enforcing stibnite in CI would mean dispatching to a Darwin workstation.
-Making stibnite, rosegold or argentum opportunistically available as transient Darwin workers over the ZeroTier network — dispatched when reachable, never failing a run when none is available — is deferred until flake evaluation and the ensuing builds are healthy, and may not be expressible in nixbot's current feature set.
-None of that is implemented or configured here.
+- stibnite's Keychain scope and its machine-local keychain secret;
+- the Darwin branch of the account obligations: UID/GID `551`, `knownUsers` and `knownGroups` membership, the `omnigent-host-cameron` launchd daemon, the absent `home-manager.users` entry and the `/etc/omnigent/workers/cameron` generation;
+- stibnite's roster, enablement and credential declarations, with each selected source's generator ownership, mode, `neededFor` and secrecy.
+
+The same gate builds `checks.aarch64-darwin.omnigent-worker-darwin`, which judges the Darwin adapter on a fixture host ("Dedicated Darwin workers" below).
 
 ## Dedicated Linux workers
 
@@ -354,7 +357,7 @@ All four files are secret services files: the workspace slug and verifier identi
 Enabled sources other than the signing and deploy request keys declare per-person shared hidden-prompt Clan generators (`share = true`), with secret services files owned by the worker and mode `0400` on each host.
 They do not enroll values automatically.
 The adapters check the declared ciphertext source and consume `files.<name>.path`; personal bundles, age identities and `hm-sops-bridge` enrollment remain prohibited.
-All five inventory workers now declare signing-key and GitHub-token sources while execution remains disabled.
+All inventory workers declare signing-key and GitHub-token sources.
 Signing generators use `<worker-user>-signing-key` (file `key`); GitHub generators use `<worker-user>-github-token-<owner>` (file `token`), with canonical expected identities derived from person metadata.
 A signing generator has no prompt: it declares `dependencies = [ "<person>-commit-signing-key" ]` and copies that generator's `key`, where `<person>` is the owner's profile after `flake.userAliases`, so the worker holds its owner's commit signing key, which no host authorizes for login and no secret is encrypted to.
 Its `expected.signingPublicKey` is the owner's `meta.signingKey`, and `flake.lib.commitSigningObligations.workerSigningKey` fails a host whose worker declares anything else or whose signing generator takes a prompt again.

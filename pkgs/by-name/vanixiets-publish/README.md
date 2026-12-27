@@ -45,7 +45,7 @@ Run `jj git fetch` first when `origin/main` may be stale.
    In that last case it prints `CHECK_FAILED <name> <url>` for each such check, disables auto-merge with `gh pr merge --disable-auto` so the queue does not take the pull request later, and exits 1.
    Skipped and neutral checks are not failures, and `--wait` gives up after three hours.
 
-A stop prints its reason (`CONFLICT`, `SIGN_FAILED`, `SECRET_FOUND`, `SECRET_SCAN_FAILED`, `FOREIGN_REFERENCE`, `COMMENT_GATE_BLOCKED`, `COMMENT_GATE_FAILED`, `PROSE_GATE_BLOCKED`, `PROSE_GATE_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `PUSH_MISMATCH`, `CHECK_FAILED`) on standard error and exits 1.
+A stop prints its reason (`CHANGE_UNRESOLVED`, `CONFLICT`, `SIGN_FAILED`, `SECRET_FOUND`, `SECRET_SCAN_FAILED`, `FOREIGN_REFERENCE`, `COMMENT_GATE_BLOCKED`, `COMMENT_GATE_FAILED`, `PROSE_GATE_BLOCKED`, `PROSE_GATE_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `PUSH_MISMATCH`, and with `--wait` `CLOSED`, `CHECK_FAILED`, `NOT_MERGED`) on standard error and exits 1.
 
 `rebuild-join <join>` takes the join's change id and, under the lock, fetches and then:
 

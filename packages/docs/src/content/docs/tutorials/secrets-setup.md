@@ -1,6 +1,6 @@
 ---
 title: "Secrets Setup"
-description: "Learn how secrets management works in this infrastructure, from age key derivation to encrypted secret deployment."
+description: "Learn how secrets management works in this infrastructure, from age key generation to encrypted secret deployment."
 sidebar:
   order: 3
 ---

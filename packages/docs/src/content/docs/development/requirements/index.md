@@ -13,7 +13,7 @@ The Requirements layer specifies what the system should do from a black-box pers
 This layer bridges the Context layer (problem space) and the System layer (solution space, when implemented).
 
 All requirements support the deferred module composition + clan architecture, which is now the current operational architecture.
-This documentation reflects the complete migration from nixos-unified, with all eight machines in the fleet operating under the new architecture.
+This documentation reflects the complete migration from nixos-unified, with every machine in the fleet operating under the new architecture.
 
 ## AMDiRE Requirements layer purpose
 
@@ -312,25 +312,13 @@ Each layer provides different views appropriate for different stakeholders and p
 **References**:
 - AMDiRE paper: [arxiv.org/abs/1611.10024](https://arxiv.org/abs/1611.10024)
 
-## Document statistics
-
-- **System vision**: 239 lines (existing, not modified)
-- **Usage model**: 621 lines (7 detailed use cases)
-- **Functional hierarchy**: 819 lines (52 functions across 9 categories)
-- **Quality requirements**: 508 lines (8 quality attributes)
-- **Deployment requirements**: 726 lines (10 deployment scenarios)
-- **System constraints**: 634 lines (10 constraint categories)
-- **Index** (this document): Overview and navigation
-
-**Total**: ~3,500 lines of Requirements layer documentation
-
 ## Summary
 
-The Requirements layer provides a complete black-box specification of infra under the deferred module composition + clan architecture that is now operational across an eight-machine fleet.
+The Requirements layer provides a complete black-box specification of infra under the deferred module composition + clan architecture that is now operational across the fleet.
 
 **Main points**:
 - Seven core use cases capture all major workflows
-- 52 user-visible functions organized by purpose
+- User-visible functions organized by purpose
 - Eight quality attributes define system excellence
 - Ten deployment scenarios cover all platforms
 - Ten constraints bound the design space

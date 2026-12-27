@@ -27,10 +27,10 @@ Constraints are organized by category and include rationale, implications, and m
 - Cannot read files outside of flake directory (except via inputs)
 - Cannot access environment variables during evaluation
 - Time-based evaluation (builtins.currentTime) discouraged
+- Import-from-derivation (IFD) is not allowed: nixbot refuses it when it evaluates the checks, and `just check-ifd` refuses it locally
 
 **Exceptions**:
 - Flake inputs fetched before evaluation (locked in flake.lock)
-- Import-from-derivation (IFD) allows controlled purity breaks (discouraged)
 
 **Mitigation**:
 - All external resources declared as flake inputs

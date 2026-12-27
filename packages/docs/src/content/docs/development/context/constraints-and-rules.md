@@ -256,7 +256,7 @@ When rules must be broken, document:
 **Review process**:
 - Evaluate whether constraints still apply
 - Assess whether rules improve or hinder development
-- Document changes as ADRs when rules modified significantly
+- Document significant changes to the rules as ADRs
 - Update this document to reflect current state
 
 ## References

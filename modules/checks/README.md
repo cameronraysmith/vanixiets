@@ -32,7 +32,7 @@ Before adding a setting and a check for "every host", read the option's default:
 
 `checks.gitleaks` (`security.nix`) scans the whole flake source tree with gitleaks through `secret_scan.py` of the publish package, so it covers any newly committed file, not only staged diffs.
 gitleaks alone skips a file with `.xz`, `.br` or the like in its name, `x.browser.ts` included, and misses a secret that lies across the point where it splits a long file.
-The check first scans planted tokens of both kinds and fails unless each is found.
+The check first scans three planted tokens, one in a plain file and one for each of these two cases, and fails unless each is found.
 
 ## Commands
 

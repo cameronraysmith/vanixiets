@@ -6,7 +6,7 @@ sidebar:
 ---
 
 Nix evaluation is portable and nix building is not.
-Magnetite, which carries both CI services, is x86_64-linux, so it can evaluate an aarch64-darwin derivation and cannot build one.
+Magnetite, which runs the fleet's CI build service, is x86_64-linux, so it can evaluate an aarch64-darwin derivation and cannot build one.
 Remote building is declared once for the whole fleet by the `nix-builders` clan service (`modules/clan/services/nix-builders/`, instance in `modules/clan/inventory/services/nix-builders.nix`), which gives each machine a `builder` role, a `dispatcher` role, or both.
 Stibnite is the primary aarch64-darwin builder, and rosegold and argentum are opportunistic ones: laptops that take darwin work when they are awake and on the mesh.
 No dispatcher sends work to rosegold or argentum yet; their builder side is in place, and each dispatcher excludes them.

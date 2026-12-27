@@ -3,6 +3,8 @@ title: CI Testing Strategy
 ---
 
 This document describes what our CI tests validate and why, organized by job.
+The jobs it names, `flake-validation`, `nix`, `secrets-workflow` and `typescript`, were GitHub Actions jobs and no longer exist.
+nixbot builds the flake's checks instead; [CI Jobs](/reference/ci-jobs/) lists what runs today.
 
 ## Testing Philosophy
 
@@ -46,8 +48,10 @@ just nix check  # Runs nix flake check
 
 ### Expected Runtime
 
-- **Duration**: 5-7 minutes (includes VM tests on Linux)
-- **Fast local alternative**: `just check-fast` (~1-2 min, skips VM tests)
+- **Duration**: 5-7 minutes
+- **Fast local alternative**: `just check-fast` (~1-2 min)
+
+The VM tests are under `vmTests`, not `checks`, so neither `just nix check` nor `just check-fast` runs them.
 
 ## Job: nix
 
@@ -146,7 +150,7 @@ Create new job when:
 ### Monitoring Test Performance
 
 Track in CI:
-- `flake-validation` should stay under 10min (includes VM tests)
+- `flake-validation` should stay under 10min
 - If individual checks become slow, consider optimization
 
 Track locally:

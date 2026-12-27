@@ -75,7 +75,7 @@ Each step is named before it runs and followed by `ok <step>` and what it did.
 A new identity is held in memory until it is stored.
 Its public half is in `public` as `<name>.new` before the private half is stored and as `<name>` after, so a public half under its final name always has a stored private half.
 
-Step 1 also names two things it leaves alone: the private files still in `private`, and a directory `with-sops-identity.*` in the temporary directory, which a killed `with-operator-key` leaves with the identity it derived, together with the `rm -rf` that removes it.
+Step 1 also names two things it leaves alone: the private files still in `private`, and a directory `with-sops-identity.*` in the temporary directory, which a killed `with-operator-key` or `with-root-key` leaves with the identity it derived, together with the `rm -rf` that removes it.
 
 ### The recovery key
 
@@ -151,8 +151,9 @@ The current key is the one `sops/machines/NAME/key.json` names at that commit, t
 | 7 installed key | `/var/lib/sops-nix/key.txt` (`--installed` names another file) read through `sudo`, and the step refuses, writing nothing, unless it holds the current key; then the stored file's contents written there with mode 400, as clan's upload writes it, and its public halves read back |
 
 The new identity is in memory from step 2 to the end of the run.
-A run that finds the key stored by an earlier run cannot open the stored file with the machine's key, so it opens it with the caller's own identity and says to run the same command under `with-root-key`, one touch.
-Such a run never makes the key again.
+A run that finds the key stored by an earlier run cannot open the stored file with the machine's key, so it opens it with the caller's own identity.
+When that identity does not open it either, the run stops and says to run the same command under `with-root-key`, one touch.
+A run that finds the key stored never makes it again.
 The command writes nothing outside the repository, `DIR` and the installed key file, runs no jj command and commits nothing.
 
 ### On another machine, over ssh

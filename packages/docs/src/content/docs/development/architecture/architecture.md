@@ -178,7 +178,7 @@ Packages like atuin-format, markdown-tree-parser, starship-jj auto-discovered vi
 **Layer 5 - External flake overlays (wrapper modules)**: The fifth layer integrates overlays from flake inputs through wrapper modules in modules/nixpkgs/overlays/.
 Each wrapper module (nuenv.nix) registers its external overlays under its name in nixpkgsOverlaysByName, as every internal overlay file does.
 
-**Composition order**: overlayOrder in modules/nixpkgs/compose.nix lists the overlay names, internal and external, in the order they apply (today reverse-alphabetical by file name, zed-delta first and aeneas last).
+**Composition order**: overlayOrder in modules/nixpkgs/compose.nix lists the overlay names, internal and external, in the order they apply, and a new overlay's name is appended to it.
 compose.nix turns that list into the read-only nixpkgsOverlays, composes nixpkgsOverlays with lib.composeManyExtensions, and merges the custom packages last.
 Each overlay sees the package set as the overlays listed before it leave it; a registered name missing from overlayOrder, or a listed name no file registers, fails evaluation.
 
