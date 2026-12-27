@@ -17,7 +17,7 @@ Other languages keep what they do best:
 | Lean 4 | The specification of the codebase's types and architecture, written first and type-checked throughout; the Rust types mirror it, and it need not prove anything (`spec-anchored-architecture`) |
 | Nix | Builds, checks and environments |
 | Python | The interface people and libraries use for modelling, and a home for what only it has, such as JAX and BayesFlow (`preferences-python-development`) |
-| Julia | Numerical simulation, called from Python |
+| Julia | Numerical simulation, called as a library inside the process of the Python or Rust program that runs the work |
 
 Data crosses between them as Arrow and rests in Lance tables, so a table a simulation wrote is read back by the Rust service without a conversion step.
 
@@ -26,7 +26,7 @@ Data crosses between them as Arrow and rests in Lance tables, so a table a simul
 Put the server, the command line, the workflows and the embedded databases in one binary when they are deployed together.
 One binary has one version, one configuration and one thing to restart, and a call inside it needs no protocol.
 
-Keep something in its own process when it has a reason to be there: a different language runtime (Julia called from Python need not be; `preferences-python-development`, `02-interface-to-rust-and-julia.md`), a different scaling or failure boundary, a dependency whose versions conflict with the binary's, or work that runs on rented machines.
+Keep something in its own process when it has a reason to be there: a different language runtime (Julia is not one, outside the three cases that `preferences-python-development`, `02-interface-to-rust-and-julia.md`, names), a different scaling or failure boundary, a dependency whose versions conflict with the binary's, or work that runs on rented machines.
 
 ## One catalogue of operations, several interpreters
 
