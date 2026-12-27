@@ -16,8 +16,8 @@ veil module Pending
 type proc
 enum record = {absent, pending, done}
 enum step = {read, write, send, finish, ended, down}
--- the first design, its three remedies, and a planted fault
-enum variant = {retry, claim, key, guarded, doneFirst}
+-- the first design, its three remedies, and two planted faults
+enum variant = {retry, claim, key, guarded, doneFirst, noRestart}
 
 immutable individual design : variant
 immutable individual maxCrash : Nat
@@ -85,7 +85,7 @@ action Crash (p : proc) {
 }
 
 action Restart (p : proc) {
-  require pc p = down
+  require pc p = down ∧ design ≠ noRestart
   pc p := read
 }
 
@@ -201,5 +201,11 @@ file is the check. -/
 /-- error: ❌ Violation: safety_failure (violates: DoneMeansSent) -/
 #guard_msgs (error, substring := true) in
 #model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2 }
+
+-- The planted fault for the end of a run: a crashed process never starts again.
+
+/-- error: ❌ Violation: deadlock -/
+#guard_msgs (error, substring := true) in
+#model_check interpreted { proc := Fin 1 } { design := noRestart, maxCrash := 1 }
 
 end Pending
