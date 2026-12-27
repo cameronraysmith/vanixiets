@@ -68,17 +68,17 @@ The `surya-ocr` layout model used by marker can fail with torch tensor index err
 These errors typically manifest as `IndexError` or `RuntimeError` inside `torch/nn/modules/module.py` during the layout recognition step.
 
 If `marker_single` crashes, apply these fallbacks in order, stopping at the first one that succeeds.
-Both `PYTORCH_MPS_DISABLE=1` and `TORCH_DEVICE=cpu` are needed — torch 2.10+ may ignore `PYTORCH_MPS_DISABLE` alone.
-CPU fallbacks are significantly slower (potentially hours for long documents).
+Both `PYTORCH_MPS_DISABLE=1` and `TORCH_DEVICE=cpu` are needed, because torch 2.10+ may ignore `PYTORCH_MPS_DISABLE` alone.
+CPU fallbacks are much slower (potentially hours for long documents).
 Always run these as background jobs too.
 
-**Fallback 1** — force CPU backend (slower but avoids MPS bugs):
+**Fallback 1.** Force CPU backend (slower but avoids MPS bugs):
 
 ```bash
 cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdfs/<file>.pdf --output_dir ./ --output_format markdown
 ```
 
-**Fallback 2** — CPU with reduced batch sizes and no multiprocessing:
+**Fallback 2.** CPU with reduced batch sizes and no multiprocessing:
 
 ```bash
 cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdfs/<file>.pdf \
@@ -89,7 +89,7 @@ cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdf
   --recognition_batch_size 1
 ```
 
-**Fallback 3** — skip the layout model entirely by forcing all pages to be treated as text blocks (fastest, loses layout fidelity for tables and figures):
+**Fallback 3.** Skip the layout model entirely by forcing all pages to be treated as text blocks (fastest, loses layout fidelity for tables and figures):
 
 ```bash
 cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdfs/<file>.pdf \

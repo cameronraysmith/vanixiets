@@ -45,7 +45,8 @@ python3 <skill-dir>/scripts/check_latex_conversion.py --markdown <repo-name>.md 
 ```
 
 If pandoc itself fails, the next step is converting the PDF through Datalab, never marker.
-That is a paid upload the user has not been told of: before it, run Phase 1's credential check, stop on its message, and follow its rules "Before every upload" (cost estimate, consent for an unpublished work, wait above 100 pages).
+That is a paid upload the user has not been told of.
+So before it, run Phase 1's credential check, stop on its message, and follow its rules "Before every upload" (cost estimate, consent for an unpublished work, wait above 100 pages).
 Without `--confirmed`, wait for the user's yes in any case, because what they confirmed was Path A.
 Note the fallback in the README.
 

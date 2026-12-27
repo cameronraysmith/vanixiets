@@ -89,7 +89,8 @@ git add pdfs/ && git commit -m "feat: add source PDFs"
 ```
 
 Then follow the page of the path, and come back for Phase 3.
-What a conversion lost or changed may be repaired by hand from the PDF: commit the converter's output first, then the repairs in their own commit, each compared with the PDF; the README names for each the file, the place in it and the PDF's page.
+What a conversion lost or changed may be repaired by hand from the PDF: commit the converter's output first, then the repairs in their own commit, each compared with the PDF.
+The README names for each repair the file, the place in it and the PDF's page.
 
 ## Phase 3: splitting
 
@@ -130,7 +131,11 @@ Count the tokens of each file with tiktoken's `cl100k_base`; `uv run --no-projec
 
 1. the title as h1;
 2. the authors and the formatted citation;
-3. the source: DOI or arXiv link; how it was converted (pandoc from LaTeX, Datalab hosted convert with its mode, marker from PDF), with any fallback; when an arXiv and a published version both exist, which was converted and the identifier of the other; for a conversion from LaTeX, also what `references/arxiv-latex.md` says to record;
+3. the source:
+   - DOI or arXiv link;
+   - how it was converted (pandoc from LaTeX, Datalab hosted convert with its mode, marker from PDF), with any fallback;
+   - when an arXiv and a published version both exist, which was converted and the identifier of the other;
+   - for a conversion from LaTeX, also what `references/arxiv-latex.md` says to record;
 4. a table of the files with a brief description and the token count of each;
 5. the total token count;
 6. an outline of the major sections and key subsections of each file.
@@ -158,7 +163,8 @@ It is all local and needs no approval.
 ## Phase 6: publish, transfer, and notify
 
 Every command in this phase except the notification changes GitHub or prepares a push to it.
-Show the user the repository to be created, with its owner and visibility, and each push, those to a default branch included, and wait for explicit confirmation before running any of them; `--confirmed` does not cover them, and a permission prompt of the harness does not replace asking.
+Show the user the repository to be created, with its owner and visibility, and each push, those to a default branch included, and wait for explicit confirmation before running any of them.
+`--confirmed` does not cover them, and a permission prompt of the harness does not replace asking.
 The ntfy notification fires first so the user sees a summary of completed local work before the question arrives.
 
 ```bash

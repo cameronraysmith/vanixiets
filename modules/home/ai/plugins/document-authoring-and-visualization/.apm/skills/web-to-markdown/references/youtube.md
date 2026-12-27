@@ -16,8 +16,9 @@ For a checked transcript, first run `command -v transcribe-audio && transcribe-a
 - **The models are missing:** run `fetch`, deliver captions only with `--keep-audio` on the `render` below, and in the same reply ask before running `transcribe-audio models fetch`, which downloads about 9 GB; give the time the rest takes as well.
   If the user agrees, fetch the models and go on from "Reconciling the versions" in the same `<dir>`; if not, delete `<dir>/audio.wav`.
   Until they answer, the reply says where that file is and that it can be deleted.
-- **Both are there:** run `fetch`, which prints the video's length, then tell the user how long the rest will take before you start it: about 6 seconds per minute of video on an M-series Mac with 64 GB, plus your own time on the differences.
-  It has been tried only in English and only on Apple silicon; say so first if the video or the machine is another.
+- **Both are there:** run `fetch`, which prints the video's length, then tell the user how long the rest will take before you start it.
+  The rest takes about 6 seconds per minute of video on an M-series Mac with 64 GB, plus your own time on the differences.
+  The transcription has been tried only in English and only on Apple silicon; say so first if the video or the machine is another.
 
 The program sends only the link to YouTube and the model revision to Hugging Face, and no audio or text anywhere; the text you read reaches your own model provider, as any file you read does.
 Using a hosted transcriber instead is the user's choice to state, never yours.

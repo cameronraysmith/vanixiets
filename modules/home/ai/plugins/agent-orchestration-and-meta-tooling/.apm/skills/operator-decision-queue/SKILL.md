@@ -45,7 +45,9 @@ The file has these sections in this order, and keeps every heading; an empty one
 
 The person steering reads it cold, often hours later and on a phone.
 
-- Every item, thread entry and reply about an item follows `preferences-prose-clarity`; a decision or an action follows its section "A text that asks for a decision or an action": how things stand now, what exactly is asked, what a yes and what a no changes, what the human has to do, and the recommendation with its reason.
+- Every item, thread entry and reply about an item follows `preferences-prose-clarity`.
+  A decision or an action follows that skill's section "A text that asks for a decision or an action".
+  Such an item states how things stand now, what exactly is asked, what a yes and what a no changes, what the human has to do, and the recommendation with its reason.
 - Name the thing meant, never "the page", "the plan" or "these limits" without saying which.
   Say what a session does; its name alone means nothing to the human.
 - Write from the facts, not from another agent's notes, which are shorthand.
