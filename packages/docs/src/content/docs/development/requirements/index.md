@@ -218,8 +218,7 @@ The Requirements layer serves as the contract between stakeholders (Context laye
 **Post-migration stability assessment**:
 1. Validate use cases functional (UC-*)
 2. Measure quality attributes (QR-*)
-3. Monitor risks materialization (R-*)
-4. Document issues encountered for future phases
+3. Document issues encountered for future phases
 
 ### For decision-making
 
@@ -241,13 +240,11 @@ The Requirements layer serves as the contract between stakeholders (Context laye
 
 - **During major changes**: Review before significant system modifications
 - **Routine**: Annual review or on significant change
-- **Continuous**: Update risks as status changes
 
 ### Update triggers
 
 - Discovery of new requirements (user needs, technical needs)
 - Change in constraints (upstream changes, platform updates)
-- Risk materialization or mitigation success
 - Quality requirement violations or achievements
 - Use case modifications (workflow changes)
 
@@ -322,7 +319,6 @@ The Requirements layer provides a complete black-box specification of infra unde
 - Eight quality attributes define system excellence
 - Ten deployment scenarios cover all platforms
 - Ten constraints bound the design space
-- Ten risks identified with mitigation strategies (legacy migration risks now closed)
 - All requirements traceable to Context layer goals
 
 **Current focus**:

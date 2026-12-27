@@ -135,7 +135,7 @@ External Dependencies                System Boundary
    │  │ - ZT ctrl    │◄─┼──────────────────────────────┼─►│ (all aarch64)    │   │
    │  │ - SSH server │  │        Zerotier Mesh         │  │                  │   │
    │  │ - Core svcs  │  │    (Encrypted, Private)      │  │ Roles:           │   │
-   │  └──────────────┘  │                              │  │ - ZT peer        │   │
+   │  └──────────────┘  │                              │  │ - ZT member      │   │
    │  ┌──────────────┐  │                              │  │ - SSH client     │   │
    │  │ electrum     │  │                              │  │ - Development    │   │
    │  │ (Hetzner)    │  │                              │  │ - Daily use      │   │
@@ -350,7 +350,7 @@ Detailed use cases are documented in [usage-model](/development/requirements/usa
 - F-007: Cross-platform module composition
 - F-008: Type-safe configuration (deferred module composition on darwin)
 - F-005: Multi-host coordination (clan inventory)
-- F-006: Overlay networking (peer role on all darwin hosts)
+- F-006: Overlay networking (darwin hosts as external members)
 - F-003: Declarative secrets (clan vars)
 
 **Status**: Complete.

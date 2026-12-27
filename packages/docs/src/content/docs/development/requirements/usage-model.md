@@ -347,12 +347,12 @@ inventory.machines = {
 1. Administrator provisions VPS infrastructure via terranix (Hetzner for cinnabar, optional Hetzner/GCP for others)
 2. Administrator defines zerotier service instance in clan inventory
 3. System registers cinnabar as controller role (always-on VPS)
-4. Administrator assigns darwin hosts as peer role via tags
+4. Administrator assigns NixOS hosts as peer role via the tag `peer`
 5. System generates zerotier credentials and network configuration
 6. Administrator deploys configuration to controller: `clan machines update cinnabar`
 7. System activates zerotier controller on cinnabar, creates network
-8. Administrator deploys configuration to peers: `clan machines update <hostname>` for each
-9. System activates zerotier peer on each darwin host, joins network
+8. Administrator deploys configuration to the NixOS peers, and each joins the network
+9. Administrator joins each Mac by hand with `sudo zerotier-cli join <network-id>`, records its ZeroTier address and member ID in `modules/lib/hosts.nix`, and deploys cinnabar again, which admits the Mac as an external member
 10. Peers authenticate with controller, establish encrypted tunnels
 11. System assigns private IP addresses to each peer in overlay network
 12. Administrator tests connectivity: `ping <peer-zerotier-ip>` from any host
@@ -366,7 +366,7 @@ inventory.machines = {
 
 **Postconditions**:
 - Zerotier controller operational on cinnabar VPS
-- All darwin hosts (stibnite, rosegold, argentum) connected as peers; blackphos is a reserved name with no machine and no ZeroTier membership
+- All darwin hosts (stibnite, rosegold, argentum) connected as external members; blackphos is a reserved name with no machine and no ZeroTier membership
 - Optional VPS peers (electrum, galena, scheelite) connected when active
 - Private overlay network established (e.g., 10.147.17.0/24)
 - Encrypted communication between all hosts
@@ -381,13 +381,15 @@ inventory.machines = {
 
 **Example**:
 ```nix
-# modules/flake-parts/clan.nix
-inventory.instances.zerotier-local = {
+# modules/clan/inventory/services/zerotier.nix (shortened)
+flake.clan.inventory.instances.zerotier = {
   module = { name = "zerotier"; input = "clan-core"; };
-  # cinnabar is controller (VPS, always-on)
-  roles.controller.machines.cinnabar = {};
-  # All workstations are peers
-  roles.peer.tags."workstation" = {};
+  # cinnabar is the one host tagged `controller` (VPS, always-on)
+  roles.controller.tags.controller = { };
+  # The addresses of the Macs and phones, read from modules/lib/hosts.nix
+  roles.controller.settings.allowedIps = [ /* ... */ ];
+  # NixOS hosts only
+  roles.peer.tags."peer" = { };
 };
 
 # Automatically generates:
