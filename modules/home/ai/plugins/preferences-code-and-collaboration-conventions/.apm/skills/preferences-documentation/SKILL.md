@@ -14,6 +14,19 @@ There are three tiers, and none of them is written for agents only:
 Agents read whichever tier serves the task, so everything an agent needs is something a human can read.
 `preferences-prose-clarity` governs the prose in all three.
 
+## The order of a project's documentation
+
+Taken together, a project's texts answer four questions in this order, from the READMEs and other Markdown files in the repository to its documentation site:
+
+1. **Which problem does this exist for?**
+2. **What is there?** Each part is named by the piece of the problem it serves.
+3. **How does it work?** It is taught on one example that is carried through the pages that teach.
+4. **What has the reader now?** The first problem again, solved on that example, with what the solution costs and what it does not do.
+
+- **Each kind of text has its share.** The root `README.md` gives the problem, a map of the parts and the first step. Without a documentation site it answers all four, briefly. The tutorials and the explanations teach on the example. A guide starts from a task of the reader's own. A reference page is for looking up, and links to the reason for what it lists.
+- **Test each part by the motive it serves.** A part that serves none lacks its reason in the text, or does not belong in it.
+- **Take each motive from the requirements and the decision records.** Where they say what the project does and not why, the reason is missing: ask the person who decided, and never write one afterwards to fit. If nobody can tell, say that the reason is not recorded.
+
 ## Location
 
 - Most repositories keep active documentation in `docs/`; some also have a `site/`, `website/` or `nbs/`.
