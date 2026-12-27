@@ -156,6 +156,10 @@ self'.packages.veil.checkModel {
 That check takes the two guards above and no others, and compares the bound of a run to depth N with its comment.
 It demands an expectation above every run, a name at every `#temporal_check` and at least one run that finds a violation, and it refuses what lets a run see less than everything, such as `state_constraint` and `#exit`.
 It runs only searches with `interpreted`; the package's README has the whole list.
+A project that takes that repository as a flake input reaches the same function as `packages.x86_64-linux.veil.checkModel`; this was evaluated, not built.
+
+`set_option veil.deferVCGeneration true` before the module makes a model load faster, because Veil then prepares nothing for proofs, which a run does not use: one large model took 63 seconds in place of 122, with every verdict and every number of states the same.
+It also leaves out the warning that an `assert` can fail in a state outside the bounds, so the check refuses the option in a model with an `assert`.
 
 **No second checker confirms Veil's verdict.**
 Two things stand in its place, and only in part: the planted faults, which show that the checker can find what each promise forbids, and the number of states explored, which is written above every run that must pass, `#temporal_check` included.
