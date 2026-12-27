@@ -1,8 +1,8 @@
 # darwin-vm-test: the darwin clone tests' runner, apps.darwin-vm-test. It is a
 # Python program over nixpkgs' test driver, so a clone test's script uses the
-# NixOS tests' assertion vocabulary; it invokes Tart 2.42.0 (below) and the
-# pin's harmonia by store path, and the host, operator account and base it
-# acts on are built in, with the guest agent and the fleet's Nix the bake
+# NixOS tests' assertion vocabulary. The runner invokes Tart 2.42.0 (below) and
+# the pin's harmonia by store path. The host, operator account and base it acts
+# on are built in. So are the guest agent and the fleet's Nix, which the bake
 # installs and a run compares with the base's manifest.
 # checks.aarch64-darwin.darwin-vm-test-driver runs driver_check.py against a
 # stub tart. Only aarch64-darwin is packaged; elsewhere this file yields null.

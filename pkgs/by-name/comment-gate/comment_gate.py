@@ -67,10 +67,14 @@ MONTHS = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
 UNIT = r"\d+(?:\.\d+)?\s?(?:ms|µs|us|ns|s|sec|seconds?|min(?:utes?)?|h|hours?|[KMGT]i?B|[KMGT]B/s|%|x|cores?|CPUs?|req/s|ops/s)\b"
 
 # A letter and a number alone is as often a GPU, an instance type or a product
-# name as an id, so a bare one counts only with evidence: a word that
-# introduces ids earlier in the same sentence, a change slug or tracker key just
-# before it, a run of ids sharing the letter, parentheses around it, a lettered
-# part after it, or its use as a label that opens a comment or a clause.
+# name as an id, so a bare one counts only with one of these kinds of evidence:
+#
+# - a word that introduces ids earlier in the same sentence;
+# - a change slug or tracker key just before it;
+# - a run of ids sharing the letter;
+# - parentheses around it;
+# - a lettered part after it;
+# - its use as a label that opens a comment or a clause.
 ID_TOKEN = r"(?<![\w/.-])(?:D|Q|F|A|T|W|G)\d{1,4}[a-z]?(?![\w-])"
 ID_INTRODUCER = (
     r"(?i:\b(?:design|decision|question|finding|task|stage|wave|round|phase|step|assumption|requirement|risk|option|warning"

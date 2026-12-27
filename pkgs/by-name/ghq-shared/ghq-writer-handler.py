@@ -17,10 +17,10 @@ every working tree holds LFS pointer files exactly as committed; readers' git
 configuration applies the same policy to the shared root.
 
 Every request leaves one log line on standard error at start, while it waits
-and at exit, carrying the time, the handler's pid, the caller's uid and pid, the
-verb and the repository, never the target as given, which may hold credentials.
-The exit line of a failed request ends with its reason, naming any command by
-its program and subcommand only.
+and at exit. Each line carries the time, the handler's pid, the caller's uid and
+pid, the verb and the repository, never the target as given, which may hold
+credentials. The exit line of a failed request ends with its reason, naming any
+command by its program and subcommand only.
 
 Each command runs in a process group of its own; one that outlasts
 commandTimeout seconds is stopped with every process it started, and its
@@ -28,32 +28,37 @@ request ends with a reply and an exit line like any other failure. Git's
 automatic maintenance runs in the foreground with the gc strategy, so it is part
 of the command, under the repository's lock.
 
-A get of a clone already present, and a deepen, of a blobless clone then fetch,
+A get of a blobless clone already present, and a deepen of one, then fetch,
 still under the lock, every missing blob that the diff of each commit the
-request brought into the clone's branches and remote-tracking branches, or below
-a shallow boundary it removed, reads, as `git show` shows a commit with rename
-detection, merges included, with the filter the clone records, unless more than
-historyLimit are missing or the clone records no filter. What a request brought
-in is measured from the refs and boundaries the clone's last complete history
-walk ended with, recorded in .git/ghq-writer-hydrated, so a later request
-hydrates what one that failed or was killed after its fetch left behind; a clone
-with no record gets one from its refs before the request's first fetch. A
-request that brought no commit in walks nothing. A commit only a tag fetched at
-depth 1 reaches is left as it arrives, until a commit a branch gains reaches it;
-`ghq-sync --hydrate TAG` makes one readable. One status line says what the
-history fetch did. Any exception while reading the clone's refs before the
-request or walking after it is the history fetch's failure: the request's exit
-status stays as its other commands set it, and the exit log line adds
-history=hydrated:<n>, history=not-hydrated or history=failed, on every path
-after the history fetch.
+request brought in reads. That diff is the one `git show` shows with rename
+detection, merges included. The get and the deepen fetch nothing when more than
+historyLimit of these blobs are missing or the clone records no filter. The
+commits brought in are those new in the clone's branches and remote-tracking
+branches, or below a shallow boundary the request removed. This history fetch
+passes the filter the clone records.
 
-An update that fails while a commit the clone holds without its history lies
-between the local branch and its upstream keeps git's refusal and exit status;
-two lines after it name that commit and the deepen that repairs it, and say
-that an update still refused a fast-forward after it without that line
-means upstream rewrote its branch. Finding the commit reads the clone and writes nothing; any
-failure while finding it, a time-out included, reports nothing. The exit log
-line adds boundary=blocked.
+What a request brought in is measured from the refs and boundaries the clone's
+last complete history walk ended with, recorded in .git/ghq-writer-hydrated. A
+later request therefore hydrates what one that failed or was killed after its
+fetch left behind. A clone with no record gets one from its refs before the
+request's first fetch. A request that brought no commit in walks nothing. A
+commit only a tag fetched at depth 1 reaches is left as it arrives, until a
+commit a branch gains reaches it; `ghq-sync --hydrate TAG` makes one readable.
+
+One status line says what the history fetch did. Any exception while reading the
+clone's refs before the request or walking after it is the history fetch's
+failure: the request's exit status stays as its other commands set it, and the
+exit log line adds history=hydrated:<n>, history=not-hydrated or history=failed,
+on every path after the history fetch.
+
+An update can fail while a commit the clone holds without its history lies
+between the local branch and its upstream. Such an update keeps git's refusal and
+exit status, and two lines after the refusal name that commit and the deepen that
+repairs it. They also say that an update still refused a fast-forward after that
+deepen, without the line naming the boundary, means upstream rewrote its branch.
+Finding the commit reads the clone and writes nothing; any failure while finding
+it, a time-out included, reports nothing. The exit log line adds
+boundary=blocked.
 
 Usage: ghq-writer-handler CONFIG.json, where CONFIG holds "root", "group",
 "allowedProtocols", "lockDir" and optionally "lockTimeout", "commandTimeout"
@@ -143,11 +148,11 @@ LFS_POLICY = [
 
 # Automatic maintenance after a fetch runs in the foreground, inside the command:
 # detached, it would leave the command's process group and go on writing the
-# repository after the lock is released, out of reach of a timed-out command's
-# stop. The gc strategy consolidates promisor packs once gc.autoPackLimit is
-# passed; git's default for automatic maintenance, the geometric strategy, decides
-# whether to repack from non-promisor packs only, so the packs of a blobless
-# clone, all promisor packs, would accumulate without bound.
+# repository after the lock is released, and stopping a timed-out command would
+# not stop it. The gc strategy consolidates promisor packs once gc.autoPackLimit
+# is passed. Git's default for automatic maintenance, the geometric strategy,
+# decides whether to repack from non-promisor packs only. With that strategy the
+# packs of a blobless clone, all promisor packs, would accumulate without bound.
 MAINTENANCE_POLICY = [
     "maintenance.autoDetach=false",
     "gc.autoDetach=false",
@@ -638,8 +643,9 @@ def boundaries(path):
 
 
 # git counts a commit at exactly the requested depth below a boundary as a new
-# boundary, which hides held history when it lands on a commit the clone holds;
-# no copy's history is as deep as the largest depth a request accepts.
+# boundary, which hides held history when it lands on a commit the clone holds.
+# The value below is the largest depth a request accepts; no copy's history is
+# that deep.
 FULL_DEEPEN = 1_000_000
 
 
@@ -770,17 +776,19 @@ def gains_commits(path, env, revisions):
 def walk_history(path, env, config, before):
     """The history fetch of what a blobless clone gained since its last complete walk, or None when it gained nothing.
 
-    What it gained is the commits its branches and remote-tracking branches
-    reach that neither a recorded ref nor a recorded or present shallow boundary
-    reached, and those from each such boundary since removed down to, and
-    excluding, the boundaries now present; a request killed or failed after its
-    fetch leaves its commits to the next. A ref moved to a commit the clone
-    already held, or deleted, brings in nothing. A recorded commit the clone no
-    longer holds is left out. The walked range excludes only what the recorded
-    refs reached, so a commit that only a tag reached, at depth 1, is walked once
-    a commit a branch gained reaches it; one only a tag reaches is not. Unless the
-    walk fails, the record then names the refs and boundaries the walk saw. Any
-    exception is the history fetch's failure, never the request's.
+    What the clone gained is two sets of commits. The first is those its branches
+    and remote-tracking branches reach that neither a recorded ref nor a recorded
+    or present shallow boundary reached. The second is those from each such
+    boundary since removed down to, and excluding, the boundaries now present. A
+    request killed or failed after its fetch leaves its commits to the next. A ref
+    moved to a commit the clone already held, or deleted, brings in nothing. A
+    recorded commit the clone no longer holds is left out.
+
+    The walked range excludes only what the recorded refs reached, so a commit
+    that only a tag reached, at depth 1, is walked once a commit a branch gained
+    reaches it; one only a tag reaches is not. Unless the walk fails, the record
+    then names the refs and boundaries the walk saw. Any exception is the history
+    fetch's failure, never the request's.
     """
     if isinstance(before, Unread):
         return history_failed(path, "snapshot", before.failure)
@@ -850,7 +858,7 @@ def missing_blobs(path, env, ranges, limit):
                 seen.add(oid)
                 batch.append(oid)
         # No batch is larger than could take the count past the limit, so the walk
-        # stops as soon as it does; none is smaller than a sixteenth of the ids
+        # stops as soon as it does. No batch is smaller than a sixteenth of the ids
         # seen, so a long walk near the limit still checks in few batches.
         if len(batch) >= min(CHECK_BATCH, max(limit - len(missing) + 1, len(seen) // 16)):
             return check()

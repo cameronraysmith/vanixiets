@@ -5,12 +5,12 @@ an unauthorized caller must be refused, and one accepted request (deepen over a
 file:// fixture) must change the repository it names. An update that changes an
 LFS path fast-forwards to its pointer file, and hydrate fetches the blobs a
 revision needs. Requests for one repository run one after another, the later one
-telling its caller it waits and giving up after the lock timeout; requests for
-different repositories overlap; a caller that disconnects leaves its update to
+telling its caller it waits and giving up after the lock timeout. Requests for
+different repositories overlap. A caller that disconnects leaves its update to
 finish, with no traceback, and its lock released. A command that fails, or
 outlasts the command timeout, and an unexpected error each end with a reply and
 an exit log line giving the reason, naming neither the target nor a command's
-arguments; a timed-out command is stopped with every process it started.
+arguments. A timed-out command is stopped with every process it started.
 """
 
 import errno
@@ -580,9 +580,10 @@ finally:
 # A command that outlasts the command timeout. The remote's packed-refs is a FIFO
 # with no writer, so whatever reads the remote's refs blocks, as on a stalled
 # connection. The get clones over https with invented credentials, rewritten to
-# the local remote by configuration added to the handler's git environment: git
-# clone ignores remote.origin.uploadpack and runs upload-pack from its own exec
-# path, so no upload-pack wrapper can stand in for the remote under ghq.
+# the local remote by configuration added to the handler's git environment. The
+# stall comes from the FIFO because git clone ignores remote.origin.uploadpack and
+# runs upload-pack from its own exec path, so no upload-pack wrapper can stand in
+# for the remote under ghq.
 _, hang_bare = upstream("hang")
 hang_step = os.path.join(root, "github.com", "o", "hang-step")
 git("clone", "-q", f"file://{hang_bare}", hang_step)
@@ -672,9 +673,9 @@ if proc.returncode == 0:
     failures.append(f"an unexpected error must end the handler with a non-zero status: {reply}")
 
 
-# Auto maintenance after an update runs gc in the foreground, inside the request:
-# the promisor packs of a blobless clone past gc.autoPackLimit are consolidated
-# before the handler exits, no process the request started outlives it, and the
+# Auto maintenance after an update runs gc in the foreground, inside the request.
+# The promisor packs of a blobless clone past gc.autoPackLimit are consolidated
+# before the handler exits, and no process the request started outlives it. The
 # blobs hydrated for an older commit and for a commit that a forced update leaves
 # unreachable are still present.
 m_tree, m_bare, m_clone, m_pids = maintained("maint", 0)

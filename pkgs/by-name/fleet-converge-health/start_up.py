@@ -57,7 +57,7 @@ def set_start_up(config, closure):
     the boot entry, both within startUpTimeout seconds. Why it failed, or
     None. Repeating it adds no generation. A step stopped half way leaves the
     previous boot entry, which both boot loaders' installers replace by a
-    rename at their end; only GRUB reinstalling itself on the disk, as it does
+    rename at their end. Only GRUB reinstalling itself on the disk, as it does
     when its own package changed, must not be cut, which is why the bound is
     far above what a step takes. The bound is not all that can cut the step:
     the health check runs in comin's unit, so stopping comin stops the

@@ -123,8 +123,8 @@ def take_llama_lock(path: str) -> int:
     macOS sends no signal to a child when its parent dies, so a killed bridge
     leaves its llama-server running. Each llama-server inherits the locked
     descriptor, so the lock is held exactly as long as the last bridge or its
-    server lives, and the pid written into the file is signalled only while the
-    lock shows that process still holds it; a reused pid is never signalled.
+    server lives. The pid written into the file is signalled only while the lock
+    shows that process still holds it; a reused pid is never signalled.
     """
     import fcntl
     import signal

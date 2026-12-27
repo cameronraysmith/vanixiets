@@ -1,12 +1,12 @@
 """Drive ghq-writer-handler's report of a shallow boundary on a failed update over a socket pair, as its service would.
 
-An update that fails while a commit the copy holds without its history lies
-between the local branch and upstream's keeps git's refusal, names that commit
-and the deepen that repairs it, and leaves the copy as the failed update left
-it; an update failing for another reason, or whose finding fails, says nothing
-of a boundary. The named deepen hides nothing the copy held, where a sized one
-does; the next update then fast-forwards, or, where upstream rewrote its
-branch, still fails, now without the line.
+An update can fail while a commit the copy holds without its history lies between
+the local branch and upstream's. Such an update keeps git's refusal, names that
+commit and the deepen that repairs it, and leaves the copy as the failed update
+left it. An update failing for another reason, or whose finding fails, says
+nothing of a boundary. The named deepen hides nothing the copy held, where a
+sized one does; the next update then fast-forwards, or, where upstream rewrote
+its branch, still fails, now without the line.
 """
 
 import os
@@ -266,7 +266,8 @@ if reply["exit"] == 0 or "shallow boundary" in reply["stderr"] or " boundary=" i
 
 # A promote through the writer, which runs ghq-sync with git and coreutils on its
 # PATH and nothing else, makes whole a blobless clone holding a tag whose commit
-# no branch reaches: its reply says promoted to full and nothing is missing.
+# no branch reaches. Its reply says promoted to full, and nothing is missing from
+# the clone.
 p_tree, p_bare = upstream("boundary-promote")
 git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=p_bare)
 git("checkout", "-q", "-b", "side", cwd=p_tree)
