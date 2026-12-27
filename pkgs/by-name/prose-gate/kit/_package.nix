@@ -110,6 +110,12 @@ let
       program = mutant "joins-the-rows-of-a-table" "or ROW.match(lines[first]):" "or False:";
       test = "test_a_row_and_an_item_count_by_themselves";
     };
+    names-every-text-in-one-command = {
+      program =
+        mutant "names-every-text-in-one-command" "COMMAND_LENGTH = 500_000"
+          "COMMAND_LENGTH = 1 << 40";
+      test = "test_more_texts_than_one_command_can_name";
+    };
     ignores-the-settings = {
       program = mutant "ignores-the-settings" "if not text.strip():" "if True:";
       test = "test_a_project_sets_a_rule_otherwise";

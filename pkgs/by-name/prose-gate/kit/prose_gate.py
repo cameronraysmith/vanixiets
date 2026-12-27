@@ -67,6 +67,8 @@ SWITCH = re.compile(r"\bvale\s+(?:off|on|style\b.*?|\S+\s*=\s*\w+)\s*(?:-->|\*/|
 SWITCHED_OFF = "SwitchedOff"
 ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 ROW = re.compile(r"\s*\|")
+# A system limits how long a command may be: macOS to 1 MiB, Linux to about 2.
+COMMAND_LENGTH = 500_000
 SENTENCE_END = re.compile(r"[.!?][\"'`)*_]*\s*$")
 
 
@@ -261,6 +263,20 @@ def describe(alert):
     return alert["Message"] if not words or words in alert["Message"] else f"{alert['Message']} ({words[:60]})"
 
 
+def in_commands(names):
+    """The names in parts that each fit into one command."""
+    part, length = [], 0
+    for name in names:
+        size = len(os.fsencode(name)) + 1
+        if part and length + size > COMMAND_LENGTH:
+            yield part
+            part, length = [], 0
+        part.append(name)
+        length += size
+    if part:
+        yield part
+
+
 def run_vale(config, documents):
     """Vale's findings, per document, as (rule, line, match, message, whether it stops the change)."""
     with tempfile.TemporaryDirectory(prefix="prose-gate.") as tmp:
@@ -271,17 +287,19 @@ def run_vale(config, documents):
             with open(os.path.join(tmp, name), "w") as fh:
                 # Vale obeys its switches only in lower case.
                 fh.write(re.sub(r"\bvale\b", "VALE", "\n".join(document.lines)))
-        r = subprocess.run(
-            ["vale", "--no-global", "--config", config, "--output", "JSON", *names],
-            cwd=tmp, capture_output=True, text=True,
-            env=cg.bare_environment(tmp),
-        )
-    if r.returncode not in (0, 1):
-        detail = r.stderr.strip()
-        for name, document in reversed(list(zip(names, documents))):
-            detail = detail.replace(f'"{name}"', f'"{document.path}"')
-        raise cg.GateError(f"vale: {detail}")
-    found = json.loads(r.stdout)
+        found = {}
+        for part in in_commands(names):
+            r = subprocess.run(
+                ["vale", "--no-global", "--config", config, "--output", "JSON", *part],
+                cwd=tmp, capture_output=True, text=True,
+                env=cg.bare_environment(tmp),
+            )
+            if r.returncode not in (0, 1):
+                detail = r.stderr.strip()
+                for name, document in reversed(list(zip(names, documents))):
+                    detail = detail.replace(f'"{name}"', f'"{document.path}"')
+                raise cg.GateError(f"vale: {detail}")
+            found |= json.loads(r.stdout)
     return [
         [(a["Check"], a["Line"], a["Match"], describe(a), a["Severity"] == "error") for a in found.get(name, [])]
         for name in names
