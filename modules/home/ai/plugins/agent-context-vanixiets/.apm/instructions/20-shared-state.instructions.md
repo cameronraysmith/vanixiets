@@ -55,7 +55,7 @@ Builds have their own lock: on a NixOS host with the evaluation lock, run every 
 It may wait, and exits 75 without building when it gives up (`modules/README.md` §The build lock).
 While a round of builds runs, copy nothing large to a builder's store and delete nothing large from it: that holds up all builds.
 
-Never stop a process by name or pattern, except in a written repair step: end only one you started yourself, by its pid, and never an evaluation somebody else started (the same section).
+Never stop a process by name or pattern: end only one you started yourself, by its pid, and never an evaluation somebody else started (`modules/README.md` §Running a large evaluation, and stopping a process).
 
 Before the first deploy or home activation that carries a new `iets`, its source diff is read, and when that diff touches what decides a derivation, `just nix eval-identity` first passes at the bump's commit (`modules/README.md` §Validating a lock bump).
 Run it too on any change to how a host chooses, bounds, locks or wraps its evaluator.

@@ -25,4 +25,6 @@ Any validation beyond nixbot's checks is chosen from the bump's diff.
 An expensive run, `just nix eval-identity` or the whole-fleet derivation comparison `just drv-diff`, needs a specific reason found in that diff and is never scheduled blind (`modules/README.md` §Validating a lock bump).
 
 `preferences-nix-development` governs the Nix code itself.
-It includes the rule that this repository instantiates one nixpkgs per system and the hard constraint that an upstream flake input's nixpkgs is never redirected with `follows`, because that changes the input's store paths and forfeits its binary cache.
+It includes the rule that this repository instantiates one nixpkgs per system.
+Let an input use our nixpkgs with `follows`, except where we want its packages ready-built from that input's own cache: the redirect changes their store paths, and the cache then has them only while both use the same nixpkgs revision.
+Say at the input which cache it is.

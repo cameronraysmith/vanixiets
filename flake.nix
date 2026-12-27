@@ -6,6 +6,12 @@
     flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
 
   inputs = {
+    # An input uses our nixpkgs with `follows`, except where we want its packages
+    # ready-built from its own cache; say at the input which cache it is.
+    # sops-nix, niks3, nix-tarmac, nix-grpc-store, tincr and harmonia follow
+    # although modules/lib/caches.nix names a cache for them: it has their
+    # packages only while both use the same nixpkgs revision.
+
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.xz";
     systems.url = "github:nix-systems/default";
 
