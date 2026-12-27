@@ -106,6 +106,10 @@ let
           "[*on]";
       test = "test_a_sentence_counts_when_a_neighbouring_line_of_it_changes";
     };
+    joins-the-rows-of-a-table = {
+      program = mutant "joins-the-rows-of-a-table" "or ROW.match(lines[first]):" "or False:";
+      test = "test_a_row_and_an_item_count_by_themselves";
+    };
     ignores-the-settings = {
       program = mutant "ignores-the-settings" "if not text.strip():" "if True:";
       test = "test_a_project_sets_a_rule_otherwise";
