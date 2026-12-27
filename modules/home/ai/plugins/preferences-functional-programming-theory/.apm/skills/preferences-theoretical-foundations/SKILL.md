@@ -49,7 +49,7 @@ It is a property of the definition of `project` itself, which many functions lac
 Check: compare the real incremental or sharded path with a full recomputation.
 A read model that is always folded from start to end in order needs no `<>` and no such law.
 
-**Rule 4: merge only over an exact monoid.**
+**Rule 4: merge only over an exact monoid, or declare the result approximate, with its bound.**
 Floating-point addition is not associative, so sums of floats differ between shardings of the same events.
 Count in integers, fixed-point decimals that are not rounded while adding, or rationals; or add in one fixed order and grouping; or write down that the result is approximate.
 Averages, percentiles and distinct counts do not merge either: keep the sum and the count, a histogram, or the set, and derive the figure at the end.
