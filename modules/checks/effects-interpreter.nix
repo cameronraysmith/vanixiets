@@ -4,14 +4,15 @@
 # decides whether the program runs, with which secrets and which arguments.
 # Rows render synthetic entries through flake.lib.vanixietsEffectScript,
 # the function modules/effects/vanixiets/registry.nix uses for main,
-# pullRequest, pullRequestClosed, buildFinished and schedule, run it the way
-# mkEffect's effectPhase does (eval of the script text), and assert the exit
-# status, the output, and exactly the argv and environment the program saw.
+# pullRequest, pullRequestClosed, buildFinished and schedule. The rows run the
+# rendered script the way mkEffect's effectPhase does (eval of the script text),
+# and assert the exit status, the output, and exactly the argv and environment
+# the program saw.
 # Only main runs the guard and receives `--rev`; secrets and the forge token
 # are exported per trigger. Rows marked "registry" render the vanixiets.effects
 # entries themselves, program swapped for the stub, against a secrets file
 # holding every secret, so a trigger that exported another trigger's secret
-# would show it; in particular release-packages' pullRequest run never sees
+# would show it. In particular, release-packages' pullRequest run never sees
 # GITHUB_TOKEN, and flake-update's scheduled run and pull-request-notes' main
 # run see only the App id and key.
 # The secretsMap every registry trigger is granted is pinned too, through
@@ -20,31 +21,34 @@
 #
 # buildFinished and schedule rows use the actual onEvent.build_finished and
 # onSchedule effectScripts from an isolated registry evaluation, so a broken
-# event or schedule mapping cannot pass by testing the renderer alone; the
+# event or schedule mapping cannot pass by testing the renderer alone. The
 # schedule rows run with no identity-token endpoint, as a scheduled run has
 # none. The isolated onSchedule output is pinned too (its name, filtered
-# `when`, checkout request and absent audience), and nix-unit shows an entry
-# with no trigger fails naming every kind, and that an effect other than a
-# signing secret's holder, or another trigger of the holder, declaring that
-# secret fails herculesCI's evaluation naming the effect. The live
-# browser-evidence and flake-update registrations, read from the flake's
-# herculesCI output, are
-# pinned too: browser-evidence is an onEvent pull_request and build_finished
-# effect, its build_finished `when` selects failed builds only, neither
-# carries `when.permission` (trust is nixbot's CI approval), and all three
-# runs share one lock, since build_finished may carry no pull request to
-# expand {pr}; flake-update and flake-update-nixpkgs are each the one effect
-# of their own onSchedule entry, on Saturdays at 08:00 UTC and at
-# 09:00 UTC, with a checkout and no audience, the second taking
-# nixpkgs alone and the first every other input but playwright-web-flake,
-# and no onPush or onEvent kind has either. The live onPush listing is
-# pinned for a push to main and is empty for a tag push, which nixbot would
-# otherwise run every onPush effect for. Rows passing nixbot's
-# NIXBOT_API_URL/NIXBOT_API_TOKEN show the rendered script leaves them in
-# the program's environment.
+# `when`, checkout request and absent audience). nix-unit shows that an entry
+# with no trigger fails, naming every kind. It also shows that herculesCI's
+# evaluation fails, naming the effect, when a signing secret is declared by an
+# effect other than its holder, or by another trigger of the holder.
+#
+# The live browser-evidence and flake-update registrations, read from the
+# flake's herculesCI output, are pinned too:
+# - browser-evidence is an onEvent pull_request and build_finished effect. Its
+#   build_finished `when` selects failed builds only, and neither its
+#   pull_request nor its build_finished registration carries `when.permission`
+#   (trust is nixbot's CI approval). All three runs of browser-evidence share
+#   one lock, since build_finished may carry no pull request to expand {pr}.
+# - flake-update and flake-update-nixpkgs are each the one effect of their own
+#   onSchedule entry, on Saturdays at 08:00 UTC and at 09:00 UTC respectively,
+#   with a checkout and no audience. flake-update-nixpkgs takes nixpkgs alone,
+#   and flake-update every other input but playwright-web-flake. No onPush or
+#   onEvent kind has either effect.
+#
+# The live onPush listing is pinned for a push to main and is empty for a tag
+# push, which nixbot would otherwise run every onPush effect for. Rows passing
+# nixbot's NIXBOT_API_URL/NIXBOT_API_TOKEN show the rendered script leaves them
+# in the program's environment.
 #
 # The main-only guard (modules/lib/effect-run-context.nix) is exercised on
-# each token nixbot might mint and each way the fetch can fail: a push to
+# each token nixbot might mint and each way the fetch can fail. A push to
 # main runs, a push elsewhere or a pull_request token is skipped, and a
 # missing id-token endpoint or a failed fetch is refused.
 #
@@ -589,8 +593,8 @@ in
         ];
       };
 
-      # A throw's message is out of reach of builtins.tryEval, so nix-unit
-      # evaluates the registry alone (no inputs or flake) and matches it.
+      # builtins.tryEval does not return a throw's message, so nix-unit evaluates
+      # the registry alone (no inputs or flake) and matches the message.
       noTriggerTest = pkgs.writeText "effects-registry-no-trigger.tests.nix" ''
         let
           lib = import ${pkgs.path}/lib;

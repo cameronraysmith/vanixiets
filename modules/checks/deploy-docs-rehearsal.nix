@@ -14,12 +14,12 @@
 # nixbot requests in one log, Cloudflare requests in another.
 #
 # A cf stub records each invocation's argv, working directory and the
-# cloudflare.config.ts deploy.sh wrote there, then runs the pinned real cf
-# with the identical argv, so cf's own grammar and config loading judge
-# deploy.sh: `deploy` as a --dry-run (it has no API-free mode otherwise),
-# every other command for real against the loopback API through
-# CLOUDFLARE_API_BASE_URL. The stub fails a call the real cf rejected, and
-# one where cf asked for a confirmation: without a TTY cf aborts there, so a
+# cloudflare.config.ts deploy.sh wrote there. The stub then runs the pinned real
+# cf with the identical argv, so deploy.sh is judged by cf's own grammar and
+# config loading. That run is a --dry-run for `deploy` (it has no API-free mode
+# otherwise), and for every other command a real one against the loopback API
+# through CLOUDFLARE_API_BASE_URL. The stub fails a call the real cf rejected,
+# and one where cf asked for a confirmation: without a TTY cf aborts there, so a
 # missing --force on `previews delete` fails loudly either way.
 #
 # nix-store is the real one against a chroot store in $TMPDIR holding one
@@ -27,17 +27,20 @@
 # and so readable at its real store path. Secrets are fixed dummies, and
 # main's head is a file:// URL.
 #
-# Asserted: production deploys the built-in payload's assets with its Worker
-# settings, refuses settings that bind anything beyond the assets, and
-# cross-checks the deployments list; a preview deploys from a fixed-shape
-# config, never runs a payload's cloudflare.config.ts, and is refused while
-# the Worker's Previews base configuration is set or cannot be read; the
-# pull-request rows cover the trust matrix, nixbot statuses, malformed events,
-# Cloudflare failures, the docs-preview check run and the pull request's
-# currency;
-# pull-request-closed deletes, reports an absent Preview as success and
-# fails on other API errors; the listings print the newest first; a missing
-# Cloudflare secret fails every mode before any request.
+# Asserted:
+# - production deploys the built-in payload's assets with its Worker settings,
+#   refuses settings that bind anything beyond the assets, and cross-checks the
+#   deployments list;
+# - a preview deploys from a fixed-shape config, never runs a payload's
+#   cloudflare.config.ts, and is refused while the Worker's Previews base
+#   configuration is set or cannot be read;
+# - the pull-request rows cover the trust matrix, nixbot statuses, malformed
+#   events, Cloudflare failures, the docs-preview check run and the pull
+#   request's currency;
+# - pull-request-closed deletes, reports an absent Preview as success and fails
+#   on other API errors;
+# - the listings print the newest first;
+# - a missing Cloudflare secret fails every mode before any request.
 { ... }:
 {
   perSystem =
@@ -852,7 +855,7 @@
 
             # A pull request's assets holding a Worker script and a wrangler
             # config with a build command: cf skips _worker.js by its default
-            # ignore rules, uploads wrangler.json as a plain asset, and neither
+            # ignore rules and uploads wrangler.json as a plain asset. cf neither
             # runs the build command nor deploys any code.
             fixture worker-files "$fixture_config"
             echo 'export default { fetch() { return new Response("worker ran"); } };' \
