@@ -20,8 +20,8 @@
 #   GIT_COMMITTER_NAME / GIT_COMMITTER_EMAIL.
 #
 # Template bifurcation (writeShellApplication): PURE READFILE FORM.
-# `text = builtins.readFile ./release.sh` — the sidecar is consumed verbatim,
-# no nix-eval-time string interpolation. The only nix-injected value is
+# `text = builtins.readFile ./release.sh`: the sidecar is consumed verbatim,
+# with no nix-eval-time string interpolation. The only nix-injected value is
 # DOCS_NODE_MODULES, which is provided via `runtimeEnv` (an env var set by
 # the writeShellApplication wrapper at invocation time), not via `text`
 # interpolation. Contrast with `deploy.nix` (modules/apps/docs/), which uses
@@ -54,7 +54,7 @@
               # might shell out to. The nixbot effects bwrap sandbox
               # provides only /nix/store ro-bind + writeShellApplication
               # runtimeInputs PATH (no host PATH binaries); a missing input
-              # surfaces only at runtime as `command not found`.
+              # shows up only at runtime as `command not found`.
               pkgs.gnused
               pkgs.gawk
               pkgs.findutils

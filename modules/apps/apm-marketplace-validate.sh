@@ -210,7 +210,7 @@ for i in "${!published[@]}"; do
   echo "--- installing ${pkg}@${alias_name} ---"
   # cd into the throwaway project dir: apm install writes apm.yml + .gitignore
   # into $PWD. the subshell keeps the cwd change local. `-t agent-skills,claude`
-  # is required — without a target apm aborts pre-resolve with "No harness
+  # is required: without a target apm aborts pre-resolve with "No harness
   # detected".
   set +e
   (cd "${proj}" && apm install "${pkg}@${alias_name}" --root "${root}" -t agent-skills,claude) \
@@ -227,9 +227,9 @@ for i in "${!published[@]}"; do
   shopt -u nullglob globstar dotglob
   skill_count=$((${#claude_skills[@]} + ${#agents_skills[@]}))
 
-  # this marketplace publishes two package shapes: skill packages, whose
-  # deliverable is a SKILL.md under .claude/skills/ or .agents/skills/, and
-  # instructions packages (the agent-context-* set) whose manifest carries
+  # this marketplace publishes two package shapes. a skill package's
+  # deliverable is a SKILL.md under .claude/skills/ or .agents/skills/. the
+  # manifest of an instructions package (the agent-context-* set) carries
   # only .apm/instructions/*.instructions.md and deliberately no skills
   # directory at all. an instructions package is recognised by the fragments
   # apm staged under apm_modules/, not by deployed rules: apm 0.36 also wrote
@@ -259,10 +259,10 @@ for i in "${!published[@]}"; do
     # required. what IS required is that apm.yml and apm_modules/ resolve
     # from the same directory. apm compile's project-source resolution
     # (apm.yml, .apm/) and its apm_modules/ dependency resolution both read
-    # from the source root apm pins to the pre-chdir $PWD (apm_cli's
-    # install_root_redirect: --root chdirs and redirects WRITES, but pins
-    # the original $PWD, not --root, as where apm.yml/apm_modules/ are
-    # READ from). apm install --root above wrote apm_modules/ under
+    # from the source root. apm pins that root to the pre-chdir $PWD, in
+    # apm_cli's install_root_redirect: --root chdirs and redirects WRITES, but
+    # pins the original $PWD, not --root, as where apm.yml/apm_modules/ are
+    # READ from. apm install --root above wrote apm_modules/ under
     # ${root} while apm.yml stayed in ${proj}, so `apm compile --root
     # "${root}"` run from ${proj} reports "No APM content found to
     # compile" even though the dependency resolved and staged correctly.
@@ -271,10 +271,10 @@ for i in "${!published[@]}"; do
     # naturally would.
     cp "${proj}/apm.yml" "${root}/apm.yml"
 
-    # derive expectations entirely from the files apm actually staged: the
-    # first `## ` heading of each installed fragment must appear verbatim
-    # in the composed AGENTS.md. never hardcode fragment content here, so
-    # adding/renaming/re-tiering a fragment needs no change to this check.
+    # derive expectations entirely from the files apm actually staged, and
+    # never hardcode fragment content here, so adding/renaming/re-tiering a
+    # fragment needs no change to this check. the first `## ` heading of each
+    # installed fragment must appear verbatim in the composed AGENTS.md.
     expected_count=${#frag_files[@]}
 
     set +e

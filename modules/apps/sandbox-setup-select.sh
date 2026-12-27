@@ -1,10 +1,13 @@
 # The head of `sandbox-setup` alone (sandbox-setup.nix places it before the
 # profile `case`), so `claude-sandbox-setup` stays as it was.
 
-# The order every rewritten PATH value takes: the platform's directory first,
-# when the value begins with it (its gh launcher supplies the platform's
-# GitHub credentials), then $H/.nix-profile/bin, then the default Nix profile,
-# then the rest of the value as it was, less any other copy of the two.
+# The order every rewritten PATH value takes:
+# 1. the platform's directory, when the value begins with it (its gh launcher
+#    supplies the platform's GitHub credentials);
+# 2. $H/.nix-profile/bin;
+# 3. the default Nix profile;
+# 4. the rest of the value as it was, less any other copy of the two Nix
+#    directories.
 
 # Puts the two Nix directories in that order on the last PATH= line of one
 # file, keeping its quoting and every other line. A file that does not exist
@@ -69,10 +72,10 @@ put_profiles_on_paths() {
 }
 
 # After an activation whose result is $1, composes AGENTS.md and CLAUDE.md in
-# the checkout holding directory $2 with the activated home's composer, and
-# appends one line to setup.log with the composer's status and seconds and
-# AGENTS.md's bytes against its budget, $3; or with why it did not run. Returns 0
-# whatever the composer did.
+# the checkout holding directory $2 with the activated home's composer. Then
+# appends one line to setup.log: the composer's status and seconds and
+# AGENTS.md's bytes against its budget $3, or why the composer did not run.
+# Returns 0 whatever the composer did.
 #
 # It runs as the account that runs the install step. On Antigravity that is
 # antigravity, which owns the checkout, so git accepts the checkout and the

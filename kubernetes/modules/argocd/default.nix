@@ -96,10 +96,10 @@ in
       # when `namespace != null`, so no explicit kubernetes.objects.none.Namespace
       # declaration is needed here.
 
-      # Import ArgoCD CRDs from source
-      # Helm chart includeCRDs=false by default, so we import them separately
-      # This ensures CRDs are deployed before ArgoCD controller starts
-      # Filter out kustomization.yaml which is not a Kubernetes resource
+      # Import ArgoCD CRDs from source.
+      # Helm chart includeCRDs=false by default, so we import them separately.
+      # With this import the CRDs are deployed before the ArgoCD controller starts.
+      # Filter out kustomization.yaml, which is not a Kubernetes resource.
       importyaml = lib.pipe (builtins.readDir crdDir) [
         (lib.filterAttrs (_name: type: type == "regular"))
         (lib.filterAttrs (name: _type: lib.hasSuffix ".yaml" name))

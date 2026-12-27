@@ -1,8 +1,8 @@
 # k3d-integration-ci.nix - CI-variant full integration: file:///manifests + tests.
 #
 # Template bifurcation (writeShellApplication): PURE READFILE FORM.
-# `text = builtins.readFile ./k3d-integration-ci.sh` — the sidecar is
-# consumed verbatim, no nix-eval-time string interpolation. This is the
+# `text = builtins.readFile ./k3d-integration-ci.sh`: the sidecar is
+# consumed verbatim, with no nix-eval-time string interpolation. This is the
 # cluster-domain representative of the pure form and the canonical
 # starting point when converting a cluster script.
 #
@@ -11,7 +11,7 @@
 # INTERPOLATION form (a nix-string text attribute that concatenates an
 # eval-time preamble with builtins.readFile of the sidecar) only when
 # you must inject a nix-computed store path or derivation outPath into
-# the script preamble — for the canonical example see
+# the script preamble. For the canonical example of that form see
 # `modules/apps/docs/deploy.nix`, which injects DOCS_PAYLOAD
 # (config.packages.vanixiets-docs) at eval time. Secret env vars are
 # never injected via the nix preamble (per ADR-002 env-var contract);

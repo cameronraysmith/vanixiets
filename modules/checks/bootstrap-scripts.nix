@@ -1,6 +1,6 @@
 # Fails on a scripts/bootstrap script that shellcheck or `bash -n` rejects,
-# on a Makefile target with a script whose recipe is anything but the one
-# line calling it, or on a row of bootstrap-scripts/rows whose recording
+# and on a Makefile target with a script whose recipe is anything but the one
+# line calling it. Fails too on a row of bootstrap-scripts/rows whose recording
 # (exit status, stub calls, stdout) differs from bootstrap-scripts/expected,
 # run directly and through make. The aarch64-darwin check runs the rows that
 # touch no host path under /bin/bash, the bash 3.2 a bare Mac runs them with.

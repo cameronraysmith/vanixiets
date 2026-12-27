@@ -1,9 +1,10 @@
 # fleet-repair against the fixture target of checks.x86_64-linux.fleet-deploy-request,
 # as shell that sets `failed`. A case runs the program at a terminal in the
-# flake's directory of a clone whose commits are R, the last one the target
-# took; X on R, the repair; and N on R, a release that carries the repair under
-# another id. After a repair the gate the servers run judges N over the record
-# the repair left. `mutants` breaks one rule each, with the case each must fail.
+# flake's directory of a clone whose commits are R, X and N. R is the last one
+# the target took. X, on R, is the repair. N, on R, is a release that carries the
+# repair under another id. After a repair the gate the servers run judges N over
+# the record the repair left. `mutants` breaks one rule each, with the case each
+# must fail.
 {
   pkgs,
   lib,

@@ -11,9 +11,9 @@
 #
 # Selectors. atomic must receive pi's shared selectors plus
 # atomicExtensionExclusions as `-`-prefixed force-excludes, and pi must not
-# carry those force-excludes: atomic's isolated engine refuses ctx.ui.setFooter,
-# while pi honours it in-process, so asserting only atomic's half would pass a
-# change that disarmed statusline for both agents.
+# carry those force-excludes. This is because atomic's isolated engine
+# refuses ctx.ui.setFooter, while pi honours it in-process, so asserting only
+# atomic's half would pass a change that disarmed statusline for both agents.
 #
 # Whole entries. pi-only packages (pi-vim) need no force-exclude because atomic
 # declaring its own `packages` key shadows pi's array wholesale. The claim is

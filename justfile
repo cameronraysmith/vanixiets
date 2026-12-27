@@ -105,8 +105,9 @@ check-ifd systems="" workers="4" mem="4096":
 # The cross-revision drvPath oracle: every nixos/darwin toplevel, every home activationPackage,
 # checks.<systems> and vmTests.<vm-systems> at two commits, diffed; nothing is built. Unlike
 # eval-identity it holds the evaluator fixed (stock nix) and varies the revision. Differences must
-# be declared in `allow` (a change's drv-delta.txt; format in `nix run .#drv-diff -- --help`);
-# the checks and runtime tests built from the whole flake source, or nearly all of it, are allowed by modules/apps/drv-diff-base-allow.txt.
+# be declared in `allow` (a change's drv-delta.txt; format in `nix run .#drv-diff -- --help`).
+# The differences of the checks and runtime tests built from the whole flake source, or nearly
+# all of it, are allowed by modules/apps/drv-diff-base-allow.txt instead.
 # A system in `systems` the flake publishes no checks for at a commit (aarch64-linux, which the gate
 # does not build) is dumped there as an empty map; homes and toplevels are dumped for every system.
 # Each side is read from its commit only, so pass a jj change by commit id:

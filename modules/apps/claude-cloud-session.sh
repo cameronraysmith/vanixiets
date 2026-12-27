@@ -147,8 +147,8 @@ transcript_of() {
 
 # Prints "<prompts> <finished>" for a transcript: how many prompts it holds
 # (user messages with text, not tool results or meta records), and whether its
-# turn has finished: the last user or assistant record (sidechains aside) is the
-# assistant's, with no tool_use block waiting for a result.
+# turn has finished. It has when the last user or assistant record (sidechains
+# aside) is the assistant's, with no tool_use block waiting for a result.
 turn_state() {
   jq -rsR '[split("\n")[] | fromjson? | select((.type == "user" or .type == "assistant") and (.isSidechain != true))]
     | ([.[] | select(.type == "user" and (.isMeta | not) and (.message.content

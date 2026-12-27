@@ -1,5 +1,5 @@
 # A git forge over HTTP that refuses an anonymous read, for the checks and the
-# runtime test of the source setting: `private-forge <port> <directory>
+# runtime test of the source setting. `private-forge <port> <directory>
 # <token>` serves the bare repositories in the directory to a client whose
 # password is the token, and answers any other 401.
 { pkgs }:

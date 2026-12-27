@@ -106,9 +106,9 @@ test-package package:
 # argv deploy-docs-rehearsal checks against the real pinned wrangler.
 # `sops exec-env secrets/shared.yaml '<cmd>'` exports CLOUDFLARE_API_TOKEN and
 # CLOUDFLARE_ACCOUNT_ID for deploy-docs, which reads its secrets from the
-# environment only; it takes exactly two positional args (file + one shell
-# command string), so the nix-run invocation is one arg, with the commit
-# resolved beforehand by the recipe's shell.
+# environment only. `sops exec-env` takes exactly two positional args (file +
+# one shell command string), so the nix-run invocation is one arg, with the
+# commit resolved beforehand by the recipe's shell.
 
 [doc('Deploy documentation as the Cloudflare Preview <name> (default: the branch) with the deploy-docs app CI runs, credentials from secrets/shared.yaml; CI uploads pull request previews with the deploy-docs-preview effect')]
 deploy-preview name=`git branch --show-current`:
