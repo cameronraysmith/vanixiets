@@ -56,6 +56,7 @@ If no requirement says it, ask whether one is missing; a check of the model's ow
   A step that becomes possible again and again, but not permanently, such as taking a lock that others also take, needs strong fairness, which Veil writes `𝒮ℱ`.
   With `𝒲ℱ` the checker reports that the process may wait for ever, which is a false alarm if the real lock serves everyone in the end.
   Both kinds of fairness are assumptions about the world (`preferences-requirements-engineering`): write them down, check that the real system earns them, and give none to crashes.
+  Such a promise also needs the step `Idles` ("Run the check"), so that a run may stand still.
 - **"This change never happens"** is also a `temporal` clause: `□ (⌜ entry = done ⌝ → ◯ ⌜ entry = done ⌝)` says that no step takes the record away from "done".
 
 Compare each formula with its sentence: name a run that the sentence forbids and check that the formula forbids it too, because a formula can be weaker than its sentence.
@@ -98,6 +99,9 @@ Do not use a `state_constraint`: it drops states without saying so, and can make
 1. **Each promise has a planted fault that breaks it.**
    Plant it as a variant of the design, run it, and see the checker name that promise.
    A promise that no variant breaks shows nothing: the model may never reach the state that matters.
+   For a promise that something happens in the end, one planted fault takes away a fairness condition it needs.
+   Where a promise reads a flag that a forbidden step sets, the step sets it by what it did, never by the name of the planted fault.
+   Otherwise the fault is found and the good design is not checked.
 2. **Each promise names the requirement it stands for.**
 3. **The model names the source files it describes, and is run again when one of them changes.**
    Before there is code, it names the design document; add the files with the first commit of the code, and let the project's checks run the model whenever one of them changes.
@@ -123,16 +127,16 @@ Model, bounds, planted faults and expected results stand in one Lean file, and b
 ```lean
 /-- info: ✅ No violation (explored 144 states) -/
 #guard_msgs in
-#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2, withIdle := false }
 
 /-- info: ✅ No liveness violation (checked 1 properties, explored 141 product states) -/
 #guard_msgs in
-#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2, withIdle := true }
 ```
 
 - `#model_check` tries every order for all `safety` promises and, if the model has a `termination` clause, for deadlocks.
   `#temporal_check [Name]` tries one `temporal` promise.
-- The first braces give the number of processes, always as `Fin n`, and the second the constants, here the variant of the design and the number of crashes.
+- The first braces give the number of processes, always as `Fin n`, and the second the constants, here the variant of the design, the number of crashes and `withIdle`, which is explained below.
 - `interpreted` is enough for small bounds.
   Without the word, Veil translates the model to a program in the background, which is for large ones; this is from its guide.
 - **A run that must pass stands under `#guard_msgs in`**, which compares the whole of what the run reports with the comment above it, so another number of states or a warning fails it.
@@ -146,6 +150,24 @@ Status 1 alone does not say what is wrong; read the message.
 A deadlock is a finding about the design: a state from which nothing can go on, reported as `❌ Violation: deadlock` with the steps that led there, as for a broken `safety` promise.
 If that state is an intended end, the `termination` clause must include it.
 
+**Give every model a step that is always possible and changes nothing**, switched on by a constant for `#temporal_check` and off for `#model_check`:
+
+```lean
+immutable individual withIdle : Bool
+
+action Idles {
+  require withIdle = true
+}
+```
+
+`#temporal_check` follows only runs that go on while any step is possible, so without this step a promise about the end can rest on a step for which you wrote no fairness condition.
+A state with no possible step is repeated for ever; this is from Veil's guide.
+It was also seen in a run of the worked example without the step: Veil printed the fault of its first remedy, `claim`, as a loop of the one state in which both processes had ended.
+`#model_check` runs without the step, because with it no state is without a next step and a deadlock would never be reported.
+So every run sets the constant: `withIdle := true` at `#temporal_check` and `withIdle := false` at `#model_check`.
+A planted fault shows what the step is for.
+In the worked example this is `FinishesUnaided`, a formula without the fairness condition for the restart: without the step it passes with 18 product states, and with the step Veil reports a violation.
+
 On x86_64-linux, the repository that holds this skill has a package `veil` (`pkgs/by-name/veil`), which holds Veil compiled with its Lean and makes a model file a check without a Lake project; inside that repository it is called like this:
 
 ```nix
@@ -157,6 +179,8 @@ self'.packages.veil.checkModel {
 
 That check takes the two guards above and no others, and compares the bound of a run to depth N with its comment.
 It demands an expectation above every run, a name at every `#temporal_check` and at least one run that finds a violation, and it refuses what lets a run see less than everything, such as `state_constraint` and `#exit`.
+In a model with a `#temporal_check` it also demands the action `Idles`, letter for letter as above, `withIdle := true` at every `#temporal_check` and `withIdle := false` at every `#model_check`.
+It does not see another step that reads `withIdle`, so let only `Idles` read it.
 It runs only searches with `interpreted`; the package's README has the whole list.
 A project that takes that repository as a flake input reaches the same function as `packages.x86_64-linux.veil.checkModel`; this was evaluated, not built.
 
@@ -179,10 +203,10 @@ By its source, Veil also keeps only a fingerprint of 63 bits for each state, so 
 - **Something other than GNU `tar` to unpack them**, because it cannot read these zip files: on Linux `unzip` must be there, on a Mac the system's own `tar` does it.
 - **A real `clang` before Lean's directory in `PATH`**, because the compiler that comes with Lean has no C++ headers.
 - **Space and time:** 1.9 GB in the project once built, besides Lean's own toolchain, and 2 minutes for the first build from nothing (8 minutes of processor time).
-  The worked example then takes 10 to 13 seconds and 1.3 GB of memory; most of that time prepares the model, which happens once for each file.
+  The worked example then takes 8 to 14 seconds and 1.3 GB of memory; most of that time prepares the model, which happens once for each file.
 
 These figures come from one Mac.
-On x86_64-linux the package's check runs the worked example, 19 runs, in about half a minute.
+On x86_64-linux the package's check runs the worked example, 20 runs, in about half a minute.
 
 ### Traps
 
@@ -190,6 +214,8 @@ On x86_64-linux the package's check runs the worked example, 19 runs, in about h
   A Lean file can start any program while it is built, with the rights of whoever builds it.
 - **A `temporal` promise that Veil cannot make checkable gives only a warning**, "is only proved, since its model-checking definition fails to elaborate".
   Give every one a run that names it, `#temporal_check [Finishes]`; a missing one is then an error.
+- **`#temporal_check` follows only runs that go on while any step is possible**, so a promise about the end can rest on a step for which you wrote no fairness condition.
+  Give the model the step `Idles` that "Run the check" describes, switched on for `#temporal_check` and off for `#model_check`.
 - `interpreted` stands after the name of the promise: `#temporal_check [Finishes] interpreted ...`.
 - `rec` and `without` cannot be names, and an enumeration should not contain `none`, because Lean uses all three.
 
