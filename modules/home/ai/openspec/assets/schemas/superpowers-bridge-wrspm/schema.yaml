@@ -329,7 +329,7 @@ artifacts:
 
       6. **Front-door routing leak detector** (warning, non-blocking):
 
-         For projects using superpowers-bridge, design output
+         For projects using this schema, design output
          should never land in `docs/superpowers/specs/` — the
          brainstorm artifact's output redirection (see this
          schema's brainstorm.instruction) routes it to the change's
@@ -515,7 +515,8 @@ artifacts:
              - Title with severity marker ([high]/[med]/[low]) + one-
                sentence learning
              - `→ **Promote to** <destination>` (memory /
-               CLAUDE.md / schema / skill / one-off)
+               CLAUDE.md / schema / skill / one-off /
+               world-assumption / architecture-decision)
              - Two body lines aligned with the feedback memory
                schema: `> **Why**: <reason>` and
                `> **How to apply**: <trigger condition>`

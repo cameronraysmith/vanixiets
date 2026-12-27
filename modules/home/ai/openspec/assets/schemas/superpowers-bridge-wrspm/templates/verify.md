@@ -172,9 +172,9 @@ the machine cannot observe. Record violations; do not rewrite the spec here.
 
 ## Overall Decision
 
-- [ ] (pass) PASS — may proceed to finishing-a-development-branch and archive
-- [ ] (warn) PASS WITH WARNINGS — may proceed to subsequent steps but note: `<explanation>`
-- [ ] (fail) FAIL — return to the failed artifact, correct it, then re-run verify
+- [ ] (pass) PASS: may proceed to retrospective, archive, then finishing-a-development-branch
+- [ ] (warn) PASS WITH WARNINGS: may proceed to subsequent steps but note: `<explanation>`
+- [ ] (fail) FAIL: return to the failed artifact, correct it, then re-run verify
 
 **Next step**:
 
