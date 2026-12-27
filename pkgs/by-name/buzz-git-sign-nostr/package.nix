@@ -65,8 +65,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # a recovery path instead of stating the intent.
   #
   # BUZZ_AUTH_TAG is unset explicitly. A non-empty value short-circuits the
-  # git_config_strict call, which would leave this check green with a dropped
-  # wrapper — the one failure it exists to catch.
+  # git_config_strict call. This check would then stay green with a dropped
+  # wrapper, and a dropped wrapper is the one failure it exists to catch.
   #
   # The -bsau argument is the public key tabulated for this secret in
   # docs/nips/NIP-GS.md:644-645, so signing asserts key derivation against a
@@ -76,9 +76,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # be necessary, as -bsau consumes the next argument.
   #
   # GOODSIG alone would not prove the wrapper. Verification is cryptographically
-  # self-contained — it reads the pubkey out of the envelope and never spawns
-  # git — so that assertion passes identically with or without the wrapper.
-  # TRUST_FULLY is the one that carries severity on the verify side:
+  # self-contained: it reads the pubkey out of the envelope and never spawns
+  # git. The GOODSIG assertion therefore passes identically with or without the
+  # wrapper. TRUST_FULLY is the one that carries severity on the verify side:
   # determine_trust emits it only when `git config user.signingkey` normalizes
   # to the envelope pubkey, and degrades silently to TRUST_UNDEFINED when the
   # git spawn fails (lib.rs:1673-1682). Silent degradation is the verify-side
@@ -124,8 +124,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
     # Armor shape, asserted before verifying. parse_armor requires exactly three
     # lines and a trailing newline; without this assertion a malformed envelope
-    # surfaces as "signature invalid" and points at the crypto rather than the
-    # formatter.
+    # is reported as "signature invalid", which points at the crypto rather than
+    # the formatter.
     [ "$(wc -l < "$checkdir/sig.asc")" -eq 3 ]
     [ -z "$(tail -c 1 "$checkdir/sig.asc")" ]
 
@@ -134,8 +134,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
     grep -q "^\[GNUPG:\] GOODSIG $pk $pk\$" "$checkdir/status"
     grep -q '^\[GNUPG:\] TRUST_FULLY ' "$checkdir/status"
 
-    # A non-zero exit alone would be satisfied by any unrelated failure — a
-    # missing file, a bad path, a sandbox permissions problem. Asserting BADSIG
+    # A non-zero exit alone would be satisfied by any unrelated failure, such as
+    # a missing file, a bad path or a sandbox permissions problem. Asserting BADSIG
     # and the absence of GOODSIG pins the outcome from both directions, so the
     # case proves the signature was rejected rather than that something went
     # wrong. Emission is at lib.rs:1234-1235.

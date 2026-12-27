@@ -8,22 +8,24 @@
 
 `send` locks its memory and sends one UDP datagram a second: a JSON object
 whose keys and units are under Wire format below. Reading /proc and /sys is all the
-loop does; the slow sources (PID 1's last watchdog ping over D-Bus, the
-builds directory, the daemon's processes, the store's free space and the
-receiver's address) are read by a second thread, so the loop never waits on
-D-Bus, DNS or a disk. At SIGTERM it sends a datagram with "end" set, so the
-receiver tells a clean stop from a stream that stops.
+loop does. A second thread reads the slow sources (PID 1's last watchdog ping
+over D-Bus, the builds directory, the daemon's processes, the store's free space
+and the receiver's address), so the loop never waits on D-Bus, DNS or a disk.
+At SIGTERM `send` sends a datagram with "end" set, so the receiver tells a clean
+stop from a stream that stops.
 
 `receive` appends each datagram from a named host, stamped with its own
 clock as "rt", to <state-dir>/<host>/<UTC date>.jsonl, which it keeps
 --keep-days days, and sends one ICMP echo a second to each host that names
 an echo address, appending the replies there too. Its record kinds:
+
   s       a sample, as sent, plus rt
   e       an echo reply: rt and rtt in ms
   stall   a sample whose lateness, or whose gap from the one before in the
           same boot, reached --stall-after seconds
   silent  both streams silent for --silent-after seconds: the last sample's
           and the last echo reply's rt
+
 When a sample arrives with a new boot id, one record goes to
 <state-dir>/<host>/boots.jsonl: the old and new boot ids, whether the old
 stream ended with "end", the old stream's last sample and last echo rt, the
@@ -36,6 +38,7 @@ neither loses the boot it was watching nor records it again.
 Wire format: every sample carries v, h (host), b (boot id), n (sequence
 from 0 in each run), t (sender epoch seconds) and late (ms the loop woke
 after its schedule). The rest are null when their source is absent:
+
   ping    seconds since PID 1 last pinged its watchdog
   psi     {memory, io, cpu}: [some avg10, full avg10]
   mem     [MemAvailable, AnonPages, Active+Inactive(file), SUnreclaim,
@@ -57,6 +60,7 @@ after its schedule). The rest are null when their source is absent:
   procs   daemon processes: those in the daemon's cgroup beyond the first,
           which include every builder and the programs its builds run
   free    bytes available on the store's file system
+
 The stop datagram carries v, h, b, n, t and end: true only.
 """
 

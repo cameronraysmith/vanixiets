@@ -1,7 +1,4 @@
-# dbt-fusion - Next-generation engine for dbt
-#
-# dbt Fusion is the next-generation dbt CLI, offering faster execution
-# and enhanced capabilities for data transformation workflows.
+# dbt-fusion - dbt Fusion, an engine and CLI for dbt
 #
 # This derivation uses pre-built binaries from dbt Labs CDN. pin.json follows
 # the `latest` channel of the vendor's versions.json, and realize-pin reads each
