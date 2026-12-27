@@ -46,6 +46,7 @@ An anti-corruption layer is a set of functions from the other system's types to 
 Read as mathematics, the layer is a functor between the two models: it maps types and operations, and keeps their composition and relations.
 Because it may refuse a value, it is a functor into computations that can fail, not into our plain types.
 The use of this reading is a test: an order still belongs to the same customer after translation, and translating the result of an operation gives the same as performing it on the translated input.
+The second part is the law in `refinement-driven-development`, "Stored data", check 3, with the other system's value in place of the stored one.
 
 ## Data contracts
 
