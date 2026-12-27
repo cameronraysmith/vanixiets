@@ -59,6 +59,7 @@ Before every upload, a rerun and a fallback from Path A included:
 - State the estimated cost: the page count (`qpdf --show-npages`) times the rate of the mode on the [pricing page](https://www.datalab.to/pricing).
 - If the document is not a published work, such as a draft, a manuscript under review or an internal report, ask the user before uploading it.
   If they decline, stop, and tell them that rerunning with `--converter marker` converts it locally.
+  A technical report that was issued with a number and that published work cites counts as published; ask when in doubt.
 - If it has more than 100 pages in total, show the page count and the estimate, and wait for the user, also with `--confirmed`.
 
 **Confirmation.**
@@ -88,6 +89,7 @@ git add pdfs/ && git commit -m "feat: add source PDFs"
 ```
 
 Then follow the page of the path, and come back for Phase 3.
+What a conversion lost or changed may be repaired by hand from the PDF: commit the converter's output first, then the repairs in their own commit, each compared with the PDF; the README names for each the file, the place in it and the PDF's page.
 
 ## Phase 3: splitting
 
@@ -105,7 +107,7 @@ Write `scripts/split-sections.py` for this document.
 It splits the monolithic file at the line numbers found, and in each file:
 
 - makes the top heading h1 and shifts the others with it, changing only the `#` prefix of heading lines;
-- rewrites each image link `![...](<file>)` to `![...](../<image-dir>/<file>)`, where `<image-dir>` is the folder that holds the monolithic markdown and its figures.
+- rewrites each image link, `![...](<file>)` and the `src` of `<img>` and `<embed>` alike, to `../<image-dir>/<file>`, where `<image-dir>` is the folder that holds the monolithic markdown and its figures.
 
 Do not pass the text through a pandoc markdown round trip, which rewrites escapes, tables and math throughout.
 
@@ -114,10 +116,10 @@ python3 scripts/split-sections.py
 git add scripts/ sections/ && git commit -m "feat: split into modular section files"
 ```
 
-Verify that no file is empty, that all content of the source is accounted for, and that every image link resolves:
+Verify that no file is empty, that all content of the source is accounted for, and that every image link resolves; the number of links printed must fit the paper's figures:
 
 ```bash
-cd sections && rg -o --no-filename '!\[[^]]*\]\(([^)]*)\)' -r '$1' *.md | sort -u | while read -r f; do test -f "$f" || echo "missing: $f"; done
+python3 <skill-dir>/scripts/check_image_links.py sections/*.md
 ```
 
 ## Phase 4: README and index

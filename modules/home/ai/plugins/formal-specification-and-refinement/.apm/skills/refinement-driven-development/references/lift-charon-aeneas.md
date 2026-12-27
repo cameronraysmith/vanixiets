@@ -28,9 +28,10 @@ Keep that code a small core of plain functions over owned data, `&T` and `&mut T
 | Structs, enums, `match`, recursion through `Box`, generics with trait bounds, `Vec`, slices, arrays, integers with checked and `wrapping_` arithmetic, a loop with an early `return`, simple closures | Lifts |
 | `return` inside a nested loop, `break` or `continue` to an outer loop | Error; use a flag in the loop conditions |
 | Calls through `dyn Trait`, reading through a raw pointer | Error; the body becomes `sorry`. Use an enum or a generic |
+| `#[tracing::instrument]` on the function | Error, "Dynamic trait types are not supported"; write the log where the function is called. A log macro inside it has not been tried alone |
 | `async` | Error, and Charon already drops items with only a warning |
 | `RefCell`, `Rc`, `Arc`, `Mutex`, atomics, `HashMap`, foreign functions, string comparison, `?` on an `Option` | **No error:** each becomes an `axiom` without any meaning |
-| Iterator chains (`map`, `filter`, `collect`) | An `axiom` or an internal error; write a loop |
+| Iterator chains and searches (`map`, `filter`, `collect`, `find`) | An `axiom` or an error; write a loop |
 | Reading a `static mut` | **No error, and wrong:** the model has the initial value for ever. Never lift code that depends on one |
 
 `unsafe` does not stop the lift, and it can leave a call without a definition: `get_unchecked` lifts without a warning to a function whose body is hidden, and all that is known about it is an axiom of the Aeneas library.
@@ -53,6 +54,9 @@ aeneas -backend lean -loops-to-rec -split-files \
   `--error-on-warnings` matters because Charon otherwise ends with status 0 after it has left out an item; the file then says `"has_errors": true`.
 - A single file is lifted with `charon rustc --preset=aeneas --error-on-warnings --dest-file f.llbc -- f.rs --crate-name=f --crate-type=rlib --edition=2021`.
   Without `--crate-type=rlib` it is taken for a program and fails for want of `main`.
+- `--start-from <crate>::<module>::<Type>::<function>` lifts one function and what it uses.
+  So derived Serde code, which stops the lift of a whole crate, can stay in it.
+  For a method, name the module of the type, not that of the `impl`.
 - `-loops-to-rec` turns loops into recursive functions, which upstream recommends for proofs until its default form has better support.
 - `-checks` makes Aeneas about a hundred times slower.
 - **A status other than 0 still writes files**, in which bodies are missing or are `sorry`.
