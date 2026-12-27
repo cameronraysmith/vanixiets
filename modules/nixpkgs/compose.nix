@@ -30,6 +30,7 @@ let
     "ntfy-sh"
     "gfxstream"
     "debugpy"
+    "geos"
   ];
   named = config.nixpkgsOverlaysByName;
   unordered = lib.subtractLists overlayOrder (lib.attrNames named);
