@@ -24,7 +24,9 @@ It is not a host setting: changing it is a pull request against `modules/lib/omn
 
 Two things must exist before a host serves `"local"` for the first time, and evaluation checks neither.
 The dataset `zroot/root/omnigraph`, mounted at `/var/lib/omnigraph`, is created by hand on an installed host; `disko.nix` declares it only for a reinstall.
-Without it the mount `var-lib-omnigraph.mount` fails at the switch, every omnigraph unit, each of which requires that mount through `RequiresMountsFor`, fails to start on that dependency, and `zfs-set-root-omnigraph-quota` fails on the missing dataset; the switch reports those units failed and their failure notices arrive.
+Without it the mount `var-lib-omnigraph.mount` fails at the switch.
+Every omnigraph unit requires that mount through `RequiresMountsFor` and so fails to start on that dependency, and `zfs-set-root-omnigraph-quota` fails on the missing dataset.
+The switch reports those units failed, and their failure notices arrive.
 The mount `/var/lib/omnigraph` has the options `defaults,zfsutil` and no `nofail`, so `local-fs.target` requires it, and the next boot without the dataset stops in emergency mode; create the dataset before the first switch to `"local"`.
 The backup's vars must be generated and committed: `omnigraph-backup-r2`, whose R2 keys `clan machines update` prompts for, and `omnigraph-backup-restic`, which it generates.
 `stores` names magnetite alone today, and magnetite has both; a host added to it needs both before its first deploy on `"local"`.
@@ -39,6 +41,7 @@ The bootstrap does not ask whether a living process still holds the root's lock,
 Nothing deletes a renamed directory by itself: the operator removes it once the server serves, with `sudo rm -r` on that one path.
 Until then the nightly backup carries it too, since it copies the whole dataset, and it counts towards the dataset's quota.
 A creation cut off on R2 is refused instead, and the refusal names the prefix to delete.
+
 A seed load that is cut off keeps its `seed-pending` marker and runs again at the next start of the server.
 A release can be confirmed before all seeds are loaded, because the health check looks for failed units and not for finished seeds.
 A seed that fails afterwards leaves its `omnigraph-seed-<graph>` unit failed and its graph without the example data; that belongs to this release and is no new fault.
@@ -117,8 +120,11 @@ A recovery adds one to `/var/lib/omnigraph-metrics/lock-recoveries`, which the p
 A recovery is an expected event after a crash, not an alert; a failed post does not fail the start.
 When the counter cannot be written, the journal says `omnigraph-lock-recovery: the lock-recovery counter /var/lib/omnigraph-metrics/lock-recoveries could not be written`, the message ends in `the lock-recovery counter /var/lib/omnigraph-metrics/lock-recoveries could not be written` instead of the count, the notice is posted all the same, and the start goes on: the lock is already gone.
 
-A refusal leaves `lock.json` exactly as it was and fails the start with exit status 1: it posts the reason and the manual step below to `fleet-alerts` at default priority, titled `omnigraph lock not recovered on magnetite`, as `omnigraph-server on magnetite stays stopped: omnigraph-lock-recovery left <root>/__cluster/lock.json in place: <reason>. <manual step>`; `Restart=on-failure` tries again within the start limit, posting once per refused start, the failure notice `FAILED omnigraph-server.service on magnetite` arrives, and `OmnigraphNotServing` fires after 5 minutes.
-The notice carries what the reason and the manual step name: the root's path, the lock's id, and for some rows its operation, pid and creation time, and a process's pid and executable name (`omnigraph` or `omnigraph-server`).
+A refusal leaves `lock.json` exactly as it was and fails the start with exit status 1.
+It posts the reason and the manual step below to `fleet-alerts` at default priority, titled `omnigraph lock not recovered on magnetite`, as `omnigraph-server on magnetite stays stopped: omnigraph-lock-recovery left <root>/__cluster/lock.json in place: <reason>. <manual step>`.
+`Restart=on-failure` tries again within the start limit, and each refused start posts once.
+The failure notice `FAILED omnigraph-server.service on magnetite` arrives, and `OmnigraphNotServing` fires after 5 minutes.
+The refusal notice carries what the reason and the manual step name: the root's path, the lock's id, and for some rows its operation, pid and creation time, and a process's pid and executable name (`omnigraph` or `omnigraph-server`).
 It never carries a line of `lock.json`, a token, or a process's arguments: a command line can hold anything, so only the journal, which root reads, gets it.
 A post that fails is logged as `omnigraph-lock-recovery: the refusal notice was not posted` and changes neither the refusal nor its exit status.
 The start's journal holds the same reason:
@@ -145,13 +151,17 @@ Each refusal prints two lines, `omnigraph-lock-recovery: left <root>/__cluster/l
 | 10 | `pid <pid>, which lock <id> names, is running <executable name>, so the lock may be that server's whatever the boot time says` | `Confirm pid <pid> does not serve the root (ps -o pid,args -p <pid>); if it does not, run omnigraph-cluster force-unlock <id> and systemctl restart omnigraph-server; if it does, stop it, then run systemctl restart omnigraph-server` |
 | 11 | `lock <id> was taken in this boot (<created_at>) by pid <pid>, which is running` | `Confirm pid <pid> is not an omnigraph-server holding the root (ps -o pid,args -p <pid>), then run omnigraph-cluster force-unlock <id> and systemctl restart omnigraph-server` |
 
-Any other step that fails, outside the checks above (the program's working directory that cannot be made, for instance), is caught by the program's trap on errors and refused the same way, with the reason ``the step `<command>` (line <n>) failed with exit status <status>`` and the manual step `Read journalctl -u omnigraph-server, and once no omnigraph process runs against the root, run: omnigraph-cluster force-unlock <lock_id>`; the program ends in no other way than nothing to do, a recovery, or exit status 1 with a posted reason.
+Any other step that fails, outside the checks above (the program's working directory that cannot be made, for instance), is caught by the program's trap on errors and refused the same way.
+The reason is then ``the step `<command>` (line <n>) failed with exit status <status>`` and the manual step `Read journalctl -u omnigraph-server, and once no omnigraph process runs against the root, run: omnigraph-cluster force-unlock <lock_id>`.
+The program ends in no other way than nothing to do, a recovery, or exit status 1 with a posted reason.
 
 Run the manual commands as root (`sudo omnigraph-cluster …`, `sudo systemctl …`).
 A `force-unlock` that does not report the lock removed fails the start with `omnigraph cluster force-unlock <id> did not report the lock removed` and posts that with its manual step, titled as a refusal; read the command's output in the same journal.
 Once the start limit is spent, systemd refuses further starts until `sudo systemctl reset-failed omnigraph-server.service`.
 
-The recovery cannot tell a server in another pid namespace, such as a container, from a dead one: that server's record holds its pid inside the namespace, which on the host is absent or another program, so row 10 never sees it, row 11 stops the unlock only while some host process happens to hold that pid, and otherwise only row 3 does, when the scan finds the server by its arguments.
+The recovery cannot tell a server in another pid namespace, such as a container, from a dead one.
+That server's record holds its pid inside the namespace, which on the host is absent or another program, so row 10 never sees the server.
+Row 11 stops the unlock only while some host process happens to hold that pid; otherwise only row 3 does, when the scan finds the server by its arguments.
 Serve or write this root only from the host.
 
 On an R2 root none of this runs: a lock in the bucket carries a lease, and a successor takes over a crashed server's lock once the lease expires.
@@ -179,9 +189,14 @@ A file-by-file copy of a live root may not open, so the backup is taken from an 
 
 A backup takes a shared lock on the repository, and prune and check take an exclusive one; restic refuses a backup while any exclusive lock is in the repository, stale or not.
 A run interrupted during its prune or check, by a reset for instance, leaves its exclusive lock behind, so step 2 runs before the backup.
-restic counts a lock as stale when its time is more than 30 minutes old, which a running restic refreshes every 5 minutes, or when it was taken on this host by a process that is gone (restic 0.20.0, `internal/repository/lock_file.go`).
-So `unlock` removes the lock of a restic that is still running when that lock has not been refreshed for 30 minutes: a restic suspended, or cut off from the repository, for that long; one on another host whose clock is more than 30 minutes behind this one; or this host's clock stepped more than 30 minutes forward.
-Each host has a repository path of its own, so the nightly job is that path's only locking writer; the restore commands in this runbook take `--no-lock`, and a locking command run by hand (a `restic-omnigraph prune`, say) is the one that could lose its lock to the night's `unlock` under those conditions.
+
+restic counts a lock as stale when its time is more than 30 minutes old, or when it was taken on this host by a process that is gone (restic 0.20.0, `internal/repository/lock_file.go`).
+A running restic refreshes its lock's time every 5 minutes.
+So `unlock` removes the lock of a restic that is still running when that lock has not been refreshed for 30 minutes.
+This happens to a restic that is suspended, or cut off from the repository, for that long, and to one on another host whose clock is more than 30 minutes behind this one.
+It also happens when this host's clock is stepped more than 30 minutes forward.
+Each host has a repository path of its own, so the nightly job is that path's only locking writer, and the restore commands in this runbook take `--no-lock`.
+A locking command run by hand (a `restic-omnigraph prune`, say) is therefore the one that could lose its lock to the night's `unlock` under those conditions.
 
 The repository is `s3:https://1ece4a9a8f092f8cbdd679d22b9ecb1f.r2.cloudflarestorage.com/sciexp-omnigraph-backup/<host>`, in the R2 bucket `sciexp-omnigraph-backup` (`modules/terranix/cloudflare.nix`, location `enam`, no lifecycle rule: restic's prune owns every deletion).
 Its R2 keys come from the prompted clan vars generator `omnigraph-backup-r2`, for a token scoped to that bucket alone, and its password from the generated `omnigraph-backup-restic`.
@@ -202,7 +217,9 @@ A run whose backup, prune and check all succeeded writes `vanixiets_omnigraph_ba
 
 Restore from the backup when the dataset's contents are lost or damaged.
 The steps are the ones `vmTests.x86_64-linux.omnigraph-local-root` runs and checks to identical entity counts and stored-query answers, all but the rollback in step 3.
-On 2026-11-27 two restores of the nightly backup `831ae1d2` were rehearsed: these steps in place on magnetite, which brought the graphs back identical with the server down for 37 s, and the restore without the host below, on a Mac, which served the same graphs from a scratch directory.
+On 2026-11-27 two restores of the nightly backup `831ae1d2` were rehearsed.
+One ran these steps in place on magnetite and brought the graphs back identical, with the server down for 37 s.
+The other was the restore without the host, described below: it ran on a Mac and served the same graphs from a scratch directory.
 On a host that no longer has the dataset, create it first as the switch to local disk does: `sudo zfs create -o mountpoint=/var/lib/omnigraph -o quota=20G zroot/root/omnigraph`.
 
 1. Stop the nightly backup's timer and the server, so that no backup runs over a half-restored dataset; the prune after such a backup keeps one backup a day and would drop that day's good one:
@@ -224,7 +241,7 @@ On a host that no longer has the dataset, create it first as the switch to local
    ```bash
    sudo restic-omnigraph restore <SNAPSHOT>:/var/lib/omnigraph/.zfs/snapshot/restic --target /var/lib/omnigraph
    ```
-6. Give every file to `omnigraph`. The backup records each file's numeric owner on the host it was taken on, the uid and gid of `omnigraph` there (`sudo restic-omnigraph ls <SNAPSHOT> --json` shows them), and restores those numbers; on a host where `omnigraph` has another uid, as after a reinstall, the restored files belong to a uid the server, running as `omnigraph`, cannot write as. The `chown` gives every file to `omnigraph` whatever the backup recorded.
+6. Give every file to `omnigraph`. The backup records each file's numeric owner on the host it was taken on, the uid and gid of `omnigraph` there (`sudo restic-omnigraph ls <SNAPSHOT> --json` shows them), and restores those numbers. On a host where `omnigraph` has another uid, as after a reinstall, the restored files then belong to a uid the server, running as `omnigraph`, cannot write as. The `chown` gives every file to `omnigraph` whatever the backup recorded.
    ```bash
    sudo chown -R omnigraph:omnigraph /var/lib/omnigraph
    ```
@@ -295,13 +312,20 @@ Every load, apply and seed of the local root stays on the dataset, and the bucke
 The R2 settings and the `omnigraph-r2` generator were kept unchanged under `"local"`, so the R2 configuration is whole.
 On R2, the dataset series and `vanixiets_omnigraph_lock_recoveries_total` are no longer written.
 
-The units run as `omnigraph` on both stores, so switching changes no unit's user and no state directory, and the dataset may stay mounted at `/var/lib/omnigraph`, holding the local root for a later return; `vmTests.x86_64-linux.omnigraph-state-directory-transitions`, with RustFS standing in for R2, shows every unit starting and serving from the bucket with the dataset mounted.
+The units run as `omnigraph` on both stores, so switching changes no unit's user and no state directory, and the dataset may stay mounted at `/var/lib/omnigraph`, holding the local root for a later return.
+`vmTests.x86_64-linux.omnigraph-state-directory-transitions`, with RustFS standing in for R2, shows every unit starting and serving from the bucket with the dataset mounted.
 Change that one value and deploy magnetite; nothing else needs editing.
-The backup turns off with the store, so the nightly job, its timer and `omnigraph-backup-metric` are no longer defined, and neither is the quota oneshot; magnetite's row stops listing those three units, so no failure notice names them, and `OmnigraphBackupStale` no longer expects magnetite.
-The backup's textfile goes at the switch: `omnigraph-backup` is no longer among `vanixiets.nodeExporter.textfileWriters`, so the activation removes `/run/node-exporter-textfile/omnigraph-backup.prom` and prints `node-exporter-textfile: removed /run/node-exporter-textfile/omnigraph-backup.prom, which no writer in vanixiets.nodeExporter.textfileWriters writes`; node_exporter's next scrape no longer has the stamp or the file's mtime, so neither `OmnigraphBackupStale` nor `HostProbeStale` fires on a file left behind (`modules/nixos/node-exporter-textfile.nix`, which removes every textfile no declared writer writes).
+
+The backup turns off with the store, so the nightly job, its timer and `omnigraph-backup-metric` are no longer defined, and neither is the quota oneshot.
+magnetite's row stops listing the three units `restic-backups-omnigraph`, `omnigraph-backup-metric` and `zfs-set-root-omnigraph-quota`, so no failure notice names them, and `OmnigraphBackupStale` no longer expects magnetite.
+The backup's textfile goes at the switch: `omnigraph-backup` is no longer among `vanixiets.nodeExporter.textfileWriters`, so the activation removes `/run/node-exporter-textfile/omnigraph-backup.prom` and prints `node-exporter-textfile: removed /run/node-exporter-textfile/omnigraph-backup.prom, which no writer in vanixiets.nodeExporter.textfileWriters writes` (`modules/nixos/node-exporter-textfile.nix`, which removes every textfile no declared writer writes).
+node_exporter's next scrape no longer has the stamp or the file's mtime, so neither `OmnigraphBackupStale` nor `HostProbeStale` fires on a file left behind.
 NixOS runs that activation at boot and on `switch-to-configuration switch` and `test`, not on `boot` or `dry-activate`; after a `switch-to-configuration boot` to `"r2"` the running generation still writes the file until the reboot, which empties `/run`, and the new generation's activation at boot finds nothing to remove.
+
 The backup repository in `sciexp-omnigraph-backup` and the `omnigraph-backup-r2` and `omnigraph-backup-restic` vars stay as they are, for a later return to the disk.
-`checks.x86_64-linux.omnigraph-retired-roots` evaluates magnetite on both stores and holds what the switch changes: the root's location, the R2 environment and credential of the server, the backup's option, whether the backup's textfile is among the files the activation keeps, which of those three units are notified, and that every notified unit is a service with an `ExecStart`.
+`checks.x86_64-linux.omnigraph-retired-roots` evaluates magnetite on both stores and holds what the switch changes.
+That is the root's location, the R2 environment and credential of the server, the backup's option, whether the backup's textfile is among the files the activation keeps, and which of the three units named above are notified.
+The check also holds that every notified unit is a service with an `ExecStart`.
 
 Rolling magnetite back to a generation from before the static user is different.
 Such a generation runs the units as a `DynamicUser`, and systemd then moves a plain `/var/lib/omnigraph` into `/var/lib/private`; a mountpoint cannot be moved, so with the dataset mounted there every omnigraph unit fails to start with `Failed to set up special execution directory in /var/lib: Device or resource busy` (status 238/STATE_DIRECTORY).
@@ -364,7 +388,8 @@ sudo journalctl -u omnigraph-probe -n 20 --no-pager
 
 `vanixiets_omnigraph_graph_reads_ok` tells an absent per-graph series apart from a refused one.
 Absent means the host gives the probe no `monitor` token (`services.omnigraph.extraBearerTokenFiles.monitor` unset), or the probe did not write its file, which `HostProbeStale` reports.
-0 means the probe asked and did not get every reading: the journal line names the request and its HTTP status, a 403 on `GET /graphs` means the served root was never applied with the `monitor` grants, and a series at 0 with `vanixiets_omnigraph_ready` also 0 means the server was down.
+0 means the probe asked and did not get every reading; the journal line names the request and its HTTP status.
+A 403 on `GET /graphs` means the served root was never applied with the `monitor` grants, and a series at 0 with `vanixiets_omnigraph_ready` also 0 means the server was down.
 A graph whose snapshot read failed is missing from the per-graph series while the others stay.
 
 Every name is in `nodeExporterKeep` in `modules/clan/services/otel-collector/schema.nix`, and an assertion in the probe's module, and one in the backup's for its stamp, fails evaluation when one is missing there or the textfile collector is off.
@@ -456,7 +481,7 @@ cat /run/node-exporter-textfile/omnigraph-backup.prom
 Then, by what you find:
 - The job failed in its prepare or cleanup step: read the `zfs` error; `zfs list -t snapshot zroot/root/omnigraph` shows a leftover `@restic`, which the next run destroys and takes anew.
 - The job failed with `repository is already locked exclusively by PID <pid> on <host>`: the job removes stale locks before it backs up, so this lock belongs to a restic that is running, or to one on another host whose lock is less than 30 minutes old. Read its host, pid and time with `sudo restic-omnigraph --no-lock list locks` and `sudo restic-omnigraph --no-lock cat lock <id>`; once that restic has stopped (`ps -o pid,args -p <pid>` on its host), `sudo restic-omnigraph unlock` removes the lock. `sudo restic-omnigraph unlock --remove-all` also removes locks that are not stale; run it only when you are sure that no restic uses the repository.
-- The job failed talking to R2: a 403 means the `omnigraph-backup-r2` token lost its scope or was revoked, so mint a new one for `sciexp-omnigraph-backup` alone and run `clan vars generate <host> --generator omnigraph-backup-r2 --regenerate`; a wrong-password error means `omnigraph-backup-restic` was regenerated, and the repository can only be read with the old password from the vars history.
+- The job failed talking to R2: a 403 means the `omnigraph-backup-r2` token lost its scope or was revoked, so mint a new one for `sciexp-omnigraph-backup` alone and run `clan vars generate <host> --generator omnigraph-backup-r2 --regenerate`. A wrong-password error means `omnigraph-backup-restic` was regenerated, and the repository can only be read with the old password from the vars history.
 - The timer has not run: check the host was up at 03:30 UTC; `Persistent` makes it run at the next boot after a missed night.
 - The stamp in `omnigraph-backup.prom` is old while the job succeeded: read `sudo journalctl -u omnigraph-backup-metric -n 20 --no-pager`.
 

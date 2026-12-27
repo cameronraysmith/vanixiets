@@ -572,7 +572,7 @@ UC-007 (Migration)
 - `nix flake check` for validation
 - CI/CD tools (GitHub Actions)
 
-**Note**: In this project, System Administrator and Developer/Maintainer are the same person (crs58) with different role contexts.
+In this project, System Administrator and Developer/Maintainer are the same person (crs58) with different role contexts.
 
 ## Common workflows
 

@@ -100,18 +100,18 @@ Darwin configurations are not built in CI due to lack of macOS runners.
 The flake defines checks in `modules/checks/` that run during `nix flake check`:
 
 **Validation checks** (x86_64-linux only):
-- `home-module-exports` — validates every primary user's `contentPrivate` slot resolves to a non-empty config
-- `terraform-validate` — validates generated terraform with `tofu validate`
-- `secrets-encryption-integrity` — validates every file under `secrets/` and every clan vars `secret` file is sops-encrypted
-- `structure-fleet` — pins every clan inventory machine and its class
-- `structure-home-configurations` — pins the flat-tuple homeConfigurations (`"<user>@<system>"`) names used by the nh CLI
+- `home-module-exports`: validates every primary user's `contentPrivate` slot resolves to a non-empty config
+- `terraform-validate`: validates generated terraform with `tofu validate`
+- `secrets-encryption-integrity`: validates every file under `secrets/` and every clan vars `secret` file is sops-encrypted
+- `structure-fleet`: pins every clan inventory machine and its class
+- `structure-home-configurations`: pins the flat-tuple homeConfigurations (`"<user>@<system>"`) names used by the nh CLI
 
 Eval-time asserts in `modules/checks/machines.nix` require the clan inventory, `clan.machines`, the per-class configurations and the `modules/machines/<class>/` directories to agree; check evaluation fails when they diverge.
 
 **Other checks**:
-- `nix-unit` — unit tests for flake structure and module exports
-- `treefmt` — formatting validation
-- `pre-commit` — pre-commit hook validation
+- `nix-unit`: unit tests for flake structure and module exports
+- `treefmt`: formatting validation
+- `pre-commit`: pre-commit hook validation
 
 ## Adding New Tests
 
@@ -161,7 +161,7 @@ Each job independently decides whether to run based on:
 2. Relevant file changes (via path filters)
 3. Manual force-run override
 
-This means jobs automatically skip if they've already succeeded for a given commit, providing optimal retry behavior and faster feedback loops.
+Jobs therefore automatically skip if they've already succeeded for a given commit, providing optimal retry behavior and faster feedback loops.
 
 ## References
 

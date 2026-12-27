@@ -18,7 +18,7 @@ This documentation reflects the complete migration from nixos-unified, with all 
 ## AMDiRE Requirements layer purpose
 
 According to the AMDiRE framework, the Requirements layer comprehends requirements on the system under consideration by taking a black-box view.
-This means specifying requirements from a user's perspective without constraining or even understanding the internal realization of the system.
+In this view, requirements are specified from a user's perspective without constraining or even understanding the internal realization of the system.
 
 **Key characteristics**:
 - **Black-box perspective**: What the system does, not how it does it
@@ -328,7 +328,7 @@ Each layer provides different views appropriate for different stakeholders and p
 
 The Requirements layer provides a complete black-box specification of infra under the deferred module composition + clan architecture that is now operational across an eight-machine fleet.
 
-**Key takeaways**:
+**Main points**:
 - Seven core use cases capture all major workflows
 - 52 user-visible functions organized by purpose
 - Eight quality attributes define system excellence
