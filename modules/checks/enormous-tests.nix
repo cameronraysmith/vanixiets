@@ -3,34 +3,46 @@
 # `nix-eval-jobs`, so the logic that decides what a run is runs without a
 # runtime test. The scripts run with the stubs alone on PATH, less than the unit
 # gives them. The fixture revision has eleven tests:
-#   big-pass       enormous, built, the driver's line: passed, its script time
-#   big-present    enormous, its output already in the store: present, no build
-#   t-evalerror    did not evaluate: failed, no derivation
-#   t-fail         medium, the build fails; a dependency's log carries a
-#                  `test script finished in` line, which is not the test's: failed
-#   t-fits         large, needs 5352 + 3840 MiB, which only "available" and the
-#                  ZFS cache above its minimum together give: passed
-#   t-late         large, needs one MiB more, which is there at the second look:
-#                  passed
-#   t-locked       small, never gets the build lock: not_run, with that reason
-#   t-nomem        large, needs one MiB more than t-fits: not_run, no build
-#   t-pressure     small, memory pressure never falls: not_run, with that reason
-#   t-substituted  small, the build succeeds without the driver's line: present
-#   t-timeout      small, the driver's timer fires: timed_out, the 60 s limit
-# The judge requires those records in that order (the enormous tests first),
-# each with exactly devloop.runtime_test_result's columns; one build per test
-# not already present, each with `--builders ''`; one evaluation under
-# `nix-eval-jobs --gc-roots-dir`; a root per passing or present test and the
-# stale root of a test no longer declared removed; and exit 1. A second
-# revision whose two tests pass or are present must exit 0, and a third whose
-# one test is not run must exit 1.
+#
+#     big-pass       enormous, built, the driver's line: passed, its script time
+#     big-present    enormous, its output already in the store: present, no build
+#     t-evalerror    did not evaluate: failed, no derivation
+#     t-fail         medium, the build fails; a dependency's log carries a
+#                    `test script finished in` line, which is not the test's:
+#                    failed
+#     t-fits         large, needs 5352 + 3840 MiB, which only "available" and the
+#                    ZFS cache above its minimum together give: passed
+#     t-late         large, needs one MiB more, which is there at the second
+#                    look: passed
+#     t-locked       small, never gets the build lock: not_run, with that reason
+#     t-nomem        large, needs one MiB more than t-fits: not_run, no build
+#     t-pressure     small, memory pressure never falls: not_run, with that
+#                    reason
+#     t-substituted  small, the build succeeds without the driver's line: present
+#     t-timeout      small, the driver's timer fires: timed_out, the 60 s limit
+#
+# The judge requires:
+# - those records in that order (the enormous tests first), each with exactly
+#   devloop.runtime_test_result's columns;
+# - one build per test not already present, each with `--builders ''`;
+# - one evaluation under `nix-eval-jobs --gc-roots-dir`;
+# - a root per passing or present test, and the removal of the stale root of a
+#   test no longer declared;
+# - exit 1.
+#
+# A second revision whose two tests pass or are present must exit 0, and a third
+# whose one test is not run must exit 1.
+#
 # Each mutant of the script, alone, must fail the judge's named clause:
-# presentAsPassed (a build without the driver's line recorded as passed),
-# timeoutAsFailure (the timeout line not read), exitZero (exit 0 after a
-# failure), buildPresent (no store lookup before building), buildAnyway (too
-# little memory does not stop the build), bashByName (bash looked up on PATH),
-# cacheIgnored (only "available" counts), oneLook (no second look for memory) and
-# notRunSilent (a test not run leaves exit 0).
+# - presentAsPassed: a build without the driver's line recorded as passed;
+# - timeoutAsFailure: the timeout line not read;
+# - exitZero: exit 0 after a failure;
+# - buildPresent: no store lookup before building;
+# - buildAnyway: too little memory does not stop the build;
+# - bashByName: bash looked up on PATH;
+# - cacheIgnored: only "available" counts;
+# - oneLook: no second look for memory;
+# - notRunSilent: a test not run leaves exit 0.
 { self, lib, ... }:
 let
   inherit (self.lib.enormousTestsRun) runner;

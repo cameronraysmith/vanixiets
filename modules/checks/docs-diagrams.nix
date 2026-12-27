@@ -1,10 +1,11 @@
 # checks.x86_64-linux.docs-diagrams: runs `docs-diagrams build` over a fixture
-# tree holding one typst diagram and the two fleet map views, and asserts that
-# each comes out as an svgo-optimized SVG under public/diagrams/ (d2 writes an
-# XML declaration, svgo's default preset removes it, so a d2 view that starts
-# with <svg passed through svgo) with D2's labels kept as <text>. Negative
-# controls: a missing view fails the build, a tree without packages/docs/diagrams
-# is refused, and a missing or unknown subcommand prints the usage and exits 2.
+# tree holding one typst diagram and the two fleet map views. It asserts that
+# each comes out as an svgo-optimized SVG under public/diagrams/ with D2's
+# labels kept as <text>. d2 writes an XML declaration and svgo's default preset
+# removes it, so a d2 view that starts with <svg has passed through svgo.
+# Negative controls: a missing view fails the build, a tree without
+# packages/docs/diagrams is refused, and a missing or unknown subcommand prints
+# the usage and exits 2.
 # `topology` evaluates the flake, which a sandbox cannot, and writes the strings
 # that fleet-topology-fresh compares; only its refusal outside the root is run.
 #

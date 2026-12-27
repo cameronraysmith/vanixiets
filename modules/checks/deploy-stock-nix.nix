@@ -17,13 +17,17 @@
 # so a failure is this check's message rather than an evaluation error.
 # And a home's direnvrc, sourced after that nix-direnv as direnv does, must
 # leave the layout's watched flake-profile .rc alone on a cached load, or each
-# shell's load makes every other shell in the project reload; once
+# shell's load makes every other shell in the project reload. Once
 # nix-direnv's use_flake stops refreshing gcroots, the direnvrc's override is
 # dead and the check says to delete it.
-# Mutants, seen failing: pkgs.nh in place of flake.lib.withFleetNix in
-# modules/darwin/app.nix; pkgs.nix dropped from the k3d-full app; nixDirenv without its patch;
-# .envrc requiring a newer nix-direnv; .envrc without its version guard; the
-# home direnvrc without its `_nix_refresh_gcroots`.
+# Mutants, seen failing:
+# - pkgs.nh in place of flake.lib.withFleetNix in modules/darwin/app.nix;
+# - pkgs.nix dropped from the k3d-full app;
+# - nixDirenv without its patch;
+# - .envrc requiring a newer nix-direnv;
+# - .envrc without its version guard;
+# - the home direnvrc without its `_nix_refresh_gcroots`.
+#
 # One system: the apps and the devShell are the same expression on every system.
 { config, ... }:
 let
