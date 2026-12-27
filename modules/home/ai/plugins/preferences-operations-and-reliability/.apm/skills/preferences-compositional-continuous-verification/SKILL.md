@@ -25,7 +25,8 @@ A *regulator* is an automated process whose job is to sample the artifact's actu
 A *closure operator* is the single composed evaluation of every regulator over the whole repository graph against pinned inputs — `nix flake check` in the canonical realization — whose deterministic pass-or-fail outcome is what "the system is approximately correct" reduces to.
 *Approximate* is precise rather than vague: Rice's theorem and Ashby's Law of Requisite Variety jointly make perfect coverage structurally impossible, so the discipline targets a state where the gap between intended and exercised behavior is visible, bounded, and decreasing rather than nominally closed.
 
-In assume-guarantee contract terms (Benveniste et al.), the operating envelope is precisely the assumption half of a contract, and the regulator demonstrates that the artifact stays inside it; the closure operator composing every regulator over the system graph is parallel composition of those per-artifact contracts.
+In assume-guarantee contract terms (Benveniste et al.), the operating envelope is the assumption half of a contract, and the regulator tests the guarantee inside it.
+A green run is the conjunction of these results; it says something about the whole only where one part's guarantee is shown to discharge its neighbour's assumption.
 `preferences-theoretical-foundations/references/assume-guarantee-contracts.md` owns that algebra — the refinement order, parallel composition, and conjunction — and is not restated here; this skill states only the system-level realization.
 
 The operational headline below restates the same commitment in five clauses suitable for quotation by downstream skills.
@@ -76,6 +77,8 @@ A CI service such as nixbot does the same thing via `nix-eval-jobs`, evaluating 
 The deterministic pass-or-fail decision against pinned inputs is what operationalizes the thesis question.
 The meta-regulators for traceability, adequacy, integrity, and the exemption audit are themselves derivations in `checks.<system>` and participate in the same parallel evaluation as every other regulator; if any of them detects a gap, the closure operator fails with a concrete cause rather than passing while the apparatus silently degrades.
 Pinning matters because the closure operator's determinism depends on every input — source revision, dependency lock, system identifier — being content-addressed; "the checks passed" against a floating input is a claim about an unrepeatable evaluation, while "the checks passed against flake.lock at revision X for system Y" is a claim that any other party with the same inputs can reproduce bit-identically.
+
+In a repository that has all four meta-regulators:
 
 > `nix flake check` succeeds against a pinned flake input ⟹ every artifact has at least one regulator (traceability), every regulator's declared coverage bins are saturated (adequacy), every regulator has been seen to fail on a planted fault (integrity), every exemption is current and owned (exemption audit), and every regulator individually passed (per-check correctness).
 

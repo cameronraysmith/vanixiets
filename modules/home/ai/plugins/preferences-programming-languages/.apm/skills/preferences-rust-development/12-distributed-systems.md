@@ -77,9 +77,11 @@ pub async fn handle<C, S, E, R, L: EventLog<C, E>>(
 
 A conflict decides again on the new history; it never saves the old decision again.
 An `append` that fails with a lost connection may still have been saved.
-So that a caller can repeat a command without applying it twice, give each command an id and insert one row for it, under a unique constraint of its own, in the transaction that saves its events.
-The id does not go under a unique constraint on the event rows, where the second event of the same command would violate it.
-Look the id up before deciding, and answer a known one with its stored result.
+So that a caller can repeat a command without applying it twice, give each command a key and insert one row for it, under a unique constraint of its own, in the transaction that saves its events.
+The row holds the caller, the operation, the key, a hash of the command and the stored result (`preferences-distributed-systems`, "The receiver's side").
+The key does not go under a unique constraint on the event rows, where the second event of the same command would violate it.
+Look the key up in every round of the loop, before deciding: answer a known one with its stored result, and refuse it when the hash differs.
+The look-up only saves work and gives the right answer; the constraint is what protects.
 A violation of this constraint means "already done", one of `UNIQUE (stream_id, version)` means "decide again"; tell them apart by the constraint's name, or a repeated command ends as `Contended` although it succeeded.
 
 Test the handler with two overlapping commands of which only one may succeed.
