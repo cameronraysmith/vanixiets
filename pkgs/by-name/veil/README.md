@@ -52,7 +52,15 @@ A run with `maxDepth` prints the same message as a complete search, so its expec
 #model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0 } (maxDepth := 5)
 ```
 
-The check also refuses `#exit`, after which Lean reads nothing more, and a `/-` or `-/` in a line comment or a string that would hide a run from it.
+Some things make a run see less than everything while its message stays the same, so the check refuses them:
+
+- every command with `#` but `#gen_state`, `#gen_spec`, `#guard_msgs`, `#model_check` and `#temporal_check`: `#simulate` tries only some orders, `#mc_config` only builds, and after `#exit` Lean reads nothing more;
+- every `set_option` but the limits `maxHeartbeats`, `maxRecDepth` and `synthInstance.maxSize`: with others Veil hides a warning or does not run the search;
+- `state_constraint`, which drops states, and an own fingerprint or `Hashable` instance, which can make two states one; `Hashable` may stand only in a line with `deriving`;
+- a `#temporal_check` without the name of its promise, because it passes over a promise declared with `(only := verify)`;
+- a `/-` or `-/` in a line comment or a string that would hide a run from the check.
+
+These words are refused in comments too.
 `test-models/Pending.lean` is a complete example.
 
 A model is a program: Lean runs what the file says while it reads it.

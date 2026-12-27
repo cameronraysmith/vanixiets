@@ -78,9 +78,45 @@ mutant depth-in-config "$passing" "$passing (config := { maxDepth := 100 })" \
   'a depth bound is written in the first line of its run'
 
 mutant exit-before-run "$expected" $'#exit\n'"$expected" \
-  'Lean stops reading at #exit'
+  'may not hold the command #exit'
 
-mutant process-ended-before-run "$expected" $'#eval (IO.Process.exit 0 : IO Unit)\n'"$expected" \
+mutant simulation "$expected" \
+  '#simulate interpreted { proc := Fin 1 } { design := guarded, maxCrash := 0 }'$'\n'"$expected" \
+  'may not hold the command #simulate'
+
+mutant build-without-run "$expected" \
+  '#mc_config Pending { proc := Fin 1 } { design := guarded, maxCrash := 0 }'$'\n'"$expected" \
+  'may not hold the command #mc_config'
+
+mutant command-before-bracket "$expected" $'#guard[1] == [1]\n'"$expected" \
+  'may not hold the command #guard'
+
+for option in warnHybridFields:false modelChecker.buildOnly:true modelChecker.irOnly:true; do
+  mutant "option-${option%:*}" '#gen_state' "set_option veil.${option/:/ }"$'\n#gen_state' \
+    'may set only the limits'
+done
+
+mutant state-constraint '#gen_spec' $'state_constraint [few] effects ≤ 100\n#gen_spec' \
+  'can hide or merge states, and the run would not say so: state_constraint'
+
+mutant other-fingerprint "$passing" "$passing (fingerprintType := UInt64)" \
+  'can hide or merge states, and the run would not say so: fingerprintType'
+
+mutant own-hash '#gen_state' $'instance : Hashable (Fin 1 → record) := ⟨fun _ => 0⟩\n#gen_state' \
+  'can hide or merge states, and the run would not say so: Hashable'
+
+mutant own-hash-in-second-line '#gen_state' \
+  $'instance :\n    Hashable (Fin 1 → record) := ⟨fun _ => 0⟩\n#gen_state' \
+  'can hide or merge states, and the run would not say so: Hashable'
+
+mutant promise-never-checked '#gen_spec' '#gen_spec
+temporal (only := verify) [NeverChecked] □ ⌜ effects > 5 ⌝
+/-- info: ✅ No liveness violation (checked 3 properties, explored 16 product states) -/
+#guard_msgs in
+#temporal_check interpreted { proc := Fin 1 } { design := guarded, maxCrash := 0 }' \
+  'this run does not name its promise'
+
+mutant process-ended-before-run "$expected" $'run_cmd (IO.Process.exit 0 : IO Unit)\n'"$expected" \
   'it did not reach the end of the file'
 
 mutant run-commented-out "$planted" "/- $planted -/" \
