@@ -88,7 +88,7 @@ The packages are in `config.crate2nix.cargoNixResult.workspaceMembers.<member>.b
 
 ## Python (uv2nix)
 
-Package with uv2nix and pyproject-nix, not with nixpkgs' `buildPythonPackage`.
+Package with uv2nix and pyproject-nix from `uv.lock`; nixpkgs' `buildPythonPackage` is only for a package that uv does not manage.
 
 ```nix
 { inputs, lib, ... }:
@@ -218,7 +218,7 @@ in
 }
 ```
 
-Playwright's browsers must match the version of its npm package; `preferences-typescript-nodejs-development` has that constraint.
+Playwright's browsers must match the version of its npm package.
 
 ## `passthru.tests`
 

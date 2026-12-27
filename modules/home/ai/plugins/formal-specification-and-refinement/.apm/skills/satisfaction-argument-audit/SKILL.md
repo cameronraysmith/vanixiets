@@ -23,7 +23,8 @@ An *institution* here is a proof system with its own kind of statements and its 
 **Gate one, program satisfies specification (`P ⊨ S`), discharged per institution.**
 Gate one asks for the evidence the project chose for each obligation, and every obligation leaves it as proved, as tested, or as a finding.
 
-- **Proved** needs a theorem about the program itself: `dafny verify` for Dafny, `verus` for Verus, `lake build` with `#print axioms` on each claimed theorem for a program written in Lean, because the build alone passes with `sorry`, and for Rust the Charon-and-Aeneas lift with a theorem over the lifted model, whose axioms are read in the same way.
+- **Proved**, as `preferences-validation-assurance` defines it; in practice a theorem about the program itself: `dafny verify` for Dafny, `verus` for Verus, `lake build` with `#print axioms` on each claimed theorem for a program written in Lean, because the build alone passes with `sorry`, and for Rust the Charon-and-Aeneas lift with a theorem over the lifted model, whose axioms are read in the same way.
+  A search that covered every input of the code counts as well.
 - A theorem about a hand-written Lean model of a program in another language is a result about the design, and it leaves the obligation open.
 - **Tested** is the default for a Rust implementation: differential and property tests that compare it with the executable Lean specification.
   An obligation counts as tested only if the comparison was shown able to fail, by a planted fault that it caught, and if the inputs it generated are stated, because the evidence reaches no further; without both it is judged, which is a finding.
