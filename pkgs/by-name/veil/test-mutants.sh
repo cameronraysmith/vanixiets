@@ -1,0 +1,104 @@
+# Usage: test-mutants.sh <check-model.sh> <Pending.lean>, with `veil` on PATH.
+#
+# Damages the model file in one place at a time and demands that
+# check-model.sh refuses it for that reason.
+set -euo pipefail
+
+check=$1
+model=$2
+
+# mutant <name> <old line> <new line> <fixed string of the refusal>
+mutant() {
+  local name=$1 old=$2 new=$3 reason=$4 file
+  file=$name.lean
+  # From the last such line on, so that a line that recurs is changed once.
+  OLD=$old NEW=$new awk '
+    { line[NR] = $0; if ($0 == ENVIRON["OLD"]) at = NR }
+    END {
+      if (!at) exit 1
+      for (i = 1; i <= NR; i++) print i == at ? ENVIRON["NEW"] : line[i]
+    }
+  ' "$model" >"$file" || { echo "FAIL: $name: the model has no line: $old" >&2; exit 1; }
+  if bash "$check" "$file" >"$name.out" 2>&1; then
+    echo "FAIL: $name was accepted" >&2
+    exit 1
+  fi
+  grep -qF -- "$reason" "$name.out" || {
+    cat "$name.out" >&2
+    echo "FAIL: $name was refused, but not with: $reason" >&2
+    exit 1
+  }
+  echo "$name refused"
+}
+
+planted='#model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2 }'
+expected='/-- error: ❌ Violation: safety_failure (violates: DoneMeansSent) -/'
+guard='#guard_msgs (error, substring := true) in'
+passing='#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }'
+passes='/-- info: ✅ No violation (explored 144 states) -/'
+
+mutant wrong-number "$passes" "${passes/144/145}" \
+  'No violation (explored 144 states)'
+
+mutant fault-not-found "$planted" "${planted/doneFirst/guarded}" \
+  'No violation (explored 144 states)'
+
+mutant pass-with-warning "$passing" "${passing/maxCrash := 2/maxCrash := (have spare := 0; 2)}" \
+  'is not explicitly referenced'
+
+mutant unguarded-run "$guard" '' \
+  'the line above this run is not'
+
+mutant guard-of-another-kind "$guard" '#guard_msgs (substring := true) in' \
+  'the only lines with #guard_msgs are'
+
+mutant dropped-last-run 'end Pending' "#guard_msgs (drop all) in $planted" \
+  'the only lines with #guard_msgs are'
+
+mutant pass-without-number "$passes" '/-- info: ✅ No violation -/' \
+  'neither a violation with its name nor a pass with its number'
+
+mutant temporal-pass-without-number \
+  '/-- info: ✅ No liveness violation (checked 1 properties, explored 229 product states) -/' \
+  '/-- info: ✅ No liveness violation (checked 1 properties -/' \
+  'neither a violation with its name nor a pass with its number'
+
+mutant unstated-depth "$passing" "$passing (maxDepth := 100)" \
+  'this run has the depth bound "100", and the line that says what it finds has ""'
+
+mutant wrong-depth \
+  '/-- info: ✅ No violation (explored 25 states) -/ -- to depth 5' \
+  '/-- info: ✅ No violation (explored 25 states) -/ -- to depth 6' \
+  'this run has the depth bound "5", and the line that says what it finds has "6"'
+
+mutant depth-in-second-line "$passing" "$passing"$'\n  (maxDepth := 100)' \
+  'a depth bound is written in the first line of its run'
+
+mutant depth-in-config "$passing" "$passing (config := { maxDepth := 100 })" \
+  'a depth bound is written in the first line of its run'
+
+mutant exit-before-run "$expected" $'#exit\n'"$expected" \
+  'Lean stops reading at #exit'
+
+mutant process-ended-before-run "$expected" $'#eval (IO.Process.exit 0 : IO Unit)\n'"$expected" \
+  'it did not reach the end of the file'
+
+mutant run-commented-out "$planted" "/- $planted -/" \
+  '#guard_msgs without a run'
+
+mutant opening-in-line-comment "$expected" $'-- /-\n'"$expected" \
+  'this run stands in a comment, or a line comment or string above it holds /-'
+
+mutant closing-in-line-comment "$expected" \
+  $'-- -/\n/-\n'"$expected"$'\n'"$guard"$'\n'"$planted"$'\n-/\n'"$expected" \
+  '-/ closes no comment here'
+
+mkdir idle
+printf '#!%s\n' "$BASH" >idle/veil
+chmod +x idle/veil
+if PATH=$PWD/idle:$PATH bash "$check" "$model" >idle.out 2>&1; then
+  echo "FAIL: a Lean that does nothing was accepted" >&2
+  exit 1
+fi
+grep -qF 'it did not reach the end of the file' idle.out
+echo "idle-lean refused"

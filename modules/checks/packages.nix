@@ -268,6 +268,11 @@
             package-vanixiets-docs-payload.class = "small";
             package-vanixiets-publish.class = "small";
             package-vanixiets-secrets.class = "small";
+            package-veil = {
+              class = "large";
+              reason = packageBuild;
+              measured = false;
+            };
             package-web-reach-probe = {
               class = "medium";
               measured = false;

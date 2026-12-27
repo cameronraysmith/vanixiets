@@ -1,0 +1,68 @@
+{
+  "name": "veil",
+  "version": "4.36.0",
+  "realizedVersion": "4.36.0",
+  "source": {
+    "githubRelease": {
+      "owner": "verse-lab",
+      "repo": "veil",
+      "tagTemplate": "v{version}"
+    }
+  },
+  "artifacts": {
+    "src": {
+      "sourceBuild": {
+        "fetcher": {
+          "fetchFromGitHub": {
+            "owner": "verse-lab",
+            "repo": "veil"
+          }
+        },
+        "hash": "sha256-2gkzF0xhVFdprdfshPPRva+i3xFNWUDL4GqRzw3l61I=",
+        "depsHash": {
+          "none": {}
+        }
+      }
+    },
+    "lakeDeps": {
+      "sourceBuild": {
+        "fetcher": {
+          "derived": {}
+        },
+        "hash": "sha256-vz8ito/ZG1gi+W7CXVlgUXzex6dqGlNWyH30uyUpqno=",
+        "depsHash": {
+          "none": {}
+        }
+      }
+    },
+    "lean": {
+      "platformBinaries": {
+        "urlTemplate": "https://github.com/leanprover/lean4/releases/download/v{version}/lean-{version}-{platform}.tar.zst",
+        "platforms": {
+          "x86_64-linux": "linux"
+        },
+        "checksum": {
+          "prefetch": {}
+        },
+        "hashes": {
+          "x86_64-linux": "sha256-K3qx7YuS0uar+vQTRII7UQBk28nAJgysc+tJarLepus="
+        }
+      }
+    },
+    "cvc5": {
+      "platformBinaries": {
+        "urlTemplate": "https://github.com/abdoo8080/cvc5/releases/download/cvc5-1.3.2/cvc5-{platform}-static.zip",
+        "platforms": {
+          "x86_64-linux": "Linux-x86_64"
+        },
+        "checksum": {
+          "prefetch": {}
+        },
+        "hashes": {
+          "x86_64-linux": "sha256-xYIUt5fB8naSDgnYc5d+zW5+ySmwigwe/l2wvR5o/bI="
+        }
+      }
+    }
+  },
+  "companions": []
+}
