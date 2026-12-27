@@ -66,6 +66,7 @@ INLINE_CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")
 SWITCH = re.compile(r"\bvale\s+(?:off|on|style\b.*?|\S+\s*=\s*\w+)\s*(?:-->|\*/|[)\"'])")
 SWITCHED_OFF = "SwitchedOff"
 ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+ROW = re.compile(r"\s*\|")
 SENTENCE_END = re.compile(r"[.!?][\"'`)*_]*\s*$")
 
 
@@ -319,13 +320,13 @@ def scopes(config):
 
 
 def whole(lines, on, scope):
-    """The indexes of the paragraph, the list item or the sentence that the lines `on` belong to."""
+    """The indexes of the paragraph, the list item, the table row or the sentence that the lines `on` belong to."""
     first, last = on[0], on[-1]
-    if not lines[first].strip():
+    if not lines[first].strip() or ROW.match(lines[first]):
         return on
 
     def opens(i):
-        return not lines[i].strip() or scope != "paragraph" and ITEM.match(lines[i])
+        return not lines[i].strip() or ROW.match(lines[i]) or scope != "paragraph" and ITEM.match(lines[i])
 
     while first > 0 and lines[first - 1].strip() and not (scope != "paragraph" and ITEM.match(lines[first])):
         first -= 1
@@ -418,14 +419,22 @@ def gate(config, root, args):
         return judge_message(config, own(min(touched, default="")), re.sub(r"^#.*$", "", text, flags=re.M))
     findings, documents, skipped = run_gate(config, root, cg.select(PROG, args, root), holds, args.marks)
     if args.tree:
-        findings = [(p, n, rule, f"{message} [{came_with(root, args.tree, p, n)}]", stops) for p, n, rule, message, stops in findings]
+        came = came_with(root, args.tree, {(p, n) for p, n, *_ in findings})
+        findings = [(p, n, rule, f"{message} [{came[p, n]}]", stops) for p, n, rule, message, stops in findings]
     return findings, documents, skipped
 
 
-def came_with(root, rev, path, line):
-    """The commit that brought a line, and its subject."""
-    commit = cg.git(["blame", "-l", "-s", "-L", f"{line},{line}", rev, "--", path], root).split()[0].lstrip("^")
-    return cg.git(["log", "-1", "--format=%h %s", commit], root).strip()
+def came_with(root, rev, places):
+    """For each (path, line) the commit that brought the line, and its subject."""
+    lines = {}
+    for path, line in places:
+        lines.setdefault(path, set()).add(line)
+    commits = {}
+    for path, numbers in lines.items():
+        blamed = cg.git(["blame", "-l", "-s", rev, "--", path], root).split("\n")
+        commits |= {(path, n): blamed[n - 1].split()[0].lstrip("^") for n in numbers}
+    subjects = {c: cg.git(["log", "-1", "--format=%h %s", c], root).strip() for c in set(commits.values())}
+    return {place: subjects[c] for place, c in commits.items()}
 
 
 def main(argv):

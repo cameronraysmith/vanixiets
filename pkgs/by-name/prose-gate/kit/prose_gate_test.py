@@ -207,6 +207,23 @@ class Gate(unittest.TestCase):
         self.commit(**{"a.md": text + "It ends.\n"})
         self.assert_findings(self.gate(), [("a.md", 7, "STE.ParagraphLength")])
 
+    def test_a_row_and_an_item_count_by_themselves(self):
+        self.configure(["STE.SentenceLength", "STE.ProcedureLength"])
+        long = "word " * 30
+        for name, head, row in [("table.md", "| a | b |\n|---|---|\n", "| x | {} |\n"), ("list.md", "", "- {}\n")]:
+            with self.subTest(name):
+                rule = "STE.SentenceLength" if head else "STE.ProcedureLength"
+                old = head + row.format(long) + row.format("It stops.")
+                self.commit(**{name: old})
+                short = row.format("It runs.")
+                self.commit(**{name: head + short + old[len(head):] + short})
+                self.assert_findings(self.gate(), [])
+                self.commit(**{name: old})
+                self.commit(**{name: old + row.format(long)})
+                found = FINDING.findall(self.gate().stdout)
+                self.assertEqual({int(line) for _, line, _ in found}, {old.count("\n") + 1})
+                self.assertIn(rule, {r for *_, r in found})
+
     def test_only_what_a_merge_adds_itself_is_judged(self):
         self.commit(**{"a.md": "It stops.\n"})
         self.git("checkout", "-q", "-b", "side", "HEAD^")
@@ -229,10 +246,11 @@ class Gate(unittest.TestCase):
 
     def test_the_tree_is_reported_with_the_commit_of_each_line(self):
         self.commit(**{"a.md": OLD})
-        self.commit(**{"b.md": "It stops.\n"})
+        (self.root / "a.md").write_text(OLD + "\nIt is a robust disk.\n")
+        self.git("commit", "-q", "-a", "-m", "second")
         result = self.gate("--tree", "HEAD")
-        self.assert_findings(result, [("a.md", 1, "Prose.Overused")])
-        self.assertRegex(result.stdout, r"\[[0-9a-f]+ change\]\n$")
+        self.assert_findings(result, [("a.md", 1, "Prose.Overused"), ("a.md", 5, "Prose.Overused")])
+        self.assertRegex(result.stdout, r"a.md:1: .*\[[0-9a-f]+ change\]\n(?s:.*)a.md:5: .*\[[0-9a-f]+ second\]\n")
 
     def test_wrapped_phrase_fails_on_either_line(self):
         self.commit(**{"a.md": "It is off for\nvarious reasons.\n"})
