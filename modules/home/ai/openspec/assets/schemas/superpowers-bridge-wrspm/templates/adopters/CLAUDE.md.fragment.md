@@ -4,7 +4,7 @@
 
 ## Workflow routing (read on session start)
 
-This repo uses [`superpowers-bridge`](https://github.com/JiangWay/openspec-schemas/tree/main/superpowers-bridge) to bridge OpenSpec and Superpowers. Integration rules (language, artifact paths, PRECHECK) follow that bridge's README; this section is the routing guidance for Claude.
+This repo uses the `superpowers-bridge-wrspm` schema, a fork of [`superpowers-bridge`](https://github.com/JiangWay/openspec-schemas/tree/main/superpowers-bridge), to bridge OpenSpec and Superpowers. Integration rules (language, artifact paths, PRECHECK) follow the README in the fork's own directory; this section is the routing guidance for Claude.
 
 ### Entry routing
 

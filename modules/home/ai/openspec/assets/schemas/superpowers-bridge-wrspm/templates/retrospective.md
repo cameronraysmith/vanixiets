@@ -91,7 +91,7 @@ Commit chain (chronological):
 Write each candidate as a `- [ ]` checklist item:
 
 - Title: severity marker ([high]/[med]/[low]) + a one-sentence learning
-- `→ **Promote to** <destination>` (memory / CLAUDE.md / schema / skill / one-off)
+- `→ **Promote to** <destination>` (memory / CLAUDE.md / schema / skill / one-off / world-assumption / architecture-decision)
 - A two-line body (matching the superpowers feedback memory body schema):
   - `> **Why**: <reason; often a past incident or strong preference>`
   - `> **How to apply**: <when/where this guidance kicks in>`
