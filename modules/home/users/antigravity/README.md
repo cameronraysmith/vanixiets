@@ -31,13 +31,22 @@ The step runs as `antigravity`, the account that runs the install step and owns 
 
 After its marker line, for a profile whose `devShells` in `flake.lib.sandboxSetupProfiles` is not empty (`antigravity` lists `default`) and when `SANDBOX_CLONE` names a directory, `sandbox-setup` starts one job in a new session, with stdin from `/dev/null`, and returns without waiting for it.
 In the clone, the job runs `nix develop --accept-flake-config --no-write-lock-file .#<name> --command true` for each listed dev shell under `timeout 600`, then `nix flake archive --accept-flake-config --no-write-lock-file` under `timeout 900`, with the `nix` a terminal finds first (`~/.nix-profile/bin`, then `/nix/var/nix/profiles/default/bin`).
-That is what the person's first `direnv allow` would do: the evaluation fills Nix's evaluation cache and builds the environment, the dev shell's hook runs once and writes what a first entry writes (`AGENTS.md`, `CLAUDE.md`, the prek and mergify hooks in `.git`, `core.hooksPath`), and the archive fetches every locked input that nix-direnv archives after its evaluation, so that first entry then takes seconds and fetches nothing.
+That is what the person's first `direnv allow` would do:
+
+- the evaluation fills Nix's evaluation cache and builds the environment;
+- the dev shell's hook runs once and writes what a first entry writes (`AGENTS.md`, `CLAUDE.md`, the prek and mergify hooks in `.git`, `core.hooksPath`);
+- the archive fetches every locked input that nix-direnv archives after its evaluation.
+
+With these done, the person's first entry takes seconds and fetches nothing.
 Setup's own activation trusts only `main` and the two named cache keys, with `accept-flake-config false`; the job accepts the clone's flake configuration, as `.envrc` does, because it does in the clone the person was given what his own entry would do there.
-Apart from the four composed files above and the git-ignored notice `GEMINI.md` described below, setup writes no file into the clone and never runs `direnv allow`; a failed or timed-out part changes nothing setup reported for the home and shows only in the job's line.
+Apart from the four composed files above and the git-ignored notice `GEMINI.md` described below, setup writes no file into the clone and never runs `direnv allow`.
+A failed or timed-out part of the job changes nothing setup reported for the home and shows only in the job's line.
 The `claude-sandbox` profile lists no dev shells, and its setup box passes no clone, so a Claude Code environment starts no job.
 
 The script exits with the first failing step's status, and `|| true` keeps that from failing the platform's setup; the agent then starts without the profile.
-When `/opt/antigravity/bin` exists, the script then tells the agent, which reads the clone's `GEMINI.md` before every turn: it writes that file, which `.gitignore` already ignores, when this run's marker in `setup.log` shows neither `activate=0` nor `activate=current`, or when the run wrote no marker because the Nix install or the setup app failed, and removes it after a run that activated a profile or found it current.
+When `/opt/antigravity/bin` exists, the script then tells the agent through the clone's `GEMINI.md`, which the agent reads before every turn and which `.gitignore` already ignores.
+There the script writes that file when this run's marker in `setup.log` shows neither `activate=0` nor `activate=current`, or when the run wrote no marker because the Nix install or the setup app failed.
+There it also removes the file after a run that activated a profile or found it current.
 The file's first line is `<!-- vanixiets sandbox setup notice -->`, and the script never writes over or removes a `GEMINI.md` without it.
 The notice may own the repository-root `GEMINI.md` only while nothing composes one, which nothing does: `modules/apps/apm-context-compile.sh` runs `apm compile --target codex`, which writes only the root `AGENTS.md` and the one-line `CLAUDE.md` pointer.
 If a composer ever writes that path, the notice moves to another name.
@@ -46,21 +55,30 @@ The notice says whether no profile is active or an older one still is, gives the
 ## Operator notes
 
 - The setup runs at the start of every conversation, since each conversation starts a fresh environment: the Nix install, then about 179 s before the home's download starts, then the closure's fetch, each time.
-  On 2 vCPU in December 2026 those 179 s were about 90 s of `nix run` of the setup app and about 89 s of its selection, mostly unpacking three nixpkgs source trees of about 220 MB each and two evaluations, and the fetch of the 11.6 GB closure took about 180 s.
+  On 2 vCPU in December 2026 those 179 s were about 90 s of `nix run` of the setup app and about 89 s of its selection.
+  Most of the 179 s went into unpacking three nixpkgs source trees of about 220 MB each and into two evaluations.
+  The fetch of the 11.6 GB closure then took about 180 s.
   D16 of `openspec/changes/publish-sandbox-closure-pointer/design.md` records where the time goes and why it cannot be lowered within this repository.
-- If the environment restricts the network, allow `github.com` and `*.githubusercontent.com` (the clone, the Nix installer's release and the shallow fetch of `main`), `*.nixos.org` and `*.scientistexperience.net` (input sources, the app's wrapper inputs and the closure), and, for the dev shell warm-up, the hosts of the flake's locked inputs (`github.com` tarballs and `git.clan.lol` among them) and the caches its `nixConfig` lists.
+- If the environment restricts the network, allow:
+  - `github.com` and `*.githubusercontent.com` (the clone, the Nix installer's release and the shallow fetch of `main`);
+  - `*.nixos.org` and `*.scientistexperience.net` (input sources, the app's wrapper inputs and the closure);
+  - for the dev shell warm-up, the hosts of the flake's locked inputs (`github.com` tarballs and `git.clan.lol` among them) and the caches its `nixConfig` lists.
 - Nothing is secret: the profile declares no sops secrets and the environment needs no variables.
 - `/opt/antigravity/bin/gh` is the platform's launcher holding its GitHub plugin's credentials, so it stays first on PATH ahead of the profile's `gh`, and the profile sets no git credential helper naming its own `gh`, which would bypass the launcher.
   The launcher writes its own credential helper with `git config --global`, and, when `git config --global --get user.name` or `user.email` prints nothing, writes the connected account's name and noreply address there, which would then override the profile's author.
-  `~/.config/git/config` is a read-only store link, so the profile's activation keeps `~/.gitconfig` a regular file holding the profile's `user.name` and `user.email` and nothing else: those writes then succeed, and the launcher's probe, which with git 2.56.1 reads only `~/.gitconfig` once it exists, finds the profile's author.
+  `~/.config/git/config` is a read-only store link, so the profile's activation keeps `~/.gitconfig` a regular file holding the profile's `user.name` and `user.email` and nothing else.
+  The launcher's writes then succeed, and its probe, which with git 2.56.1 reads only `~/.gitconfig` once it exists, finds the profile's author.
 - A root-running platform, or a user named as no profile, gets a profile only by setting `SANDBOX_PROFILE` to its name; `claude-sandbox` is never selected by being root.
 - `sandbox-setup` rewrites two files: `/etc/environment`, from which the platform takes every agent command's environment, and `/etc/antigravity-devbox/environment`, from which `/etc/profile.d/antigravity-devbox.sh` sets a terminal's PATH when `/opt/antigravity/bin` is not yet on it.
   A file that does not exist is skipped, and one without a `PATH=` line is left alone and named in `install.log`.
 - The interactive list makes the closure about 11.6 GB against 5.8 GB for the agent list alone, an estimated 139-183 s of realise in every conversation against 70-92 s, whether or not a terminal is opened.
 - `NIX_PROFILES` and `XDG_DATA_DIRS` in a terminal name `/root/.nix-profile`, inherited from the platform's wrapper shell; the terminal's entry file replaces that entry with `~/.nix-profile`.
   Agent commands keep the inherited values.
-- The platform starts each terminal tab as `tmux -L agy -f /dev/null …` by name, and `~/.nix-profile/bin` precedes `/usr/bin` on its PATH, so the tabs most likely run the home's tmux (3.8 on 2026-12-06, against 3.4 in `/usr/bin`), though which binary the running servers execute was not established.
-  When nixpkgs moves tmux, open one terminal tab in a fresh conversation: a tab that fails to open while agent commands keep working points at the home's tmux, and the fix is a commit to `main` keeping the profile's tmux off the platform's PATH for this profile rather than a tmux pin for every home.
+- The platform starts each terminal tab as `tmux -L agy -f /dev/null …` by name, and `~/.nix-profile/bin` precedes `/usr/bin` on its PATH.
+  So the tabs most likely run the home's tmux (3.8 on 2026-12-06, against 3.4 in `/usr/bin`), though which binary the running servers execute was not established.
+  When nixpkgs moves tmux, open one terminal tab in a fresh conversation.
+  A tab that fails to open while agent commands keep working points at the home's tmux.
+  The fix is then a commit to `main` that keeps the profile's tmux off the platform's PATH for this profile, rather than a tmux pin for every home.
 
 ## What a terminal gets
 
@@ -72,8 +90,10 @@ Each activation appends one line to `~/.bashrc` when it is not there already, cr
 ```
 
 The skel `~/.profile` sources `~/.bashrc`, so the terminal's interactive login bash reads the line.
-The entry file returns at once in a shell that is not interactive, which is how the platform runs agent commands, so an agent command gains none of the home's variables, prompt hooks or traps, even after the platform's agent deletes `~/.bashrc`'s own non-interactive guard.
-In an interactive shell it corrects `NIX_PROFILES` and `XDG_DATA_DIRS`, sources the home's session variables and the generated bashrc, which carries starship, atuin, zoxide, fzf, direnv, carapace and the shell aliases (`e` is `nvim`, with its LazyVim configuration), and then, at the first prompt, hands the terminal to fish.
+The entry file returns at once in a shell that is not interactive, which is how the platform runs agent commands.
+So an agent command gains none of the home's variables, prompt hooks or traps, even after the platform's agent deletes `~/.bashrc`'s own non-interactive guard.
+In an interactive shell the entry file corrects `NIX_PROFILES` and `XDG_DATA_DIRS`, sources the home's session variables and the generated bashrc, and then, at the first prompt, hands the terminal to fish.
+The generated bashrc carries starship, atuin, zoxide, fzf, direnv, carapace and the shell aliases (`e` is `nvim`, with its LazyVim configuration).
 A nested interactive bash configures itself again; a herdr pane starts fish, the shell the `herdr` aggregate configures for panes.
 `/opt/antigravity/bin` stays first on PATH: the home adds no session PATH entry, and the bashrc only appends.
 
@@ -87,8 +107,18 @@ A line that replaces `PROMPT_COMMAND` outright, rather than adding to it, remove
 The Antigravity app's terminal draws Nerd Font and Powerline glyphs as empty boxes, so the profile sets `vanixiets.terminal.drawsPrivateUseGlyphs = false`.
 The prompt uses starship's `no-nerd-font` preset with `🌱` and `🔖` as the branch and bookmark symbols, `ls` uses lsd's emoji `unicode` icon theme, nnn is built without icons, and yazi shows no file icons and plain separators.
 yazi there keeps its preset colours rather than catppuccin's, because catppuccin's yazi module writes the whole theme file and offers no way to add the plain keys.
-LazyVim shows letters for file, kind and diagnostic icons (mini.icons' ASCII style and LazyVim's own icons with their glyphs removed), no icons on the dashboard's keys, lualine without branch icon or powerline separators and with `+ ~ -` git counts and a plain clock, completion kinds as text, and Vim's `-` and `+` fold marks.
-Glyphs that remain boxes: lazy.nvim's window and update count, which-key's key names, trouble, render-markdown's headings and callouts, neotest, snacks' terminal, branch and undo marks, its toggles and profiler item, one unidentified box in the status line's middle section on the dashboard view, tmux's catppuccin status and window icons, and herdr's own interface.
+
+LazyVim shows:
+
+- letters for file, kind and diagnostic icons (mini.icons' ASCII style and LazyVim's own icons with their glyphs removed);
+- no icons on the dashboard's keys;
+- lualine without branch icon or powerline separators and with `+ ~ -` git counts and a plain clock;
+- completion kinds as text;
+- Vim's `-` and `+` fold marks.
+
+In the editor, these glyphs remain boxes: lazy.nvim's window and update count, which-key's key names, trouble, render-markdown's headings and callouts, neotest, and snacks' terminal, branch and undo marks, its toggles and profiler item.
+One unidentified box also remains in the status line's middle section on the dashboard view.
+Outside the editor, the glyphs of tmux's catppuccin status and window icons and of herdr's own interface remain boxes.
 
 atuin records history locally and never syncs, because no key exists in the environment.
 Commits made from the terminal use the agent's version-control configuration: they carry the profile's author (`~/.gitconfig`'s `user.name` and `user.email`) and are unsigned.
@@ -99,7 +129,22 @@ The environment is discarded with its conversation, and the next conversation's 
 
 ## What a conversation sees
 
-`~/.local/state/sandbox-bootstrap/` holds `install.log` (the Nix installer's output and that of every `sandbox-setup` run, including its lines for each PATH file), `setup.log` (for each run a `repository-context=<status>/<seconds>s agents-md=<bytes>/<budget> clone=<dir>` line, status 124 being the timeout, or `repository-context=skipped reason=<why>`, and then its marker line, as described in `modules/home/users/claude-sandbox/README.md`), `run.log` (the walk, fetch and activation output), `report.json` (the generation, closure size and tools), and, once the dev shell warm-up has run, `devshell.log` (its output) and `warm-up.log`.
-`warm-up.log` gets one line per job when it ends, `<time> clone=<dir> head=<commit> nix=<version> develop.<name>=<status>/<seconds>s archive=<status>/<seconds>s`, where status 124 is a timeout; a line ending `cd=failed` means no part ran, and no line means the job is still running, was ended before it finished or did not start, which `devshell.log` then says.
-Until the job's hook run, some minutes after setup's marker (5 min 22 s measured), the clone has no `core.hooksPath` and no repository hooks, so a commit the agent makes in that window runs no treefmt, staged gitleaks scan or comment gate and gets no `Change-Id` trailer; that is the window's expected result, not a fault, and `git config core.hooksPath` printing a path marks its end.
-The profile writes the agent context to `~/.gemini/GEMINI.md`, as a list of whole fragments that fits the platform's limit and leaves out the jj ones (`flake.lib.agentContext.profiles.antigravity.gemini`), and the skill manifest `~/.gemini/config/skills.json`, which names the skill copies in `~/.agents/skills`; whether the remote environment's agent reads them is not yet observed.
+`~/.local/state/sandbox-bootstrap/` holds:
+
+- `install.log`: the Nix installer's output and that of every `sandbox-setup` run, including its lines for each PATH file;
+- `setup.log`: for each run a `repository-context=<status>/<seconds>s agents-md=<bytes>/<budget> clone=<dir>` line, status 124 being the timeout, or `repository-context=skipped reason=<why>`, and then its marker line, as described in `modules/home/users/claude-sandbox/README.md`;
+- `run.log`: the walk, fetch and activation output;
+- `report.json`: the generation, closure size and tools;
+- once the dev shell warm-up has run, `devshell.log` (its output) and `warm-up.log`.
+
+`warm-up.log` gets one line per job when the job ends, `<time> clone=<dir> head=<commit> nix=<version> develop.<name>=<status>/<seconds>s archive=<status>/<seconds>s`, where status 124 is a timeout.
+A line ending `cd=failed` means no part ran.
+No line means the job is still running, was ended before it finished or did not start, which `devshell.log` then says.
+
+Until the job's hook run, some minutes after setup's marker (5 min 22 s measured), the clone has no `core.hooksPath` and no repository hooks.
+So a commit the agent makes in that window runs no treefmt, staged gitleaks scan or comment gate and gets no `Change-Id` trailer.
+That is the window's expected result, not a fault, and `git config core.hooksPath` printing a path marks the window's end.
+
+The profile writes the agent context to `~/.gemini/GEMINI.md`, as a list of whole fragments that fits the platform's limit and leaves out the jj ones (`flake.lib.agentContext.profiles.antigravity.gemini`).
+It also writes the skill manifest `~/.gemini/config/skills.json`, which names the skill copies in `~/.agents/skills`.
+Whether the remote environment's agent reads these files is not yet observed.

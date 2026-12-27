@@ -45,7 +45,8 @@ nix run .#record-kernel-module-sources
 ```
 
 Commit the JSON with the change that moved the kernel.
-The failure of a module build itself (a compile error, or the Bluetooth patch no longer applying at `--fuzz=0` or failing its six-line check) comes before the gate can name anything; the build then prints a line pointing here, and the same comparisons apply.
+The failure of a module build itself (a compile error, or the Bluetooth patch no longer applying at `--fuzz=0` or failing its six-line check) comes before the gate can name anything.
+The build then prints a line pointing here, and the same comparisons apply.
 If the module does not hold, fix the module or its patch first, then re-record.
 
 The gate compares sources, configuration and symbols only.

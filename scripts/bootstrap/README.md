@@ -21,7 +21,8 @@ make passes a variable given on its command line, or present in its environment,
 ## System-level effects
 
 `install-nix.sh`, `uninstall-nix.sh`, `bootstrap.sh` and `bootstrap-prep-darwin.sh` act beyond the invoking account: they create or remove `/nix`, the build users, the daemon unit and `/etc/nix`, or run `xcode-select --install` and the Homebrew installer.
-No check runs them for real: the check runs every script against stubs that record each command, and the real installer runs only when a hosted sandbox's bootstrap, `scripts/sandbox-bootstrap.sh`, installs Nix on Linux by running `bash scripts/bootstrap/install-nix.sh`, and when a person bootstraps a Mac.
+No check runs them for real: the check runs every script against stubs that record each command.
+The real installer runs only when a hosted sandbox's bootstrap, `scripts/sandbox-bootstrap.sh`, installs Nix on Linux by running `bash scripts/bootstrap/install-nix.sh`, and when a person bootstraps a Mac.
 `verify.sh`, `check-secrets.sh` and `install-direnv.sh` only read or install into the invoking user's Nix profile.
 
 Before the next real Mac bootstrap after a change to these scripts, run the Mac path once in a throwaway clone of a macOS image without Nix, preferably also without the Command Line Tools:
@@ -47,7 +48,8 @@ Verify a bump on a real host, or the throwaway clone above, with the composition
 make uninstall-nix CONFIRM=1 && make bootstrap && make verify
 ```
 
-The uninstaller must be the copy the install left at `/nix/nix-installer`: the receipt is version-checked, and a binary older than the recorded plan refuses it, so the pinned release is only `uninstall-nix.sh`'s fallback for a host whose copy is gone, and it works there only when the receipt is not newer than the pin.
+The uninstaller must be the copy the install left at `/nix/nix-installer`, because the receipt is version-checked and a binary older than the recorded plan refuses it.
+So the pinned release is only `uninstall-nix.sh`'s fallback for a host whose copy is gone, and it works there only when the receipt is not newer than the pin.
 
 ## Upstream behaviour the scripts rely on
 
@@ -56,7 +58,8 @@ These references were recorded against nix-installer 2.35.4; the line ranges are
 - `setup_standard_config` in `src/action/common/place_nix_configuration.rs` (98-154) writes `/etc/nix/nix.conf` with `extra-experimental-features = nix-command`, `auto-optimise-store = true` (Linux only), `always-allow-substitutes = true`, `max-jobs = auto` and `bash-prompt-prefix`.
   It appends flakes (105-112) and `extra-nix-path` (126-131) only when `--enable-flakes` is passed, an option of `src/settings.rs` (193-204) present since tag 2.34.4; releases through 2.33.0 wrote `nix-command flakes` unconditionally.
 - The only other route to flakes is an interactive prompt in `src/cli/subcommand/install/mod.rs` (119-137), which `--no-confirm` suppresses, so `install-nix.sh` passes `--enable-flakes`.
-- `check_systemd_active` in `src/planner/linux.rs` (244-254) makes the same single test as `install-nix.sh`, that `/run/systemd/system` exists (sd_booted(3)), and names `--init none` in its failure text; `install-nix.sh` passes `linux --init none` as root when the test fails and stops as non-root, because nix-installer would re-execute itself under sudo and leave a Nix the invoking user cannot use.
+- `check_systemd_active` in `src/planner/linux.rs` (244-254) makes the same single test as `install-nix.sh`, that `/run/systemd/system` exists (sd_booted(3)), and names `--init none` in its failure text.
+  When the test fails, `install-nix.sh` passes `linux --init none` as root and stops as non-root, because without root nix-installer would re-execute itself under sudo and leave a Nix the invoking user cannot use.
 - `src/cli/subcommand/uninstall.rs` reverses exactly the plan recorded in `/nix/receipt.json`, and refuses a receipt newer than itself while naming `/nix/nix-installer` as the fix (110-149); removing `/nix` by hand leaves the build users, the daemon unit and the shell profile snippets behind.
 - `ensure_root` in `src/cli/mod.rs` (133-141) re-executes the installer under `sudo --set-home`, so neither script calls sudo.
 

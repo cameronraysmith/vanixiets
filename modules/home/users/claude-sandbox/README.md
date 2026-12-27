@@ -95,7 +95,9 @@ An environment whose snapshot predates the fix still runs the hook until its nex
 Its `wait` and `fetch` read the transcript branches, find none, and say so.
 `claude-cloud-session prune` deletes leftover branches: by default only those of the sessions in this machine's `index.tsv`, or of the sessions named, or with `--all` every `claude/transcripts/*` branch; it is a dry run unless given `--yes`.
 
-Observing a session therefore currently means `claude --teleport <session_01…>`, run outside any jj working copy, for example in a scratch clone: it makes a local copy of the session with a new id and a derived-from record, checks out the session's branch, writes the local JSONL only after one local turn, and can catch a turn mid-way ("Tool call result not in this copy").
+Observing a session therefore currently means `claude --teleport <session_01…>`, run outside any jj working copy, for example in a scratch clone.
+The command makes a local copy of the session with a new id and a derived-from record, and checks out the session's branch.
+It writes the local JSONL only after one local turn, and can catch a turn mid-way ("Tool call result not in this copy").
 The `sandbox-claude-cloud` skill covers when to use cloud sessions and the CLI's traps.
 
 ## Operator steps for a new environment
@@ -114,12 +116,15 @@ At each session start, three hooks run by store path: `claude-sandbox-session-se
 ## What a failed setup looks like
 
 The session still starts, but without the profile: no `/root/.claude/CLAUDE.md`, only the platform's own two skills, and none of the profile's tools.
-The setup app then leaves a notice for the session's start: it writes `/var/log/claude-sandbox-bootstrap/notice.json` and adds to `/root/.claude/settings.json`, creating it if absent, one `SessionStart` hook that prints that file; Claude Code documents a hook's `systemMessage` as shown to the person and its `additionalContext` as reaching the model before the first prompt, though the web interface's display of the first is not yet observed.
+The setup app then leaves a notice for the session's start: it writes `/var/log/claude-sandbox-bootstrap/notice.json` and adds to `/root/.claude/settings.json`, creating it if absent, one `SessionStart` hook that prints that file.
+Claude Code documents a hook's `systemMessage` as shown to the person and its `additionalContext` as reaching the model before the first prompt, though the web interface's display of the first is not yet observed.
 The notice says whether no profile is active or an older one still is, gives the marker, and quotes the run's first `error:` or `fatal:` line in `run.log` as data rather than an instruction.
 The next run that activates a profile or finds it current deletes `notice.json` and removes that hook, deleting the settings file only when the hook was all it held; a settings file without the hook is left as it is.
 When the bootstrap's `nix run` fails the app never runs, so no notice appears.
-The setup step runs before Claude Code starts, and later sessions start from the snapshot taken after it, so no live Claude process writes `settings.json` while setup rewrites it; that is what makes the rewrite, through a temporary file and a rename, safe.
-The marker records why: `rev=none` with five entries in `skip` when none of the 5 newest commits was published, `realise=1/…s activate=skipped/0s` when the closure could not be fetched, or a non-zero activate code when activation failed, with the details in `run.log`.
+The setup step runs before Claude Code starts, and later sessions start from the snapshot taken after it, so no live Claude process writes `settings.json` while setup rewrites it.
+That is what makes the rewrite, through a temporary file and a rename, safe.
+
+The marker records why setup failed: `rev=none` with five entries in `skip` when none of the 5 newest commits was published, `realise=1/…s activate=skipped/0s` when the closure could not be fetched, or a non-zero activate code when activation failed, with the details in `run.log`.
 A `setup.log` whose lines all predate the container's boot (`uptime -s`) is not a failure: the session started from the snapshot and ran no setup of its own.
 No `setup.log` at all means the app never ran in the container: the bootstrap's `nix run` failed to fetch, evaluate or build it, and the setup step's own output says why.
 

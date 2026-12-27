@@ -18,7 +18,8 @@ Tern 1.0 then restarts its session daemon under the new version by itself: every
 An omp session resumes with its own id, because Tern runs `omp --restore <session>` in its pane (`tern docs concepts/lifecycle`, "Daemon restart and upgrade").
 A background service a session started, such as a file monitor or a local web server, ends and must be restarted by whoever owns it.
 
-If a program in a pane is refused access macOS grants to Tern after an update (reading `~/Downloads` fails with "Operation not permitted", or the microphone delivers silence), it still runs under the previous version's daemon, as happened after updates before 1.0.
+After an update, a program in a pane may be refused access macOS grants to Tern: reading `~/Downloads` fails with "Operation not permitted", or the microphone delivers silence.
+As happened after updates before 1.0, it then still runs under the previous version's daemon.
 Stop Sessions in Tern's menu-bar menu, then reopening Tern, fixes that; Restart session daemon and `tern restart` do not, because they leave the programs under the old daemon.
 
 ### A window is refused although the login key is declared
