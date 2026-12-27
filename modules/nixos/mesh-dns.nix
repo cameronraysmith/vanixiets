@@ -5,9 +5,9 @@
 # quad9, since a phone's tincapp makes the resolver its only one while the VPN
 # is up. Port 53 is opened on flake.lib.meshInterfaces only.
 #
-# services.dnsmasq runs one instance per host, so on a resolver that already
-# runs dnsmasq (cinnabar's .zt zone, machines/nixos/cinnabar/zt-dns.nix) this
-# module adds its listen address and records to that instance's lists; the
+# services.dnsmasq runs one instance per host. On a resolver that already runs
+# dnsmasq (cinnabar's .zt zone, machines/nixos/cinnabar/zt-dns.nix) this module
+# therefore adds its listen address and records to that instance's lists. The
 # shared settings are defaults that such a host's own definitions override.
 # bind-dynamic lets dnsmasq bind the mesh address once the tincr interface
 # carries it.

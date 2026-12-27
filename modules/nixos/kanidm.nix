@@ -1,17 +1,17 @@
-# kanidm IdP for magnetite — server scaffold + nginx-fronted TLS + OAuth2 synapse client.
+# kanidm IdP for magnetite: server scaffold + nginx-fronted TLS + OAuth2 synapse client.
 #
 # Shape: nginx terminates public TLS via ACME (enableACME = true on the kanidm
 # vhost) and reverse-proxies to kanidm bound on 127.0.0.1:8443. kanidm reads the
-# same cert material from the filesystem at ${certs.directory}/{fullchain,key}.pem;
-# access is granted by adding the kanidm service to the cert's ACL group via
+# same cert material from the filesystem at ${certs.directory}/{fullchain,key}.pem.
+# Access to it is granted by adding the kanidm service to the cert's ACL group via
 # SupplementaryGroups = [ certs.group ]. This matches the canonical pattern in
 # clan-infra/modules/web02/kanidm.nix and
 # jfly-clan-snow/machines/fflewddur/kanidm/default.nix. Reading cert material from
 # the filesystem rather than via LoadCredential avoids two nixpkgs ACME assertions
-# that LoadCredential alone failed at deploy time, and provides no rotation
-# downside since kanidm holds the TLS chain in process memory and requires restart
-# for rotation either way. Hostname is a literal FQDN; the package is the 1.12
-# release with secret provisioning.
+# that LoadCredential alone failed at deploy time. Reading it from the filesystem
+# has no rotation downside, since kanidm holds the TLS chain in process memory and
+# requires restart for rotation either way. Hostname is a literal FQDN; the
+# package is the 1.12 release with secret provisioning.
 #
 # `vanixiets.secrets` entries (admin-password, idm-admin-password, oauth2-synapse)
 # declared inline below; admin passwords are wired into
@@ -95,14 +95,14 @@ in
       # the same file via LoadCredential in modules/nixos/matrix.nix;
       # LoadCredential is staged by systemd as root before privilege drop, so
       # the source-file ownership does not constrain the client side.
-      # restartUnits propagates secret rotation through two channels: kanidm.service
-      # restarts so kanidm-provision (ExecStartPost) re-uploads the new basic_secret
-      # to kanidm's OAuth2 resource server database; matrix-synapse.service restarts
-      # so the synapse OIDC client picks up the new secret via LoadCredential (which
-      # snapshots at unit-start). Without the kanidm.service restart, the rotated
-      # secret reaches matrix-synapse but kanidm's database still holds the old
-      # secret, breaking OAuth2 token exchange with invalid_client. (memory:
-      # reference_loadcredential-snapshot-staleness).
+      # restartUnits propagates secret rotation through two channels. The restart
+      # of kanidm.service makes kanidm-provision (ExecStartPost) re-upload the new
+      # basic_secret to kanidm's OAuth2 resource server database. The restart of
+      # matrix-synapse.service makes the synapse OIDC client pick up the new secret
+      # via LoadCredential (which snapshots at unit-start). Without the
+      # kanidm.service restart, the rotated secret reaches matrix-synapse but
+      # kanidm's database still holds the old secret, breaking OAuth2 token exchange
+      # with invalid_client. (memory: reference_loadcredential-snapshot-staleness).
       vanixiets.secrets.kanidm-oauth2-synapse = {
         files."secret" = {
           secret = true;

@@ -89,10 +89,10 @@ in
       restrictedIncus = worker: worker.containers.incus == "restricted";
       runtimeDirFor = worker: "/run/user/${toString (account worker).uid}";
       userManager = worker: "user@${toString (account worker).uid}.service";
-      # Where the agent-session collector runs, each worker starts after it,
-      # wanting it so that a switch starting both orders them in one
-      # transaction, then waits for its receiver before the host emits
-      # startup telemetry; Wants, not Requires, so a failed collector costs
+      # Where the agent-session collector runs, each worker starts after it, and
+      # wants it so that a switch starting both orders them in one transaction. The
+      # worker then waits for the collector's receiver before the host emits startup
+      # telemetry. The worker's unit has Wants, not Requires, so a failed collector costs
       # the worker only that wait (darwin-agent-session-telemetry task 15.5).
       agentTelemetry = config.vanixiets.otelCollector.agentTelemetry or false;
       agentCollector = lib.optional agentTelemetry "otel-agent-session.service";
@@ -379,7 +379,7 @@ in
           );
 
           # incus-user serves the incus group, confining each member to its own
-          # restricted project; incus-admin stays out of reach.
+          # restricted project; no worker may be in incus-admin.
           users.groups.incus = lib.mkIf (lib.any restrictedIncus (lib.attrValues workers)) {
             members = map (worker: worker.user) (lib.filter restrictedIncus (lib.attrValues workers));
           };

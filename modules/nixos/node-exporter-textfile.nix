@@ -9,18 +9,20 @@
 # module turns on the textfile collector with that directory and has
 # systemd-tmpfiles create it 0755 for node_exporter's user, so it outlives
 # restarts of node_exporter and of every probe.
+#
 # The directory is under /run, which only a reboot empties, and node_exporter
 # exports every `*.prom` file in it whoever wrote it, so a file whose writer
 # a deploy removed would stay exported, and HostProbeStale would fire on its
-# age. The activation script below, which NixOS runs at boot, before any
-# unit starts, and on switch-to-configuration switch and test, after the
-# units the switch stops have stopped and before it starts the new ones,
-# removes every `*.prom` file in the directory that is not in
-# vanixiets.nodeExporter.textfiles and prints a line for each. A writer's
+# age. The activation script below removes every `*.prom` file in the directory
+# that is not in vanixiets.nodeExporter.textfiles and prints a line for each.
+# NixOS runs the script at boot, before any unit starts. It also runs it on
+# switch-to-configuration switch and test, after the units the switch stops
+# have stopped and before the switch starts the new ones. A writer's
 # temporary file ends in `.tmp` and is left alone. switch-to-configuration
 # boot does not activate, so a writer that a boot switch drops keeps its
 # file until the reboot, which empties /run; until then the running
 # generation still holds that writer.
+#
 # checks.x86_64-linux.node-exporter-textfile runs magnetite's activation
 # script over a planted file no writer declares, and requires it gone, the
 # declared ones and a `.tmp` file kept, and node_exporter no longer

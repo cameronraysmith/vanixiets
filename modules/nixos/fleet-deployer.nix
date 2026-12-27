@@ -5,21 +5,22 @@
 #
 # - Its age and SSH keys are generated here on first start by
 #   fleet-deployer-keys (UMask 0277, so files are 0400 in a 0700 directory)
-#   and never leave the host; only their public halves are committed, to
-#   flake.lib.fleetDeployer.keys and sops/users/fleet-deployer. It makes a
-#   classical age identity (age.key) and a post-quantum one (age-pq.key,
-#   public half age-pq.pub), each only when absent, and assembles
+#   and never leave the host. Only their public halves are committed, to
+#   flake.lib.fleetDeployer.keys and sops/users/fleet-deployer. The service
+#   makes a classical age identity (age.key) and a post-quantum one
+#   (age-pq.key, public half age-pq.pub), each only when absent, and assembles
 #   ageKeyFile from them, post-quantum first. No request hands sops either
 #   identity: a deploy uploads no secret and decrypts none. It
 #   makes one SSH key of each type in sshKeyFiles, each only when absent, so
 #   a new type is added beside the key in use and the deployer can be moved
 #   to it while every target trusts both. The deployer offers offeredKeyFile
 #   alone, through its SSH configuration and fleet-deploy-request's `-i`.
-# - fleet-deployer-keycheck fails, daily and at start, when the keys' modes
-#   or owner differ from what the flake declares, when keys.age is held by
-#   no identity in ageKeyFile or an identity file is missing from it, when
-#   a declared SSH public half is held by none of the key files, or when the
-#   offered key file does not hold keys.ssh.current.
+# - fleet-deployer-keycheck fails, daily and at start, in each of these cases:
+#   - the keys' modes or owner differ from what the flake declares;
+#   - keys.age is held by no identity in ageKeyFile, or an identity file is
+#     missing from ageKeyFile;
+#   - a declared SSH public half is held by none of the key files;
+#   - the offered key file does not hold keys.ssh.current.
 # - fleet-deploy-notify, started by a path unit on requests.jsonl, posts one
 #   message per request to the fleet-deploy topic with the alerter token,
 #   which stays root-only; the request command never holds it (D12). ntfy's

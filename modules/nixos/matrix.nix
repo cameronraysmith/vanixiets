@@ -207,8 +207,8 @@
           # has been retired.
           enable_registration = false;
 
-          # Belt-and-suspenders against upstream-default drift: these declare the
-          # safe values explicitly even when upstream Synapse already defaults to
+          # Guards against upstream-default drift: these declare the safe
+          # values explicitly even when upstream Synapse already defaults to
           # them, so a future minor-version default change cannot silently flip
           # the posture for a public-internet homeserver.
           allow_guest_access = false;
@@ -279,7 +279,7 @@
             };
           };
 
-          # OIDC provider wiring — kanidm IdP.
+          # OIDC provider wiring: kanidm IdP.
           #
           # The client_secret_path consumes a credential populated by
           # LoadCredential below from the kanidm-oauth2-synapse entry of
