@@ -2,8 +2,8 @@
 # its YubiKeys at a workstation (flake.fleet.hosts.<host>.users.<account>
 # .rootKey, lib/host-users.nix). The root identity file stays apart from the
 # default key file because sops loads every identity source it finds, so a
-# root stub there would make every sops call try the YubiKey; and no session
-# variable may point sops at it, for the same reason.
+# root stub there would make every sops call try the YubiKey. For the same
+# reason, no session variable may point sops at the root identity file.
 #
 # The identity file is the stub age-plugin-yubikey wrote for that YubiKey,
 # committed as root-key/<serial>.txt; it names no secret, only the key.

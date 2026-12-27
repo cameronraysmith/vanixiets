@@ -30,7 +30,7 @@
           theme = lib.mkDefault "catppuccin-mocha";
           wrap = lib.mkDefault true;
           # The startup check is a crates.io round trip whose only effect is a
-          # status-bar "vX available" badge, and the badge's only in-tool remedy
+          # status-bar "vX available" badge. The badge's only in-tool remedy
           # is `tuicr update`, which for a store path shells out to
           # `nix profile upgrade` against a profile home-manager does not manage
           # (src/update/install/installation.rs).

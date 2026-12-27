@@ -450,7 +450,7 @@ linearize() {
     # main", but that recipe assumes main has been locally advanced to the
     # linearized tip. This script deliberately does NOT advance main locally
     # (forge handles the merge), so the aggregate bookmark is the right exit
-    # target — it points at the linearized tip and is the developer's current
+    # target: it points at the linearized tip and is the developer's current
     # state until merge.
     echo "exiting development join: jj new ${aggregate}"
     jj_run new "${aggregate}"
@@ -1220,14 +1220,14 @@ run_scenario_subset_conflict() {
 }
 
 # Regression for the dry-run op-log restore bug: a dry run must restore the
-# operation log on EVERY exit path, including a genuine error partway
+# operation log on EVERY exit path, including an error partway
 # through `linearize`, not only the clean-completion and conflict paths.
 # "bad name" (a space is invalid in a jj bookmark name) is syntactically
 # unparseable, so precondition 13's `bookmark_exists` reports "not found"
 # (jj's own `bookmark list` errors on the pattern, and the error is
-# discarded) and the script proceeds into `linearize`, which has already
-# abandoned the join and rebased both chains for real by the time `jj
-# bookmark create "bad name" ...` fails. This forces the same
+# discarded) and the script proceeds into `linearize`. By the time `jj
+# bookmark create "bad name" ...` fails there, `linearize` has already abandoned
+# the join and rebased both chains for real. This forces the same
 # already-mutated-then-failed shape as the reported bug, independent of the
 # --keep-remaining divergence defect exercised by diverged-remaining.
 run_scenario_dry_run_restore_on_failure() {
@@ -1499,7 +1499,7 @@ apply_join_candidate() {
 run_join_candidate_comparison() {
   local mode="$1" prefix="$2" desc="$3" want_parents="$4"; shift 4
   local targets=("$@")
-  # "candidate|expected criterion violations" — the measured outcome, locked in.
+  # "candidate|expected criterion violations": the measured outcome, locked in.
   local specs=(
     "cand1|"
     "cand2|1 2 6"
@@ -1675,7 +1675,7 @@ rev_conflict() {
 
 # Adding a chain that conflicts with an existing join parent. The rebase
 # succeeds and materializes the conflict in [merge]; it does not refuse.
-# [wip] stays EMPTY and keeps its change id — it is marked conflicted only
+# [wip] stays EMPTY and keeps its change id. It is marked conflicted only
 # because it inherits the join's conflict, and `jj status` reports both "no
 # changes" and "unresolved conflicts" at once. Both halves of the cand1 pair
 # behave the same here, unlike the deep-stack case.
@@ -1855,7 +1855,7 @@ scenario_setup_join_preconflicted() {
   jj new -m "current wip" >/dev/null
 }
 
-# Joining k chains that all rewrite one file yields a genuine k-sided conflict,
+# Joining k chains that all rewrite one file yields a true k-sided conflict,
 # and adding another conflicting chain raises the arity rather than degrading.
 run_scenario_join_conflict_nway() {
   local result
@@ -2035,7 +2035,7 @@ join_parent_order() {
     -T 'parents.map(|c| c.bookmarks().map(|b| b.name()).join("/")).join(" ")' 2>/dev/null
 }
 
-# Parent bookmarks as the revset yields them — canonical, NOT stored order.
+# Parent bookmarks as the revset yields them, in canonical and NOT in stored order.
 join_parent_revset_order() {
   jj --ignore-working-copy log -r 'parents(@-)' --no-graph \
     -T 'bookmarks.join(",") ++ " "' 2>/dev/null | sed 's/ $//'
@@ -2065,7 +2065,7 @@ scenario_setup_join_sideorder() {
 
 # :ours resolves to the FIRST conflicting parent in stored order, :theirs to the
 # second. Reversing the construction order reverses the winner while the revset
-# view stays byte-identical — that is the trap, asserted directly.
+# view stays byte-identical. That is the trap, asserted directly.
 run_scenario_join_side_order() {
   local spec result=""
   # "construction order|tool|expected surviving chain"
@@ -2353,10 +2353,10 @@ run_scenario_join_stored_order() {
 # does not report its stored parent order, and this script already demonstrates
 # the divergence whenever the aggregate bookmark does not sort first. The
 # aggregate always shares its commit with the last --order chain (the
-# aggregate bookmark is created at that chain's tip), so the description's
-# entry for that parent carries both names, comma-joined with no space,
-# because the description is read back from the commit's actual parents
-# rather than the intended argument list. If the convention is ever changed
+# aggregate bookmark is created at that chain's tip), and the description is
+# read back from the join's actual parents rather than the intended argument
+# list. The description's entry for that shared parent therefore carries both
+# names, comma-joined with no space. If the convention is ever changed
 # to describe in stored order, this test should fail and be updated
 # deliberately.
 run_scenario_join_desc_vs_stored() {

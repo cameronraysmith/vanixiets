@@ -7,11 +7,11 @@ dependencies:
     # (virtual-subdirectory dependencies, as obra/superpowers in
     # planning-and-development), so apm deploys each skill flat. Every line
     # shares one full 40-char SHA; the apm-deps guard fails evaluation
-    # otherwise, and the apm-deps download fails unless these skills plus the
-    # withheld ones listed in pkgs/by-name/apm-skills-compose/deps.nix
-    # (autosync-ic-skills and autoupgrade-icp-cli, which install SessionStart
-    # hooks that self-update skills or the icp toolchain) equal upstream
-    # skills/ at that commit.
+    # otherwise. The apm-deps download fails unless these skills plus the
+    # withheld ones equal upstream skills/ at that commit. The withheld ones,
+    # autosync-ic-skills and autoupgrade-icp-cli, are listed in
+    # pkgs/by-name/apm-skills-compose/deps.nix; they install SessionStart hooks
+    # that self-update skills or the icp toolchain.
     - dfinity/icskills/skills/agent-web-identity#429a3cb161b95c71e2699358bad772a13ac196a0
     - dfinity/icskills/skills/buy-cycles#429a3cb161b95c71e2699358bad772a13ac196a0
     - dfinity/icskills/skills/caffeine-app#429a3cb161b95c71e2699358bad772a13ac196a0

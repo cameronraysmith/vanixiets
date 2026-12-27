@@ -1,11 +1,10 @@
-# AI agent documentation generation
-# Generates ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.factory/AGENTS.md,
-# ~/.gemini/GEMINI.md, ~/.hermes/SOUL.md, ~/.omp/agent/AGENTS.md,
-# ~/.config/crush/CRUSH.md, and ~/.config/opencode/AGENTS.md (plus pi via
-# programs.pi-coding-agent.context)
-# from the fragments and budgets of flake.lib.agentContext, and
-# ~/.omp/agent/RULES.md from the lines of the same fragments that their
-# frontmatter lists under ompSubagentRules
+# Generates the AI agents' context files from the fragments and budgets of
+# flake.lib.agentContext. These are ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md,
+# ~/.factory/AGENTS.md, ~/.gemini/GEMINI.md, ~/.hermes/SOUL.md,
+# ~/.omp/agent/AGENTS.md, ~/.config/crush/CRUSH.md, and
+# ~/.config/opencode/AGENTS.md (plus pi via programs.pi-coding-agent.context).
+# Generates ~/.omp/agent/RULES.md from the lines of the same fragments that
+# their frontmatter lists under ompSubagentRules.
 { config, ... }:
 let
   inherit (config.flake.lib) agentContext;
@@ -15,12 +14,12 @@ let
       inherit (config.programs.agents-md) profile;
 
       # Strip an *.instructions.md fragment's leading YAML frontmatter block
-      # (delimited by a "---" line immediately at the start of the file and
-      # the next "---" line) before concatenation, since apm's own compiler
-      # elides frontmatter and this generator must reproduce that behavior
-      # without depending on apm. Fails loudly, via `throw`, rather than
-      # silently emitting frontmatter when a fragment lacks the expected
-      # delimiters.
+      # before concatenation, since apm's own compiler elides frontmatter and
+      # this generator must reproduce that behavior without depending on apm.
+      # The block is delimited by a "---" line immediately at the start of the
+      # file and the next "---" line. The function fails loudly, via `throw`,
+      # rather than silently emitting frontmatter when a fragment lacks the
+      # expected delimiters.
       splitFragment =
         path:
         let
@@ -101,12 +100,12 @@ let
       fragments = map fragmentPath agentContext.fragments;
     in
     {
-      # Two omp hazards worth recording here rather than fixing: omp
+      # Two omp hazards worth recording here rather than fixing. First, omp
       # resolves exactly one user-level context file by provider priority,
       # and since 18.1.5 it reads ~/.claude and ~/.codex only when opted in
-      # through enabledProviders, so its user-level file is
-      # ~/.omp/agent/AGENTS.md (priority 100) rather than ~/.claude/CLAUDE.md.
-      # Omp's containment de-duplication also drops the user-level file
+      # through enabledProviders. Its user-level file is therefore
+      # ~/.omp/agent/AGENTS.md (priority 100), not ~/.claude/CLAUDE.md.
+      # Second, omp's containment de-duplication drops the user-level file
       # entirely when a project file's full paragraph sequence contains it,
       # so a project-level context file must never be a superset of this one.
       programs.agents-md = {

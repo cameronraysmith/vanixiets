@@ -397,9 +397,10 @@ in
               # Fast path, taken before any fork: the stamp records the key bytes this
               # hook last acted on and whether that attempt succeeded. Comparing raw
               # bytes rather than a hash keeps this to a stat, a read and a string
-              # compare, which matters because this runs before every tool call; it
-              # also keeps normalization solely in seed-age-key, so the two cannot
-              # disagree about whether a key changed.
+              # compare, which matters because this runs before every tool call.
+              # Comparing raw bytes also keeps normalization solely in seed-age-key,
+              # so this hook and seed-age-key cannot disagree about whether a key
+              # changed.
               if [ -r "$stamp" ]; then
                 { read -r status; IFS= read -r -d "" stamped; } < "$stamp" || true
                 if [ "$stamped" = "$SOPS_AGE_KEY" ]; then

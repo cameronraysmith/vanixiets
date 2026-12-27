@@ -1,9 +1,11 @@
-# The judge every darwin machine check asserts: no per-account preference is
-# left to nix-darwin, which writes it for the admin account only; every
-# attached home imports mac-defaults; every current-host key a home writes is
-# a keyboard modifier mapping of NSGlobalDomain; and every application tile of
-# each home's Dock is a table application that its Mac installs, so no Dock
-# shows a placeholder for a missing application.
+# The judge every darwin machine check asserts. It requires that:
+# - no per-account preference is left to nix-darwin, which writes it for the
+#   admin account only;
+# - every attached home imports mac-defaults;
+# - every current-host key a home writes is a keyboard modifier mapping of
+#   NSGlobalDomain;
+# - every application tile of each home's Dock is a table application that its
+#   Mac installs, so no Dock shows a placeholder for a missing application.
 { config, lib, ... }:
 let
   inherit (config.flake.lib) macApplications;

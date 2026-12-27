@@ -45,9 +45,10 @@ let
       # be one too). Once ~/.gitconfig exists, the launcher's probe
       # `git config --global --get user.name|user.email` reads only that file,
       # and when either is empty it writes the connected account's identity,
-      # which then overrides the profile's author; so the file carries the
-      # profile's user.name and user.email and nothing else. Signing and every
-      # other setting stay in the home-manager file, which git still reads.
+      # which then overrides the profile's author. The file ~/.gitconfig
+      # therefore carries the profile's user.name and user.email and nothing
+      # else. Signing and every other setting stay in the home-manager file,
+      # which git still reads.
       home.activation.gitconfigAuthor =
         let
           git = lib.getExe config.programs.git.package;

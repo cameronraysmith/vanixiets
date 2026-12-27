@@ -486,9 +486,9 @@ cmd_log() {
     return 0
   fi
   # A missing log body is two different situations, which the table-of-contents
-  # endpoint separates: 200 with an empty derivation list for an attribute that
-  # never produced a log (cached, or built on this machine), against 404
-  # "unknown attribute" for one that is not in the build at all.
+  # endpoint separates. It answers 200 with an empty derivation list for an
+  # attribute that never produced a log (cached, or built on this machine), and
+  # 404 "unknown attribute" for one that is not in the build at all.
   status=$(req_soft "$(repo_path "/builds/$build/logs/$(enc "$attr")")" |
     jq -r '.status // "unknown"') || attr_missing "$build" "$attr"
   printf 'Note: %s produced no log in build %s (status: %s).\n' \

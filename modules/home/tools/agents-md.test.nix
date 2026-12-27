@@ -2,7 +2,7 @@
 # home-manager aspects agents-md and agent-context write it.
 #
 # The judge reads the marks from the fragments with a YAML parser of its own
-# rather than from the generator's result, and must refuse four altered
+# rather than from the generator's result. It must refuse four altered
 # copies: a rule missing, the budget exceeded, a line twice, and the scope
 # that keeps the file out of top-level sessions removed.
 { config, ... }:

@@ -7,7 +7,7 @@
 # Droid, Gemini, Hermes, omp, Crush, and Opencode.
 #
 # Catches accidental rename or removal of any vendor's config file path
-# during refactoring — failures of that kind would silently drop a vendor's
+# during refactoring. A failure of that kind would silently drop a vendor's
 # config without any other check noticing.
 { config, ... }:
 {

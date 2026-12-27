@@ -21,8 +21,8 @@ in
       nodeEnv.RAD_HOME = radHome;
       # radicle-node 1.10.3 spins a core on any peer that resets or half-closes
       # its connection, until the stale-peer reaper drops that peer about two
-      # minutes later (fixed by heartwood commit 2f930e3561, in no release yet),
-      # so the node runs on every other version only.
+      # minutes later. The node therefore runs only on other versions; the fix,
+      # heartwood commit 2f930e3561, is in no release yet.
       nodeRuns = pkgs.radicle-node.version != "1.10.3";
     in
     {
@@ -42,8 +42,9 @@ in
             # (radicle-node main.rs:343) and keep their reconnect backoff. In dynamic
             # mode 1.10.3 redials gossip-learned addresses with no backoff, and an
             # IPv6 address stored with type dns never records its attempt
-            # (store.rs:350-366), so on a host without an IPv6 route the node spins a
-            # core, floods the journal and cannot reach SIGTERM until it is killed.
+            # (store.rs:350-366). On a host without an IPv6 route the node therefore
+            # spins a core, floods the journal and cannot reach SIGTERM until it is
+            # killed.
             peers.type = "static";
           };
 

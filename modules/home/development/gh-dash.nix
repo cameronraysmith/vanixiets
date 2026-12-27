@@ -1,8 +1,8 @@
 # gh-dash, a GitHub dashboard TUI. Enabling the home-manager module rather than
-# listing the package in modules/home/development/tools.nix
-# nix-manages $XDG_CONFIG_HOME/gh-dash/config.yml — until now gh-dash's own
-# default dump, written by createConfigFileIfMissing on first run — and registers
-# gh-dash as a `gh` extension. Keys left unset stay at gh-dash's compiled-in
+# listing the package in modules/home/development/tools.nix nix-manages
+# $XDG_CONFIG_HOME/gh-dash/config.yml and registers gh-dash as a `gh` extension.
+# Without the module, gh-dash writes its own default dump there on first run
+# (createConfigFileIfMissing). Keys left unset stay at gh-dash's compiled-in
 # defaults.
 #
 # Split across two aggregates because the tuicr review binding calls `tuicr` and
@@ -51,16 +51,18 @@ in
     # cannot express that: MergePR (internal/tui/components/tasks/pr.go) hardcodes
     # `gh pr merge <N> -R <repo>` with no flags. Our default-branch rulesets
     # require nixbot/nix-eval, nixbot/nix-build, nixbot/effects, and the App's
-    # gitea-mq, so a fresh PR is BLOCKED and gh's canMerge (pkg/cmd/pr/merge in
-    # cli/cli) refuses with "add the `--auto` flag" — gh-dash then reports the
-    # failure. gitea-mq is also not GitHub's native merge queue, so gh's
-    # isMergeQueueEnabled path never fires and `--auto` stays the enqueue signal.
+    # gitea-mq, so a fresh PR is BLOCKED. For such a PR gh's canMerge
+    # (pkg/cmd/pr/merge in cli/cli) refuses with "add the `--auto` flag", and
+    # gh-dash then reports the failure. gitea-mq is also not GitHub's native merge
+    # queue, so gh's isMergeQueueEnabled path never fires and `--auto` stays the
+    # enqueue signal.
     #
-    # Custom bindings are matched before built-ins (internal/tui/ui.go), so `m`
-    # shadows the built-in merge with the enqueue that actually works, and `M`
-    # covers the registered-stack case, where auto-merge on any member is
-    # forbidden and the merge-queue label on the topmost PR is the authorization.
-    # Both are non-interactive: one keystroke is a merge authorization.
+    # Custom bindings are matched before built-ins (internal/tui/ui.go).
+    # Therefore `m` shadows the built-in merge with the enqueue that actually
+    # works, and `M` covers the registered-stack case, where auto-merge on any
+    # member is forbidden and the merge-queue label on the topmost PR is the
+    # authorization. Both are non-interactive: one keystroke is a merge
+    # authorization.
     #
     # mkDefault on both this set and the tuicr set below keeps them at equal
     # priority so the module system merges them key by key; a plain set here

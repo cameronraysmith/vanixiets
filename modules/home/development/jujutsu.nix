@@ -214,7 +214,6 @@ let
             write-change-id-header = true;
           };
 
-          # Snapshot settings control automatic file tracking and size limits
           # auto-track options:
           #   "all()" - automatically track all new files (default, like git without .gitignore)
           #   "none()" - require explicit `jj file track <file>` for each file (like git add)

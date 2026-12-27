@@ -8,7 +8,7 @@
 # a fresh branch worktree-<name>. In a jj-managed repository, setting
 # CLAUDE_JJ_WORKSPACE_ISOLATION=1 selects a jj workspace at that path instead.
 # jj 0.46.0 and later colocates that workspace by default (a git worktree with
-# .git beside .jj), keeping flake fidelity; a non-colocated jj workspace has no
+# .git beside .jj), keeping flake fidelity. A non-colocated jj workspace has no
 # .git, so nix flake evaluation there degrades to a revisionless path: source
 # (jj-vcs/jj#4436).
 #
