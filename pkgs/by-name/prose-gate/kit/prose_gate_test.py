@@ -224,6 +224,13 @@ class Gate(unittest.TestCase):
                 self.assertEqual({int(line) for _, line, _ in found}, {old.count("\n") + 1})
                 self.assertIn(rule, {r for *_, r in found})
 
+    def test_more_texts_than_one_command_can_name(self):
+        name = "long" * 60 + ".py"
+        lines = 10_000
+        text = "".join(f"x{i} = {i}\n# It stops.\n" for i in range(lines))
+        self.commit(**{name: "# It is a robust disk.\n" + text + "x = 0\n# It is a robust disk.\n"})
+        self.assert_findings(self.gate(), [(name, 1, "Prose.Overused"), (name, 2 * lines + 3, "Prose.Overused")])
+
     def test_only_what_a_merge_adds_itself_is_judged(self):
         self.commit(**{"a.md": "It stops.\n"})
         self.git("checkout", "-q", "-b", "side", "HEAD^")
