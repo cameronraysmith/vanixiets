@@ -9,6 +9,11 @@ option.
 
 The service is parked on cinnabar because it is not in use.
 Setting `enable = true` for cinnabar in `modules/clan/inventory/services/hermes-agent.nix` and running `just docs topology-generate` switches it back on (`checks.x86_64-linux.fleet-topology-fresh` fails until the recipe has run); the option's description says what parking removes and what it leaves alone.
+At its first start, check that both units are active, that the bot answers a message, that it transcribes a voice message, and that `journalctl -u hermes-agent -u hermes-agent-dashboard` shows no error about `/dev`.
+Both units run with `PrivateDevices = true`, which hides sound cards, GPUs and every other physical device.
+A tool that the agent starts inside a unit therefore cannot make a tunnel or a virtual machine, because `/dev/net/tun` and `/dev/kvm` are gone; that is intended, not a fault.
+If hermes needs such a device one day, `PrivateDevices = false;` in that unit's `serviceConfig` in `flake-module.nix` takes the setting back.
+The same change must remove the unit from `wanted.unitsWithPrivateDevices` in the inventory file above, because `checks.x86_64-linux.nixos-cinnabar` otherwise fails.
 
 ## What the module does
 

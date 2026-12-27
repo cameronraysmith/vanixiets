@@ -2,7 +2,8 @@
 # judge that everything of the service on its host follows the role's `enable`.
 # With the `hermes` label published (flake.lib.publishedServices, computed
 # from `enable`) the units, activation steps, caddy sites and mesh names all
-# exist; with it parked none does. The generators are declared either way.
+# exist, and both services have PrivateDevices; with it parked none of these
+# does. The generators are declared either way.
 # checks.x86_64-linux.hermes-agent-obligations runs the judge over fixtures.
 { config, lib, ... }:
 let
@@ -15,6 +16,10 @@ let
 
   wanted = {
     units = [
+      "hermes-agent"
+      "hermes-agent-dashboard"
+    ];
+    unitsWithPrivateDevices = [
       "hermes-agent"
       "hermes-agent-dashboard"
     ];
@@ -72,6 +77,13 @@ let
           "paths"
           "sockets"
         ]
+      );
+      unitsWithPrivateDevices = hermesIn (
+        lib.attrNames (
+          lib.filterAttrs (
+            _: service: service.serviceConfig.PrivateDevices or false == true
+          ) hostConfig.systemd.services
+        )
       );
       activationSteps = hermesIn (lib.attrNames hostConfig.system.activationScripts);
       sites = siteIn (lib.attrNames hostConfig.services.caddy.virtualHosts);
