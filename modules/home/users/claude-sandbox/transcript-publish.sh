@@ -69,9 +69,18 @@ elif [ "$leaks" != 0 ]; then
   exit 0
 fi
 
-url=$(git -C "${cwd:-.}" remote get-url --push origin 2>/dev/null)
-if [ -z "$url" ]; then
-  record "key=$key pushed=no reason=no-origin cwd=$cwd"
+# The address as configured: `git remote get-url` gives it after insteadOf.
+url=$(git -C "${cwd:-.}" config --get remote.origin.pushurl 2>/dev/null ||
+  git -C "${cwd:-.}" config --get remote.origin.url 2>/dev/null)
+case ${url%.git} in
+  https://github.com/cameronraysmith/vanixiets | git@github.com:cameronraysmith/vanixiets | ssh://git@github.com/cameronraysmith/vanixiets) ;;
+  *)
+    record "key=$key pushed=no reason=other-origin cwd=$cwd"
+    exit 0
+    ;;
+esac
+if [ ! -e "$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)/modules/lib/_fleet-source.nix" ]; then
+  record "key=$key pushed=no reason=other-repository cwd=$cwd"
   exit 0
 fi
 checkout=$(git -C "$cwd" rev-parse HEAD 2>/dev/null)

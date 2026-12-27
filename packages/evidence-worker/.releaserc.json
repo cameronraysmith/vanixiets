@@ -1,0 +1,3 @@
+{
+  "extends": "../../modules/apps/release/own-repository-only.cjs"
+}

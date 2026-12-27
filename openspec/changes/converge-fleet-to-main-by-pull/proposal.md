@@ -104,8 +104,8 @@ Revised on 2026-12-23, after a review of the whole plan, a runtime test of 2026-
 ## Impact
 
 - New:
-  - the branches `deploy`, `deploy-proposed` and `deploy-signed`, and rulesets on GitHub that let only the effect's App move the first two;
-  - the effect `advance-deploy` (on `main`, and scheduled), which holds no signing key;
+  - the branches `deploy` and `deploy-proposed`, and rulesets on GitHub that let the operator and the effect's App write the first, only the App the second, and nobody move either back;
+  - the effect `advance-deploy` (on `main`), which holds no signing key;
   - the release command the operator runs at a workstation with a steering key;
   - `modules/system/fleet-convergence.nix` (comin and the gate, NixOS and darwin);
   - a lock-wrapped `nix` for comin's evaluating commands on NixOS (`flake.lib`, beside the `nix-eval-jobs` lock wrapper);

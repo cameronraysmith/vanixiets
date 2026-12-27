@@ -155,6 +155,7 @@ fi
 # exercising the git fallback against the live worktree.
 repo_root="${RELEASE_REPO_ROOT:-$(vanixiets-root 2>/dev/null || pwd)}"
 cd "$repo_root"
+vanixiets-root --own release
 
 if [ ! -d "$package_path" ]; then
   printf 'error: package path %q does not exist relative to %s\n' \

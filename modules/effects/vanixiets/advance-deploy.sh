@@ -1,27 +1,14 @@
 # Body of the advance-deploy effect program (./advance-deploy.nix), which
-# prepends the commit identity, the repository as $remote and $slug, the
-# allowed-signers file and ./github-app-token.sh. argv: propose --rev <commit>,
-# for the run on a push to main, or move, for the scheduled run. It
-# mints an App token narrowed to contents write and runs advance-deploy
-# against the repository with it, the token reaching git as a header through
-# git's environment configuration, never in a URL git could print.
+# prepends the commit identity, the repository as $remote and $slug, and
+# ./github-app-token.sh. argv: propose --rev <commit>. It mints an App token
+# narrowed to contents write and runs advance-deploy against the repository
+# with it, the token reaching git as a header through git's environment
+# configuration, never in a URL git could print.
 
-usage() {
+if [ $# != 3 ] || [ "$1 $2" != "propose --rev" ]; then
   echo "usage: advance-deploy-effect propose --rev <commit>" >&2
-  echo "       advance-deploy-effect move" >&2
   exit 2
-}
-case "${1-}" in
-  propose)
-    { [ $# = 3 ] && [ "$2" = --rev ]; } || usage
-    run=(propose --rev "$3")
-    ;;
-  move)
-    [ $# = 1 ] || usage
-    run=(move --allowed-signers "$allowed_signers")
-    ;;
-  *) usage ;;
-esac
+fi
 owner="${slug%%/*}"
 repo="${slug#*/}"
 
@@ -35,5 +22,5 @@ export GIT_CONFIG_VALUE_0="Authorization: Basic $basic"
 unset basic
 
 status=0
-advance-deploy "${run[@]}" --remote "$remote" || status=$?
+advance-deploy "$@" --remote "$remote" || status=$?
 exit "$status"

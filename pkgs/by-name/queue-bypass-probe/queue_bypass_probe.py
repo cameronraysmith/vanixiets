@@ -1,12 +1,14 @@
-"""queue-bypass-probe <repositories.json> <state.json> <out.prom>
+"""queue-bypass-probe <repositories.json> <state.json> <out.prom> [<owner/name>...]
 
 Compares the pushes to main that GitHub reported to nixbot with the commits
 gitea-mq landed, both read from this host's journal; journalctl comes from the
 caller's PATH. repositories.json maps GitHub's repository id to owner/name.
+Of the repositories named after the files it also reports every pushed tag.
 
 A repository counts from the first landing on: before it, every push to its
-main is an ordinary one. A line that cannot be read is passed over, printed
-and counted in vanixiets_queue_bypass_unread_lines, for this run alone.
+main is an ordinary one; its tags count from the first run on. A line that
+cannot be read is passed over, printed and counted in
+vanixiets_queue_bypass_unread_lines, for this run alone.
 """
 
 import datetime
@@ -26,6 +28,7 @@ LANDED_BEFORE = 3600
 LANDED = re.compile(r'^time=(\S+) .*msg="batch landed".* sha=([0-9a-f]{40})( |$)')
 # GitHub merges a native stack itself, into commits the queue never names.
 STACK = ' via="stack merge"'
+TAG_KEPT = 2 * 86400
 
 
 def journal(unit, since, pattern):
@@ -52,7 +55,7 @@ def write(path, text):
 
 
 def main():
-    repositories_file, state_file, prom = sys.argv[1:]
+    repositories_file, state_file, prom, *tagged = sys.argv[1:]
     with open(repositories_file) as f:
         repositories = json.load(f)
     now = time.time()
@@ -62,6 +65,8 @@ def main():
     except FileNotFoundError:
         state = {"until": now - FIRST_LOOK, "served": [], "outside": {}}
     until = now - SETTLE
+    # A state written before tags were reported has none.
+    tags = {tuple(key): at for *key, at in state.get("tags", []) if at > now - TAG_KEPT}
 
     unread = []
     landed, stacks = set(), []
@@ -79,8 +84,13 @@ def main():
             event = json.loads(line)
             repository = repositories.get(event["repo_id"])
             at = seconds(event["ts"])
-            if repository and event["pr"] is None and event["branch"] == "main" and state["until"] < at <= until:
-                pushes.append((at, repository, event["sha"]))
+            # `branch` holds a pushed tag's name too, which may be "main".
+            tag = event.get("tag")
+            if repository and event["pr"] is None and state["until"] < at <= until:
+                if tag is not None and repository in tagged:
+                    tags[repository, tag, event["sha"]] = at
+                if tag is None and event["branch"] == "main":
+                    pushes.append((at, repository, event["sha"]))
         except (AttributeError, KeyError, TypeError, ValueError):
             unread.append(line)
     for line in unread:
@@ -92,6 +102,7 @@ def main():
         elif repository in state["served"]:
             state["outside"][repository] = {"commit": sha, "time": at}
     state["until"] = until
+    state["tags"] = [[*key, at] for key, at in tags.items()]
 
     name = "vanixiets_queue_outside_push_timestamp_seconds"
     series = [
@@ -100,6 +111,12 @@ def main():
     ]
     unread_name = "vanixiets_queue_bypass_unread_lines"
     series.append(f"# HELP {unread_name} Journal lines the last run could not read.\n# TYPE {unread_name} gauge\n{unread_name} {len(unread)}\n")
+    tag_name = "vanixiets_tag_push_timestamp_seconds"
+    series.append(f"# HELP {tag_name} When a tag was pushed to a repository whose tags are reported.\n# TYPE {tag_name} gauge\n")
+    for (repository, tag, sha), at in sorted(tags.items()):
+        # git allows a quote in a tag's name, but no backslash or newline.
+        quoted = tag.replace('"', '\\"')
+        series.append(f'{tag_name}{{repository="{repository}",tag="{quoted}",commit="{sha}"}} {at:.0f}\n')
     write(prom, f"# HELP {name} When main last moved to a commit the merge queue did not land.\n# TYPE {name} gauge\n" + "".join(series))
     write(state_file, json.dumps(state))
 

@@ -214,33 +214,18 @@ in
         };
       };
 
-      advance-deploy =
-        let
-          run = args: {
-            inherit args;
-            lock = "advance-deploy";
-            secrets = [
-              "FLAKE_UPDATER_APP_ID"
-              "FLAKE_UPDATER_PRIVATE_KEY"
-            ];
-          };
-        in
-        {
-          program = config.apps.advance-deploy-effect.program;
-          rehearsals = [ config.checks.advance-deploy-rehearsal ];
-          triggers = {
-            main = run [ "propose" ];
-            # nixbot builds a push to deploy-signed (nixbot.toml
-            # build_branches), the hand-in of a release.
-            buildFinished = run [ "move" ] // {
-              when.branches = [ "deploy-signed" ];
-            };
-            # For a hand-in whose event was lost.
-            schedule = run [ "move" ] // {
-              when.minute = 0;
-            };
-          };
+      advance-deploy = {
+        program = config.apps.advance-deploy-effect.program;
+        rehearsals = [ config.checks.advance-deploy-rehearsal ];
+        triggers.main = {
+          args = [ "propose" ];
+          lock = "advance-deploy";
+          secrets = [
+            "FLAKE_UPDATER_APP_ID"
+            "FLAKE_UPDATER_PRIVATE_KEY"
+          ];
         };
+      };
     }
   );
 }

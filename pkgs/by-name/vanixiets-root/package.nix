@@ -54,6 +54,14 @@
 
               mkdir none
               if (cd none && vanixiets-root) 2>/dev/null; then echo "outside a repository it succeeds" >&2; exit 1; fi
+
+              for place in alone alone/deep/er none; do
+                (cd "$place" && vanixiets-root --own test) || { echo "--own refuses in $place" >&2; exit 1; }
+              done
+              for place in holder holder/apps holder/platform/vanixiets holder/platform/vanixiets/deep/er; do
+                if (cd "$place" && vanixiets-root --own test) 2>err; then echo "--own passes in $place" >&2; exit 1; fi
+                grep -q '^test: refused, nothing was done: ' err
+              done
               touch "$out"
             '';
       };

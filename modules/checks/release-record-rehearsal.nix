@@ -43,7 +43,30 @@ let
         "all-released"
         "names-no-main"
         "other-key"
+        "joined"
+        "moved-address"
       ];
+    };
+    first-parents-recorded = {
+      program = [
+        ''"rev-list", "--topo-order"''
+        ''"rev-list", "--first-parent", "--topo-order"''
+      ];
+      fails = [ "joined" ];
+    };
+    first-parents-counted = {
+      program = [
+        ''"rev-list", "--count"''
+        ''"rev-list", "--first-parent", "--count"''
+      ];
+      fails = [ "joined" ];
+    };
+    old-address-kept = {
+      program = [
+        "    git(\"config\", \"remote.origin.url\", remote)\n"
+        ""
+      ];
+      fails = [ "moved-address" ];
     };
     recorded-again = {
       program = [
@@ -54,6 +77,7 @@ let
         "printed-again"
         "again"
         "all-released"
+        "moved-address"
       ];
     };
     author-time = {
@@ -67,6 +91,8 @@ let
         "all-released"
         "names-no-main"
         "other-key"
+        "joined"
+        "moved-address"
       ];
     };
     head-once = {
@@ -77,6 +103,7 @@ let
       fails = [
         "again"
         "all-released"
+        "moved-address"
       ];
     };
     side-commits-counted = {
@@ -90,6 +117,7 @@ let
         "all-released"
         "names-no-main"
         "other-key"
+        "moved-address"
       ];
     };
     known-release-forgotten = {
@@ -211,6 +239,10 @@ in
             Main: $m4
             Servers: all at once" 6 "$r2" "$m4")
             steeringless=$(release unlisted 6 "$m1")
+            # A commit that is no release, whose first parent is the older
+            # release, and a release on top of it.
+            joining=$(commit none stray 6 "$r1" "$r2")
+            joined=$(release steering 7 "$m4" "$joining")
             r3=$(release steering 6 "$m3" "$nameless")
 
             fail() { echo "$1" >>"$dir/failed"; echo "$name: $1: $2"; }
@@ -218,7 +250,7 @@ in
             deploy() { git -C "$dir/origin.git" update-ref refs/heads/deploy "$1"; }
             run() {
               status=0
-              said=$("$prog" --remote "file://$dir/origin.git" --allowed-signers allowed --state "$dir/state" \
+              said=$("$prog" --remote "file://''${remote:-$dir/origin.git}" --allowed-signers allowed --state "$dir/state" \
                 --releases "$dir/releases.jsonl" --heads "$dir/heads.jsonl" 2>&1) || status=$?
             }
             row() { echo "$1 $2 $3 2026-12-01T0$4:00:00.000000Z"; }
@@ -267,6 +299,23 @@ in
               deploy "$r3"
               run
               holds names-no-main "$r3:1:08" "$(row "$r1" "$m1" 1 4)" "$(row "$r3" "$m3" 3 6)"
+
+              fresh
+              deploy "$joined"
+              run
+              holds joined "$joined:0:" "$(row "$r1" "$m1" 1 4)" "$(row "$r2" "$m2" 2 5)" "$(row "$joined" "$m4" 4 7)"
+
+              # The repository goes to another address, and another one stands
+              # at the old.
+              fresh
+              deploy "$r1"
+              run
+              cp -r "$dir/origin.git" "$dir/elsewhere.git"
+              git -C "$dir/elsewhere.git" update-ref refs/heads/deploy "$r2"
+              remote=$dir/elsewhere.git run
+              holds moved-address "$r1:3:02 $r2:2:03" "$(row "$r1" "$m1" 1 4)" "$(row "$r2" "$m2" 2 5)"
+              deploy "$r3"
+              run
 
               mv "$dir/origin.git" "$dir/away.git"
               touch "$dir/state/last-read"

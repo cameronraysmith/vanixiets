@@ -12,6 +12,7 @@
   openssh,
   comment-gate,
   prose-gate,
+  vanixiets-root,
 }:
 let
   tools = [
@@ -19,6 +20,7 @@ let
     git
     gh
     openssh
+    vanixiets-root
   ];
 
   source = builtins.readFile ./publish.py;
@@ -224,6 +226,13 @@ let
     prose-gate-skipped = {
       program = mutant "prose-gate-skipped" [ "in GATES:" ] [ "in GATES[:1]:" ];
       test = "test_prose_gate_blocks_before_anything_is_pushed";
+    };
+    publishes-another-repository = {
+      program =
+        mutant "publishes-another-repository"
+          [ "\"--own\", args.command]).returncode != 0:" ]
+          [ "\"--own\", args.command]).returncode == 7:" ];
+      test = "test_refuses_in_a_directory_of_another_repository";
     };
     tip-only = {
       program = mutant "tip-only" [ "judge_commits(judged)" ] [ "judge_commits(judged[-1:])" ];

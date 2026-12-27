@@ -320,7 +320,6 @@ in
         };
         defaultWhen = { };
         liveFinished = [
-          "advance-deploy"
           "browser-evidence"
         ];
         livePullRequest = [
@@ -329,7 +328,6 @@ in
           "release-packages"
         ];
         liveFinishedWhen = {
-          advance-deploy.branches = [ "deploy-signed" ];
           browser-evidence.status = [ "failed" ];
         };
         livePullRequestHasWhen = false;
@@ -367,10 +365,7 @@ in
         };
         scheduleLock = "scheduled";
         scheduleSecretsMap.CLOUDFLARE_API_TOKEN = "CLOUDFLARE_API_TOKEN";
-        liveSchedules = [
-          "advance-deploy"
-        ]
-        ++ flakeUpdateNames;
+        liveSchedules = flakeUpdateNames;
         # hercules-ci-effects' typed `when` option normalises the declared
         # schedules: hour becomes a list and an unset day field null. These
         # are the values nixbot reads, and it reads a null day field as every
@@ -584,17 +579,10 @@ in
           "FLAKE_UPDATER_APP_ID"
           "FLAKE_UPDATER_PRIVATE_KEY"
         ];
-        advance-deploy =
-          lib.genAttrs
-            [
-              "main"
-              "buildFinished"
-              "schedule"
-            ]
-            (_: [
-              "FLAKE_UPDATER_APP_ID"
-              "FLAKE_UPDATER_PRIVATE_KEY"
-            ]);
+        advance-deploy.main = [
+          "FLAKE_UPDATER_APP_ID"
+          "FLAKE_UPDATER_PRIVATE_KEY"
+        ];
         pull-request-notes.main = [
           "FLAKE_UPDATER_APP_ID"
           "FLAKE_UPDATER_PRIVATE_KEY"

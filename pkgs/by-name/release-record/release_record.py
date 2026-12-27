@@ -3,13 +3,15 @@
 Usage:
   release-record --remote URL --allowed-signers FILE --state DIR --releases FILE --heads FILE
 
-The releases on `deploy` are the commits of its first-parent line that are not
-on main, verify against FILE and name one Main: commit. Each is appended to
+The releases on `deploy` are the commits it holds that are not on main, verify
+against FILE and name one Main: commit. Each is appended to
 the releases file once, as
   {"release", "commit", "position", "ts"}
-where `commit` is its Main: commit, `position` its place on that line counted
-from the first release, and `ts` the commit time its signer's machine set.
-`position` orders releases, because a signer's clock can be wrong. Every run
+where `commit` is its Main: commit, `position` the number of
+`deploy`'s own commits it holds, itself included, and `ts` the commit time its signer's machine set.
+`position` orders releases, because a signer's clock can be wrong, and counts
+along every parent, because a commit that is no release can have an older
+release as its first. Every run
 that finds the branch also appends its head to the heads file, as
   {"head", "unreleased", "unreleased_since", "ts"}
 with this host's time, after the releases, so a head that is a release is never
@@ -62,6 +64,8 @@ def open_clone(remote, state):
         git("clone", "--quiet", "--bare", "--filter=tree:0", "--no-tags", "--single-branch", "--branch", "main", "-c", "gc.autoDetach=false", remote, partial)
         os.rename(partial, repository)
     os.environ["GIT_DIR"] = repository
+    # The clone outlives a change of the remote's address.
+    git("config", "remote.origin.url", remote)
 
 
 def print_once(refused, commit, why):
@@ -91,8 +95,8 @@ def record(remote, allowed_signers, state, releases, heads):
     known = pathlib.Path(releases).read_text() if os.path.exists(releases) else ""
     refused = pathlib.Path(state, "refused")
     released = None
-    line = out("rev-list", "--first-parent", "--reverse", head, "--not", "refs/heads/main").split()
-    for position, commit in enumerate(line, 1):
+    line = out("rev-list", "--topo-order", "--reverse", head, "--not", "refs/heads/main").split()
+    for commit in line:
         if f'"{commit}"' in known:
             released = main_of(commit)
             continue
@@ -106,6 +110,7 @@ def record(remote, allowed_signers, state, releases, heads):
             print_once(refused, commit, "it names no single Main: commit")
             continue
         released = main
+        position = int(out("rev-list", "--count", commit, "--not", "refs/heads/main"))
         append(releases, release=commit, commit=main, position=position, ts=utc(int(out("log", "-1", "--format=%ct", commit))))
         print(f"release-record: recorded release {commit} of main {main}")
     append(heads, head=head, **(unreleased(released) if released else {}), ts=utc(time.time()))

@@ -53,15 +53,16 @@ in
         # mtimes costs one exec, not one per entry. Stamp and key live in
         # the git-ignored .agents/. `--auto` picks the repository tier vs
         # every tier from the user-level context file, the same test the
-        # prefilter uses for the key. The repo root is found by walking up
-        # from $PWD to apm.yml beside .git, so entry from a subdirectory
-        # works. The `if !` guard means a compile failure only warns, since
-        # a missing or stale AGENTS.md degrades an agent session but must
-        # not block a human terminal or direnv.
+        # prefilter uses for the key. The directory is found by walking up
+        # from $PWD to apm.yml beside the file vanixiets-root looks for, so
+        # entry from a subdirectory works, and so does a repository that
+        # holds vanixiets below its top. The `if !` guard means a compile
+        # failure only warns, since a missing or stale AGENTS.md degrades an
+        # agent session but must not block a human terminal or direnv.
         shellHook = ''
           _vanixiets_agents_context() {
             local root=$PWD tool=${lib.getExe config.packages.apm-context-compile}
-            while [[ ! ( -f $root/apm.yml && -e $root/.git ) ]]; do
+            while [[ ! ( -f $root/apm.yml && -e $root/modules/lib/_fleet-source.nix ) ]]; do
               [[ $root == / ]] && return 0
               root=''${root%/*}
               [[ -n $root ]] || root=/

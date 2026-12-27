@@ -1,15 +1,11 @@
 # advance-deploy-effect: the advance-deploy effect's program, an App token
-# narrowed to contents write and then pkgs/by-name/advance-deploy. No effect
-# in ./effects.nix runs it. Declaring it needs the rulesets on deploy and
-# deploy-proposed in place, a main trigger with the
-# argument `propose`, a schedule trigger with `move`, whose runs may overlap
-# (./registry.nix). It holds the App's two secrets and no signing key.
+# narrowed to contents write and then pkgs/by-name/advance-deploy. Declaring
+# it needs the ruleset on deploy-proposed in place. It holds the App's two
+# secrets and no signing key.
 { config, lib, ... }:
 let
   identity = config.flake.lib.flakeUpdaterIdentity;
   inherit (config.flake.lib.fleetConvergence)
-    signers
-    allowedSignersText
     source
     sourceSlug
     ;
@@ -22,9 +18,6 @@ in
       system,
       ...
     }:
-    let
-      allowedSigners = pkgs.writeText "deploy-allowed-signers" (allowedSignersText signers);
-    in
     {
       apps = lib.optionalAttrs (system == "x86_64-linux") {
         advance-deploy-effect = {
@@ -48,7 +41,6 @@ in
                 export GIT_COMMITTER_EMAIL=${lib.escapeShellArg identity.email}
                 remote=${lib.escapeShellArg source.address}
                 slug=${lib.escapeShellArg sourceSlug}
-                allowed_signers=${allowedSigners}
                 ${builtins.readFile ./github-app-token.sh}
                 ${builtins.readFile ./advance-deploy.sh}
               '';
