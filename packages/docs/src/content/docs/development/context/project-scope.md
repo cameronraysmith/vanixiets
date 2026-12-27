@@ -12,7 +12,7 @@ Infrastructure coordination uses clan's inventory system with tags, roles, and s
 
 ## Statement of intent
 
-This repository provides declarative infrastructure management for a heterogeneous fleet of 4 darwin laptops and 4 nixos servers using deferred module composition with clan-core integration.
+This repository manages the infrastructure of a heterogeneous fleet of 4 darwin laptops and 4 nixos servers declaratively, using deferred module composition with clan-core integration.
 The architecture achieves maximum type safety through "every file is a flake-parts module" organizational pattern, eliminating specialArgs anti-pattern.
 Systematic multi-host management operates through clan's inventory system, service instances, and overlay networking (zerotier).
 Declarative secrets management functions through clan vars system with automatic generation and deployment.
@@ -82,7 +82,7 @@ NixOS VPS hosts (x86_64-linux):
 ## Architectural compatibility
 
 **Deferred module composition + clan technical compatibility**:
-- Both use flake-parts as foundational architecture
+- Both use flake-parts as underlying architecture
 - Both eliminate specialArgs antipattern (clan uses minimal `{ inherit inputs; }` for framework integration)
 - Deferred module composition's `flake.modules.*` namespace pairs naturally with clan's inventory system
 - Both support SOPS secrets (clan uses sops-nix internally)

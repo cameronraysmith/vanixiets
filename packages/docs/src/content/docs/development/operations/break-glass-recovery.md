@@ -55,7 +55,9 @@ A change that needs a restart (`switch inhibitor`) fails here as it does in a re
 
 ### Rulesets after a rollback of magnetite
 
-After any rollback of magnetite's system, to an older generation or by deploying an older commit, read back the bypass actors of the two rulesets on `deploy` and `deploy-wave-*`, because a gitea-mq from before its ruleset patch adds its App to every branch ruleset at its first start and nothing alerts on it:
+After any rollback of magnetite's system, to an older generation or by deploying an older commit, read back the bypass actors of the two rulesets on `deploy` and `deploy-wave-*`.
+Do this because a gitea-mq from before its ruleset patch adds its App to every branch ruleset at its first start, and nothing alerts on it.
+These commands print the bypass actors:
 
 ```bash
 gh api repos/cameronraysmith/vanixiets/rulesets/28801596 --jq .bypass_actors
@@ -95,7 +97,9 @@ clan machines update pyrite --target-host "ssh://root@pyrite?ProxyCommand=$dumbp
 
 The ticket is public by design: it is a non-secret var committed to this repository, so anyone holding it reaches pyrite's sshd through iroh's relays.
 SSH authentication is then the only guard, which is why iroh on pyrite requires sshd to accept keys only.
-At the time of writing pyrite's sshd has `PasswordAuthentication = false` and `PermitRootLogin = "prohibit-password"`, and also `KbdInteractiveAuthentication = true` (the NixOS default) with `UsePAM = true`; PAM denies every keyboard-interactive attempt, because pyrite's `sshd` auth stack is a single `auth required pam_deny.so`, but a `sufficient` rule added to that stack later (such as a global u2f switch) would open it; evidence: `logs/cam109-evidence/7.2-iroh-prereqs-20261117-205427.log` and `docs/notes/development/hardware/pyrite-fido2-login-design.md`.
+At the time of writing pyrite's sshd has `PasswordAuthentication = false` and `PermitRootLogin = "prohibit-password"`, and also `KbdInteractiveAuthentication = true` (the NixOS default) with `UsePAM = true`.
+PAM denies every keyboard-interactive attempt, because pyrite's `sshd` auth stack is a single `auth required pam_deny.so`, but a `sufficient` rule added to that stack later (such as a global u2f switch) would open this login path.
+Evidence: `logs/cam109-evidence/7.2-iroh-prereqs-20261117-205427.log` and `docs/notes/development/hardware/pyrite-fido2-login-design.md`.
 The listener is not deployed until `KbdInteractiveAuthentication = false` is in force on pyrite, which removes that path.
 The alternative is to keep the ticket secret: set `clan.core.vars.generators.p2p-ssh-iroh-iroh.files.ticket.secret = lib.mkForce true` in pyrite's configuration and regenerate the generator, so the ticket is stored encrypted for the admins and `clan vars get` decrypts it on stibnite; the commands above are unchanged.
 
@@ -162,7 +166,9 @@ To give the phone every member:
 
 Repeat the copy whenever a member is added or rekeyed.
 
-`network.conf` routes `2000::/128` into the VPN only to satisfy Android's address-family check: Android's resolver asks for AAAA records only if a socket to `2000::` gets a source address, and every mesh name has only an AAAA record, so without the route Java apps such as ntfy cannot resolve mesh names on an IPv4-only network.
+`network.conf` routes `2000::/128` into the VPN only to satisfy Android's address-family check.
+Android's resolver asks for AAAA records only if a socket to `2000::` gets a source address, and every mesh name has only an AAAA record.
+Without the route, Java apps such as ntfy therefore cannot resolve mesh names on an IPv4-only network.
 The route can go once the mesh has IPv4 addresses or the phones move to headscale.
 
 Android runs one VPN at a time, and connecting tincapp disconnects the ZeroTier app.

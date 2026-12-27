@@ -205,7 +205,7 @@ These goals focus on system architecture, design, and technical properties.
 
 ### G-S01: Maintainable codebase structure
 
-**Description**: Organize code for clarity, searchability, and long-term maintenance.
+**Description**: Organize code so that it is clear, searchable, and maintainable in the long term.
 
 **Stakeholder**: User/maintainer (crs58), potential contributors
 

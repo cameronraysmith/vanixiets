@@ -26,7 +26,7 @@ The provisioning approach needed to integrate with the deferred module compositi
 
 **Nix integration**:
 - Configuration in Nix expressions, not HCL
-- Leverage flake inputs and deferred module composition patterns
+- Use flake inputs and deferred module composition patterns
 - Type checking and composition from Nix ecosystem
 
 **Clan deployment integration**:

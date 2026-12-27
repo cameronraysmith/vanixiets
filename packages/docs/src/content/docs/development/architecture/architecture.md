@@ -44,7 +44,7 @@ Declarative infrastructure stores all configuration in Nix expressions under ver
 Infrastructure state is derivable from repository content, not manual procedures.
 
 Small fixes are preferred to rolling the whole system back; the overlays with several channels make them possible.
-This enables stable fallbacks for broken packages without rolling back the entire nixpkgs flake.lock.
+A broken package can fall back to its stable version without rolling back the entire nixpkgs flake.lock.
 
 ## Component Model
 
@@ -53,7 +53,7 @@ These subsystems build on a three-layer foundation.
 
 ### Layer 0: Module system foundation
 
-The nixpkgs module system provides the foundational primitives for configuration composition.
+The nixpkgs module system provides the primitives for configuration composition.
 Every module in the infrastructure is a deferred module that delays evaluation until the final configuration is computed.
 
 **Core primitives:**
@@ -63,8 +63,12 @@ Every module in the infrastructure is a deferred module that delays evaluation u
 - **Option merging**: Type-specific merge functions with priority handling
 
 This foundation explains why the deferred module composition works: deferredModule values merge by concatenating their modules, so several files can contribute to one namespace, and auto-discovery works because import-tree simply adds modules to the imports list without changing evaluation semantics.
-Per option, the definitions form a list that the priority filter narrows and the option type's merge folds; the result is independent of module order only for commutative merges, and list, `lines` and module merges follow definition order (modules/README.md, "Where order is written", lists where the repository writes that order).
-Importing a module twice applies it once only when the module has a stable key: a file import is keyed by its path, and an anonymous module needs a `key` attribute, so modules exported through flake.lib.exportAs (modules/lib/export-as.nix) carry the key `vanixiets/<key>` for this reason.
+Per option, the definitions form a list that the priority filter narrows and the option type's merge folds.
+The result is independent of module order only for commutative merges; list, `lines` and module merges follow definition order.
+modules/README.md, "Where order is written", lists where the repository writes that order.
+Importing a module twice applies it once only when the module has a stable key.
+A file import is keyed by its path, and an anonymous module needs a `key` attribute.
+For this reason, modules exported through flake.lib.exportAs (modules/lib/export-as.nix) carry the key `vanixiets/<key>`.
 
 See [Module System Primitives](/concepts/module-system-primitives/) for detailed explanation of deferredModule and evalModules.
 
@@ -78,7 +82,7 @@ Flake-parts wraps nixpkgs' evalModules for flake composition, providing ergonomi
 - Defines flake.modules.* namespace convention (deferredModule type)
 - Provides perSystem abstraction (per-system evaluation with class "perSystem")
 
-Flake-parts is NOT a module system primitive—it is a framework that makes the module system convenient for flake outputs.
+Flake-parts is NOT a module system primitive; it is a framework that makes the module system convenient for flake outputs.
 
 ### Layer 2: Deferred module composition organization
 
@@ -116,7 +120,7 @@ Each file in modules/home/ai/ defines its own part, flake.modules.homeManager.ai
 The other home aggregates (tools, development, ...) still merge every file in their directory that assigns into them.
 
 **Machine configuration pattern**: A host's composition is the named module `flake.modules.<class>."machines/<class>/<name>"`, defined in `modules/machines/<class>/<name>/default.nix`, which imports the named modules `flake.modules.<class>.<name>` the host takes.
-This enables feature-based organization where capabilities are defined once and consumed everywhere.
+With this feature-based organization, capabilities are defined once and consumed everywhere.
 An account's home reaches a host through an attachment `flake.fleet.hosts.<host>.users.<account>` in modules/lib/host-users.nix, not through the host's imports.
 modules/README.md is the map of the module tree, its named modules and the routes by which they reach a configuration.
 
@@ -126,7 +130,8 @@ The clan subsystem orchestrates deployment across the machine fleet and manages 
 Clan provides machine registry, inventory system for service coordination, vars/generators for secret generation, and deployment tooling.
 
 **Machine registry**: The typed host registry flake.fleet.hosts (modules/lib/hosts.nix) is the authoritative list of fleet members, one record per host.
-flake.clan.machines (modules/clan/machines.nix) and the inventory's machines (modules/clan/inventory/machines.nix) are computed from it: each record whose system is not null becomes a clan machine that imports its host module and sets nixpkgs.hostPlatform to that system.
+flake.clan.machines (modules/clan/machines.nix) and the inventory's machines (modules/clan/inventory/machines.nix) are computed from it.
+Each record whose system is not null becomes a clan machine that imports its host module and sets nixpkgs.hostPlatform to that system.
 
 **Inventory system**: Service instances assign roles to machines by inventory tags, by relation records, or by naming a machine for a single-host role.
 The zerotier instance names cinnabar as controller and takes its peers by the peer tag, which only NixOS records carry; darwin hosts and phones join as external members listed from the registry.
@@ -158,7 +163,7 @@ Clear separation between infrastructure provisioning and system deployment.
 ### Overlay composition subsystem
 
 The overlay composition subsystem implements a five-layer nixpkgs overlay architecture.
-This architecture enables surgical package fixes without system-wide flake.lock rollbacks.
+With these layers, single packages can be fixed without system-wide flake.lock rollbacks.
 
 **Layer 1 - Multi-channel access (modules/nixpkgs/overlays/channels.nix)**: The first layer provides pkgs.stable (OS-specific stable nixpkgs), pkgs.unstable (explicit unstable), and pkgs.nixpkgs (main unstable).
 
@@ -173,7 +178,8 @@ Packages like atuin-format, markdown-tree-parser, starship-jj auto-discovered vi
 **Layer 5 - External flake overlays (wrapper modules)**: The fifth layer integrates overlays from flake inputs through wrapper modules in modules/nixpkgs/overlays/.
 Each wrapper module (nuenv.nix) registers its external overlays under its name in nixpkgsOverlaysByName, as every internal overlay file does.
 
-**Composition order**: overlayOrder in modules/nixpkgs/compose.nix lists the overlay names, internal and external, in the order they apply (today reverse-alphabetical by file name, zed-delta first and aeneas last); compose.nix turns it into the read-only nixpkgsOverlays, composes that with lib.composeManyExtensions, and merges the custom packages last.
+**Composition order**: overlayOrder in modules/nixpkgs/compose.nix lists the overlay names, internal and external, in the order they apply (today reverse-alphabetical by file name, zed-delta first and aeneas last).
+compose.nix turns that list into the read-only nixpkgsOverlays, composes nixpkgsOverlays with lib.composeManyExtensions, and merges the custom packages last.
 Each overlay sees the package set as the overlays listed before it leave it; a registered name missing from overlayOrder, or a listed name no file registers, fails evaluation.
 
 ## Function Model
@@ -186,7 +192,9 @@ Each subsystem provides distinct capabilities that compose to deliver the comple
 Adding new module requires only creating file, no flake.nix updates.
 
 **Namespace aggregation**: Most home aggregates merge every file in their directory that exports to the same namespace.
-The `ai` aggregate and the NixOS and darwin `base` aspects are lists instead: each file defines its own part (modules/home/ai/claude-code/ defines flake.modules.homeManager.ai-claude-code), the list file names it (flake.lib.homeAiParts in modules/home/ai/default.nix), and checks.x86_64-linux.structure-aspect-parts fails on a part in no list.
+The `ai` aggregate and the NixOS and darwin `base` aspects are lists instead.
+Each of their files defines its own part (modules/home/ai/claude-code/ defines flake.modules.homeManager.ai-claude-code), and the list file names it (flake.lib.homeAiParts in modules/home/ai/default.nix).
+checks.x86_64-linux.structure-aspect-parts fails on a part in no list.
 
 **Cross-platform module sharing**: Home-manager modules work on both darwin and nixos.
 An account's home, `flake.users.<account>.modules`, is composed the same way on every host the account is attached to, darwin or NixOS, through the home-manager-integration module of the host's class (modules/system/home-manager-integration.nix).
