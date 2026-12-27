@@ -7,11 +7,14 @@
 # machine check stays green before and after. `observeOnly` hosts run comin
 # with the gate refusing everything.
 #
-# The judge runs on every machine check: the comin settings only on enrolled
-# hosts, comin's absence on every other host, and on every host in `hosts` that
-# no secret file is needed for activation, since neither a convergence nor the
-# fleet deployer sends one. `problems` judges the plan's own data and is asserted
-# empty by modules/checks/machines.nix.
+# The judge runs on every machine check and judges:
+# - the comin settings, only on enrolled hosts;
+# - comin's absence, on every other host;
+# - on every host in `hosts`, that no secret file is needed for activation,
+#   since neither a convergence nor the fleet deployer sends one.
+#
+# `problems` judges the plan's own data and is asserted empty by
+# modules/checks/machines.nix.
 {
   config,
   lib,
@@ -190,28 +193,28 @@ let
     );
 
   # Per-host judge over `facts`:
-  #   class                 "nixos" or "darwin"
-  #   configurationRevision system.configurationRevision
-  #   comin                 null when comin is not enabled, else
-  #     remotes             [ { url; credentials; branch; operation; testing; } ], credentials the paths its `auth` names
-  #     directory           repositorySubdir
-  #     confirmer           deployConfirmer.mode
-  #     exporter            { address; port; }
-  #     grpcSocket          { mode; group; } of comin's gRPC socket
-  #     gpgKeys             gpgPublicKeyPaths
-  #     allowedSignersPath  sshAllowedSignersPath
-  #     allowedSignersFile  the store path of the file under /etc/${allowedSignersEtc}, or null
-  #     allowedSigners      that file's lines, or null
-  #     signersRestart      the command line of the unit or job that restarts comin for what changed, as a list, or null
-  #     unitIdentity        { computed; named; }: cominUnitIdentity of comin's unit and the one in its environment, or null (NixOS)
-  #     postBuild           postBuildCommand, as a string, or null
-  #     postDeployment      postDeploymentCommand, as a string, or null
-  #     nixConfig           NIX_CONFIG of comin's process, parsed
-  #     nix                 "locked" (nix-eval-locked), "stock" (flake.lib.fleetNix) or another name: the `nix` comin runs first
-  #     memoryMax           MemoryMax of comin's unit, or null (NixOS)
-  #     evalLock            whether the host evaluation lock is enabled (NixOS)
-  #     gateScheduled       whether the gate's timer or launchd job is declared
-  #   activationFiles       the committed paths of the secret files its generators need for activation, for a host in `hosts`, else [ ]
+  #     class                 "nixos" or "darwin"
+  #     configurationRevision system.configurationRevision
+  #     comin                 null when comin is not enabled, else
+  #       remotes             [ { url; credentials; branch; operation; testing; } ], credentials the paths its `auth` names
+  #       directory           repositorySubdir
+  #       confirmer           deployConfirmer.mode
+  #       exporter            { address; port; }
+  #       grpcSocket          { mode; group; } of comin's gRPC socket
+  #       gpgKeys             gpgPublicKeyPaths
+  #       allowedSignersPath  sshAllowedSignersPath
+  #       allowedSignersFile  the store path of the file under /etc/${allowedSignersEtc}, or null
+  #       allowedSigners      that file's lines, or null
+  #       signersRestart      the command line of the unit or job that restarts comin for what changed, as a list, or null
+  #       unitIdentity        { computed; named; }: cominUnitIdentity of comin's unit and the one in its environment, or null (NixOS)
+  #       postBuild           postBuildCommand, as a string, or null
+  #       postDeployment      postDeploymentCommand, as a string, or null
+  #       nixConfig           NIX_CONFIG of comin's process, parsed
+  #       nix                 "locked" (nix-eval-locked), "stock" (flake.lib.fleetNix) or another name: the `nix` comin runs first
+  #       memoryMax           MemoryMax of comin's unit, or null (NixOS)
+  #       evalLock            whether the host evaluation lock is enabled (NixOS)
+  #       gateScheduled       whether the gate's timer or launchd job is declared
+  #     activationFiles       the committed paths of the secret files its generators need for activation, for a host in `hosts`, else [ ]
   #
   # `gateWaits` are the `waiting` values the host's gate accepts in the deploy
   # record. A gate that does not know one reads a record that holds it as
@@ -498,11 +501,12 @@ let
   refusal = "/var/lib/fleet-converge/refusal.json";
 
   # Read by both fleet-converge-gate and fleet-converge-health: what the
-  # start-up step of a confirmed release (start_up.py) works on. startUpTimeout
-  # is how long the step may take before it is told to stop, and startUpGrace how
-  # long it then has before it is killed, long since a boot loader's installer
-  # on a slow disk is broken by the kill alone; in the gate's case both pass while it holds the
-  # deploy record's lock, on which every hold and activation line waits.
+  # start-up step of a confirmed release (start_up.py) works on.
+  # startUpTimeout is how long the step may take before it is told to stop,
+  # and startUpGrace how long it then has before it is killed. The grace is
+  # long, since a boot loader's installer on a slow disk is broken by the kill
+  # alone. In the gate's case both times pass while the gate holds the deploy
+  # record's lock, on which every hold and activation line waits.
   # startUpPosted names the generation whose failed step was posted; it goes
   # with a restart, as the verdicts of the watcher do.
   startUpConfig = {

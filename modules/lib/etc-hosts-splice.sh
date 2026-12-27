@@ -7,12 +7,12 @@
 #
 # An empty block file removes the block and its markers. A missing hosts file
 # counts as empty. The new file is written beside the old one and renamed over
-# it, keeping the old file's owner and mode, so a reader sees either the old or
-# the new file, and the rename is the change mDNSResponder's watch on
-# /etc/hosts sees: it opens the file and re-reads it when that file is
-# deleted, renamed or written (mDNSResponder-2600.140.3
-# mDNSMacOSX/mDNSMacOSX.c:5979-6052). When the result equals the current
-# file nothing is written.
+# it, keeping the old file's owner and mode, so a reader sees either the old
+# or the new file. The rename is the change mDNSResponder's watch on
+# /etc/hosts sees: mDNSResponder opens the file and re-reads it when that file
+# is deleted, renamed or written (mDNSResponder-2600.140.3
+# mDNSMacOSX/mDNSMacOSX.c:5979-6052). When the result equals the current file
+# nothing is written.
 #
 # Markers that do not pair up (a BEGIN without its END, an END without a
 # BEGIN, a BEGIN inside a block) leave the file untouched and exit 2, since

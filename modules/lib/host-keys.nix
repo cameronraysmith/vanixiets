@@ -1,6 +1,6 @@
 # flake.lib.hostKeys: every fleet host's pinned SSH host key, the one source
 # of modules/system/ssh-known-hosts.nix. The NixOS keys are the committed
-# public files of clan's sshd `openssh` generator, read through
+# public files of clan's sshd `openssh` generator. They are read through
 # flake.lib.vars untrimmed, exactly as clan's `.value` reads them (world
 # assumptions A320, A321), so each ends in " \n"; the darwin keys are
 # flake.lib.darwinHostKeys (modules/lib/darwin-host-keys.nix). No host's

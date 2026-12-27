@@ -1,9 +1,11 @@
 # checks.x86_64-linux.eval-zen-browser-lib: nix-unit tests of the person
 # record's types and apply (person.nix) and of flake.lib.zenBrowserLayers
-# (default.nix), folded with a pair's overrides over stub options in the
-# shape of the vendored module's: an empty person yields only the baseline,
-# each layer beats the one below, search, homepage and add-ons are written
-# only when declared, and malformed records fail evaluation.
+# (default.nix). The layers are folded with a pair's overrides over stub
+# options in the shape of the vendored module's. The tests assert that:
+# - an empty person yields only the baseline;
+# - each layer beats the one below;
+# - search, homepage and add-ons are written only when declared;
+# - malformed records fail evaluation.
 { config, ... }:
 {
   perSystem =

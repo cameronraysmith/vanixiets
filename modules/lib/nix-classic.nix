@@ -1,25 +1,26 @@
 # nixClassic: the fleet's Nix (flake.lib.fleetNix) whose `nix` is iets'
 # classic mode (numtide/iets lib.mkClassic) where the user has opted in, with
 # `nix-stock` beside it for the real one. Every other executable is the fleet
-# Nix's own. The default devShell carries it on every host and home-manager's
-# nixClassic.enable installs it, but `nix` evaluates with iets only when the
-# marker file ${XDG_CONFIG_HOME:-~/.config}/nix-classic/enabled exists (that
-# option writes it) and the caller is not root (sudo keeps the user's PATH and
-# HOME on darwin). Otherwise it execs the fleet's Nix with the same argv and
-# environment: dash, unlike bash, exports nothing of its own.
+# Nix's own. The default devShell carries it on every host, and home-manager's
+# nixClassic.enable installs it. In both cases `nix` evaluates with iets only
+# when the marker file ${XDG_CONFIG_HOME:-~/.config}/nix-classic/enabled
+# exists (nixClassic.enable writes it) and the caller is not root (sudo keeps
+# the user's PATH and HOME on darwin). Otherwise it execs the fleet's Nix with
+# the same argv and environment: dash, unlike bash, exports nothing of its
+# own.
 #
 # Classic mode falls back to the real nix, before evaluating anything, when a
 # client setting it lacks differs from Nix's default (iets src/config.rs
-# UNIMPLEMENTED), and the fleet's nix.conf sets plugin-files (the grpc store
-# dispatcher), so unwrapped it would never evaluate. `nix` therefore appends a
-# marked `plugin-files =` line to NIX_CONFIG for iets and points
-# IETS_NIX_BIN_DIR at `restore`, which deletes that line again before it execs
-# the real nix. A fallback (iets execs IETS_NIX_BIN_DIR/nix with its own
-# environment, src/cli/classic/mod.rs) and `nix-stock` thus run the real nix
-# with the configuration it would have had. What iets itself spawns, such as
-# the shell of a native `nix develop`, keeps the line; a nix client there
-# loses only the plugin, which as a daemon client it does not load anyway
-# (builds dispatch through the daemon's nix.conf).
+# UNIMPLEMENTED). The fleet's nix.conf sets such a setting, plugin-files (the
+# grpc store dispatcher), so unwrapped, classic mode would never evaluate.
+# `nix` therefore appends a marked `plugin-files =` line to NIX_CONFIG for
+# iets and points IETS_NIX_BIN_DIR at `restore`, which deletes that line again
+# before it execs the real nix. A fallback (iets execs IETS_NIX_BIN_DIR/nix
+# with its own environment, src/cli/classic/mod.rs) and `nix-stock` thus run
+# the real nix with the configuration it would have had. What iets itself
+# spawns, such as the shell of a native `nix develop`, keeps the line; a nix
+# client there loses only the plugin, which as a daemon client it does not
+# load anyway (builds dispatch through the daemon's nix.conf).
 #
 # The tracing cache is off unless IETS_CACHE is set: a hit is only as right as
 # iets' record of what the evaluation read, and an omission there would answer

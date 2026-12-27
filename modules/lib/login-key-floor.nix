@@ -1,10 +1,13 @@
 # flake.lib.loginKeyFloor: every host a deploy reaches (fleetDeployer.targets)
 # still admits the owner's current login key to root. loginEnvelope compares
 # two values of the same registries, so removing the key there passes it.
-# Not judged: whether he holds the key declared as current; sshd rules beside
-# the ones read here (a Match block, AllowUsers, PubkeyAuthentication), which
-# loginSources (commit-signing.nix) reports only where they set a key source;
-# the firewall; and whether a Mac's sshd runs or admits the account.
+# Not judged:
+# - whether he holds the key declared as current;
+# - sshd rules beside the ones read here (a Match block, AllowUsers,
+#   PubkeyAuthentication), which loginSources (commit-signing.nix) reports
+#   only where they set a key source;
+# - the firewall;
+# - whether a Mac's sshd runs or admits the account.
 { config, lib, ... }:
 let
   inherit (config.flake.lib) fleetDeployer hosts;

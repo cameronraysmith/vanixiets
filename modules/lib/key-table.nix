@@ -1,8 +1,8 @@
 # flake.lib.keyTable: what pkgs/by-name/key-table needs beside the tree's own
-# files to make the local page of keys (`just secrets keys`): the reader keys,
-# the public keys that sign or log in with their names and holders, and where
-# the registries admit them. It holds public halves only and evaluates no host
-# configuration.
+# files to make the local page of keys (`just secrets keys`). The attribute
+# set includes the reader keys, the public keys that sign or log in, with
+# their names and holders, and where the registries admit them. It holds
+# public halves only and evaluates no host configuration.
 { config, lib, ... }:
 let
   inherit (config) flake;

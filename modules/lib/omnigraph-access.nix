@@ -1,13 +1,13 @@
 # The omnigraph-access clan service's token name and judges. `problemsIn
 # { instances, hosts }` is what an inventory's omnigraph-access instances and
-# a fleet's host attachments must satisfy together: each instance names one
-# person and one server, and every attachment marked `omnigraphClient` is an
-# attachment of some instance's person (the client role is computed from the
-# marks of its person, so a mark no instance's person holds would be dropped
-# silently). `problems` is it applied to the fleet, asserted in machines.nix.
-# `failures` is the fleet obligation `omnigraphAccess`: an attachment of the
-# person owns a declared entry and its home reads it as the server target's
-# file, and the server's actor reads it.
+# a fleet's host attachments must satisfy together. Each instance must name
+# one person and one server, and every attachment marked `omnigraphClient`
+# must be an attachment of some instance's person. An instance's client role
+# is computed from the marks of its person, so a mark no instance's person
+# holds would be dropped silently. `problems` is `problemsIn` applied to the
+# fleet, asserted in machines.nix. `failures` is the fleet obligation
+# `omnigraphAccess`: an attachment of the person owns a declared entry and its
+# home reads it as the server target's file, and the server's actor reads it.
 { config, lib, ... }:
 let
   flakeLib = config.flake.lib;

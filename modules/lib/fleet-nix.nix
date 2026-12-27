@@ -8,8 +8,8 @@
 #
 # withFleetNix: a program that runs `nix` from PATH, with fleetNix first on
 # its PATH, for programs whose result a host or a cluster consumes (nh's build
-# before activation, nixidy's rendered manifests): they evaluate with the
-# fleet's Nix whatever `nix` the caller has first.
+# before activation, nixidy's rendered manifests). These programs evaluate
+# with the fleet's Nix whatever `nix` the caller has first.
 #
 # nixDirenv: nix-direnv calling fleetNix by absolute path. It takes `nix` from
 # PATH before its fallback, and where that is iets' classic mode every one of

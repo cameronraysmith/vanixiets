@@ -1,8 +1,11 @@
 # nix-unit cases for flake.lib.inventoryMembersIn (modules/lib/inventory-members.nix)
 # over a literal four-machine fixture, so a defect in the function cannot
-# move the expectation with it: a role's named members, its tagged members,
-# the `all` tag, a role with neither, and a machine both named and tagged
-# listed once.
+# move the expectation with it. The cases are:
+# - a role's named members;
+# - a role's tagged members;
+# - the `all` tag;
+# - a role with neither named nor tagged members;
+# - a machine both named and tagged, listed once.
 { config, ... }:
 {
   perSystem =

@@ -3,7 +3,7 @@
 # written. `class`, `fqdn`, `address`, `targetHost`, `memoryGiB`, `enrolled`,
 # `cloud` and `primaryUser` are read-only fields the submodule derives from the
 # name, the declared fields, the committed flake source,
-# flake.lib.cloudMachines and the host's user attachments (lib/host-users.nix);
+# flake.lib.cloudMachines and the host's user attachments (lib/host-users.nix).
 # `zerotier` carries today's ZeroTier address and member id, or null for a
 # host that is no member, until ZeroTier is retired. Whether a host is
 # enrolled and whether its cloud server is up are
