@@ -1,11 +1,27 @@
 {
   inputs,
   lib,
+  pkgs,
   stdenv,
   ...
 }:
 let
-  bun2nix = inputs.bun2nix.packages.${stdenv.system}.default;
+  # bun2nix with this package set in place of its own import of nixpkgs, so
+  # that the Zig its cache-entry program is built with has the repair of
+  # modules/nixpkgs/overlays/zig_0_15.nix. When that overlay goes, this
+  # becomes inputs.bun2nix.packages.${stdenv.system}.default again.
+  bun2nixInputs = inputs.bun2nix.inputs // {
+    nixpkgs = inputs.nixpkgs // {
+      legacyPackages.${stdenv.system} = pkgs;
+    };
+  };
+  bun2nixOutputs = (import "${inputs.bun2nix}/flake.nix").outputs (
+    bun2nixInputs
+    // {
+      self = inputs.bun2nix // bun2nixOutputs // { inputs = bun2nixInputs; };
+    }
+  );
+  bun2nix = bun2nixOutputs.packages.${stdenv.system}.default;
 in
 stdenv.mkDerivation {
   pname = "vanixiets-docs-deps";
