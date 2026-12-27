@@ -97,7 +97,8 @@ omp 18.17.0 and later require ovnfs admin protocol 5; ovnfs v0.3.0 serves protoc
 `omp worktree clear` removes ovnfs checkouts that omp lost track of, from omp 18.18.1.
 
 Enabling the switch conflicts with the fleet's worktree rule (`plugins/agent-context-vcs-jj/.apm/instructions/040-worktree-interop-and-external-frameworks.instructions.md`).
-That rule keeps work in the jj development join and makes creating a separate tree an ask that is answered yes only when a separate tree is the point; in a flake repository that tree must be a colocated jj workspace or a git worktree.
+That rule keeps work in the jj development join and makes creating a separate tree an ask that is answered yes only when a separate tree is the point.
+In a flake repository that tree must be a colocated jj workspace or a git worktree.
 omp's prompt section instead tells agents they MUST use an ovnfs checkout whenever they want a separate copy, and no ask gate covers `ovnfs new`.
 Neither text yields to the other, so with the switch on an agent receives two contradictory instructions about separate trees, and which one it follows is not settled by configuration.
 Whether jj and flake evaluation work inside an ovnfs checkout has not been tested here.
