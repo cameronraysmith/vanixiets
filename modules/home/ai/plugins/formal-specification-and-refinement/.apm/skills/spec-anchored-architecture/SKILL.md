@@ -7,6 +7,7 @@ description: >-
 # Spec-anchored architecture
 
 This is the pattern earlier called Nucleus: a repository keeps one type-checked Lean specification as the map of its code, and keeps every program that realizes the map in step with it.
+`refinement-driven-development` defines the term realization, which covers stored data as well as code.
 
 A project that uses it documents its own stack, directory tree and exclusions in its own repository, where they can be checked against the code.
 
@@ -122,4 +123,4 @@ A design describes more than exists, so each component carries a mark that says 
 | How much evidence a promise needs | `preferences-validation-assurance` |
 | How to treat unfinished proofs | `preferences-essential-complexity` |
 | How to build a check with Nix | `preferences-nix-checks-architecture` |
-| Which technology to choose by default | `preferences-rust-development`, its application stack page |
+| Which technology to choose by default | `preferred-stack` |
