@@ -35,14 +35,14 @@ This covers the columnar, table and record types of data we ingest or derive.
 One Arrow schema per table is the authority: every row type and table definition is generated from it or checked against it, and nothing else defines the same table.
 A check fails when a row type, a table definition or a stored table disagrees with that schema.
 Another check shows that the stored values satisfy the constraints a schema cannot express, such as ranges and relations between columns.
-Each project chooses how that Arrow schema comes about: written by hand in the language that owns the writes, or generated from a schema language such as LinkML.
-Bindings that such a schema language emits (pydantic, SQL DDL, JSON Schema, protobuf, TypeScript) are checked against the Arrow schema like every other row type.
+That Arrow schema is written by hand, in the language that owns the writes.
+A schema language such as LinkML comes in only when a partner needs a format that we do not write ourselves; the bindings it then emits (pydantic, SQL DDL, JSON Schema, protobuf, TypeScript) are checked against the Arrow schema like every other row type.
 
 The routes differ because table schemas cannot faithfully carry alternatives (A or B or C) whose handling a compiler checks for completeness.
-Where a domain value with alternatives is stored in a table, say how, for example a column for the alternative and nullable columns for its fields, and test that writing and reading a value returns it.
+Where a domain value with alternatives is stored in a table, say how, for example a column for the alternative and nullable columns for its fields.
 
 Where a project keeps a Lean specification of its types (`spec-anchored-architecture`), neither the domain types nor the table schemas are generated from it.
-The code and the table schemas are written to agree with the specification, and tests or checks compare them with it.
+The code and the table schemas are written to agree with the specification, and tests or checks compare them with it; for stored data, `refinement-driven-development`, "Stored data", says what they compare.
 
 ### Meaning in outside vocabularies
 
@@ -53,16 +53,56 @@ LinkML is a good tool for it; see [references/linkml-data-model.md](references/l
 
 ## Checking and changing data
 
+- Say of each table whether its rows can be computed again from other stored data.
+  If they cannot, the table is an authority: it is backed up, and a correction is a new entry beside the old one.
+  Only a duty to delete goes before this, and then what was derived from the fact goes too.
+  If they can, it records the contract, the versions of the code and of the inputs, the parameters and the seed it came from, and it may be deleted.
+  What could be computed again only with another result, such as the weights of a trained model, counts as the first kind.
 - Validate bulk data at ingestion against the table's Arrow schema, and its values with checks over whole columns, in the runtime that owns the table.
   Per-record models such as Pydantic's are for configuration, requests and small payloads.
 - State each table's grain (its primary key) with the table, and check it for uniqueness and nulls.
 - Data files are append-only.
-  An update deletes and inserts a whole time partition, so that a rerun gives the same result, with a lookback window for late data.
+  An update to a table that can be computed again deletes and inserts a whole time partition, so that a rerun gives the same result, with a lookback window for late data; a fact that cannot be computed again is corrected by a new entry beside the old one.
   Do both in one transaction, and keep the previous snapshot until the result has been checked.
 - Record a deletion as a tombstone rather than removing data, except where compliance demands removal.
 
 *Semantic layer* has two senses, to be read from context: metrics and dimensions kept apart from physical storage, and the binding of columns to outside vocabularies described above.
 Metrics in the first sense are defined once, in version control, and every tool reads that definition.
+
+## Data engineering as refinement
+
+The usual subjects of data engineering are cases of the laws listed in `refinement-driven-development`, `references/the-laws.md`, and each is checked where its law is stated:
+
+| Subject | Stated in |
+|---|---|
+| Schemas, serialization, checks on rows | `refinement-driven-development`, "Stored data", checks 1 and 2 |
+| Transformations in SQL or in a query engine | the same, check 3 |
+| Schema evolution, migrations, backfills | the same, check 4; `preferences-schema-versioning` |
+| Ingestion | the same, "What comes from outside" |
+| Incremental models, streaming, materialized views | `preferences-workflow-orchestration-algebra`, `03-fp-discipline-and-enforcement.md` |
+| Partitioning and distributed queries | `preferences-theoretical-foundations`, rules 3 and 4 |
+| Delivery at least once, idempotent writes | `preferences-distributed-systems`, "Repeated messages" |
+| Orchestration, caching, lineage, reproducibility | `preferences-workflow-orchestration-algebra`, `04-durable-workflows-and-ledger.md` |
+| Data contracts between teams | `preferences-bounded-context-design`; `preferences-theoretical-foundations`, `references/assume-guarantee-contracts.md` |
+| Data quality checks and monitoring | `preferences-compositional-continuous-verification`; `preferences-validation-assurance`, "Evidence for two parts together" |
+
+Which tool serves each row is in `preferred-stack`.
+
+## What no law settles
+
+Four things in work with data remain when the laws are met.
+Each is a judgement to write down, not a property to check:
+
+- **How uncertain a value is.**
+  The laws join certainties about parts; none says how the size of an error grows over several steps.
+  Where a result is approximate, state at each step the relation that takes the place of equality, with its bound.
+- **Whether two records mean the same thing.**
+  With an exact key this is a constraint of the store, or a named check where the store cannot refuse.
+  Without one it is a model with an error rate, and its matches are derived data that can be computed again.
+- **Cost:** how a table is laid out and partitioned, and what is kept ready.
+  A layout may change freely as long as the table reads as the same values.
+- **Duties,** such as deleting a person's data or keeping records for a period.
+  The first item under "Checking and changing data" gives the order, the duty first and with it what was derived; which duties hold comes from outside the program.
 
 ## Arrow as interoperability substrate
 

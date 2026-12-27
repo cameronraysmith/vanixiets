@@ -56,7 +56,7 @@ A value that is no longer wanted stays in the type until no row holds it, and ne
 ### Alternatives with fields of their own
 
 Store a column for the alternative, and either nullable columns for the fields or one JSON column.
-Constrain each alternative, and test that a stored value reads back as the same value.
+Constrain each alternative, and test the stored form as `refinement-driven-development`, "Stored data", describes.
 
 **A `CHECK` accepts a row when its condition is NULL.**
 `status <> 'confirmed' OR jsonb_typeof(metadata->'confirmation_date') = 'string'` therefore accepts a confirmed row without any date, because the type of a missing key is NULL.
@@ -78,4 +78,11 @@ CHECK ((status <> 'confirmed'
 
 - PostgreSQL's `metadata ? 'key'` asks only whether the key is there: `{"key": null}` passes.
 - A check for the keys an alternative needs does not forbid the keys of another one.
-  With nullable columns, `CHECK (num_nonnulls(card_token, account_number) = 1)` in PostgreSQL allows exactly one.
+  With nullable columns, write one constraint over the tag and all the fields, with a branch for each alternative, also for one that has no field:
+
+  ```sql
+  CHECK ((   (method = 'cash'     AND card_token IS NULL     AND account_number IS NULL)
+          OR (method = 'card'     AND card_token IS NOT NULL AND account_number IS NULL)
+          OR (method = 'transfer' AND card_token IS NULL     AND account_number IS NOT NULL)
+         ) IS TRUE)
+  ```

@@ -52,7 +52,7 @@ Here it is not, because every replay, projection and consumer has to handle an e
   A changed event is a new type beside the old one, for example `AccountCreated_v2`.
 - **Do not add an optional field to an existing type.**
   Code then decides what its absence means, and when that code changes, the same events give another state.
-- Convert old types to the newest on reading (upcasting), with a pure function that names the value it fills in.
+- Convert old types to the newest on reading (upcasting), with a pure function that names the value it fills in; `refinement-driven-development`, "Stored data", says how it is checked.
 - Where conversion on reading becomes too complex, write a new stream from the old one.
   The old stream remains the authority while the new one is built and checked.
   Then stop appends to it, copy the events that were added meanwhile, and move all writers together: while both accept appends, neither version check sees the other stream.
@@ -87,6 +87,7 @@ Write `replay s es` for `foldl evolve s es`.
 1. **Replay follows concatenation.**
    `replay s [] == s`, and `replay s (xs ++ ys) == replay (replay s xs) ys`, for every pure, total `evolve`.
    Combining states that were folded separately needs more: `replay mempty (xs ++ ys) == replay mempty xs <> replay mempty ys` holds when state is a monoid and `evolve s e == s <> convert e`.
+   Continuing from a folded state is a case of the law of change (`preferences-workflow-orchestration-algebra`, `03-fp-discipline-and-enforcement.md`), and combining separately folded states one of the law of parts (`preferences-theoretical-foundations`, rules 3 and 4).
 2. **A snapshot equals the replay of its prefix.**
    A snapshot at version `n`, once stored and loaded again, must equal `replay initialState (take n events)` under the `evolve` that will continue from it.
 3. **Two streams may be merged in any order when their events commute.**

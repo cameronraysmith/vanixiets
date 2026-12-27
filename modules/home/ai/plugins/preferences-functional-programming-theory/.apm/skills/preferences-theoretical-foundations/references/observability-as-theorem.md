@@ -13,9 +13,11 @@ This page says what to check, depending on how it is computed; `preferences-even
 | In parts that arrive in any order | The same, and `<>` is commutative |
 | In parts that may arrive twice | The same, and `<>` is idempotent, or repeated parts are recognized and dropped |
 
-The third line says that `project` is a monoid homomorphism from lists of events.
+The second line is the law of change for a read model (L7, stated in `preferences-workflow-orchestration-algebra`, `03-fp-discipline-and-enforcement.md`), and the third is Rule 3 of [`../SKILL.md`](../SKILL.md#the-rules).
+That third line says that `project` is a monoid homomorphism from lists of events.
 Every projection of the form "observe each event, then combine" has this property as soon as `<>` is associative with a unit; nothing else is used in the proof, and commutativity is a separate question.
 [worked-example/Limit.lean](worked-example/Limit.lean) proves it as `fmap_hom` and `project_hom`.
+No line of the table covers events that are changed or removed afterwards; the page named for the law of change says what an update then needs.
 
 ## Choosing what is merged
 

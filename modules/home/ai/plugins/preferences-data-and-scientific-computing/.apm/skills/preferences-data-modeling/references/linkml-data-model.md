@@ -1,7 +1,7 @@
 # LinkML for outside vocabularies
 
-Read this when a project binds its data to outside vocabularies, or chooses LinkML to generate the Arrow schemas of its tables.
-Both are optional.
+Read this when a project binds its data to outside vocabularies, or has to give a partner a format that it does not write itself.
+Neither is needed otherwise.
 
 ## What LinkML adds
 
@@ -15,7 +15,7 @@ To take in an outside source, first write the schema you expect of it, then rege
 ## Joining it to the tables
 
 - **For meaning only.** The Arrow schema is written elsewhere, and LinkML adds meaning to its columns. A check fails when it names a column the schema does not have.
-- **To generate the Arrow schema.** This needs a step of the project's own if the generators do not emit Arrow. The one Arrow schema is still the table's authority, against which every row type is checked. Where the project keeps a Lean specification, the generated schema is checked against it, and where they differ someone decides which of the two is wrong.
+- **For a partner's format.** LinkML generates the format the partner needs from the same file. The Arrow schema stays written by hand and is the table's authority, and a check fails when the generated format and that schema disagree.
 
 In both cases a conformance test on generated cases shows that the published schema accepts exactly what the model writes, and reads it back unchanged.
 That test covers form, never whether a term was the right one for a column.

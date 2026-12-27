@@ -11,7 +11,8 @@ description: Functional domain modeling with DDD principles, covering aggregates
 
 Domain types are written straight from the project's type-checked Lean specification (`spec-anchored-architecture`), so a change of the model starts there.
 They model the domain in memory.
-Table schemas are a separate matter: each table has one Arrow schema as its authority, and none is generated from the specification (`preferences-data-modeling`).
+A table stores these types and does not define them.
+Its columns have an authority of their own (`preferences-data-modeling`), and `refinement-driven-development`, "Stored data", says how the two are kept in agreement.
 
 The model rests on discovery with people who know the domain; without it, types follow technical convenience.
 `preferences-discovery-process` has the whole discovery workflow, including strategic domain analysis, whose Core/Supporting/Generic classification determines the type sophistication applied to each domain.
@@ -37,6 +38,7 @@ The constructor is private, and creation returns a `Result` with a typed error.
 - **Every way in goes through the check.**
   Deserializing, copying with changed fields and assigning to a field can each make a value that the constructor would refuse.
   In Rust, a derived `Deserialize` on the checked type skips the constructor; `#[serde(try_from = "...")]` calls it.
+  Use that attribute only on a checked type outside the domain layer; a domain type is made from the stored type with `TryFrom` (`preferences-rust-development`).
   In Pydantic, assignment on a model that is not frozen and `model_copy(update=...)` both skip the validators.
 - **Every public operation keeps the invariant**, not only the constructor, so a property test runs over sequences of operations.
 

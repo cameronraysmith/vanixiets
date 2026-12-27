@@ -16,7 +16,7 @@ The docs site also publishes the first-party skills, never the remote ones, as a
 The routes consumers install by, and what each delivers, are tabulated in the docs guide `packages/docs/src/content/docs/guides/consuming-marketplace-plugins.md`.
 
 apm types a group as an apm package because its `apm.yml` sits beside an `.apm/` directory, and deploys every immediate child of `.apm/skills/`.
-Adding a skill still means creating `<group>/.apm/skills/<name>/SKILL.md`; there is no registration step.
+Adding a skill means creating `<group>/.apm/skills/<name>/SKILL.md`, letting git track it, and regenerating the committed index of composed skills with `just agents skills-index`; the build fails while the index and the directories differ.
 
 ## Two things that will silently discard your edits
 
@@ -84,7 +84,7 @@ The groups with remote dependencies need the network: `just agents marketplace-r
 
 ## Skills CLI
 
-`npx skills add cameronraysmith/vanixiets` lists and installs the 107 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
+`npx skills add cameronraysmith/vanixiets` lists and installs the 108 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
 A group's tree URL, `npx skills add https://github.com/cameronraysmith/vanixiets/tree/main/modules/home/ai/plugins/<group>`, offers that group's skills.
 Neither route installs remote skills or instructions groups.
 The `skills-cli-discovery` check (x86_64-linux) runs the skills CLI that `llm-agents` pins against a copy of the repository and fails unless it lists exactly the first-party skill directories and installs one with `--skill` unchanged.
@@ -170,13 +170,13 @@ The clusters below are drawn directly from the removed index's existing bullet o
 - **Adaptive planning, verification, and reliability engineering** — `preferences-adaptive-planning`, `preferences-validation-assurance`, `preferences-compositional-continuous-verification`, `preferences-observability-engineering`, `preferences-production-readiness`, `preferences-distributed-systems` (`preferences-operations-and-reliability`); `preferences-workflow-orchestration-algebra`, `preferences-scalable-probabilistic-modeling-workflow`, `preferences-scientific-inquiry-methodology` (`preferences-data-and-scientific-computing`); `atdd-outer-loop` (`testing-and-quality`); `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `code-review` (remote apm dependency).
 - **Data, schema, and deployment-adjacent engineering** — `preferences-railway-oriented-programming` (`preferences-functional-programming-theory`); `preferences-data-modeling`, `preferences-json-querying` (`preferences-data-and-scientific-computing`); `preferences-schema-versioning` (`preferences-event-driven-systems`); `preferences-web-application-deployment` (`preferences-web-platform-and-deployment`); `preferences-secrets` (`preferences-nix-and-secrets`).
 - **Nix engineering** — `preferences-nix-development`, `preferences-nix-checks-architecture`, `preferences-nix-ci-cd-integration` (`preferences-nix-and-secrets`); `nix-flake-pr-cycle`, `ci-log-verification` (`nix-build-operations`).
-- **Language-specific and web/visualization development** — `preferences-python-development`, `preferences-rust-development`, `preferences-typescript-nodejs-development` (`preferences-programming-languages`); `preferences-react-tanstack-ui-development`, `preferences-web-platform-foundations`, `preferences-hypermedia-development`, `preferences-hypermedia-documents` (`preferences-web-platform-and-deployment`); `scientific-visualization`, `text-to-visual-iteration` (`document-authoring-and-visualization`).
+- **Language-specific and web/visualization development** — `preferences-python-development`, `preferences-rust-development`, `preferences-typescript-nodejs-development`, `preferred-stack` (`preferences-programming-languages`); `preferences-react-tanstack-ui-development`, `preferences-web-platform-foundations`, `preferences-hypermedia-development`, `preferences-hypermedia-documents` (`preferences-web-platform-and-deployment`); `scientific-visualization`, `text-to-visual-iteration` (`document-authoring-and-visualization`).
 
 ### Suppression and withholding mechanisms
 
 Three separate, independently-operated mechanisms currently suppress or withhold a skill, and nothing before this section collected them in one place.
 
-1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 14 of the 107 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 14 are operational or command-style skills — meta-tooling commands, document-conversion utilities, and git/jj/nix operational commands — and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
+1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 14 of the 108 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 14 are operational or command-style skills — meta-tooling commands, document-conversion utilities, and git/jj/nix operational commands — and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
 2. **The delivery exclusion list** (`excludedUpstreamSkills` in `../skills/default.nix`) removes a skill from every delivered harness target (`~/.claude/skills`, `~/.factory/skills`, codex, opencode) even though the skill still exists in the composed tree. It currently withholds `tdd`, `writing-for-agents`, `linear-cli` and `openspec`, each for a documented reason in that file.
 3. **A named reference with an explicit loading condition**, in `../../tools/agents-md.nix` (this file's sibling), states a skill's name in the generated context text alongside a stated condition for when to load it, rather than inlining the skill's full body via a path-based force-load prefix and bypassing both delivery and description-based discovery. Only one skill carries this treatment; see "Archived skill index" below for the one that used to carry the old `@` force-load prefix instead.
 

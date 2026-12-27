@@ -14,8 +14,9 @@ Changed event types are in `preferences-event-sourcing`, "Changing event types".
 - **How a stored table gets there**, the steps, their order and how existing rows are carried over: the migration files.
   They are also the authority for what exists only in the database, such as indexes.
 
-Change the Arrow schema first, then write the migration that brings the stored table to it.
+A change of the domain begins in the specification, one that touches only the storage in the table's schema; the migration that brings the stored table to it comes last.
 A check applies all migrations to an empty database and compares the resulting tables with the Arrow schemas.
+Another applies the newest migration to old rows, one for each alternative and each missing value, and reads them with the new code: each has the meaning it had, or the one that the new specification names for it.
 Types generated from the migrations are derived, and are checked against the Arrow schema like every other row type.
 The Arrow schema, the migration and the queries that need it go into one commit.
 

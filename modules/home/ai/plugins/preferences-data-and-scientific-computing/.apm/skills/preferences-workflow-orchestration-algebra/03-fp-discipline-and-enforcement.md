@@ -204,8 +204,8 @@ Both are correct only under laws, so test them with generated values (`executabl
 
 - **Associative, with a neutral element**: work may be regrouped, and an empty partition changes nothing.
 - **Commutative as well**: partitions may arrive in any order.
-- **A fold over two parts equals the fold over the whole**: a run may continue from a checkpoint.
-- **Repeating a partition replaces it and does not add it again**, because runs are retried.
+- **A fold over two parts equals the fold over the whole**: a run may continue from a checkpoint, which is the law of change below for data that is only added. Where the two parts are folded apart and then merged, it is the law of parts, stated in `preferences-theoretical-foundations`, rules 3 and 4.
+- **Repeating a partition replaces it and does not add it again**, because runs are retried. That covers a repeat that follows at once; a late one, after newer data has replaced the partition, is refused by its key, as the law of retry demands (`preferences-distributed-systems`, "Repeated messages").
 
 ```python
 @given(partials, partials, partials)
@@ -216,3 +216,9 @@ def test_merge_associative(a, b, c) -> None:
 Sums of floats are not associative in the last digits, so their order shows: compare them with a tolerance, or add integers or fixed-point decimals.
 Then break `merge` on purpose once, and see the test fail.
 The same laws apply to combining the definitions that several asset factories return.
+
+These laws cover data that is only added.
+In general, an update may stand for the full computation when it gives the same result, which is the law of change (L7 in `refinement-driven-development`, `references/the-laws.md`): `f (x + Δ) = f x + f_Δ (x, Δ)`, where `Δ` is the change to the input and `f_Δ` computes the change to the result.
+Recompute by default, and update only where recomputing is too slow.
+A change that alters or removes rows needs values that can be subtracted: counts and sums can, with removed rows counted as negative, while a minimum or a maximum cannot unless more than the result is kept. A maximum per sensor and day is an example: when the day's highest reading is removed, the new maximum is found only among the day's other readings.
+Test the update against the full computation on generated changes, removals included.
