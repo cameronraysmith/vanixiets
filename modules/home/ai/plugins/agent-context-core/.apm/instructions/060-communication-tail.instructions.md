@@ -1,6 +1,7 @@
 ---
 description: Reference-code convention for findings and decisions, the scr/foc/ref/eli aliases, copying to the clipboard with cb and writing the human's commands for fish, avoided phrases, writing every message for what its reader already knows, and the rule that keeps coordination labels out of commits, pull requests, issues, comments and docs.
 ompSubagentRules:
+  - "Write American English"
   - "A term the reader cannot look up"
 ---
 
@@ -20,6 +21,8 @@ This `cb` is the Clipboard Project's, from the `clipboard-jh` package.
 A command meant for the human to run in their own terminal is written for fish, their interactive shell, unless they ask for another shell.
 
 Avoid these phrases in our own prose: `load-bearing`, `worth stating plainly`, `here's the honest truth`, `the real tension`, `carry the argument`.
+
+Write American English in prose, messages and names (license, color, canceled); keep quotations, others' names and existing interfaces as is.
 
 A single question stays inline in prose.
 
