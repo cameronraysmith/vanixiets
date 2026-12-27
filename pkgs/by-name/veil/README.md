@@ -1,0 +1,83 @@
+# veil
+
+Veil checks and proves models of designs written in Lean, from [verse-lab/veil](https://github.com/verse-lab/veil).
+The package holds Veil and the libraries it uses, compiled, with the Lean they were compiled by.
+
+```bash
+veil Model.lean
+```
+
+This is `lean` with those libraries: it prints what each run in the file found, and exits with 1 when a run found something else than the file says.
+
+The package and its checks exist on x86_64-linux only.
+On a Mac, use Veil through a Lake project that requires `https://github.com/verse-lab/veil` at the tag of the version in `pin.json`, with that Lean version in its `lean-toolchain`.
+
+## A model as a check
+
+On x86_64-linux:
+
+```nix
+self'.packages.veil.checkModel {
+  name = "pending";
+  model = ./Pending.lean;
+}
+```
+
+The model file holds the design, its bounds and its runs, and above each run what it must find:
+
+```lean
+/-- info: ✅ No violation (explored 144 states) -/
+#guard_msgs in
+#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+
+/-- error: ❌ Violation: safety_failure (violates: DoneMeansSent) -/
+#guard_msgs (error, substring := true) in
+#model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2 }
+```
+
+The second design is a planted fault.
+A fault that is not found, a different number of states and a warning all fail the check.
+So does a file that states no number of states or no fault, and a run without its expectation.
+Every model needs at least one run that finds a violation: it is the proof that the runs can fail at all, because a model whose promises are always true, or whose steps never happen, passes every other run.
+That Lean ran, and ran to the end of the file, is shown by a line that the check adds at the end and expects to see printed.
+
+A pass and a violation have the two guards above and no others.
+A `#temporal_check` that passes states its number too: `/-- info: ✅ No liveness violation (checked 1 properties, explored 141 product states) -/`.
+
+A run with `maxDepth` prints the same message as a complete search, so its expectation names the bound, and the check compares the two:
+
+```lean
+/-- info: ✅ No violation (explored 25 states) -/ -- to depth 5
+#guard_msgs in
+#model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0 } (maxDepth := 5)
+```
+
+The check also refuses `#exit`, after which Lean reads nothing more, and a `/-` or `-/` in a line comment or a string that would hide a run from it.
+`test-models/Pending.lean` is a complete example.
+
+A model is a program: Lean runs what the file says while it reads it.
+Read a model from outside before you check it.
+
+## What is left out
+
+- Runs without the word `interpreted`: Veil translates those to C and compiles them in a Lake project with its own sources, which the package does not hold.
+- The prover zipperposition, which the library lean-auto can call and Veil does not.
+
+## Why Lean is not nixpkgs'
+
+Compiled Lean libraries load only in the release that compiled them, and each release of Veil is made for one release of Lean and carries its number.
+nixpkgs has one Lean, which is usually another one, so `lean.nix` takes the release build of the Lean project.
+When nixpkgs' `lean4` has the version in `pin.json`, it can take its place.
+
+## A new release
+
+```bash
+nix run .#realize-pin -- veil <version>
+```
+
+This moves four things together, all in `pin.json`: Veil, the Lean release of the same number, the libraries at the commits in Veil's `lake-manifest.json`, and the hashes of cvc5's archive.
+The version of cvc5 is not Veil's, so it stands in the archive's address: when the library lean-cvc5 asks for another one, the build fails with a file it cannot find, and the address in `pin.json` is changed by hand to the one in lean-cvc5's `lakefile.lean`.
+
+Run it on x86_64-linux and in a clone: the package does not exist on a Mac, and `realize-pin` fails in a linked git worktree.
+Renovate opens a pull request for a new release only after someone approves it on the Dependency Dashboard (`.github/renovate.json`).
+Models checked elsewhere in this repository are checked again with the new release, and one whose number of states changed shows it there.

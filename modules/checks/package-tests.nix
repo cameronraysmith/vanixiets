@@ -72,9 +72,13 @@
         vanixiets-publish = [ "self-test" ];
         with-sops-identity = [ "integration" ];
       }
-      # pkgs/by-name/renovate is packaged for x86_64-linux only.
+      # pkgs/by-name/renovate and veil are packaged for x86_64-linux only.
       // lib.optionalAttrs (system == "x86_64-linux") {
         renovate = [ "version" ];
+        veil = [
+          "example"
+          "mutants"
+        ];
       }
       # pkgs/by-name/tart-guest-agent is packaged for aarch64-darwin only.
       // lib.optionalAttrs (system == "aarch64-darwin") {
@@ -202,6 +206,14 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             package-vanixiets-docs-test-unit.class = "small";
             package-vanixiets-publish-test-self-test.class = "medium";
+            package-veil-test-example = {
+              class = "medium";
+              measured = false;
+            };
+            package-veil-test-mutants = {
+              class = "medium";
+              measured = false;
+            };
             package-with-sops-identity-test-integration.class = "small";
           };
           aarch64-darwin = {
