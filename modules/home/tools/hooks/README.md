@@ -22,14 +22,15 @@ The build does run `shellcheck` against that text, so a script with an unaddress
 
 A script's runtime dependencies are declared explicitly through `runtimeInputs`, either as `pkgs.*` packages or, for a hook that calls another hook script internally (as `gate-mutating-http` and `gate-dangerous-commands` call `notify-permission-wait`), as a reference to that other derivation's `let`-bound name.
 `writeShellApplication` constrains the built executable's `PATH` to exactly its `runtimeInputs`.
-Omitting a dependency is not a build-time error: `shellcheck` lints syntax, not command availability, so a missing dependency surfaces only as a "command not found" failure the first time the hook actually runs.
+Omitting a dependency is not a build-time error: `shellcheck` lints syntax, not command availability, so a missing dependency shows only as a "command not found" failure the first time the hook actually runs.
 
 Several scripts (`enforce-branch-before-edit.sh`, `gate-worktree-surfaces.sh`, `gate-git-worktree.sh`, `verify-diamond-before-edit.sh`) share repository-context helpers from `lib-repo-context.sh`.
 Because shell has no `import`, `default.nix` composes this in textually, prepending `repoContextLib` (the file's contents, read once) to the consuming script's `text`.
 Each consumer only calls a subset of the shared helpers, so `default.nix` also sets `excludeShellChecks = repoContextShellChecks` (`[ "SC2329" ]`) on those derivations; omitting that exclusion fails the build on the helpers a given script does not happen to call.
 
-`gate-mutating-http` asks for every curl or wget command that mutates (a mutating method, data, a form, an upload or `--json`, including inside a short-option cluster such as `-sd`), whatever its host, and allows one that does not; agents notify through `ntfy-send`, which the gate does not judge.
-It matches curl and wget as words anywhere in the command, so xargs, loops and environment-assignment prefixes reach it, and it does not see other HTTP clients or proxies set in the environment.
+`gate-mutating-http` asks for every curl or wget command that mutates (a mutating method, data, a form, an upload or `--json`, including inside a short-option cluster such as `-sd`), whatever its host, and allows one that does not.
+Agents notify through `ntfy-send`, which the gate does not judge.
+The gate matches curl and wget as words anywhere in the command, so xargs, loops and environment-assignment prefixes reach it, and it does not see other HTTP clients or proxies set in the environment.
 `checks.<system>.hook-gate-mutating-http` (`modules/checks/hooks.nix`) runs its cases against the script with the notifier stubbed, plus a mutant that matches curl only where a command opens and one without the cluster rule.
 
 Finally, flake sources in this repository are git-tracked only.
