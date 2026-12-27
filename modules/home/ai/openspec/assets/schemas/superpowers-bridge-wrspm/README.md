@@ -1,8 +1,8 @@
-# superpowers-bridge Schema
+# superpowers-bridge-wrspm Schema
 
 [![Schema Structure](https://github.com/JiangWay/openspec-schemas/actions/workflows/validate-schemas.yml/badge.svg?branch=main)](https://github.com/JiangWay/openspec-schemas/actions/workflows/validate-schemas.yml)
 [![Upstream Drift](https://img.shields.io/github/issues-search/JiangWay/openspec-schemas?query=is%3Aopen%20label%3Aupstream-version-check&label=Upstream%20Drift&color=yellow)](https://github.com/JiangWay/openspec-schemas/issues?q=is%3Aopen+label%3Aupstream-version-check)
-[![OpenSpec baseline](https://img.shields.io/badge/OpenSpec_baseline-1.11.0-0277bd)](#compatibility)
+[![OpenSpec baseline](https://img.shields.io/badge/OpenSpec_baseline-1.10.0-0277bd)](#compatibility)
 [![Superpowers baseline](https://img.shields.io/badge/Superpowers_baseline-v5.1.0-0277bd)](#compatibility)
 
 > Bridges [OpenSpec](https://github.com/Fission-AI/OpenSpec)'s artifact governance (the **what**) with [obra/superpowers](https://github.com/obra/superpowers) execution skills (the **how**) into a single workflow. Adds an evidence-first `retrospective` artifact filling a gap Superpowers does not natively cover.
@@ -12,6 +12,8 @@
 ---
 
 ## Install
+
+These commands install the parent, `superpowers-bridge`, from its own repository. This fork is not published there. The repository that holds this README delivers it to `~/.local/share/openspec/schemas/superpowers-bridge-wrspm/`; another project copies this directory from that repository.
 
 ### Method 1: Claude Code one-shot prompt (recommended)
 
@@ -50,6 +52,8 @@ claude plugin install superpowers@claude-plugins-official  # if not already
 ---
 
 ## Upgrading an existing install
+
+These commands upgrade the parent, `superpowers-bridge`, from its own repository. This fork is not published there; it changes with the repository that holds this README.
 
 If your project already has `openspec/schemas/superpowers-bridge/` and you want to pull the latest version, use one of the upgrade methods below. The upgrade overwrites the entire `superpowers-bridge/` directory and offers a CLAUDE.md fragment update (see "What the upgrade overwrites" below).
 
@@ -128,7 +132,7 @@ Two alternatives were considered and rejected:
 - **Adding custom fields to `config.yaml`** (e.g., `skill_bindings`): the OpenSpec CLI does not recognize them (no validation, no discoverability, requires editing multiple SKILL.md files).
 - **Editing the `openspec-*` skill files directly**: invasive (affects every change) and fragile (overwritten on SKILL.md upgrade).
 
-A custom schema uses OpenSpec's **native project-level schema mechanism**: the CLI validates structure, `openspec schemas` lists it automatically, each change picks its schema independently, and no existing SKILL.md is modified. The `openspec-new-change` skill honors `--schema spec-driven` or `--schema superpowers-bridge` at creation, after which the schema is sticky.
+A custom schema uses OpenSpec's **native project-level schema mechanism**: the CLI validates structure, `openspec schemas` lists it automatically, each change picks its schema independently, and no existing SKILL.md is modified. The `openspec-new-change` skill honors `--schema spec-driven` or `--schema superpowers-bridge-wrspm` at creation, after which the schema is sticky.
 
 ---
 
@@ -148,7 +152,7 @@ Not every change needs a `change` directory. The following scenarios should skip
 
 | Scenario | Need a change? | What to do |
 |---|---|---|
-| New feature / new capability | (yes) Yes | invoke the `openspec-new-change` skill with schema `superpowers-bridge` |
+| New feature / new capability | (yes) Yes | invoke the `openspec-new-change` skill with schema `superpowers-bridge-wrspm` |
 | Breaking change | (yes) Yes | Same |
 | Architecture change | (yes) Yes | Same |
 | Bug fix (restoring intended behavior, no contract change) | (no) No | Direct PR |
@@ -181,8 +185,8 @@ If any condition is missing, keep brainstorming. When all five hold:
 
 | Anti-pattern | Why it's wrong |
 |---|---|
-| Letting brainstorming write to `docs/superpowers/specs/` after the schema is installed | Bypasses redirection at [schema.yaml](./schema.yaml) lines 35-39; produces orphan artifacts |
-| Letting writing-plans write to `docs/superpowers/plans/` | Same reason (schema.yaml lines 169-171) |
+| Letting brainstorming write to `docs/superpowers/specs/` after the schema is installed | Bypasses the output redirection in the `brainstorm` artifact's instruction in [schema.yaml](./schema.yaml); produces orphan artifacts |
+| Letting writing-plans write to `docs/superpowers/plans/` | Same reason (the output redirection in the `plan` artifact's instruction) |
 | Promoting to a change with unresolved blocking TBDs | Those TBDs will block apply phase too — promotion just defers the same problem |
 | Opening a change for bug fix / typo / config tweak | Process ceremony exceeds actual risk; slows delivery without value |
 
@@ -200,7 +204,7 @@ brainstorm ──┬──→ proposal ──→ specs ──┐
 
 Differences from `spec-driven`:
 
-| | spec-driven | superpowers-bridge |
+| | spec-driven | superpowers-bridge-wrspm |
 |---|---|---|
 | Entry | proposal (manual) | **brainstorm** (invokes brainstorming skill) |
 | Plan layer | tasks (coarse) | tasks + **plan** (TDD micro-steps) |
@@ -217,7 +221,7 @@ The Artifact DAG above shows **file-existence** dependencies. The runtime lifecy
 flowchart TD
     Start(["openspec-propose · openspec-new-change"])
 
-    subgraph Plan ["📝 PLANNING — 7 artifacts"]
+    subgraph Plan ["📝 PLANNING — 6 artifacts"]
         direction TB
         BS["<b>brainstorm.md</b><br/><i>superpowers:brainstorming</i>"]
         PROP["<b>proposal.md</b>"]
@@ -298,7 +302,7 @@ APPLY ━━━━━━━━━━━━━━━━━━━━━━━━�
 | 4 | `superpowers:subagent-driven-development` | apply step 2 | Direct |
 | 5 | `superpowers:test-driven-development` | (activated inside #4) | **Transitive** |
 | 6 | `superpowers:requesting-code-review` | (activated inside #4) | **Transitive** |
-| 7 | `superpowers:finishing-a-development-branch` | apply step 4 | Direct |
+| 7 | `superpowers:finishing-a-development-branch` | apply step 6 | Direct |
 
 Plus one OpenSpec built-in: `openspec-verify-change` (apply step 3, produces `verify.md`).
 
@@ -323,13 +327,13 @@ Each step is a Skill-tool invocation:
 
 1. `openspec-ff-change`: one-shot (scaffold + brainstorm + proposal + design + specs + tasks + plan).
 2. `openspec-apply-change`: worktree + subagent-driven-development (with TDD + code-review).
-3. `openspec-verify-change`: produces verify.md (7 checks).
+3. `openspec-verify-change`: produces verify.md (8 checks).
 4. `openspec-continue-change` → retrospective (produces retrospective.md, §0 + 6 sections).
 5. `openspec-archive-change`: archive.
 
 ### Step-by-step flow
 
-1. `openspec-new-change` with `--schema superpowers-bridge`.
+1. `openspec-new-change` with `--schema superpowers-bridge-wrspm`.
 2. `openspec-continue-change` → brainstorm (interactive dialogue).
 3. `openspec-continue-change` → proposal.
 4. `openspec-continue-change` → design (reorganize brainstorm into structured decisions).
@@ -337,7 +341,7 @@ Each step is a Skill-tool invocation:
 6. `openspec-continue-change` → tasks.
 7. `openspec-continue-change` → plan.
 8. `openspec-apply-change` → implementation + worktree + subagent-driven-development.
-9. `openspec-verify-change` → verify.md (post-apply, runs the 7 checks).
+9. `openspec-verify-change` → verify.md (post-apply, runs the 8 checks).
 10. `openspec-continue-change` → retrospective.md (post-verify, evidence-first §0 + 6 sections).
 11. `openspec-archive-change`.
 
@@ -381,7 +385,7 @@ This schema does NOT support `superpowers:executing-plans` as a fallback. See th
 
 #### 3. Verification — `openspec-verify-change`
 
-Produces `verify.md` from 7 checks: structural validation (`openspec validate --all --json`), task completion, delta-spec sync state, design/specs coherence (non-blocking warning), implementation signal (committed code), front-door routing leak detector (non-blocking warning), and deferred-dogfood vs automated-test equivalence. The last check blocks only when `plan.md` has `[~]` deferrals but the equivalence section is empty (gap analysis skipped); otherwise it is informational.
+Produces `verify.md` from 8 checks. The first five are structural validation (`openspec validate --all --json`), task completion, delta-spec sync state, design/specs coherence (non-blocking warning), and implementation signal (committed code). The last three are the front-door routing leak detector (non-blocking warning), deferred-dogfood vs automated-test equivalence, and designation lint and discharge coherence (non-blocking warning). The deferred-dogfood check blocks only when `plan.md` has `[~]` deferrals but the equivalence section is empty (gap analysis skipped); otherwise it is informational. The designation check blocks only when its section is empty and the proposal tagged a capability `world` or `interface` (stratum analysis skipped).
 
 Failures route back to the corresponding artifact for fix; verify can be re-run.
 
@@ -408,7 +412,7 @@ Confirms tests are green, presents merge / PR / keep-branch / discard options, c
 | Scenario | Skill or command |
 |---|---|
 | First clone of a project | `bash scripts/install-git-hooks.sh` |
-| New change (interactive) | `openspec-new-change` (`--schema superpowers-bridge`) then `openspec-continue-change` |
+| New change (interactive) | `openspec-new-change` (`--schema superpowers-bridge-wrspm`) then `openspec-continue-change` |
 | New change (one-shot) | `openspec-ff-change` |
 | Resume an interrupted change | `openspec-continue-change` |
 | Enter implementation | `openspec-apply-change` |
@@ -434,7 +438,7 @@ Integration lives entirely in `instruction:` fields (pure prompts). If Superpowe
 
 ### 3. Transitive dependencies made explicit
 
-TDD and code-review are normally hidden inside `subagent-driven-development`'s SKILL.md. Our schema's apply step 2a instruction lists these two transitive activations explicitly, so a reader can see "what actually happens during apply" at a glance.
+TDD and code-review are normally hidden inside `subagent-driven-development`'s SKILL.md. Our schema's apply step 2 instruction lists these two transitive activations explicitly, so a reader can see "what actually happens during apply" at a glance.
 
 ### 4. Opinionated: subagent platforms only, no manual fallback
 
@@ -447,7 +451,7 @@ Each timing-sensitive artifact runs concrete shell evidence checks at the start 
 - **verify**: `git log <base>..HEAD | wc -l > 0` AND `grep -c '^- \[x\]' "$tasks_file" > 0` (where `tasks_file` = `.artifactPaths.tasks.existingOutputPaths[0]`)
 - **retrospective**: `test -f "$verify_file"` AND `! grep -q '^- \[x\] (fail) FAIL' "$verify_file"` (where `verify_file` = `.artifactPaths.verify.existingOutputPaths[0]`)
 
-Each of apply / verify / retrospective also runs a `actionContext.mode == "workspace-planning"` scope guard first (STOP and treat linked repos as read-only; this governance slice is repo-local only). The LLM does not need to interpret timing prose: it runs commands and reads results. This is layer 2 of concern #1 / mitigation for concern #2.
+The `actionContext.mode == "workspace-planning"` scope guards that once ran first in apply / verify / retrospective were removed at the 1.10.0 baseline (see the 1.10.0 migration note under Compatibility). The LLM does not need to interpret timing prose: it runs commands and reads results. This is layer 2 of concern #1 / mitigation for concern #2.
 
 ### 6. verify and retrospective are time-mismatched artifacts (known limitation)
 
@@ -472,7 +476,7 @@ A bundle release `1.x.y` is a published cut of schema major `v1`. A future schem
 
 Baseline versions this schema was authored against. This is a **historical snapshot, not an end-to-end compatibility guarantee**: CI cannot run the full prompt-layer workflow in headless mode, so behavioral compatibility relies on human review when drift fires.
 
-Current bundle release: **`1.0.0`** (git tag `v1.0.0`; see [VERSION](./VERSION)).
+Current bundle release: **`1.1.0`** (see [VERSION](./VERSION)).
 
 | superpowers-bridge | OpenSpec CLI | Superpowers plugin | Baseline as of |
 |---|---|---|---|
