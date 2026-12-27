@@ -46,12 +46,14 @@ def rule(alert, seconds, severity, database="fleet"):
     }
 
 
-# Crit, Warn and Info on fleet, Dev on devloop; StoreQueryFailing has no
+# Crit, Warn, Info and Told on fleet, Told an info rule with a text for its
+# end, Dev on devloop; StoreQueryFailing has no
 # database of its own, as in rules.nix.
 RULES = [
     rule("Crit", 0, "critical"),
     rule("Warn", 120, "warning"),
     rule("Info", 0, "info"),
+    {**rule("Told", 0, "info"), "annotations": {"summary": "Told", "resolved": "over"}},
     rule("Dev", 60, "critical", "devloop"),
     {
         "alert": "StoreQueryFailing",
@@ -62,8 +64,8 @@ RULES = [
         "attribution": [],
     },
 ]
-RULE_NAMES = ["Crit", "Warn", "Info", "Dev"]
-FLEET_RULE_NAMES = ["Crit", "Warn", "Info"]
+RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Dev"]
+FLEET_RULE_NAMES = ["Crit", "Warn", "Info", "Told"]
 RULE_DATABASE = {r["alert"]: r["database"] for r in RULES if "database" in r}
 
 DRIVER = r"""
@@ -471,11 +473,13 @@ def test_events_cases():
 
 
 def test_resolved_text():
-    """A RESOLVED post opens with the rule's `resolved` text, and without one with its summary."""
-    rules = [rule("Plain", 0, "warning"), rule("Told", 0, "warning")]
+    """A RESOLVED post opens with the rule's `resolved` text, and without one with its summary; an info rule posts one only with that text."""
+    names = ("Plain", "Told", "Unsaid", "Whispered")
+    rules = [rule(name, 0, severity) for name, severity in zip(names, ("warning", "warning", "info", "info"))]
     rules[1]["annotations"]["resolved"] = "over"
+    rules[3]["annotations"]["resolved"] = "quietly over"
     seen = {"storeErrors": [], "reporting": [], "presence": {}, "failedLog": []}
-    firing = {name: [{"labels": {"repository": "r"}, "value": "7"}] for name in ("Plain", "Told")}
+    firing = {name: [{"labels": {"repository": "r"}, "value": "7"}] for name in names}
     steps = [{"now": T0 + at, "observations": {**seen, "results": results}} for at, results in ((0, firing), (60, {}), (400, {}))]
     program = r"""
 include "transition";
@@ -492,8 +496,11 @@ include "transition";
     assert json.loads(run.stdout) == [
         ["Plain", "repository=r", "value 7"],
         ["Told", "repository=r", "value 7"],
+        ["Unsaid", "repository=r", "value 7"],
+        ["Whispered", "repository=r", "value 7"],
         ["Plain", "repository=r"],
         ["over", "repository=r"],
+        ["quietly over", "repository=r"],
     ]
 
 

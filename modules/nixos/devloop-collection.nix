@@ -140,7 +140,8 @@ let
     #
     # A step is an effect of kind `push` that ran for the default branch: a
     # `check` of the same name only shows that it can be built. One that was
-    # skipped, cancelled or waited for a failed one has no row.
+    # skipped, cancelled or waited for a failed one has no row. `texts`,
+    # `findings` and `brought_by` are what a failed check of texts reported.
     main_event = {
       from = ''
         (WITH event AS MATERIALIZED (
@@ -171,10 +172,11 @@ let
           ORDER BY s.project_id, s.commit_sha, s.pushed_at DESC, b.id DESC
         )
         SELECT 'moved' AS kind, project, commit_sha, NULL AS step, subject, actor, pushed_at, NULL AS status,
-          NULL::bigint AS number, NULL::bigint AS checks, NULL::bigint AS failed, NULL AS failing, pushed_at AS ts
+          NULL::bigint AS number, NULL::bigint AS checks, NULL::bigint AS failed, NULL AS failing,
+          NULL AS texts, NULL::bigint AS findings, NULL AS brought_by, pushed_at AS ts
         FROM push
         UNION ALL
-        SELECT 'judged', v.project, v.commit_sha, NULL, v.subject, v.actor, v.pushed_at, v.status, v.number, n.checks, n.failed, n.failing, v.ts
+        SELECT 'judged', v.project, v.commit_sha, NULL, v.subject, v.actor, v.pushed_at, v.status, v.number, n.checks, n.failed, n.failing, NULL, NULL, NULL, v.ts
         FROM verdict v CROSS JOIN LATERAL (
           SELECT count(*) AS checks, count(*) FILTER (WHERE a.bad) AS failed,
             string_agg(regexp_replace(a.attr, '^checks\.[^.]+\.', '''), ', ' ORDER BY a.attr) FILTER (WHERE a.bad AND a.place <= 5) AS failing
@@ -188,8 +190,10 @@ let
         ) n
         WHERE v.status IN ('succeeded', 'failed')
         UNION ALL
-        SELECT 'stepped', v.project, v.commit_sha, e.name, v.subject, v.actor, v.pushed_at, e.status, v.number, NULL, NULL, NULL, greatest(v.pushed_at, e.finished_at)
+        SELECT 'stepped', v.project, v.commit_sha, e.name, v.subject, v.actor, v.pushed_at, e.status, v.number, NULL, NULL, NULL,
+          t.texts, t.findings, t.brought_by, greatest(v.pushed_at, e.finished_at)
         FROM verdict v JOIN effect_runs e ON e.build_id = v.build_id
+        LEFT JOIN ${textsView} t ON t.build_id = e.build_id AND t.step = e.name AND e.status = 'failed'
         WHERE v.status = 'succeeded' AND v.steps_ran AND e.kind = 'push' AND e.status IN ('succeeded', 'failed')) m'';
       selects = {
         project = "m.project";
@@ -204,6 +208,9 @@ let
         checks = "m.checks";
         failed = "m.failed";
         failing = "left(${oneLine "m.failing"}, 300)";
+        texts = "m.texts";
+        findings = "m.findings";
+        brought_by = "m.brought_by";
         ts = "m.ts";
       };
     };
@@ -308,33 +315,59 @@ let
     };
   };
 
-  # What the collector may know of nixbot's work queue. nixbot decides what
-  # `payload` holds, so the role reads this view and never the table.
+  # What the collector may know of nixbot's work queue and of the ends of its
+  # steps' logs. nixbot decides what `payload` holds, and a log may hold
+  # anything, so the role reads these views and never the columns.
   #
   # PostgreSQL refuses to change a column or drop a table that a view reads,
   # and nixbot migrates its tables as it starts. So the view reads a function,
-  # whose text PostgreSQL does not bind to the table: a migration always
+  # whose text PostgreSQL does not bind to its table: a migration always
   # passes, and one that takes a column away breaks this reading alone.
   # The function runs with the rights of the table's owner, not of postgres,
   # because whoever owns the table can make reading it run code.
   queueView = "devloop.work_queue_event";
-  queueColumns = [
+  textsView = "devloop.text_check";
+  viewColumns = [
+    "effect_runs.error"
     "work_queue.created_at"
     "work_queue.id"
     "work_queue.kind"
     "work_queue.payload"
   ];
-  queueViewSql = ''
-    BEGIN;
-    DROP SCHEMA IF EXISTS devloop CASCADE;
-    CREATE SCHEMA devloop;
-    CREATE FUNCTION devloop.read_work_queue()
-    RETURNS TABLE (
+  ownedView =
+    {
+      view,
+      function,
+      table,
+      returns,
+      query,
+    }:
+    ''
+      CREATE FUNCTION ${function}()
+      RETURNS TABLE (
+        ${returns}
+      )
+      LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+      AS $function$
+      ${query}$function$;
+      DO $do$ BEGIN
+        EXECUTE format('ALTER FUNCTION ${function}() OWNER TO %I',
+          (SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = '${table}'));
+      END $do$;
+      REVOKE ALL ON FUNCTION ${function}() FROM PUBLIC;
+      CREATE VIEW ${view} AS SELECT * FROM ${function}();
+      GRANT EXECUTE ON FUNCTION ${function}() TO "opentelemetry-collector";
+      GRANT SELECT ON ${view} TO "opentelemetry-collector";
+    '';
+  queueViewSql = ownedView {
+    view = queueView;
+    function = "devloop.read_work_queue";
+    table = "work_queue";
+    returns = ''
       kind text, id bigint, created_at timestamptz, commit_sha text, of_request boolean, of_tag boolean,
       forge text, forge_repo_id text, branch text, actor text, subject text, skip_ci boolean, build_id bigint
-    )
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-    AS $function$
+    '';
+    query = ''
       SELECT 'change', id, created_at, payload ->> 'commit_sha', payload ->> 'pr_number' IS NOT NULL, payload ->> 'tag' IS NOT NULL,
         payload ->> 'forge', payload ->> 'forge_repo_id', payload ->> 'branch',
         regexp_replace(${oneLine "payload ->> 'actor'"}, '^[a-z]+:', '''),
@@ -347,16 +380,39 @@ let
         NULL, NULL, NULL, NULL, NULL, NULL, (payload ->> 'build_id')::bigint
       FROM public.work_queue
       WHERE kind = 'deliver' AND payload ->> 'kind' = 'build_finished'
-    $function$;
-    DO $do$ BEGIN
-      EXECUTE format('ALTER FUNCTION devloop.read_work_queue() OWNER TO %I',
-        (SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'work_queue'));
-    END $do$;
-    REVOKE ALL ON FUNCTION devloop.read_work_queue() FROM PUBLIC;
-    CREATE VIEW ${queueView} AS SELECT * FROM devloop.read_work_queue();
+    '';
+  };
+
+  # What a failed check of the texts on main reported: its name, the kind of
+  # result, the number of findings and the commit that brought them, and
+  # nothing else of the log. nixbot keeps at most the last eight different
+  # lines of a failed step's log in `error`, and writes its own line on the
+  # exit code behind them. The step's last line counts only when it is the
+  # report, whole and under the step's own name: the texts it quotes before
+  # that may hold such a line too.
+  textsViewSql = ownedView {
+    view = textsView;
+    function = "devloop.read_text_checks";
+    table = "effect_runs";
+    returns = "build_id bigint, step text, texts text, findings bigint, brought_by text";
+    query = ''
+      SELECT r.build_id, r.name, CASE WHEN m.report[4] IS NULL THEN 'findings' ELSE m.report[4] END,
+        m.report[2]::bigint, m.report[3]
+      FROM public.effect_runs r CROSS JOIN LATERAL (
+        SELECT regexp_match(r.error, '(?:^|\n)texts-of-main: ([a-z0-9][a-z0-9-]{0,39}) (?:findings=([1-9][0-9]{0,5}) commit=([0-9a-f]{40})|(not-judged))(?:\nerror: [^\n]* failed with exit code -?[0-9]+)?$') AS report
+      ) m
+      WHERE r.kind = 'push' AND r.status = 'failed' AND r.name LIKE '%check-texts-of-%'
+        AND (r.name = 'check-texts-of-' || m.report[1] OR r.name LIKE '%.check-texts-of-' || m.report[1])
+    '';
+  };
+
+  viewsSql = ''
+    BEGIN;
+    DROP SCHEMA IF EXISTS devloop CASCADE;
+    CREATE SCHEMA devloop;
     GRANT USAGE ON SCHEMA devloop TO "opentelemetry-collector";
-    GRANT EXECUTE ON FUNCTION devloop.read_work_queue() TO "opentelemetry-collector";
-    GRANT SELECT ON ${queueView} TO "opentelemetry-collector";
+    ${queueViewSql}
+    ${textsViewSql}
     COMMIT;
   '';
 
@@ -373,7 +429,7 @@ let
       )
     )
     + "\n"
-    + queueViewSql;
+    + viewsSql;
 
   # The keys gitea-mq's batch lines keep (design D7): batch_event's columns
   # other than its time index, which is the journal's timestamp.
@@ -577,14 +633,14 @@ let
   };
 
   # `<table>.<column>` for every granted column of both roles and those the
-  # queue's view reads, sorted bytewise.
+  # views read, sorted bytewise.
   grantColumns = lib.sort lib.lessThan (
     lib.unique (
       lib.concatMap (
         roleGrants:
         lib.concatLists (lib.mapAttrsToList (table: map (column: "${table}.${column}")) roleGrants)
       ) (lib.attrValues grants)
-      ++ queueColumns
+      ++ viewColumns
     )
   );
 

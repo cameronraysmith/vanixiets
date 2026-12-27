@@ -3,25 +3,30 @@
 checks.x86_64-linux.fleet-alert's property test compares this model with
 modules/nixos/fleet-alert/transition.jq over generated timelines: posts
 (title, priority, kind, instance id) and state. It is written from the
-specification, not translated from the jq: Prometheus `for` over instances
-of a rule plus its result label set; resolve after 5 min absent, where
-frozen time is not absence (after a freeze the count restarts at the first
-unfrozen run); a `critical` instance re-posted every 24 h, a `warning`
-never, an `info` with no RESOLVED and not counted; a failed query on a
-database freezes every instance whose rule is on that database and raises
-one StoreQueryFailing per failing database, labelled `database`, which is
-never frozen; `reporting` and the hosts' last reports are read from
-RuleSignalMissing's database; a
-rule or instance without `database` is on fleet; a host without
-system_memory_usage_bytes freezes its instances, unless their rule sets
-`storedEvents` true; RuleSignalMissing per
-presence selector while an expected host reports, and per always-on host
-absent for 10 min from the last run it reported on (or the first run the
-state saw it missing), with no `for` and no host freeze; R9.1's 24 h count
-over posted FIRINGs and failed.log with one AlertBudgetExceeded per 24 h.
+specification, not translated from the jq.
+
+Prometheus `for` holds over instances of a rule plus its result label set. An
+instance resolves after 5 min absent. Frozen time is not absence: after a
+freeze the count restarts at the first unfrozen run. A `critical` instance is
+re-posted every 24 h, a `warning` never. An `info` is not counted, and has a
+RESOLVED only where its rule has a `resolved` annotation.
+
+A failed query on a database freezes every instance whose rule is on that
+database. It raises one StoreQueryFailing per failing database, labeled
+`database`, which is never frozen. `reporting` and the hosts' last reports are
+read from RuleSignalMissing's database. A rule or instance without `database`
+is on fleet. A host without system_memory_usage_bytes freezes its instances,
+unless their rule sets `storedEvents` true.
+
+RuleSignalMissing is raised per presence selector while an expected host
+reports. It is also raised per always-on host absent for 10 min from the last
+run it reported on (or the first run the state saw it missing), with no `for`
+and no host freeze. R9.1's 24 h count runs over posted FIRINGs and failed.log,
+with one AlertBudgetExceeded per 24 h.
+
 Alert transitions: `fired` when an instance's phase becomes firing, which
 records firedAt, and `resolved` when a firing instance resolves or is
-deleted without a RESOLVED post; each names the rule, the label set as
+deleted without a RESOLVED post. Each names the rule, the label set as
 sorted k=v pairs, the host, the severity and the run's time.
 Messages are not modelled.
 """
@@ -153,6 +158,8 @@ def advance(instance, condition, now):
                 "absenceFrom": now,
             }
         )
+        if "resolved" in rule.get("annotations", {}):
+            nxt["tellsItsEnd"] = True
         if nxt["phase"] == "resolved":
             nxt["phase"] = "firing"
         if nxt["phase"] == "pending" and now - nxt["activeSince"] >= nxt["for"]:
@@ -167,7 +174,8 @@ def advance(instance, condition, now):
         if since is None:
             since = now
         if now - since >= RESOLVE_AFTER:
-            if instance["severity"] == "info" or instance["firingPostedAt"] is None:
+            silent = instance["severity"] == "info" and not instance.get("tellsItsEnd")
+            if silent or instance["firingPostedAt"] is None:
                 return None
             nxt = copy.deepcopy(instance)
             nxt["phase"] = "resolved"

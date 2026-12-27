@@ -479,7 +479,10 @@
         # files. A build run again adds a second `judged` row. `pushed_at`
         # orders the pushes; `ts` is when the row's event happened. `failing`
         # names the first few failed checks. A `stepped` row is the result of
-        # one effect, `step`, that nixbot ran for the pushed commit.
+        # one effect, `step`, that nixbot ran for the pushed commit. For a
+        # failed check of texts `texts` is `findings` or `not-judged`,
+        # `findings` their number and `brought_by` the commit that brought
+        # them; all three are null when it left no report.
         main_event = {
           columns = [
             (column "project" "string")
@@ -494,6 +497,9 @@
             (column "checks" "int64")
             (column "failed" "int64")
             (column "failing" "string")
+            (column "texts" "string")
+            (column "findings" "int64")
+            (column "brought_by" "string")
             (timeIndex "ts")
           ];
           primaryKey = [

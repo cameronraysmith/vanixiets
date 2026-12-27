@@ -351,6 +351,47 @@
           '';
         }
         {
+          label = "main_event: a failed check of texts gives its kind, number and commit when the step's last line is its report, and nothing of any other log";
+          script = ''
+            textChecks
+            [ "$(textChecks)" = ${
+              lib.escapeShellArg (
+                lib.concatStringsSep "\n" [
+                  "check-texts-of-bare|failed|findings|2|${lib.concatStrings (lib.replicate 40 "9")}"
+                  "default.check-texts-of-foreign|failed|||"
+                  "default.check-texts-of-green|succeeded|||"
+                  "default.check-texts-of-long|failed|||"
+                  "default.check-texts-of-none|failed|not-judged||"
+                  "default.check-texts-of-one|failed|findings|1|${lib.concatStrings (lib.replicate 40 "8")}"
+                  "default.check-texts-of-quoted|failed|||"
+                  "default.check-texts-of-renamed|failed|||"
+                  "default.check-texts-of-short|failed|||"
+                  "default.check-texts-of-silent|failed|||"
+                  "default.check-texts-of-two|failed|findings|2|${lib.concatStrings (lib.replicate 40 "9")}"
+                  "default.check-texts-of-zero|failed|||"
+                  "default.recheck-texts-of-two|failed|||"
+                ]
+              )
+            } ]
+          '';
+        }
+        {
+          label = "the collector's role is refused the logs of nixbot's steps, whose view gives five columns and runs as the table's owner";
+          script = ''
+            (
+            as_collector() { psql -X -q -A -t -v ON_ERROR_STOP=1 -U opentelemetry-collector -d "$db" -c "$1" 2>&1; }
+            refusal=$(as_collector "SELECT error FROM public.effect_runs") && exit 1
+            grep -qF 'permission denied for table effect_runs' <<< "$refusal" || exit 1
+            [ "$(as_collector "SELECT count(*) > 3 FROM devloop.text_check")" = t ] || exit 1
+            ! as_collector "DELETE FROM devloop.text_check" >/dev/null || exit 1
+            [ "$(psql -X -q -A -t -U postgres -d "$db" -c "SELECT string_agg(column_name, ' ' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema = 'devloop' AND table_name = 'text_check'")" \
+              = "build_id step texts findings brought_by" ] || exit 1
+            [ "$(psql -X -q -A -t -U postgres -d "$db" -c "SELECT proowner::regrole || ' ' || array_to_string(proconfig, ' ') || ' ' || has_function_privilege('devloop-reconcile', oid, 'EXECUTE') FROM pg_proc WHERE proname = 'read_text_checks'")" \
+              = 'nixbot search_path=pg_catalog, pg_temp false' ]
+            )
+          '';
+        }
+        {
           label = "the collector's role reads the queue's view, cannot write it, and is refused the table and each of its columns";
           script = ''
             (
@@ -371,7 +412,7 @@
         {
           label = "the queue's view has these columns and no other, and its function runs as the table's owner";
           script = ''
-            [ "$(psql -X -q -A -t -U postgres -d "$db" -c "SELECT string_agg(column_name, ' ' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema = 'devloop'")" \
+            [ "$(psql -X -q -A -t -U postgres -d "$db" -c "SELECT string_agg(column_name, ' ' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema = 'devloop' AND table_name = 'work_queue_event'")" \
               = "kind id created_at commit_sha of_request of_tag forge forge_repo_id branch actor subject skip_ci build_id" ] &&
               [ "$(psql -X -q -A -t -U postgres -d "$db" -c "SELECT proowner::regrole FROM pg_proc WHERE proname = 'read_work_queue'")" = nixbot ]
           '';
@@ -576,6 +617,50 @@
           from = "SECURITY DEFINER";
           to = "SECURITY INVOKER";
         };
+        stepLogsGranted = {
+          from = "GRANT SELECT ON devloop.text_check";
+          to = "GRANT SELECT (error) ON public.effect_runs TO \"opentelemetry-collector\";\nGRANT SELECT ON devloop.text_check";
+        };
+        textsReadAsPostgres = {
+          from = "'ALTER FUNCTION devloop.read_text_checks() OWNER TO %I'";
+          to = "'SELECT %L'";
+        };
+        textsReadByAll = {
+          from = "REVOKE ALL ON FUNCTION devloop.read_text_checks() FROM PUBLIC;";
+          to = "";
+        };
+        textsWithinALine = {
+          from = "'(?:^|\\n)texts-of-main";
+          to = "'texts-of-main";
+        };
+        textsAnyLine = {
+          from = "exit code -?[0-9]+)?$')";
+          to = "exit code -?[0-9]+)?')";
+        };
+        textsBehindNixbot = {
+          from = "(?:\\nerror: [^\\n]* failed with exit code -?[0-9]+)?$";
+          to = "$";
+        };
+        textsOfAnother = {
+          from = "(r.name = 'check-texts-of-' || m.report[1] OR r.name LIKE '%.check-texts-of-' || m.report[1])";
+          to = "m.report IS NOT NULL";
+        };
+        textsShortCommit = {
+          from = "([0-9a-f]{40})";
+          to = "([0-9a-f]+)";
+        };
+        textsNone = {
+          from = "findings=([1-9]";
+          to = "findings=([0-9]";
+        };
+        textsLongNumber = {
+          from = "[0-9]{0,5})";
+          to = "[0-9]*)";
+        };
+        textsOfRequests = {
+          from = "WHERE r.kind = 'push' AND r.status";
+          to = "WHERE r.status";
+        };
         queueWholePayload = {
           from = "(payload ->> 'commit_message', chr(10), 1)";
           to = "(payload::text, chr(10), 1)";
@@ -703,12 +788,17 @@
             # commit's first digit and the minutes since the push and the event.
             mainEvents() {
               psql -X -q -A -t -F '|' -v ON_ERROR_STOP=1 -U postgres -d "$db" <<SQL
-            CREATE TEMP TABLE got (body text, project text, kind text, commit_sha text, step text, subject text, actor text, pushed_at text, status text, build_number text, checks text, failed text, failing text, ts text);
+            CREATE TEMP TABLE got (body text, project text, kind text, commit_sha text, step text, subject text, actor text, pushed_at text, status text, build_number text, checks text, failed text, failing text, texts text, findings text, brought_by text, ts text);
             \\copy got FROM '$(result main_event "$1")' WITH (FORMAT csv, DELIMITER E'\t', HEADER, NULL '~')
             SELECT project, kind, left(commit_sha, 1), step, subject, actor, status, build_number, checks, failed, failing,
               round(extract(epoch FROM t0 - pushed_at::timestamptz) / 60) || ' ' || round(extract(epoch FROM t0 - ts::timestamptz) / 60)
-            FROM got, fixture_clock ORDER BY project, kind, commit_sha, step, pushed_at;
+            FROM got, fixture_clock WHERE step IS NULL OR step NOT LIKE '%check-texts-of-%' ORDER BY project, kind, commit_sha, step, pushed_at;
             SQL
+            }
+            # textChecks: what main_event says of the checks of texts.
+            textChecks() {
+              awk -F "$tab" 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
+                $c["step"] ~ /check-texts-of-/ { print $c["step"], $c["status"], $c["texts"], $c["findings"], $c["brought_by"] }' OFS='|' "$(result main_event first)" | LC_ALL=C sort
             }
 
             psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'

@@ -134,8 +134,8 @@
 #   dailyListWeekly, dailyListWarning and
 #   dailyListEnrollmentIgnored must each fail. The fixture leg
 #   dailyListLeg posts its list once a day there.
-# - mainRulesClause: the rules about main are warnings with a text for
-#   their end.
+# - mainRulesClause: the rules about main are warnings, but for
+#   MainTextFindings, which is quieter, and each has a text for its end.
 # - releaseRulesClause: ReleaseAwaited posts at
 #   priority low, its window opening every day; ConvergenceWaitingForKey,
 #   which reads only the converging hosts' rows, DeployHeadUnverified and
@@ -3078,13 +3078,15 @@
           touch "$out"
         '';
 
-      # The rules about main end with a post of their own, which info has not.
+      # Each rule about main ends with a post of its own, for which one of
+      # severity info needs its `resolved` text.
       mainRules =
         lib.genAttrs
           [
             "MainNotJudged"
             "MainRed"
             "MainStepFailed"
+            "MainTextFindings"
           ]
           (
             ruleIn
@@ -3097,17 +3099,36 @@
         rules:
         lib.concatMap (
           rule:
+          let
+            severity = if rule.alert == "MainTextFindings" then "info" else "warning";
+          in
           lib.optional (
-            rule.severity != "warning"
-          ) "${rule.alert}'s severity is ${rule.severity}, not warning"
+            rule.severity != severity
+          ) "${rule.alert}'s severity is ${rule.severity}, not ${severity}"
           ++ lib.optional (!(rule.annotations ? resolved)) "${rule.alert} has no text for its end"
         ) (lib.attrValues rules);
+      louder = {
+        info = "warning";
+        warning = "critical";
+      };
+      quieter = {
+        info = "none";
+        warning = "info";
+      };
       mainMutants = lib.concatMapAttrs (n: r: {
-        "${n}Info" = mainFindings (
+        "${n}Louder" = mainFindings (
           mainRules
           // {
             ${n} = r // {
-              severity = "info";
+              severity = louder.${r.severity};
+            };
+          }
+        );
+        "${n}Quieter" = mainFindings (
+          mainRules
+          // {
+            ${n} = r // {
+              severity = quieter.${r.severity};
             };
           }
         );
@@ -3129,7 +3150,7 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) mainMutants))
           }";
         pkgs.runCommand "fleet-alert-main-rules-clause" { } ''
-          echo "ok: MainRed, MainNotJudged and MainStepFailed are warnings with a text for their end"
+          echo "ok: MainRed, MainNotJudged and MainStepFailed are warnings and MainTextFindings is quieter, each with a text for its end"
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head mainMutants.${n}}"}
           '') (builtins.attrNames mainMutants)}
@@ -3596,7 +3617,8 @@
         # budget: pending, still pending, its `for` reached, still firing,
         # cleared, 5 min after it was last seen, and after. On magnetite,
         # a host the fixture reports (an unreported host's instances are
-        # frozen); an info instance posts no RESOLVED.
+        # frozen); an info instance whose rule has no text for its end posts
+        # no RESOLVED.
         {
           name = "LangfuseSendFailing fires once after its for of ${toString f} min and posts nothing when it clears";
           steps =
@@ -5826,6 +5848,10 @@
       noRepostTransition =
         mutantTransition "noRepost" ''>= repost_every then "repost"''
           ''>= repost_every and false then "repost"'';
+      # An info rule's text for its end is then never posted.
+      infoEndsSilentTransition =
+        mutantTransition "infoEndsSilent" ''$inst.severity == "info" and $inst.resolvedSummary == null''
+          ''$inst.severity == "info"'';
       # Review F7's negative control: any failed database freezes every
       # instance, as before per-database freezing.
       allDatabasesFreezeTransition =
@@ -5857,6 +5883,12 @@
             # Hypothesis 6.159.0 renamed the banner "Falsifying example" to "Failing test case".
             grep -Eq 'Falsifying example|Failing test case' no-repost.log
             echo "mutant noRepost rejected"
+            if FLEET_ALERT_JQ_LIB=${jqLibOf "infoEndsSilent" infoEndsSilentTransition} python3 ${./fleet-alert}/test_transition.py > info-ends-silent.log 2>&1; then
+              echo "FAIL: the property test accepted an info rule whose end is never told" >&2
+              exit 1
+            fi
+            grep -Eq 'Falsifying example|Failing test case' info-ends-silent.log
+            echo "mutant infoEndsSilent rejected"
             touch "$out"
           '';
     in

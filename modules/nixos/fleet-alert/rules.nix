@@ -403,6 +403,35 @@ in
       # Each verdict on main (main_event in devloop-collection.nix), and its
       # place among its repository's: 1 is the newest push's last verdict.
       judgedMain = "SELECT CAST(project AS STRING) AS project, CAST(commit_sha AS STRING) AS commit_sha, subject, actor, pushed_at, status, build_number, checks, failed, failing, ts, row_number() OVER (PARTITION BY CAST(project AS STRING) ORDER BY pushed_at DESC, ts DESC) AS place FROM main_event WHERE kind = 'judged'";
+      # The effects of a repository that check its texts on main, which
+      # MainTextFindings reports and MainStepFailed therefore leaves out.
+      isTextCheck = "(CAST(step AS STRING) LIKE 'check-texts-of-%' OR CAST(step AS STRING) LIKE '%.check-texts-of-%')";
+      # The steps after main that fail, as `failing`, and those of them that
+      # stay `quiet`. A step is judged by its result for the newest push it
+      # ran for. A push it did not run for changes nothing, so a step that is
+      # removed while it fails never ends. A step that began to fail while
+      # main was red waits until main is green: MainRed has told of that push.
+      failingSteps =
+        {
+          which,
+          columns ? [ ],
+        }:
+        let
+          also = prefix: lib.concatMapStrings (column: ", ${prefix}${column}") columns;
+        in
+        lib.concatStringsSep " " [
+          "WITH judged AS (${judgedMain}), stepped AS ("
+          "SELECT CAST(project AS STRING) AS project, CAST(step AS STRING) AS step, CAST(commit_sha AS STRING) AS commit_sha, subject, status, build_number, pushed_at, ts${also ""},"
+          "row_number() OVER (PARTITION BY CAST(project AS STRING), CAST(step AS STRING) ORDER BY pushed_at DESC, ts DESC) AS place FROM main_event WHERE kind = 'stepped' AND ${which}),"
+          "good AS (SELECT project, step, max(pushed_at) AS pushed_at FROM stepped WHERE status = 'succeeded' GROUP BY project, step),"
+          "since AS (SELECT s.project, s.step, min(s.ts) AS at FROM stepped AS s LEFT JOIN good AS g ON g.project = s.project AND g.step = s.step"
+          "WHERE s.status = 'failed' AND (g.pushed_at IS NULL OR s.pushed_at > g.pushed_at) GROUP BY s.project, s.step),"
+          "failing AS (SELECT n.project, n.step, n.commit_sha, n.subject, n.build_number, coalesce(f.at, n.ts) AS at${also "n."}"
+          "FROM stepped AS n LEFT JOIN since AS f ON f.project = n.project AND f.step = n.step WHERE n.place = 1 AND n.status = 'failed'),"
+          "known AS (SELECT f.project, f.step, j.status, row_number() OVER (PARTITION BY f.project, f.step ORDER BY j.pushed_at DESC, j.ts DESC) AS place"
+          "FROM failing AS f JOIN judged AS j ON j.project = f.project WHERE j.ts <= f.at),"
+          "quiet AS (SELECT k.project, k.step FROM known AS k JOIN judged AS j ON j.project = k.project WHERE k.place = 1 AND k.status = 'failed' AND j.place = 1 AND j.status = 'failed')"
+        ];
       # The repositories whose main the merge queue reads from the forge.
       mainRead = queueDeliveryProbe.repositories;
       mainReadings = "SELECT CAST(project AS STRING) AS project, CAST(commit_sha AS STRING) AS commit_sha, coalesce(skip_ci, false) AS skip_ci, ts FROM main_head WHERE ts >= now() - INTERVAL '7 days' AND project IN (${
@@ -1284,7 +1313,8 @@ in
           annotations.summary = "This server refuses the current release: the release expects a machine key, the key the server opens its secrets with, that the server does not have. It keeps running what it has. If you replaced this server's key on purpose, run `just host update-ask <server>` from your Mac with a root key plugged in, which installs the key main names. If nobody replaced it, first find out who changed sops/machines/<server>/key.json in the repository. This ends once the server has taken a release";
         }
         # The merges to main that no release contains, one post each morning,
-        # from release-record's newest reading of the forge within a day. At severity info it posts no RESOLVED and leaves the alert
+        # from release-record's newest reading of the forge within a day. At severity info and
+        # without a `resolved` text it posts no RESOLVED and leaves the alert
         # budget alone. That program leaves the count null before
         # the first release, so the rule returns no row then. A day of
         # deploy_head is 96 rows.
@@ -1454,26 +1484,12 @@ in
             resolved = "The branch main of the repository below is green again";
           };
         }
-        # A step is judged by its result for the newest push it ran for. A
-        # push it did not run for changes nothing, so a step that is removed
-        # while it fails never ends. A step that began to fail while main was
-        # red waits until main is green: MainRed has told of that push.
         {
           alert = "MainStepFailed";
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
-            "WITH judged AS (${judgedMain}), stepped AS ("
-            "SELECT CAST(project AS STRING) AS project, CAST(step AS STRING) AS step, CAST(commit_sha AS STRING) AS commit_sha, subject, status, build_number, pushed_at, ts,"
-            "row_number() OVER (PARTITION BY CAST(project AS STRING), CAST(step AS STRING) ORDER BY pushed_at DESC, ts DESC) AS place FROM main_event WHERE kind = 'stepped'),"
-            "good AS (SELECT project, step, max(pushed_at) AS pushed_at FROM stepped WHERE status = 'succeeded' GROUP BY project, step),"
-            "since AS (SELECT s.project, s.step, min(s.ts) AS at FROM stepped AS s LEFT JOIN good AS g ON g.project = s.project AND g.step = s.step"
-            "WHERE s.status = 'failed' AND (g.pushed_at IS NULL OR s.pushed_at > g.pushed_at) GROUP BY s.project, s.step),"
-            "failing AS (SELECT n.project, n.step, n.commit_sha, n.subject, n.build_number, coalesce(f.at, n.ts) AS at"
-            "FROM stepped AS n LEFT JOIN since AS f ON f.project = n.project AND f.step = n.step WHERE n.place = 1 AND n.status = 'failed'),"
-            "known AS (SELECT f.project, f.step, j.status, row_number() OVER (PARTITION BY f.project, f.step ORDER BY j.pushed_at DESC, j.ts DESC) AS place"
-            "FROM failing AS f JOIN judged AS j ON j.project = f.project WHERE j.ts <= f.at),"
-            "quiet AS (SELECT k.project, k.step FROM known AS k JOIN judged AS j ON j.project = k.project WHERE k.place = 1 AND k.status = 'failed' AND j.place = 1 AND j.status = 'failed')"
+            (failingSteps { which = "NOT ${isTextCheck}"; })
             "SELECT f.project AS repository, f.step, concat("
             "'main was built, but the step ', f.step, ' after it fails since ', ${utcMinute "f.at"}, '. Commit ', substr(f.commit_sha, 1, 12),"
             "CASE WHEN f.subject IS NULL THEN '' ELSE concat(' \"', f.subject, '\"') END,"
@@ -1485,6 +1501,37 @@ in
           annotations = {
             summary = "A step that nixbot runs after a green build of main, publishing for example, failed, so what it should have done has not happened. The build's page has its log and can run it again. There is no second message while the step keeps failing, and one when it runs green again";
             resolved = "The step below runs green again after main of the repository below";
+          };
+        }
+        # Quieter than the other rules about main, since a finding stops
+        # nothing, but with a post at its end. A check that left no report,
+        # or one of another form, failed in itself.
+        {
+          alert = "MainTextFindings";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            (failingSteps {
+              which = isTextCheck;
+              columns = [
+                "texts"
+                "findings"
+                "brought_by"
+              ];
+            })
+            "SELECT project AS repository, step, concat(CASE"
+            "WHEN texts = 'findings' THEN concat(name, ': ', CAST(findings AS STRING), ' prose finding', CASE WHEN findings = 1 THEN '' ELSE 's' END, ' on main, brought by ', substr(brought_by, 1, 12))"
+            "WHEN texts = 'not-judged' THEN concat(name, ': the texts on main could not be checked')"
+            "ELSE concat('the check of ', name, '''s texts failed') END,"
+            "'. Details: ${nixbotBuildUrl}', project, '/builds/', CAST(build_number AS STRING)) AS value"
+            "FROM (SELECT f.*, regexp_replace(f.step, '^(.*[.])?check-texts-of-', '') AS name"
+            "FROM failing AS f LEFT JOIN quiet AS q ON q.project = f.project AND q.step = f.step WHERE q.project IS NULL) AS t"
+          ];
+          for = "0s";
+          severity = "info";
+          annotations = {
+            summary = "After a green build of main, nixbot checked the texts of the repository below, and they need a look. Nothing is held up by this. The build's page has the step's log, which says what was found or why it could not check. There is no second message while it stays so, and one when nothing is found any more";
+            resolved = "There is no prose finding on main any more: the check below is green";
           };
         }
         # Silence must not read as green, so main is also taken from the forge

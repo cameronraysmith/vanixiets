@@ -8,8 +8,8 @@
 # plus its result label set. It fires once its condition has held on every
 # run for the rule's `for` (seconds) and resolves once the condition has
 # been absent 300 s; a critical instance is re-posted every 24 h, a warning
-# never, and an info instance posts no RESOLVED and is not counted. A
-# RESOLVED post opens with the rule's `resolved` annotation where it has one
+# never. An info instance is not counted, and posts a RESOLVED only where
+# its rule has a `resolved` annotation. A RESOLVED post opens with the rule's `resolved` annotation where it has one
 # and with its summary otherwise. A
 # database in $observations.storeErrors freezes every instance whose rule is
 # on it (a rule or an instance without `database` is on fleet) and raises one
@@ -35,7 +35,7 @@
 # transitions, from the state difference alone: `fired` when an instance's
 # phase becomes firing, which also sets its firedAt, and `resolved` when a
 # firing instance becomes resolved or is deleted without a RESOLVED post (an
-# info or never-posted instance). The evaluator appends them to its
+# info instance without a `resolved` text, or one never posted). The evaluator appends them to its
 # transition file. modules/checks/fleet-alert/model.py is
 # the reference model the property test compares this file with.
 
@@ -141,7 +141,7 @@ def advance($inst; $cond; $now):
   elif $inst.phase == "firing" then
     ((if $inst | has("absenceFrom") then $inst.absenceFrom else $inst.lastSeen end) // $now) as $from
     | if ($now - $from) >= resolve_after then
-        if $inst.severity == "info" or $inst.firingPostedAt == null then null
+        if ($inst.severity == "info" and $inst.resolvedSummary == null) or $inst.firingPostedAt == null then null
         else $inst | .phase = "resolved" end
       else $inst | .absenceFrom = $from end
   else $inst

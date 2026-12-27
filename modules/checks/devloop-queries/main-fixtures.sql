@@ -49,6 +49,31 @@ FROM fixture_clock c,
        (207, 'push', 'publish', 'failed', interval '3 minutes')
      ) AS v (build, kind, name, status, ago);
 
+-- Checks of texts, with the end of their log as nixbot keeps it. `~` stands
+-- for a commit of nines, and `!` for the line nixbot writes behind a failure.
+INSERT INTO effect_runs (project_id, build_id, kind, name, status, finished_at, error)
+SELECT 2, 203, v.kind, v.name, v.status, c.t0 - interval '2 minutes',
+       replace(replace(v.error, '~', repeat('9', 40)), '!', E'\nerror: /run/current-system/sw/bin/bwrap failed with exit code 1')
+FROM fixture_clock c,
+     (VALUES
+       ('push', 'default.check-texts-of-two', 'failed', E'a private line\ntexts-of-main: two findings=2 commit=~!'),
+       -- the same step as a check of a request
+       ('check', 'default.check-texts-of-two', 'failed', E'texts-of-main: two findings=7 commit=~!'),
+       ('push', 'check-texts-of-bare', 'failed', 'texts-of-main: bare findings=2 commit=~'),
+       ('push', 'default.check-texts-of-one', 'failed', 'texts-of-main: one findings=1 commit=' || repeat('8', 40) || '!'),
+       ('push', 'default.check-texts-of-none', 'failed', E'a private line\ntexts-of-main: none not-judged!'),
+       -- a text on main holds such a line, and the check ended otherwise
+       ('push', 'default.check-texts-of-foreign', 'failed', E'texts-of-main: foreign findings=3 commit=~\nTraceback!'),
+       ('push', 'default.check-texts-of-quoted', 'failed', 'README.md:7: texts-of-main: quoted findings=3 commit=~!'),
+       ('push', 'default.check-texts-of-renamed', 'failed', 'texts-of-main: two findings=2 commit=~!'),
+       ('push', 'default.recheck-texts-of-two', 'failed', 'texts-of-main: two findings=2 commit=~!'),
+       ('push', 'default.check-texts-of-short', 'failed', 'texts-of-main: short findings=2 commit=99999!'),
+       ('push', 'default.check-texts-of-zero', 'failed', 'texts-of-main: zero findings=0 commit=~!'),
+       ('push', 'default.check-texts-of-long', 'failed', 'texts-of-main: long findings=12345678901234567890 commit=~!'),
+       ('push', 'default.check-texts-of-silent', 'failed', NULL),
+       ('push', 'default.check-texts-of-green', 'succeeded', NULL)
+     ) AS v (kind, name, status, error);
+
 INSERT INTO work_queue (kind, dedup_key, payload, created_at)
 SELECT 'change', 'main-fixture-' || row_number() OVER (),
        jsonb_build_object('forge', 'github', 'forge_repo_id', v.repo, 'branch', v.branch, 'commit_sha', repeat(v.digit, 40),

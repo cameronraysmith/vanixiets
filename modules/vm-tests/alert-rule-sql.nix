@@ -1764,6 +1764,86 @@ in
                 ):
                     rejects(name, STEP, old, new, lambda query: sorted(rows(query)), failing)
 
+            with subtest("MainTextFindings tells what a check of the texts on main reported"):
+                TEXTS = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "MainTextFindings")
+
+                def checked(project, commit, pushed, name, status, ended, report="NULL, NULL, NULL"):
+                    sql(
+                        "admin",
+                        'INSERT INTO "main_event" ("project", "kind", "commit_sha", "step", "subject", "pushed_at", "status", "build_number", "texts", "findings", "brought_by", "ts") VALUES '
+                        f"('{project}', 'stepped', '{commit * 40}', '{name}', 'fix: it', '{at(pushed * HOUR)}', '{status}', 7, {report}, '{at(ended * HOUR)}')",
+                    )
+
+                def found(count, commit):
+                    return f"'findings', {count}, '{commit * 40}'"
+
+                CHECK = "default.check-texts-of-ironstar"
+                # Findings on two pushes, then a push that ran no check.
+                main_moved("t/two", "a", 6, "succeeded", 5.5)
+                checked("t/two", "a", 6, CHECK, "failed", 5, found(3, "9"))
+                main_moved("t/two", "b", 4, "succeeded", 3.5)
+                checked("t/two", "b", 4, CHECK, "failed", 3, found(2, "8"))
+                main_moved("t/two", "c", 2, "succeeded", 1.5)
+                main_moved("t/one", "a", 6, "succeeded", 5.5)
+                checked("t/one", "a", 6, "check-texts-of-ironstar", "failed", 5, found(1, "9"))
+                main_moved("t/not-judged", "a", 6, "succeeded", 5.5)
+                checked("t/not-judged", "a", 6, CHECK, "failed", 5, "'not-judged', NULL, NULL")
+                # No report, or one the database did not take.
+                main_moved("t/no-report", "a", 6, "succeeded", 5.5)
+                checked("t/no-report", "a", 6, CHECK, "failed", 5)
+                main_moved("t/green", "a", 6, "succeeded", 5.5)
+                checked("t/green", "a", 6, CHECK, "failed", 5, found(2, "9"))
+                main_moved("t/green", "b", 4, "succeeded", 3.5)
+                checked("t/green", "b", 4, CHECK, "succeeded", 3)
+                # Beside a step that failed to publish.
+                main_moved("t/publish", "a", 6, "succeeded", 5.5)
+                checked("t/publish", "a", 6, CHECK, "failed", 5, found(2, "9"))
+                checked("t/publish", "a", 6, "publish", "failed", 5)
+                # Main is red: before the check ended, and after.
+                main_moved("t/red", "a", 6, "succeeded", 5.5)
+                main_moved("t/red", "b", 5, "failed", 4, 1, "x")
+                checked("t/red", "a", 6, CHECK, "failed", 3, found(2, "9"))
+                main_moved("t/red-later", "a", 6, "succeeded", 5.5)
+                checked("t/red-later", "a", 6, CHECK, "failed", 5, found(2, "9"))
+                main_moved("t/red-later", "b", 4, "failed", 3, 1, "x")
+                # Not a check of texts, though its name ends like one.
+                main_moved("t/alike", "a", 6, "succeeded", 5.5)
+                checked("t/alike", "a", 6, "default.recheck-texts-of-ironstar", "failed", 5)
+
+                def told(project, text, step=CHECK):
+                    return [project, step, f"{text}. Details: https://nixbot.scientistexperience.net/repos/github/{project}/builds/7"]
+
+                texts = [
+                    told("t/no-report", "the check of ironstar's texts failed"),
+                    told("t/not-judged", "ironstar: the texts on main could not be checked"),
+                    told("t/one", f"ironstar: 1 prose finding on main, brought by {'9' * 12}", "check-texts-of-ironstar"),
+                    told("t/publish", f"ironstar: 2 prose findings on main, brought by {'9' * 12}"),
+                    told("t/red-later", f"ironstar: 2 prose findings on main, brought by {'9' * 12}"),
+                    told("t/two", f"ironstar: 2 prose findings on main, brought by {'8' * 12}"),
+                ]
+                got = sorted(rows(TEXTS))
+                print(f"MainTextFindings: {got}", flush=True)
+                assert got == texts, got
+
+                def steps_of(query):
+                    return sorted(row[:2] for row in rows(query) if row[0].startswith("t/"))
+
+                others = [["t/alike", "default.recheck-texts-of-ironstar"], ["t/publish", "publish"]]
+                assert steps_of(STEP) == others, steps_of(STEP)
+                assert sorted(row[0] for row in rows(RED) if row[0].startswith("t/")) == ["t/red", "t/red-later"]
+                rejects("stepTextsToo", STEP, "WHERE kind = 'stepped' AND NOT ", "WHERE kind = 'stepped' OR NOT ", steps_of, others)
+                for name, old, new in (
+                    ("textsPlural", "CASE WHEN findings = 1 THEN ''' ELSE 's' END", "'s'"),
+                    ("textsNotJudged", "WHEN texts = 'not-judged'", "WHEN texts = 'none'"),
+                    ("textsWithoutReport", "ELSE concat('the check of ', name, ''''s texts failed') END", "END"),
+                    ("textsEveryStep", " AND (CAST(step AS STRING) LIKE", " AND (true OR CAST(step AS STRING) LIKE"),
+                    ("textsAlike", "LIKE '%.check-texts-of-%'", "LIKE '%check-texts-of-%'"),
+                    ("textsBareName", "LIKE 'check-texts-of-%' OR", "LIKE 'none' OR"),
+                    ("textsWhileRed", " WHERE q.project IS NULL", ""),
+                    ("textsOnceFound", "n.place = 1 AND ", ""),
+                ):
+                    rejects(name, TEXTS, old, new, lambda query: sorted(rows(query)), texts)
+
             with subtest("no SQL rule's plan reads a table in partitions that split its groups"):
                 for rule in SQL_RULES:
                     scans = refuse_split_groups(rule["alert"], rule["database"], rule["expr"])
