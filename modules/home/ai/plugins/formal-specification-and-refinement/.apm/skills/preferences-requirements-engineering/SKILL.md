@@ -41,11 +41,12 @@ $$W \wedge S \Rightarrow R$$
 
 The satisfaction argument: the specification, in the presence of the world's actual behaviour, discharges the requirement.
 This is the obligation this skill owns.
+It is the law of the world (L1 in `refinement-driven-development`, `references/the-laws.md`).
 
 $$P \Rightarrow S$$
 
 Refinement: the program meets the specification at their shared alphabet.
-`refinement-driven-development` owns this leg, including its mechanical Lean-to-Rust round trip and the position that mechanical proof is the precise ideal rather than a requirement.
+`refinement-driven-development` owns this leg, which the same page lists as the law of behaviour, including its mechanical Lean-to-Rust round trip and the position that mechanical proof is the precise ideal rather than a requirement.
 
 Three side conditions make the pair honest rather than decorative.
 *W* and *S* together must be consistent, since a specification that contradicts the world discharges everything vacuously.
