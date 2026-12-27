@@ -3,6 +3,8 @@
 doc-to-md converts a PDF with local marker only when the invocation passes `--converter marker`.
 These steps replace `datalab.md` in Path B; continue with Phase 3 afterwards.
 
+Contents: set up the environment, convert and check, troubleshooting on macOS Apple Silicon.
+
 ## Set up Python environment for marker
 
 Pin Python 3.12.
@@ -49,6 +51,13 @@ If a supplement PDF exists, run it the same way (background, then commit):
 ```bash
 # run in background:
 cd <repo-dir> && uv run marker_single pdfs/<supplement>.pdf --output_dir ./ --output_format markdown
+```
+
+Then check each result against its PDF; exit status 1 means that something is lost, and 3 that the places it lists have to be compared with the PDF:
+
+```bash
+mkdir -p /tmp/doc-to-md && pdftotext pdfs/<file>.pdf /tmp/doc-to-md/<file>.txt
+python3 <skill-dir>/scripts/check_pdf_conversion.py --markdown <output-dir>/<file>.md --pdf-text /tmp/doc-to-md/<file>.txt; echo "check=$?"
 ```
 
 ## Marker troubleshooting on macOS Apple Silicon

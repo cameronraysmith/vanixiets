@@ -15,7 +15,7 @@ PRELUDE = os.path.join(SCRIPTS, "pandoc-prelude.tex")
 FILLER = " ".join(f"zzfiller{a}{b}" for a in "abcde" for b in "abcdefgh")
 
 
-def check_run(tmp, markdown, source=None, log=None, pdf=None):
+def check_run(tmp, markdown, source=None, log=None, pdf=None, options=()):
     """Run the check with every argument it requires. Without a source, the
     markdown gets a title, authors and a section that pass, so that a test
     meets only the measures it is about."""
@@ -33,7 +33,7 @@ def check_run(tmp, markdown, source=None, log=None, pdf=None):
     log = log or write("empty.log", "")
     pdf = pdf or write("empty.txt", "")
     argv = ["python3", os.path.join(SCRIPTS, "check_latex_conversion.py")]
-    argv += ["--markdown", markdown, "--source", source, "--pandoc-log", log, "--pdf-text", pdf]
+    argv += ["--markdown", markdown, "--source", source, "--pandoc-log", log, "--pdf-text", pdf, *options]
     return subprocess.run(argv, capture_output=True, text=True)
 
 
@@ -155,6 +155,8 @@ class Bib(Source):
         text, markdown, log = self.pandoc(source, prepared, "--citeproc")
         self.assertIn("ref-gardner2000", text)
         self.assertEqual(self.check(markdown, log), (0, "citations cited=0 entries=2 unresolved=-\n"))
+        run = check_run(self.tmp, markdown, source=prepared, log=log)
+        self.assertEqual(run.stdout.splitlines()[0], "citations cited=2 entries=2 unresolved=-")
 
     def test_a_key_citeproc_cannot_find_is_named(self):
         source = self.fixture("bib")
