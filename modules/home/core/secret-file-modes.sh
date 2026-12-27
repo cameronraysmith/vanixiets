@@ -2,11 +2,12 @@
 #
 # Makes the secret files a person places by hand in HOME private to them:
 # ~/.config/sops and ~/.config/sops/age become 0700 and
-# ~/.config/sops/age/keys.txt 0600; ~/.ssh becomes 0700 and every regular file
-# directly in it whose first line is a PEM private-key header 0600. A path is
-# changed only when its group or other bits are set, and each change is
-# printed. Missing paths are not created, symlinks are neither changed nor
-# followed, and paths owned by another account are reported and left alone.
+# ~/.config/sops/age/keys.txt 0600. The directory ~/.ssh becomes 0700, and every
+# regular file directly in it whose first line is a PEM private-key header
+# becomes 0600. A path is changed only when its group or other bits are set, and
+# each change is printed. Missing paths are not created, symlinks are neither
+# changed nor followed, and paths owned by another account are reported and left
+# alone.
 
 if [ "$#" -ne 1 ]; then
   echo "usage: secret-file-modes HOME" >&2

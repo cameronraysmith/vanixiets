@@ -4,12 +4,11 @@
 # after that. default.nix defines log_dir and gitleaks_config above this text.
 #
 # It works in a scratch bare repository under /tmp, never in the session's own
-# checkout, and pushes to that checkout's push URL for origin, so the push uses
-# the same credentials as the session's own pushes (the harness's
-# credential.https://github.com.helper). A gitleaks finding under
-# transcript-gitleaks.toml (the default rules, minus three kinds of harness
-# metadata) pushes nothing. It prints nothing, bounds each network step, and
-# always exits 0.
+# checkout. It pushes to that checkout's push URL for origin, so the push gets
+# its credentials from the harness's credential.https://github.com.helper, as the
+# session's own pushes do. A gitleaks finding under transcript-gitleaks.toml (the
+# default rules, minus three kinds of harness metadata) pushes nothing. It
+# prints nothing, bounds each network step, and always exits 0.
 
 record() {
   mkdir -p "$log_dir" 2>/dev/null &&

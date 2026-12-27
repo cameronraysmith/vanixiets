@@ -40,11 +40,10 @@
           };
         };
 
-        # Atuin encryption key deployment
-        # Create symlink from sops secret to atuin's expected location at activation time
-        # sops secret path: config.sops.secrets.atuin-key.path (available after activation)
-        # atuin expects: ~/.local/share/atuin/key
-        # Guard: only deploy when atuin-key secret is declared (not all users have it)
+        # Links atuin's encryption key from its sops secret to where atuin
+        # expects it, ~/.local/share/atuin/key, at activation time. The secret's
+        # path is available after activation. The link is made only when the
+        # atuin-key secret is declared, since not all users have it.
         home.activation.deployAtuinKey = lib.mkIf (config.sops.secrets ? atuin-key) (
           lib.hm.dag.entryAfter [ "writeBoundary" ] ''
             atuinKeyPath="${config.home.homeDirectory}/.local/share/atuin/key"

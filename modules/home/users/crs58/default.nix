@@ -40,8 +40,8 @@ let
         # On PATH for per-repository opt-in ergonomics: gpg.x509.program is
         # written by hand in a repo-local config, and the alternative is
         # pasting a store path that goes stale on the next update. Nothing
-        # invokes it until someone opts in. The credential helper needs no
-        # such entry — generated config references it by absolute store path.
+        # invokes it until someone opts in. The credential helper needs no such
+        # entry, because generated config references it by absolute store path.
         pkgs.buzz-git-sign-nostr
       ]
       # Apple's ssh stays `ssh` on a Mac (modules/home/security/tools.nix); the

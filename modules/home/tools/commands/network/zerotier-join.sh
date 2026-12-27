@@ -45,7 +45,7 @@ echo "Member info: ${MEMBER_INFO}"
 MEMBER_ID=$(echo "${MEMBER_INFO}" | awk '{print $3}')
 
 if [ -n "${MEMBER_ID}" ]; then
-  # Calculate deterministic IPv6 address using ZeroTier RFC4193 addressing
+  # Calculate deterministic IPv6 address using ZeroTier RFC4193 addressing.
   # Network db4344343b14b903 -> fddb:4344:343b:14b9
   # Member 0ee971d9e0 -> :399:930e:e971:d9e0
   # Format: fd<net[0:2]>:<net[2:6]>:<net[6:10]>:<net[10:14]>:399:93<member[0:2]>:<member[2:6]>:<member[6:10]>

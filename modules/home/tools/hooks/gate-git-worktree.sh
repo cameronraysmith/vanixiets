@@ -7,17 +7,17 @@
 #
 # The command is split into segments at shell operators and newlines, and each
 # segment is judged on its own. A segment's repository comes from that segment's
-# own `-C` or `--git-dir` plus the directory established by any preceding `cd`,
-# so an unrelated later invocation cannot retarget the gate away from a real
-# worktree add, and a command aimed at a pure-git repository is still allowed
-# even when the session sits in a jj repo. A `cd` inside a subshell is undone at
-# the closing paren, as the shell undoes it.
+# own `-C` or `--git-dir` plus the directory established by any preceding `cd`.
+# An unrelated later invocation therefore cannot retarget the gate away from a
+# real worktree add, and a command aimed at a pure-git repository is still
+# allowed even when the session sits in a jj repo. A `cd` inside a subshell is
+# undone at the closing paren, as the shell undoes it.
 #
 # The gate's only product is an ask. Claude Code's documentation directs a hard
 # allow or deny to the permission system rather than to a hook, so this is not a
-# security boundary and claims no completeness: it recognizes ordinary command
-# shapes, and a command written to evade it succeeds. The shapes it is known not
-# to catch:
+# security boundary and claims no completeness. The gate recognizes ordinary
+# command shapes, and a command written to evade it succeeds. The shapes it is
+# known not to catch:
 #   - Quoted text is stripped before matching, so `bash -c "git worktree add x"`
 #     is not gated. Inside a quoted run a shell operator is data, not a command
 #     boundary, and a regex cannot distinguish the two, so command-position
@@ -64,8 +64,8 @@ fi
 # is deliberately absent here. That variable redirects the harness isolation
 # surfaces to the WorktreeCreate hook, which builds a jj workspace in place of a
 # git worktree. A `git worktree add` typed into Bash does not pass through
-# WorktreeCreate, so the variable changes nothing about what the command
-# produces and the trade-off this gate surfaces still applies in full.
+# WorktreeCreate, so the variable does not change what the command produces,
+# and the trade-off this gate asks about still applies in full.
 
 CWD=$(echo "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)
 if [ -z "$CWD" ]; then

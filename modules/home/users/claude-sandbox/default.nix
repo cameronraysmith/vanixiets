@@ -120,12 +120,13 @@ let
 
       # Says how far behind main the snapshot's closure is (D5), and changes
       # nothing: it reads the last marker line the setup script appended to
-      # setup.log, asks `git ls-remote` for main's tip, and appends one line to
-      # run.log with the commit used, its distance from the tip when the
-      # snapshot was made, and whether main has moved since that tip. It fetches
-      # no history and never evaluates, realises or activates. Claude Code adds a
-      # SessionStart hook's stdout to the model's context, so it prints nothing,
-      # and it always exits 0; an absent marker or network gives `unknown`.
+      # setup.log and asks `git ls-remote` for main's tip. It then appends one
+      # line to run.log, with the commit used, its distance from the tip when
+      # the snapshot was made, and whether main has moved since that tip. It
+      # fetches no history and never evaluates, realises or activates. Claude
+      # Code adds a SessionStart hook's stdout to the model's context, so it
+      # prints nothing, and it always exits 0; an absent marker or network
+      # gives `unknown`.
       stalenessHook = pkgs.writeShellApplication {
         name = "claude-sandbox-staleness";
         runtimeInputs = [

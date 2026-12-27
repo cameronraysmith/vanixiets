@@ -7,24 +7,24 @@
 # apm-deps) are composed offline into a single flat marketplace tree by
 # aiSkills.composed (see compose.nix). Skills are enumerated from the compose's
 # committed name index (aiSkills.composed.skillNames, drift-guarded inside its
-# build) and point into its
-# .claude/skills/ subtree, so each skill deploys under its flat leaf name (the
-# package name never appears in the deployed path) and every skill is all-agent: the
-# historical src/core vs src/claude split is dissolved, so all harnesses receive the
-# same set uniformly. Additional third-party skills arrive via aiSkills.extraSkills
-# as name -> skill directory (usually a store path string, not a Nix path), so
+# build). They point into the compose's .claude/skills/ subtree, so each skill
+# deploys under its flat leaf name (the package name never appears in the
+# deployed path). Every skill is all-agent: the historical src/core vs
+# src/claude split is dissolved, so all harnesses receive the same set
+# uniformly. Additional third-party skills arrive via aiSkills.extraSkills as
+# name -> skill directory (usually a store path string, not a Nix path), so
 # modules that check lib.isPath need home.file entries instead of skills options.
 #
 # Claude Code and OpenCode receive the one real-file tree agentsSkillsTree
 # through their programs.*.skills directory form, rather than one link
 # derivation per skill and harness. Codex, Droid, and hermes-agent lack recursive
-# symlink support in their modules, so skills are symlinked directly
-# via home.file. For hermes-agent, skills are delivered into
-# ~/.hermes/skills/ (SKILLS_DIR) directly rather than ~/.hermes/external-skills/
-# to work around an upstream bug in agent/skill_commands.py:_load_skill_payload
-# where the normalize at line 65 fails for paths outside SKILLS_DIR, causing
-# slash-command invocation of external skills to fail with "Failed to load
-# skill" while discovery (via bare names) still works.
+# symlink support in their modules, so home.file symlinks their skills directly.
+# For hermes-agent, skills are delivered into ~/.hermes/skills/ (SKILLS_DIR)
+# directly rather than ~/.hermes/external-skills/ to work around an upstream bug:
+# in agent/skill_commands.py:_load_skill_payload the normalize at line 65 fails
+# for paths outside SKILLS_DIR. Slash-command invocation of external skills then
+# fails with "Failed to load skill", while discovery (via bare names) still
+# works.
 #
 # Antigravity (the app and agy) reads no ~/.agents/skills, so its personal
 # discovery manifest ~/.gemini/config/skills.json names that real-file tree by
