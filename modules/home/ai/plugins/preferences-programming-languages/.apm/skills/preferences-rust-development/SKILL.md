@@ -1,6 +1,6 @@
 ---
 name: preferences-rust-development
-description: Rust development conventions covering domain types, dependencies, errors and panics, concurrency, tests, logging, unsafe code and tooling, with pages on event-sourced command handling (fmodel-rust, version checks, sagas, outbox) and on the default application stack. Load when working with .rs files or Rust projects, or when choosing the language and libraries of a new application or service.
+description: Rust development conventions covering domain types, dependencies, errors and panics, concurrency, tests, logging, unsafe code and tooling, with pages on event-sourced command handling (fmodel-rust, version checks, sagas, outbox) and on what belongs in Rust in a new application. Load when working with .rs files or Rust projects, or when choosing the language of a new application or service.
 ---
 
 # Rust development
@@ -10,7 +10,7 @@ Every codebase keeps, wherever feasible, a type-checked Lean specification of it
 
 | Read | When |
 |---|---|
-| [14-application-stack.md](14-application-stack.md) | Starting an application or service, choosing libraries, or deciding what belongs in Rust; also cargo and Nix in the working loop |
+| [14-application-stack.md](14-application-stack.md) | Starting an application or service, or deciding what belongs in Rust; also cargo and Nix in the working loop. Its libraries are in `preferred-stack` |
 | [12-distributed-systems.md](12-distributed-systems.md) | Handling commands against stored events, using fmodel-rust, or writing a saga or an outbox |
 | `preferences-python-development` | Writing a Python extension module, or passing data to Python |
 
@@ -51,8 +51,8 @@ Take the first of these that is enough:
 ## Errors and panics
 
 - A library exposes one error struct for each kind of situation, with a private kind, `is_…()` methods and the cause as `source()`, so that a new kind does not break callers.
-- **A field of type `Backtrace` in a `thiserror` type compiles only on nightly.**
-  On stable, implement `Display` and `Error` by hand for errors that carry one.
+- **A field of type `Backtrace` in a `thiserror` type compiles only on nightly,** which new projects use (`preferred-stack`, `application.md`).
+  A project that stays on stable implements `Display` and `Error` by hand for errors that carry one.
   The backtrace is for the operators' log and never part of the message.
 - An application uses `anyhow`, or `miette` when its users benefit from seeing the place in their source, as in a linter or a compiler.
 - Domain errors and infrastructure errors are separate types.

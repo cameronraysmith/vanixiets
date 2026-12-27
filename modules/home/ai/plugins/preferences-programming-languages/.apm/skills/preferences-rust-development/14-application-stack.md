@@ -1,6 +1,6 @@
 # Application stack
 
-Read this when starting an application or service, choosing its libraries, or deciding what belongs in Rust and what in another language.
+Read this when starting an application or service, or deciding what belongs in Rust and what in another language.
 
 An existing project's language and libraries win.
 These are defaults for new work and for parts being replaced anyway.
@@ -14,7 +14,7 @@ Other languages keep what they do best:
 
 | Language | Its part |
 |---|---|
-| Lean 4 | The specification of the codebase's types and architecture, written first and type-checked throughout; the Rust types mirror it, and it need not prove anything (`preferences-theoretical-foundations`) |
+| Lean 4 | The specification of the codebase's types and architecture, written first and type-checked throughout; the Rust types mirror it, and it need not prove anything (`spec-anchored-architecture`) |
 | Nix | Builds, checks and environments |
 | Python | The interface people and libraries use for modelling, and a home for what only it has, such as JAX and BayesFlow (`preferences-python-development`) |
 | Julia | Numerical simulation, called from Python |
@@ -43,22 +43,8 @@ The rule is the catalogue, not the library that derives the surfaces: writing th
 
 ## Libraries
 
-The states come from the projects' own documentation and registries, not from tests.
-Check a candidate again before depending on it.
-
-| Need | Library | State | If it does not hold up |
-|---|---|---|---|
-| Columnar data in memory | arrow-rs | Established; use the major version that Lance uses, which is often not the newest | |
-| Versioned tables | Lance | Established, frequent breaking releases | Parquet files |
-| Queries over tables | DataFusion | Established; its version must match the one Lance uses; traps and measurements: `preferences-data-modeling`, `references/datafusion-polars-lance.md` | |
-| Decide and evolve | fmodel-rust | 0.9, small and rarely released. Its handler for event-sourced aggregates does not check the version it read when it saves, so add that yourself (`12-distributed-systems.md`) | The pattern is a few functions; write them (`preferences-event-sourcing`) |
-| Embedded database | turso | Written in Rust, compatible with SQLite; 0.8, with 0.9 in pre-release | SQLite, which is a C library |
-| Durable workflows | duroxide | Candidate only: 0.2, which its README calls a preview. Storage is a trait, with SQLite as an optional feature and PostgreSQL in its own crate; storage on turso is unproven, and no provider for it was found | An outbox table and a worker (`12-distributed-systems.md`) |
-| Server and command line | axum, clap | Established | |
-| Agent tools | rmcp | Active, frequent major versions | |
-| One definition, many surfaces | server-less | 0.7, very young; derives axum, clap and Model Context Protocol surfaces from one `impl` block | Adapters by hand |
-| Language model calls | rig | Interface still changing | A plain HTTP client |
-| Server-driven pages | datastar | Active (`preferences-hypermedia-development`) | |
+Which library serves each need, how ready it is and what the way back is stands in `preferred-stack`, `application.md` and `data.md`.
+Look there before adding a dependency, and check a candidate's present state before depending on it.
 
 Call a language model only for a step that needs one.
 Everything a rule or a query can decide stays ordinary code, which is testable and gives the same answer twice.
