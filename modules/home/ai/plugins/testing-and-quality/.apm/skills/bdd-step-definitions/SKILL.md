@@ -13,8 +13,9 @@ Everything here is one-directional: this skill points up to the concept layer an
 
 ## When this applies, and when not
 
-Reach for a step-definition runner only once the when-BDD gate has passed.
-The gate's litmus in one line: automate as a scenario when it names an observable business outcome a non-author stakeholder would recognize and that outcome survives an implementation change; if the behavior is an internal invariant, an algebraic law, or a single-function contract, it belongs in a unit, property, or law test instead.
+Use a step-definition runner only once the when-BDD gate has passed.
+The gate's litmus in short: automate as a scenario when it names an observable business outcome a non-author stakeholder would recognize and that outcome survives an implementation change.
+If the behavior is an internal invariant, an algebraic law, or a single-function contract, it belongs in a unit, property, or law test instead.
 The full is-BDD-the-right-tool boundary, the routing table with the mistakes it sorts away, is Gate 1 of `atdd-outer-loop`; do not restate that boundary here, and do not write step definitions for a behavior the gate would have routed elsewhere.
 
 ## The universal shape
@@ -44,19 +45,20 @@ Across all three, the typed capture (`:d`, `{int}`, a `FromStr` target) is what 
 ## Organize by domain concept, not by feature file
 
 Bind steps by the domain concept they exercise, not one step-definition module per feature file.
-A ledger suite, for example, can be split by capability — decider steps, service steps, grade steps — so each module is reusable across whatever features touch that concept, mirroring the ubiquitous language (see `preferences-domain-modeling`).
+A ledger suite, for example, can be split by capability (decider steps, service steps, grade steps) so each module is reusable across whatever features touch that concept, mirroring the ubiquitous language (see `preferences-domain-modeling`).
 One step-definition file per feature file is the documented feature-coupled-step-definitions anti-pattern: it duplicates glue and couples reuse to file layout.
-Its line-level cousin is the conjunction step, a single step that folds two facts into one line and forces its body to do two things; that smell is owned upstream by `bdd-gherkin-formulation`, but it surfaces here as a step body that cannot stay single-purpose.
+Its line-level cousin is the conjunction step, a single step that folds two facts into one line and forces its body to do two things.
+That smell is owned upstream by `bdd-gherkin-formulation`, but it appears here as a step body that cannot stay single-purpose.
 
 ## Observable-outcome at the step body
 
 Every Then binding reduces to a two-line rule.
-First, bind the observed value from the public surface a real caller would use — the returned `Result`, the reconstructed state, `balance_of(store, _STREAM)` — never a private field.
+First, bind the observed value from the public surface a real caller would use (the returned `Result`, the reconstructed state, `balance_of(store, _STREAM)`), never a private field.
 Second, assert that value against an independent oracle, a literal you wrote by hand such as `== Active(60)` or `== Error(Overdraft())`, not a value the production path recomputes for you.
 
 The one-line negative to recognize: a clock scenario that reaches `store.streams[_STREAM]` behind the `EventStore` protocol is a private-state-piercing Then that stays green even if the public read-through breaks; assert through the public surface instead.
 This is the same trap that a Scenario Outline hits at scale when an Examples column holds a value the production path computes rather than an independent literal.
-The full corpus — the decider's independent literal oracles, the grade tautology, the shim smoke test dressed as a scenario, the weak `is_error()` that hides the domain reason, and the Scenario-Outline extension of the independent-oracle rule — lives canonically in `bdd-gherkin-formulation/references/observable-outcome-discipline.md`.
+The full corpus (the decider's independent literal oracles, the grade tautology, the shim smoke test written as a scenario, the weak `is_error()` that hides the domain reason, and the Scenario-Outline extension of the independent-oracle rule) lives canonically in `bdd-gherkin-formulation/references/observable-outcome-discipline.md`.
 Do not duplicate that corpus here; cite the litmus and point.
 
 ## Binding, discovery, and run per runner
@@ -74,9 +76,9 @@ The pytest-bdd reference is the fullest and serves as the positive model; the ot
 ## Traceability and CI wiring
 
 Tag every scenario with one `@<spec>` capability tag and at least one `@req-<slug>` requirement tag, and let the runner surface them.
-pytest-bdd applies each Gherkin tag as a pytest mark, so register the tags where the runner expects them — for example in the packaged `conftest.py`, via `pytest_configure` calling `config.addinivalue_line("markers", ...)`, so that `filterwarnings = ["error"]` does not turn an unregistered mark into a failure — and select with `pytest -m <tag>`.
+pytest-bdd applies each Gherkin tag as a pytest mark, so register the tags where the runner expects them (for example in the packaged `conftest.py`, via `pytest_configure` calling `config.addinivalue_line("markers", ...)`, so that `filterwarnings = ["error"]` does not turn an unregistered mark into a failure) and select with `pytest -m <tag>`.
 cucumber-rs and cucumber-js expose the same tags as run-time filters (`--tags`).
-A guard test then resolves the shipped `.feature` files (in Python, for example, through `importlib.resources`) and asserts the trace is intact — every scenario carries its tags and every in-scope requirement is witnessed by at least one scenario.
+A guard test then resolves the shipped `.feature` files (in Python, for example, through `importlib.resources`) and asserts the trace is intact: every scenario carries its tags and every in-scope requirement is witnessed by at least one scenario.
 The unbound-step half of that guard is the runner's own scaffolding path (`pytest --generate-missing` for pytest-bdd) or its strict undefined-step exit code.
 cucumber-rs has no such exit code by default: a step without a definition is skipped and the run succeeds, unless the runner is built with `fail_on_skipped()`.
 
@@ -87,7 +89,7 @@ These pointers all run upward, out of the runner layer.
 - `bdd-gherkin-formulation` authors the `.feature` files this skill binds and is the canonical home of the observable-outcome discipline and its ledger corpus.
 - `atdd-outer-loop` owns the when-BDD gate (Gate 1) and the ATDD orchestration this runner sits inside.
 - `test-driven-development` and `subagent-driven-development` are the inner red-green-refactor loop each step body drives and the fresh-agent dispatch that runs it.
-- `preferences-validation-assurance` calibrates severity and test adequacy — whether a scenario's oracle is severe enough to fail under a plausible wrong implementation.
+- `preferences-validation-assurance` calibrates severity and test adequacy: whether a scenario's oracle is severe enough to fail under a plausible wrong implementation.
 - `preferences-domain-modeling` supplies the ubiquitous language and the algebraic-data-type literals the step bodies assert against.
 - `refinement-driven-development` and `executable-specification-testing` are where an internal invariant or a universal law belongs when the when-BDD gate routes it away from Gherkin.
 - `preferences-collaborative-modeling` runs the Discovery and Example Mapping that produce the examples before any formulation.

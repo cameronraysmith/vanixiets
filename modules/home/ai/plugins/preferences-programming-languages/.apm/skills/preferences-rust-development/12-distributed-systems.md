@@ -100,7 +100,8 @@ WHERE NOT EXISTS (SELECT 1 FROM events WHERE stream_id = $1 AND version >= $2);
 A conflict arrives in two forms, and both mean "roll back and decide again":
 
 - No row is inserted, because the other command had already committed.
-  That is no error in SQL, so the code checks after each statement that `rows_affected()` is 1, and rolls back at the first where it is not: when the command has a second event, its own statement can still succeed and would save half a decision.
+  That is no error in SQL, so the code checks after each statement that `rows_affected()` is 1, and rolls back at the first where it is not.
+  The code does so because, when the command has a second event, its own statement can still succeed and would save half a decision.
 - The unique constraint is violated, because the two transactions overlapped.
 
 ## Reactions and sagas
@@ -110,7 +111,7 @@ A conflict arrives in two forms, and both mean "roll back and decide again":
 - When such a loop retries, it retries the one command that met a conflict; running the whole chain again repeats commands that are already saved.
 - fmodel-rust's `EventSourcedOrchestratingAggregate` computes the events of the whole chain and hands them to one `save`, but the versions it fetched do not reach that save either.
 - **Retry a step that failed for a passing reason only if repeating it is harmless**: after a timeout it may already have happened.
-- When a step fails for good, undo every completed step in reverse order.
+- When a step's failure is final, undo every completed step in reverse order.
   A step whose outcome is unknown is settled first: ask, or repeat it with the same key, since a refund can otherwise arrive before the late charge.
   This holds for a validation error as well, once any step has completed.
 - A compensation can fail as well.

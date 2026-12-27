@@ -25,7 +25,8 @@ Asking for a newer DataFusion beside Lance puts two copies of DataFusion and of 
   The delay of each request may reorder the costs that the measurements on local disks show.
 - **Lance releases break often.**
   Hold it to one release.
-- **Julia adopting another library's threads can deadlock** on Julia 1.12 and 1.13 (seen in the documentation of Arrow.jl 3.0.0, `docs/src/cdata.md`), so take each batch from Arrow.jl's stream on the Julia thread, copy it into Rust's memory and release Julia's before Lance gets it: one copy, no file.
+- **Julia adopting another library's threads can deadlock** on Julia 1.12 and 1.13 (seen in the documentation of Arrow.jl 3.0.0, `docs/src/cdata.md`).
+  So take each batch from Arrow.jl's stream on the Julia thread, copy it into Rust's memory and release Julia's before Lance gets it: one copy, no file.
   Missing values, booleans, dates and fixed-size lists are built into new buffers on the way, and the release of arrow-rs is the one Lance fixes.
 
 ## Waiting for an event

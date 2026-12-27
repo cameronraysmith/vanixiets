@@ -44,7 +44,7 @@ Never create one at a path that holds tracked files: jj records them as deleted.
 
 - Deleting a ref makes jj drop the bookmark and hide commits only it held. Take the import back (`SKILL.md` §"Taking an operation back").
 - A plain `git switch` gives the primary a new `@` on that branch, off the join. `jjl edit <wip>` brings it back; files edited since are only in the commit you leave, so compare and restore them as in `conflicts-and-repairs.md` §"Two copies of `@`".
-- `git checkout -f` destroys edits jj has not snapshotted, for good.
+- `git checkout -f` destroys edits jj has not snapshotted, and nothing brings them back.
 
 ## Inside a git worktree
 

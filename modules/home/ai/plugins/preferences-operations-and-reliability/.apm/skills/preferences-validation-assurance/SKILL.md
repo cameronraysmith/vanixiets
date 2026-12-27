@@ -29,7 +29,14 @@ Ask of every test, before writing it and before trusting it: would it have faile
 A test fixes what the specification requires and nothing more; whatever the specification leaves open stays open for the implementor.
 
 Which kind of test fits a claim is decided by the table at Gate 1 of `atdd-outer-loop`.
-Where several kinds would be severe enough, take the one that leaves the implementation the most freedom, in this order: a type that makes the wrong state impossible, a law or property, a contract test between components, an integration test, an example with fixed values.
+Where several kinds would be severe enough, take the one that leaves the implementation the most freedom, in this order:
+
+1. a type that makes the wrong state impossible,
+2. a law or property,
+3. a contract test between components,
+4. an integration test,
+5. an example with fixed values.
+
 Severity comes first and freedom second.
 This is a guide for one claim and not a scale of maturity: that a user can finish a workflow needs an integration test, however many laws are tested.
 
@@ -79,7 +86,8 @@ Report each promise by its evidence:
 A claim about a whole often rests on two parts whose evidence is not a proof: each part is shown to hold with probability at least `p₁` or `p₂`, and that statement is itself trusted at a confidence `c₁` or `c₂`.
 The law of evidence (L11 in `refinement-driven-development`, `references/the-laws.md`) says how much is left for the whole: both parts hold with probability at least `p₁ + p₂ − 1`, with confidence at least `c₁ + c₂ − 1`, whatever data the two pieces of evidence share.
 If the pieces of evidence are independent, the confidence is at least `c₁ · c₂`, which is never lower; the bound on the probability stays the same.
-Two parts that each hold with probability 0.95 give at least 0.90 for both; if each of those statements is trusted at confidence 0.99, the one about both is trusted at 0.98 on shared data and at 0.9801 on independent data.
+Two parts that each hold with probability 0.95 give at least 0.90 for both.
+If each of those statements is trusted at confidence 0.99, the one about both is trusted at 0.98 on shared data and at 0.9801 on independent data.
 A proof counts as 1 for exactly the statement proved, under its assumptions; what ties that statement to the running code is evidence of its own.
 The share of lines that tests cover, or the share of tests that pass, is no such probability.
 
@@ -121,7 +129,14 @@ Judge a piece of evidence on five separate questions, and say which of them is w
 - `integration-verified` is worth more the more of the real environment the test includes.
   `preferences-nix-checks-architecture` §"Choosing among integration regulators" chooses between processes, containers and virtual machines.
 
-Demote a claim when a test that passed now fails, an interface it relies on or the specification changed, the environment or a dependency changed in a way the evidence did not cover, the evidence is too old for today's code, or the tests turn out to pass with a wrong implementation.
+Demote a claim when:
+
+- a test that passed now fails,
+- an interface it relies on or the specification changed,
+- the environment or a dependency changed in a way the evidence did not cover,
+- the evidence is too old for today's code, or
+- the tests turn out to pass with a wrong implementation.
+
 In code that changes, demotion and renewed promotion are normal; a claim that is never demoted is probably not being reassessed.
 
 ## Regression harness design

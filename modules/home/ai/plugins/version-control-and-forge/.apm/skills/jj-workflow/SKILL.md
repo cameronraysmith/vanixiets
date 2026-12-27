@@ -156,7 +156,13 @@ Where a merge queue, a required check or review guards the branch, push a task b
 
 ## Workspace creation
 
-A second workspace is for work that needs a filesystem tree of its own: an agent framework driving its own process, a long build that must not see ongoing edits, two states side by side, or an explicit request for a worktree, a workspace, isolation or a separate path.
+A second workspace is for work that needs a filesystem tree of its own:
+
+- an agent framework driving its own process,
+- a long build that must not see ongoing edits,
+- two states side by side, or
+- an explicit request for a worktree, a workspace, isolation or a separate path.
+
 Speed is not a reason; parallel related work uses the development join in one checkout.
 
 ```bash

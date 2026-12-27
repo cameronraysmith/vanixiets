@@ -91,9 +91,11 @@ If a session starts and the join exists (`jjr log -r '@-'` shows `join N=…`), 
 
 (i) Every active chain is a parent of the join; a chain outside it is invisible in `@`.
 (ii) The join's parents are the chains' current tips and are what its description says.
+
 (iii) `@` sits directly on the join (the composite maintenance invariant). Whatever moved it away, bring it back at once: [conflicts-and-repairs.md](conflicts-and-repairs.md) §"`@` is not on the join".
 (iii-b) No command moves `@` off the join; content leaves `@` only downward, into a chain.
 (iv) `@` shows all chains together, so chains that do not fit conflict here and not at landing.
+
 (v) New work is a new commit on a chain, not an amendment of its tip.
 (vi) The join has exactly one child, the shared `wip`. No second working commit per chain or per session.
 
