@@ -5,8 +5,8 @@
 # `vars/shared/` or `vars/per-machine/`. The two seam files,
 # modules/system/secrets.nix (the backend's generators) and modules/lib/vars.nix
 # (the committed layout), are outside both lists. `expected` is the literal
-# list of the files allowed to name the backend, each with its reason: the
-# checks and runtime tests that must pin clan itself because they run a
+# list of the files allowed to name the backend, each with its reason. These files
+# are the checks and runtime tests that must pin clan itself because they run a
 # generator's recipe, lay out clan's on-disk vars, judge the translation or
 # the committed vars tree, or hold literal fixtures of clan's paths. Each
 # would have to change if the backend were replaced, so they are named here
@@ -17,8 +17,8 @@
 #
 # The rule matches text, line by line, so it does not see a read spelt any
 # other way: `inherit (config.clan.core) vars;`, a quoted attribute name such
-# as `clan.core."vars"`, a path built from strings, or any file outside
-# modules/, such as pkgs/by-name/ntfy-send/package.nix. Nor does it see
+# as `clan.core."vars"`, or a path built from strings. It sees no file outside
+# modules/ either, such as pkgs/by-name/ntfy-send/package.nix. Nor does it see
 # reads through `flake.lib.secretsBackend.generatorsOf`, which returns the
 # backend's whole generator tree of a host; today modules/checks/nix-builders-wiring.nix,
 # modules/home/ai/omnigent/credentials.nix and

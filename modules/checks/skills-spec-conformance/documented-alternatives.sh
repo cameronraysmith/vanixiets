@@ -3,10 +3,12 @@
 # INDEX is the directory of the preferred-stack skill, each SKILL a skill's
 # directory. A tool is a documented alternative when a table row of INDEX has it
 # alone in the second column and "Documented alternative" in the third. A
-# skill's frontmatter may name such a tool as a whole word only if it also says
-# "documented alternative", if the skill's own name contains the tool's, or if a
-# three-column row of INDEX gives the tool as the choice for a role and names
-# the skill as that role's owner.
+# skill's frontmatter may name such a tool as a whole word only if one of these
+# holds:
+# - the frontmatter also says "documented alternative";
+# - the skill's own name contains the tool's;
+# - a three-column row of INDEX gives the tool as the choice for a role and
+#   names the skill as that role's owner.
 set -euo pipefail
 
 index=$1

@@ -1,8 +1,8 @@
 # checks.x86_64-linux.shared-vars-obligations: the judge of
 # flake.lib.sharedVarsObligations (modules/lib/shared-vars-recipients.nix)
-# accepts a host that is a recipient of every shared secret it deploys,
+# accepts a host that is a recipient of every shared secret it deploys, and
 # ignores public shared files, undeployed shared files and per-machine
-# generators, and finds exactly one problem in each mutant: a deployed shared
+# generators. It finds exactly one problem in each mutant: a deployed shared
 # secret the host is not a recipient of, and the same with the file's
 # `secret` left at its default.
 #

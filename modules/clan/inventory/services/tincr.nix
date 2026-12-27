@@ -1,7 +1,7 @@
-# The fleet's tincr mesh, beside ZeroTier until the cutover: every NixOS and
+# The fleet's tincr mesh, beside ZeroTier until the cutover. Every NixOS and
 # darwin member of the registry that is enrolled with clan (its machine key is
-# committed under sops/machines) is a peer, so a reserved name with no machine,
-# such as blackphos, is left out until a machine takes it; members with public
+# committed under sops/machines) is a peer. So a reserved name with no machine,
+# such as blackphos, is left out until a machine takes it. Members with public
 # endpoints are dialled at them. The instance name is
 # flake.lib.mesh.instance, which names the network, the key generator and the
 # interfaces.

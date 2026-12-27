@@ -2,10 +2,10 @@
 # with stub `bw`, `sops` and `gh` in a scratch repository, under strace.
 #
 # - provision-bridge-key: the age key ssh-to-age derives from a fixture SSH key
-#   reaches sops on stdin (the stub writes its digest as the "ciphertext"), and
-#   neither it nor the SSH key appears on any exec's argv or environment or in
-#   any file under the repository, HOME or TMPDIR; when sops fails, the
-#   previous target is unchanged and the program exits non-zero
+#   reaches sops on stdin (the stub writes its digest as the "ciphertext").
+#   Neither the age key nor the SSH key appears on any exec's argv or
+#   environment or in any file under the repository, HOME or TMPDIR. When sops
+#   fails, the previous target is unchanged and the program exits non-zero
 #   (secret-custody-interface).
 # - check: prints the GITHUB variable names shared.yaml sets, never a value.
 # - ghsecrets: each value reaches gh on stdin, never its argv, with the

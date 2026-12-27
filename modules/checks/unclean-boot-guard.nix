@@ -1,9 +1,10 @@
 # checks.x86_64-linux.unclean-boot-guard: unclean-boot-guard run through
 # sequences of boots with given boot ids and clocks (unclean-boot-guard/
-# cases.sh): clean ends, one unclean end, two within the window (held), two
-# just outside it, an existing hold file, a restart within one boot, and a
-# missing or unreadable history. A mutant that needs one more unclean end
-# than asked must fail the cases. One system: the program serves systemd.
+# cases.sh). The sequences include clean ends, one unclean end, two within the
+# window (held), two just outside it, an existing hold file, a restart within
+# one boot, and a missing or unreadable history. A mutant that needs one more
+# unclean end than asked must fail the cases. One system: the program serves
+# systemd.
 { lib, ... }:
 {
   perSystem =

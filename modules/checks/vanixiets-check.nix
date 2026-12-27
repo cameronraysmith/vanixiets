@@ -3,18 +3,20 @@
 # host's nix-eval-jobs (on PATH), against the fixtures in ./vanixiets-check:
 #
 # - fast: the native system evaluates locally with the PATH's nix-eval-jobs,
-#   naming it iets when nix-eval-jobs-stock is beside it; any other system goes
-#   to the remote with that remote's flags; nom and push map to their flags; an
-#   unknown remote or nom fails before anything runs;
+#   naming it iets when nix-eval-jobs-stock is beside it. Any other system goes
+#   to the remote with that remote's flags. The arguments nom and push map to
+#   their flags, and an unknown remote or nom fails before anything runs;
 # - ifd: each system's clean result is counted, a failed attribute is reported
 #   with the last `error:` line of its error, an evaluator exit without a failed
 #   attribute is reported, and any of the two fails the run;
 # - uncached and uncached-machine: the dry run is summarised, a host's class picks
 #   its configuration, and an unknown or non-system host fails with the host list;
-# - identity: rev resolves to a full commit id from which both oracles are run,
-#   evaluators, workers and systems map to them, the second runs when the first
-#   fails, a commit not in the repository fails before either runs, and a jj
-#   checkout requires rev where a git clone defaults it to HEAD;
+# - identity: rev resolves to a full commit id from which both oracles are run.
+#   Evaluators, workers and systems map to the arguments of the first oracle,
+#   nix-eval-jobs-identity. The second, nix-classic-identity, gets only the rev,
+#   and runs even when the first fails. A commit not in the repository fails
+#   before either runs. A jj checkout requires rev where a git clone defaults it
+#   to HEAD;
 # - flake: nix flake check.
 { lib, ... }:
 {

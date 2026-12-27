@@ -1,8 +1,12 @@
 # checks.x86_64-linux.tern judges the viewer aspect on a standalone home with
-# a stub osConfig, with mutants that must be rejected by message: fish only on
-# a session host, the two widths app-owned, the package and its desktop entry
-# on a Linux viewer only, nothing delivered where viewer is false or no record
-# exists. The comparisons run in the builder.
+# a stub osConfig. Mutants that break its rules must be rejected by message.
+# Among the rules:
+# - fish only on a session host;
+# - the two widths app-owned;
+# - the package and its desktop entry on a Linux viewer only;
+# - nothing delivered where viewer is false or no record exists.
+#
+# The comparisons run in the builder.
 {
   self,
   inputs,
