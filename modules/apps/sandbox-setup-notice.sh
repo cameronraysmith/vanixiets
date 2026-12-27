@@ -97,11 +97,11 @@ notice_settings() {
   fi
 }
 
-# For Claude Code, from marker $2, kind $3, error line $4 and log directory
-# $5: after a failed run, writes $5/notice.json and makes the settings file
-# $1 hold one SessionStart hook printing it; after a successful run, removes
-# both, leaving a settings file without that hook untouched and removing one
-# that held nothing else. Needs jq.
+# Writes or removes Claude Code's notice, from marker $2, kind $3, error line
+# $4 and log directory $5. After a failed run, writes $5/notice.json and makes
+# the settings file $1 hold one SessionStart hook printing it. After a
+# successful run, removes the notice and the hook, leaving a settings file
+# without that hook untouched and removing one that held nothing else. Needs jq.
 # shellcheck disable=SC2016 # $c is jq's variable.
 session_start_notice() {
   local settings=$1 notice=$5/notice.json hook text

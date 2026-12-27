@@ -1,9 +1,10 @@
-# Fails when a composed agent context file is over its budget in
-# flake.lib.agentContext, judged from the fragments by the program
-# `just agents context-sizes` runs, or when a list names a fragment that does
-# not exist or a tail without its head; and unless that program refuses each
-# fixture with its one message, and each budget stands on the line it is said
-# to be declared at.
+# Judges the composed agent context files of flake.lib.agentContext from the
+# fragments, with the program `just agents context-sizes` runs. The check fails:
+# - when a file is over its budget;
+# - when a list names a fragment that does not exist, or a tail without its
+#   head;
+# - unless that program refuses each fixture with its one message;
+# - unless each budget stands on the line it is said to be declared at.
 { config, ... }:
 let
   inherit (config.flake.lib) agentContext;

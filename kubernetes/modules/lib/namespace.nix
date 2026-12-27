@@ -11,7 +11,7 @@
 # snapshot (`apiResources/v1.33.json`), exposed via
 # `config.kubernetes.apiMappingFile`. Unknown kinds fail closed with an
 # explicit throw rather than silently defaulting, so missing CRD harvesting
-# is surfaced during evaluation instead of producing broken manifests.
+# stops the evaluation instead of producing broken manifests.
 #
 # Usage from another easykubenix module:
 #

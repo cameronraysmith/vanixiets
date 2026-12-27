@@ -68,7 +68,7 @@ else
 fi
 printf '\n'
 
-# Surface /etc/nix/nix.conf for auditability — parity with make verify.
+# Print /etc/nix/nix.conf so that it can be audited, as make verify does.
 printf '/etc/nix/nix.conf:\n'
 printf '==================\n'
 if [ -f /etc/nix/nix.conf ]; then

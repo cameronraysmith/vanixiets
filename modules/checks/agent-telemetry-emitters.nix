@@ -2,10 +2,11 @@
 # design D2, D8, D9) to their stated gates, read from the rendered homes:
 #
 # - on pyrite and stibnite, hosts whose observabilityHosts row sets
-#   agentTelemetry, the Claude Code settings file each home writes (its
-#   managedConfigs entry, so a writable copy, for the humans and pyrite's
-#   workers) carries exactly the telemetry keys and values of
-#   flake.lib.omnigentFleetObligations.telemetryFiles, with user.name the
+#   agentTelemetry, the Claude Code settings file each home writes carries
+#   exactly the telemetry keys and values that
+#   flake.lib.omnigentFleetObligations.telemetryFiles gives. For the humans and
+#   pyrite's workers the settings file is the home's managedConfigs entry, so
+#   a writable copy. In the values of telemetryFiles user.name is the
 #   person (a worker's owner, not its Unix account; stibnite's crs58 as
 #   cameron, its flake.userAliases name, darwin-agent-session-telemetry
 #   design D10), and ~/.omp/agent/.env is exactly its lines. A worker's home
@@ -16,10 +17,10 @@
 #   checks.aarch64-darwin.darwin-stibnite;
 # - the claude-glm and claude-cerebras wrappers' settings carry no telemetry
 #   name, so other model providers' sessions do not export;
-# - on cinnabar (NixOS, no flag), rosegold (darwin, no flag; argentum is the
-#   same archetype, a laptop whose row sets neither flag, so one stands for
-#   both) and the claude-sandbox profile, no Claude settings carry a
-#   telemetry name and no omp .env line starts with OTEL_.
+# - on cinnabar (NixOS, no flag), rosegold (darwin, no flag) and the
+#   claude-sandbox profile, no Claude settings carry a telemetry name and no
+#   omp .env line starts with OTEL_. rosegold stands for argentum too, which is
+#   the same archetype, a laptop whose row sets neither flag.
 #
 # A key added to or dropped from the module (OTEL_LOG_RAW_API_BODIES added,
 # or OTEL_LOG_TOOL_CONTENT dropped, say), or a person stamped as the account

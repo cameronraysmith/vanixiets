@@ -470,11 +470,11 @@ EOF
 # --- the pull request comment, upserted by marker through nixbot's task
 # API (nixbot-pr-comment's protocol), so a retry edits the same comment.
 # The API can only upsert, so the marker object records whether this
-# program's comment is current: an affected run writes it current after
-# commenting; an unaffected run, or a failed build that produced no report,
-# replaces a current comment once with a superseded body. Two builds of one
-# pull request finishing out of order race on the comment and marker; the
-# run that finishes last wins.
+# program's comment is current. An affected run writes the marker as current
+# after commenting. An unaffected run, or a failed build that produced no
+# report, replaces a current comment once with a superseded body. Two builds
+# of one pull request finishing out of order race on the comment and marker;
+# the run that finishes last wins.
 
 marker_key=""
 [[ -z "$pr_number" ]] || marker_key="$key_root/ttl-30d/pr/$pr_number.json"
@@ -736,7 +736,7 @@ nix-store --realise "$report" >/dev/null ||
   unavailable "cannot realise $report"
 
 # --- the inert bundle: only regular, non-symlinked files at normalised
-# relative paths, and attachments only by extension and only when their
+# relative paths. Attachments are taken only by extension and only when their
 # bytes are of that type: .png a PNG signature, .webm an EBML header, .zip a
 # ZIP local file header, .md UTF-8 text without NUL. Every other extension is
 # left out. No size cap.

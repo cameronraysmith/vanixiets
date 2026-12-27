@@ -210,9 +210,9 @@ trap on_exit EXIT
 cf_cwd="$tmpdir/cwd"
 mkdir "$cf_cwd"
 
-# Invoke cf via real node, not the .bin/cf shebang: bun's .bin wrappers
-# point at bun-with-fake-node/bin/node (bun in node-compat mode), under
-# which cf refuses to load cloudflare.config.ts, and whose fetch() on
+# Invoke cf via real node, not the .bin/cf shebang, because bun's .bin wrappers
+# point at bun-with-fake-node/bin/node (bun in node-compat mode). Under that
+# bun, cf refuses to load cloudflare.config.ts, and bun's own fetch() on
 # linux-x64 hung wrangler's keep-alive connections to api.cloudflare.com.
 run_cf() {
   (
@@ -254,9 +254,9 @@ check_payload() {
 
 # A preview payload may be an untrusted pull request's build output. cf
 # executes the cloudflare.config.ts of its working directory, and a
-# payload's Worker settings could name an entrypoint, domains or bindings,
-# so only the static assets and the shape-checked compatibility settings
-# are taken from the payload; the config is written here from a fixed
+# payload's Worker settings could name an entrypoint, domains or bindings.
+# So only the static assets and the shape-checked compatibility settings
+# are taken from the payload, and the config is written here from a fixed
 # shape. cf applies the Worker's Previews base configuration to the
 # Preview and cannot skip it, so a preview deploys only while the Worker
 # reports that configuration empty and refuses when it cannot read it

@@ -57,7 +57,7 @@ home-package-names system="":
 
 # Stock nix-eval-jobs against iets over checks.<system> (modules/apps/nix-eval-jobs-identity.nix)
 # and stock nix against iets' classic mode over every host system, home and the default devShell
-# (modules/apps/nix-classic-identity.nix); both apps are run from rev's commit, not from the
+# (modules/apps/nix-classic-identity.nix). Both apps are run from rev's commit, not from the
 # working copy, and rev must be a local commit (fetch it first). In a jj checkout rev is required,
 # since git's HEAD there is the working-copy commit's parent; a plain git clone defaults it to
 # HEAD. The vanixiets-check driver comes from the current checkout and only resolves the commit
@@ -71,7 +71,7 @@ eval-identity systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluator
     {{ nix_stock }} run .#vanixiets-check -- identity "$@"
 
 # Evaluation cost of one attribute at two commits with stock nix: an untimed warm-up per commit,
-# then `runs` rounds of before, after in fresh processes with NIX_SHOW_STATS; the app writes every
+# then `runs` rounds of before, after in fresh processes with NIX_SHOW_STATS. The app writes every
 # run and its conditions to a .log and a .jsonl file. mode=drv evaluates <attr>.drvPath,
 # mode=keys the attribute names of <attr>. Baselines: docs/notes/development/eval-cost-baselines.md.
 # Pass a jj change by commit id: $(jj log -r <rev> --no-graph -T commit_id)
@@ -101,7 +101,8 @@ update:
 #   just nix update-package ic-wasm-bin 1.0.0
 # Any other package takes no version and runs its updateScript, if it has one:
 #   just nix update-package xsra
-# pkgs/by-name/update-package holds the program; it runs the working copy's flake, not origin/main, since it rewrites the working copy's packages.
+#
+# pkgs/by-name/update-package holds the program. It runs the working copy's flake, not origin/main, since it rewrites the working copy's packages.
 # Update a package: realize-pin for a pinned package, its updateScript otherwise
 [positional-arguments]
 update-package package version="":

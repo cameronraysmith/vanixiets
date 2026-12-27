@@ -1,6 +1,6 @@
 # Build every system's checks that magnetite's nixbot evaluates. The system
 # scope is not set here: `attribute` is one attribute path, so it cannot name
-# two systems, and nixbot narrows "checks" to the instance's evalSystems
+# two systems. Instead, nixbot narrows "checks" to the instance's evalSystems
 # (flake.lib.gatedSystems in modules/systems.nix, read by
 # modules/nixos/nixbot.nix) before evaluating anything
 # (nixbot/nixbot/nix/select.nix:37-50). The flake publishes checks for those
@@ -8,7 +8,7 @@
 #
 # nixbot reads `attribute` from the worktree being built (a pull request's
 # head merged into its base, or a pushed branch's commit, gitea-mq batches
-# included), so a commit changing it is built with its own value; the
+# included), so a commit changing it is built with its own value. The
 # effects keys below are read from the default branch only.
 #
 # Emergency switch, when no Mac builder can be had: `attribute =

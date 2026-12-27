@@ -11,7 +11,7 @@
 # store the earlier activation already warmed.
 #
 # This is an app rather than a home-manager activation script or a shell-profile
-# hook because it must run before any home-manager generation exists: the key it
+# hook because it must run before any home-manager generation exists. The key it
 # writes is what lets sops-nix decrypt the profile's secrets during the very
 # activation it then performs. A home-manager-generated hook that re-enters
 # activation is a fixpoint with no fixed point on first run.
@@ -38,10 +38,11 @@
               pkgs.gnugrep
               pkgs.gnused
               # The seed step is shared with the sandbox aggregate's session hook
-              # so that both normalize a rotated key the same way. Reached through
-              # config.packages rather than pkgs: the perSystem pkgs is
+              # so that both normalize a rotated key the same way. It is reached
+              # through config.packages rather than pkgs, because the perSystem
+              # pkgs does not hold it: that pkgs is
               # `import nixpkgs { overlays = config.nixpkgsOverlays; }`
-              # (modules/nixpkgs/per-system.nix), and pkgs/by-name reaches a
+              # (modules/nixpkgs/per-system.nix). pkgs/by-name reaches a
               # package set only through flake.overlays.default
               # (modules/nixpkgs/compose.nix), which home and machine
               # configurations apply but perSystem does not.

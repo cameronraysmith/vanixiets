@@ -1,17 +1,17 @@
 # Parity check for the committed rust-toolchain marker against the aeneas bundles.
 #
 # modules/nixpkgs/overlays/aeneas.nix seeds a slim host nightly from the
-# committed ./rust-toolchain marker beside it, while the prebuilt charon-driver
-# inside each release bundle is already linked against the librustc_driver of
-# the channel recorded in the bundle's own top-level rust-toolchain. The two
-# must name the same channel, or charon-driver resolves a librustc_driver it was
-# not linked against.
+# committed ./rust-toolchain marker beside it. The prebuilt charon-driver
+# inside each release bundle, however, is already linked against the
+# librustc_driver of the channel recorded in the bundle's own top-level
+# rust-toolchain. The two must name the same channel, or charon-driver resolves
+# a librustc_driver it was not linked against.
 #
-# On darwin the mismatch builds successfully — the rpath edit and re-sign apply
-# to whatever toolchain the marker names — and surfaces only at runtime as a
-# dyld "Library not loaded: @rpath/librustc_driver-<hash>.dylib". A darwin
-# check needs a Mac builder, so this one runs on x86_64-linux over every
-# platform's bundle: the bundles are
+# On darwin the mismatch builds successfully, because the rpath edit and re-sign
+# apply to whatever toolchain the marker names. The mismatch shows up only at
+# runtime, as a dyld "Library not loaded: @rpath/librustc_driver-<hash>.dylib".
+# A darwin check needs a Mac builder, so this one runs on x86_64-linux over
+# every platform's bundle: the bundles are
 # fixed-output downloads, so a Linux builder fetches the darwin tarball too and
 # the darwin case gates.
 #

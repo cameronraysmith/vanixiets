@@ -1,17 +1,18 @@
-# Holds the `claude-sandbox-setup` and `sandbox-setup` apps
-# (modules/apps/sandbox-setup.nix and its .sh sidecars), the sandbox setup
-# step, the bootstrap a Claude Code cloud environment's setup box holds, and
-# the Antigravity install step, scripts/sandbox-bootstrap.sh, which
+# Checks the sandbox setup step: the `claude-sandbox-setup` and `sandbox-setup`
+# apps (modules/apps/sandbox-setup.nix and its .sh sidecars). It also checks
+# the bootstrap a Claude Code cloud environment's setup box holds, and the
+# Antigravity install step, scripts/sandbox-bootstrap.sh, which
 # .agents/environment.json and the Makefile's `sandbox-bootstrap` target run.
+#
 # Evaluation-time obligations: the asserts fire when this attribute is
-# evaluated, over each package's script text; its build depends on both
-# packages, whose writeShellApplication builds shellcheck them, shellchecks
-# the install script, and runs it unmodified against stubs and fixtures,
-# failing on any row whose status, log line or file differs; the dev shell
-# warm-up's rows source its sidecar against a fixture clone and a stub nix,
-# the session notice's rows source its sidecar against fixture logs and
-# Claude Code settings files, and the repository context's rows run the
-# flake's own composer, or a stub, in a fixture clone.
+# evaluated, over each package's script text. The attribute's build depends on
+# both packages, whose writeShellApplication builds shellcheck them. The build
+# shellchecks the install script and runs it unmodified against stubs and
+# fixtures, failing on any row whose status, log line or file differs. The dev
+# shell warm-up's rows source its sidecar against a fixture clone and a stub
+# nix. The session notice's rows source its sidecar against fixture logs and
+# Claude Code settings files. The repository context's rows run the flake's own
+# composer, or a stub, in a fixture clone.
 #
 # - the bootstrap is at most 200 columns per line, a tab counting 8, since the
 #   platform refuses a wider setup-script line (A187);
@@ -534,9 +535,9 @@ in
             echo 'terminal-unrewritten: fails as expected'
 
             # The repository's context: compose_repository_context sourced
-            # from sandbox-setup-select.sh, with a fixture clone under the
-            # repository's .gitignore and a fixture home whose profile holds
-            # the flake's composer or a stub, and a timeout stub that records
+            # from sandbox-setup-select.sh. The fixture clone is under the
+            # repository's .gitignore, and the fixture home has a profile that
+            # holds the flake's composer or a stub. A timeout stub records
             # its limits and allows 20 s, or 1 s while $X/hangs exists.
             # While $foreign is set, git takes the clone for another account's.
             X=$PWD/context
@@ -628,13 +629,13 @@ in
             skipped "no checkout git accepts at $X/clone/sub (fatal: detected dubious ownership in repository at '$X/clone')"
 
             # The dev shell warm-up: warm_dev_shells sourced from $script, the
-            # sidecar or a mutant of it, with a fixture home whose profile
-            # holds a stub nix, a fixture clone, util-linux's setsid behind a
-            # stub that counts starts and refuses while $W/setsid-fails
-            # exists, and a timeout stub that records its limits and allows
-            # 2 s. The stub nix records its session, stdin, directory and
-            # arguments; its develop waits for $W/go for at most 5 s, then
-            # exits with $W/develop-rc, and its archive exits with
+            # sidecar or a mutant of it, with a fixture clone and a fixture
+            # home whose profile holds a stub nix. util-linux's setsid is
+            # behind a stub that counts starts and refuses while
+            # $W/setsid-fails exists, and a timeout stub records its limits
+            # and allows 2 s. The stub nix records its session, stdin,
+            # directory and arguments. Its develop waits for $W/go for at most
+            # 5 s, then exits with $W/develop-rc, and its archive exits with
             # $W/archive-rc. Each row starts from an empty state directory.
             W=$PWD/warm
             mkdir -p "$W"/home/.nix-profile/bin "$W"/bin "$W"/clone

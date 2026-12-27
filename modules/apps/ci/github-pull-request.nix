@@ -3,9 +3,9 @@
 #   github-pull-request state --repo <owner/name> --number <N> --head-sha <sha>
 #
 # Why: nixbot delivers pull_request effects in no guaranteed order (a merge's
-# pull_request_closed can precede the head's pull_request), so the docs preview
-# and release plan effects share this one program to check the PR is currently
-# open at the event's head before acting.
+# pull_request_closed can precede the head's pull_request). The docs preview
+# and release plan effects therefore share this one program to check the PR is
+# currently open at the event's head before acting.
 { ... }:
 {
   perSystem =
