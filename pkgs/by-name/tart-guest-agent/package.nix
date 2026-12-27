@@ -12,10 +12,10 @@
 # Go was called from, which embeds their paths. postInstall removes them,
 # taking the same three from this package set, and allowedReferences fails
 # the build if any reference remains. The removed paths exist nowhere in
-# the guest: zoneinfo and mime types fall back to the system's files
-# (/usr/share/zoneinfo, the system mime.types lists), while iana-etc
-# replaces rather than precedes /etc/services and /etc/protocols, so
-# service and protocol names fall back to Go's built-in tables. The agent
+# the guest. Zoneinfo and mime types fall back to the system's files
+# (/usr/share/zoneinfo, the system mime.types lists). The iana-etc paths
+# replace rather than precede /etc/services and /etc/protocols, so service
+# and protocol names fall back to Go's built-in tables. The agent
 # consults none of these: it listens on AF_VSOCK by port number, its
 # ResolveIP only enumerates interface addresses, and it makes no time zone,
 # mime or named-port lookup outside its tests.

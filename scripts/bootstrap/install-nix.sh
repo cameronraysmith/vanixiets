@@ -27,7 +27,7 @@ enable_flakes=--enable-flakes
 # flake's substituters and keys, so rebuilds everything from source. One
 # admin group per platform convention (@admin darwin, @wheel NixOS, Fedora
 # and Arch, @sudo Debian and Ubuntu), since none exists everywhere and nix
-# ignores those that do not resolve; groups keep the value static for a
+# ignores those that do not resolve. Groups keep the value static for a
 # second admin, and trusting a sudoer grants nothing new.
 trusted_users="root @admin @wheel @sudo"
 

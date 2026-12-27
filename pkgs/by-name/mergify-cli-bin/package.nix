@@ -1,10 +1,10 @@
 # mergify-cli-bin: prebuilt release binaries for the Mergify CLI, whose
 # `mergify stack` subcommand drives stacked-pull-request landing.
 #
-# A proxy over upstream's release artifacts rather than a from-source build:
-# the Rust workspace at crates/ carries a `0.0.0` placeholder in Cargo.toml and
-# the real version is stamped into the binary at release time, so a source build
-# cannot reproduce the version the CLI reports.
+# A proxy over upstream's release artifacts rather than a from-source build,
+# because a source build cannot reproduce the version the CLI reports. The Rust
+# workspace at crates/ carries a `0.0.0` placeholder in Cargo.toml, and the real
+# version is stamped into the binary at release time.
 {
   lib,
   stdenv,

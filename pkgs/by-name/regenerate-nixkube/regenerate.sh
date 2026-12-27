@@ -1,11 +1,11 @@
 # regenerate-nixkube [COMMIT]: writes modules/kubernetes/nixkube/nixkube.yaml of
 # the checkout it is run in from that commit of github:nixidae/nixkube, by
-# default the one the file names, and nixkube's entries in
-# modules/kubernetes/images.json, with one hash per processor. Needs the internet.
-# With no argument, an unchanged working tree afterwards shows that both files
-# are what the commit gives. Take commits from nixkube's branch `tested`: only
-# those have a published image. An entry of the images files without `hashes`
-# gets them, by the digest it names.
+# default the one the file names. From the same commit it writes nixkube's
+# entries in modules/kubernetes/images.json, with one hash per processor. Needs
+# the internet. With no argument, an unchanged working tree afterwards shows
+# that both files are what the commit gives. Take commits from nixkube's branch
+# `tested`: only those have a published image. An entry of the images files
+# without `hashes` gets them, by the digest it names.
 root=$(vanixiets-root)
 cd "$root/modules/kubernetes"
 commit=${1:-$(sed -n '1s/.*nixkube //p' nixkube/nixkube.yaml)}

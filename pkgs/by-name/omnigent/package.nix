@@ -9,7 +9,7 @@ let
   version = "0.24.0";
   # omnigent 0.24.0 still caps mcp<2 and imports
   # mcp.client.streamable_http.streamablehttp_client and
-  # mcp.shared.exceptions.McpError, both absent from nixpkgs' mcp 2.3.0. Pin
+  # mcp.shared.exceptions.McpError; nixpkgs' mcp 2.3.0 has neither. Pin
   # mcp 1.29.0, nixpkgs' previous release, in omnigent's package set only, so
   # claude-agent-sdk (mcp>=1.23.0,<3) resolves the same mcp. Remove once an
   # omnigent release accepts mcp 2.
@@ -69,7 +69,7 @@ let
     };
 
     # openai<2.45 is upstream's transitive cap on openai-agents, not on omnigent's
-    # own openai surface; upstream holds it only because its websockets<15 macOS
+    # own openai surface. Upstream holds it only because its websockets<15 macOS
     # pin blocks openai-agents 0.18.2. We already relax websockets, so the cap
     # does not bind, and nixpkgs carries openai 3.
     #

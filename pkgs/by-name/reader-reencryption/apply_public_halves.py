@@ -4,10 +4,10 @@ Usage: apply-public-halves [PUB_DIR] [--root DIR] [--plan FILE]
 
 PUB_DIR (default /tmp/pub) is the directory in which the key-generation
 commands of the person running the procedure left one file per new key, named
-after the key, that holds its public half: the line `Public key: age1pq1...`
-age-keygen prints, or the recipient alone. The plan (default: plan.json beside
-this program) names every key that is replaced, the recipient the tree holds
-for it today, and where the tree names it.
+after the key. Each file holds that key's public half: the line
+`Public key: age1pq1...` age-keygen prints, or the recipient alone. The plan
+(default: plan.json beside this program) names every key that is replaced, the
+recipient the tree holds for it today, and where the tree names it.
 
 For each key the program replaces the recipient where it stands and changes
 nothing else: the value of its anchor in `.sops.yaml`, the `publickey` of its
@@ -26,8 +26,8 @@ PUB_DIR:
 It reads public halves and sops metadata only, never a private key, and it
 decrypts nothing. Nothing is written unless every one of these holds:
 
-- PUB_DIR holds exactly one file per key of the plan, besides the two tables;
-  a missing key, a file under any other name, or a `*.new` file, which a
+- PUB_DIR holds exactly one file per key of the plan, besides the two tables.
+  A missing key, a file under any other name, or a `*.new` file, which a
   key-generation step leaves when it stops before storing the private half,
   is refused. A directory that is not this procedure's does not pass;
 - each file names exactly one recipient, a post-quantum one, and no private

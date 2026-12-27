@@ -1,7 +1,7 @@
 # The programs that replace the readers of the repository's sops files.
 # apply-public-halves writes new public halves where the tree names their
-# keys and plans every file's readers; reencrypt-all carries the plan out,
-# one `sops rotate` per file; compare-reencrypted opens every file with a
+# keys and plans every file's readers. reencrypt-all carries the plan out,
+# one `sops rotate` per file. compare-reencrypted opens every file with a
 # reader that stays and compares it with its version at the parent commit.
 # replace-keys-and-reencrypt makes the keys the repository stores and runs
 # those three in order; unset-leaf removes one leaf from several files.

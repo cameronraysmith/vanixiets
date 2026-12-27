@@ -40,7 +40,7 @@ stdenvNoCC.mkDerivation {
 
   # atomic reads package.json#atomic before falling back to package.json#pi
   # (packages/coding-agent/src/core/package-manager-manifest.ts:24-27), while pi
-  # reads only package.json#pi, so an empty `atomic.extensions` makes this
+  # reads only package.json#pi. An empty `atomic.extensions` therefore makes this
   # package contribute nothing to atomic while remaining fully active under pi.
   # atomic 0.9.13 omits @earendil-works/pi-coding-agent from its virtualModules
   # map and src/remote-compaction.ts imports that specifier as a value, so

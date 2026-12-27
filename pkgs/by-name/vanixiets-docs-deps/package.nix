@@ -47,8 +47,8 @@ stdenv.mkDerivation {
   };
 
   # Skip lifecycle (postinstall) scripts. semantic-release, its @semantic-release/*
-  # plugins, semantic-release-monorepo, and semantic-release-major-tag are pure JS
-  # — none require a postinstall native build.
+  # plugins, semantic-release-monorepo, and semantic-release-major-tag are pure
+  # JS, and none require a postinstall native build.
   dontRunLifecycleScripts = true;
 
   # The bun2nix hook materialises node_modules via bunNodeModulesInstallPhase

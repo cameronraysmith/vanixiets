@@ -1,8 +1,8 @@
 # The source gate of an out-of-tree module: compares the kernel sources it
 # compiles, includes or watches, the options they test, and the symbols it
 # imports with `recorded`. Recorded headers under `devHeaders` must also be in
-# kernel.dev's source tree, identical, and no patch the kernel derivation
-# applies may touch `unpatched`, which the module compiles from kernel.src.
+# kernel.dev's source tree, identical. No patch the kernel derivation applies
+# may touch `unpatched`, which the module compiles from kernel.src.
 # `record = true` writes the manifest without comparing; `expectFailure`
 # passes only if the comparison fails naming it. `devSource`, `symvers` and
 # `kernelPatches` exist for the gate's mutants.

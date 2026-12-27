@@ -2,11 +2,11 @@
 
 Usage: reencrypt-all <table.tsv> [--root DIR]
 
-The table has one line per encrypted file, four tab-separated columns:
-the file's path below the root, the readers to remove, the readers to add and
-the readers the file is to have afterwards, each a comma-separated list of age
-recipients. `apply-public-halves` writes it. Lines starting with `#` are
-comments.
+The table has one line per encrypted file, four tab-separated columns: the
+file's path below the root, the readers to remove, the readers to add and the
+readers the file is to have afterwards. Each of the three reader columns is a
+comma-separated list of age recipients. `apply-public-halves` writes the table.
+Lines starting with `#` are comments.
 
 Each file is handled by one `sops rotate -i --rm-age ... --add-age ...`, which
 changes the readers and renews the data key in one step, so a file never has
@@ -14,8 +14,8 @@ its new readers on its old data key. The call runs on a copy beside the file
 (`.<stem>.reencrypting<suffix>`); the copy is flushed to disk and replaces the
 file only after it is verified, so a file is either done or untouched. A kill
 or a power loss can leave such a copy behind, which the next snapshot of the
-working copy would take for a new file: a run refuses to start while one
-lies beside a file of the table, and names it.
+working copy would take for a new file. A run therefore refuses to start while
+such a copy lies beside a file of the table, and names it.
 
 For each file:
 
@@ -34,8 +34,8 @@ For each file:
   once in 256 renewals;
 - every value of the copy must keep its iv, its type and its length. sops
   gives a value it re-encrypts its earlier iv only when the value at that
-  place is the one it decrypted, and a fresh random iv otherwise, so an iv
-  that is kept shows the value unchanged without decrypting the copy;
+  place is the one it decrypted, and a fresh random iv otherwise. An iv that
+  is kept therefore shows the value unchanged without decrypting the copy;
 - when the identity in reach still decrypts the copy, its decrypted contents
   must equal the file's byte for byte. An identity that is itself removed
   cannot decrypt the copy, so for such a file the kept ivs are the evidence,
