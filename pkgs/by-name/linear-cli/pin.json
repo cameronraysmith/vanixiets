@@ -1,7 +1,7 @@
 {
   "name": "linear-cli",
-  "version": "4.3.0",
-  "realizedVersion": "4.3.0",
+  "version": "4.3.1",
+  "realizedVersion": "4.3.1",
   "source": {
     "githubRelease": {
       "owner": "schpet",
@@ -28,10 +28,10 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-XihH3p3fnM8WUHGornsLE+Nmvbw3uhH3awBk9BYNmcQ=",
-          "aarch64-linux": "sha256-4yjIw1o80PHXhDo9AYimiRMwuxyuL3CaodAMFv6e2Do=",
-          "x86_64-darwin": "sha256-KjbHdl1Sa+xqCZIr76kM5R5A/zcm5jHxSY+bsCpYLkk=",
-          "aarch64-darwin": "sha256-cy28qPfYiAReyVlbThLM6u/hPdNk0hrvSwbe9TCkHF4="
+          "x86_64-linux": "sha256-9unHN+FpYs9qew0tVeSJ6rKMyN7rPYsiGvPmRpOpxs8=",
+          "aarch64-linux": "sha256-GAeGtmQu8VKBAjfAWcGfc8SAdOZcH75SU9x9LDeJddQ=",
+          "x86_64-darwin": "sha256-0er1tKpEpx6n1Mh6LF8ppVtxzSvqHCB19COBBDnWqpc=",
+          "aarch64-darwin": "sha256-Q9QZslw676T3uGIa4wN12ao5bKB1WucmStaTUXBABrY="
         }
       }
     },
@@ -43,14 +43,14 @@
             "repo": "linear-cli"
           }
         },
-        "hash": "sha256-fRD/iZ3BrvdHhvc5dR6EnMQDAaqdwvmvsUN3NVWDAAQ=",
+        "hash": "sha256-UFrORrhtQ8ZzcCgqU0chrOlF4neiOfZNoby1JIKquOQ=",
         "depsHash": {
           "none": {}
         }
       }
     }
   },
-  "rev": "148bda8c399ca2dc52c6925a2f519241ecba14fe",
+  "rev": "b9d37373f0b909bb062603955a1775d0034fb192",
   "companions": [
     {
       "path": "modules/home/ai/plugins/planning-and-development/apm.yml",
