@@ -79,7 +79,7 @@ Scenarios of `specs/*.md`:
 ## 6. Front-Door Routing Leak Detector (warning, non-blocking)
 
 Design output should not land in `docs/superpowers/specs/` (the brainstorm artifact's
-output redirection routes it to the change's resolved brainstorm.md — the `brainstorm`
+output redirection routes it to the change's resolved brainstorm.md: the `brainstorm`
 entry in `artifactPaths` from `openspec status --change "<change-name>" --json`).
 
 Detect:
