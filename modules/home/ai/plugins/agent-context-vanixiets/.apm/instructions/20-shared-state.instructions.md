@@ -39,7 +39,7 @@ No live step whose effects reach beyond the acting account's own home, preferenc
 
 VM and container tests live under `vmTests`, not `checks`, so nixbot never runs them.
 QEMU tests need `kvm`, which only Pyrite advertises, and systemd-nspawn container tests run on Pyrite or Magnetite; one started on Pyrite must pass `--builders ''`, or Pyrite's daemon dispatches it to Magnetite (`modules/README.md` §On-demand VM tests).
-The form that keeps a runtime test on Pyrite is `ssh pyrite.vanixiets.internal nix build --builders '' '<source>#vmTests.x86_64-linux.<name>'` against a source already on Pyrite, a checkout there or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal` prints.
+The form that keeps a runtime test on Pyrite is `ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" '<source>#vmTests.x86_64-linux.<name>'`, with both pairs of quotes, against a source already on Pyrite, a checkout there or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal` prints.
 `nix build --store ssh-ng://pyrite… --builders ''` from another host does not: the flag does not reach Pyrite's daemon.
 The enormous tests, `fleet-ingress-outage` and `devloop-ingest-reconcile`, run weekly on Pyrite; any other run is on demand and announced first.
 `fleet-ingress` is the test to run for a change to what the collectors filter, route or store, and `devloop-ingest` for one to the dev-loop receivers, pipelines, allow-list or alert-rule SQL.

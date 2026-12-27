@@ -21,7 +21,7 @@ These capabilities may run ON the infrastructure but are not managed BY the infr
 The host registry `flake.fleet.hosts` in `modules/lib/hosts.nix` lists every machine, one record per host carrying its system, class, tags, cloud provider and description; the clan machines and the clan inventory are computed from it.
 A record whose `system` is null (the phones) is a mesh member without a Nix configuration.
 
-Cloud machines are declared in `modules/terranix/`, one file per provider, and each carries an `enabled` toggle for cost control, so a machine with a configuration is not necessarily provisioned.
+Cloud machines are declared in `modules/lib/cloud-machines.nix`, from which `modules/terranix/` makes their cloud resources, and each carries an `enabled` toggle for cost control, so a machine with a configuration is not necessarily provisioned.
 All machines are managed through a single configuration repository with cross-platform module sharing.
 
 ### User management
@@ -188,7 +188,7 @@ Each subsystem provides distinct capabilities that compose to deliver the comple
 
 ### Deferred module composition functions
 
-**Module auto-discovery**: The import-tree mechanism scans modules/ recursively and imports every .nix file as flake-parts module.
+**Module auto-discovery**: The import-tree mechanism scans modules/ recursively and imports every .nix file as flake-parts module, except where a part of its path starts with an underscore.
 Adding new module requires only creating file, no flake.nix updates.
 
 **Namespace aggregation**: Most home aggregates merge every file in their directory that exports to the same namespace.

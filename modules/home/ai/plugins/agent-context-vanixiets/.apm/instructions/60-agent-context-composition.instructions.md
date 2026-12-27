@@ -5,7 +5,8 @@ description: vanixiets agent context composition, covering how the generated AGE
 ## Agent context composition
 
 The repository-root `AGENTS.md` and `CLAUDE.md` are generated files, git-ignored, and not committed.
-The source of truth for their content is the committed instruction fragments under `modules/home/ai/plugins/agent-context-*/.apm/instructions/`: this package's own fragments plus its sibling `agent-context-core`, `agent-context-vcs`, and `agent-context-vcs-jj` packages.
+Their source is the committed instruction fragments of this package, `modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/`.
+Its siblings `agent-context-core`, `agent-context-vcs` and `agent-context-vcs-jj` are added only by `just agents context-full`, or on entering the devshell where `~/.claude/CLAUDE.md` does not exist.
 Editing the generated `AGENTS.md` directly is pointless: the next composition run overwrites it, discarding the edit without warning.
 `just agents context` recomposes both files, and you rarely need to run it: entering the devshell (direnv or `nix develop`) does so whenever `AGENTS.md` or `CLAUDE.md` is missing or the composition inputs changed since the last run.
 So a fresh clone or jj workspace gets them on first entry and a fragment edit reaches them on the next.

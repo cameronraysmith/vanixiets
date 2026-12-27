@@ -754,11 +754,12 @@ QEMU VM tests need `kvm`, which only Pyrite advertises; systemd-nspawn container
 Run a test from a checkout of the intended revision on that host, or from a dispatcher such as Stibnite.
 Stibnite routes a kvm test to Pyrite and a container test to whichever of the two is less loaded, Magnetite on a tie for its higher `speedFactor` (nix's `build-remote`).
 To keep a container test off the store host, run it on Pyrite with `--builders ''`, without which Pyrite's own daemon dispatches it to Magnetite.
-Run it on Pyrite itself, `ssh pyrite.vanixiets.internal nix build --builders '' '<source>#vmTests.x86_64-linux.<name>'`, against a source already there.
+Run it on Pyrite itself, `ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" '<source>#vmTests.x86_64-linux.<name>'`, against a source already there.
+The outer quotes are for your own shell and the inner ones for Pyrite's: without the outer ones ssh drops the empty argument, and `nix` takes the source for the list of builders.
 That source is a checkout on Pyrite, or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal "git+file://$PWD?rev=<commit>"` prints.
 
 `nix build --store ssh-ng://pyrite… --builders ''` from another host does not keep the build on Pyrite: the flag does not reach Pyrite's daemon, which handed such a `fleet-ingress` build to Magnetite (`openspec/changes/declare-test-size-classes/tasks.md` task 1.6).
-The commands below are as run in a checkout on the host that builds them:
+The commands below are as run in a checkout on the host that builds them, each with `nix-build-locked` in front ("The build lock" above):
 
 ```sh
 nix build .#vmTests.x86_64-linux.zerotier-mss-clamp-runtime   # Pyrite, kvm
