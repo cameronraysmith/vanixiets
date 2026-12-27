@@ -24,7 +24,8 @@
 # The judge requires:
 # - those records in that order (the enormous tests first), each with exactly
 #   devloop.runtime_test_result's columns;
-# - one build per test not already present, each with `--builders ''`;
+# - one build, with `--builders ''`, per test that evaluated, is not already
+#   present, fits in memory and got the build lock and low memory pressure;
 # - one evaluation under `nix-eval-jobs --gc-roots-dir`;
 # - a root per passing or present test, and the removal of the stale root of a
 #   test no longer declared;

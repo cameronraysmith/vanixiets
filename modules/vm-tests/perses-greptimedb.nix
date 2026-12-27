@@ -36,7 +36,9 @@
 #   - /api/config serves the module's frontend.information, the home page text;
 #   - the fleet-convergence view's servers table reads as expected for a host
 #     per case, before the first release too, and the change-flow view links to
-#     it.
+#     it;
+#   - the dev-loop view's old address redirects to the change-flow view with
+#     its query string.
 #
 # What it does not establish: Kanidm's refusal and admission, TLS and ACME,
 # R2 storage, OOM behaviour (a container shares the host's kernel), or that

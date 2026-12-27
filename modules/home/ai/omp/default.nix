@@ -313,9 +313,9 @@ let
             };
             todo.reminders = lib.mkDefault false;
             # Roles are assigned by what consumes them (src/config/model-roles.ts
-            # names the nine built-ins; the greps below locate each consumer).
-            # This keeps the split comparable to the atomic and claude-code ones
-            # without pretending the three agents share a role vocabulary.
+            # names the nine built-ins). This keeps the split comparable to the atomic
+            # and claude-code ones without pretending the three agents share a role
+            # vocabulary.
             #
             # Opus 5.6 runs the session, planning and delegated work, and
             # Fable 5.2 reviews and advises. Every chat role names its model
@@ -370,10 +370,10 @@ let
             # whatever their roles say.
             task.capEffortAtParent = lib.mkDefault false;
             # Each chat role has its own list. The cross-provider backstop is Neon
-            # through google-ai-ultra, a training provider the terms table
-            # (modules/lib/provider-terms.nix) accepts only as the last entry of
-            # the lists named there. The list keyed by the Neon model is
-            # empty, so a session on Neon goes no further. High-volume roles
+            # through google-ai-ultra, a training provider that the terms table
+            # (modules/lib/provider-terms.nix) accepts in a fallback list only as
+            # the last entry of the lists named there. The list keyed by the Neon
+            # model is empty, so a session on Neon goes no further. High-volume roles
             # never fall back to Fable.
             retry.fallbackChains = {
               default = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];

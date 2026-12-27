@@ -33,8 +33,9 @@
 #   `memoryUnbounded` (the same wrapper built without the memory bound) must
 #   fail the first case.
 # The attribute properties are judged at evaluation and the files at build
-# time; `checkFor` takes the package function so a mutant of it can be fed
-# through the same judgement. Defined for x86_64-linux only: nixbot runs on
+# time; flake.lib.nixEvalJobsIetsCheck takes the package function as `mk`, so
+# that a mutant of it can be fed through the same judgement. Defined for
+# x86_64-linux only: nixbot runs on
 # magnetite, and the rules and the judgement are the same data on every
 # system.
 { config, inputs, ... }:

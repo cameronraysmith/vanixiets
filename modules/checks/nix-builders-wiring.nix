@@ -230,7 +230,7 @@
           # sops-install-secrets, and macOS empties /run at boot. So `sh -c`
           # must poll, bounded, for every daemon argument under /run before it
           # execs the daemon. It must exec the daemon with the arguments that
-          # follow `sh`, its stderr into the fifo logger reads. Only a mount
+          # follow `sh`, its stdout and stderr into the fifo logger reads. Only a mount
           # wakes /bin/wait4path, so `sh -c` must use it for the store alone.
           start =
             if isDarwin machine then

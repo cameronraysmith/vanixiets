@@ -1,5 +1,6 @@
 # The judge every machine check asserts for each attachment with a zenBrowser
 # opt-in. It requires:
+# - zen-browser imported by the home;
 # - the baseline add-ons kept;
 # - each baseline pref decided only by the baseline, the person's record or
 #   the pair's overrides;

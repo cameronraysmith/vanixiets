@@ -75,9 +75,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # (crates/git-sign-nostr/src/lib.rs:977-997); the quotes around it would then
   # be necessary, as -bsau consumes the next argument.
   #
-  # GOODSIG alone would not prove the wrapper. Verification is cryptographically
-  # self-contained: it reads the pubkey out of the envelope and never spawns
-  # git. The GOODSIG assertion therefore passes identically with or without the
+  # GOODSIG alone would not prove the wrapper. The signature check is
+  # cryptographically self-contained: it reads the pubkey out of the envelope and
+  # spawns no git. The GOODSIG assertion therefore passes identically with or without the
   # wrapper. TRUST_FULLY is the one that carries severity on the verify side:
   # determine_trust emits it only when `git config user.signingkey` normalizes
   # to the envelope pubkey, and degrades silently to TRUST_UNDEFINED when the

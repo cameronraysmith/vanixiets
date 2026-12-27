@@ -1,7 +1,8 @@
-# One sandbox profile's setup step. sandbox-setup.nix defines R, C, S and K
-# from lib/caches.nix above this text. It also defines there the profile's A
-# (activation package attribute), L (log directory), U (activating user), H
-# (its home), W (its dev shells) and N (its Claude Code settings file, if any).
+# One sandbox profile's setup step. Above this text sandbox-setup.nix sets R
+# (the repository's address), and C, S and K (the caches and keys of
+# modules/lib/caches.nix). It also sets there the profile's A (activation
+# package attribute), L (log directory), U (activating user), H (its home), W
+# (its dev shells) and N (its Claude Code settings file, if any).
 # warm_dev_shells comes from sandbox-setup-warm.sh and session_start_notice
 # from sandbox-setup-notice.sh, both placed above this text as well.
 # Three stages, composed at the bottom: choose the closure (the pinned path, or

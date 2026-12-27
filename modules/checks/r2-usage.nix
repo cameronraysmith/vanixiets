@@ -208,7 +208,7 @@ in
               pkgs.runCommand "r2-usage"
                 {
                   passthru = legs;
-                  meta.description = "the R2 usage poller formats a recorded GraphQL response and rejects three mutants; the poller's obligation judge; the dashboard's cost queries";
+                  meta.description = "the R2 usage poller formats a recorded GraphQL response and rejects five mutants; the poller's obligation judge; the dashboard's cost queries";
                 }
                 ''
                   ${lib.concatMapStrings (leg: "test -e ${leg}\n") (lib.attrValues legs)}

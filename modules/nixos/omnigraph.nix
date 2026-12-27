@@ -230,12 +230,14 @@ in
       # whole cluster.
       declaredGraphCount = builtins.length (lib.attrNames (cfg.cluster.settings.graphs or { }));
 
-      # Fails the start job within seconds when:
+      # Fails the start job within seconds when waiting cannot help:
       # - the server process has already exited. Any boot failure is fatal
       #   before the listener binds, and systemd otherwise waits on a running
       #   ExecStartPost for its whole budget;
-      # - the server serves fewer graphs than declared. It registers none at
-      #   runtime, so that never improves without an apply and restart.
+      # - the server finished loading with a blocked graph, or serves fewer
+      #   graphs than declared. It opens graphs only at startup, so neither
+      #   improves without a restart, and missing graphs need an apply first;
+      # - /readyz answers with a body that is not a readiness report.
       readinessProbe = flakeLib.omnigraphReadinessProbe pkgs {
         url = "http://${bindTarget}";
         timeout = cfg.readinessTimeout;

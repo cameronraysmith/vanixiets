@@ -30,8 +30,7 @@
 { lib, ... }:
 let
   # Every identifier is double-quoted: `status` is a reserved word in
-  # GreptimeDB 1.2.1's parser (logs/s2/spike-dedup.md, DDL), and quoting all
-  # of them removes the class.
+  # GreptimeDB 1.2.1's parser, and quoting all of them removes the class.
   quote = name: ''"${name}"'';
 
   storeType = {

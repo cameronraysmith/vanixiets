@@ -6,7 +6,7 @@
 # none is named, it does nothing.
 # Every command the apps call comes from runtimeInputs, except the system's
 # sudo and the dev shell warm-up's nix, which is the environment's own. The
-# preamble passes the caches and keys from lib/caches.nix explicitly, whatever
+# preamble passes the caches and keys from modules/lib/caches.nix explicitly, whatever
 # nix.conf says. The warm-up instead accepts the clone's flake configuration,
 # as the person's own entry would.
 { config, lib, ... }:

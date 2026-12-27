@@ -675,7 +675,8 @@
             )
           )
           # The hand-off (design D14): the agent-session collector exports
-          # only to otlp/loopback. That receiver takes HTTP only, requires
+          # only to otlp/loopback and, where langfuse is set, to Langfuse, whose
+          # exporter a clause below judges. otlp/loopback takes HTTP only, requires
           # otlp/mesh's client certificate, so no local account writes past
           # otlp/local's allow-lists, and feeds exactly the three ingress
           # pipelines. Each exporter verifies the ingress against the CA and

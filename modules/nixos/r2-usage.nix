@@ -28,9 +28,10 @@
 # (D6, as back-up-postgresql-off-host D16). flake.lib.r2UsageObligations,
 # asserted on every machine check by modules/checks/machines.nix, fails the
 # poller host when it neither polls nor awaits its secrets, and any other host
-# that polls. It also fails an enabled poller without its vars in the
-# repository, one not notified on failure, and one whose token another unit
-# loads. checks.x86_64-linux.r2-usage judges the judge over literal fixtures,
+# that polls. It also fails an enabled poller still listed as awaiting its
+# secrets, one without its vars in the repository, one not notified on
+# failure, and one whose token is not owned by root or is loaded by another
+# unit. checks.x86_64-linux.r2-usage judges the judge over literal fixtures,
 # and runs the poller's formatting against a recorded response.
 #
 # Imported by the host that enables it (machines/nixos/magnetite); the judge

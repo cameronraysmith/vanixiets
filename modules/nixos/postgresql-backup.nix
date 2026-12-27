@@ -9,11 +9,11 @@
 #   flake.lib.postgresqlBackup.location, with no timer of its own (D3);
 #   postgresql-dump-globals.service writes the roles beside them.
 # - restic-backups-postgresql, nightly at 02:30 UTC, starts every dump in its
-#   prepare step and fails if any fails (D4), then uploads exactly the dump
-#   files to its repository in R2 bucket sciexp-postgresql-backup under the
-#   host's name (D6), prunes to 7 daily, 4 weekly and 6 monthly copies and
-#   reads back a tenth of the repository (D7). `restic-postgresql` is the
-#   job's wrapper for listing and restoring.
+#   prepare step and fails if any fails. It then uploads the dump files, and
+#   the services' own copies described below, to its repository in R2 bucket
+#   sciexp-postgresql-backup under the host's name. Last, it prunes to 7 daily,
+#   4 weekly and 6 monthly copies and reads back a tenth of the repository.
+#   `restic-postgresql` is the job's wrapper for listing and restoring.
 # - The key and the repository password are the `vanixiets.secrets` entries
 #   postgresql-backup-r2 (prompted, hidden) and postgresql-backup-restic
 #   (generated) (D8). Never regenerate postgresql-backup-restic: the
@@ -39,11 +39,15 @@
 #
 # flake.lib.postgresqlBackupObligations.failures, asserted on every machine
 # check by modules/checks/machines.nix, fails a PostgreSQL host that neither
-# backs up nor awaits its secrets, and a host that backs up without its vars in
-# the repository. It also fails every drift of the backup set, the dumps'
-# timers, the uploaded paths, the prepare step and the notified units from each
-# other. checks.x86_64-linux.postgresql-backup-obligations judges the judge over
-# literal fixtures.
+# backs up nor awaits its secrets, one that backs up while still listed as
+# awaiting them, and one that backs up without its vars in the repository. It
+# also fails every drift of the backup set, the dumps' timers, the uploaded
+# paths, the prepare step and the notified units from each other, and a
+# compressed dump. It fails a service that should write its own copies when it
+# writes none, and when its host runs no PostgreSQL. It fails a copy that is
+# not uploaded, is uploaded unencrypted, or is encrypted for anything but the
+# root and recovery keys. checks.x86_64-linux.postgresql-backup-obligations
+# judges the judge over literal fixtures.
 #
 # Imported by the host that enables it (machines/nixos/magnetite); the judge
 # reads every other host's vanixiets.postgresqlBackup.enable with `or false`.

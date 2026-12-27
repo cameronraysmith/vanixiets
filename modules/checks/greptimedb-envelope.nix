@@ -360,9 +360,8 @@
           '';
 
       # R7.2 (review F2) over cgroup files recorded on magnetite on 2026-10-17
-      # (memory.stat through `hugetlb`;
-      # logs/s1-evidence/review-a-f2-recorded-cgroup-*.log): memory.peak
-      # counts page cache and never falls within an invocation. So the
+      # (memory.stat through `hugetlb`): memory.peak counts page cache and never
+      # falls within an invocation. So the
       # regulator reads throttling (memory.events `high`) and anonymous memory
       # (memory.stat `anon`) instead. Rows run in order against one state
       # directory, so each row's baseline is the previous row's run.

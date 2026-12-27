@@ -22,7 +22,7 @@
 #   - `isolated` (a firewall dropping the deployer's SSH).
 #
 # Requests arrive through sshd's forced command with nixpkgs' snake-oil key.
-# Cases:
+# Cases, a number in brackets being the request's exit status:
 #   - a merged commit deployed by a deployer holding no age identity, leaving
 #     the target's machine key byte for byte and its modification time as they
 #     were, with the secret-reading unit running (0);
@@ -40,7 +40,8 @@
 #   - a failed unit (7, kept, not the start-up system);
 #   - a deploy that cuts SSH rolled back by the target itself and read back on
 #     its previous closure, which is not its start-up system either (8);
-#   - the system profile and GRUB's default after each of these;
+#   - the system profile and GRUB's default after the deploys, the restart, the
+#     failed unit and the rollback;
 #   - one notice per request, high priority for 3, 7 and 8;
 #   - the key check failing on a widened key file;
 #   - the keys unit making the deployer's classical and post-quantum age

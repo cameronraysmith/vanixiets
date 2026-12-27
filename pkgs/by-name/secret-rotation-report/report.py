@@ -10,10 +10,11 @@ The date of a value (D4 of the change track-secret-rotation):
   current public half in the tree;
 - otherwise the sops `lastmodified` of the earliest revision, following
   renames, whose ciphertext of the value equals the current one. The walk goes
-  past a revision that changed the recipients and re-encrypted every value of
-  a file holding several (a data-key renewal, not a replacement). It also goes
-  past a revision a dated batch lists in `reencryptions` that changed every
-  value of the file and left it no reader of a type the batch retires;
+  past a revision that re-encrypted every value of a file holding several,
+  whether or not its recipients changed (a data-key renewal, not a
+  replacement). It also goes past a revision a dated batch lists in
+  `reencryptions` that changed every value of the file and left it no reader
+  of a type the batch retires;
 - for a generator, the oldest date of its secret files;
 - without git history, the file's current `lastmodified`, and the report
   says the dates are file-level.

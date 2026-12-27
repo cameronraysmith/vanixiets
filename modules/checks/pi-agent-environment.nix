@@ -1329,12 +1329,12 @@
           ++ classificationCases
         )
       );
-      # Ambient stand-ins for the only two sources of types this sandbox cannot
+      # Ambient stand-ins for the three sources of types this sandbox cannot
       # resolve: pkgs/by-name/pi-agent-extensions/package.nix fails the build on
-      # any node_modules, so there is no @types/node and no
+      # any node_modules, so there is no @types/node, no types for bun:test and no
       # @earendil-works/pi-coding-agent package to import from. Each block is
-      # narrowed to the members imported at the top of
-      # modules/home/ai/pi/policy/edit-write-policy.ts and is unverified against
+      # narrowed to the members that modules/home/ai/pi/policy/edit-write-policy.ts
+      # and the test harness below use, and is unverified against
       # upstream, so tsc proves internal consistency rather than host acceptance.
       # The default export signature of edit-write-policy.ts is the only line
       # whose host contract rests on these blocks. permission-rules.ts is

@@ -115,7 +115,8 @@ plan's entry for NAME, and nothing else. It decrypts with that machine's own
 current key, which it reads from standard input before it prints anything.
 That input is the machine's installed key file, piped in by `sudo cat`, so
 that sudo asks for its password at the terminal. The key is held in memory
-and handed only to the sops processes that need it, as `SOPS_AGE_KEY`, in an
+and handed only to `age-keygen -y`, on standard input, and to the sops
+processes that need it, as `SOPS_AGE_KEY`, in an
 environment holding no other identity source and an empty HOME. COMMIT is the
 prepared change's commit, which must be the commit under the working copy or
 one of its ancestors, as in a working copy whose parent joins several changes.

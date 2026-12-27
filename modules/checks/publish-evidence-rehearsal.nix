@@ -174,8 +174,8 @@
       # published, one it did), and their heads.
       viewDir = "test-results/fleet-topology-chromium";
       # Playwright copies a path attachment to attachments/<name>-<sha1 of
-      # its bytes>.<ext>; the base's fleet view has another hash than the
-      # head's, as a changed image does.
+      # its source path>.<ext>; the base's fleet view has another hash than the
+      # head's, as an image attached from another path does.
       headFleet = "${viewDir}/attachments/view-fleet-c40690a8a3f7971c43dfcc429190d1badf632eb2.png";
       headNetwork = "${viewDir}/attachments/view-network-7ac9ed583e28e122e0ba4835dd16551bb332db56.png";
       baseFleet = "${viewDir}/attachments/view-fleet-0123456789abcdef0123456789abcdef01234567.png";
