@@ -3,7 +3,8 @@
 # desktop session.
 # The script runs against stand-ins for nix, clan, ssh, dix, uname and id;
 # ssh plays the target, whose record the real deploy-record-append writes and
-# whose rollback watcher and comin the real comin-idle-wait reads. The nix stand-in answers as
+# whose rollback watcher, comin and running switch the real comin-idle-wait
+# reads. The nix stand-in answers as
 # personOf does: crs58 and cameron are cameron, runner is runner and stranger
 # is no flake user.
 # The source's repository is a bare one beside the checkout, whose origin/main
@@ -280,6 +281,22 @@
                 watcher-stays)
                   echo 0 >"$t/comin"
                   echo 1000 >"$t/watcher"
+                  ;;
+                switch-*)
+                  touch "$t/switch.lock"
+                  echo 0 >"$t/comin"
+                  if [ "$2" = alpha ]; then
+                    echo alpha >"$t/node"
+                    echo Linux >"$t/os"
+                  fi
+                  case $1 in
+                    switch-ends) echo 1 >"$t/switch" ;;
+                    switch-late) echo 1000 >"$t/late-switch" ;;
+                    switch-unreadable) touch "$t/$1" ;;
+                    switch-stays | switch-mac) echo 1000 >"$t/switch" ;;
+                  esac
+                  # One read decides where the switch does not end.
+                  [ "$1" = switch-ends ] || echo 0 >"$t/comin-wait"
                   ;;
                 watcher-stays-nixos)
                   echo alpha >"$t/node"
@@ -590,6 +607,30 @@
             ! updated || fail watcher-stays-nixos "the host was updated"
             grep -qxF "clan-update-ask: the rollback watcher fleet-deploy-watch-0123456789ab ran on alpha for 0 s; to end the watcher on purpose, run as root on alpha: systemctl stop fleet-deploy-watch-0123456789ab; after that nothing returns alpha to its previous system, and a return already under way may stop partway; hold $(jq -rs '.[0].hold' "$t/record") is released" "$t/out" \
               || fail watcher-stays-nixos "no message naming the watcher, the wait, the command that ends it and the release: $(cat "$t/out")"
+
+            # Nothing is left of the deploy that started a switch but the
+            # switch: the update waits for its end, and gives way to one that
+            # does not end, starts while comin is read, or cannot be read. A
+            # try of the lock and a lock on another file hold up nothing, and
+            # on a Mac the file means nothing.
+            run switch-ends alpha y
+            [ "$status" = 0 ] || fail switch-ends "exit $status: $(cat "$t/out")"
+            awk '/^SWITCH ENDED$/ { s = NR } /comin status --json/ { c = NR } /^update / { u = NR }
+              END { exit !(s && s < c && c < u) }' "$t/log" || fail switch-ends "the update did not wait for the switch's end: $(cat "$t/log")"
+            [ "$(reads)" = 2 ] || fail switch-ends "the host was read $(reads) times, not 2"
+            for c in switch-stays switch-late switch-unreadable; do
+              run "$c" alpha y
+              [ "$status" = 4 ] || fail "$c" "exit $status, not 4: $(cat "$t/out")"
+              ! updated || fail "$c" "the host was updated"
+              record alpha "$released" || fail "$c" "the record is not the hold then its release: $(cat "$t/record" 2>/dev/null)"
+              says="a switch-to-configuration (process 811) ran on alpha for 0 s; to see what the switch waits for, run as root on alpha: systemctl status 811"
+              [ "$c" != switch-unreadable ] || says="whether a switch-to-configuration runs on alpha could not be read for 0 s"
+              grep -qxF "clan-update-ask: $says; hold $(jq -rs '.[0].hold' "$t/record") is released" "$t/out" || fail "$c" "no message naming the switch: $(cat "$t/out")"
+            done
+            run switch-idle alpha y
+            { [ "$status" = 0 ] && updated; } || fail switch-idle "a free lock kept the host busy: $(cat "$t/out")"
+            run switch-mac beta y
+            { [ "$status" = 0 ] && updated; } || fail switch-mac "a Mac waited for a switch lock: $(cat "$t/out")"
 
             # The update runs under with-root-key --alone, after a line that
             # names the host, the commit and the command.

@@ -598,9 +598,9 @@ Just before it arms a watcher on a NixOS host, `fleet-converge-gate` SHALL try t
 
 ### Requirement: The gate and the deployer exclude each other on a host
 
-The gate SHALL treat a hold line as starting a deploy through the deployer, and SHALL accept nothing while comin reports a deployment in progress or a rollback watcher other than the one it arms runs on the host. The deployer SHALL append the hold line before it activates, and SHALL start activating only once `comin status` on the target reports no evaluation, build or deployment in progress and no rollback watcher runs there, counting a host without comin as idle.
+The gate SHALL treat a hold line as starting a deploy through the deployer, and SHALL accept nothing while comin reports a deployment in progress or a rollback watcher other than the one it arms runs on the host. The deployer SHALL append the hold line before it activates. It SHALL start activating only once `comin status` on the target reports no evaluation, build or deployment in progress, no rollback watcher runs there and, on NixOS, no `switch-to-configuration` holds `/run/nixos/switch-to-configuration.lock`. It SHALL count a host without comin or without that file as idle. One read SHALL ask for the watchers, then comin, then the lock, which it SHALL NOT take.
 
-**Reason**: reading comin as idle is not enough. comin can read idle for an instant while a release it accepted is under way, and it reads idle after a rejection while the watcher is still returning the host. The gate arms its watcher under the deploy record's lock before it accepts, so a running watcher marks a convergence that is not yet settled. Added on 2026-12-23; the wait is one program, `comin-idle-wait`, shared with the hand deploy. The deployer stops no running watcher when it arms its own (`delegate-fleet-deploys`).
+**Reason**: reading comin as idle is not enough. comin can read idle for an instant while a release it accepted is under way, and it reads idle after a rejection while the watcher is still returning the host. The gate arms its watcher under the deploy record's lock before it accepts, so a running watcher marks a convergence that is not yet settled. A switch that hangs can outlast its watcher, and a deploy beside it would set the system profile and fail on the lock before the boot entry. Added on 2026-12-23; the wait is one program, `comin-idle-wait`, shared with the hand deploy. The deployer stops no running watcher when it arms its own (`delegate-fleet-deploys`).
 
 #### Scenario: a request arrives mid-convergence
 - **WHEN** the VM test sends a deploy request while comin is activating a generation
@@ -609,6 +609,10 @@ The gate SHALL treat a hold line as starting a deploy through the deployer, and 
 #### Scenario: comin reads idle while a watcher runs
 - **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target whose comin reads idle while a rollback watcher runs there, and `checks.x86_64-linux.fleet-converge-gate` judges a pending generation on a host where another watcher runs
 - **THEN** the deploy arms no watcher and activates nothing until that watcher has ended, ending busy when it outlasts the wait, and the gate accepts nothing
+
+#### Scenario: a switch outlasts its watcher
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` and `checks.x86_64-linux.clan-update-ask` deploy to a fixture NixOS target where no watcher runs and comin reads idle while a switch holds its lock, once until a later read, once throughout, and once from the moment comin is read
+- **THEN** the first deploy activates after the switch ended, the others activate nothing and end busy naming the switch's process. A lock on the same inode of another filesystem, a shared try of the lock and the file on a Mac hold up nothing. Mutants that read no switch, read it before comin, compare the inode alone or count a shared try fail
 
 ### Requirement: A hold lasts 24 hours unless its requester asks for up to 72
 
@@ -684,7 +688,7 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: A hand deploy waits for comin to be idle
 
-`clan-update-ask` SHALL, after appending its hold and before `clan machines update`, wait until comin on the target is idle through the deployer's comin wait (`comin-idle-wait`, with `cominWait` and `probeTimeout` from `flake.lib.fleetDeployer.requestConfig`), counting a host without comin as idle; when comin is still busy after `cominWait`, it SHALL release its hold, activate nothing, and exit 4 with the deployer's message.
+`clan-update-ask` SHALL, after appending its hold and before `clan machines update`, wait until no watcher, no comin work and no switch keeps the target busy. It SHALL wait through the deployer's comin wait (`comin-idle-wait`, with `cominWait` and `probeTimeout` from `flake.lib.fleetDeployer.requestConfig`), and count a host without comin as idle. When the target is still busy after `cominWait`, it SHALL release its hold, activate nothing, and exit 4 with the deployer's message.
 
 #### Scenario: comin idle, busy then idle, and absent
 - **WHEN** `checks.x86_64-linux.clan-update-ask` runs against a target whose comin is idle, one whose comin is busy for one read and idle by the next within the fixture's `cominWait` of 6 s, and one without comin

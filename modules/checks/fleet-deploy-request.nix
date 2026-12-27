@@ -17,7 +17,7 @@
 # deploy command fails after activating, or on a target whose running system
 # then cannot be read, keeps it.
 # Waits: it activates only once one read finds no rollback watcher running and
-# then comin with nothing in progress; comin absent or not running is idle,
+# then comin with nothing in progress and then no switch; comin absent or not running is idle,
 # and busy, unreadable or unanswered throughout ends busy, an unanswered read
 # within the wait plus the probe timeout. What it waits, there and for the
 # start-up step, is counted by the fixture's clock and takes no time.
@@ -654,6 +654,35 @@ in
           outcome = ''.outcome == "deployed"'';
           also = ''[ -e "$t/units/fleet-deploy-watch-ffffffffffff" ]'';
         };
+        switchStays = {
+          description = "a switch that outlives its watcher ends a deploy busy";
+          class = "nixos";
+          comin = "0";
+          switch = "1000";
+          reads = 4;
+          waited = 12;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.reason | startswith("a switch-to-configuration (process 811) ran on alpha for 12 s")) and (.reason | endswith("is released"))'';
+        };
+        switchLate = {
+          description = "a switch that starts while comin is read ends a deploy busy";
+          class = "nixos";
+          comin = "0";
+          lateSwitch = "1000";
+          reads = 4;
+          waited = 12;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.reason | startswith("a switch-to-configuration (process 811) ran on alpha for 12 s"))'';
+        };
+        switchFree = {
+          description = "a lock on another file and a try of the switch lock hold up no deploy";
+          class = "nixos";
+          comin = "0";
+          switch = "0";
+          outcome = ''.outcome == "deployed"'';
+        };
         cominUnreadable = {
           description = "an unreadable comin status is busy, not idle";
           comin = "unreadable";
@@ -684,6 +713,38 @@ in
           from = ''${"        "}return "an unreadable comin status"'';
           to = "        return None";
           shows = "grep -qx DEPLOY \"$t/commands\"";
+        }
+        {
+          name = "reads no switch";
+          case = setAside.switchStays;
+          idleWait = true;
+          from = "found == ([], None, None)";
+          to = "found[:2] == ([], None)";
+          shows = "grep -qx DEPLOY \"$t/commands\"";
+        }
+        {
+          name = "reads the switch before comin";
+          case = setAside.switchLate;
+          idleWait = true;
+          from = ''STATUS = f'{WATCHERS}; echo "{SEPARATOR}"; {COMIN_STATUS}; echo; echo "{SWITCH_SEPARATOR}"; {SWITCH}'';
+          to = ''STATUS = f'{WATCHERS}; switch=$({SWITCH}); echo "{SEPARATOR}"; {COMIN_STATUS}; echo; echo "{SWITCH_SEPARATOR}"; [ -z "$switch" ] || echo "$switch"'';
+          shows = "[ \"$(cat \"$t/waited\")\" != 12 ]";
+        }
+        {
+          name = "compares the inode of the switch lock alone";
+          case = setAside.switchFree;
+          idleWait = true;
+          from = "fields[5:6] == [held]";
+          to = "fields[5].split(':')[2] == held.split(':')[2]";
+          shows = "! grep -qx DEPLOY \"$t/commands\"";
+        }
+        {
+          name = "takes a try of the switch lock for a switch";
+          case = setAside.switchFree;
+          idleWait = true;
+          from = ''and fields[3:4] == ["WRITE"]'';
+          to = "";
+          shows = "! grep -qx DEPLOY \"$t/commands\"";
         }
         {
           name = "reads comin past the wait";
@@ -1213,6 +1274,8 @@ in
           watcher ? null,
           watcherState ? "active",
           rollingBack ? false,
+          switch ? null,
+          lateSwitch ? null,
           failedWatcher ? null,
           otherWatcher ? false,
           ...
@@ -1234,6 +1297,12 @@ in
           ${lib.optionalString (watcher != null) ''
             echo ${watcher} >"$t/watcher"
             echo ${watcherState} >"$t/watcher-state"
+          ''}
+          ${lib.optionalString (switch != null || lateSwitch != null) ''
+            touch "$t/switch.lock"
+            echo ${if switch != null then switch else lateSwitch} >"$t/${
+              if switch != null then "switch" else "late-switch"
+            }"
           ''}
           ${lib.optionalString rollingBack ''
             touch "$t/rolling-back"
