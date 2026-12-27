@@ -89,7 +89,7 @@ in
             mcp_servers.linear.url = "https://mcp.linear.app/mcp";
 
             # Plugins (linear@openai-curated uses the built-in ChatGPT-auth
-            # marketplace — no [marketplaces.*] declaration required; its Skill
+            # marketplace, so no [marketplaces.*] declaration is required; its Skill
             # loads via Feature::Plugins and resolves through mcp_servers.linear)
             plugins."linear@openai-curated".enabled = true;
             plugins."browser@openai-bundled".enabled = true;

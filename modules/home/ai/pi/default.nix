@@ -1,7 +1,7 @@
 # pi coding agent, as a member of the homeManager.ai aggregate.
 #
 # Global instructions arrive through the upstream `context` option, which writes
-# AGENTS.md into configDir — the path pi already reads. programs.agents-md must
+# AGENTS.md into configDir, the path pi already reads. programs.agents-md must
 # therefore NOT gain a ~/.pi/agent/AGENTS.md destination of its own; two
 # declarations of one target trip home-manager's duplicate-file assertion.
 #
