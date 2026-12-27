@@ -1,8 +1,8 @@
 """fleet-converge-gate: decide whether comin may deploy the pending generation.
 
 Run by comin's post-build command and by a timer on a converging host. It
-accepts the generation (arms the rollback watcher, then
-`comin confirmation accept`) only when no refusal rule applies, and otherwise
+accepts the generation (arms the rollback watcher, then confirms that
+generation to comin by its id) only when no refusal rule applies, and otherwise
 leaves it pending. The decision is the pure function `decide` over the deploy
 record's lines, the generation's commits and trailers, and the host's facts;
 everything else gathers those inputs or acts on the result.
@@ -61,6 +61,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
+from comin_api import COMIN_API
 from comin_idle_wait import WATCHERS, ending, running_watchers
 from start_up import convergence_line, report_start_up_failure, send_post, set_start_up
 from waiting_values import WAITING
@@ -76,6 +77,11 @@ START_COMMAND = {
 SUBMIT_POLL = 0.5
 # The longest a comin call made under the record's lock may take.
 COMIN_TIMEOUT = 5
+# comin's socket, which its own commands name too, and the call that confirms
+# one generation by its id. `comin confirmation accept` takes no id: it
+# confirms whatever is pending when it asks.
+COMIN_SOCKET = "/run/comin-grpc.sock"
+CONFIRM = ["grpcurl", "-plaintext", "-unix", "-import-path", COMIN_API, "-proto", "services.proto", "-d"]
 # Where comin's repository holds the source's branches. One fetch brings them
 # all, so the release's Main: commit and its proposal, which are there before
 # the release is made, arrive with it. A branch deleted at the source stays.
@@ -1051,9 +1057,9 @@ def deployed_already(state, uuid):
 
 
 def accept(config, generation):
-    # comin accepts whatever generation is submitted, so the gate accepts only
-    # if it is still the one judged; a comin that does not answer is not
-    # accepted for.
+    # comin deploys the confirmed generation only while it is the pending one,
+    # so one that replaced it since is not taken; most are found here, before a
+    # watcher is armed. A comin that does not answer is not accepted for.
     host = config["host"]
     try:
         current = pending_generation(comin_state(config, timeout=COMIN_TIMEOUT))
@@ -1069,16 +1075,30 @@ def accept(config, generation):
     rejected = {"host": host, "rejected": generation["deploy"], "commit": main_of(generation["message"])}
     arm(config, watch_id, [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)])
     try:
-        subprocess.run([config.get("cominCommand", "comin"), "confirmation", "accept"], check=True, timeout=COMIN_TIMEOUT)
+        confirm(generation["uuid"])
     except subprocess.TimeoutExpired:
-        log(config, [f"fleet-converge-gate: {host}: comin confirmation accept did not answer within {COMIN_TIMEOUT} s"])
+        log(config, [f"fleet-converge-gate: {host}: comin did not answer the confirmation within {COMIN_TIMEOUT} s"])
         return
     except subprocess.CalledProcessError:
         # The watcher stays: an acceptance whose answer was lost activates
         # under it. The next run ends it when comin did not take the release.
-        log(config, [f"fleet-converge-gate: {host}: comin confirmation accept failed; the watcher {watch_id} stays"])
+        log(config, [f"fleet-converge-gate: {host}: the confirmation to comin failed; the watcher {watch_id} stays"])
         return
-    await_deployment_start(config, generation["uuid"])
+    if not await_deployment_start(config, generation["uuid"]):
+        disarm(config, watch_id)
+        try:
+            confirm("")
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+            log(config, [f"fleet-converge-gate: {host}: comin keeps the confirmation of generation {generation['uuid']}, since clearing it failed ({type(e).__name__})"])
+        log(config, [f"fleet-converge-gate: {host}: comin did not take generation {generation['uuid']}, since another one is pending by now; the next run judges that"])
+
+
+def confirm(uuid):
+    """Confirm generation `uuid` to comin. An empty id is no generation's: it
+    replaces a confirmation comin did not take and leaves the pending one as it
+    is. comin's interface has no call that cancels."""
+    named = json.dumps({"generationUuid": uuid, "for": "deploy"})
+    subprocess.run([*CONFIRM, named, COMIN_SOCKET, "protobuf.Comin/Confirm"], check=True, timeout=COMIN_TIMEOUT, stdout=subprocess.DEVNULL)
 
 
 def arm(config, watch_id, args, darwin=sys.platform == "darwin"):
@@ -1132,7 +1152,12 @@ def failed_now(darwin):
 
 
 def await_deployment_start(config, uuid):
-    """Keep the record's lock until comin shows the accepted generation as its
+    """Whether comin took the confirmed generation. A confirmation of another
+    generation than the pending one stays in comin's `confirmed`, which a taken
+    one leaves before comin answers again, so comin showing it there will not
+    deploy it.
+
+    Keep the record's lock until comin shows the accepted generation as its
     deployment or the one it is about to deploy, so a deployer's comin wait
     that follows sees it. The deployment itself is not waited for: its
     activation appends through deploy-record-append, which needs the lock."""
@@ -1141,16 +1166,20 @@ def await_deployment_start(config, uuid):
     while True:
         remaining = deadline - time.monotonic()
         try:
-            deployer = comin_state(config, timeout=max(0.1, min(COMIN_TIMEOUT, remaining))).get("deployer") or {}
+            state = comin_state(config, timeout=max(0.1, min(COMIN_TIMEOUT, remaining)))
+            confirmed = (state.get("deploy_confirmer") or {}).get("confirmed")
+            deployer = state.get("deployer") or {}
         except COMIN_FAILURES:
-            deployer = {}
+            confirmed, deployer = None, {}
+        if confirmed == uuid:
+            return False
         started = ((deployer.get("deployment") or {}).get("generation") or {}).get("uuid")
         queued = (deployer.get("generation_to_deploy") or {}).get("uuid")
         if uuid in (started, queued):
-            return
+            return True
         if time.monotonic() >= deadline:
             log(config, [f"fleet-converge-gate: {config['host']}: comin did not start generation {uuid} within {wait} s of its acceptance"])
-            return
+            return True
         time.sleep(0.5)
 
 

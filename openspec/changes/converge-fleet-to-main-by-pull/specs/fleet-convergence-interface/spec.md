@@ -318,11 +318,15 @@ Every converging host's `system.configurationRevision` SHALL be null, on NixOS a
 
 ### Requirement: The gate accepts a generation only when every rule holds
 
-`fleet-converge-gate` SHALL arm the watcher and then run `comin confirmation accept` for the pending generation only when none of the gate's refusal rules in this capability applies. Otherwise it SHALL leave the generation pending and append nothing to the deploy record, except the waiting line that its rule for a host with no attributed commit and its machine-key rule each require.
+`fleet-converge-gate` SHALL arm the watcher and then confirm to comin, by its id, the generation it judged only when none of the gate's refusal rules in this capability applies. Otherwise it SHALL leave the generation pending and append nothing to the deploy record, except the waiting line that its rule for a host with no attributed commit and its machine-key rule each require.
 
 #### Scenario: the accepting fixture
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` judges a fixture with no hold, a forward commit, a key file holding the machine key the commit names, no rejection and a server host
 - **THEN** the gate accepts
+
+#### Scenario: another release becomes pending while the gate arms
+- **WHEN** the same check replaces the pending generation between the arming and the confirmation
+- **THEN** comin deploys neither, the watcher armed for the judged generation is ended, comin's leftover confirmation is cleared, or the failure to clear it logged, the record gains no line, and the next run judges and accepts the newer generation. A mutant that confirms whatever is pending, one that leaves the watcher, and one that leaves the confirmation, fail the check
 
 ### Requirement: Run from comin's build, the gate hands off and returns at once
 
@@ -692,7 +696,7 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: The watcher is armed before every convergence and confirmed only by a passing health check
 
-`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before `comin confirmation accept`, where the rejected line names the host, the `deploy` commit and its `Main:` commit, and SHALL pass it the system the host runs and the system it starts from, both read at the arming. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
+`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before it confirms the generation to comin, where the rejected line names the host, the `deploy` commit and its `Main:` commit. It SHALL pass the watcher the system the host runs and the system it starts from, both read at the arming. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
 
 **Return**: the watcher puts the running system and the start-up system back separately, each to what the arming read (`delegate-fleet-deploys`, `The rollback watcher returns the target to the systems it was armed with`). A switch that still runs when the return starts is waited for, and a host that is not back is posted as such (same requirement).
 

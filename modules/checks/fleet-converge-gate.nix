@@ -25,6 +25,10 @@
 # generation taken, or the gate's wait for that times out with a log line.
 # A comin status that hangs is cut off: before the acceptance the gate does
 # not accept, and while it waits for the start the wait ends with the log line.
+# A release that arrives between the arming and the acceptance is not taken for
+# the one judged: nothing is accepted, the armed watcher is ended, comin's confirmation cleared, and the next
+# run judges the new one. Mutants that confirm what is pending, or keep the
+# watcher, fail.
 # Run as comin's post-build command (COMIN_PHASE=build), the gate reads no
 # comin status, hands the generation to its own unit and returns at once;
 # that run reads comin until the generation is submitted and judges it, or
@@ -551,19 +555,32 @@ in
                 cat "$TMPDIR/comin-state.json"
               else
                 echo started >>"$TMPDIR/events"
-                jq '.deployer.deployment.generation.uuid = "u-1"' "$TMPDIR/comin-state.json"
+                jq '.deployer.deployment.generation.uuid = .deploy_confirmer.submitted' "$TMPDIR/comin-state.json"
               fi
             else
               cat "$TMPDIR/comin-state.json"
             fi
             ;;
-          confirmation)
-            echo accept >>"$TMPDIR/events"
-            if [ -e "$TMPDIR/append-on-accept" ]; then
-              ${holdAppend}
-            fi
-            ;;
         esac
+      '';
+      # comin's Confirm call, as its confirmer answers it: the pending
+      # generation is taken, and another id stays in `confirmed`, an empty one
+      # in place of it.
+      confirmStub = pkgs.writeShellScript "grpcurl" ''
+        PATH=$BUILDER_PATH
+        [ "$1 $2 $3 $5 $6 $7 $9 ''${10} $#" = "-plaintext -unix -import-path -proto services.proto -d /run/comin-grpc.sock protobuf.Comin/Confirm 10" ] \
+          && [ -e "$4/services.proto" ] && [ "$(jq -r .for <<<"$8")" = deploy ] || { echo "not comin's call: $*" >&2; exit 1; }
+        uuid=$(jq -r .generationUuid <<<"$8")
+        [ -n "$uuid" ] || [ ! -e "$TMPDIR/clear-fails" ] || exit 1
+        if [ "$uuid" != "$(jq -r .deploy_confirmer.submitted "$TMPDIR/comin-state.json")" ]; then
+          jq --arg uuid "$uuid" '.deploy_confirmer.confirmed = $uuid' "$TMPDIR/comin-state.json" >"$TMPDIR/confirmed.json"
+          mv "$TMPDIR/confirmed.json" "$TMPDIR/comin-state.json"
+          exit 0
+        fi
+        echo accept >>"$TMPDIR/events"
+        if [ -e "$TMPDIR/append-on-accept" ]; then
+          ${holdAppend}
+        fi
       '';
       liveConfig = pkgs.writeText "fleet-converge-gate-live.json" (
         builtins.toJSON (
@@ -1145,13 +1162,14 @@ in
             # window between the record's read and comin's acceptance.
             mkdir "$TMPDIR/bin"
             printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemctl-calls"\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\n[ "$1" = list-units ] && [ -e "$TMPDIR/bus-down" ] && { cat "$TMPDIR/bus-down" >&2; exit 1; }\n[ "$1" = list-units ] && cat "$TMPDIR/watchers" 2>/dev/null\n[ "$1" = stop ] && rm -f "$TMPDIR/watchers"\nexit 0\n' >"$TMPDIR/bin/systemctl"
-            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemd-run-calls"\nsleep 1\n' >"$TMPDIR/bin/systemd-run"
+            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemd-run-calls"\nsleep 1\n[ ! -e "$TMPDIR/comin-next.json" ] || mv "$TMPDIR/comin-next.json" "$TMPDIR/comin-state.json"\n' >"$TMPDIR/bin/systemd-run"
             chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
             export PATH=$TMPDIR/bin:$PATH
             export BUILDER_PATH=$PATH
             ${host.unitPath}
             unit_path "$TMPDIR/unit" ${host.pathOf "fleet-converge-gate"}
             unit=$TMPDIR/unit
+            cp ${confirmStub} "$unit/grpcurl"
             packaged=$(command -v fleet-converge-gate)
             # on_unit <command>...: run with the PATH of the gate's unit alone.
             on_unit() { PATH=$unit timeout 60 "$@"; }
@@ -1649,6 +1667,7 @@ in
                 | .store.generations[0].source.git.selected_commit_id = $head
                 | .fetcher.git_repository_status.remotes[0].main.commit_msg = $message
               ' ${cominState} >"$TMPDIR/comin-state.json"
+            cp "$TMPDIR/comin-state.json" "$TMPDIR/comin-first.json"
             # The live host runs one system and starts from another.
             mkdir -p "$TMPDIR/live/verdicts" "$TMPDIR/live/running-system" "$TMPDIR/live/start-up-system"
             ln -s running-system "$TMPDIR/live/running"
@@ -1726,6 +1745,53 @@ in
               echo "live, its own watcher runs: $said; systemctl: $(cat "$TMPDIR/systemctl-calls")"
               failed=1
             fi
+
+            # replaced GATE...: another release becomes pending while the gate
+            # arms the watcher of the one it judged; says what is wrong.
+            replaced() {
+              live
+              cp "$TMPDIR/comin-first.json" "$TMPDIR/comin-state.json"
+              jq '.store.generations += [.store.generations[0] | .uuid = "u-2"] | .deploy_confirmer.submitted = "u-2"' "$TMPDIR/comin-first.json" >"$TMPDIR/comin-next.json"
+              said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json PATH=$unit:$PATH timeout 60 "$@")
+              [ ! -e "$TMPDIR/events" ] || echo "a release the gate did not judge was accepted: $said; events: $(tr '\n' ' ' <"$TMPDIR/events")"
+              [ "$(cut -d ' ' -f 4 "$TMPDIR/systemd-run-calls")" = fleet-deploy-watch-u1 ] || echo "armed: $(cat "$TMPDIR/systemd-run-calls")"
+              [ "$(grep '^stop' "$TMPDIR/systemctl-calls")" = "stop fleet-deploy-watch-u1" ] || echo "the watcher of the release not taken stays: $(cat "$TMPDIR/systemctl-calls")"
+              [[ $said == *"comin did not take generation u-1, since another one is pending by now"* ]] || echo "the log does not say it: $said"
+              [ "$(wc -l <"$TMPDIR/live.jsonl")" = 2 ] || echo "the record gained a line: $(tail -n 1 "$TMPDIR/live.jsonl")"
+              if [ -e "$TMPDIR/clear-fails" ]; then
+                [[ $said == *"comin keeps the confirmation of generation u-1, since clearing it failed"* ]] || echo "the failed clearing is not logged: $said"
+              else
+                jq -e '.deploy_confirmer | .confirmed == "" and .submitted == "u-2"' "$TMPDIR/comin-state.json" >/dev/null || echo "comin's confirmer is left with $(jq -c .deploy_confirmer "$TMPDIR/comin-state.json")"
+              fi
+            }
+            # A clearing that fails changes nothing else.
+            touch "$TMPDIR/clear-fails"
+            wrong=$(replaced "$packaged")
+            rm "$TMPDIR/clear-fails"
+            # The next run judges and accepts the release that arrived.
+            wrong+=$(replaced "$packaged")
+            rm -f "$TMPDIR/systemd-run-calls"
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged")
+            if [ "$(tr '\n' ' ' <"$TMPDIR/events")" != "accept started " ] || [ "$(cut -d ' ' -f 4 "$TMPDIR/systemd-run-calls")" != fleet-deploy-watch-u2 ]; then
+              wrong+=" the next run: $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
+            fi
+            [ -z "$wrong" ] || { echo "live, another release arrives at the arming: $wrong"; failed=1; }
+            # replaced_mutant NAME FROM TO SAYS.
+            replaced_mutant() {
+              python3 -c '
+            import sys
+            text = open(sys.argv[1]).read()
+            open(sys.argv[2], "w").write(text.replace(sys.argv[3], sys.argv[4]))
+            ' "$source" "$TMPDIR/$1.py" "$2" "$3"
+              cmp -s "$source" "$TMPDIR/$1.py" && { echo "$1: the mutant is the gate itself"; failed=1; }
+              said=$(replaced "$(command -v python3)" "$TMPDIR/$1.py")
+              if grep -qF "$4" <<<"$said"; then echo "acceptance mutant $1 rejected: $4"; else echo "acceptance mutant $1 is not told apart: $said"; failed=1; fi
+            }
+            replaced_mutant whatIsPending 'confirm(generation["uuid"])' 'confirm(pending_generation(comin_state(config))["uuid"])' \
+              "a release the gate did not judge was accepted"
+            replaced_mutant keepsWatcher $'        disarm(config, watch_id)\n        try:' '        try:' "the watcher of the release not taken stays"
+            replaced_mutant keepsConfirmation 'confirm("")' 'pass' "comin's confirmer is left with"
+            cp "$TMPDIR/comin-first.json" "$TMPDIR/comin-state.json"
 
             # The gate keeps the lock until comin shows the accepted
             # generation started, two polls after the acceptance, and then
