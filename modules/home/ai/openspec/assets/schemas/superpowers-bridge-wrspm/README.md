@@ -7,7 +7,7 @@
 
 > Bridges [OpenSpec](https://github.com/Fission-AI/OpenSpec)'s artifact governance (the **what**) with [obra/superpowers](https://github.com/obra/superpowers) execution skills (the **how**) into a single workflow. Adds an evidence-first `retrospective` artifact filling a gap Superpowers does not natively cover.
 >
-> The integration lives entirely at the prompt layer — no Superpowers source modified, no OpenSpec CLI changes. Schema version: v1.
+> The integration lives entirely at the prompt layer: no Superpowers source modified, no OpenSpec CLI changes. Schema version: v1.
 
 ---
 
@@ -51,7 +51,7 @@ claude plugin install superpowers@claude-plugins-official  # if not already
 
 ## Upgrading an existing install
 
-If your project already has `openspec/schemas/superpowers-bridge/` and you want to pull the latest version, use one of the upgrade methods below. The upgrade overwrites the entire `superpowers-bridge/` directory and offers a CLAUDE.md fragment update — see "What the upgrade overwrites" below.
+If your project already has `openspec/schemas/superpowers-bridge/` and you want to pull the latest version, use one of the upgrade methods below. The upgrade overwrites the entire `superpowers-bridge/` directory and offers a CLAUDE.md fragment update (see "What the upgrade overwrites" below).
 
 ### Upgrade Method 1: Claude Code one-shot prompt (recommended)
 
@@ -105,7 +105,7 @@ rm -rf /tmp/oss-upgrade
 | `openspec/schemas/superpowers-bridge/` | Auto-overwritten — entire directory replaced from upstream (`rm -rf` + `cp -R` in Method 2; equivalent in Method 1) | None |
 | `CLAUDE.md` (project root) | The schema dir ships `templates/adopters/CLAUDE.md.fragment.md`; the upgrade procedure diffs your existing CLAUDE.md against this fragment and waits for your ack before inserting / replacing | Yes — review diff, choose insert / replace / keep |
 
-> The bridge directory is monolithic — you take the whole new version or stay on the old one. There is no per-file opt-in. CLAUDE.md is the only project-root file the upgrade ever touches, and never without your ack.
+> The bridge directory is monolithic: you take the whole new version or stay on the old one. There is no per-file opt-in. CLAUDE.md is the only project-root file the upgrade ever touches, and never without your ack.
 
 > In-flight changes (any phase: brainstorm / design / specs / ...) remain valid because the schema graph (`requires:` edges, PRECHECKs, artifact dependencies) hasn't changed in v1.x. Existing `verify.md` / `retrospective.md` from before the upgrade are still readable; if you re-run the `openspec-verify-change` skill or the `openspec-continue-change` skill (→ retrospective) on them, the new template structure applies on overwrite.
 
@@ -115,26 +115,26 @@ rm -rf /tmp/oss-upgrade
 
 ## What problem does this solve?
 
-OpenSpec governs **what to do** (artifact lifecycle: proposal / specs / tasks / verify, etc.). Superpowers governs **how to do it** (execution discipline: brainstorming, writing-plans, TDD, code review). Each is solid on its own; interleaving them in real development surfaces three structural problems:
+OpenSpec governs **what to do** (artifact lifecycle: proposal / specs / tasks / verify, etc.). Superpowers governs **how to do it** (execution discipline: brainstorming, writing-plans, TDD, code review). Each is solid on its own; interleaving them in real development reveals three structural problems:
 
-1. **Output duplication** — brainstorming writes design output to `docs/superpowers/specs/`; OpenSpec re-authors `proposal.md` / `design.md` in the change directory, with overlapping content.
-2. **Task fragmentation** — OpenSpec's `tasks.md` (coarse checkboxes) and Superpowers' `plan.md` (TDD micro-steps) describe the same work in different formats, locations, and progress trackers.
-3. **Manual orchestration** — the user has to decide on every step which skill to invoke; the two systems do not connect on their own.
+1. **Output duplication**: brainstorming writes design output to `docs/superpowers/specs/`; OpenSpec re-authors `proposal.md` / `design.md` in the change directory, with overlapping content.
+2. **Task fragmentation**: OpenSpec's `tasks.md` (coarse checkboxes) and Superpowers' `plan.md` (TDD micro-steps) describe the same work in different formats, locations, and progress trackers.
+3. **Manual orchestration**: the user has to decide on every step which skill to invoke; the two systems do not connect on their own.
 
 ### Why a custom schema rather than modifying existing skills?
 
 Two alternatives were considered and rejected:
 
-- **Adding custom fields to `config.yaml`** (e.g., `skill_bindings`): the OpenSpec CLI does not recognize them — no validation, no discoverability, requires editing multiple SKILL.md files.
+- **Adding custom fields to `config.yaml`** (e.g., `skill_bindings`): the OpenSpec CLI does not recognize them (no validation, no discoverability, requires editing multiple SKILL.md files).
 - **Editing the `openspec-*` skill files directly**: invasive (affects every change) and fragile (overwritten on SKILL.md upgrade).
 
-A custom schema uses OpenSpec's **native project-level schema mechanism**: the CLI validates structure, `openspec schemas` lists it automatically, each change picks its schema independently (the `openspec-new-change` skill honors `--schema spec-driven` or `--schema superpowers-bridge` at creation, after which the schema is sticky), and no existing SKILL.md is modified.
+A custom schema uses OpenSpec's **native project-level schema mechanism**: the CLI validates structure, `openspec schemas` lists it automatically, each change picks its schema independently, and no existing SKILL.md is modified. The `openspec-new-change` skill honors `--schema spec-driven` or `--schema superpowers-bridge` at creation, after which the schema is sticky.
 
 ---
 
 ## Entry & exit gates
 
-This schema's instructions only fire when the change lifecycle is driven through the `openspec-*` skills. If you trigger Superpowers skills via narrative — for example, by saying "let's discuss the architecture" — the default behavior bypasses the schema. Brainstorming will still write to `docs/superpowers/specs/`, defeating the integration's redirection.
+This schema's instructions only fire when the change lifecycle is driven through the `openspec-*` skills. If you trigger Superpowers skills via narrative (for example, by saying "let's discuss the architecture"), the default behavior bypasses the schema. Brainstorming will still write to `docs/superpowers/specs/`, defeating the integration's redirection.
 
 This section covers three things:
 
@@ -162,20 +162,20 @@ Not every change needs a `change` directory. The following scenarios should skip
 
 ### When verbal brainstorming should be promoted to a change
 
-If `superpowers:brainstorming` was triggered via narrative ("let's brainstorm the architecture") in a project that uses this schema, the brainstorming output **MUST NOT** land in `docs/superpowers/specs/` — that bypasses the schema's output redirection and creates orphan artifacts.
+If `superpowers:brainstorming` was triggered via narrative ("let's brainstorm the architecture") in a project that uses this schema, the brainstorming output **MUST NOT** land in `docs/superpowers/specs/`, because that bypasses the schema's output redirection and creates orphan artifacts.
 
 The correct flow: keep brainstorming verbally until all 5 conditions below hold, then promote by invoking the `openspec-propose` or `openspec-new-change` skill so the agreed design lands in `openspec/changes/<name>/brainstorm.md`.
 
-1. **Scope locked** — one sentence describes what's in / out, and the scope doesn't keep growing each turn
-2. **Major design forks resolved** — alternatives have been weighed and one chosen; remaining unknowns are **explicit TBDs** (with owner and impact-scope statement), not "haven't thought about it yet"
-3. **Cross-system dependencies mapped** — for each dependency: ready / mockable / genuinely unknown — pick one
-4. **Acceptance criteria stateable** — concrete pass conditions (e.g., `./mvnw clean verify` passes + N specific deliverables)
-5. **Conversation converging** — the last 1-2 turns are confirmations, not new "what about..." forks
+1. **Scope locked**: one sentence describes what's in / out, and the scope doesn't keep growing each turn
+2. **Major design forks resolved**: alternatives have been weighed and one chosen; remaining unknowns are **explicit TBDs** (with owner and impact-scope statement), not "haven't thought about it yet"
+3. **Cross-system dependencies mapped**: for each dependency, pick one of ready / mockable / unknown even after looking
+4. **Acceptance criteria stateable**: concrete pass conditions (e.g., `./mvnw clean verify` passes + N specific deliverables)
+5. **Conversation converging**: the last 1-2 turns are confirmations, not new "what about..." forks
 
 If any condition is missing, keep brainstorming. When all five hold:
-- The model **should proactively suggest** "this looks ready for the `openspec-propose` skill — want to open a change?"
+- The model **should suggest unprompted** "this looks ready for the `openspec-propose` skill; want to open a change?"
 - The user **may also explicitly say** "open this as an OpenSpec change"
-- Either way, **promotion requires a deliberate human ack** — never automatic
+- Either way, **promotion requires a deliberate human ack**; it is never automatic
 
 ### Front-door anti-patterns
 
@@ -285,7 +285,7 @@ APPLY ━━━━━━━━━━━━━━━━━━━━━━━━�
 
 > **Timing notes** (full rationale in "Six design touches" #6):
 > - `verify.md` declares `requires: plan` in the graph but is actually produced inside apply step 3.
-> - `retrospective.md` declares `requires: verify` and per Step 4 is produced **before** the PR opens — so the PR diff includes the complete archived cycle (all artifacts done, spec synced, change folder under `archive/`).
+> - `retrospective.md` declares `requires: verify` and per Step 4 is produced **before** the PR opens, so the PR diff includes the complete archived cycle (all artifacts done, spec synced, change folder under `archive/`).
 > - The `requires:` edges are file-existence dependencies for OpenSpec's graph engine; runtime ordering lives in instruction prose.
 
 ### Seven Superpowers touchpoints
@@ -302,7 +302,7 @@ APPLY ━━━━━━━━━━━━━━━━━━━━━━━━�
 
 Plus one OpenSpec built-in: `openspec-verify-change` (apply step 3, produces `verify.md`).
 
-> **No `executing-plans` fallback.** This schema is opinionated: it requires a subagent-capable platform (Claude Code, Codex, etc.). The alternative executor `superpowers:executing-plans` does not transitively activate TDD or code-review (verified against its [SKILL.md](https://github.com/obra/superpowers/blob/main/skills/executing-plans/SKILL.md)) — falling back would silently degrade Superpowers' core value. If your platform lacks subagent support, use the built-in `spec-driven` schema instead.
+> **No `executing-plans` fallback.** This schema is opinionated: it requires a subagent-capable platform (Claude Code, Codex, etc.). The alternative executor `superpowers:executing-plans` does not transitively activate TDD or code-review (verified against its [SKILL.md](https://github.com/obra/superpowers/blob/main/skills/executing-plans/SKILL.md)), so falling back would silently degrade Superpowers' core value. If your platform lacks subagent support, use the built-in `spec-driven` schema instead.
 
 ### Output redirection
 
@@ -321,24 +321,24 @@ Implemented purely via context injection at invocation time, not by modifying sk
 
 Each step is a Skill-tool invocation:
 
-1. `openspec-ff-change` — one-shot: scaffold + brainstorm + proposal + design + specs + tasks + plan.
-2. `openspec-apply-change` — worktree + subagent-driven-development (with TDD + code-review).
-3. `openspec-verify-change` — produces verify.md (7 checks).
-4. `openspec-continue-change` — → retrospective (produces retrospective.md, §0 + 6 sections).
-5. `openspec-archive-change` — archive.
+1. `openspec-ff-change`: one-shot (scaffold + brainstorm + proposal + design + specs + tasks + plan).
+2. `openspec-apply-change`: worktree + subagent-driven-development (with TDD + code-review).
+3. `openspec-verify-change`: produces verify.md (7 checks).
+4. `openspec-continue-change` → retrospective (produces retrospective.md, §0 + 6 sections).
+5. `openspec-archive-change`: archive.
 
 ### Step-by-step flow
 
 1. `openspec-new-change` with `--schema superpowers-bridge`.
-2. `openspec-continue-change` — → brainstorm (interactive dialogue).
-3. `openspec-continue-change` — → proposal.
-4. `openspec-continue-change` — → design (reorganize brainstorm into structured decisions).
-5. `openspec-continue-change` — → specs.
-6. `openspec-continue-change` — → tasks.
-7. `openspec-continue-change` — → plan.
-8. `openspec-apply-change` — → implementation + worktree + subagent-driven-development.
-9. `openspec-verify-change` — → verify.md (post-apply, runs the 7 checks).
-10. `openspec-continue-change` — → retrospective.md (post-verify, evidence-first §0 + 6 sections).
+2. `openspec-continue-change` → brainstorm (interactive dialogue).
+3. `openspec-continue-change` → proposal.
+4. `openspec-continue-change` → design (reorganize brainstorm into structured decisions).
+5. `openspec-continue-change` → specs.
+6. `openspec-continue-change` → tasks.
+7. `openspec-continue-change` → plan.
+8. `openspec-apply-change` → implementation + worktree + subagent-driven-development.
+9. `openspec-verify-change` → verify.md (post-apply, runs the 7 checks).
+10. `openspec-continue-change` → retrospective.md (post-verify, evidence-first §0 + 6 sections).
 11. `openspec-archive-change`.
 
 ### Switching back to spec-driven
@@ -389,7 +389,7 @@ Failures route back to the corresponding artifact for fix; verify can be re-run.
 
 #### 4. Retrospective — `retrospective` artifact (recommended; per Entry & exit gates skip rules, trivial fixes may skip)
 
-Evidence-first reflection: §0 Evidence (quantitative front-matter — commit count, diff size, tasks-done ratio, dependencies, validate state, etc.) plus 6 analysis sections (Wins / Misses / Plan deviations / Skill compliance / Surprises / Promote candidates). Each claim cites a commit / file / measurable fact, typically referencing §0 instead of inlining evidence per bullet. The procedure is embedded in the artifact's instruction — no external skill required (Decision 3 in the design spec defers Claude Code plugin packaging to v1.x).
+Evidence-first reflection: §0 Evidence (quantitative front-matter: commit count, diff size, tasks-done ratio, dependencies, validate state, etc.) plus 6 analysis sections (Wins / Misses / Plan deviations / Skill compliance / Surprises / Promote candidates). Each claim cites a commit / file / measurable fact, typically referencing §0 instead of inlining evidence per bullet. The procedure is embedded in the artifact's instruction, so no external skill is required (Decision 3 in the design spec defers Claude Code plugin packaging to v1.x).
 
 Written **before** opening the PR so retro lands in the same PR diff.
 
@@ -399,7 +399,7 @@ Syncs delta specs into `openspec/specs/<capability>/spec.md` and moves the chang
 
 #### 6. Completion — `superpowers:finishing-a-development-branch`
 
-Confirms tests are green, presents merge / PR / keep-branch / discard options, cleans up the worktree. **PR is the last step** — if retro or archive haven't been done, finish them first.
+Confirms tests are green, presents merge / PR / keep-branch / discard options, cleans up the worktree. **PR is the last step**: if retro or archive haven't been done, finish them first.
 
 ---
 
@@ -426,7 +426,7 @@ Confirms tests are green, presents merge / PR / keep-branch / discard options, c
 
 ### 1. Skill-name PRECHECK (Layer 1 capability detection)
 
-Each artifact / apply step that invokes a Superpowers skill runs a PRECHECK at the start of its instruction, confirming the skill exists in the LLM's available skills list. **Missing skill = STOP, no silent fallback.** This is the concrete answer to layer 1 of [PR #970 review](https://github.com/Fission-AI/OpenSpec/pull/970)'s concern #1 — fail loud, fail early.
+Each artifact / apply step that invokes a Superpowers skill runs a PRECHECK at the start of its instruction, confirming the skill exists in the LLM's available skills list. **Missing skill = STOP, no silent fallback.** This is the concrete answer to layer 1 of [PR #970 review](https://github.com/Fission-AI/OpenSpec/pull/970)'s concern #1: fail loud, fail early.
 
 ### 2. Schema-level vs prompt-level integration
 
@@ -438,7 +438,7 @@ TDD and code-review are normally hidden inside `subagent-driven-development`'s S
 
 ### 4. Opinionated: subagent platforms only, no manual fallback
 
-This schema requires a subagent-capable platform (Claude Code, Codex, etc.). The alternative executor `superpowers:executing-plans` does NOT transitively activate TDD or code-review (verified against its [SKILL.md](https://github.com/obra/superpowers/blob/main/skills/executing-plans/SKILL.md) — its body has no mention of either, and its Integration section omits both `test-driven-development` and `requesting-code-review`). Falling back to it would silently lose what Superpowers brings to this integration. We prefer to fail loud at Step 0 and direct users to the built-in `spec-driven` schema instead.
+This schema requires a subagent-capable platform (Claude Code, Codex, etc.). The alternative executor `superpowers:executing-plans` does NOT transitively activate TDD or code-review (verified against its [SKILL.md](https://github.com/obra/superpowers/blob/main/skills/executing-plans/SKILL.md): its body has no mention of either, and its Integration section omits both `test-driven-development` and `requesting-code-review`). Falling back to it would silently lose what Superpowers brings to this integration. We prefer to fail loud at Step 0 and direct users to the built-in `spec-driven` schema instead.
 
 ### 5. Evidence-based PRECHECK for verify and retrospective (Layer 2 capability detection)
 
@@ -447,11 +447,11 @@ Each timing-sensitive artifact runs concrete shell evidence checks at the start 
 - **verify**: `git log <base>..HEAD | wc -l > 0` AND `grep -c '^- \[x\]' "$tasks_file" > 0` (where `tasks_file` = `.artifactPaths.tasks.existingOutputPaths[0]`)
 - **retrospective**: `test -f "$verify_file"` AND `! grep -q '^- \[x\] (fail) FAIL' "$verify_file"` (where `verify_file` = `.artifactPaths.verify.existingOutputPaths[0]`)
 
-Each of apply / verify / retrospective also runs a `actionContext.mode == "workspace-planning"` scope guard first (STOP and treat linked repos as read-only — this governance slice is repo-local only). The LLM does not need to interpret timing prose — it runs commands and reads results. This is layer 2 of concern #1 / mitigation for concern #2.
+Each of apply / verify / retrospective also runs a `actionContext.mode == "workspace-planning"` scope guard first (STOP and treat linked repos as read-only; this governance slice is repo-local only). The LLM does not need to interpret timing prose: it runs commands and reads results. This is layer 2 of concern #1 / mitigation for concern #2.
 
 ### 6. verify and retrospective are time-mismatched artifacts (known limitation)
 
-`verify.requires: [plan]` and `retrospective.requires: [verify]` are file-existence dependencies in the schema graph, but each instruction explicitly states "MUST run AFTER apply phase / verify pass". This is intentional misalignment — OpenSpec's engine only checks predecessor file existence. Engine-native fix awaits a `post_apply` phase concept upstream (analogous to spec-kit's `after_implement` hook); evidence-based PRECHECK above is the v1 mitigation.
+`verify.requires: [plan]` and `retrospective.requires: [verify]` are file-existence dependencies in the schema graph, but each instruction explicitly states "MUST run AFTER apply phase / verify pass". This is intentional misalignment: OpenSpec's engine only checks predecessor file existence. Engine-native fix awaits a `post_apply` phase concept upstream (analogous to spec-kit's `after_implement` hook); evidence-based PRECHECK above is the v1 mitigation.
 
 ---
 
@@ -470,7 +470,7 @@ A bundle release `1.x.y` is a published cut of schema major `v1`. A future schem
 
 ## Compatibility
 
-Baseline versions this schema was authored against. This is a **historical snapshot, not an end-to-end compatibility guarantee** — CI cannot run the full prompt-layer workflow in headless mode, so behavioral compatibility relies on human review when drift fires.
+Baseline versions this schema was authored against. This is a **historical snapshot, not an end-to-end compatibility guarantee**: CI cannot run the full prompt-layer workflow in headless mode, so behavioral compatibility relies on human review when drift fires.
 
 Current bundle release: **`1.0.0`** (git tag `v1.0.0`; see [VERSION](./VERSION)).
 
@@ -483,14 +483,14 @@ Current bundle release: **`1.0.0`** (git tag `v1.0.0`; see [VERSION](./VERSION))
 > **1.4.1 migration note**: the bundle's executed-shell PRECHECKs were migrated off the
 > pre-1.4.1 hardcoded `openspec/changes/<name>/...` repo-local path convention to OpenSpec
 > 1.4.1's CLI-resolved paths (`openspec status --change "<name>" --json` → `artifactPaths.<id>.existingOutputPaths`,
-> `planningHome.changesDir`, `changeRoot`), and a `actionContext.mode == "workspace-planning"`
-> scope guard was added to the apply / verify / retrospective entry points (treat linked repos
+> `planningHome.changesDir`, `changeRoot`). A `actionContext.mode == "workspace-planning"`
+> scope guard was also added to the apply / verify / retrospective entry points (treat linked repos
 > as read-only; this governance slice is repo-local only). The `(fail) FAIL` decision-checkbox
 > vocabulary is unchanged.
 
 > **1.10.0 migration note**: the `actionContext.mode == "workspace-planning"` scope guards were
 > removed from the apply / verify / retrospective entry points. Those guards were local to this
-> bundle's lineage rather than upstream content — they were added to the parent fork at its 1.4.1
+> bundle's lineage rather than upstream content: they were added to the parent fork at its 1.4.1
 > migration, alongside its CLI-resolved artifact paths. On 1.10.0
 > `ActionContext.mode` is the single literal `"repo-local"`, so the guard was unreachable and
 > degraded to always-proceed; it was dead rather than wrong. The CLI-resolved path contract it
@@ -498,7 +498,7 @@ Current bundle release: **`1.0.0`** (git tag `v1.0.0`; see [VERSION](./VERSION))
 > `artifactPaths.<id>.existingOutputPaths`, `planningHome.changesDir`, `changeRoot`), verified
 > against 1.10.0 status JSON.
 >
-> Also at this baseline: the WRSPM stratum layer was added — a per-capability `world` /
+> Also at this baseline, the WRSPM stratum layer was added: a per-capability `world` /
 > `interface` / `behavioral` tag in `proposal`, stratum-conditional vocabulary rules in `specs`,
 > a non-blocking §8 in `verify` (designation lint, discharge coherence, alphabet check), and
 > satisfaction-projection regeneration in the apply phase's archive step. The per-task
@@ -511,7 +511,7 @@ Current bundle release: **`1.0.0`** (git tag `v1.0.0`; see [VERSION](./VERSION))
 
 ### How this is checked
 
-The contract is three layers — **baseline declaration + automated drift detection + human review** — not automated compatibility enforcement.
+The contract is three layers (**baseline declaration + automated drift detection + human review**), not automated compatibility enforcement.
 
 | Layer | Mechanism | Catches | When it fires |
 |---|---|---|---|
@@ -535,8 +535,8 @@ For adopters: pin to versions ≥ those listed above. To inspect your own projec
 
 Brainstorming is multi-turn interactive dialogue requiring user participation. Modeling it as the first artifact (rather than a schema-level hook) gives two advantages:
 
-1. **Skippable** — if the user already knows what to build, they can author `brainstorm.md` directly without invoking the skill.
-2. **Trackable** — `openspec status` reports brainstorm completion, and downstream artifacts have explicit dependencies on it.
+1. **Skippable**: if the user already knows what to build, they can author `brainstorm.md` directly without invoking the skill.
+2. **Trackable**: `openspec status` reports brainstorm completion, and downstream artifacts have explicit dependencies on it.
 
 ### Why `plan` is separate from `tasks`
 
@@ -545,21 +545,21 @@ Brainstorming is multi-turn interactive dialogue requiring user participation. M
 - `tasks.md` → tracks overall progress (apply phase's `tracks` field parses these checkboxes)
 - `plan.md` → guides subagents step by step (the executor's input)
 
-Apply requires `plan` (not `tasks`) because the executor needs micro-steps; `tracks: tasks.md` ensures progress is still surfaced via the coarse checkboxes.
+Apply requires `plan` (not `tasks`) because the executor needs micro-steps; `tracks: tasks.md` ensures progress is still reported through the coarse checkboxes.
 
 ### Fallback strategy
 
 If a Superpowers skill is unavailable:
 
-- **`brainstorm` / `plan` artifacts** — the user may explicitly opt in to writing the artifact manually (PRECHECK STOPs and informs the user; manual override requires deliberate user action, not silent degradation)
-- **`apply` phase** — no manual fallback within this schema. PRECHECK STOPs at Step 0 if any required skill is missing. The recommended path is to switch to the built-in `spec-driven` schema for that change. Rationale: see Design touch #4 above — `executing-plans` does not transitively activate TDD or code-review, and a degraded apply phase would defeat the schema's purpose.
+- **`brainstorm` / `plan` artifacts**: the user may explicitly opt in to writing the artifact manually (PRECHECK STOPs and informs the user; manual override requires deliberate user action, not silent degradation)
+- **`apply` phase**: no manual fallback within this schema. PRECHECK STOPs at Step 0 if any required skill is missing. The recommended path is to switch to the built-in `spec-driven` schema for that change. Rationale (see Design touch #4 above): `executing-plans` does not transitively activate TDD or code-review, and a degraded apply phase would defeat the schema's purpose.
 
 ---
 
 ## Related
 
-- [schema.yaml](./schema.yaml) — machine-readable schema definition
-- [templates/](./templates/) — markdown templates per artifact
-- [obra/superpowers](https://github.com/obra/superpowers) — Superpowers skill source
-- [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec) — OpenSpec
-- [OpenSpec PR #970](https://github.com/Fission-AI/OpenSpec/pull/970) — original review thread that drove this design
+- [schema.yaml](./schema.yaml): machine-readable schema definition
+- [templates/](./templates/): markdown templates per artifact
+- [obra/superpowers](https://github.com/obra/superpowers): Superpowers skill source
+- [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec): OpenSpec
+- [OpenSpec PR #970](https://github.com/Fission-AI/OpenSpec/pull/970): original review thread that drove this design

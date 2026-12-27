@@ -8,7 +8,7 @@
 
 ## 0. Evidence
 
-> Up-front quantified data — later Wins / Misses bullets reference it directly, avoiding a repeated [evidence: ...] on every line.
+> Up-front quantified data: later Wins / Misses bullets reference it directly, avoiding a repeated [evidence: ...] on every line.
 > In a cold-write scenario (the retro is written some time after the cycle ends), this section should be reconstructable using only `git log` + `tasks.md` +
 > commit messages.
 
@@ -73,11 +73,11 @@ Commit chain (chronological):
   - **What was skipped**: <was the whole skill skipped, or a particular sub-step>
   - **Why this cycle**: <the specific cycle condition — do not write vague reasons such as "not needed" / "too small" / "no time" / "blocked by an external dep" / "the skill's output looked wrong"; write the actual trigger (a specific commit / log line / observed behavior)>
   - **How to prevent recurrence**: how will the next cycle avoid skipping under the same kind of condition? Choose one:
-    - `schema graph fix` — write specifically which part of schema.yaml to change
-    - `skill description tightening` — write specifically which skill's frontmatter / instruction to change
-    - `CLAUDE.md trigger` — write specifically which interpretation rule to add to the adopter CLAUDE.md.fragment
-    - `scope-judgment rule` — write specifically how the cycle's scope should be interpreted
-    - `one-off — schema boundary case, no prevention possible` — but you must state explicitly why it is a boundary case (no vague hedging accepted)
+    - `schema graph fix`: write specifically which part of schema.yaml to change
+    - `skill description tightening`: write specifically which skill's frontmatter / instruction to change
+    - `CLAUDE.md trigger`: write specifically which interpretation rule to add to the adopter CLAUDE.md.fragment
+    - `scope-judgment rule`: write specifically how the cycle's scope should be interpreted
+    - `one-off — schema boundary case, no prevention possible`, but you must state explicitly why it is a boundary case (no vague hedging accepted)
 
 > **Relationship to §6 Promote candidates**: when multiple cycles share the same skill and the same `How to prevent`
 > answer → that pattern should be promoted to §6, directly triggering a schema / skill PR, and must not accumulate into a "norm".
@@ -96,13 +96,13 @@ Write each candidate as a `- [ ]` checklist item:
   - `> **Why**: <reason; often a past incident or strong preference>`
   - `> **How to apply**: <when/where this guidance kicks in>`
 
-An unchecked `- [ ]` means the candidate has not yet been promoted — it can be carried to the next cycle's retro for re-evaluation,
+An unchecked `- [ ]` means the candidate has not yet been promoted; it can be carried to the next cycle's retro for re-evaluation,
 or kept as a cross-cycle observation point.
 
 > **Carry-forward mechanism**: when writing the retro for the next cycle, resolve the archive
 > directory from the CLI rather than hardcoding the repo-local change path:
-> `changes_dir=$(openspec status --change "<change-name>" --json | jq -r '.planningHome.changesDir')`,
-> then run `grep -A 5 '^- \[ \]' "$changes_dir"/archive/*/retrospective.md` to pull out
+> `changes_dir=$(openspec status --change "<change-name>" --json | jq -r '.planningHome.changesDir')`.
+> Then run `grep -A 5 '^- \[ \]' "$changes_dir"/archive/*/retrospective.md` to pull out
 > previous unchecked candidates, then decide case by case whether to carry each forward into this cycle's §6, promote it
 > in place, or mark it stale and stop tracking.
 

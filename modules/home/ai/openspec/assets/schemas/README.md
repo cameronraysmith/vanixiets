@@ -25,13 +25,13 @@ Re-deriving is a deliberate three-way merge, never a copy.
 
 Our changes, as distinct from upstream's content: CLI-resolved artifact paths replace hardcoded repo-local ones throughout, so instructions read `artifactPaths.tasks.existingOutputPaths`, `artifactPaths.specs.existingOutputPaths`, and `artifactPaths.brainstorm` from `openspec status --change <name> --json`; and the `actionContext.mode == "workspace-planning"` precondition guards on the apply, verify, and retrospective entry points, which are ours rather than upstream's.
 
-Those guards are dead on OpenSpec 1.10.0, where `ActionContext.mode` is the single literal `"repo-local"` — the guard is unreachable and degrades to always-proceed.
+Those guards are dead on OpenSpec 1.10.0, where `ActionContext.mode` is the single literal `"repo-local"`, so the guard is unreachable and degrades to always-proceed.
 They are retained here because this bundle is frozen (below); the WRSPM fork removes them.
 
 The two Traditional-Chinese localization files, `README.zh-TW.md` and `templates/adopters/CLAUDE.md.fragment.zh-TW.md`, are absent from this copy.
 Neither is consumed by the CLI, which reads only `schema.yaml` and `templates/*.md`.
 
-This bundle requires the superpowers Claude plugin: it invokes `superpowers:`-namespaced skills — brainstorming, writing-plans, using-git-worktrees, subagent-driven-development, finishing-a-development-branch — and stops if they are absent.
+This bundle requires the superpowers Claude plugin: it invokes `superpowers:`-namespaced skills (brainstorming, writing-plans, using-git-worktrees, subagent-driven-development, finishing-a-development-branch) and stops if they are absent.
 
 ### Status: frozen reference
 
@@ -53,7 +53,7 @@ Forking leaves those changes on the bundle they were authored against.
 
 ### What it adds
 
-A per-capability stratum tag in the `proposal` artifact — `world`, `interface`, or `behavioral` — carried as part of the existing proposal-to-specs contract.
+A per-capability stratum tag in the `proposal` artifact (`world`, `interface`, or `behavioral`), carried as part of the existing proposal-to-specs contract.
 
 Stratum-conditional vocabulary rules in the `specs` artifact.
 Behavioral deltas use world vocabulary and resolve every content noun against a designation table.
@@ -61,7 +61,7 @@ World deltas state indicative assumptions whose scenarios are violation and moni
 Interface deltas mention only shared phenomena and state their trust boundary.
 
 A non-blocking section 8 in the `verify` artifact: designation lint, discharge coherence, and an alphabet check, each warn-and-record in the spirit of the existing section 7.
-These are agent-executed. `openspec validate` checks markdown structure and delta well-formedness only, and checks no vocabulary grounding, alphabet discipline, or entailment — section 8 is not validation and must not be reported as such.
+These are agent-executed. `openspec validate` checks markdown structure and delta well-formedness only, and checks no vocabulary grounding, alphabet discipline, or entailment, so section 8 is not validation and must not be reported as such.
 
 Satisfaction-projection regeneration in the apply phase's archive step, writing `packages/docs/src/content/docs/development/traceability/satisfaction.md` from the post-sync corpus, rebuilt wholesale rather than patched.
 It deliberately does not live under `openspec/`: artifact outputs are confined to their change directory by path assertion, and the only sanctioned corpus writers are the archive merge and the sync skill, both delta-mediated and scoped to `openspec/specs/`.
