@@ -107,14 +107,15 @@ Important terms, abbreviations, synonyms, and descriptions.
 
 ## AMDiRE context layer purpose
 
-The context layer serves to:
+The context layer has these tasks:
 1. Define the problem domain and scope
 2. Identify stakeholders and their interests
 3. Capture goals that requirements will satisfy
 4. Document constraints limiting solution space
 5. Model the domain in which the system operates
 
-This provides the foundation for the requirements layer, which specifies what the system should do (black-box view) without constraining internal implementation.
+The requirements layer builds on the context layer.
+It specifies what the system should do (black-box view) without constraining internal implementation.
 
 ## Using context documentation
 

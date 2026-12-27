@@ -53,7 +53,7 @@ The deferred module composition pattern builds on nixpkgs module system primitiv
 
 **deferredModule type**: A module that delays evaluation until the final configuration is computed.
 The type signature is `Config → Module`, meaning modules are functions from configurations to option declarations and definitions.
-This enables modules to reference the final merged configuration without creating circular dependencies.
+Because of this delay, modules can reference the final merged configuration without creating circular dependencies.
 
 **evalModules fixpoint**: The function that evaluates a list of modules by computing a least fixpoint.
 It collects all option declarations, collects all configuration definitions, computes a fixpoint where the `config` argument equals the merged result, merges definitions according to type-specific merge functions, and validates that definitions match declared options.
@@ -240,7 +240,7 @@ The underlying composition mechanism (module system) is identical, so both have 
 Snowfall lib offers an alternative organizational framework with its own opinionated structure and conventions.
 We chose the deferred module composition pattern instead because it aligns more closely with the flake-parts ecosystem that clan is built on.
 Clan is itself a flake-parts module, and the deferred module composition namespace exports (`flake.modules.*`) integrate naturally with clan's inventory system.
-Additionally, import-tree's discovery mechanism is simpler and more transparent than Snowfall's loader - it's easier to reason about "every .nix file under modules/ is imported" than to learn Snowfall's specific directory naming conventions.
+Import-tree's discovery mechanism is also simpler and more transparent than Snowfall's loader - it's easier to reason about "every .nix file under modules/ is imported" than to learn Snowfall's specific directory naming conventions.
 The existence of multiple high-quality production implementations (drupol, mightyiam, gaetanlepage) using the deferred module composition pattern provided confidence that the architecture scales and integrates well with common NixOS patterns.
 
 ### NixOS modules only (no flake-parts)
@@ -248,7 +248,7 @@ The existence of multiple high-quality production implementations (drupol, might
 The traditional NixOS module system provides powerful composition capabilities, but this fleet includes 4 darwin laptops alongside 4 nixos servers.
 Darwin uses nix-darwin's module system, which is similar to but separate from NixOS modules, and coordinating shared configuration between the two without a unifying abstraction would mean duplicating every cross-platform feature.
 Flake-parts provides the perSystem abstraction that enables defining packages and configurations in a platform-agnostic way, then specializing only where necessary.
-Additionally, the standard NixOS module approach lacks the namespace export conventions that flake-parts provides.
+The standard NixOS module approach also lacks the namespace export conventions that flake-parts provides.
 While NixOS modules use the same underlying primitives (deferredModule, evalModules), they don't have flake-parts' `flake.modules.*` namespace or perSystem abstraction.
 Without these namespace conventions, creating composable aggregates requires manually maintaining imports lists, and cross-platform modules require duplication for darwin vs nixos contexts.
 Flake-parts provides the namespace organization and evaluation strategy that makes the deferred module composition aspect-based aggregation practical.
@@ -279,14 +279,14 @@ Import-tree scans the `modules/` directory recursively and imports every `.nix` 
 No flake.nix edits, no merge conflicts in centralized configuration, no possibility of forgetting to register a new module.
 This architectural property becomes increasingly valuable as the configuration grows - complexity remains constant regardless of module count.
 
-Cross-platform consistency emerges naturally from flake-parts' perSystem abstraction.
+Cross-platform consistency follows from flake-parts' perSystem abstraction.
 The same organizational patterns work identically for darwin modules, nixos modules, and home-manager modules.
 Home-manager aggregates work on both darwin and nixos hosts without modification, and platform-specific concerns are isolated to the machine-specific configuration files under `modules/machines/darwin/` and `modules/machines/nixos/`.
 This unification is critical for this fleet's 4 darwin laptops and 4 nixos servers - shared tooling lives in cross-platform aggregates while platform-specific settings remain isolated.
 
 The deferred module composition pattern aligns architecturally with clan-core because both are built on flake-parts modules.
 Clan's machine registry consumes the same namespace exports (`flake.modules.darwin.*`, `flake.modules.nixos.*`) that deferred module composition produces, creating a natural integration point.
-Machine configurations export to namespaces that clan reads when building the fleet inventory, which enables clan's multi-machine orchestration to work seamlessly with the deferred module composition organization.
+Machine configurations export to namespaces that clan reads when building the fleet inventory, which enables clan's multi-machine orchestration to work smoothly with the deferred module composition organization.
 This architectural coherence eliminated what could have been a significant impedance mismatch between the configuration framework and the deployment orchestration layer.
 
 Finally, multiple production implementations validate that this pattern works at scale and integrates well with the broader NixOS ecosystem.
@@ -297,7 +297,7 @@ The drupol, mightyiam, and gaetanlepage configurations demonstrate the pattern a
 The pattern requires understanding flake.modules.* namespace exports, which imposes a learning curve for contributors unfamiliar with flake-parts.
 This is less immediately intuitive than nixos-unified's "file at path X creates output Y" convention where the filesystem structure directly determines flake outputs.
 However, the explicit imports make debugging straightforward once the pattern is understood - reading a machine configuration shows exactly which aggregates it imports, and reading those aggregates shows which modules contribute.
-The trade-off is initial complexity for long-term maintainability, which becomes favorable as the configuration scales beyond a handful of machines.
+The trade-off is initial complexity for long-term maintainability, which becomes favorable as the configuration scales beyond a few machines.
 
 Converting from nixos-unified required restructuring all configurations, which consumed substantial engineering effort during the production migration (November 2024).
 The migration involved moving approximately 83 modules from host-centric organization to aspect-based organization, reorganizing imports to use namespace exports, and validating that every module continued to function correctly after the transition.
@@ -324,7 +324,7 @@ The learning investment focuses narrowly on organizational conventions rather th
 
 Documentation for the deferred module composition pattern exists but is scattered across multiple reference implementations rather than consolidated in a single authoritative source.
 The dendrix documentation, mightyiam's configuration, and drupol's setup each demonstrate aspects of the pattern, but newcomers must synthesize understanding from these distributed examples.
-This fragmentation creates a steeper initial learning curve than a framework with comprehensive official documentation would provide.
+This fragmentation creates a steeper initial learning curve than a framework with complete official documentation would provide.
 However, this ADR and the concepts documentation in this repository fill that gap for contributors to this specific infrastructure, providing a single reference that explains the pattern's application to this fleet's needs.
 The scattered ecosystem documentation remains valuable for seeing how different implementations adapt the pattern to their specific requirements.
 
@@ -361,7 +361,9 @@ Result: 8-machine fleet fully operational under deferred module composition arch
 
 The decision above stands; these statements describe the repository as it was in November 2024 and are no longer current.
 
-- The fleet is 9 machines, 6 NixOS (cinnabar, electrum, galena, scheelite, magnetite, pyrite) and 3 darwin (stibnite, rosegold, argentum), with a fourth darwin configuration under blackphos, a reserved name with no machine kept as the template for the next MacBook, not 8 machines across 4 darwin laptops and 4 NixOS servers; "Current structure" below describes how they are registered.
+- The fleet is 9 machines, 6 NixOS (cinnabar, electrum, galena, scheelite, magnetite, pyrite) and 3 darwin (stibnite, rosegold, argentum), not 8 machines across 4 darwin laptops and 4 NixOS servers.
+  There is a fourth darwin configuration under blackphos, a reserved name with no machine, kept as the template for the next MacBook.
+  "Current structure" below describes how the machines are registered.
 - The users are those `flake.users` declares (`modules/home/users/`), not a fixed 5.
 - A host does not import `flakeModulesHome."users/crs58"` (the machine configuration example above) or write `home-manager.users` in its body: a user's home modules are `flake.users.<user>.modules`, and a host gains an account's home through an attachment `flake.fleet.hosts.<host>.users.<account>` (`modules/lib/host-users.nix`), from which `flake.modules.{nixos,darwin}.home-manager-integration` (`modules/system/home-manager-integration.nix`) composes `flake.users.<account>.modules`, the attachment's `extraImports` and its `overrides`.
 

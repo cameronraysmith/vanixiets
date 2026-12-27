@@ -30,7 +30,7 @@ Implement wrapper-based configuration system using `CLAUDE_CONFIG_DIR` environme
 - Maintainable: No modification to existing working configuration
 - Extensible: Easy to add more profiles following the same pattern
 - Secure: Secrets managed via sops-nix with proper permissions
-- Type-safe: Leverages module system and nix store guarantees
+- Type-safe: Relies on module system and nix store guarantees
 
 ### Negative
 
