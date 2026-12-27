@@ -52,11 +52,12 @@ This model enables:
 
 ### The NixOS fleet
 
-The infrastructure includes four NixOS machines across two cloud providers:
+The infrastructure includes a NixOS laptop, pyrite, and NixOS servers at two cloud providers; `modules/lib/hosts.nix` lists them all:
 
 **Hetzner Cloud:**
 - **cinnabar** - Zerotier controller, always-on coordinator (enabled by default)
 - **electrum** - Zerotier peer, secondary test VM (disabled by default in terranix)
+- **magnetite** - Zerotier peer, build infrastructure server (enabled by default)
 
 **Google Cloud Platform:**
 - **galena** - CPU-only compute node (e2-standard-8, toggle-controlled)

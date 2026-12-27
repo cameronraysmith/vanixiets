@@ -65,7 +65,7 @@ nix build -L .#checks.x86_64-linux.<name>
 # Every check for the current system
 just check-fast
 
-# Full nix flake check, including VM tests
+# Full nix flake check (the VM tests are under vmTests and are not part of it)
 just nix check
 ```
 

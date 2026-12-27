@@ -364,7 +364,7 @@ launchctl list | grep <service>  # darwin
 - Service coordination operational
 - Inter-host communication functional
 
-**Example** (zerotier deployment across 8-machine fleet):
+**Example** (zerotier deployment across several machines):
 ```bash
 # Generate vars for all hosts
 # NixOS VPS: cinnabar (controller), electrum, galena, scheelite (peers)

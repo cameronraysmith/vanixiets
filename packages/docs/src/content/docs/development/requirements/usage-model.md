@@ -11,7 +11,7 @@ This document details the use cases from the system vision with complete scenari
 The usage model specifies how the system is intended to be used from a black-box perspective.
 Each use case describes user-visible interactions without constraining internal implementation.
 
-Use cases describe the operational deferred module composition + clan architecture managing an 8-machine fleet (4 darwin laptops, 4 NixOS VPS) with terranix-provisioned cloud infrastructure.
+Use cases describe the operational deferred module composition + clan architecture managing the fleet's darwin and NixOS machines (`modules/lib/hosts.nix`) with terranix-provisioned cloud infrastructure.
 
 ## Use case catalog
 

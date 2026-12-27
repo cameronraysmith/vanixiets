@@ -652,7 +652,7 @@ See [ADR-0018: Deferred Module Composition Architecture](/development/architectu
 ## Migration functions
 
 These functions describe the migration from nixos-unified to deferred module composition + clan architecture.
-Migration completed across 8-machine fleet (4 darwin: stibnite, blackphos, rosegold, argentum; 4 nixos VPS: cinnabar, electrum, galena, scheelite).
+Migration completed for the darwin configurations stibnite, blackphos, rosegold and argentum and the NixOS VPS cinnabar, electrum, galena and scheelite.
 
 ### MF-001: Convert modules to deferred module composition
 
@@ -704,7 +704,7 @@ Migration completed across 8-machine fleet (4 darwin: stibnite, blackphos, roseg
 - Risk assessment
 - Prerequisites confirmation
 
-**Status**: COMPLETE - All 8 machines validated and migrated successfully
+**Status**: COMPLETE - All these machines validated and migrated successfully
 
 **Related use cases**: UC-007 (Migration)
 
@@ -801,7 +801,7 @@ Migration completed across 8-machine fleet (4 darwin: stibnite, blackphos, roseg
 
 ## Operational functions
 
-### OF-001: Deploy configuration to 8-machine fleet
+### OF-001: Deploy configuration to the fleet
 
 **Purpose**: Update system configurations across darwin and NixOS machines
 
@@ -813,28 +813,31 @@ Migration completed across 8-machine fleet (4 darwin: stibnite, blackphos, roseg
 
 **Outputs**:
 - Darwin machines (stibnite, rosegold, argentum) updated via darwin-rebuild; blackphos is a reserved name with no machine, so nothing deploys its configuration
-- NixOS VPS (cinnabar, electrum, galena, scheelite) updated via clan machines
+- NixOS machines that follow releases install each signed release by themselves, as soon as their own rules allow it (see [Releasing to the servers](/development/operations/releasing/)).
+  They are the hosts named `enrolled` in `modules/lib/fleet-convergence.nix`.
+  The other NixOS machines are updated by hand with `clan machines update <machine>`.
 - Services restarted as needed
 - New generation activated
 
 **Invocation**:
 - Darwin: `darwin-rebuild switch --flake .#<hostname>`
-- NixOS: `clan machines update <hostname>` or batch operations
+- NixOS machines that follow releases: none needed, the signed release is the signal
+- Other NixOS machines: `clan machines update <machine>` or batch operations
 
 **Related use cases**: Daily operations, configuration updates
 
 ### OF-002: Manage zerotier mesh network
 
-**Purpose**: Maintain overlay network connecting entire 8-machine fleet
+**Purpose**: Maintain overlay network connecting the entire fleet
 
 **Inputs**:
 - Zerotier controller (cinnabar)
-- Peer configurations (7 other machines)
+- Peer configurations (the other machines)
 - Network membership rules
 - Authorization credentials
 
 **Outputs**:
-- All 8 machines connected via zerotier mesh
+- All machines connected via zerotier mesh
 - Private IPs assigned and stable
 - Encrypted communication established
 - NAT traversal operational
@@ -981,8 +984,8 @@ Infrastructure Provisioning (IF)
 ├── IF-003: Manage infrastructure toggle state
 └── IF-004: Generate terraform configuration from terranix
 
-Operational Functions (OF) [8-machine fleet operations]
-├── OF-001: Deploy configuration to 8-machine fleet
+Operational Functions (OF) [fleet operations]
+├── OF-001: Deploy configuration to the fleet
 ├── OF-002: Manage zerotier mesh network
 ├── OF-003: Rotate secrets across fleet
 └── OF-004: Propagate configuration updates across fleet
