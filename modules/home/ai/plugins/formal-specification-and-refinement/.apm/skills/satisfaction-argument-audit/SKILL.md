@@ -35,6 +35,7 @@ Gate one runs on every edit that touches a verified artifact, so by a milestone 
 
 **Gate two, specification satisfies intent (`S ⊨ intent`), by blind informalization.**
 No checker can discharge this link: the specification type-checks and the theorem proves whether or not it says what was meant.
+The link holds only together with what is assumed about the world, the `W` in `preferences-requirements-engineering`, "The two obligations".
 The procedure is below.
 It runs whenever the text of an obligation or of its intent changes, and only once gate one is green for that obligation: before that, a confirmed verdict speaks about the specification and must not be reported as evidence about the code.
 
