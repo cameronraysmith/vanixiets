@@ -16,9 +16,10 @@ in
       prompt = "cloudflare-api-token";
       type = "hidden";
       description = ''
-        Cloudflare account API token for the docs preview and production deploy:
-        the "Edit Cloudflare Workers" template plus the cameronraysmith.net zone,
-        which serves the docs custom domain infra.cameronraysmith.net.
+        Cloudflare account API token for the docs preview and production deploy.
+        It needs the role Admin for the Worker infra-docs, and "Workers Routes:
+        Write" on the zone cameronraysmith.net, which serves the docs custom
+        domain infra.cameronraysmith.net. It needs no permission on R2 or KV.
       '';
       helperText = ''
         Pasted once at first generate; Enter to keep existing on subsequent
