@@ -32,7 +32,7 @@ Asking for a newer DataFusion beside Lance puts two copies of DataFusion and of 
 | Queries over several machines | Ballista | One machine is not enough | It takes the codec for a table format from the user. Lance ships the conversion functions and no codec (seen at 15.0.0), so an adapter is to be written | 2026-12-26 |
 | Views kept up to date by changes | dbsp | Computing again is too slow | It does not plug into DataFusion; the query is written again for it | 2026-12-26 |
 | Matching records without a shared key | Splink | Exact keys are not enough | A Python package; it exchanges tables with the rest | 2026-12-26 |
-| Formats a partner needs and we do not write | LinkML, Hydra | The partner names the format | LinkML may also generate a table's Arrow schema (`preferences-data-modeling`) | 2026-12-26 |
+| Formats a partner needs and we do not write | LinkML, Hydra | The partner names the format | A table's Arrow schema stays written by hand, and what they generate is checked against it (`preferences-data-modeling`) | 2026-12-26 |
 | Distributions and statistics in Rust | statrs | A computation that has to run inside the Rust program | | 2026-12-26 |
 
 ## Documented alternatives
@@ -44,5 +44,5 @@ None of them is the choice for new work.
 
 | Role | Choice | Skill |
 |---|---|---|
-| The authority over a table's schema | One Arrow schema for each table, written by hand or generated from a schema language, never from the specification | `preferences-data-modeling` |
+| The authority over a table's schema | One Arrow schema for each table, written by hand, never generated from the specification or from a schema language | `preferences-data-modeling` |
 | Passing tables between languages | The Arrow C Data Interface inside a process, Arrow IPC between processes | `preferences-data-modeling` |

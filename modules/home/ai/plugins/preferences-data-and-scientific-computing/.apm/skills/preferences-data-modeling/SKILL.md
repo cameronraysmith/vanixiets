@@ -35,8 +35,8 @@ This covers the columnar, table and record types of data we ingest or derive.
 One Arrow schema per table is the authority: every row type and table definition is generated from it or checked against it, and nothing else defines the same table.
 A check fails when a row type, a table definition or a stored table disagrees with that schema.
 Another check shows that the stored values satisfy the constraints a schema cannot express, such as ranges and relations between columns.
-Each project chooses how that Arrow schema comes about: written by hand in the language that owns the writes, or generated from a schema language such as LinkML.
-Bindings that such a schema language emits (pydantic, SQL DDL, JSON Schema, protobuf, TypeScript) are checked against the Arrow schema like every other row type.
+That Arrow schema is written by hand, in the language that owns the writes.
+A schema language such as LinkML comes in only when a partner needs a format that we do not write ourselves; the bindings it then emits (pydantic, SQL DDL, JSON Schema, protobuf, TypeScript) are checked against the Arrow schema like every other row type.
 
 The routes differ because table schemas cannot faithfully carry alternatives (A or B or C) whose handling a compiler checks for completeness.
 Where a domain value with alternatives is stored in a table, say how, for example a column for the alternative and nullable columns for its fields.
