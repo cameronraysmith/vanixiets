@@ -111,7 +111,7 @@ Four traps in this lift are easy to miss, and the pages below say how to close t
 
 Three words report the evidence, and `satisfaction-argument-audit` uses them in the same sense:
 
-- *Proved*: only a theorem about the lifted code that passed the checks of `references/check-translation-validation.md`. A theorem about the specification alone is a result about the design.
+- *Proved*, for lifted Rust: only a theorem about the lifted code that passed the checks of `references/check-translation-validation.md`. A theorem about the specification alone is a result about the design.
 - *Tested*: a comparison with the code that was seen to fail on a planted fault, with its inputs stated.
 - *Open*: a statement with neither.
 
