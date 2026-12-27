@@ -4,7 +4,7 @@
 # is in the build. Newer nixpkgs' cargo setup hook exports
 # AWS_LC_SYS_USE_SYSTEM=1, so aws-lc-sys links the aws-lc in buildInputs,
 # located through pkg-config. Where nixpkgs does not export it, aws-lc-sys
-# compiles AWS-LC from source with its CcBuilder backend;
+# compiles AWS-LC from source with its CcBuilder backend. There
 # AWS_LC_SYS_CMAKE_BUILDER forces the cmake backend instead, matching nixpkgs'
 # own unconditional aws-lc-sys crate override (default-crate-overrides.nix:58-62),
 # whose comment notes the cc backend fails at least on Darwin. cmake is
@@ -14,10 +14,10 @@
 # The attribute and pname are buzz-cli while the binary is buzz. mainProgram is
 # set, so lib.getExe resolves correctly and `nix run` works. Consumers should
 # still prefer `lib.getExe' pkgs.buzz-cli "buzz"`, because getExe falls back to
-# getName when mainProgram is absent (lib/meta.nix:525-537): an edit that drops
-# mainProgram would leave a deprecation warning easily lost in a large
-# evaluation and a path to a nonexistent /bin/buzz-cli, whereas getExe' names
-# the binary at the call site and cannot drift.
+# getName when mainProgram is absent (lib/meta.nix:525-537). With getExe, an
+# edit that drops mainProgram would leave a deprecation warning easily lost in a
+# large evaluation and a path to a nonexistent /bin/buzz-cli, whereas getExe'
+# names the binary at the call site and cannot drift.
 #
 # Source: https://github.com/block/buzz
 {

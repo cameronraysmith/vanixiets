@@ -101,7 +101,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   # atomic resolves fd and rg from PATH and otherwise downloads a release
-  # binary from GitHub at first use; since 0.9.72 it does the same for git
+  # binary from GitHub at first use. Since 0.9.72 it does the same for git
   # (a portable dugite-native build, whenever no git >= 2.30.0 is on PATH).
   # PATH is suffixed so the caller's own tools still win.
   installPhase = ''

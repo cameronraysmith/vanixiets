@@ -1,9 +1,9 @@
 # Throwaway certificates for the container tests that run the ingress's
-# otlp/mesh receiver: made at test build by flake.lib.otelPki, the recipe the
-# otel-ca and otel-cert generators run, so no test reads the real vars and
-# the certificates carry the deployed ones' extensions. The output holds a
-# test CA (`ca.crt`), the ingress's certificate (`ingress.{crt,key}`, SAN
-# IP:127.0.0.1, serverAuth and clientAuth), an agent's (`agent.{crt,key}`,
+# otlp/mesh receiver. They are made at test build by flake.lib.otelPki, the
+# recipe the otel-ca and otel-cert generators run, so no test reads the real
+# vars and the certificates carry the deployed ones' extensions. The output
+# holds a test CA (`ca.crt`), the ingress's certificate (`ingress.{crt,key}`,
+# SAN IP:127.0.0.1, serverAuth and clientAuth), an agent's (`agent.{crt,key}`,
 # clientAuth), and a rogue CA (`rogue-ca.crt`) with a client certificate it
 # signed (`rogue.{crt,key}`).
 { config, lib, ... }:

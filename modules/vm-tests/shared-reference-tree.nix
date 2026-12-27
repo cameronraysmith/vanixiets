@@ -6,21 +6,24 @@
 # ACLs, setuid bits, chattr and a tmpfs mount.
 #
 # shared-reference-tree establishes, for a human reader and a worker reader:
-# delegated acquisition through the socket-activated writer and its lock per
-# repository, read-only git use, LFS pointer files and an update following a
-# renamed default branch, refusal of every reader write and of malformed
-# requests, safe.directory scoped to the shared root, and that an outsider can
-# neither list the tree nor reach the writer. A writer-planted core.fsmonitor is
-# shown to run as the reader, so the assertions that readers cannot plant one
-# are not vacuous; the writer's own write is the control that the write probe
-# can observe success.
+#   - delegated acquisition through the socket-activated writer and its lock
+#     per repository;
+#   - read-only git use;
+#   - LFS paths that hold their pointer files;
+#   - an update following a renamed default branch;
+#   - refusal of every reader write and of malformed requests;
+#   - safe.directory scoped to the shared root;
+#   - that an outsider can neither list the tree nor reach the writer.
+# A writer-planted core.fsmonitor is shown to run as the reader, so the
+# assertions that readers cannot plant one are not vacuous; the writer's own
+# write is the control that the write probe can observe success.
 #
 # shared-reference-tree-migration establishes the tag fetches of updates, whose
-# fixture its migration case reuses, and migration: an administrator's tree
-# moves in place unless an entry carries an ACL (setuid dropped, rollback exact,
-# including records in the earlier tool's format and a rollback resumed after a
-# failure), a non-administrator's is refused and set aside for reacquisition
-# through the writer.
+# fixture its migration case reuses, and migration. An administrator's tree
+# moves in place unless an entry carries an ACL. The move drops setuid, and its
+# rollback is exact, including records in the earlier tool's format and a
+# rollback resumed after a failure. A non-administrator's tree is refused and
+# set aside for reacquisition through the writer.
 #
 # shared-reference-tree-group-writable and shared-reference-tree-broken-control
 # rerun the access script after breaking the permission model or the control;
@@ -178,10 +181,10 @@
               assert machine.succeed("stat -c '%U %G %a' /var/lib/ghq-writer").strip() == "ghq ghq 700"
               lock = "/var/lib/ghq-writer/" + hashlib.sha256(b"localhost/fixture/hello").hexdigest() + ".lock"
               assert machine.succeed(f"stat -c '%U %a' {lock}").strip() == "ghq 600"
-              # Root holds the lock in place of a first, slow request: taken before the
-              # request starts, released once its handler has logged that it waits (or
-              # after 10 s, failing the assertion), so the wait is certain and no longer
-              # than it takes.
+              # Root holds the lock in place of a first, slow request. The lock is taken
+              # before the reader's request starts and released once that request's handler
+              # has logged that it waits (or after 10 s, failing the assertion), so the wait
+              # is certain and no longer than it takes.
               out = machine.succeed(
                   f"(flock -x {lock} -c 'touch /tmp/lock-held; for i in $(seq 100); do"
                   " journalctl -b -o cat | grep -q \"waiting held-by\" && break; sleep 0.1; done'"
@@ -510,10 +513,10 @@
             root_kept = f".lazygit.yml\n{lazygit_kept}"
             own_lazygit = "git:\n  autoFetch: true\n"
 
-            # cameron, an administrator (wheel): a full clone with a hook, an
-            # uncommitted change, a local-only commit, a setuid file, an LFS path
-            # holding the content its pointer names, as git-lfs leaves it, and a
-            # .lazygit.yml of its own at the top of its tree.
+            # cameron, an administrator (wheel), has a full clone with a hook, an
+            # uncommitted change, a local-only commit and a setuid file. An LFS path in
+            # that clone holds the content its pointer names, as git-lfs leaves it.
+            # cameron's tree has a .lazygit.yml of its own at the top.
             machine.succeed(as_user("cameron",
                 "rm ~/ghq && git -c 'filter.lfs.smudge=cat >/dev/null; cat /tmp/lfs-real'"
                 " clone -q git://localhost/fixture/mig ~/ghq/localhost/fixture/mig"

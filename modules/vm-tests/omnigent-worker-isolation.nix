@@ -50,12 +50,13 @@
 #     nothing about a host's subuid ranges, cgroup delegation or storage driver
 #     beyond what this VM's defaults provide.
 #
-# The evaluation-time siblings remain the cheap, fleet-wide regulators:
+# The evaluation-time siblings remain the cheap, fleet-wide regulators. The check
 # checks.x86_64-linux.omnigent-worker-linux already executes the emitted ExecStartPre
 # script under a private HOME and rejects a wrong-owner, world-readable, or
-# symlinked home, and the host module's assertions already require createHome with
+# symlinked home. The host module's assertions already require createHome with
 # homeMode 0700 and a worker absent from nix.settings.trusted-users on every real
-# machine. This test adds only the runtime wiring and resolution those cannot reach.
+# machine. This test adds only the runtime wiring and resolution those siblings
+# cannot reach.
 { self, inputs, ... }:
 {
   perSystem =

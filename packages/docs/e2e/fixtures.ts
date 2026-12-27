@@ -24,12 +24,12 @@ const settleDeadlineMs = 5000;
  * that throws, such as one that outlives its fixed 5 s timeout on a loaded
  * builder, and then attaches no screenshot at all (nixbot build 2878, x86_64-linux).
  * The screencast is encoded outside that path and still shows the page, so for
- * WebKit this fixture keeps the latest screencast frame and, only when a failed
- * attempt's screenshot is empty or missing, writes that frame as PNG into the
- * attachment Playwright wrote or would have written. When Playwright produces a
- * real screenshot, it is left untouched. If no painted frame exists, the
- * teardown throws: the attempt then fails closed as infrastructure instead of
- * carrying no, an empty, or a blank image.
+ * WebKit this fixture keeps the latest screencast frame. Only when a failed
+ * attempt's screenshot is empty or missing does the fixture write that frame as
+ * PNG into the attachment Playwright wrote or would have written. When
+ * Playwright produces a real screenshot, it is left untouched. If no painted
+ * frame exists, the teardown throws: the attempt then fails closed as
+ * infrastructure instead of carrying no, an empty, or a blank image.
  */
 export const test = base.extend<{ webkitFailureScreenshot: undefined }>({
   webkitFailureScreenshot: [

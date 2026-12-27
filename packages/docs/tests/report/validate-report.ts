@@ -286,11 +286,11 @@ const sorted = (values: readonly string[]) => JSON.stringify([...values].sort())
  * `exact`: the report runs exactly the required cases in every required
  * engine; the in-tree checks use it, judging a report with that tree's own
  * policy. `superset`: every required case must still be present, so a
- * removed or renamed case fails, but the report may add cases; the
- * publisher uses it, because it judges a pull request's report with main's
- * policy, which cannot yet name the cases that pull request adds. An added
- * case is held to shape only: it must be a `<file>.spec.ts::<title>` name,
- * run in every engine, and pass every per-test check below.
+ * removed or renamed case fails, but the report may add cases. The
+ * publisher uses `superset`, because it judges a pull request's report with
+ * main's policy, which cannot yet name the cases that pull request adds. An
+ * added case is held to shape only: it must be a `<file>.spec.ts::<title>`
+ * name, run in every engine, and pass every per-test check below.
  */
 export type Matrix = "exact" | "superset";
 

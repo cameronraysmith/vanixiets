@@ -2,22 +2,25 @@
 # on every change to the module.
 #
 # One systemd-nspawn container on a builder advertising uid-range runs
-# PostgreSQL with magnetite's package, two databases from
-# `ensureDatabases`, one owned by a role of its own, and the module with its
-# restic repository overridden to the local path /var/lib/restic-test and a
-# fixed password. The script dumps every database by hand, so an older dump
-# exists, inserts a sentinel row, starts restic-backups-postgresql.service
-# alone, records the row counts, drops both databases and the role, restores
-# the latest snapshot with the job's wrapper `restic-postgresql`, loads
-# globals.sql and then each dump, and compares.
+# PostgreSQL with magnetite's package and the module. PostgreSQL has two
+# databases from `ensureDatabases`, one owned by a role of its own. The
+# module's restic repository is overridden to the local path
+# /var/lib/restic-test and a fixed password. The script dumps every database
+# by hand, so an older dump exists, inserts a sentinel row, starts
+# restic-backups-postgresql.service alone and records the row counts. It then
+# drops both databases and the role, restores the latest snapshot with the
+# job's wrapper `restic-postgresql`, loads globals.sql and then each dump, and
+# compares.
 #
-# What it establishes: the job's prepare step dumps every database before
-# restic reads the files, so the snapshot holds the sentinel written after
-# the older dump; the snapshot holds exactly the dump files and globals.sql;
-# globals.sql loads with one error, the postgres role that exists; a
-# `pg_dump -C` dump restores its database and its rows after the roles are
-# loaded; a successful run writes the last-success series to its record
-# under /var/lib and into node_exporter's textfile directory.
+# What it establishes:
+#   - the job's prepare step dumps every database before restic reads the
+#     files, so the snapshot holds the sentinel written after the older dump;
+#   - the snapshot holds exactly the dump files and globals.sql;
+#   - globals.sql loads with one error, the postgres role that exists;
+#   - a `pg_dump -C` dump restores its database and its rows after the roles
+#     are loaded;
+#   - a successful run writes the last-success series to its record under
+#     /var/lib and into node_exporter's textfile directory.
 #
 # postgresql-backup-restore-prepare-starts-no-dumps runs the same script on
 # the job with no prepare step, so restic reads the older dumps: it passes

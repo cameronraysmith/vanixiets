@@ -11,21 +11,25 @@
 # directories; a remote skill can be needed, its own needs are not read.
 # EXCEPTIONS is /dev/null.
 #
-# prose, run by checks.x86_64-linux.skill-references, so that an unfinished
-# rename blocks a merge and not a home activation: in every Markdown file under
-# the DIRs, a name in backticks must be in NAMES when it either starts with a
-# prefix only skills carry (skillPrefixes) or is hyphenated and stands directly
-# before or after the word "skill". EXCEPTIONS lists the names allowed to
-# dangle, one "name: reason" per line; an entry that excuses nothing is an error.
+# The mode prose is run by checks.x86_64-linux.skill-references, so that an
+# unfinished rename blocks a merge and not a home activation. In every Markdown
+# file under the DIRs, a name in backticks must be in NAMES when it either
+# starts with a prefix only skills carry (skillPrefixes) or is hyphenated and
+# stands directly before or after the word "skill". EXCEPTIONS lists the names
+# allowed to dangle, one "name: reason" per line; an entry that excuses nothing
+# is an error.
 #
 # Neither mode reads fenced code blocks, which hold examples.
 #
-# Not caught in prose: a name in a fenced block; a name without backticks; a
-# name with neither a prefix nor the word "skill" beside it on the same line,
-# which covers most names starting with jj-, git-, nix-, session- or openspec-,
-# prefixes that commands and packages carry too; a one-word name; a name that is
-# only part of a path; and a reference to a section or file that the named skill
-# no longer has.
+# Not caught in prose:
+#   - a name in a fenced block;
+#   - a name without backticks;
+#   - a name with neither a prefix nor the word "skill" beside it on the same
+#     line, which covers most names starting with jj-, git-, nix-, session- or
+#     openspec-, prefixes that commands and packages carry too;
+#   - a one-word name;
+#   - a name that is only part of a path;
+#   - a reference to a section or file that the named skill no longer has.
 #
 # The build runs the cases below, so a program that fails them is never used.
 {
