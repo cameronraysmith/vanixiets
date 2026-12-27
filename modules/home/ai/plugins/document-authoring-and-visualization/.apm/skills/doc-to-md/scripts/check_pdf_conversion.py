@@ -1,25 +1,37 @@
 """Check the markdown a PDF converter wrote for text that is lost or changed.
 
-  check_pdf_conversion.py --markdown <md> --pdf-text <pdftotext of the PDF>
+  check_pdf_conversion.py --markdown <md> --pdf <the PDF>
+                          --pdf-text <pdftotext of the PDF>
+                          --pdf-images <pdfinfo -f 1 -l -1, then pdfimages -list>
 
 Prints one line per measure, then the places a reader has to compare:
 
+  scanned pages=<n> of <n>: <page or range> ...
   pages judged=<n> lowest=<share> floor=<floor> below=<n>: <page> (<share>) ...
   equation numbers pdf=<n> missing=<n>: (<number>) ...
   filler=<n>: line <line> ...
+  illegible=<n>: line <line> ...
   sub-panels not judged, in an image=<n>: Figure <number> (<letters>) ...
   look at these=<n>
     <what may have changed>: <where>
-  result=<failed: measures | not checked until the places above are compared | passed>
+  result=<failed: measures | not checked ... | passed>
 
-Exit status: 1 when a measure failed, 3 when none failed but places are left to
-compare, 0 when neither.
+Exit status: 1 when a measure failed, whatever else there is; 3 when none
+failed but places are left to compare or a page is scanned; 0 when neither;
+2 when the input cannot be used, as a PDF that is only a git-lfs pointer.
+
+A page counts as scanned when its images together cover most of it. The text
+layer of such a page is itself read by OCR, so the other measures compare one
+reading with another: they can name what is lost, but no score shows that a
+symbol, a letter or an index is right. One scanned page is enough to end
+without a pass. A figure that fills its page counts too, since nothing tells
+it from a scanned page that has no text layer.
 
 Pages scores each page of the PDF by itself: the share of the three-word
 sequences in its lines of prose that the markdown holds. Running heads and
 pages with too little prose are left out, so a lost page of formulas, code or
 figures shows only in its equation numbers, if at all. A PDF whose text has no
-page to judge, such as a scan, is left to the reader.
+page to judge is left to the reader.
 
 Equation numbers are those that stand alone in a line of the PDF's text; each
 must number something in the markdown, as \\tag{7} or as (7) at the end of a
@@ -29,6 +41,10 @@ missing too. Two series, as of a paper and its supplement, count as one.
 Filler is what a converter writes when it loses its place in a formula: a long
 run of \\quad, or a line break of HTML in a displayed formula. The length of a
 line is no sign of it, since paragraphs and tables are longer.
+
+Illegible is a mark such as [illegible] that a converter writes in place of
+text it could not read, or a replacement character, where the markdown has
+more of them than the PDF's text.
 
 To look at are signs of a change that only the PDF can settle:
 - symbols: the markdown has fewer harpoons or element-of signs than the PDF's
@@ -40,7 +56,9 @@ To look at are signs of a change that only the PDF can settle:
 
 import argparse
 import collections
+import pathlib
 import re
+import shlex
 import sys
 
 from check_latex_conversion import listing, markdown_words, normalise, pdf_pages, words
@@ -51,6 +69,9 @@ MIN_PAGE_SEQUENCES = 15
 PROSE_TOKENS = 7
 PROSE_SHARE = 0.85
 QUAD_RUN = 10
+SCANNED_AREA = 0.8
+LFS_POINTER = b"version https://git-lfs"
+LFS_POINTER_SIZE = 200
 
 PROSE_TOKEN = re.compile(r"[(\"'\u201c\u2018]?(?:[^\W\d_]{2,}(?:[-'\u2019][^\W\d_]+)*|[aAI])[-,.;:)\"'\u201d\u2019?!]*")
 EQUATION_NUMBER = re.compile(r"(?m)^\((\d{1,3})\)$")
@@ -75,6 +96,11 @@ IMAGE = re.compile(r"!\[|<(?:img|embed)\b")
 BOLD_LABEL = re.compile(r"\s*\*\*\(?([a-z])[a-z]?\)?\*\*(?!\w)", re.IGNORECASE)
 DISPLAYED = re.compile(r"\$\$.*?\$\$", re.DOTALL)
 HTML_BREAK = re.compile(r"<br\s*/?>")
+ILLEGIBLE = re.compile(
+    r"[\[(<]\s*(?:illegible|unreadable|unintelligible|indecipherable)\b[^\])>\n]*[\])>]|\[(?:unclear|garbled|\?+)\\?\]|\ufffd",
+    re.IGNORECASE,
+)
+PAGE_SIZE = re.compile(r"(?m)^Page\s+(\d+) size:\s+([\d.]+) x ([\d.]+) pts")
 
 
 def line_of(text, position):
@@ -131,6 +157,58 @@ def filler(markdown):
     found = sorted({line_of(markdown, place) for place in places})
     print(f"filler={len(found)}:{listing([f'line {n}' for n in found])}")
     return not found
+
+
+def illegible(markdown, pdf_text):
+    found = [line_of(markdown, match.start()) for match in ILLEGIBLE.finditer(markdown)]
+    more = len(found) > len(ILLEGIBLE.findall(pdf_text))
+    print(f"illegible={len(found) if more else 0}:{listing([f'line {n}' for n in found]) if more else ''}")
+    return not more
+
+
+def lfs_pointer(path):
+    """Whether the file is what git-lfs leaves for one it has not downloaded."""
+    with open(path, "rb") as f:
+        start = f.read(LFS_POINTER_SIZE)
+    return len(start) < LFS_POINTER_SIZE and start.startswith(LFS_POINTER)
+
+
+def lfs_pull(path):
+    """The command that downloads the file, run from anywhere; git-lfs reads
+    the path from the top of the repository."""
+    path = pathlib.Path(path).resolve()
+    top = next((folder for folder in path.parents if (folder / ".git").exists()), path.parent)
+    return f"git -C {shlex.quote(str(top))} lfs pull --include={shlex.quote(str(path.relative_to(top)))}"
+
+
+def ranges(sorted_pages):
+    """Ascending page numbers as 3 and 41-80."""
+    spans = []
+    for page in sorted_pages:
+        if spans and page == spans[-1][1] + 1:
+            spans[-1][1] = page
+        else:
+            spans.append([page, page])
+    return " ".join(str(first) if first == last else f"{first}-{last}" for first, last in spans)
+
+
+def scanned(pdf_images):
+    """The pages covered by images, as text; None without page sizes."""
+    areas = {int(page): float(width) * float(height) for page, width, height in PAGE_SIZE.findall(pdf_images)}
+    if not areas:
+        return None
+    covered = collections.Counter()
+    for line in pdf_images.splitlines():
+        # page num type width height ... x-ppi y-ppi size ratio
+        row = line.split()
+        if len(row) < 14 or row[2] not in ("image", "stencil") or not row[0].isdigit():
+            continue
+        across, down = float(row[-4]), float(row[-3])
+        if across and down:
+            covered[int(row[0])] += (float(row[3]) / across) * (float(row[4]) / down) * 72 * 72
+    found = sorted(page for page, area in areas.items() if covered[page] >= SCANNED_AREA * area)
+    print(f"scanned pages={len(found)} of {len(areas)}:{' ' + ranges(found) if found else ''}")
+    return ranges(found)
 
 
 def numbers(lines):
@@ -214,19 +292,27 @@ def sub_panels(markdown):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--markdown", required=True)
+    parser.add_argument("--pdf", required=True)
     parser.add_argument("--pdf-text", required=True)
+    parser.add_argument("--pdf-images", required=True)
     args = parser.parse_args()
+    if lfs_pointer(args.pdf):
+        parser.error(f"{args.pdf} is a git-lfs pointer, not the PDF; download it with: {lfs_pull(args.pdf)}")
 
     def read(path):
         with open(path, encoding="utf-8", errors="replace") as f:
             return normalise(f.read())
 
     markdown, pdf_text = read(args.markdown), read(args.pdf_text)
+    scan = scanned(read(args.pdf_images))
+    if scan is None:
+        parser.error(f"{args.pdf_images} has no page sizes; write it with pdfinfo -f 1 -l -1 and pdfimages -list")
     pages_kept, unjudged = pages(markdown, pdf_text)
     measures = {
         "pages": pages_kept,
         "equation numbers": equation_numbers(markdown, pdf_text),
         "filler": filler(markdown),
+        "illegible": illegible(markdown, pdf_text),
     }
     hints = unjudged + sub_panels(markdown) + symbols(markdown, pdf_text) + diagrams(markdown)
     print(f"look at these={len(hints)}")
@@ -236,6 +322,9 @@ def main():
     if failed:
         print(f"result=failed: {', '.join(failed)}")
         return 1
+    if scan:
+        print(f"result=not checked: scanned pages {scan}, where the scores mean little; compare each with its image")
+        return 3
     if hints:
         print("result=not checked until the places above are compared with the PDF")
         return 3

@@ -26,6 +26,7 @@ It stands apart because of its evidence: it speaks of the world, so no program c
 | L6, evolution | When a type changes, the operations that are kept give the same before and after the function `m` from old values to new ones: `m ∘ f = f′ ∘ m` | [`../SKILL.md`](../SKILL.md#stored-data), check 4; the test on a migrated table is in `preferences-schema-versioning` |
 
 L5 alone holds for a store that keeps nothing, so it says something only together with L4.
+`abs` gives nothing for a stored value that breaks the type's rules, so L5 also says that every operation keeps them; a refusal counts as a result.
 L6 compares two contracts of which neither refines the other: the new one chooses what an old value means, and the law says only that the kept operations respect that choice.
 
 ## A licence to compute it another way
@@ -37,7 +38,7 @@ Each of these laws names a property that is shown first; after that a cheaper or
 |---|---|---|---|
 | L7, change | Update a result instead of computing it again | The update gives what the full computation gives: `f (x + Δ) = f x + f_Δ (x, Δ)` | `preferences-workflow-orchestration-algebra`, `03-fp-discipline-and-enforcement.md` |
 | L8, parts | Split the work | The function of the whole is the combination of the functions of its parts, and of nothing the neutral value: `f (x · y) = f x ⊗ f y` | `preferences-theoretical-foundations`, rules 3 and 4 |
-| L9, retry | Deliver or run again | A message whose key was already accepted changes nothing, whatever came between | `preferences-distributed-systems`, "Repeated messages" |
+| L9, retry | Deliver or run again | A message's key is recorded in the same step as its effect and kept as long as a repeat can arrive; once it is accepted, the message changes nothing, whatever came between | `preferences-distributed-systems`, "Repeated messages" |
 | L10, rebuild | Use a stored result again | The key is complete: whether a result is one that the contract allows depends on nothing outside the contract, the versions of code and inputs, the parameters and the seed | `preferences-workflow-orchestration-algebra`, `04-durable-workflows-and-ledger.md` |
 
 L8 is a property of the definition itself, which many functions lack, a median for one; it is tested before the work is split.

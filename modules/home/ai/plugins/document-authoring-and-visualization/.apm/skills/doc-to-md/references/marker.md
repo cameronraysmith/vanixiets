@@ -53,11 +53,13 @@ If a supplement PDF exists, run it the same way (background, then commit):
 cd <repo-dir> && uv run marker_single pdfs/<supplement>.pdf --output_dir ./ --output_format markdown
 ```
 
-Then check each result against its PDF; exit status 1 means that something is lost, and 3 that the places it lists have to be compared with the PDF:
+Then check each result against its PDF; exit status 1 means that something is lost, and 3 that the places and the scanned pages it lists have to be compared with the PDF:
 
 ```bash
 mkdir -p /tmp/doc-to-md && pdftotext pdfs/<file>.pdf /tmp/doc-to-md/<file>.txt
-python3 <skill-dir>/scripts/check_pdf_conversion.py --markdown <output-dir>/<file>.md --pdf-text /tmp/doc-to-md/<file>.txt; echo "check=$?"
+{ pdfinfo -f 1 -l -1 pdfs/<file>.pdf; pdfimages -list pdfs/<file>.pdf; } > /tmp/doc-to-md/<file>.images
+python3 <skill-dir>/scripts/check_pdf_conversion.py --markdown <output-dir>/<file>.md --pdf pdfs/<file>.pdf \
+  --pdf-text /tmp/doc-to-md/<file>.txt --pdf-images /tmp/doc-to-md/<file>.images; echo "check=$?"
 ```
 
 ## Marker troubleshooting on macOS Apple Silicon

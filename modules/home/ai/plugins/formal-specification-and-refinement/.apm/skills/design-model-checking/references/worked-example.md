@@ -16,131 +16,244 @@ A record that says "pending" is therefore tried again.
 
 ## The model
 
-One file holds the first design, the three remedies and a planted fault; `Design` picks one of them.
-Save it as `Pending.tla`.
+One file holds the first design, the three remedies, two planted faults and all runs; `design` picks one of the variants at each run.
+Save it as `Pending.lean`.
 
-```tla
------------------------------- MODULE Pending ------------------------------
-\* One request: record it as pending, send it to a receiver, record it as done.
-\* Describes: the design "handling one request"; no code yet.
-\* Bounds: one request, the processes in Procs, at most MaxCrash crashes.
-\* Leaves out: a store that fails or answers unclearly, a request that is lost
-\* on the way or arrives late, and a receiver that forgets a key it has seen.
-\* Assumes: each step below is indivisible, and a crashed process starts again.
-EXTENDS Naturals
-CONSTANTS Procs, Design, MaxCrash
-ASSUME Design \in {"retry", "claim", "key", "guarded", "doneFirst"}
+```lean
+module
 
-VARIABLES
-  rec,      \* the stored record; survives a crash
-  effects,  \* how often the receiver has carried the request out
-  pc,       \* the next step of each process; lost in a crash
-  crashes   \* crashes so far
-vars == <<rec, effects, pc, crashes>>
+public import Veil
 
-Init == /\ rec = "none" /\ effects = 0 /\ crashes = 0
-        /\ pc = [p \in Procs |-> "read"]
+/-! # One request: record it as pending, send it to a receiver, record it as done
 
-Goto(p, step) == pc' = [pc EXCEPT ![p] = step]
+Describes: the design "handling one request"; no code yet.
+Bounds: one request, the processes of the type `proc`, at most `maxCrash` crashes.
+Leaves out: a store that fails or answers unclearly, a request that is lost on the way or
+arrives late, and a receiver that forgets a key it has seen.
+Assumes: each action below is indivisible, and a crashed process starts again.
+-/
 
-\* Every design but "claim" reads first and writes in a later step, so a slow
-\* process may write on the strength of an old reading.
-Read(p) ==
-  /\ pc[p] = "read" /\ Design # "claim"
-  /\ Goto(p, IF rec = "done" THEN "end" ELSE "write")
-  /\ UNCHANGED <<rec, effects, crashes>>
+veil module Pending
 
-\* "guarded": writing "pending" and seeing that the record is not "done" are
-\* one step, so an old reading does no harm.
-Write(p) ==
-  /\ pc[p] = "write"
-  /\ IF Design = "guarded" /\ rec = "done"
-       THEN rec' = rec /\ Goto(p, "end")
-       ELSE rec' = "pending" /\ Goto(p, IF Design = "doneFirst" THEN "finish" ELSE "send")
-  /\ UNCHANGED <<effects, crashes>>
+type proc
+enum record = {absent, pending, done}
+enum step = {read, write, send, finish, ended, down}
+-- the first design, its three remedies, and two planted faults
+enum variant = {retry, claim, key, guarded, doneFirst, noRestart}
 
-\* "claim": create the record in one step; whoever finds one stops.
-Claim(p) ==
-  /\ pc[p] = "read" /\ Design = "claim"
-  /\ IF rec = "none" THEN rec' = "pending" /\ Goto(p, "send")
-                     ELSE rec' = rec /\ Goto(p, "end")
-  /\ UNCHANGED <<effects, crashes>>
+immutable individual design : variant
+immutable individual maxCrash : Nat
 
-\* "key" and "guarded": the request carries its own key, and the receiver
-\* ignores a key it has already carried out.
-Send(p) ==
-  /\ pc[p] = "send"
-  /\ effects' = IF Design \in {"key", "guarded"} /\ effects > 0 THEN effects ELSE effects + 1
-  /\ Goto(p, IF Design = "doneFirst" THEN "end" ELSE "finish")
-  /\ UNCHANGED <<rec, crashes>>
+individual entry : record        -- the stored record; survives a crash
+individual effects : Nat       -- how often the receiver has carried the request out
+individual crashes : Nat       -- crashes so far
+function pc : proc → step      -- the next step of each process; lost in a crash
 
-Finish(p) ==
-  /\ pc[p] = "finish"
-  /\ rec' = "done"
-  /\ Goto(p, IF Design = "doneFirst" THEN "send" ELSE "end")
-  /\ UNCHANGED <<effects, crashes>>
+#gen_state
 
-Crash(p) ==
-  /\ crashes < MaxCrash /\ pc[p] \notin {"end", "down"}
-  /\ crashes' = crashes + 1
-  /\ Goto(p, "down")
-  /\ UNCHANGED <<rec, effects>>
+after_init {
+  entry := absent
+  effects := 0
+  crashes := 0
+  pc P := read
+}
 
-Restart(p) ==
-  /\ pc[p] = "down"
-  /\ Goto(p, "read")
-  /\ UNCHANGED <<rec, effects, crashes>>
+-- Every design but `claim` reads first and writes in a later step, so a slow process may
+-- write on the strength of an old reading.
+action Read (p : proc) {
+  require pc p = read ∧ design ≠ claim
+  pc p := if entry = done then ended else write
+}
 
-Step(p) == Read(p) \/ Write(p) \/ Claim(p) \/ Send(p) \/ Finish(p) \/ Restart(p)
+-- `guarded`: writing "pending" and seeing that the record is not "done" are one step.
+action Write (p : proc) {
+  require pc p = write
+  if design = guarded ∧ entry = done then
+    pc p := ended
+  else
+    entry := pending
+    pc p := if design = doneFirst then finish else send
+}
 
-\* Ending is allowed; any other state without a next step is a deadlock.
-AllEnded == (\A p \in Procs : pc[p] = "end") /\ UNCHANGED vars
+-- `claim`: create the record in one step; whoever finds one stops.
+action Claim (p : proc) {
+  require pc p = read ∧ design = claim
+  if entry = absent then
+    entry := pending
+    pc p := send
+  else
+    pc p := ended
+}
 
-Next == (\E p \in Procs : Step(p) \/ Crash(p)) \/ AllEnded
+-- `key` and `guarded`: the request carries its own key, and the receiver ignores a key it
+-- has already carried out.
+action Send (p : proc) {
+  require pc p = send
+  if ¬ ((design = key ∨ design = guarded) ∧ effects > 0) then
+    effects := effects + 1
+  pc p := if design = doneFirst then ended else finish
+}
 
-\* A process that can take a step takes one eventually. A crash need not happen.
-Spec == Init /\ [][Next]_vars /\ \A p \in Procs : WF_vars(Step(p))
+action Finish (p : proc) {
+  require pc p = finish
+  entry := done
+  pc p := if design = doneFirst then send else ended
+}
 
-\* Requirement R1: the request is never carried out twice.
-AtMostOnce == effects <= 1
-\* Requirement R2: a request recorded as done has been carried out.
-DoneMeansSent == rec = "done" => effects >= 1
-\* Requirement R3: at some time the request is recorded as done.
-Finishes == <>(rec = "done")
-\* Requirement R4: a request recorded as done is never recorded as pending again.
-DoneIsFinal == [][rec = "done" => rec' = "done"]_vars
-\* No promise: the first formula for R3 and R4, kept because it misses R4.
-SettlesDone == <>[](rec = "done")
-=============================================================================
+action Crash (p : proc) {
+  require crashes < maxCrash ∧ pc p ≠ ended ∧ pc p ≠ down
+  crashes := crashes + 1
+  pc p := down
+}
+
+action Restart (p : proc) {
+  require pc p = down ∧ design ≠ noRestart
+  pc p := read
+}
+
+-- Any other state without a next step is reported as a deadlock.
+termination [allEnded] ∀ p, pc p = ended
+
+-- Requirement R1: the request is never carried out twice.
+safety [AtMostOnce] effects ≤ 1
+-- Requirement R2: a request recorded as done has been carried out.
+safety [DoneMeansSent] entry = done → effects ≥ 1
+
+-- Requirement R3: at some time the request is recorded as done. A process that can take a
+-- step takes one eventually; a crash need not happen.
+temporal [Finishes]
+  (∀ p, 𝒲ℱ (Read p)) ∧ (∀ p, 𝒲ℱ (Write p)) ∧ (∀ p, 𝒲ℱ (Claim p)) ∧ (∀ p, 𝒲ℱ (Send p)) ∧
+  (∀ p, 𝒲ℱ (Finish p)) ∧ (∀ p, 𝒲ℱ (Restart p)) →
+    ◇ ⌜ entry = done ⌝
+-- Requirement R4: a request recorded as done is never recorded as pending again.
+temporal [DoneIsFinal] □ (⌜ entry = done ⌝ → ◯ ⌜ entry = done ⌝)
+-- No promise: the first formula for R3 and R4, kept because it misses R4.
+temporal [SettlesDone]
+  (∀ p, 𝒲ℱ (Read p)) ∧ (∀ p, 𝒲ℱ (Write p)) ∧ (∀ p, 𝒲ℱ (Claim p)) ∧ (∀ p, 𝒲ℱ (Send p)) ∧
+  (∀ p, 𝒲ℱ (Finish p)) ∧ (∀ p, 𝒲ℱ (Restart p)) →
+    ◇ □ ⌜ entry = done ⌝
+
+#gen_spec
+
+/-! ## The runs
+
+A run that finds something else than what is written above it is an error, so building this
+file is the check. -/
+
+-- The first design: a crash alone breaks it, and two processes alone.
+
+/-- error: ❌ Violation: safety_failure (violates: AtMostOnce) -/
+#guard_msgs (substring := true) in
+#model_check interpreted { proc := Fin 1 } { design := retry, maxCrash := 2 }
+
+/-- error: ❌ Violation: safety_failure (violates: AtMostOnce) -/
+#guard_msgs (substring := true) in
+#model_check interpreted { proc := Fin 2 } { design := retry, maxCrash := 0 }
+
+-- The first remedy keeps R1 and R2 and breaks R3.
+
+/-- info: ✅ No violation (explored 87 states) -/
+#guard_msgs (substring := true) in
+#model_check interpreted { proc := Fin 2 } { design := claim, maxCrash := 2 }
+
+/-- error: ❌ Violation: liveness_failure (violates: Finishes) -/
+#guard_msgs (substring := true) in
+#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := claim, maxCrash := 2 }
+
+-- The second remedy breaks R4, which the formula written first does not see.
+
+/-- info: ✅ No violation (explored 168 states) -/
+#guard_msgs (substring := true) in
+#model_check interpreted { proc := Fin 2 } { design := key, maxCrash := 2 }
+
+/-- info: ✅ No liveness violation (checked 1 properties, explored 168 product states) -/
+#guard_msgs (substring := true) in
+#temporal_check [SettlesDone] interpreted { proc := Fin 2 } { design := key, maxCrash := 2 }
+
+/-- error: ❌ Violation: liveness_failure (violates: DoneIsFinal) -/
+#guard_msgs (substring := true) in
+#temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := key, maxCrash := 0 }
+
+-- The third remedy keeps all four.
+
+/-- info: ✅ No violation (explored 144 states) -/
+#guard_msgs (substring := true) in
+#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+
+/-- info: ✅ No liveness violation (checked 1 properties, explored 141 product states) -/
+#guard_msgs (substring := true) in
+#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+
+/-- info: ✅ No liveness violation (checked 1 properties, explored 161 product states) -/
+#guard_msgs (substring := true) in
+#temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 2 }
+
+/-- info: ✅ No violation (explored 703 states) -/
+#guard_msgs (substring := true) in
+#model_check interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2 }
+
+/-- info: ✅ No liveness violation (checked 1 properties, explored 658 product states) -/
+#guard_msgs (substring := true) in
+#temporal_check [Finishes] interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2 }
+
+/-- info: ✅ No liveness violation (checked 1 properties, explored 892 product states) -/
+#guard_msgs (substring := true) in
+#temporal_check [DoneIsFinal] interpreted { proc := Fin 3 } { design := guarded, maxCrash := 2 }
+
+/-- info: ✅ No violation (explored 205 states) -/
+#guard_msgs (substring := true) in
+#model_check interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3 }
+
+/-- info: ✅ No liveness violation (checked 1 properties, explored 201 product states) -/
+#guard_msgs (substring := true) in
+#temporal_check [Finishes] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3 }
+
+/-- info: ✅ No liveness violation (checked 1 properties, explored 229 product states) -/
+#guard_msgs (substring := true) in
+#temporal_check [DoneIsFinal] interpreted { proc := Fin 2 } { design := guarded, maxCrash := 3 }
+
+-- The planted fault for R2.
+
+/-- error: ❌ Violation: safety_failure (violates: DoneMeansSent) -/
+#guard_msgs (substring := true) in
+#model_check interpreted { proc := Fin 2 } { design := doneFirst, maxCrash := 2 }
+
+-- The planted fault for the end of a run: a crashed process never starts again.
+
+/-- error: ❌ Violation: deadlock -/
+#guard_msgs (substring := true) in
+#model_check interpreted { proc := Fin 1 } { design := noRestart, maxCrash := 1 }
+
+end Pending
 ```
 
-The design that is to hold is checked for every promise; this is `guarded.cfg`:
+Two small files stand beside it.
+`lean-toolchain` has the one line `leanprover/lean4:v4.36.0`, and this is `lakefile.toml`:
 
-```
-SPECIFICATION Spec
-CONSTANTS
-  Procs = {p1, p2}
-  Design = "guarded"
-  MaxCrash = 2
-INVARIANTS AtMostOnce DoneMeansSent
-PROPERTIES Finishes DoneIsFinal
+```toml
+name = "pending"
+defaultTargets = ["Pending"]
+
+[[require]]
+name = "veil"
+git = "https://github.com/verse-lab/veil"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "Pending"
 ```
 
-A configuration that is meant to fail lists only the promise it breaks, because a run stops at the first broken one.
-So `retry.cfg` has `Design = "retry"` and, in place of the last two lines, `INVARIANT AtMostOnce`.
-In the same way, `doneFirst.cfg` lists `INVARIANT DoneMeansSent`, `claim.cfg` lists `PROPERTY Finishes`, and `key.cfg` lists `PROPERTY DoneIsFinal`.
-For the rows below with other numbers, change `Procs`, for instance to `{p1}`, or `MaxCrash`, and nothing else.
+Then `lake build` in that directory is the whole check; `SKILL.md`, "What a project needs", says what must be there before the first build.
+
+The design that is to hold is checked for every promise: one `#model_check` for the two `safety` promises, and one `#temporal_check` for each `temporal` promise.
+A run that is meant to fail has the promise it must break in the message above it.
+For other bounds, change `Fin 2`, for instance to `Fin 1`, or `maxCrash`, and what the run must find.
 
 ## The results
 
-Run with tlx 0.3.3 (`-tlc`) and with Java TLC from TLA+ tools 1.7.4, which calls itself "TLC2 Version 2.19".
-Both gave the same verdict in every row, and the same number of distinct states, which the table gives where the search went to its end.
-`SKILL.md`, "Tools", has the two commands; for `guarded.cfg` both print:
-
-```
-Model checking completed. No error has been found.
-382 states generated, 144 distinct states found, 0 states left on queue.
-```
+Run with Veil at its tag `v4.36.0` on Lean 4.36.0.
+The number of distinct states comes from `#model_check`, and the table gives it where that search went to its end.
+Two rows, `retry` with two processes and two crashes and `key` with `DoneIsFinal` at the same bounds, were run besides those in the file, which has the smaller bounds that already show the fault.
 
 | Design | Processes, crashes | Verdict | Distinct states |
 |---|---|---|---|
@@ -149,73 +262,85 @@ Model checking completed. No error has been found.
 | `retry` | 2, 0 | `AtMostOnce` is broken | stopped at the fault |
 | `claim`, the first remedy | 2, 2 | `Finishes` is broken | 87 |
 | `key`, the second remedy, with `AtMostOnce`, `DoneMeansSent` and `SettlesDone` | 2, 2 | all three hold | 168 |
-| `key` | 2, 2 | `DoneIsFinal` is broken | stopped at the fault |
-| `key` | 2, 0 | `DoneIsFinal` is broken | stopped at the fault |
+| `key` | 2, 2 | `DoneIsFinal` is broken | not printed |
+| `key` | 2, 0 | `DoneIsFinal` is broken | not printed |
 | `guarded`, the third remedy | 2, 2 | all promises hold | 144 |
 | `guarded` | 3, 2 | all promises hold | 703 |
 | `guarded` | 2, 3 | all promises hold | 205 |
 | `doneFirst`, a planted fault | 2, 2 | `DoneMeansSent` is broken | stopped at the fault |
+| `noRestart`, a planted fault | 1, 1 | deadlock | stopped at the fault |
+
+Three deliberate errors show that the check itself can fail.
+With 145 in place of 144 as the expected number of states, or 0 in place of 141 as the expected number of product states, `lake build` ends with status 1 and "Docstring on `#guard_msgs` does not match generated message".
+With the rule of `guarded` damaged, so that a process stops when there is no record and no longer when the record is "done", it ends with status 1 and names `Finishes` as broken at all three bounds.
+With the `termination` clause taken away, the run of `noRestart` reports "✅ No violation (explored 8 states)" in place of the deadlock, and the build ends with status 1.
 
 **The first design fails.**
-With one process, tlx prints nine states; these are three of them:
+With two processes and two crashes, Veil prints seven states; these are the last four:
 
+```text
+❌ Violation: safety_failure (violates: AtMostOnce)
+  State 3 (via Send(p=0)):
+    entry = pending
+    effects = 1
+    crashes = 0
+    pc = {0 ↦ finish, 1 ↦ read}
+  State 4 (via Read(p=1)):
+    entry = pending
+    effects = 1
+    crashes = 0
+    pc = {0 ↦ finish, 1 ↦ write}
+  State 5 (via Write(p=1)):
+    entry = pending
+    effects = 1
+    crashes = 0
+    pc = {0 ↦ finish, 1 ↦ send}
+  State 6 (via Send(p=1)):
+    entry = pending
+    effects = 2
+    crashes = 0
+    pc = {0 ↦ finish, 1 ↦ finish}
 ```
-Error: Invariant AtMostOnce is violated.
-State 4: <Send(p1) line 50, col 3 to line 53, col 31 of module Pending>
-/\ effects = 1
-/\ crashes = 0
-/\ rec = "pending"
-/\ pc = (p1 :> "finish")
 
-State 5: <Crash(p1) line 62, col 3 to line 65, col 31 of module Pending>
-/\ effects = 1
-/\ crashes = 1
-/\ rec = "pending"
-/\ pc = (p1 :> "down")
-
-State 9: <Send(p1) line 50, col 3 to line 53, col 31 of module Pending>
-/\ effects = 2
-/\ crashes = 1
-/\ rec = "pending"
-/\ pc = (p1 :> "finish")
-```
-
-In the design's words: the program sends the request and crashes before it writes "done"; it starts again, finds "pending", and sends once more.
+In the design's words: the second process finds the "pending" of the first, which is still at work, takes it for a crashed attempt and sends as well.
+No crash is needed.
+The run with one process fails too: the program sends the request and crashes before it writes "done"; it starts again, finds "pending", and sends once more.
 "Pending" cannot tell "not yet sent" from "sent, but not yet recorded".
-The run without crashes fails too: the second process finds the "pending" of the first, which is still at work, takes it for a crashed attempt and sends as well.
 The run with one process shows that a lock between processes would not be enough.
 
 **The first remedy fails as well.**
 In `claim`, a process creates the record in one step, and whoever finds a record stops.
-Now `AtMostOnce` holds, but `Finishes` is broken: in TLC's trace, a process creates the record and crashes before it sends, and every later start finds "pending" and stops.
+Now `AtMostOnce` holds, but `Finishes` is broken: a process may create the record and crash before it sends, and every later start finds "pending" and stops.
 The request is never carried out.
-Checked for the two invariants alone, this remedy passes in both checkers, so the fault shows only because one promise says that something happens in the end.
-The trace of tlx crashes after the send instead: the two may show different orders for the same broken promise.
+Checked for the two `safety` promises alone, this remedy passes, so the fault shows only because one promise says that something happens in the end.
 
 **The second remedy seemed to hold.**
 In `key`, every attempt carries the same key, which belongs to the request and not to the attempt, and the receiver carries out each key once.
 Trying again then carries nothing out twice, so the design may keep doing it.
 
-At first R3 and R4 were one sentence, "the request ends recorded as done, and stays so", with the formula `<>[](rec = "done")`, which is `SettlesDone` in the model.
+At first R3 and R4 were one sentence, "the request ends recorded as done, and stays so", with the formula `◇ □ ⌜ entry = done ⌝`, which is `SettlesDone` in the model.
 `key` passed it.
 But the formula says only that from some moment on the record is always "done", and it allows the record to go from "done" back to "pending" before that moment.
 The sentence was meant to forbid this.
-Split into two promises, each with a formula that says the same as its sentence, the design fails `DoneIsFinal`; these are the last two of seven states from tlx:
+Split into two promises, each with a formula that says the same as its sentence, the design fails `DoneIsFinal`.
+Veil prints a beginning of nine states and a loop, and does not name the steps; these are two states of the beginning:
 
+```text
+❌ Violation: liveness_failure (violates: DoneIsFinal)
+  Stem:
+    State 5:
+      crashes = 0
+      effects = 1
+      entry = done
+      pc = {0 ↦ ended, 1 ↦ write}
+    State 6:
+      crashes = 0
+      effects = 1
+      entry = pending
+      pc = {0 ↦ ended, 1 ↦ send}
 ```
-Error: Action property DoneIsFinal is violated.
-State 6: <Finish(p1) line 56, col 3 to line 59, col 35 of module Pending>
-/\ effects = 1
-/\ crashes = 0
-/\ rec = "done"
-/\ pc = (p1 :> "end" @@ p2 :> "write")
 
-State 7: <Write(p2) line 34, col 3 to line 38, col 35 of module Pending>
-/\ effects = 1
-/\ crashes = 0
-/\ rec = "pending"
-/\ pc = (p1 :> "end" @@ p2 :> "send")
-```
+The next step of process 1 goes from `write` to `send`, so the step between them is its `Write`.
 
 In the design's words: the second process read the record before the first one finished, was slow, and now writes "pending" over "done".
 No crash is needed.

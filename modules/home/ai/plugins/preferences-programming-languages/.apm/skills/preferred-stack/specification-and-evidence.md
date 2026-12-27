@@ -9,7 +9,7 @@ How far to verify a promise is decided for each promise, in `preferences-validat
 | Comparing code with the specification | proptest, on the cases the Lean functions run on | Ready | Generated cases reach inputs nobody listed, and a failing case is shrunk | | 2026-12-26 |
 | Test runner for Rust | `cargo test`; cargo-nextest while editing and in a development shell | Ready | nextest gives a process per test, time limits and retries | crate2nix running it by itself, so that the checks in Nix use the same runner | 2026-12-26 |
 | A campaign of planted faults over a whole suite | cargo-mutants | On trigger: a suite whose gaps are to be found | It names places where a fault would pass every test. The one fault planted by hand for each check is required and needs no tool (`preferences-validation-assurance`) | | 2026-12-26 |
-| A design whose correctness depends on the order of events, a crash or several processes | Veil, a framework in Lean 4 that checks a model and can then prove it | Usable; tried | Model, check and proof stand in the language of the specification | TLA+ with its checkers is the documented alternative, and the tool that `design-model-checking` describes until it describes Veil | 2026-12-26 |
+| A design whose correctness depends on the order of events, a crash or several processes | Veil, a framework in Lean 4 that checks a model and can then prove it | Usable; tried | Model, check and proof stand in the language of the specification | TLA+ with its checkers is the documented alternative, only for a model that already exists in it | 2026-12-26 |
 | A promise about such a design that must hold without bounds | A proof in Veil, about the model that was checked | On trigger: the promise is worth a proof | | | 2026-12-26 |
 | Proofs about Rust code | Charon and Aeneas, which lift Rust into Lean | On trigger: the promise passes the rule in `preferences-validation-assurance` | The proof is about the code that runs, not about a model of it | | 2026-12-26 |
 
@@ -20,9 +20,11 @@ How far to verify a promise is decided for each promise, in `preferences-validat
 - **Aeneas takes a subset of safe Rust:** no unsafe code, no concurrency, and inside safe Rust neither `break` or `continue` to an outer loop, `return` in a nested loop, nor a generic type instantiated with a mutable reference (seen in the README of its main branch on the day above).
   Charon, its front end, calls itself beta software.
   `refinement-driven-development`, `references/lift-charon-aeneas.md`, has the versions and the commands.
-- **Veil makes no promise of stability** that its README states; it follows one release of Lean at a time.
-- **Veil's models are longer and its runs slower than those of TLA+** (tried on one design, on Lean 4.36.0): it found the same planted faults.
-  It is a Lean library with others below it, not one program, so a check needs it built or packaged first.
+- **Veil makes no promise of stability** that its README states; each release is for one release of Lean and carries its number.
+- **Veil's runs are slower and its models longer than those of TLA+** (tried on one design, Veil at commit `3f76d54` on Lean 4.36.0): 757,207 states took about 1 minute, 45 seconds of it loading, against half a second, and the model had 660 lines against 209, though it also held an earlier variant of the design.
+  Both gave the same verdicts in all runs and the same number of states wherever a promise holds, and Veil found the three planted faults.
+- **Veil is a Lean library with others below it, not one program**, so a check needs it built or packaged first: 2 minutes from nothing and 1.9 GB in the project (one Mac, Veil `v4.36.0` on Lean 4.36.0).
+  `design-model-checking`, "What a project needs", has the rest.
 
 ## Owned by other skills
 
@@ -31,4 +33,4 @@ How far to verify a promise is decided for each promise, in `preferences-validat
 | Checkers that read Rust directly, for arithmetic limits and unsafe code | Kani, Verus | `preferences-validation-assurance` |
 | Contracts in code, property tests in other languages | `contracts` in Rust, icontract with CrossHair in Python | `executable-specification-testing` |
 | Acceptance tests | one runner for each language | `bdd-step-definitions` |
-| Writing and checking the model of a design | The method; its commands are those of TLA+ | `design-model-checking` |
+| Writing and checking the model of a design | The method, and its commands in Veil | `design-model-checking` |
