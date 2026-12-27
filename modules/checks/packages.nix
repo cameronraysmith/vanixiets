@@ -186,6 +186,10 @@
               class = "medium";
               measured = false;
             };
+            package-prose-findings = {
+              class = "medium";
+              measured = false;
+            };
             package-prose-gate = {
               class = "medium";
               measured = false;
@@ -409,6 +413,10 @@
             package-pi-vim.class = "small";
             package-playwright-cli.class = "medium";
             package-propose-published = {
+              class = "medium";
+              measured = false;
+            };
+            package-prose-findings = {
               class = "medium";
               measured = false;
             };

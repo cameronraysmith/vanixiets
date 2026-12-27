@@ -1,0 +1,9 @@
+# Only the empty form: "changes nothing about X" is "does not change X". Without "about"
+# the phrase states a fact (a second run changes nothing, a refused deploy uploads nothing).
+extends: existence
+message: "'%s': say that it does not change it."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\b(?:chang(?:es?|ed|ing)|alter(?:s|ed|ing)?|add(?:s|ed|ing)?)\s+nothing\s+about\b'

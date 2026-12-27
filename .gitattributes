@@ -6,6 +6,9 @@ packages/docs/src/grammars/*.json linguist-vendored=true
 packages/evidence-worker/worker-configuration.d.ts linguist-generated=true
 docs/notes/**/references/** linguist-vendored=true
 pkgs/opentelemetry-collector/** linguist-vendored=true
+pkgs/by-name/prose-gate/kit/** linguist-vendored=true
+modules/home/ai/plugins/agent-orchestration-and-meta-tooling/.apm/skills/herdr/** linguist-vendored=true
+.github/CODE_OF_CONDUCT.md linguist-vendored=true
 modules/home/ai/plugins/planning-and-development/.apm/skills/openspec/** linguist-generated=true
 modules/home/ai/plugins/planning-and-development/.apm/skills/openspec-apply-change/** linguist-generated=true
 modules/home/ai/plugins/planning-and-development/.apm/skills/openspec-archive-change/** linguist-generated=true
@@ -19,12 +22,20 @@ modules/home/ai/plugins/planning-and-development/.apm/skills/openspec-propose/**
 modules/home/ai/plugins/planning-and-development/.apm/skills/openspec-sync-specs/** linguist-generated=true
 modules/home/ai/plugins/planning-and-development/.apm/skills/openspec-update-change/** linguist-generated=true
 modules/home/ai/plugins/planning-and-development/.apm/skills/openspec-verify-change/** linguist-generated=true
+packages/docs/src/content/docs/reference/justfile-recipes.md linguist-generated=true
 *.sh linguist-detectable=false
 scripts/** linguist-detectable=false
 .envrc linguist-detectable=false
 justfile linguist-detectable=false
 Makefile linguist-detectable=false
 *.nix text eol=lf
+
+# Not judged by the prose gate: old plans and closed changes, which nobody
+# rewrites; a frozen fork; a page written from the specifications.
+docs/notes/** -prose-gate
+openspec/changes/archive/** -prose-gate
+modules/home/ai/openspec/assets/schemas/superpowers-bridge/** -prose-gate
+packages/docs/src/content/docs/development/traceability/satisfaction.md -prose-gate
 
 # Use bd merge for beads JSONL files
 .beads/issues.jsonl merge=beads

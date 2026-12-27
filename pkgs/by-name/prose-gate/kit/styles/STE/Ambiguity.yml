@@ -1,0 +1,18 @@
+# The rule of vale-llm-slop, changed: a slash counts only between two words that
+# stand alone, not in a path, an address or a name such as NixOS/nix.
+# From https://github.com/Syntaf/vale-llm-slop (MIT, copyright 2026 Grant Mercer).
+extends: existence
+message: "STE: '%s' is ambiguous. Write the alternatives out in full."
+link: https://github.com/Syntaf/vale-llm-slop#steambiguity
+level: error
+nonword: true
+tokens:
+  # First, because Vale joins the patterns and `(?i)` holds for all that follow.
+  - '(?<![\w/.:@~#-])[a-z]{3,}/[a-z]{3,}(?![\w/@#-]|\.\w)'
+  - '(?i)\band\s*/\s*or\b'
+  - '(?i)\betc\.?(?!\w)'
+  - '(?i)\be\.g\.'
+  - '(?i)\bi\.e\.'
+  - '(?i)\band\s+so\s+(?:on|forth)\b'
+  - '(?i)\bas\s+(?:required|necessary|applicable)\b'
+  - '(?i)\bif\s+(?:required|necessary|applicable)\b'

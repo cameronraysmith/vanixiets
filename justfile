@@ -140,11 +140,19 @@ comment-gate rev:
 # Like comment-gate, it runs as of origin/main; try a change to the gate with
 # `nix run .#prose-gate -- --rev <change>`.
 # Usage: just prose-gate @-
-[doc('Judge the Markdown and comment lines one jj change adds or edits for stock phrases, with the gate as of origin/main')]
+[doc('Judge the Markdown and comment lines one jj change adds or edits for stock phrases and long sentences, with the gate as of origin/main')]
 [group('agents')]
 [positional-arguments]
 prose-gate rev:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#prose-gate" -- --rev "$1"
+
+# It takes a few minutes and is no gate.
+# Usage: just prose-findings main > found.txt
+[doc('Print every finding of the prose gate in the tree of a commit, and their number by area')]
+[group('agents')]
+[positional-arguments]
+prose-findings commit:
+    {{ nix_cmd }} run .#prose-findings -- "$1"
 
 # Running the app as of origin/main means other sessions' uncommitted files cannot
 # break its evaluation (pkgs/by-name/vanixiets-publish/README.md).
