@@ -10,7 +10,7 @@ ompSubagentRules:
 
 ## Worktree interop and external frameworks
 
-Subagent dispatch in jj-mode repositories omits the `isolation` parameter by default, because the diamond development join already supplies the isolation; setting `isolation: "worktree"` raises an ask and is warranted only when the subagent cannot work without its own filesystem tree.
+Subagent dispatch in jj-mode repositories omits the `isolation` parameter by default, because the diamond development join already supplies the isolation; setting `isolation: "worktree"` raises an ask and is warranted only when the subagent needs its own filesystem tree.
 This default overrides the worktrunk skill's recipe of one worktree per parallel subagent.
 
 Worktree creation is ask-gated: answer affirmatively only when a separate filesystem tree is itself the point, including a tree pinned at a base to show one change failing there and passing with it while other work sits in the join.

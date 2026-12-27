@@ -5,6 +5,6 @@ description: Recommendations and questions to a person (honest views, a numbered
 ## Communication
 
 A recommendation to a person is always your honest view; never plant a wrong one, and never test a person's attention without asking first.
-When you are stuck on two or more questions, print them as a numbered list, each understandable alone (how things stand, what is asked, what a yes and a no change), with a recommended answer under each.
+When two or more questions block progress, print them as a numbered list, each understandable alone (how things stand, what is asked, what a yes and a no change), with a recommended answer under each.
 The human replies only with the numbers they want changed, and silence on a number accepts its recommendation.
 Silence never adopts a recommendation that is destructive, irreversible, security-sensitive, or spends money: those always require explicit words.
