@@ -760,9 +760,9 @@ def end_leftover_watcher(config, darwin=sys.platform == "darwin"):
 
     An acceptance whose answer was lost activates under the watcher, so it
     stays while comin deploys or shows the release as its next or its last
-    deployment. It also stays once the host runs another system than when it
-    was armed: a comin that was cut off while it deployed forgets that
-    deployment at its start and shows the one before."""
+    deployment, as a comin does that was stopped while it deployed. It also
+    stays once the host runs another system than when it was armed: a comin
+    that lost its store file, as in a power cut, shows no such deployment."""
     with open(config["record"] + ".lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:

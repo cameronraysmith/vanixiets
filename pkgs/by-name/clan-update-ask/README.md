@@ -9,7 +9,7 @@ It must outlast every run, because the host takes a release once it passes, and 
 
 When an older deploy of the host has not finished, the command releases its own hold, activates nothing and exits 4.
 It then prints how to tell whether that deploy is dead, the command that releases its hold, and that hold alone, as root on the host, and what follows from running it.
-For another hand deploy it prints no command: that hold ends when its run ends, or at its expiry, and no `release` through the fleet deployer ends it earlier.
+For another hand deploy it prints no command: that hold ends when its run ends, or at its expiry, and no `release` through the fleet deployer ends it earlier while that deploy has not activated.
 
 Just before `clan machines update` it reads whether its own hold still stands, and stops when someone released it; a release after that read goes unseen, because clan evaluates and asks for the key before it activates.
 
