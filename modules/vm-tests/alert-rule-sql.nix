@@ -1558,12 +1558,14 @@ in
 
                 READ = "cameronraysmith/vanixiets"
 
-                def main_read(commit, *hours_ago, skip="false"):
+                OTHER = "sciexp/orbifold"
+
+                def main_read(commit, *hours_ago, skip="false", project=READ):
                     """Readings of main's head at the forge."""
                     sql(
                         "admin",
                         'INSERT INTO "main_head" ("project", "commit_sha", "skip_ci", "ts") VALUES '
-                        + ", ".join(f"('{READ}', '{commit * 40}', {skip}, '{at(ago * HOUR)}')" for ago in hours_ago),
+                        + ", ".join(f"('{project}', '{commit * 40}', {skip}, '{at(ago * HOUR)}')" for ago in hours_ago),
                     )
 
                 def broken(project, since, commit, checks, by=' "fix: it", pushed by ada'):
@@ -1586,6 +1588,8 @@ in
                     f"no result since {minute(3 * HOUR)}, when main was at {'b' * 12}. Its builds: https://nixbot.scientistexperience.net/repos/github/m/waits",
                 ]]
                 main_read("e", 0.1)
+                main_read("e", 0.1, project=OTHER)
+                main_moved(OTHER, "e", 0.3, "succeeded", 0.2)
                 main_moved(READ, "e", 0.3, "succeeded", 0.2)
                 got = rows(UNJUDGED)
                 print(f"MainNotJudged: {got}", flush=True)
@@ -1607,22 +1611,26 @@ in
 
             with subtest("MainNotJudged asks the forge for main, past nixbot"):
 
-                def fresh():
+                def fresh(other=0.1):
                     for table in ("main_event", "main_head"):
                         sql("admin", f'DELETE FROM "{table}"')
 
-                def silent(since, commit):
-                    return [[READ, f"no result since {minute(since * HOUR)}, when main was at {commit * 12}. Its builds: https://nixbot.scientistexperience.net/repos/github/{READ}"]]
+                    # The other repository is read and judged throughout.
+                    main_moved(OTHER, "e", 9, "succeeded", 8.5)
+                    main_read("e", 8, other, project=OTHER)
+
+                def silent(since, commit, project=READ):
+                    return [[project, f"no result since {minute(since * HOUR)}, when main was at {commit * 12}. Its builds: https://nixbot.scientistexperience.net/repos/github/{project}"]]
 
                 def unread(when):
-                    return [[READ, f"main was not read from GitHub {when}, so nobody asks whether its newest commit was judged"]]
+                    return [[READ, f"main was not read from GitHub {when}. The merge queue reads it, and until it does again nobody asks whether the newest commit was judged"]]
 
                 def says(want, *mutants):
-                    got = rows(UNJUDGED)
+                    got = sorted(rows(UNJUDGED))
                     print(f"MainNotJudged: {got}", flush=True)
                     assert got == want, (got, want)
                     for name, old, new in mutants:
-                        rejects(name, UNJUDGED, old, new, rows, want)
+                        rejects(name, UNJUDGED, old, new, lambda query: sorted(rows(query)), want)
 
                 forge_forgotten = ("forgeForgotten", "WHERE NOT r.skip_ci AND", "WHERE false AND")
                 # Judged, and read ever since.
@@ -1641,6 +1649,9 @@ in
                 # Another head on top does not start the wait anew.
                 main_read("c", 2.02, 0.05)
                 says(silent(2.1, "b"), ("forgeNewestHead", "ORDER BY rank, since)", "ORDER BY rank, since DESC)"))
+                # Nor does one that asks for no build.
+                main_read("d", 0.02, skip="true")
+                says(silent(2.1, "b"), ("forgeNewestReading", "SELECT r.project, r.commit_sha, r.ts FROM (", "SELECT r.project, r.commit_sha, max(r.ts) OVER (PARTITION BY r.project) FROM ("))
                 # The newest is judged, by a build the older one never had.
                 main_moved(READ, "c", 0.05, "failed", 0.01)
                 says([])
@@ -1659,11 +1670,25 @@ in
                 main_moved(READ, "a", 9, "succeeded", 8.5)
                 main_read("a", 2.1)
                 says(unread(f"since {minute(2.1 * HOUR)}"), ("forgeSilenceForgotten", "WHERE r.ts IS NULL OR r.ts <", "WHERE false AND r.ts <"))
+                # Read again, at a commit still within its two hours: over.
+                main_read("b", 0.1)
+                says([])
                 fresh()
                 says(unread("in the last 7 days"), ("forgeNeverRead", "WHERE r.ts IS NULL OR r.ts <", "WHERE r.ts <"))
                 # Both at once are one message, the missing verdict first.
                 main_read("a", 3)
                 says(silent(3, "a"), ("forgeReadingFirst", "ORDER BY rank, since)", "ORDER BY rank DESC, since)"))
+                # Each repository is judged by its own commits: this one's
+                # verdict on `e` is none for the other's.
+                fresh(other=7)
+                main_read("e", 2.5, 0.1)
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("b", 2.6, 0.05, project=OTHER)
+                says(
+                    silent(2.5, "e") + silent(2.6, "b", OTHER),
+                    ("forgeAnyRepository", "JOIN (SELECT DISTINCT project, commit_sha FROM judged) AS j ON j.project = k.project AND", "JOIN (SELECT DISTINCT project, commit_sha FROM judged) AS j ON"),
+                    ("forgeOneRepository", ", 'sciexp/orbifold')", ")"),
+                )
                 fresh()
 
             with subtest("MainStepFailed returns each step that fails after a green main"):

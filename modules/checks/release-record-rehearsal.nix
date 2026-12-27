@@ -137,30 +137,6 @@ let
       ];
       fails = [ "printed-again" ];
     };
-    main-unread-without-branch = {
-      program = [
-        "    append(mains, project"
-        "    if head is not None:\n        append(mains, project"
-      ];
-      fails = [
-        "main-read"
-        "main-skipped"
-      ];
-    };
-    skip-unseen = {
-      program = [
-        ", re.IGNORECASE"
-        ""
-      ];
-      fails = [ "main-skipped" ];
-    };
-    skip-in-first-line = {
-      program = [
-        "\"--format=%B\", main_head"
-        "\"--format=%s\", main_head"
-      ];
-      fails = [ "main-skipped" ];
-    };
     no-branch-fails = {
       program = [
         "nothing was released yet\")\n        return"
@@ -252,9 +228,6 @@ in
             beside=$(commit none beside 7 "$m3")
             m4=$(commit none four 8 "$m3" "$beside")
             git -C origin.git update-ref refs/heads/main "$m4"
-            skipped=$(commit none "docs: nine
-
-            [CI Skip]" 9 "$m4")
             r1=$(release steering 4 "$m1")
             r2=$(release steering 5 "$m2" "$r1")
             unsigned=$(release none 6 "$m3" "$r2")
@@ -278,8 +251,7 @@ in
             run() {
               status=0
               said=$("$prog" --remote "file://''${remote:-$dir/origin.git}" --allowed-signers allowed --state "$dir/state" \
-                --releases "$dir/releases.jsonl" --heads "$dir/heads.jsonl" \
-                --project acme/served --mains "$dir/mains.jsonl" 2>&1) || status=$?
+                --releases "$dir/releases.jsonl" --heads "$dir/heads.jsonl" 2>&1) || status=$?
             }
             row() { echo "$1 $2 $3 2026-12-01T0$4:00:00.000000Z"; }
             # holds CASE HEADS ROW...: the run passed and the files hold
@@ -295,21 +267,10 @@ in
               got=$(jq -r '"\(.head):\(.unreleased // "-"):\(.unreleased_since // "-" | .[11:13])"' "$dir/heads.jsonl" 2>/dev/null | paste -s -d ' ' - || true)
               [ "$got" = "$heads" ] || fail "$case" "heads: $got; want: $heads"
             }
-            # reads CASE ROW: the newest reading of main, taken just now.
-            reads() {
-              local got
-              got=$(jq -rs 'last | if (.ts | sub("[.][0-9]+Z"; "Z") | fromdate) > now - 60 then "\(.project) \(.commit_sha) \(.skip_ci)" else "old" end' "$dir/mains.jsonl" 2>/dev/null || true)
-              [ "$got" = "$2" ] || fail "$1" "main: $got; want: $2"
-            }
             cases() {
               fresh
               run
               holds no-branch "" ""
-              reads main-read "acme/served $m4 false"
-              git -C "$dir/origin.git" update-ref refs/heads/main "$skipped"
-              run
-              reads main-skipped "acme/served $skipped true"
-              git -C "$dir/origin.git" update-ref refs/heads/main "$m4"
               deploy "$unsigned"
               run
               holds unsigned-head "$unsigned:2:03" "$(row "$r1" "$m1" 1 4)" "$(row "$r2" "$m2" 2 5)"

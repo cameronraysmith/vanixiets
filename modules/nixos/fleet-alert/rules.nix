@@ -403,11 +403,8 @@ in
       # Each verdict on main (main_event in devloop-collection.nix), and its
       # place among its repository's: 1 is the newest push's last verdict.
       judgedMain = "SELECT CAST(project AS STRING) AS project, CAST(commit_sha AS STRING) AS commit_sha, subject, actor, pushed_at, status, build_number, checks, failed, failing, ts, row_number() OVER (PARTITION BY CAST(project AS STRING) ORDER BY pushed_at DESC, ts DESC) AS place FROM main_event WHERE kind = 'judged'";
-      # The repositories whose main release-record reads from the forge and
-      # nixbot builds.
-      mainRead = lib.optional (
-        config.flake.lib.fleetConvergence.built.slug == config.flake.lib.fleetConvergence.sourceSlug
-      ) config.flake.lib.fleetConvergence.sourceSlug;
+      # The repositories whose main the merge queue reads from the forge.
+      mainRead = queueDeliveryProbe.repositories;
       mainReadings = "SELECT CAST(project AS STRING) AS project, CAST(commit_sha AS STRING) AS commit_sha, coalesce(skip_ci, false) AS skip_ci, ts FROM main_head WHERE ts >= now() - INTERVAL '7 days' AND project IN (${
         lib.concatMapStringsSep ", " (slug: "'${slug}'") mainRead
       })";
@@ -1494,43 +1491,35 @@ in
         # (main_head), past nixbot: a push that nixbot never heard of has no
         # row in main_event. The wait begins at the first head since the last
         # one with a verdict, so a main that moves on does not start it anew.
-        # The `for` lets the first reading after a deploy arrive.
+        # The `for` lets the first reading after a deploy arrive. At its start
+        # nixbot builds the head of main it has no build of (reconcile_repo).
         {
           alert = "MainNotJudged";
           database = "devloop";
           language = "sql";
-          expr = lib.concatStringsSep " " (
-            [
-              "WITH judged AS (${judgedMain}), waiting AS ("
-              "SELECT CAST(m.project AS STRING) AS project, CAST(m.commit_sha AS STRING) AS commit_sha, m.pushed_at AS since"
-              "FROM main_event AS m LEFT JOIN (SELECT project, pushed_at FROM judged WHERE place = 1) AS j ON j.project = CAST(m.project AS STRING)"
-              "WHERE m.kind = 'moved' AND (j.pushed_at IS NULL OR m.pushed_at > j.pushed_at)"
-            ]
-            ++ lib.optionals (mainRead != [ ]) [
-              "UNION ALL SELECT r.project, r.commit_sha, r.ts FROM (${mainReadings}) AS r"
-              "LEFT JOIN (SELECT k.project, max(k.ts) AS ts FROM (${mainReadings}) AS k"
-              "JOIN (SELECT DISTINCT project, commit_sha FROM judged) AS j ON j.project = k.project AND j.commit_sha = k.commit_sha GROUP BY k.project) AS l ON l.project = r.project"
-              "WHERE NOT r.skip_ci AND (l.ts IS NULL OR r.ts > l.ts)"
-            ]
-            ++ [
-              "), said AS (SELECT project, 1 AS rank, since, concat('no result since ', ${utcMinute "since"}, ', when main was at ', substr(commit_sha, 1, 12), '. Its builds: ${nixbotBuildUrl}', project) AS value"
-              "FROM waiting WHERE since < now() - INTERVAL '2 hours'"
-            ]
-            ++ lib.optionals (mainRead != [ ]) [
-              "UNION ALL SELECT w.project, 2, r.ts, concat('main was not read from GitHub', CASE WHEN r.ts IS NULL THEN ' in the last 7 days' ELSE concat(' since ', ${utcMinute "r.ts"}) END, ', so nobody asks whether its newest commit was judged')"
-              "FROM (${
-                lib.concatMapStringsSep " UNION ALL " (slug: "SELECT '${slug}' AS project") mainRead
-              }) AS w"
-              "LEFT JOIN (SELECT project, max(ts) AS ts FROM (${mainReadings}) AS a GROUP BY project) AS r ON r.project = w.project"
-              "WHERE r.ts IS NULL OR r.ts < now() - INTERVAL '2 hours'"
-            ]
-            ++ [
-              ") SELECT project AS repository, value FROM (SELECT project, value, row_number() OVER (PARTITION BY project ORDER BY rank, since) AS place FROM said) AS s WHERE place = 1"
-            ]
-          );
+          expr = lib.concatStringsSep " " [
+            "WITH judged AS (${judgedMain}), waiting AS ("
+            "SELECT CAST(m.project AS STRING) AS project, CAST(m.commit_sha AS STRING) AS commit_sha, m.pushed_at AS since"
+            "FROM main_event AS m LEFT JOIN (SELECT project, pushed_at FROM judged WHERE place = 1) AS j ON j.project = CAST(m.project AS STRING)"
+            "WHERE m.kind = 'moved' AND (j.pushed_at IS NULL OR m.pushed_at > j.pushed_at)"
+            "UNION ALL SELECT r.project, r.commit_sha, r.ts FROM (${mainReadings}) AS r"
+            "LEFT JOIN (SELECT k.project, max(k.ts) AS ts FROM (${mainReadings}) AS k"
+            "JOIN (SELECT DISTINCT project, commit_sha FROM judged) AS j ON j.project = k.project AND j.commit_sha = k.commit_sha GROUP BY k.project) AS l ON l.project = r.project"
+            "WHERE NOT r.skip_ci AND (l.ts IS NULL OR r.ts > l.ts)"
+            "), said AS (SELECT project, 1 AS rank, since, concat('no result since ', ${utcMinute "since"}, ', when main was at ', substr(commit_sha, 1, 12), '. Its builds: ${nixbotBuildUrl}', project) AS value"
+            "FROM waiting WHERE since < now() - INTERVAL '2 hours'"
+            "UNION ALL SELECT w.project, 2, r.ts, concat('main was not read from GitHub', CASE WHEN r.ts IS NULL THEN ' in the last 7 days' ELSE concat(' since ', ${utcMinute "r.ts"}) END, '. The merge queue reads it, and until it does again nobody asks whether the newest commit was judged')"
+            "FROM (${
+              lib.concatMapStringsSep " UNION ALL " (slug: "SELECT '${slug}' AS project") mainRead
+            }) AS w"
+            "LEFT JOIN (SELECT project, max(ts) AS ts FROM (${mainReadings}) AS a GROUP BY project) AS r ON r.project = w.project"
+            "WHERE r.ts IS NULL OR r.ts < now() - INTERVAL '2 hours'"
+            ") SELECT project AS repository, value FROM (SELECT project, value, row_number() OVER (PARTITION BY project ORDER BY rank, since) AS place FROM said) AS s WHERE place = 1"
+          ];
           for = "20m";
-          severity = "info";
-          annotations.summary = "Nobody knows whether the branch main of the repository below builds: for more than 2 h there is no result for its newest commits. nixbot may be switched off, GitHub's messages may not reach it, it may still be building, or its results may not reach the alerts. Look at the builds' page first; if nothing runs there, on magnetite, systemctl status nixbot. Where the message says that main was not read from GitHub, systemctl status release-record instead";
+          severity = "warning";
+          annotations.resolved = "Nothing is overdue on main of the repository below any more: its newest commit has a result again, or has waited for one for less than 2 h";
+          annotations.summary = "Nobody knows whether the branch main of the repository below builds: for more than 2 h there is no result for its newest commits. nixbot may be switched off, GitHub's messages may not reach it, it may still be building, or its results may not reach the alerts. Look at the builds' page first. If nothing runs there: on magnetite, sudo systemctl restart nixbot; it then builds the newest commit of main if it missed it. It passes over a commit that it has built before, as the merge queue's landings are; then the next push to main ends this. Where the message says that main was not read from GitHub, look at the merge queue instead: on magnetite, sudo systemctl status gitea-mq";
         }
         # nixbot runs the effects a tagged commit declares, whether or not the
         # commit was ever on main, and gives them a token that can write check

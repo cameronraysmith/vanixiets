@@ -134,6 +134,8 @@
 #   dailyListWeekly, dailyListWarning and
 #   dailyListEnrollmentIgnored must each fail. The fixture leg
 #   dailyListLeg posts its list once a day there.
+# - mainRulesClause: the rules about main are warnings with a text for
+#   their end.
 # - releaseRulesClause: ReleaseAwaited posts at
 #   priority low, its window opening every day; ConvergenceWaitingForKey,
 #   which reads only the converging hosts' rows, DeployHeadUnverified and
@@ -3076,6 +3078,64 @@
           touch "$out"
         '';
 
+      # The rules about main end with a post of their own, which info has not.
+      mainRules =
+        lib.genAttrs
+          [
+            "MainNotJudged"
+            "MainRed"
+            "MainStepFailed"
+          ]
+          (
+            ruleIn
+              (self.lib.fleetAlertRules {
+                inherit lib hosts;
+                convergence = convergenceDeployed;
+              }).rules
+          );
+      mainFindings =
+        rules:
+        lib.concatMap (
+          rule:
+          lib.optional (
+            rule.severity != "warning"
+          ) "${rule.alert}'s severity is ${rule.severity}, not warning"
+          ++ lib.optional (!(rule.annotations ? resolved)) "${rule.alert} has no text for its end"
+        ) (lib.attrValues rules);
+      mainMutants = lib.concatMapAttrs (n: r: {
+        "${n}Info" = mainFindings (
+          mainRules
+          // {
+            ${n} = r // {
+              severity = "info";
+            };
+          }
+        );
+        "${n}NoEnd" = mainFindings (
+          mainRules
+          // {
+            ${n} = r // {
+              annotations = removeAttrs r.annotations [ "resolved" ];
+            };
+          }
+        );
+      }) mainRules;
+      mainRulesClause =
+        assert lib.assertMsg (
+          mainFindings mainRules == [ ]
+        ) "fleet-alert rules about main: ${builtins.toJSON (mainFindings mainRules)}";
+        assert lib.assertMsg (lib.all (f: f != [ ]) (lib.attrValues mainMutants))
+          "fleet-alert accepted a mutant of a rule about main: ${
+            builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) mainMutants))
+          }";
+        pkgs.runCommand "fleet-alert-main-rules-clause" { } ''
+          echo "ok: MainRed, MainNotJudged and MainStepFailed are warnings with a text for their end"
+          ${lib.concatMapStrings (n: ''
+            echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head mainMutants.${n}}"}
+          '') (builtins.attrNames mainMutants)}
+          touch "$out"
+        '';
+
       evaluatorWith =
         transition:
         self.lib.fleetAlertEvaluator pkgs {
@@ -5831,6 +5891,7 @@
                   convergenceRenderClause
                   dailyListRenderClause
                   releaseRulesClause
+                  mainRulesClause
                   ;
               };
             }
@@ -5853,6 +5914,7 @@
               test -e ${convergenceRenderClause}
               test -e ${dailyListRenderClause}
               test -e ${releaseRulesClause}
+              test -e ${mainRulesClause}
               touch "$out"
             '';
       };

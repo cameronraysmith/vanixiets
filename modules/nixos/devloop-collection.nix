@@ -495,6 +495,7 @@ let
     main_event = "sqlquery/main_event";
     batch_event = "journald/gitea-mq";
     mq_event = "journald/gitea-mq-queue";
+    main_head = "journald/gitea-mq-main";
     eval_run = "journald/nixbot-eval";
   };
 
@@ -523,13 +524,12 @@ let
   # runs (modules/nixos/fleet-alert.nix).
   alertTransitionFile = "/var/log/fleet-alert/transitions.jsonl";
 
-  # The files release-record.service appends the releases on `deploy`,
-  # that branch's head and main's head to, which magnetite's collector ships
-  # into devloop.release, devloop.deploy_head and devloop.main_head.
+  # The files release-record.service appends the releases on `deploy` and
+  # that branch's head to, which magnetite's collector ships into
+  # devloop.release and devloop.deploy_head.
   releaseRecordDir = "/var/log/release-record";
   releaseFile = "${releaseRecordDir}/releases.jsonl";
   deployHeadFile = "${releaseRecordDir}/deploy-heads.jsonl";
-  mainHeadFile = "${releaseRecordDir}/main-heads.jsonl";
 
   # The keep-list and the body removal are defence in depth: the
   # pre-created tables and each pipeline's VRL reset decide the stored
@@ -1116,7 +1116,6 @@ in
       darwinRuntimeTestResultFile
       releaseFile
       deployHeadFile
-      mainHeadFile
       ;
   };
 
@@ -1282,7 +1281,7 @@ in
         };
       };
 
-      # main's head, the releases on `deploy` and its head, read from the source
+      # The releases on `deploy` and the branch's head, read from the source
       # repository, with its credential when it names one, which this user
       # then has to be able to read. The host lists the unit in
       # services.observability-notify.units, as devloop-reconcile. A static
@@ -1294,7 +1293,7 @@ in
       };
       users.groups.release-record = { };
       systemd.services.release-record = {
-        description = "Record main's head, the releases on the deploy branch and its head";
+        description = "Record the releases on the deploy branch and its head";
         wants = [ "network-online.target" ];
         after = [ "network-online.target" ];
         environment = fleetConvergence.sourceEnvironment;
@@ -1312,10 +1311,6 @@ in
             releaseFile
             "--heads"
             deployHeadFile
-            "--project"
-            fleetConvergence.sourceSlug
-            "--mains"
-            mainHeadFile
           ];
           User = "release-record";
           Group = "release-record";
@@ -1340,7 +1335,7 @@ in
         };
       };
       systemd.timers.release-record = {
-        description = "Record main and the deploy branch every 15 min";
+        description = "Record the deploy branch every 15 min";
         wantedBy = [ "timers.target" ];
         timerConfig.OnCalendar = "*:0/15 UTC";
       };
@@ -1352,10 +1347,6 @@ in
         deploy-head = {
           file = deployHeadFile;
           table = "deploy_head";
-        };
-        main-head = {
-          file = mainHeadFile;
-          table = "main_head";
         };
       };
 
@@ -1415,6 +1406,29 @@ in
                 parse_from = "body.MESSAGE";
               }
               (keepAttributes mqEventKeys)
+              dropBody
+            ];
+          };
+          # gitea-mq's readings of main (gitea-mq-main-read.patch) into
+          # main_head, with a cursor of their own like the queue records'. The
+          # line's keys are the table's columns, its own time included.
+          "journald/gitea-mq-main" = {
+            journalctl_path = "${journalctlAllBoots}";
+            units = [ "gitea-mq.service" ];
+            grep = ''msg="main read"'';
+            start_at = "beginning";
+            storage = "file_storage";
+            retry_on_failure = {
+              enabled = true;
+              max_elapsed_time = "0s";
+            };
+            operators = [
+              {
+                type = "key_value_parser";
+                id = "parse-message";
+                parse_from = "body.MESSAGE";
+              }
+              (keepAttributes (map (column: column.name) tables.main_head.columns))
               dropBody
             ];
           };

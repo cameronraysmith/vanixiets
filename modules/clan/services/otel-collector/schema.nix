@@ -621,9 +621,10 @@
           primaryKey = [ "head" ];
           timeIndex = "ts";
         };
-        # main's head at the forge at each run of release-record.service, by
-        # magnetite's clock, read without nixbot; `skip_ci` when its message
-        # asks nixbot not to build it.
+        # main's head at the forge, for each repository the merge queue
+        # serves, from the queue's `main read` journal lines
+        # (modules/nixos/gitea-mq-main-read.patch), so without nixbot;
+        # `skip_ci` when its message asks nixbot not to build it.
         main_head = {
           columns = [
             (column "project" "string")

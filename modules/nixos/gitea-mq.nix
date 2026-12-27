@@ -136,6 +136,11 @@
         # Late install test (local patch, adds a test only): the queue serves
         # one repository while the App is not installed at the other's owner,
         # and takes that one up without a restart.
+        # Main read (local patch): on its poll loop, at most every 14 min, the
+        # queue logs the commit GitHub names as each repository's main, for
+        # the devloop.main_head receiver and MainNotJudged. One request gives
+        # the commit and its message; it needs the Contents read the App has
+        # anyway. A failed or hanging read is logged and given up after 30 s.
         # Upstream's TestRemoveCleansUpMergeBranchesAndDBEntries races the
         # poller's first poll: a build that fails on it alone is rerun.
         package = options.services.gitea-mq.package.default.overrideAttrs (old: {
@@ -146,6 +151,7 @@
             ./gitea-mq-mirror-test.patch
             ./gitea-mq-plan-without-rules.patch
             ./gitea-mq-late-install-test.patch
+            ./gitea-mq-main-read.patch
           ];
           checkFlags = (old.checkFlags or [ ]) ++ [ "-v" ];
         });

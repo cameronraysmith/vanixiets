@@ -385,10 +385,6 @@
                 "systemctl start release-record.service",
             )
             wait_rows("deploy_head", 2)
-            wait_rows("main_head", 2)
-            main = store.succeed("runuser -u release-record -- ${lib.getExe pkgs.git} -C ${deployRepository} rev-parse refs/heads/main").strip()
-            got = gsql('SELECT DISTINCT "project", "commit_sha", "skip_ci" FROM "main_head"')
-            assert got == [["${self.lib.fleetConvergence.sourceSlug}", main, False]], got
             assert gsql(HEAD_EXPR) == [], gsql(HEAD_EXPR)
             assert _count("release") == 2, "the second run stored a release again"
             print("ok: releaseRecord", flush=True)
@@ -1905,6 +1901,13 @@
                 [4713, "pr dequeued", None, None, None, "closed"],
             ], got
             assert send_failed("mq_event") == 0, send_failed("mq_event")
+            wait_rows("main_head", 2)
+            got = gsql('SELECT "project", "commit_sha", "skip_ci", "ts" FROM "main_head" ORDER BY "project"')
+            read_at = int(dt.datetime(2026, 10, 21, 10, 4, tzinfo=dt.timezone.utc).timestamp()) * 1000000
+            assert got == [
+                ["cameronraysmith/vanixiets", "b85d0e837ea8b67b41005c637df41d06daba203e", False, read_at + 250000],
+                ["sciexp/orbifold", "c0ffee0000000000000000000000000000000000", True, read_at + 1000000],
+            ], got
             print(f"ok: mqEvents: {len(got)} rows equal the journal's queue records; the poller's line is not stored")
           '';
 
