@@ -46,8 +46,8 @@ in
         zt-dns
         nixbot
         gitea-mq
-        queue-bypass-probe
         queue-delivery-probe
+        tag-push-probe
         renovate
         gitea
         sso-gateway

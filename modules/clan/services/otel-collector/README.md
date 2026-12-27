@@ -110,7 +110,7 @@ Each exporter sends `x-greptime-db-name: <database>` and `x-greptime-otlp-metric
 S2 adds a logs path that copies the dev-loop record into `devloop`, one table per source.
 `modules/nixos/devloop-collection.nix` (`flake.modules.nixos.devloop-collection`, imported by magnetite) defines the first four of the six receivers below and the agent fragment the other two, each with `storage: file_storage`, so its position survives a restart:
 
-- `sqlquery/ci_attribute` and `sqlquery/ci_build` read nixbot's PostgreSQL database every 60 s over the local socket as the peer-authenticated role `opentelemetry-collector`, with a cursor on `finished_at` that re-reads a five-minute overlap in pages of 10,000 rows.
+- `sqlquery/ci_attribute`, `sqlquery/ci_build` and `sqlquery/main_event` read nixbot's PostgreSQL database every 60 s over the local socket as the peer-authenticated role `opentelemetry-collector`, with a cursor on the table's time index that re-reads a five-minute overlap in pages of 10,000 rows.
 - `journald/gitea-mq` reads the five `msg="batch …"` lines of `gitea-mq.service` and keeps only the `batch_event` keys.
   Its `journalctl_path` is `vanixiets.otelCollector.journalctlAllBoots`, a wrapper that runs `journalctl --boot=all`, because the receiver always runs `journalctl --follow` with no boot option, and systemd 261 then reads only the current boot.
 - `journald/nixbot-eval` reads the `"msg": "evaluation finished"` lines of `nixbot.service`, one JSON object per nixbot evaluation written by `modules/nixos/nixbot-evaluation-record.patch` (CAM-111), with `json_parser` and the same wrapper, and keeps only the `eval_run` keys.
@@ -126,12 +126,14 @@ flowchart LR
   subgraph sources
     sa[sqlquery/ci_attribute] --> pa[logs/devloop-ci_attribute]
     sb[sqlquery/ci_build] --> pb[logs/devloop-ci_build]
+    sm[sqlquery/main_event] --> pm[logs/devloop-main_event]
     jg[journald/gitea-mq] --> pg[logs/devloop-batch_event]
     jn[journald/nixbot-eval] --> pn[logs/devloop-eval_run]
     fd[file_log/deploy-record] --> pd[logs/devloop-deploy_record]
   end
   pa --> fwd((forward))
   pb --> fwd
+  pm --> fwd
   pg --> fwd
   pn --> fwd
   pd --> fwd
@@ -139,12 +141,14 @@ flowchart LR
     fwd --> li[logs/ingress<br/>memory_limiter] --> rl((routing/logs))
     rl --> oa[logs/devloop-ci_attribute-out] --> ea[otlp_http/devloop_ci_attribute]
     rl --> ob[logs/devloop-ci_build-out] --> eb[otlp_http/devloop_ci_build]
+    rl --> om[logs/devloop-main_event-out] --> em[otlp_http/devloop_main_event]
     rl --> og[logs/devloop-batch_event-out] --> eg[otlp_http/devloop_batch_event]
     rl --> on[logs/devloop-eval_run-out] --> en[otlp_http/devloop_eval_run]
     rl --> od[logs/devloop-deploy_record-out] --> ed[otlp_http/devloop_deploy_record]
   end
   ea --> store[(127.0.0.1:4000/v1/otlp)]
   eb --> store
+  em --> store
   eg --> store
   en --> store
   ed --> store

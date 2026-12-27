@@ -7,10 +7,15 @@ let
   request = lib.head webServices."mq.scientistexperience.net".publicRequests;
   seriesName = "vanixiets_queue_delivery_last_timestamp_seconds";
   writer = "queue-delivery";
+  # The repositories the queue serves, whose builds MergeQueueDeaf counts.
+  repositories = [
+    "cameronraysmith/vanixiets"
+    "sciexp/orbifold"
+  ];
 in
 {
   flake.lib.queueDeliveryProbe = {
-    inherit seriesName;
+    inherit seriesName repositories;
   };
 
   flake.modules.nixos.queue-delivery-probe =
@@ -24,6 +29,11 @@ in
         {
           assertion = lib.elem seriesName schema.nodeExporterKeep;
           message = "queue-delivery-probe: nodeExporterKeep must keep ${seriesName}, or MergeQueueDeaf never sees a delivery.";
+        }
+        {
+          assertion =
+            lib.sort lib.lessThan repositories == lib.sort lib.lessThan config.services.gitea-mq.github.repos;
+          message = "queue-delivery-probe: its repositories must be those of services.gitea-mq.github.repos, or MergeQueueDeaf misses one's builds.";
         }
       ];
 

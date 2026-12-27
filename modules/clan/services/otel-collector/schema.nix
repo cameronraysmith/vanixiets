@@ -143,14 +143,12 @@
       # MergeQueueDeaf reads: written to the textfile collector by
       # flake.modules.nixos.queue-delivery-probe on magnetite.
       config.flake.lib.queueDeliveryProbe.seriesName
-      # The last push to main past the merge queue, which
-      # MainMovedOutsideQueue reads: written to the textfile collector by
-      # flake.modules.nixos.queue-bypass-probe on magnetite.
-      config.flake.lib.queueBypassProbe.seriesName
-      # Journal lines that probe could not read, which QueueJournalUnread reads.
-      config.flake.lib.queueBypassProbe.unreadSeriesName
-      # The tags pushed to sciexp/orbifold, which TagPushed reads.
-      config.flake.lib.queueBypassProbe.tagSeriesName
+      # The tags pushed to sciexp/orbifold, which TagPushed reads: written to
+      # the textfile collector by flake.modules.nixos.tag-push-probe on
+      # magnetite. The second counts the journal lines that probe could not
+      # read, which TagJournalUnread reads.
+      config.flake.lib.tagPushProbe.seriesName
+      config.flake.lib.tagPushProbe.unreadSeriesName
     ]
     ++ lib.optionals (
       config.flake.lib.meshWebServices != { }
@@ -474,6 +472,34 @@
           ];
           primaryKey = [ "build_id" ];
           timeIndex = "finished_at";
+        };
+        # What happened to a repository's default branch: `moved` when nixbot
+        # heard of a push to it, and `judged` when the build that stands for
+        # the pushed commit finished, which may be an older build of the same
+        # files. A build run again adds a second `judged` row. `pushed_at`
+        # orders the pushes; `ts` is when the row's event happened. `failing`
+        # names the first few failed checks.
+        main_event = {
+          columns = [
+            (column "project" "string")
+            (column "kind" "string")
+            (column "commit_sha" "string")
+            (column "subject" "string")
+            (column "actor" "string")
+            (column "pushed_at" "timestamp")
+            (column "status" "string")
+            (column "build_number" "int64")
+            (column "checks" "int64")
+            (column "failed" "int64")
+            (column "failing" "string")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "project"
+            "kind"
+            "commit_sha"
+          ];
+          timeIndex = "ts";
         };
         batch_event = {
           columns = [

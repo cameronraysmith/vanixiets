@@ -1501,9 +1501,9 @@ in
                 delivered(2.5 * HOUR)
                 assert rows(DEAF) == [], rows(DEAF)
                 rejects("deafOneBuild", DEAF, ">= 600", ">= 0", rows, [])
-                rejects("deafAnyProject", DEAF, "project IN ('sciexp/orbifold', 'cameronraysmith/vanixiets') AND ", "", rows, [])
+                rejects("deafAnyProject", DEAF, "project IN ('cameronraysmith/vanixiets', 'sciexp/orbifold') AND ", "", rows, [])
                 delivered(4 * HOUR)
-                rejects("deafVanixietsOnly", DEAF, "'sciexp/orbifold', ", "", rows, three)
+                rejects("deafVanixietsOnly", DEAF, ", 'sciexp/orbifold'", "", rows, three)
                 delivered(HOUR)
                 assert rows(DEAF) == [], rows(DEAF)
                 delivered(None)
@@ -1512,6 +1512,85 @@ in
                 assert rows(DEAF) == [], rows(DEAF)
                 rejects("deafOldReading", DEAF, " WHERE greptime_timestamp >= now() - INTERVAL '15 minutes'", "", rows, [])
                 delivered(4 * HOUR)
+
+            with subtest("MainRed and MainNotJudged judge main by its newest push with a verdict"):
+                RED, UNJUDGED = (
+                    next(rule["expr"] for rule in SQL_RULES if rule["alert"] == name) for name in ("MainRed", "MainNotJudged")
+                )
+
+                def main_moved(project, commit, pushed, verdict=None, judged=None, failed=0, failing=None, subject="fix: it"):
+                    """A push so many hours ago, and its build's verdict so many hours ago."""
+                    told = f"'{subject}', 'ada'" if subject else "NULL, NULL"
+                    events = [f"('{project}', 'moved', '{commit * 40}', {told}, '{at(pushed * HOUR)}', NULL, NULL, NULL, NULL, NULL, '{at(pushed * HOUR)}')"]
+                    if verdict:
+                        names = f"'{failing}'" if failing else "NULL"
+                        events.append(
+                            f"('{project}', 'judged', '{commit * 40}', {told}, '{at(pushed * HOUR)}', '{verdict}', 7, 80, {failed}, {names}, '{at(judged * HOUR)}')"
+                        )
+                    sql(
+                        "admin",
+                        'INSERT INTO "main_event" ("project", "kind", "commit_sha", "subject", "actor", "pushed_at", "status", "build_number", "checks", "failed", "failing", "ts") VALUES '
+                        + ", ".join(events),
+                    )
+
+                # Red since the first of two, with an older red mended before.
+                main_moved("m/red", "9", 20, "failed", 19, 1, "z")
+                main_moved("m/red", "0", 10, "succeeded", 9)
+                main_moved("m/red", "a", 6, "failed", 5, 2, "x, y")
+                main_moved("m/red", "b", 4, "failed", 3, 7, "p, q, r, s, t")
+                # Mended by a later push, and by running the build again.
+                main_moved("m/mended", "a", 6, "failed", 5, 2, "x, y")
+                main_moved("m/mended", "b", 4, "succeeded", 3)
+                main_moved("m/rerun", "a", 6, "failed", 5, 2, "x, y")
+                main_moved("m/rerun", "a", 6, "succeeded", 2)
+                # The older push's build finishes last.
+                main_moved("m/late", "a", 6, "succeeded", 1)
+                main_moved("m/late", "b", 5, "failed", 4, 2, "x, y")
+                # Red, and the next push waits for its result.
+                main_moved("m/waits", "a", 6, "failed", 5, 0, None, None)
+                main_moved("m/waits", "b", 3)
+                main_moved("m/waits", "c", 1)
+                # A push nobody judged, because a newer one was; and a young one.
+                main_moved("m/passed-over", "a", 6)
+                main_moved("m/passed-over", "b", 5, "succeeded", 4)
+                main_moved("m/passed-over", "c", 1)
+
+                def broken(project, since, commit, checks, by=' "fix: it", pushed by ada'):
+                    return [
+                        project,
+                        f"main does not build since {minute(since * HOUR)}. Commit {commit * 12}{by}. {checks}. "
+                        f"Details: https://nixbot.scientistexperience.net/repos/github/{project}/builds/7",
+                    ]
+
+                red = [
+                    broken("m/late", 4, "b", "2 of 80 checks fail: x, y"),
+                    broken("m/red", 5, "b", "7 of 80 checks fail: p, q, r, s, t and more"),
+                    broken("m/waits", 5, "a", "nixbot could not work out its checks", ""),
+                ]
+                got = sorted(rows(RED))
+                print(f"MainRed: {got}", flush=True)
+                assert got == red, got
+                unjudged = [[
+                    "m/waits",
+                    f"no result since {minute(3 * HOUR)}, when main moved to {'b' * 12}. Its builds: https://nixbot.scientistexperience.net/repos/github/m/waits",
+                ]]
+                got = rows(UNJUDGED)
+                print(f"MainNotJudged: {got}", flush=True)
+                assert got == unjudged, got
+                for name, old, new in (
+                    ("redNewestVerdict", "ORDER BY pushed_at DESC, ts DESC", "ORDER BY ts DESC"),
+                    ("redFirstVerdict", "ORDER BY pushed_at DESC, ts DESC", "ORDER BY pushed_at DESC, ts"),
+                    ("redOnceRed", "WHERE place = 1), green", "), green"),
+                    ("redGreenToo", " WHERE n.status = 'failed'", ""),
+                    ("redSinceEver", " AND (g.pushed_at IS NULL OR j.pushed_at > g.pushed_at)", ""),
+                ):
+                    rejects(name, RED, old, new, lambda query: sorted(rows(query)), red)
+                for name, old, new in (
+                    ("waitsNotAtAll", "INTERVAL '2 hours'", "INTERVAL '0 hours'"),
+                    ("waitsForPassedOver", " AND (j.pushed_at IS NULL OR m.pushed_at > j.pushed_at)", ""),
+                    ("waitsForNewest", "ORDER BY m.pushed_at)", "ORDER BY m.pushed_at DESC)"),
+                ):
+                    rejects(name, UNJUDGED, old, new, lambda query: sorted(rows(query)), unjudged)
 
             with subtest("no SQL rule's plan reads a table in partitions that split its groups"):
                 for rule in SQL_RULES:

@@ -398,7 +398,11 @@ in
       };
       # A stored time as a person reads it in a post.
       utcMinute = column: "to_char(${column}, '%Y-%m-%d %H:%M UTC')";
-      inherit (config.flake.lib) queueBypassProbe queueDeliveryProbe webServices;
+      inherit (config.flake.lib) queueDeliveryProbe tagPushProbe webServices;
+      nixbotBuildUrl = "https://nixbot.scientistexperience.net/repos/github/";
+      # Each verdict on main (main_event in devloop-collection.nix), and its
+      # place among its repository's: 1 is the newest push's last verdict.
+      judgedMain = "SELECT CAST(project AS STRING) AS project, CAST(commit_sha AS STRING) AS commit_sha, subject, actor, pushed_at, status, build_number, checks, failed, failing, ts, row_number() OVER (PARTITION BY CAST(project AS STRING) ORDER BY pushed_at DESC, ts DESC) AS place FROM main_event WHERE kind = 'judged'";
       repositoryUrl = lib.removeSuffix ".git" config.flake.lib.fleetConvergence.source.address;
       # Appended to HostMemoryPressure and HostOOMKill messages (ADR-009 item
       # 5); the evaluator substitutes the firing host for <host>.
@@ -1418,21 +1422,50 @@ in
           severity = "warning";
           annotations.summary = "This host sent host memory in the last 24 h and the store received no accepted-login row from it in that time, so SshLoginWithUndeclaredKey cannot see its logins. On the host, journalctl -u sshd.service -g '^Accepted ' --since -1d counts its logins; if there are some, read the collector's journal for journald/sshd-login (sudo journalctl -u opentelemetry-collector --since -1d | grep sshd-login) and compare sshd's line with flake.lib.sshLoginRecord's expression";
         }
-        # queue-bypass-probe writes the time of the last such push, one series
-        # per repository. In 11 days each of 273 pushes to this repository's
-        # main had its landing in the queue's journal, so any without one is
-        # somebody's own push. 162 of the landings were pull requests that
-        # already contained main and so had no batch commit of their own; the
-        # queue logs those in the same line. None was a native stack, which
-        # GitHub merges into commits the queue does not name; the probe takes
-        # a push within 5 min of such a landing for the queue's. A day is
-        # enough for the one post.
+        # Both judge main by its newest push that has a verdict, not by the
+        # newest verdict: an older push's build can finish last. While a build
+        # runs again its earlier verdict stands.
         {
-          alert = "MainMovedOutsideQueue";
-          expr = "time() - ${queueBypassProbe.seriesName} < 86400";
+          alert = "MainRed";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "WITH judged AS (${judgedMain}), newest AS (SELECT * FROM judged WHERE place = 1),"
+            "green AS (SELECT project, max(pushed_at) AS pushed_at FROM judged WHERE status = 'succeeded' GROUP BY project),"
+            "since AS (SELECT j.project, min(j.ts) AS at FROM judged AS j LEFT JOIN green AS g ON g.project = j.project WHERE j.status = 'failed' AND (g.pushed_at IS NULL OR j.pushed_at > g.pushed_at) GROUP BY j.project)"
+            "SELECT n.project AS repository, concat("
+            "'main does not build since ', ${utcMinute "coalesce(s.at, n.ts)"}, '. Commit ', substr(n.commit_sha, 1, 12),"
+            "CASE WHEN n.subject IS NULL THEN '' ELSE concat(' \"', n.subject, '\"') END,"
+            "CASE WHEN n.actor IS NULL THEN '' ELSE concat(', pushed by ', n.actor) END, '. ',"
+            "CASE WHEN n.failed > 0 THEN concat(CAST(n.failed AS STRING), ' of ', CAST(n.checks AS STRING), ' checks fail: ', n.failing,"
+            "CASE WHEN n.failed > 5 THEN ' and more' ELSE '' END) ELSE 'nixbot could not work out its checks' END,"
+            "'. Details: ${nixbotBuildUrl}', n.project, '/builds/', CAST(n.build_number AS STRING)) AS value"
+            "FROM newest AS n LEFT JOIN since AS s ON s.project = n.project WHERE n.status = 'failed'"
+          ];
           for = "0s";
           severity = "warning";
-          annotations.summary = "The branch main of the repository below moved to the commit below without the merge queue, in the last 24 h: somebody pushed or merged there directly, so that commit may not have passed the required checks. If it was you, nothing needs doing; otherwise see who pushed it under https://github.com/<repository>/activity?ref=main";
+          annotations = {
+            summary = "The branch main of the repository below does not build. Until it does, the merge queue cannot take any request either. Mend it with an ordinary push or request; there is no second message while it stays red, and one when it is green again";
+            resolved = "The branch main of the repository below is green again";
+          };
+        }
+        # A push that nixbot never heard of has no row, so this sees a nixbot
+        # that hangs, not one that is switched off.
+        {
+          alert = "MainNotJudged";
+          database = "devloop";
+          language = "sql";
+          expr = lib.concatStringsSep " " [
+            "WITH judged AS (${judgedMain}), waiting AS ("
+            "SELECT CAST(m.project AS STRING) AS project, m.commit_sha, m.pushed_at, row_number() OVER (PARTITION BY CAST(m.project AS STRING) ORDER BY m.pushed_at) AS place"
+            "FROM main_event AS m LEFT JOIN (SELECT project, pushed_at FROM judged WHERE place = 1) AS j ON j.project = CAST(m.project AS STRING)"
+            "WHERE m.kind = 'moved' AND (j.pushed_at IS NULL OR m.pushed_at > j.pushed_at))"
+            "SELECT project AS repository, concat('no result since ', ${utcMinute "pushed_at"}, ', when main moved to ', substr(CAST(commit_sha AS STRING), 1, 12), '. Its builds: ${nixbotBuildUrl}', project) AS value"
+            "FROM waiting WHERE place = 1 AND pushed_at < now() - INTERVAL '2 hours'"
+          ];
+          for = "0s";
+          severity = "info";
+          annotations.summary = "The branch main of the repository below moved more than 2 h ago and nixbot has given no result since, so nobody knows whether it builds. The builds' page shows whether one is still running; if nothing runs there, nixbot hangs: on magnetite, systemctl status nixbot";
         }
         # nixbot runs the effects a tagged commit declares, whether or not the
         # commit was ever on main, and gives them a token that can write check
@@ -1440,18 +1473,18 @@ in
         # checks the merge queue waits for included.
         {
           alert = "TagPushed";
-          expr = "time() - ${queueBypassProbe.tagSeriesName} < 86400";
+          expr = "time() - ${tagPushProbe.seriesName} < 86400";
           for = "0s";
           severity = "warning";
           annotations.summary = "The tag below was pushed to the repository below in the last 24 h, and nixbot runs the effects its commit declares, even if that commit never passed the merge queue. If it was you, nothing needs doing; otherwise see who pushed it under https://github.com/<repository>/activity, and read what the commit's effects did in nixbot's build of it";
         }
-        # A changed log format of nixbot or gitea-mq must not read as quiet.
+        # A changed log format of nixbot must not read as quiet.
         {
-          alert = "QueueJournalUnread";
-          expr = "max_over_time(${queueBypassProbe.unreadSeriesName}[1h]) > 0";
+          alert = "TagJournalUnread";
+          expr = "max_over_time(${tagPushProbe.unreadSeriesName}[1h]) > 0";
           for = "0s";
           severity = "warning";
-          annotations.summary = "queue-bypass-probe could not read some lines of nixbot's or gitea-mq's journal in the last hour, so MainMovedOutsideQueue may miss a push or report one of the queue's own, and TagPushed may miss a tag. On magnetite, sudo journalctl -u queue-bypass-probe --since -2h shows the lines; most likely an update changed the program's log format, and pkgs/by-name/queue-bypass-probe must follow";
+          annotations.summary = "tag-push-probe could not read some lines of nixbot's journal in the last hour, so TagPushed may miss a tag. On magnetite, sudo journalctl -u tag-push-probe --since -2h shows the lines; most likely an update changed nixbot's log format, and pkgs/by-name/tag-push-probe must follow";
         }
         # nixbot posts a status for every build, and GitHub then delivers it to
         # the queue: in 11 days of nginx's log each of 904 finished builds of
@@ -1471,7 +1504,7 @@ in
             }' AS host_name, concat(CAST(count(*) AS STRING), ' builds finished since the last accepted delivery') AS value"
             "FROM ci_build"
             "WHERE project IN (${
-              lib.concatMapStringsSep ", " (r: "'${r}'") (lib.attrValues queueBypassProbe.repositories)
+              lib.concatMapStringsSep ", " (r: "'${r}'") queueDeliveryProbe.repositories
             }) AND finished_at >= now() - INTERVAL '7 days'"
             "AND date_part('epoch', finished_at) > (SELECT max(greptime_value) FROM fleet.${queueDeliveryProbe.seriesName} WHERE greptime_timestamp >= now() - INTERVAL '15 minutes')"
             "HAVING date_part('epoch', max(finished_at)) - date_part('epoch', min(finished_at)) >= 600"

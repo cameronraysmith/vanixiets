@@ -9,6 +9,8 @@
 # run for the rule's `for` (seconds) and resolves once the condition has
 # been absent 300 s; a critical instance is re-posted every 24 h, a warning
 # never, and an info instance posts no RESOLVED and is not counted. A
+# RESOLVED post opens with the rule's `resolved` annotation where it has one
+# and with its summary otherwise. A
 # database in $observations.storeErrors freezes every instance whose rule is
 # on it (a rule or an instance without `database` is on fleet) and raises one
 # StoreQueryFailing per failing database, labelled `database` and never
@@ -130,6 +132,7 @@ def advance($inst; $cond; $now):
             summary: ($cond.rule.annotations.summary // ""),
             attributed: ((($cond.rule.attribution // []) | length) > 0),
             value: $cond.value, database: $cond.rule.database, lastSeen: $now, absenceFrom: $now }
+      + (($cond.rule.annotations // {}) | if has("resolved") then { resolvedSummary: .resolved } else {} end)
     | if .phase == "resolved" then .phase = "firing" else . end
     | if .phase == "pending" and ($now - .activeSince) >= .for then .phase = "firing" else . end
     | if .phase == "firing" and $was != "firing" then .firedAt = $now else . end
@@ -153,7 +156,7 @@ def post_for($id; $inst; $now; $observations):
   | { title: title($kind; $inst.alert;
             if $inst.alert == "StoreQueryFailing" then ($inst.labels.database // $host) else $host end),
       priority: priority_of($inst.severity),
-      message: ( [ $inst.summary,
+      message: ( [ (if $kind == "resolved" then $inst.resolvedSummary // $inst.summary else $inst.summary end),
                    (if $inst.alert == "StoreQueryFailing" then "the store did not answer queries on \($inst.labels.database // "?")" else empty end),
                    ($inst.labels | to_entries | map("\(.key)=\(.value)") | join(", ")),
                    (if $kind != "resolved" then "value \($inst.value)" else empty end),

@@ -54,11 +54,12 @@ let
     devloop_deploy_record = mib 4;
     devloop_eval_run = mib 4;
     devloop_runtime_test_result = mib 1;
-    # Five devloop tables beyond those 53 MiB: 1 MiB each holds months of
-    # the merge queue's few dozen lines, the alert evaluator's few
+    # Six devloop tables beyond those 53 MiB: 1 MiB each holds months of
+    # main's few dozen pushes and the merge queue's few dozen lines, the alert evaluator's few
     # transitions, the 96 heads of `deploy` and the releases a day, and days
     # of the fleet's accepted logins.
     devloop_mq_event = mib 1;
+    devloop_main_event = mib 1;
     devloop_alert_event = mib 1;
     devloop_login_event = mib 1;
     devloop_release = mib 1;

@@ -88,6 +88,7 @@
       # Loaded as postgres after the grants, in order.
       fixtureFiles = [
         ./devloop-queries/fixtures.sql
+        ./devloop-queries/main-fixtures.sql
         ./devloop-queries/reconcile-fixtures.sql
       ];
 
@@ -155,6 +156,16 @@
           sql = queries.ci_build;
           executions = {
             old = [ ":'cursor_old'" ];
+            recent = [ ":'cursor_recent'" ];
+          };
+        }
+        {
+          name = "main_event";
+          role = "opentelemetry-collector";
+          types = [ "text" ];
+          sql = queries.main_event;
+          executions = {
+            first = [ "'1970-01-01T00:00:00.000000Z'" ];
             recent = [ ":'cursor_recent'" ];
           };
         }
@@ -309,6 +320,58 @@
           '';
         }
         {
+          label = "main_event: each push of main, and the verdict of the build that stands for it, also one taken over from a request, and of no build whose commit was never main";
+          script = ''
+            mainEvents first
+            [ "$(mainEvents first)" = ${
+              lib.escapeShellArg (
+                lib.concatStringsSep "\n" [
+                  "acme/served|judged|a|fix: one|someone|failed|1|8|6|a, b, c, d, e|60 59"
+                  "acme/served|judged|b|feat: two|someone|succeeded|3|0|0||6 4"
+                  "acme/served|moved|a|fix: one|someone||||||60 60"
+                  "acme/served|moved|b|feat: two|someone||||||45 45"
+                  "acme/served|moved|b|feat: two|someone||||||6 6"
+                  "acme/served|moved|c||someone||||||30 30"
+                ]
+              )
+            } ] && [ "$(mainEvents recent)" = "acme/served|judged|b|feat: two|someone|succeeded|3|0|0||6 4" ]
+          '';
+        }
+        {
+          label = "the collector's role reads the queue's view, cannot write it, and is refused the table and each of its columns";
+          script = ''
+            (
+            as_collector() { psql -X -q -A -t -v ON_ERROR_STOP=1 -U opentelemetry-collector -d "$db" -c "$1" 2>&1; }
+            columns=$(psql -X -q -A -t -U postgres -d "$db" -c "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'work_queue'")
+            grep -qx payload <<< "$columns" || exit 1
+            for column in $columns '*' 'count(*)'; do
+              case "$column" in [a-z]*[a-z_]) column="\"$column\"" ;; esac
+              refusal=$(as_collector "SELECT $column FROM public.work_queue") && exit 1
+              grep -qF 'permission denied for table work_queue' <<< "$refusal" || exit 1
+            done
+            [ "$(as_collector "SELECT count(*) > 5 FROM devloop.work_queue_event")" = t ] || exit 1
+            [ "$(as_collector "SELECT has_table_privilege('devloop.work_queue_event', 'INSERT, UPDATE, DELETE, TRUNCATE')")" = f ] || exit 1
+            ! as_collector "DELETE FROM devloop.work_queue_event" >/dev/null
+            )
+          '';
+        }
+        {
+          label = "the queue's view has these columns and no other, and its function runs as the table's owner";
+          script = ''
+            [ "$(psql -X -q -A -t -U postgres -d "$db" -c "SELECT string_agg(column_name, ' ' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema = 'devloop'")" \
+              = "kind id created_at commit_sha of_request of_tag forge forge_repo_id branch actor subject skip_ci build_id" ] &&
+              [ "$(psql -X -q -A -t -U postgres -d "$db" -c "SELECT proowner::regrole FROM pg_proc WHERE proname = 'read_work_queue'")" = nixbot ]
+          '';
+        }
+        {
+          label = "nixbot's migrations may change and drop its queue under the view";
+          script = ''
+            psql -X -q -v ON_ERROR_STOP=1 -U nixbot -d "$db" -c 'BEGIN' \
+              -c 'ALTER TABLE work_queue ALTER COLUMN created_at TYPE timestamp' \
+              -c 'ALTER TABLE work_queue DROP COLUMN payload' -c 'DROP TABLE work_queue' -c 'ROLLBACK'
+          '';
+        }
+        {
           label = "reconcile: attributes returns nixbot's (build_id, attr, finished_at) in the window, the start included, as devloop-reconcile";
           script = ''
             [ "$(tail -n +2 "$(result reconcile_attributes window)" | LC_ALL=C sort)" = ${
@@ -407,6 +470,89 @@
             };
           };
         };
+      }
+      # The query of main without one of its conditions.
+      //
+        lib.mapAttrs
+          (
+            name:
+            { from, to }:
+            real
+            // {
+              queries = dc.queries // {
+                main_event = replaceOnce name from to dc.queries.main_event;
+              };
+            }
+          )
+          {
+            mainOwnBuildsOnly = {
+              from = " OR f.build_id IS NOT NULL";
+              to = "";
+            };
+            mainAnyDelivery = {
+              from = " AND f.commit_sha = s.commit_sha";
+              to = "";
+            };
+            mainPullRequests = {
+              from = "AND NOT of_request AND NOT of_tag";
+              to = "AND NOT of_tag";
+            };
+            mainTags = {
+              from = " AND NOT of_tag";
+              to = "";
+            };
+            mainAnyBranch = {
+              from = " AND branch = p.default_branch";
+              to = "";
+            };
+            mainSwitchedOff = {
+              from = "WHERE p.enabled";
+              to = "";
+            };
+            mainUnfinished = {
+              from = "WHERE v.status IN ('succeeded', 'failed')";
+              to = "";
+            };
+            mainFirstPush = {
+              from = "s.commit_sha, s.pushed_at DESC";
+              to = "s.commit_sha, s.pushed_at";
+            };
+            mainEveryName = {
+              from = " AND a.place <= 5";
+              to = "";
+            };
+          }
+      // lib.mapAttrs (name: { from, to }: real // { grantSql = replaceOnce name from to dc.grantSql; }) {
+        queueTableGranted = {
+          from = "GRANT SELECT ON devloop.work_queue_event";
+          to = "GRANT SELECT (payload) ON public.work_queue TO \"opentelemetry-collector\";\nGRANT SELECT ON devloop.work_queue_event";
+        };
+        queueViewWritable = {
+          from = "GRANT SELECT ON devloop.work_queue_event";
+          to = "GRANT ALL ON devloop.work_queue_event";
+        };
+        queueViewOnTable = {
+          from = "AS SELECT * FROM devloop.read_work_queue();";
+          to = "AS SELECT * FROM devloop.read_work_queue() WHERE (SELECT count(payload) FROM public.work_queue) >= 0;";
+        };
+        queueReadAsPostgres = {
+          from = "'ALTER FUNCTION devloop.read_work_queue() OWNER TO %I'";
+          to = "'SELECT %L'";
+        };
+        queueReadAsCaller = {
+          from = "SECURITY DEFINER";
+          to = "SECURITY INVOKER";
+        };
+        queueWholePayload = {
+          from = "(payload ->> 'commit_message', chr(10), 1)";
+          to = "(payload::text, chr(10), 1)";
+        };
+        mainSkipped = {
+          from = "~* '";
+          to = "~ '";
+        };
+      }
+      // {
         errorUnderAlias = real // {
           queries = dc.queries // {
             ci_attribute =
@@ -443,10 +589,10 @@
       runFunction = name: db: run: ''
         run_${name}() {
           local db=${db}
-          createdb -U postgres "$db" || return 1
+          createdb -U postgres -O nixbot "$db" || return 1
           mkdir -p "$work/$db"
           for migration in ${migrations}/*.sql; do
-            psql -X -q -v ON_ERROR_STOP=1 --single-transaction -U postgres -d "$db" -f "$migration" || return 1
+            psql -X -q -v ON_ERROR_STOP=1 --single-transaction -U nixbot -d "$db" -f "$migration" || return 1
           done
           sql_as postgres "$db" ${pkgs.writeText "devloop-queries-grants.sql" run.grantSql} || return 1
           ${lib.concatMapStrings (file: ''
@@ -475,6 +621,12 @@
           '') assertions}
         }
       '';
+      # A file, because the phase is one environment variable of the builder,
+      # which Linux limits to 128 KiB.
+      runs = pkgs.writeText "devloop-queries-runs.sh" (
+        runFunction "real" "nixbot" real
+        + lib.concatStrings (lib.mapAttrsToList (name: run: runFunction name "nixbot_${name}" run) mutants)
+      );
     in
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -510,13 +662,25 @@
               ' "$(result "$1" "$2")"
             }
 
+            # mainEvents EXECUTION: the rows of main_event, sorted, with a
+            # commit's first digit and the minutes since the push and the event.
+            mainEvents() {
+              psql -X -q -A -t -F '|' -v ON_ERROR_STOP=1 -U postgres -d "$db" <<SQL
+            CREATE TEMP TABLE got (body text, project text, kind text, commit_sha text, subject text, actor text, pushed_at text, status text, build_number text, checks text, failed text, failing text, ts text);
+            \\copy got FROM '$(result main_event "$1")' WITH (FORMAT csv, DELIMITER E'\t', HEADER, NULL '~')
+            SELECT project, kind, left(commit_sha, 1), subject, actor, status, build_number, checks, failed, failing,
+              round(extract(epoch FROM t0 - pushed_at::timestamptz) / 60) || ' ' || round(extract(epoch FROM t0 - ts::timestamptz) / 60)
+            FROM got, fixture_clock ORDER BY project, kind, commit_sha, pushed_at;
+            SQL
+            }
+
             psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
             CREATE ROLE "opentelemetry-collector" LOGIN;
             CREATE ROLE "devloop-reconcile" LOGIN;
+            CREATE ROLE nixbot LOGIN;
             SQL
 
-            ${runFunction "real" "nixbot" real}
-            ${lib.concatStrings (lib.mapAttrsToList (name: run: runFunction name "nixbot_${name}" run) mutants)}
+            source ${runs}
 
             env HOME="$work" NIX_CONF_DIR="$work" NIX_STATE_DIR="$work/nix-state" NIX_LOG_DIR="$work/nix-log" \
               ${self.lib.fleetNix pkgs}/bin/nix-build --dry-run --store "$work/nix-store" --option substituters "" \

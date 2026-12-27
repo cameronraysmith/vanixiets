@@ -1,0 +1,51 @@
+-- Fixture rows for the main_event query of checks.x86_64-linux.devloop-queries:
+-- the pushes nixbot heard of and the builds that stand for them. Commits are
+-- one hexadecimal digit repeated.
+INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url, enabled)
+OVERRIDING SYSTEM VALUE
+VALUES (2, 'github', '2', 'acme', 'served', 'main', 'https://github.example/acme/served', true),
+       (3, 'github', '3', 'acme', 'off', 'main', 'https://github.example/acme/off', false);
+
+INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, merged_pr_number, status, created_at, finished_at)
+OVERRIDING SYSTEM VALUE
+SELECT v.id, 2, v.id - 200, repeat(v.digit, 40), v.branch, NULL, v.merged_pr_number, v.status, c.t0 - interval '3 hours', c.t0 - v.finished_ago
+FROM fixture_clock c,
+     (VALUES
+       -- a request's failed build, which the push of commit a took over
+       (201, 'f', 'main', 5, 'failed', interval '2 hours'),
+       -- a request's failed build that lost its number to a second request
+       (202, 'e', 'main', NULL, 'failed', interval '30 minutes'),
+       -- the queue's own build of commit b, which then became main
+       (203, 'b', 'gitea-mq/batch/9', NULL, 'succeeded', interval '50 minutes'),
+       -- still running, or running again
+       (204, 'c', 'main', NULL, 'building', NULL)
+     ) AS v (id, digit, branch, merged_pr_number, status, finished_ago);
+
+INSERT INTO build_attributes (build_id, attr, system, status)
+SELECT 201, 'checks.x86_64-linux.' || v.name, 'x86_64-linux', v.status
+FROM (VALUES ('g-ok', 'succeeded'), ('h-ok', 'skipped_local'), ('f', 'failed'), ('e', 'failed_eval'),
+             ('d', 'dependency_failed'), ('c', 'cached_failure'), ('b', 'failed'), ('a', 'failed')) AS v (name, status);
+
+INSERT INTO work_queue (kind, dedup_key, payload, created_at)
+SELECT 'change', 'main-fixture-' || row_number() OVER (),
+       jsonb_build_object('forge', 'github', 'forge_repo_id', v.repo, 'branch', v.branch, 'commit_sha', repeat(v.digit, 40),
+                          'commit_message', v.message, 'pr_number', v.pr, 'tag', v.tag, 'actor', 'github:someone'),
+       c.t0 - v.ago
+FROM fixture_clock c,
+     (VALUES
+       ('2', 'main', 'a', E'fix: one\n\nthe body', NULL, NULL, interval '60 minutes'),
+       ('2', 'main', 'b', 'feat: two', NULL, NULL, interval '45 minutes'),
+       ('2', 'main', 'c', '', NULL, NULL, interval '30 minutes'),
+       ('2', 'main', '1', 'a pull request', 9, NULL, interval '29 minutes'),
+       ('2', 'main', '2', 'a tag of that name', NULL, 'main', interval '28 minutes'),
+       ('2', 'topic', '3', 'another branch', NULL, NULL, interval '27 minutes'),
+       ('2', 'main', '4', 'docs: [Skip CI] four', NULL, NULL, interval '26 minutes'),
+       ('3', 'main', '5', 'a repository nixbot does not build', NULL, NULL, interval '25 minutes'),
+       -- main goes back to a commit it had
+       ('2', 'main', 'b', 'feat: two', NULL, NULL, interval '6 minutes')
+     ) AS v (repo, branch, digit, message, pr, tag, ago);
+
+INSERT INTO work_queue (kind, dedup_key, payload, created_at)
+SELECT 'deliver', 'main-fixture-told-' || v.build, jsonb_build_object('kind', 'build_finished', 'build_id', v.build, 'rev', repeat(v.digit, 40)), c.t0 - v.ago
+FROM fixture_clock c,
+     (VALUES (201, 'a', interval '59 minutes'), (202, 'e', interval '30 minutes'), (203, 'b', interval '4 minutes')) AS v (build, digit, ago);

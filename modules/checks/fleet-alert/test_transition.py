@@ -470,6 +470,33 @@ def test_events_cases():
             assert got == want, f"{name}: {runner} events {got}, want {want}"
 
 
+def test_resolved_text():
+    """A RESOLVED post opens with the rule's `resolved` text, and without one with its summary."""
+    rules = [rule("Plain", 0, "warning"), rule("Told", 0, "warning")]
+    rules[1]["annotations"]["resolved"] = "over"
+    seen = {"storeErrors": [], "reporting": [], "presence": {}, "failedLog": []}
+    firing = {name: [{"labels": {"repository": "r"}, "value": "7"}] for name in ("Plain", "Told")}
+    steps = [{"now": T0 + at, "observations": {**seen, "results": results}} for at, results in ((0, firing), (60, {}), (400, {}))]
+    program = r"""
+include "transition";
+. as $timeline
+| reduce $timeline.steps[] as $s ({state: null, texts: []};
+    (.state | transition($s.observations; $s.now; $timeline.rules)) as $r
+    | .texts += [$r.posts[].message | split("\n")]
+    | .state = (reduce $r.posts[] as $p ($r.state; mark_posted($p))))
+| .texts
+"""
+    run = subprocess.run(
+        ["jq", "-c", "-L", JQ_LIB, program], input=json.dumps({"rules": rules, "steps": steps}), capture_output=True, text=True, check=True
+    )
+    assert json.loads(run.stdout) == [
+        ["Plain", "repository=r", "value 7"],
+        ["Told", "repository=r", "value 7"],
+        ["Plain", "repository=r"],
+        ["over", "repository=r"],
+    ]
+
+
 if __name__ == "__main__":
     test_transition_matches_model()
     print("ok: transition.jq equals the reference model on every generated timeline")
@@ -485,3 +512,5 @@ if __name__ == "__main__":
     print("ok: a devloop failure leaves fleet's posts as they are without it")
     test_store_query_failing_is_keyed_by_database()
     print("ok: StoreQueryFailing is one instance per failing database, labelled and titled with it")
+    test_resolved_text()
+    print("ok: a RESOLVED post opens with the rule's own text for it, where there is one")
