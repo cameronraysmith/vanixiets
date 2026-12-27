@@ -39,8 +39,9 @@ The hash of a built artifact, such as a Nix store path, does; beside a version d
 The row, or a table beside it, also names the checks that passed on this table version and the data each of them used, so that independent evidence can be told from shared (`preferences-validation-assurance`, "Evidence for two parts together").
 Which table versions a result came from, its lineage, follows from the recorded inputs, row by row, and needs no record of its own.
 
-A table is out of date when it has no row, when the contract, the step's version, a parameter or the seed has changed since, or when the content hash of an input's latest row differs from the one it read.
+A table is out of date when it has no row, when the contract, the step's version, the recorded toolchain, a parameter or the seed has changed since, or when the content hash of an input's latest row differs from the one it read.
 Take the hash over the rows, independent of their order, when the table is written; a hash of the data files or the manifest changes with compaction and brings back the first problem below.
+A step whose result depends on the order of its input sorts it by a key first, or the order belongs to the key.
 Where only the contract has changed, check the stored result against the new one first; if it passes, a new row records that, and nothing is built again.
 
 This rule is safe only under the law of rebuild (L10 in `refinement-driven-development`, `references/the-laws.md`): a stored result may be used again when its key is complete.
@@ -69,14 +70,15 @@ Lance then refuses a clean-up that meets a tagged version; pass `error_if_tagged
 - **The graph is a value.** Declare tables and their inputs as data, so it can be listed, drawn and checked for cycles without running anything. Dependencies found only while running are the harder, dynamic case; keep them inside one step where possible.
 - **Workflow code decides, activities act.** A durable workflow is replayed from its history, so its own code must be deterministic: no clock, randomness, or input and output. Those belong in activities.
 - **An activity may run twice.** Give each step a key made of the table, the partition and the run, and let it recognize a version it has already written. Lance can carry such a key in `transaction_properties` when a dataset is written.
-- **The table first, then the ledger.** They are two writes, and no transaction covers both. If the process stops between them, the retry finds the version by its key and writes the missing row. The other order would record a version that does not exist. Readers use only versions that the ledger names, so a version written just before a crash stays invisible until the retry records it.
+- **The table first, then the ledger.** They are two writes, and no transaction covers both; this order is safe because readers trust only versions that the ledger records. If the process stops between them, the new version stays invisible until the retry finds it by its key and writes the missing row. The other order would record a version that does not exist.
+- **Not covered by these rules, and open:** two attempts of one step that overlap, and a clean-up that runs while a retry can still come. A version that no ledger row names yet has to survive as long as a retry can come; taking the newest row as the current one is wrong when attempts overlap; and the versions of the inputs have to be stored with the write itself. Until this design has been checked as `design-model-checking` describes, let one attempt at a time write a table.
 - **Loading what was stored returns it.** The law `load ∘ store = id` from [03-fp-discipline-and-enforcement.md](03-fp-discipline-and-enforcement.md) holds here too. Test it on generated record batches, including empty ones, nulls and nested columns.
 
 ## Choosing
 
 Prefer this arrangement when the service is written in Rust, the pipeline is part of it, and the graph is small enough to read.
 
-Prefer an asset orchestrator when the project already uses one, when the steps are mostly Python, or when people need what it brings ready-made: a web interface over the graph, backfills over many partitions, schedules and sensors.
+Keep an asset orchestrator where the project already uses one; what it brings ready-made is a web interface over the graph, backfills over many partitions, schedules and sensors.
 
 A step in Python or on a rented machine fits either arrangement.
 It is an activity that reads its inputs at given versions, writes one table version and returns that version.
