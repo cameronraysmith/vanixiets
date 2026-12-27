@@ -9,10 +9,10 @@
 # current lock: the peer output is a 200 on cache.nixos.org, the controller
 # output a 404.
 #
-# The consequence is that exactly one machine in the fleet — the controller —
-# has a permanent, structural cache miss for zerotierone unless something in
-# our own CI builds that derivation and pushes it to
-# cache.scientistexperience.net. `clan machines update` defaults its build host
+# So, unless something in our own CI builds that derivation and pushes it to
+# cache.scientistexperience.net, exactly one machine in the fleet, the
+# controller, has a permanent, structural cache miss for zerotierone.
+# `clan machines update` defaults its build host
 # to the target host, so an unwarmed deploy compiles ZeroTier from source on
 # the controller itself.
 #

@@ -3,9 +3,9 @@
 # log every call, its arguments and RECORDED_VARS, and writes <row>.rec.
 # The caller sets MODE (new: SH runs the script; make: MAKE_BIN runs the
 # tree's Makefile; old: OLD_MAKEFILE), SRC, BASE, STUB_SH, WORK, OUT and
-# SCOPES, and may set ONLY and BWRAP (with BWRAP_SH and BWRAP_BASH), which
-# runs each row in a root of the store, SRC, WORK and its fixtures. Scope
-# linux needs that root; any needs neither. A stub mktemp makes its
+# SCOPES. The caller may also set ONLY and BWRAP (with BWRAP_SH and
+# BWRAP_BASH). BWRAP runs each row in a root of the store, SRC, WORK and its
+# fixtures. Scope linux needs that root; any needs neither. A stub mktemp makes its
 # directories in the row's tmp/, whose remains each recording lists.
 
 RECORDED_VARS='CI CONFIRM NIX_INSTALLER_VERSION SYSTEMD_RUNTIME_DIR BOOTSTRAP_PROFILE_SOURCED'
@@ -109,9 +109,10 @@ row() {
 }
 
 # rule LABEL GLOB STATUS [ACTION]: a call of LABEL whose arguments match
-# GLOB exits STATUS (or, for a comma list, the nth entry on the nth match,
-# the last repeating) after ACTION: text to print, or @installer to write a
-# recorder at the -o path. Unmatched calls exit 0; the first match wins.
+# GLOB exits STATUS after ACTION. For a comma list as STATUS, the nth match
+# exits with the nth entry, the last repeating. ACTION is text to print, or
+# @installer to write a recorder at the -o path. Unmatched calls exit 0; the
+# first match wins.
 rule() {
   printf '%s|%s|%s\n' "$2" "$3" "${4:-}" >>"$rowdir/rules/${1//\//_}"
 }

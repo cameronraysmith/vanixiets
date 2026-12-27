@@ -1,12 +1,16 @@
 # checks.x86_64-linux.sops-correspondence: every public key the legacy sops
 # tree names corresponds to what the repository records for it.
 #
-# Public data only: .sops.yaml, sops/users/*/key.json, sops/machines/*/key.json,
-# the sops headers of every encrypted file under secrets/, sops/secrets/ and
-# vars/, the reader links beside those under vars/, the members of
-# sops/groups/, flake.secretRotation.readerKeys and the names in
-# flake.lib.fleetDeployer.targets. No host configuration is evaluated and
-# nothing is decrypted, so the key set is static (one name, one system).
+# Public data only:
+# - .sops.yaml, sops/users/*/key.json and sops/machines/*/key.json;
+# - the sops headers of every encrypted file under secrets/, sops/secrets/ and
+#   vars/, and the reader links beside the encrypted files under vars/;
+# - the members of sops/groups/;
+# - flake.secretRotation.readerKeys and the names in
+#   flake.lib.fleetDeployer.targets.
+#
+# No host configuration is evaluated and nothing is decrypted, so the key set is
+# static (one name, one system).
 #
 # A .sops.yaml anchor is named after the readerKeys entry it is the recipient
 # of, so registering a key and anchoring it needs no change here. Recipients
@@ -37,11 +41,11 @@
 #   a file with no link is not judged;
 # - an entry that declares `reads` is a recipient of a file outside that list,
 #   or a listed file does not name it;
-# - the fleet deployer reads a secret: before its keys are committed,
-#   sops/users/fleet-deployer and any fleet-deployers group must not exist;
-#   after, the user's key.json must be keys.age and the group must hold only
-#   that user; in both states no secret may name the group or the user, and
-#   no sops header may name keys.age, since a deploy uploads nothing;
+# - the fleet deployer reads a secret. Before its keys are committed,
+#   sops/users/fleet-deployer and any fleet-deployers group must not exist.
+#   Once they are committed, the user's key.json must be keys.age and the group
+#   must hold only that user. In both states no secret may name the group or the
+#   user, and no sops header may name keys.age, since a deploy uploads nothing;
 # - the scan finds no anchor, no rule or no file.
 # Each failure mode has a mutant case that must fail, so the check cannot pass
 # vacuously.

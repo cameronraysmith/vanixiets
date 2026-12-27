@@ -6,12 +6,15 @@
 # same discovery as this check's local-path source (src/add.ts:1674-1676). It
 # finds our skills only through the root skills.sh.json: each group's
 # .apm/skills sits below the depth its default containers reach. The check
-# fails when that file stops leading the CLI to every skill (a path missing, or
-# one parent path instead of the 16 group paths), when a listed name differs
-# from its directory, and when the CLI changes its discovery or install
-# semantics on an llm-agents bump. The remote skills are not in the
-# repository, so equality with the first-party directories also shows none is
-# offered.
+# fails:
+# - when skills.sh.json stops leading the CLI to every skill (a path missing, or
+#   one parent path instead of the 16 group paths);
+# - when a listed name differs from its directory;
+# - when the CLI changes its discovery or install semantics on an llm-agents
+#   bump.
+#
+# The remote skills are not in the repository, so equality with the first-party
+# directories also shows none is offered.
 #
 # One system: the repository tree does not depend on the platform.
 { lib, ... }:

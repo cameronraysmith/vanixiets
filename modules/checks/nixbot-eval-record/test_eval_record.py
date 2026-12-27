@@ -1,9 +1,9 @@
 # Behavioural check of nixbot-evaluation-record.patch: every evaluation the
 # runner starts logs exactly one `evaluation finished` record, on success,
-# failure and timeout, with the evaluation cgroup's counters read before the
-# cgroup is removed, the evaluator's kill lines counted, and no text from the
-# evaluator's output. Run by checks.x86_64-linux.nixbot-eval-record against
-# the patched nixbot package.
+# failure and timeout. The record has the evaluation cgroup's counters, read
+# before the cgroup is removed, and the count of the evaluator's kill lines, and
+# no text from the evaluator's output. Run by
+# checks.x86_64-linux.nixbot-eval-record against the patched nixbot package.
 from __future__ import annotations
 
 import asyncio

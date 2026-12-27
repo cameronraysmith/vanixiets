@@ -4,7 +4,7 @@
 # attribute name. `class` is the class of one cold run as the
 # preferences-nix-checks-architecture skill's references/test-sizes.md defines
 # it; `measured = false` marks a class no run backs yet (design D4); `reason`
-# records why a check is large, or why a class is what it is; `guestMemoryMiB`
+# records why a check is large, or why a class is what it is. `guestMemoryMiB`
 # makes the weekly run ask for memory before it starts a runtime test.
 #
 # Entries are literal or depend only on `system`: reading them must force no
@@ -112,9 +112,9 @@ in
     );
     # The file of the definition holding each gated check's entry,
     # relative to the flake's root, and the line of its name when that
-    # definition is an attribute set written out literally; null when the
-    # names are generated, as in a mapAttrs. A definition under mkIf or
-    # mkMerge, as a module-level mkIf leaves it, is unwrapped first.
+    # definition is an attribute set written out literally. The line is null
+    # when the names are generated, as in a mapAttrs. A definition under mkIf
+    # or mkMerge, as a module-level mkIf leaves it, is unwrapped first.
     checkSizeDeclarations =
       let
         plain =

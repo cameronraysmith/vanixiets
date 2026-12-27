@@ -5,40 +5,47 @@
 # otherwise exercises the program with the production semantic-release plugin
 # set. This check runs the same release-packages program the effect runs,
 # with the production release block from packages/docs/package.json, against
-# a fixture that stands in for GitHub: a bare repo the program clones through
-# RELEASE_PACKAGES_REPO_URL and semantic-release pushes to through git's
-# url.insteadOf, and a stub of the REST endpoints @semantic-release/github
-# and github-check-run call. No secret or network is involved; the tokens are
-# fixed dummies. The stub answers as GitHub does for each: the release PAT
-# has push permission, the forge token is an App installation token
-# (permissions.push false, HEAD /installation/repositories 200).
+# a fixture that stands in for GitHub. The fixture is a bare repo and a stub of
+# the REST endpoints @semantic-release/github and github-check-run call. The
+# program clones the bare repo through RELEASE_PACKAGES_REPO_URL, and
+# semantic-release pushes to it through git's url.insteadOf. No secret or
+# network is involved; the tokens are fixed dummies. The stub answers as GitHub
+# does for each: the release PAT has push permission, the forge token is an App
+# installation token (permissions.push false, HEAD /installation/repositories
+# 200).
 #
 # The release-packages effect entry lists this check in its rehearsals, so the
 # gated `nix build <effect>^*` on pull requests and merge-queue batches runs it.
 #
-# Asserted for list-packages-json, the list release-packages iterates: a
-# package whose package.json has no `release` key is excluded, both from the
-# list and from the releases release-packages cuts (the seed carries such a
-# package beside docs); a package with one is included; a malformed
-# package.json fails the list, naming the file.
+# Asserted for list-packages-json, the list release-packages iterates:
+# - a package whose package.json has no `release` key is excluded, both from
+#   the list and from the releases release-packages cuts (the seed carries
+#   such a package beside docs);
+# - a package with a `release` key is included;
+# - a malformed package.json fails the list, naming the file.
 #
-# Asserted for `--rev`: a missing GITHUB_TOKEN fails before any clone; a rev
-# main has moved past is skipped as superseded and a rev outside main's
-# history is refused, neither touching tags or releases; the feat commit
-# releases @vanixiets/docs-v0.8.0 with the floating docs-v0 / docs-v0.8 tags
-# that ADR-0006 mandates (semantic-release-major-tag), with exactly one GitHub
-# release; a second run with no new commits releases nothing.
+# Asserted for `--rev`:
+# - a missing GITHUB_TOKEN fails before any clone;
+# - a rev main has moved past is skipped as superseded and a rev outside
+#   main's history is refused, neither touching tags or releases;
+# - the feat commit releases @vanixiets/docs-v0.8.0 with the floating docs-v0 /
+#   docs-v0.8 tags that ADR-0006 mandates (semantic-release-major-tag), with
+#   exactly one GitHub release;
+# - a second run with no new commits releases nothing.
 #
 # Asserted for `plan`, against a second bare remote carrying refs/pull/<N>/head:
-# a missing forge token or a head that disagrees with the event or with
-# refs/pull/<N>/head exits 1; a feat PR forecasts 0.7.0 -> 0.8.0 and a
-# `feat!:` PR 1.0.0 (the production conventionalcommits preset is in force),
-# a chore-only PR no release, each with a successful release-plan check run;
-# a PR that rewrites the release config and adds a plugin still gets main's
-# forecast and its plugin never runs; a PR conflicting with main completes the
-# check run as a failure. Every plan row leaves the remote's refs untouched,
-# publishes no release, and authenticates every API call with the forge token
-# although a release PAT sits in the environment. The stub reports each of
+# - a missing forge token or a head that disagrees with the event or with
+#   refs/pull/<N>/head exits 1;
+# - a feat PR forecasts 0.7.0 -> 0.8.0, a `feat!:` PR 1.0.0 (the production
+#   conventionalcommits preset is in force) and a chore-only PR no release,
+#   each with a successful release-plan check run;
+# - a PR that rewrites the release config and adds a plugin still gets main's
+#   forecast and its plugin never runs;
+# - a PR conflicting with main completes the check run as a failure.
+#
+# Every plan row leaves the remote's refs untouched, publishes no release, and
+# authenticates every API call with the forge token although a release PAT sits
+# in the environment. The stub reports each of
 # those pull requests open at the event's head; one closed, or open at another
 # head, skips with a neutral check run and never clones, and a failed state
 # request fails the check run without cloning.

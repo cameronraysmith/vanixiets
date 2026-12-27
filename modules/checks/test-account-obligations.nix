@@ -1,8 +1,8 @@
-# The testAccounts judge (darwin/test-accounts.nix) accepts a fixture Mac
-# that takes the test-accounts aspect with stibnite's registry records and the
-# casks and Mac App Store apps of runner's Dock, judged under the name
-# stibnite, and finds exactly one problem, of its own clause, in each mutant.
-# The fixtures are nix-darwin configurations evaluated, never built.
+# The testAccounts judge (darwin/test-accounts.nix) accepts one fixture Mac and
+# finds exactly one problem, of its own clause, in each mutant. The accepted
+# Mac takes the test-accounts aspect with stibnite's registry records and the
+# casks and Mac App Store apps of runner's Dock, and is judged under the name
+# stibnite. The fixtures are nix-darwin configurations evaluated, never built.
 {
   self,
   inputs,

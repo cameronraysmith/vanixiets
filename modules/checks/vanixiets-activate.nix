@@ -4,12 +4,17 @@
 # their arguments) and stub `uname` (answers from STUB_UNAME_S and
 # STUB_UNAME_N); Homebrew and the NixOS marker are fixture paths through
 # VANIXIETS_ACTIVATE_BREW and VANIXIETS_ACTIVATE_NIXOS_MARKER.
-# Cases: auto on Darwin (short hostname, Homebrew update first, the NixOS
-# marker ignored), auto on Darwin without Homebrew, auto on NixOS (full
-# hostname), auto elsewhere ($USER through .#home), the darwin, os and home
-# subcommands, each from `.` without running git; refused: no subcommand,
-# --main alone, an unknown one, darwin without a hostname, each without
-# running nix or git.
+# Cases:
+# - auto on Darwin (short hostname, Homebrew update first, the NixOS marker
+#   ignored);
+# - auto on Darwin without Homebrew;
+# - auto on NixOS (full hostname);
+# - auto elsewhere ($USER through .#home);
+# - the darwin, os and home subcommands.
+#
+# Each of these cases runs from `.` without running git. Refused, each without
+# running nix or git: no subcommand, --main alone, an unknown subcommand, darwin
+# without a hostname.
 # The script is platform-independent shell, so the checks run on x86_64-linux
 # only, where nixbot builds.
 { lib, ... }:
@@ -146,15 +151,16 @@
             touch $out
           '';
       # checks.x86_64-linux.vanixiets-activate-rev: --main and --rev against real
-      # git. Each case clones the fixture origin afresh into a working copy whose
-      # main, origin/main, feature and v1 are stale at A and which holds an
-      # uncommitted edit and file; the stub `nix` records the app, the target, the
-      # clone's HEAD, whether it is clean, and the flags. A case passes when the app
-      # runs once from a clean clone of the right commit, the commit and whether it
-      # is on main are printed, the clone is removed and the working copy is
-      # unchanged, or, for a refusal, when the program exits with its message and
-      # runs neither the app nor Homebrew. Mutants that resolve names from local
-      # refs, skip the floor or activate an unmerged commit unasked must fail.
+      # git. Each case clones the fixture origin afresh into a working copy. Its
+      # main, origin/main, feature and v1 are stale at A, and it holds an
+      # uncommitted edit and file. The stub `nix` records the app, the target, the
+      # clone's HEAD, whether the clone is clean, and the flags. A case that
+      # activates passes when the app runs once from a clean clone of the right
+      # commit, the commit and whether it is on main are printed, the clone is
+      # removed and the working copy is unchanged. A refusal passes when the program
+      # exits with its message and runs neither the app nor Homebrew. Mutants that
+      # resolve names from local refs, skip the floor or activate an unmerged commit
+      # unasked must fail.
       checks.vanixiets-activate-rev =
         pkgs.runCommand "vanixiets-activate-rev"
           {

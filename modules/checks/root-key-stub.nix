@@ -1,10 +1,10 @@
 # checks.x86_64-linux.root-key-stub: the judge of flake.lib.rootKeyStubProblems
 # (modules/home/security/root-key.nix) accepts each committed stub with its
-# attachment's rootKey.serial, and gives each mutant exactly its own message:
-# the two stubs swapped, a wrong serial, a second identity line, a private key
-# line, and one changed character. Hosts that render a stub judge it again as
-# a home assertion in their machine checks. The fixtures are files and
-# literals, so the check runs on x86_64-linux only.
+# attachment's rootKey.serial, and gives each mutant exactly its own message.
+# The mutants are the two stubs swapped, a wrong serial, a second identity
+# line, a private key line, and one changed character. Hosts that render a
+# stub judge it again as a home assertion in their machine checks. The fixtures
+# are files and literals, so the check runs on x86_64-linux only.
 { config, lib, ... }:
 let
   inherit (config) flake;

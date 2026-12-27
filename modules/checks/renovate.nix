@@ -9,7 +9,7 @@
 # Scope, stated plainly so no one over-trusts a green check: this is a SCHEMA
 # check. It catches unknown option names, wrong types, malformed regex, and
 # configs needing migration (`--strict`). It cannot see whether a rule means
-# what its author intended -- a `matchPackageNames` naming the wrong owner, a
+# what its author intended. A `matchPackageNames` naming the wrong owner, a
 # customManager regex capturing a branch name where a version belongs, or a
 # package group that is simply missing are all valid config and all pass here.
 # None of this repository's actual renovate defects would have been caught by

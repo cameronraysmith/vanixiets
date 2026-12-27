@@ -1,7 +1,7 @@
 # checks.x86_64-linux.wifi-link-watchdog: pyrite's wifi-link-watchdog run against
-# stub ip, arping, ping and nmcli first on PATH (wifi-link-watchdog/cases.sh): a
+# stub ip, arping, ping and nmcli first on PATH (wifi-link-watchdog/cases.sh). A
 # gateway that answers, two unanswered probes, Wi-Fi off, the interface
-# disconnected and no default route leave the link alone; a third unanswered probe
+# disconnected and no default route leave the link alone. A third unanswered probe
 # reconnects it once, logging the BSSID and the count, falling back to toggling the
 # radio when the reconnect does not restore the gateway. A mutant with its threshold
 # at 1 must fail the two-failures case. One system: bash under stubs is the same on

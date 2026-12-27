@@ -1,7 +1,7 @@
 # Collector roles. Every host of flake.lib.observabilityHosts whose `collect`
-# is true runs the agent; a row with `collect = false` is in no role, so it
+# is true runs the agent. A row with `collect = false` is in no role, so it
 # gets no agent and none of the secrets the role wires (the shared
-# ntfy-alerter token, its otel-cert), and turning it on must add it as a
+# ntfy-alerter token, its otel-cert). Turning such a row on must add it as a
 # recipient of those shared vars (`clan vars fix <host>`) in the same change
 # (CAM-113 F58). magnetite also runs the ingress, joined in-process by
 # `forward`. A row's `platform` is its host's flake.fleet.hosts class, the

@@ -2,22 +2,27 @@
 # modules/home/ai/plugins/*/.apm/skills passes skill-validator's offline
 # `validate structure` (the Agent Skills specification) without errors.
 #
-# It fails on the errors that break a skill for some consumer: frontmatter that
-# does not parse as YAML, a `name` that differs from the skill's directory
-# (npx skills and the Agent Skills spec key on it), a missing or overlong
-# description, an invalid name, an unclosed code fence, a broken relative link.
+# It fails on the errors that break a skill for some consumer:
+# - frontmatter that does not parse as YAML;
+# - a `name` that differs from the skill's directory (npx skills and the Agent
+#   Skills spec key on it);
+# - a missing or overlong description;
+# - an invalid name;
+# - an unclosed code fence;
+# - a broken relative link.
+#
 # Warnings (exit 2: body length, keyword-list descriptions, unreferenced files)
 # are printed and do not fail the check.
 #
-# Two flags relax rules that do not hold for this corpus: frontmatter fields
-# beyond the spec stay (Claude Code reads `argument-hint` and
-# `disable-model-invocation`), and files at a skill's root count as skill
-# content, so the flat layouts of preferences-rust-development and
-# preferences-hypermedia-development pass instead of failing the "not structured
-# as a skill" ratio.
+# Two flags relax rules that do not hold for this corpus:
+# - frontmatter fields beyond the spec stay (Claude Code reads `argument-hint`
+#   and `disable-model-invocation`);
+# - files at a skill's root count as skill content, so the flat layouts of
+#   preferences-rust-development and preferences-hypermedia-development pass
+#   instead of failing the "not structured as a skill" ratio.
 #
 # It also fails when a skill's frontmatter names a tool that preferred-stack
-# marks "Documented alternative" as if it were the choice; the rule and its
+# marks "Documented alternative" as if it were the choice. The rule and its
 # two exceptions are in skills-spec-conformance/documented-alternatives.sh,
 # which reads the marks from preferred-stack's tables and keeps no list.
 #

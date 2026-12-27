@@ -1,8 +1,8 @@
-# Clan SSHD service with CA certificate infrastructure
-# Server role: persistent host keys + CA-signed host certificates (NixOS only)
-# Client role: CA trust for TOFU-free host verification (NixOS only)
-# Darwin CA trust is handled separately in modules/darwin/ssh-ca-trust.nix
-# searchDomains activates CA generators (required on pre-PR#6802 clan-core)
+# Clan SSHD service with CA certificate infrastructure.
+# Server role: persistent host keys + CA-signed host certificates (NixOS only).
+# Client role: CA trust for TOFU-free host verification (NixOS only).
+# Darwin CA trust is handled separately in modules/darwin/ssh-ca-trust.nix.
+# `searchDomains` activates CA generators (required on pre-PR#6802 clan-core).
 { config, ... }:
 let
   # `zt` goes with ZeroTier's retirement.

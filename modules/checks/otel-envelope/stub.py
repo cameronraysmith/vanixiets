@@ -1,19 +1,24 @@
 """Loopback stand-in for a collector's telemetry endpoint and a scrape target.
 
 checks.x86_64-linux.otel-envelope runs otel-envelope against this stub. On
-127.0.0.1:$STUB_PORT it serves GET /metrics from the file named in
-$STUB_FIXTURE, re-read on each request, as Prometheus text; /ok with 200;
-/slow with 200 after 15 s, longer than the script's 10 s probe limit;
-anything else with 404. A closed port stands for a stopped exporter, so the
-check stops the stub instead of serving an error.
+127.0.0.1:$STUB_PORT it serves GET requests:
+
+- /metrics from the file named in $STUB_FIXTURE, re-read on each request, as
+  Prometheus text;
+- /ok with 200;
+- /slow with 200 after 15 s, longer than the script's 10 s probe limit;
+- anything else with 404.
+
+A closed port stands for a stopped exporter, so the check stops the stub instead
+of serving an error.
 
 With $STUB_STORE set it also answers POST /v1/sql as GreptimeDB 1.2.1's
 HTTP API does, one records result, for each query of otel-envelope's hourly
-budget run: within every limit for host electrum, whose notifier instance is
-otel-envelope's and whose fleet ttl is 30d, except that `breach` stores too
-many series. `agent2000` and `agent2001` add an `agent` database (ttl 30d)
-whose physical table holds that many series in the last hour, one tag
-`model` with 3 values. Any other statement is a 400.
+budget run. The answers are within every limit for host electrum, whose
+notifier instance is otel-envelope's and whose fleet ttl is 30d, except that
+`breach` stores too many series. `agent2000` and `agent2001` add an `agent`
+database (ttl 30d) whose physical table holds that many series in the last
+hour, one tag `model` with 3 values. Any other statement is a 400.
 
 A query of fleet.process_memory_usage_bytes is run, by SQLite, over the
 points process_points gives the $STUB_STORE, so its window, grouping and
