@@ -134,6 +134,10 @@
 #   dailyListWeekly, dailyListWarning and
 #   dailyListEnrollmentIgnored must each fail. The fixture leg
 #   dailyListLeg posts its list once a day there.
+# - signalsClause: each series a PromQL rule reads stands in that rule's
+#   presence selectors or in the rules' `mayBeAbsent` with a reason, which
+#   names no other series; the mutants signalUnnamed, signalUnwatched,
+#   signalWithoutReason, signalStale and signalWatchedToo must each fail.
 # - mainRulesClause: the rules about main are warnings, but for
 #   MainTextFindings, which is quieter, and each has a text for its end.
 # - releaseRulesClause: ReleaseAwaited posts at
@@ -3078,6 +3082,108 @@
           touch "$out"
         '';
 
+      # The series an expression reads: its names, less the strings, label
+      # matchers, ranges and label lists, that no parenthesis follows.
+      seriesOf =
+        expr:
+        let
+          without =
+            pattern: text:
+            lib.concatMapStrings (p: if lib.isList p then " " else p) (builtins.split pattern text);
+          bare = lib.pipe expr [
+            (without ''"[^"]*"'')
+            (without "[{][^}]*[}]")
+            (without "[[][^]]*[]]")
+            (without "(by|without|on|ignoring|group_left|group_right) *[(][^)]*[)]")
+          ];
+          words = lib.concatMap (p: lib.optional (lib.isList p) (lib.head p)) (
+            builtins.split "([a-zA-Z0-9_:.]+ *[(]?)" bare
+          );
+          names = lib.filter (w: builtins.match "[a-zA-Z_:][a-zA-Z0-9_:]*" w != null) (map lib.trim words);
+        in
+        lib.unique (
+          lib.subtractLists [
+            "and"
+            "bool"
+            "offset"
+            "or"
+            "unless"
+          ] names
+        );
+      signalFindings =
+        {
+          rules,
+          mayBeAbsent,
+          ...
+        }:
+        let
+          read = lib.concatMap (
+            r:
+            map (series: {
+              inherit (r) alert;
+              inherit series;
+              watched = lib.any (p: seriesOf p.selector == [ series ]) r.presence;
+            }) (seriesOf r.expr)
+          ) (lib.filter (r: r ? expr && r.language == "promql") rules);
+        in
+        map (s: "${s.alert} reads ${s.series}, which is neither in its presence nor in mayBeAbsent") (
+          lib.filter (s: !s.watched && !mayBeAbsent ? ${s.series}) read
+        )
+        ++ lib.concatMap (
+          series:
+          lib.optional (lib.trim mayBeAbsent.${series} == "") "mayBeAbsent gives no reason for ${series}"
+          ++ lib.optional (
+            !lib.any (s: s.series == series) read
+          ) "mayBeAbsent names ${series}, which no rule reads"
+          ++ map (s: "mayBeAbsent names ${series}, which ${s.alert} watches") (
+            lib.filter (s: s.series == series && s.watched) read
+          )
+        ) (builtins.attrNames mayBeAbsent);
+      signalMutants =
+        let
+          planted =
+            change:
+            signalFindings (
+              rules // { rules = map (r: if r.alert == "HostOOMKill" then r // change r else r) rules.rules; }
+            );
+          absent = change: signalFindings (rules // { mayBeAbsent = rules.mayBeAbsent // change; });
+        in
+        {
+          signalUnnamed = planted (r: {
+            expr = "${r.expr} unless on (host_name) planted_series";
+          });
+          signalUnwatched = planted (_: {
+            presence = [ ];
+          });
+          signalWithoutReason = absent { vanixiets_omnigraph_graphs = " "; };
+          signalStale = absent { planted_series = "no rule reads it"; };
+          signalWatchedToo = absent { node_vmstat_oom_kill = "a rule watches it"; };
+        };
+      signalsClause =
+        # The expression is no rule's. It has each form whose words are not series.
+        assert lib.assertMsg (
+          seriesOf ''sum by (a, host_name) (rate(one_total{b="x or y", c!~"z{2}"}[5m] offset 1h)) / on (a) group_left (d) two:ratio > bool 1e3 and (time() - max(three_seconds{e="f"}) > 0.5) unless four or five''
+          == [
+            "one_total"
+            "two:ratio"
+            "three_seconds"
+            "four"
+            "five"
+          ]
+        ) "fleet-alert: seriesOf misreads an expression";
+        assert lib.assertMsg (
+          signalFindings rules == [ ]
+        ) "fleet-alert series: ${builtins.toJSON (signalFindings rules)}";
+        assert lib.assertMsg (lib.all (f: lib.length f == 1) (lib.attrValues signalMutants))
+          "fleet-alert: each mutant of the rules' series must give one finding: ${builtins.toJSON signalMutants}";
+        pkgs.runCommand "fleet-alert-signals-clause" { } ''
+          echo "ok: every series of a PromQL rule is watched or may be absent for a reason"
+          ${lib.concatMapStrings (n: ''
+            echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head signalMutants.${n}}"}
+          '') (builtins.attrNames signalMutants)}
+          touch "$out"
+        '';
+
       # Each rule about main ends with a post of its own, for which one of
       # severity info needs its `resolved` text.
       mainRules =
@@ -4521,9 +4627,11 @@
         "system_linux_memory_available_bytes"
         "system_paging_usage_bytes"
         "node_zfs_arc_size"
+        "node_zfs_arc_c_min"
         "node_zfs_zpool_state"
         "vanixiets_zpool_capacity_ratio"
         "vanixiets_zpool_data_errors"
+        "vanixiets_zpool_device_errors"
         "node_vmstat_oom_kill"
         "systemd_unit_state"
         "systemd_service_restarts_total"
@@ -5924,6 +6032,7 @@
                   dailyListRenderClause
                   releaseRulesClause
                   mainRulesClause
+                  signalsClause
                   ;
               };
             }
@@ -5947,6 +6056,7 @@
               test -e ${dailyListRenderClause}
               test -e ${releaseRulesClause}
               test -e ${mainRulesClause}
+              test -e ${signalsClause}
               touch "$out"
             '';
       };

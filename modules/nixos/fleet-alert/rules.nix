@@ -237,6 +237,22 @@ in
       notifying =
         unit: builtins.attrNames (lib.filterAttrs (_: h: lib.elem unit h.notifiedUnits) collecting);
       presence = expectedHosts: selector: { inherit selector expectedHosts; };
+      r2Hosts = notifying r2.unit;
+      # The series a PromQL rule reads that may rightly be stored for no host,
+      # each with the reason. checks.x86_64-linux.fleet-alert holds every other
+      # series of a rule to that rule's `presence`, so RuleSignalMissing reports
+      # one that is renamed or no longer sent.
+      mayBeAbsent = {
+        vanixiets_zfs_dataset_used_bytes = "zpool-probe writes it only for a dataset with a quota of its own, and the host table does not say which hosts set one";
+        vanixiets_zfs_dataset_quota_bytes = "as vanixiets_zfs_dataset_used_bytes";
+        vanixiets_postgresql_collation_drift = "the host table does not say which hosts run PostgreSQL";
+        vanixiets_postgresql_backup_last_success_timestamp_seconds = "the host table does not say which hosts back up PostgreSQL";
+        vanixiets_omnigraph_graphs = "omnigraph-probe leaves it out while omnigraph-server does not answer, which vanixiets_omnigraph_ready reports as 0";
+        otelcol_exporter_sent_spans_total = "the agent-session collector writes it from the first span it tries to send after its start, and a host may run no agent for days";
+        otelcol_exporter_send_failed_spans_total = "the agent-session collector writes it from the first span that fails after its start";
+        ${tagPushProbe.seriesName} =
+          "tag-push-probe writes one sample for each tag of the last two days, and there is mostly none; its ${tagPushProbe.unreadSeriesName} is always written";
+      };
       fsRatio = ''sum by (host_name, mountpoint) (system_filesystem_usage_bytes{state="used"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes)'';
       poolRatio = "max by (host_name, zpool) (vanixiets_zpool_capacity_ratio)";
       poolAdvice = "zfs list -o space on the host shows which datasets hold the pool, with their snapshots, reservations and children, and the Fleet hosts view's pool capacity panel shows its history";
@@ -538,6 +554,7 @@ in
           presence = map (presence nixosHosts) [
             "system_linux_memory_available_bytes"
             "node_zfs_arc_size"
+            "node_zfs_arc_c_min"
             "system_memory_usage_bytes"
             "system_paging_usage_bytes"
           ];
@@ -572,7 +589,10 @@ in
           for = "10m";
           severity = "warning";
           annotations.summary = "A ZFS pool reports data errors, or read, write or checksum errors on its devices, the message's zpool naming it; run zpool status -v <pool> on the host, which lists the files a data error affects. An entry with no file list is cleared by two clean scrubs (zpool scrub <pool>), and the Fleet hosts view's pool errors panel shows when the last scrub ended";
-          presence = [ (presence nixosHosts "vanixiets_zpool_data_errors") ];
+          presence = map (presence nixosHosts) [
+            "vanixiets_zpool_data_errors"
+            "vanixiets_zpool_device_errors"
+          ];
         }
         # zpool-probe (flake.modules.nixos.zpool-probe) writes each pool's
         # allocated bytes over its size every minute, the CAP of `zpool
@@ -658,7 +678,10 @@ in
           for = "5m";
           severity = "warning";
           annotations.summary = "A launchd job whose failures its host does not report itself did not exit cleanly";
-          presence = [ (presence darwinHosts "launchd_job_last_exit_code") ];
+          presence = map (presence darwinHosts) [
+            "launchd_job_last_exit_code"
+            "launchd_job_runs_total"
+          ];
         }
         {
           alert = "LaunchdJobRestartLoop";
@@ -708,7 +731,10 @@ in
           for = "10m";
           severity = "warning";
           annotations.summary = "A host's textfile probe has stopped writing its textfile, or node_exporter cannot read it";
-          presence = [ (presence textfileHosts "node_textfile_mtime_seconds") ];
+          presence = map (presence textfileHosts) [
+            "node_textfile_mtime_seconds"
+            "node_textfile_scrape_error"
+          ];
         }
         # F77: systemd's restart counter (NRestarts) holds its value while
         # the unit stays failed and resets when it is next started by hand,
@@ -724,7 +750,10 @@ in
           for = "0s";
           severity = "warning";
           annotations.summary = "A unit restarted more than 5 times in 15 min, or did so and is still failed";
-          presence = [ (presence nixosHosts "systemd_service_restarts_total") ];
+          presence = map (presence nixosHosts) [
+            "systemd_service_restarts_total"
+            "systemd_unit_state"
+          ];
         }
         {
           alert = "SystemdUnitFailed";
@@ -847,16 +876,18 @@ in
           for = "24h";
           severity = "warning";
           annotations.summary = "An R2 bucket has held a pending multipart upload for over 24 h; list them with `aws s3api list-multipart-uploads` against the R2 endpoint and abort the stale ones, or add an abort rule to the bucket's lifecycle";
+          presence = [ (presence r2Hosts "vanixiets_r2_bucket_pending_uploads") ];
         }
         # darwin-agent-session-telemetry design D9: Langfuse answers a quota
         # block with 403, which its exporter drops at once and the
         # agent-session envelope exempts, so a block would stop Langfuse
         # data for every host unseen. Per host, failed sends above sent ones
-        # over a day; no presence selector, so a sleeping host raises
-        # nothing. Info: it pages no one.
+        # over a day; no presence selector (mayBeAbsent). The collector's own
+        # page has both counters without the `_total` the store adds. Info: it
+        # pages no one.
         {
           alert = "LangfuseSendFailing";
-          expr = ''sum by (host_name) (increase(otelcol_exporter_send_failed_spans{exporter="otlp_http/langfuse"}[1d])) > sum by (host_name) (increase(otelcol_exporter_sent_spans{exporter="otlp_http/langfuse"}[1d]))'';
+          expr = ''sum by (host_name) (increase(otelcol_exporter_send_failed_spans_total{exporter="otlp_http/langfuse"}[1d])) > sum by (host_name) (increase(otelcol_exporter_sent_spans_total{exporter="otlp_http/langfuse"}[1d]))'';
           for = "1h";
           severity = "info";
           annotations.summary = "More agent spans failed to reach Langfuse Cloud than reached it over the last day: Langfuse may be refusing the fleet's spans (a quota block answers 403); the store still has them. Check the Langfuse project's usage";
@@ -874,6 +905,13 @@ in
           for = "1h";
           severity = "info";
           annotations.summary = "R2 usage is projected past a cost edge this billing period: class A or B operations past the free tier (${toString r2.freeTier.classA} and ${toString r2.freeTier.classB}; each further million costs \$${builtins.toJSON r2.pricing.classAPerMillion} or \$${builtins.toJSON r2.pricing.classBPerMillion}), or storage past the ${toString r2.storageBudgetGBMonth} GB-month budget; see the R2 usage dashboard";
+          presence = map (presence r2Hosts) [
+            "vanixiets_r2_operations"
+            "vanixiets_r2_billing_period_start_timestamp_seconds"
+            "vanixiets_r2_billing_period_end_timestamp_seconds"
+            "vanixiets_r2_bucket_payload_bytes"
+            "vanixiets_r2_bucket_metadata_bytes"
+          ];
         }
         # track-r2-usage design D7: a bucket's least-squares growth over the
         # last 7 days, as bytes a week, above 1 GB and above three times its
@@ -889,6 +927,7 @@ in
           for = "2h";
           severity = "warning";
           annotations.summary = "An R2 bucket grew by more than 1 GB in the last week, over three times its 30-day rate; see the bucket's panels on the R2 usage dashboard";
+          presence = [ (presence r2Hosts "vanixiets_r2_bucket_payload_bytes") ];
         }
         # F87: a bucket in the account that terranix does not declare
         # (flake.lib.r2Usage.declaredBuckets, read from
@@ -917,6 +956,10 @@ in
           for = "${toString ((r2.storageFreshSeconds + 7200) / 3600)}h";
           severity = "warning";
           annotations.summary = "The R2 account holds a bucket that modules/terranix/cloudflare.nix does not declare, or a bucket listed in flake.lib.r2Usage.externalBuckets as empty now holds data; declare it in terranix (an import block, prevent_destroy), or record or correct its entry in externalBuckets";
+          presence = map (presence r2Hosts) [
+            "vanixiets_r2_bucket_payload_bytes"
+            "vanixiets_r2_bucket_objects"
+          ];
         }
         # track-r2-usage design D7: r2-usage-publish republishes the record
         # every minute, so HostProbeStale sees the file fresh; this rule
@@ -928,6 +971,7 @@ in
           for = "10m";
           severity = "warning";
           annotations.summary = "No R2 usage poll has succeeded for over 2 h; check r2-usage.service's journal on the host, and that its cloudflare-analytics token still has Account Analytics Read";
+          presence = [ (presence r2Hosts "vanixiets_r2_last_success_timestamp_seconds") ];
         }
         # Holds past the end, so that no RESOLVED reads as a replacement when
         # the date comes; a later date in the registry resolves both.
@@ -1586,6 +1630,7 @@ in
           for = "0s";
           severity = "warning";
           annotations.summary = "tag-push-probe could not read some lines of nixbot's journal in the last hour, so TagPushed may miss a tag. On magnetite, sudo journalctl -u tag-push-probe --since -2h shows the lines; most likely an update changed nixbot's log format, and pkgs/by-name/tag-push-probe must follow";
+          presence = [ (presence (notifying "tag-push-probe") tagPushProbe.unreadSeriesName) ];
         }
         # nixbot posts a status for every build, and GitHub then delivers it to
         # the queue: in 11 days of nginx's log each of 904 finished builds of
@@ -1640,7 +1685,10 @@ in
             for = "2m";
             severity = "critical";
             annotations.summary = "A web service declared for the mesh only answered a stranger, or its public record names an address other than its server's (a Cloudflare proxy, for one, hides the client's address from the server); compare flake.fleet.webServices with the server's nginx configuration and the name's DNS record";
-            presence = [ (presence [ "cinnabar" ] "vanixiets_web_reach") ];
+            presence = map (presence [ "cinnabar" ]) [
+              "vanixiets_web_reach"
+              "vanixiets_web_reach_record"
+            ];
           }
           {
             alert = "MeshServiceUnproven";
@@ -1648,7 +1696,10 @@ in
             for = "15m";
             severity = "warning";
             annotations.summary = "For 15 min nothing shows whom a mesh-only web service answers, or it refuses mesh members: a public or mesh address gave no HTTP answer, the mesh address gave the refusal, or the public record could not be read; an outage of the public resolver the probe asks looks the same; read web-reach.prom and web-reach-probe's journal on the host";
-            presence = [ (presence [ "cinnabar" ] "vanixiets_web_reach_record") ];
+            presence = map (presence [ "cinnabar" ]) [
+              "vanixiets_web_reach"
+              "vanixiets_web_reach_record"
+            ];
           }
         ]
       );
@@ -1687,7 +1738,7 @@ in
     in
     {
       rules = table;
-      inherit declaredLoginsPlaceholder declaredAttachesPlaceholder;
+      inherit mayBeAbsent declaredLoginsPlaceholder declaredAttachesPlaceholder;
       json = builtins.toJSON (map (r: r // { for = seconds r.for; }) deployed);
       yaml = builtins.toJSON {
         groups = [

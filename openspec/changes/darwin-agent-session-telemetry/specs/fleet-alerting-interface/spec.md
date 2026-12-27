@@ -76,7 +76,7 @@ The machine SHALL declare the alert rules once in `modules/nixos/fleet-alert/rul
 
 ### Requirement: Langfuse's send failures are alerted at low priority
 
-The rule table SHALL hold `LangfuseSendFailing` on `fleet`, severity `info`, `for` 1 h, no presence selector: per host, `increase(otelcol_exporter_send_failed_spans{exporter="otlp_http/langfuse"}[1d]) > increase(otelcol_exporter_sent_spans{exporter="otlp_http/langfuse"}[1d])`, so a Langfuse block is posted at priority `low` and a host that sent nothing raises nothing.
+The rule table SHALL hold `LangfuseSendFailing` on `fleet`, severity `info`, `for` 1 h, no presence selector: per host, `increase(otelcol_exporter_send_failed_spans_total{exporter="otlp_http/langfuse"}[1d]) > increase(otelcol_exporter_sent_spans_total{exporter="otlp_http/langfuse"}[1d])`, so a Langfuse block is posted at priority `low` and a host that sent nothing raises nothing.
 
 **Discharged by**: `checks.x86_64-linux.fleet-alert`'s `promtool check rules` and its legs `langfuseBlocked` and `langfuseHealthy`, with a mutant at severity `warning` that fails the priority assertion; `agent-session-telemetry-interface` requirement `The host collector keeps Langfuse's send counters`; resting on world assumption `A205 — Langfuse Cloud ingests OTLP traces as read on 2026-11-22`.
 
