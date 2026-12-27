@@ -27,7 +27,6 @@ let
     "apm"
     "aeneas"
     "llm-agents"
-    "ntfy-sh"
     "gfxstream"
     "nix-git"
     "debugpy"
