@@ -24,8 +24,23 @@ awk '
     line = text
     run = text ~ /^#(model|temporal)_check([^A-Za-z_]|$)/
 
-    if (text ~ /#exit([^A-Za-z_]|$)/)
-      refuse("Lean stops reading at #exit")
+    rest = text
+    while (match(rest, /#[A-Za-z_]+/)) {
+      command = substr(rest, RSTART, RLENGTH)
+      rest = substr(rest, RSTART + RLENGTH)
+      # The bracket is for #v[...], a literal and no command.
+      if (!(command == "#v" && rest ~ /^\[/) && command !~ /^#(gen_state|gen_spec|guard_msgs|model_check|temporal_check)$/)
+        refuse("a model file may not hold the command " command)
+    }
+    rest = text
+    gsub(/set_option (synthInstance\.)?max(Heartbeats|RecDepth|Size) [0-9]/, "", rest)
+    if (rest ~ /set_option/)
+      refuse("a model file may set only the limits maxHeartbeats, maxRecDepth and maxSize")
+    if (match(text, /state_constraint|fingerprintType|StateFingerprint|CanonicalFieldWrapper/) || (text !~ /deriving/ && match(text, /Hashable/)))
+      refuse("this can hide or merge states, and the run would not say so: " substr(text, RSTART, RLENGTH))
+    if (run && text ~ /^#temporal/ && text !~ /^#temporal_check \[[^]]+\]/)
+      refuse("this run does not name its promise, as in #temporal_check [Name]")
+
     if (guard != "" && !run)
       refuse("#guard_msgs without a run in the next line")
 
