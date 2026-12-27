@@ -16,6 +16,7 @@ Nearly every role on this page is owned by another skill; the entries below are 
 |---|---|---|
 | Styles | CUBE CSS with Open Props | `preferences-hypermedia-development`, `04-css-architecture.md` |
 | A client-side application, where one is needed | React with the TanStack libraries | `preferences-react-tanstack-ui-development` |
+| Analysis of data in the browser | DuckDB WASM, the choice of that skill, not judged again here | `preferences-react-tanstack-ui-development` |
 | Hosting | Cloudflare Workers for an application without state of its own; one instance on a host for a server that keeps state in its process | `preferences-web-application-deployment` |
 | A single document, slides | An HTML document; Typst when the PDF is the product | `preferences-hypermedia-documents` |
 | Equations in a page | MathML, converted when the page is built | `preferences-hypermedia-documents`, `03-document-composition.md` |

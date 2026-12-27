@@ -19,8 +19,7 @@ What belongs in Rust and what in another language, one binary, the catalogue of 
 | One definition, several surfaces | server-less | Usable | It derives the axum, clap and Model Context Protocol surfaces from one `impl` block | It is young; adapters written by hand are the way back, and the rule is the one catalogue of operations, not this library | 2026-12-26 |
 | Calls to a language model | rig | Usable | | Its README says that releases break its interface; a plain HTTP client is the way back | 2026-12-26 |
 | Pages driven by the server | the crate `datastar` | Usable; tried | A thin layer over server-sent events, cheap to replace ([`web-and-documents.md`](web-and-documents.md)) | | 2026-12-26 |
-
-A database that many programs on several machines write to is PostgreSQL, a documented alternative; `preferences-schema-versioning` and `preferences-distributed-systems` describe its use.
+| A database that many programs on several machines write to | PostgreSQL | Documented alternative | `preferences-schema-versioning` and `preferences-distributed-systems` describe its use | | |
 
 ## Traps
 
