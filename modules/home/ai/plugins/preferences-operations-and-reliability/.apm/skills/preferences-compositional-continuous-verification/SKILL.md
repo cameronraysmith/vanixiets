@@ -77,7 +77,7 @@ The reverse direction of that chain is the order in which a discipline must achi
 First ensure regulators exist, then ensure they cover all artifacts, then ensure they cover each artifact's declared envelope, then ensure they actually fail on regression.
 
 Alongside the four properties sits an exemption audit as a fifth part, which prevents silent erosion.
-Real repositories accumulate legitimate exemptions (an internal helper exercised transitively by other tests, or a temporary exemption while a check is being authored).
+Real repositories accumulate legitimate exemptions: an internal helper exercised transitively by other tests, or a temporary exemption while a check is being authored.
 The audit derivation enumerates these, validates that each has an owner and an unexpired timestamp, and fails on stale or unowned entries.
 Without this regulator the exemption mechanism becomes a silent drift channel where the apparatus's coverage shrinks over time without anyone noticing.
 

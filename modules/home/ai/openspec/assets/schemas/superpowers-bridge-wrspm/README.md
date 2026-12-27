@@ -129,7 +129,7 @@ OpenSpec governs **what to do** (artifact lifecycle: proposal / specs / tasks / 
 
 Two alternatives were considered and rejected:
 
-- **Adding custom fields to `config.yaml`** (e.g., `skill_bindings`): the OpenSpec CLI does not recognize them (no validation, no discoverability, requires editing multiple SKILL.md files).
+- **Adding custom fields to `config.yaml`** (e.g., `skill_bindings`): the OpenSpec CLI does not recognize them. That approach has no validation and no discoverability, and requires editing multiple SKILL.md files.
 - **Editing the `openspec-*` skill files directly**: invasive (affects every change) and fragile (overwritten on SKILL.md upgrade).
 
 A custom schema uses OpenSpec's **native project-level schema mechanism**: the CLI validates structure, `openspec schemas` lists it automatically, each change picks its schema independently, and no existing SKILL.md is modified. The `openspec-new-change` skill honors `--schema spec-driven` or `--schema superpowers-bridge-wrspm` at creation, after which the schema is sticky.
@@ -325,7 +325,7 @@ Implemented purely via context injection at invocation time, not by modifying sk
 
 Each step is a Skill-tool invocation:
 
-1. `openspec-ff-change`: one-shot (scaffold + brainstorm + proposal + design + specs + tasks + plan).
+1. `openspec-ff-change`: scaffold + brainstorm + proposal + design + specs + tasks + plan in one shot.
 2. `openspec-apply-change`: worktree + subagent-driven-development (with TDD + code-review).
 3. `openspec-verify-change`: produces verify.md (8 checks).
 4. `openspec-continue-change` → retrospective (produces retrospective.md, §0 + 6 sections).
@@ -515,7 +515,7 @@ Current bundle release: **`1.1.0`** (see [VERSION](./VERSION)).
 
 ### How this is checked
 
-The contract is three layers (**baseline declaration + automated drift detection + human review**), not automated compatibility enforcement.
+The contract is not automated compatibility enforcement but three layers: **baseline declaration + automated drift detection + human review**.
 
 | Layer | Mechanism | Catches | When it fires |
 |---|---|---|---|

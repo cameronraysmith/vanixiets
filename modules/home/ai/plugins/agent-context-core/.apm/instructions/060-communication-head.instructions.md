@@ -1,5 +1,5 @@
 ---
-description: Recommendations and questions to a person (honest views, a numbered list with recommendations, and what silence never adopts).
+description: Recommendations and questions to a person, covering honest views, a numbered list with recommendations, and what silence never adopts.
 ---
 
 ## Communication

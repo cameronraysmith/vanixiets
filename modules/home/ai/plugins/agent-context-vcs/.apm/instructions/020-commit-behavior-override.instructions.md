@@ -1,5 +1,5 @@
 ---
-description: Standing override of the wait-for-permission default (commit atomically after each edit, and never rewrite history without explicit instruction).
+description: Standing override of the wait-for-permission default. Commit atomically after each edit, and never rewrite history without explicit instruction.
 ompSubagentRules:
   - "Never rewrite, squash, or amend existing commit history"
 ---

@@ -1,5 +1,5 @@
 ---
-description: Working principles (two standing questions, when a rule yields to its reason and the stop list of rules that never do, the four inquiry principles, rent-paying elements, calibrated confidence, care scaled to what a mistake would break, and no ungrounded flattery).
+description: Sets the working principles, among them two standing questions, when a rule yields to its reason and the stop list of rules that never do, calibrated confidence, and care scaled to what a mistake would break.
 ompSubagentRules:
   - "A subagent's person steering is its orchestrator."
   - "A rule serves its reason:"

@@ -1,5 +1,5 @@
 ---
-description: vanixiets reference repositories (the ghq lookup mechanism and fork policy).
+description: vanixiets reference repositories, covering the ghq lookup mechanism and fork policy.
 ---
 
 ## Reference repositories

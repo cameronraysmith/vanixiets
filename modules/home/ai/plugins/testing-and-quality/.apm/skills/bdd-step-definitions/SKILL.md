@@ -58,7 +58,8 @@ Second, assert that value against an independent oracle, a literal you wrote by 
 
 The one-line negative to recognize: a clock scenario that reaches `store.streams[_STREAM]` behind the `EventStore` protocol is a private-state-piercing Then that stays green even if the public read-through breaks; assert through the public surface instead.
 This is the same trap that a Scenario Outline hits at scale when an Examples column holds a value the production path computes rather than an independent literal.
-The full corpus (the decider's independent literal oracles, the grade tautology, the shim smoke test written as a scenario, the weak `is_error()` that hides the domain reason, and the Scenario-Outline extension of the independent-oracle rule) lives canonically in `bdd-gherkin-formulation/references/observable-outcome-discipline.md`.
+The full corpus lives canonically in `bdd-gherkin-formulation/references/observable-outcome-discipline.md`.
+It holds the decider's independent literal oracles, the grade tautology, the shim smoke test written as a scenario, the weak `is_error()` that hides the domain reason, and the Scenario-Outline extension of the independent-oracle rule.
 Do not duplicate that corpus here; cite the litmus and point.
 
 ## Binding, discovery, and run per runner
@@ -76,7 +77,8 @@ The pytest-bdd reference is the fullest and serves as the positive model; the ot
 ## Traceability and CI wiring
 
 Tag every scenario with one `@<spec>` capability tag and at least one `@req-<slug>` requirement tag, and let the runner surface them.
-pytest-bdd applies each Gherkin tag as a pytest mark, so register the tags where the runner expects them (for example in the packaged `conftest.py`, via `pytest_configure` calling `config.addinivalue_line("markers", ...)`, so that `filterwarnings = ["error"]` does not turn an unregistered mark into a failure) and select with `pytest -m <tag>`.
+pytest-bdd applies each Gherkin tag as a pytest mark, so register the tags where the runner expects them and select with `pytest -m <tag>`.
+For example, register them in the packaged `conftest.py`, via `pytest_configure` calling `config.addinivalue_line("markers", ...)`, so that `filterwarnings = ["error"]` does not turn an unregistered mark into a failure.
 cucumber-rs and cucumber-js expose the same tags as run-time filters (`--tags`).
 A guard test then resolves the shipped `.feature` files (in Python, for example, through `importlib.resources`) and asserts the trace is intact: every scenario carries its tags and every in-scope requirement is witnessed by at least one scenario.
 The unbound-step half of that guard is the runner's own scaffolding path (`pytest --generate-missing` for pytest-bdd) or its strict undefined-step exit code.
