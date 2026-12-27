@@ -1,8 +1,8 @@
 # The shape a Hetzner Cloud server takes, declared once for every server on
-# that provider: srvos's hardware module (cloud-init, the QEMU guest
+# that provider. It has srvos's hardware module (cloud-init, the QEMU guest
 # profile, growPartition, GRUB devices at mkDefault, networkd with DHCP off),
-# the boot loader its server type gives, ZFS device nodes by path, the
-# primary uplink, and what every rented server takes
+# the boot loader the server type gives, ZFS device nodes by path and the
+# primary uplink. It also has what every rented server takes
 # (modules/nixos/rented-server.nix). A host imports the aspect of the provider it runs on
 # (modules/nixos/gcp-cloud.nix is the other); the assertion holds that
 # choice to the registry's flake.fleet.hosts.<host>.cloud.provider, so the

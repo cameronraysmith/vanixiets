@@ -2,31 +2,33 @@
 # design D11-D16, D18; tasks.md 4.3, 4.4).
 #
 # fleet-alert.timer starts fleet-alert.service every minute. The evaluator
-# reads its configuration from the JSON at FLEET_ALERT_CONFIG and queries
+# reads its configuration from the JSON at FLEET_ALERT_CONFIG. It queries
 # the store one query at a time as `regulator`, each rule in its own
 # `database` and `language` (stand-up-devloop-collection design D2): PromQL
 # to /v1/prometheus/api/v1/query with x-greptime-db-name, SQL as POST
-# /v1/sql?db=<database> with the form field sql (password from
-# $CREDENTIALS_DIRECTORY/regulator-password, passed to curl on stdin, as
-# modules/lib/greptimedb-envelope.nix does), each with --max-time
+# /v1/sql?db=<database> with the form field sql. Each query has the password
+# from $CREDENTIALS_DIRECTORY/regulator-password, passed to curl on stdin as
+# modules/lib/greptimedb-envelope.nix does, and --max-time
 # queryTimeoutSec. A failed query, or the passing of queryDeadlineSec, ends
 # querying of that database for the run while other databases' queries
 # continue (review F7); the failed databases reach transition.jq as
-# storeErrors, which freezes the instances on them and, after 3 min, raises
-# one StoreQueryFailing per database. It reads the notifier's failed.log,
-# applies transition.jq's pure transition to state.json, writes the state,
-# appends the run's alert transitions to the transition file, which
-# magnetite's collector ships into devloop.alert_event, then
-# posts the heartbeat at priority min, then posts each alert through
-# ntfy-send to the configured topic; ntfy-send reads the alerter token from
-# NTFY_TOKEN_FILE. It records each successful post with mark_posted, writing the state through a
+# storeErrors. That freezes the instances on them and, after 3 min, raises
+# one StoreQueryFailing per database.
+#
+# The evaluator reads the notifier's failed.log, applies transition.jq's pure
+# transition to state.json and writes the state. It then appends the run's
+# alert transitions to the transition file (magnetite's collector ships it
+# into devloop.alert_event). After that it posts the heartbeat at priority
+# min, then posts each alert through ntfy-send to the configured topic;
+# ntfy-send reads the alerter token from NTFY_TOKEN_FILE. The evaluator
+# records each successful post with mark_posted, writing the state through a
 # temporary file and a rename. No post starts after postDeadlineSec, and a
 # failed post fails the run, so the notifier reports it and the next run
 # retries what is unposted. A run whose heartbeat fails posts nothing else and
-# fails only once heartbeatGraceSec passed without an accepted one, so a relay
-# or a network that restarts does not fail the unit, and one that stays away
-# fails it well before the dead-man's 10 min window is empty. A run with a store error that posts
-# its heartbeat exits 0.
+# fails only once heartbeatGraceSec passed without an accepted one. A relay or
+# a network that restarts therefore does not fail the unit, and one that stays
+# away fails it well before the dead-man's 10 min window is empty. A run with a
+# store error that posts its heartbeat exits 0.
 #
 # A rule's window is evaluated under TZ=<window zone> with the
 # tz database at TZDIR, for that rule only; the host's time zone is not
@@ -169,10 +171,10 @@ let
         # One query of a rule's language in a rule's database: promql as an
         # instant query with x-greptime-db-name, sql as POST
         # /v1/sql?db=<database> with the form field sql. The answer lands in
-        # $work/body as a Prometheus vector: an SQL answer must be 200 with
-        # exactly one output holding records with a `value` column, and each
-        # row becomes one result with that column as its value and every
-        # other column as a label (GreptimeTeam/greptimedb@v1.2.1
+        # $work/body as a Prometheus vector. An SQL answer must be 200 with
+        # exactly one output holding records with a `value` column. Each row
+        # becomes one result with that column as its value and every other
+        # column as a label (GreptimeTeam/greptimedb@v1.2.1
         # src/servers/src/http.rs:291-338, 395-400). Fails on a transport
         # error, a timeout, any other status or body, or when the query
         # deadline has passed; ask_store below turns a failure into the
@@ -254,13 +256,13 @@ let
           fi
         }
 
-        # Presence selectors, each in the database of the rule naming it, and
-        # system_memory_usage_bytes, what `reporting` reads, in
-        # RuleSignalMissing's; then rule expressions, each in its rule's
-        # database and language; then attribution, in the attributing rule's
-        # database, for the hosts in the results of rules that name
-        # attribution queries. A query whose database has failed is skipped
-        # and records nothing.
+        # Queries, in this order:
+        # - presence selectors, each in the database of the rule naming it, and
+        #   system_memory_usage_bytes, what `reporting` reads, in RuleSignalMissing's;
+        # - rule expressions, each in its rule's database and language;
+        # - attribution, in the attributing rule's database, for the hosts in
+        #   the results of rules that name attribution queries.
+        # A query whose database has failed is skipped and records nothing.
         collect() {
           local presence selector database language rule alert expr window inside host attr name label attr_query
           while IFS= read -r presence; do
@@ -476,8 +478,8 @@ let
   # ntfy 2.28.0's access decision (world assumption A38;
   # user/manager.go:702-735, user/manager_sqlite.go:90-96): one row decides,
   # rows for the user or `*` whose pattern matches, ordered user DESC,
-  # pattern length DESC, write DESC; null when no row matches, which leaves
-  # auth-default-access (cmd/serve.go:53).
+  # pattern length DESC, write DESC. The decision is null when no row matches,
+  # which leaves auth-default-access (cmd/serve.go:53).
   ntfyDecision =
     access: user: topic:
     let
@@ -657,7 +659,7 @@ let
       # the script, and every deployed configuration, byte-identical.
       + lib.optionalString (ping != null) ''
         # The external watch (CAM-76, design D2): the run's last step, so a
-        # failed probe, poll or post has already exited non-zero; and only
+        # failed probe, poll or post has already exited non-zero. It pings only
         # with a heartbeat in the window, so the check stays down while the
         # path from magnetite is broken (O4).
         if [ "$heartbeats" -gt 0 ]; then

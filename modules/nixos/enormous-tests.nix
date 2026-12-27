@@ -1,9 +1,9 @@
 # The weekly runtime-test run on pyrite (declare-test-size-classes design
 # D11). enormous-tests.timer starts enormous-tests.service on Sundays at
-# 03:00 pyrite time, and at boot after a missed Sunday; the service fetches
+# 03:00 pyrite time, and at boot after a missed Sunday. The service fetches
 # main once, evaluates every vmTests.x86_64-linux test of that revision under
-# the host evaluation lock, builds them one at a time with `--builders ''`,
-# the enormous ones first, and appends one result record per test to
+# the host evaluation lock, and builds them one at a time with `--builders ''`,
+# the enormous ones first. It appends one result record per test to
 # /var/log/runtime-test-result.jsonl (modules/nixos/enormous-tests/run.sh).
 # The collector ships the file into devloop.runtime_test_result through
 # vanixiets.otelCollector.devloopRecordFiles, where fleet-alert's

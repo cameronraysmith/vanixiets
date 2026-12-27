@@ -1,7 +1,7 @@
 # The shape a Google Compute Engine server takes, declared once for every
-# host on that provider: the virtio PCI transport in the initrd, ZFS device
-# nodes by path and the primary uplink, matching both interface namings GCE
-# images use, and what every rented server takes
+# host on that provider. It has the virtio PCI transport in the initrd, ZFS
+# device nodes by path and the primary uplink, matching both interface namings
+# GCE images use, and what every rented server takes
 # (modules/nixos/rented-server.nix). It imports no srvos hardware module
 # (srvos's is Hetzner's). A host imports the aspect of the provider it runs on
 # (modules/nixos/hetzner-cloud.nix is the other); the assertion holds that

@@ -6,16 +6,16 @@
 # outputs of the week to 2026-11-19 were missing with nothing noticing.
 #
 # A change usually lands by fast-forward: the default branch's push reuses
-# the pull request's (or gitea-mq batch's) build by tree hash, and nixbot
-# then moves that build's row to the default branch and clears its
-# pr_number (orchestrator.py, get_or_create_build), keeping its finished_at.
+# the pull request's (or gitea-mq batch's) build by tree hash. nixbot then
+# moves that build's row to the default branch and clears its pr_number
+# (orchestrator.py, get_or_create_build), keeping its finished_at.
 # So `pr_number IS NULL AND branch = default_branch` selects exactly the
 # builds that reached the default branch, run there or reused; build 2820
 # (#2726) reads branch main, no pr_number. A build that never landed is
 # left out.
 #
 # cache-completeness.service, hourly, reads nixbot's database as nixbot in a
-# read-only transaction and requests the narinfo of the newest `limit`
+# read-only transaction. It requests the narinfo of the newest `limit`
 # distinct outputs of the builds finished in its window, through the public
 # cache URL (services.niks3.cacheUrl, served by the bucket's CDN, so
 # niks3-server answers none of it). It fails, and observability-notify posts
@@ -25,14 +25,15 @@
 # the whole window; should the window outgrow it, the run says so and checks
 # the newest `limit`.
 #
-# Window: builds that finished more than `settle` ago, so an output whose
-# upload is still queued is not flagged (the patch queues a build's skipped
-# outputs when its attributes are done, and nixbot gives one upload an
-# hour), and within the last day, so a miss keeps the unit failed for a day
-# unless it is uploaded. History: on its first run the unit only records the
-# time in its state directory, and later runs consider only builds finished
-# after it, so the misses from before the patch do not page; drop
-# /var/lib/cache-completeness/since to move that point.
+# Window: builds that finished more than `settle` ago and within the last
+# day. Because of `settle`, an output whose upload is still queued is not
+# flagged (the patch queues a build's skipped outputs when its attributes are
+# done, and nixbot stops an upload after an hour). Because the window is a
+# day long, a miss keeps the unit failed for a day unless it is uploaded.
+# History: on its first run the unit only records the time in its state
+# directory, and later runs consider only builds finished after it, so the
+# misses from before the patch do not page. Drop
+# /var/lib/cache-completeness/since to move that time.
 # checks.x86_64-linux.cache-completeness runs it against nixbot's real
 # schema and a fixture cache with a missing narinfo.
 { config, lib, ... }:

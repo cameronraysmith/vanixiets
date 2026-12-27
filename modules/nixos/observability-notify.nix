@@ -5,8 +5,8 @@
 # package, guarded by a stamp per unit, and retries a refused post for
 # 60 s, so a brief ntfy outage leaves no failed instance. Every unit listed in
 # services.observability-notify.units gets OnFailure= and two root hooks that
-# post RESOLVED and remove the stamp: ExecStartPost= on the unit's next
-# successful start, which ends an episode across automatic restarts, and
+# post RESOLVED and remove the stamp. ExecStartPost= does so on the unit's
+# next successful start, which ends an episode across automatic restarts, and
 # ExecStopPost= on its next successful exit.
 #
 # With services.observability-notify.tokenFile set, the template loads that

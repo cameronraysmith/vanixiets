@@ -2,19 +2,19 @@
 # serve-omnigraph-from-local-disk, design D5), modelled on
 # ./postgresql-backup.nix.
 #
-# Where vanixiets.omnigraphBackup.enable is set on a host whose
-# services.omnigraph.storageUri is a root under
-# flake.lib.omnigraphClusterRoots.localDirectory, on ZFS dataset
-# zroot/root/omnigraph mounted at /var/lib/omnigraph, the omnigraph units'
-# state directory itself, owned by their static user:
-# - restic-backups-omnigraph, nightly at 03:30 UTC, takes the snapshot
-#   zroot/root/omnigraph@restic in its prepare step (destroying one a failed
-#   run left), backs up only the snapshot's directory
-#   /var/lib/omnigraph/.zfs/snapshot/restic, a fixed path so restic
-#   finds each run's parent snapshot, and destroys the snapshot in its
-#   cleanup step. A snapshot is an instant image of the root and its
-#   bootstrap markers; a file-by-file copy of a live root is not a backup
-#   (the omnigraph runbook), so the module refuses any other path.
+# The list below applies to a host that sets
+# vanixiets.omnigraphBackup.enable. Its services.omnigraph.storageUri must be
+# a root under flake.lib.omnigraphClusterRoots.localDirectory, on ZFS dataset
+# zroot/root/omnigraph mounted at /var/lib/omnigraph. That mount point is the
+# omnigraph units' state directory itself, owned by their static user.
+# - restic-backups-omnigraph runs nightly at 03:30 UTC. Its prepare step
+#   takes the snapshot zroot/root/omnigraph@restic (destroying one a failed
+#   run left). The job backs up only the snapshot's directory
+#   /var/lib/omnigraph/.zfs/snapshot/restic, a fixed path so restic finds
+#   each run's parent snapshot. Its cleanup step destroys the ZFS snapshot.
+#   A ZFS snapshot is an instant image of the root and its bootstrap markers;
+#   a file-by-file copy of a live root is not a backup (the omnigraph
+#   runbook), so the module refuses any other path.
 # - The repository is R2 bucket sciexp-omnigraph-backup under the host's
 #   name; the job prunes to 7 daily, 4 weekly and 6 monthly copies and reads
 #   back a tenth of the repository each night. `restic-omnigraph` is the
@@ -25,9 +25,9 @@
 #   readable only with the password it was created under.
 # - On success the job records its time in /var/lib/omnigraph-backup-metrics
 #   and writes it into the host's one textfile directory as
-#   omnigraph-backup.prom; omnigraph-backup-metric seeds the record on its
-#   first run when none exists and republishes it every minute, so a host
-#   that never completes a backup ages too. fleet-alert's
+#   omnigraph-backup.prom. The unit omnigraph-backup-metric seeds the record
+#   on its first run when none exists and republishes it every minute, so a
+#   host that never completes a backup ages too. fleet-alert's
 #   OmnigraphBackupStale fires 36 h after the last success.
 #
 # The option is off by default: declaring the generators makes
