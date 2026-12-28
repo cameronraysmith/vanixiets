@@ -34,6 +34,10 @@
 # A second revision whose two tests pass or are present must exit 0, and a third
 # whose one test is not run must exit 1.
 #
+# The first run's fetch fails twice before it succeeds, within its three tries.
+# A fourth run's fails three times and would succeed then: it must exit 2 and
+# record nothing.
+#
 # Each mutant of the script, alone, must fail the judge's named clause:
 # - presentAsPassed: a build without the driver's line recorded as passed;
 # - timeoutAsFailure: the timeout line not read;
@@ -43,7 +47,9 @@
 # - bashByName: bash looked up on PATH;
 # - cacheIgnored: only "available" counts;
 # - oneLook: no second look for memory;
-# - notRunSilent: a test not run leaves exit 0.
+# - notRunSilent: a test not run leaves exit 0;
+# - fetchOnce: a failed fetch ends the run;
+# - fetchForEver: the tries are not counted.
 { self, lib, ... }:
 let
   inherit (self.lib.enormousTestsRun) runner;
@@ -91,6 +97,16 @@ let
       new = ''exit "$((failed > 0))"'';
       clause = "exit";
     };
+    fetchOnce = {
+      old = ''[ "$try" -lt "$fetch_tries" ]'';
+      new = ''[ "$fetch_tries" -lt 0 ]'';
+      clause = "fetch";
+    };
+    fetchForEver = {
+      old = ''[ "$try" -lt "$fetch_tries" ]'';
+      new = ''[ "$fetch_tries" -gt 0 ]'';
+      clause = "fetch";
+    };
     buildPresent = {
       old = ''if nix path-info "$out" >/dev/null 2>&1; then'';
       new = "if false; then";
@@ -107,6 +123,8 @@ in
         hostName = "fixture-host";
         tries = 2;
         pause = 0;
+        fetchTries = 3;
+        fetchPause = 0;
         proc = "proc";
       };
       variant =
@@ -255,6 +273,12 @@ in
         printf '%q ' nix "$@" >> "$CALLS"; echo >> "$CALLS"
         case "$1" in
           flake)
+            fetched=$(($(cat fetches) + 1))
+            echo "$fetched" > fetches
+            if [ "$fetched" -le "$FETCH_FAILS" ]; then
+              echo "error: unable to download: Could not resolve hostname" >&2
+              exit 1
+            fi
             shift 2
             link=""
             while [ $# -gt 0 ]; do
@@ -363,7 +387,8 @@ in
         clause("evaluation", len(evals) == 3 and all("--flake path:" in c and "vmTests.x86_64-linux" in c and "--gc-roots-dir" in c for c in evals), evals)
         roots = sorted(os.listdir(f"{work}/roots-second"))
         clause("roots", roots == ["big-pass", "big-present"] and os.readlink(f"{work}/roots-second/big-pass") == "/fixture/out/big-pass", roots)
-        clause("exit", exits == [1, 0, 1], exits)
+        clause("fetch", exits[0] == 1 and exits[3] == 2 and len(records) == 14, (exits, len(records)))
+        clause("exit", exits[:3] == [1, 0, 1], exits)
         clause("third", [(r["test"], r["outcome"]) for r in third] == [("t-nomem", "not_run")], third)
         clause("second", [(r["test"], r["outcome"]) for r in second] == [("big-pass", "passed"), ("big-present", "present")], second)
         print(json.dumps(failed))
@@ -380,12 +405,16 @@ in
           export ENORMOUS_TESTS_RECORD=$work/record.jsonl ENORMOUS_TESTS_ROOTS=$work/roots TMPDIR=$work
           cp -r --no-preserve=mode ${fixture}/proc "$work/proc"
           pushd "$work" > /dev/null
-          PATH=${stubs}/bin JOBS=${fixture}/jobs.jsonl "$script" > first.out 2>&1 && first=0 || first=$?
+          echo 0 > fetches
+          FETCH_FAILS=2 PATH=${stubs}/bin JOBS=${fixture}/jobs.jsonl "$script" > first.out 2>&1 && first=0 || first=$?
+          export FETCH_FAILS=0
           PATH=${stubs}/bin JOBS=${fixture}/second/jobs.jsonl "$script" > second.out 2>&1 && second=0 || second=$?
           cp -a roots roots-second
           PATH=${stubs}/bin JOBS=${fixture}/third/jobs.jsonl "$script" > third.out 2>&1 && third=0 || third=$?
+          echo 0 > fetches
+          FETCH_FAILS=3 PATH=${stubs}/bin JOBS=${fixture}/third/jobs.jsonl "$script" > fourth.out 2>&1 && fourth=0 || fourth=$?
           popd > /dev/null
-          python3 ${judge} "$work" "$first" "$second" "$third" | tee "$work/judge.out" | tail -n 1
+          python3 ${judge} "$work" "$first" "$second" "$third" "$fourth" | tee "$work/judge.out" | tail -n 1
         }
       '';
     in
