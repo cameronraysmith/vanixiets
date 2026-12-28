@@ -87,9 +87,15 @@ Then compare with the original.
 
 ## The check
 
-Before a text goes to a person who must act on it, read it as that person: no file open, nothing remembered.
-Better, give it to an agent that knows nothing else and ask it what is asked, what a yes and a no change, what the reader must do, and what it had to guess.
-Every guess is a defect of the text.
+Before a text goes to its reader, read it as that reader: no file open, nothing remembered.
+The reader may be a person who must act, somebody who opens the file next year, or yourself in a month without this session.
+
+Better, give it to a test reader: an agent in the role of the reader the text is written for, which knows what that reader knows and nothing of your work.
+A text that others work by, such as a README, a chapter, a specification or an AGENTS.md file, always gets one.
+Ask the test reader what it learned, what it had to guess, and which sentence told it nothing.
+For a text that asks for a decision, ask also what is asked, what a yes and a no change, and what the reader must do.
+A guess is a defect of the text, and so is a sentence that tells this reader nothing.
+A term of the reader's field is neither: where the test reader did not know it, explain it, and never delete it.
 
 ## Two examples
 
@@ -104,4 +110,3 @@ Do: "No: `fetch_with_backoff` retries only on 5xx, a timeout raises at once, and
 ## Neighbors
 
 `preferences-documentation` has the structure of documents and the order in which a project's texts lead from its problem to its parts and back; `preferences-style-and-conventions` has formatting, names and code comments.
-Long-lived and binding texts, such as specifications and AGENTS.md files, get the check above from a reader without any context.
