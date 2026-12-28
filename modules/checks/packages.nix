@@ -271,11 +271,6 @@
             package-test-account-shell.class = "small";
             package-tincapp-network-pixel11.class = "small";
             package-tincapp-network-pixel7.class = "small";
-            package-tlx = {
-              class = "large";
-              reason = packageBuild;
-              measured = false;
-            };
             package-tmux-command-palette.class = "small";
             package-transcribe-audio = {
               class = "medium";
@@ -516,11 +511,6 @@
             package-test-account-shell.class = "small";
             package-tincapp-network-pixel11.class = "small";
             package-tincapp-network-pixel7.class = "small";
-            package-tlx = {
-              class = "large";
-              reason = packageBuild;
-              measured = false;
-            };
             package-tmux-command-palette.class = "medium";
             package-transcribe-audio = {
               class = "medium";

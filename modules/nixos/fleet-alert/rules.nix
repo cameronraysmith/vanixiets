@@ -26,8 +26,8 @@
 # `hosts`, flake.lib.observabilityHosts by default (S4 design D9), among the
 # hosts that collect, by each host's `platform`: HostMemoryPressure,
 # HostOOMKill, ZfsPoolUnhealthy, ZfsPoolErrors, ZfsPoolCapacityWarn,
-# ZfsPoolCapacityCritical, SystemdUnitRestartLoop and SystemdUnitFailed
-# expect the NixOS hosts, whose selectors darwin never writes, and each of
+# ZfsPoolCapacityCritical, RestartChangesSystem, SystemdUnitRestartLoop and
+# SystemdUnitFailed expect the NixOS hosts, whose selectors darwin never writes, and each of
 # which has a ZFS pool (modules/nixos/zpool-probe.nix asserts it); the
 # file-system rules, LocalExporterDown, WeeklyPipelineTest and
 # NixDaemonWorkerStuck expect every collecting host (the darwin probe and
@@ -916,6 +916,18 @@ in
           severity = "warning";
           annotations.summary = "A nix-daemon worker has run a builder or build hook for over 4 h, likely behind a client that stopped reading; find the worker and its client and kill the stalled client first (runbook: \"Clearing a stuck nix-daemon worker\" in packages/docs/src/content/docs/development/operations/fleet-observability.md)";
           presence = [ (presence agentHosts "nix_daemon_busy_worker_age_seconds") ];
+        }
+        # The series is 0 while a hold or a running deploy explains the
+        # difference. 20 min leave a hand deploy without a hold time to end.
+        {
+          alert = "RestartChangesSystem";
+          subjectPrivate = false;
+          endsByClock = null;
+          expr = "vanixiets_restart_changes_system == 1";
+          for = "20m";
+          severity = "warning";
+          annotations.summary = "This server runs one version of its system and would start another one after a restart. That has been so for over 20 minutes, and no deploy that is still running explains it. A restart or a power cut would change what it runs. Do not restart it before you know which version is right. If the one it runs is right, the next release puts this in order, or run `just host update-ask <server>` from your Mac";
+          presence = [ (presence nixosHosts "vanixiets_restart_changes_system") ];
         }
         # F76: every host with a textfile writer, the darwin probe's and the
         # NixOS probes' named in vanixiets.nodeExporter.textfileWriters.

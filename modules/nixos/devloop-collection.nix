@@ -1318,6 +1318,7 @@ in
       # by hand with DEVLOOP_RECONCILE_DAY (design D11; plan review F13).
       systemd.services.devloop-reconcile = {
         description = "Daily reconcile of the devloop tables with nixbot, the journal and the deploy record";
+        restartIfChanged = false;
         after = [
           "postgresql.service"
           "greptimedb.service"

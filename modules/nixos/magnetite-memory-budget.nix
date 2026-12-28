@@ -85,6 +85,7 @@ in
       # mm_stat, both world-readable, and writes into the directory
       # node_exporter reads, which systemd-tmpfiles creates for that user.
       systemd.services.magnetite-memory-budget = {
+        restartIfChanged = false;
         description = "magnetite's memory budget for node_exporter's textfile collector";
         path = [ config.systemd.package ];
         serviceConfig = {

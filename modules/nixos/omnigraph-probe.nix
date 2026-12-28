@@ -290,6 +290,7 @@ let
         # reads: a DynamicUser's files would sit under /run/private, which
         # node_exporter cannot traverse (./magnetite-memory-budget.nix).
         systemd.services.omnigraph-probe = {
+          restartIfChanged = false;
           description = "omnigraph-server's readiness and graphs for node_exporter's textfile collector";
           serviceConfig = {
             Type = "oneshot";

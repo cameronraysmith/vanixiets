@@ -388,6 +388,7 @@ let
             vanixiets.nodeExporter.textfileWriters = [ writer ];
 
             systemd.services.${unit} = {
+              restartIfChanged = false;
               description = "R2 usage from Cloudflare's GraphQL Analytics API";
               wants = [ "network-online.target" ];
               after = [ "network-online.target" ];
@@ -415,6 +416,7 @@ let
             };
 
             systemd.services.${publishUnit} = {
+              restartIfChanged = false;
               description = "Seed and publish the R2 usage record";
               wantedBy = [ "multi-user.target" ];
               serviceConfig = hardening // {

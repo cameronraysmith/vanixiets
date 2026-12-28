@@ -961,7 +961,7 @@ class Deployer:
         if running == closure:
             state = f"still runs the deployed {closure}"
         elif running is None:
-            state = "could not be read"
+            state = "could not be read (its watcher can still return it)"
         else:
             state = f"runs {running}"
         return Outcome("unconfirmed", f"{target} was not confirmed on {closure} and {state}, not the previous {previous}{unset}")
