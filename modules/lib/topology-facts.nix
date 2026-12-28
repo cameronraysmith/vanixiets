@@ -122,6 +122,16 @@
       electrum.services = [ ];
       galena.services = [ ];
       scheelite.services = [ ];
+
+      # Not rented, and declared so that topologyPorts judges its firewall.
+      # clan-core's recommended defaults open multicast DNS on it.
+      pyrite.services = [
+        {
+          name = "multicast-dns";
+          hostnames = [ ];
+          udpPorts = [ 5353 ];
+        }
+      ];
     };
 
   # What a clan service role opens on every interface of each host holding
@@ -133,10 +143,8 @@
       tcp = [ 655 ];
       udp = [ 655 ];
     };
-    zerotier = {
-      tcp = [ 9993 ];
-      udp = [ 9993 ];
-    };
+    # UDP only: modules/nixos/zerotier-control-port.nix closes the TCP port.
+    zerotier.udp = [ 9993 ];
     tor.note = "sshd as an onion service; no port";
   };
 

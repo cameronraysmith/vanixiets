@@ -10,11 +10,16 @@ Both provider aspects import `nixos/rented-server.nix`, so every rented server t
 clan-core's recommended defaults (`nixosModules/clanCore/networking.nix`) open UDP 5353, multicast DNS, on every interface of every NixOS host, which suits a machine on a home or office network, where neighbours find it by its `.local` name; pyrite keeps it.
 A rented server has no such neighbours on its uplink, so the aspect leaves 5353 out of the ports its firewall opens on every interface.
 
+`nixos/closed-ports.nix` does the removal: an aspect imports it and adds a port to `vanixiets.closedPorts.tcp` or `.udp`.
 A list definition cannot take an element out of `networking.firewall.allowedUDPPorts`, and replacing the list would drop every port a later module adds.
-The firewall builds its rules from `networking.firewall.allInterfaces`, so the aspect instead restates that option from its own default with the one list filtered.
-`allowedUDPPorts` itself therefore still reads 5353 on these hosts, and the ports a server opens are read from `allInterfaces.default`.
-An assertion fails the host when `allowedUDPPorts` holds no 5353, and evaluation fails if nixpkgs renames `allInterfaces`, so the removal cannot stay behind unnoticed.
-With it a server neither answers multicast DNS queries nor receives answers to its own, on any interface: its `<host>.local` name does not resolve for ZeroTier members, the one link on which clan's ZeroTier service turns multicast DNS on.
+The firewall builds its rules from `networking.firewall.allInterfaces`, so the module restates that option from its own default with the closed ports filtered out.
+It is the only definition of that option, since a second restatement of the default would double its port ranges.
+`allowedUDPPorts` itself therefore still reads 5353 on these hosts, and the ports a host opens are read from `allInterfaces.default`.
+
+An assertion fails the host when a closed port is in no `allowed…Ports` list, and evaluation fails if nixpkgs renames `allInterfaces`, so the removal cannot stay behind unnoticed.
+Another fails the host when a port range or one interface's list opens a closed port again.
+
+With 5353 closed a server neither answers multicast DNS queries nor receives answers to its own, on any interface: its `<host>.local` name does not resolve for ZeroTier members, the one link on which clan's ZeroTier service turns multicast DNS on.
 Fleet names come from the hosts files and the mesh resolvers and do not use it.
 
 ## The build lock

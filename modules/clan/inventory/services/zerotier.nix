@@ -1,6 +1,13 @@
 # Zerotier VPN with the host tagged `controller` as controller, NixOS peers, and
 # external darwin and phone members
 { config, lib, ... }:
+let
+  # What every NixOS member takes, controller and peer alike.
+  memberModules = [
+    config.flake.modules.nixos.zerotier-mss-clamp
+    config.flake.modules.nixos.zerotier-control-port
+  ];
+in
 {
   flake.clan.inventory.instances.zerotier = {
     module = {
@@ -10,7 +17,7 @@
     # The controller is the one host carrying the `controller` tag (cinnabar);
     # see https://docs.zerotier.com/controller/. Deploy it first to create the
     # network secrets.
-    roles.controller.extraModules = [ config.flake.modules.nixos.zerotier-mss-clamp ];
+    roles.controller.extraModules = memberModules;
     roles.controller.tags.controller = { };
     roles.controller.settings = {
       # External members: every darwin host and phone that is a ZeroTier
@@ -30,7 +37,7 @@
       );
     };
     # Peers of the network (NixOS machines only - darwin uses external zerotier-one)
-    roles.peer.extraModules = [ config.flake.modules.nixos.zerotier-mss-clamp ];
+    roles.peer.extraModules = memberModules;
     roles.peer.tags."peer" = { };
   };
 

@@ -176,6 +176,9 @@ Every machine check asserts that the literal `registeredObligations` list equals
 `topologyPorts` (`lib/topology-ports.nix`; fixtures in `checks.x86_64-linux.topology-ports`) judges each NixOS host that `flake.lib.topologyFacts` declares, and fails a rented server (a host with a cloud record) it does not declare; one that serves nothing has `services = [ ]`.
 It fails when the ports the record gives the host on every interface, from its declared services and from `flake.lib.topologyRolePorts` for the clan service roles it holds, differ from the evaluated `networking.firewall.allInterfaces.default` in either direction, TCP, UDP and ranges alike.
 It also fails when the host enables a unit that `flake.lib.topologyNotStarted` lists for it.
+pyrite is declared too, though it is not rented, so its firewall is judged as well.
+On every host with ZeroTier the record gives UDP 9993 alone: `nixos/zerotier-control-port.nix` keeps TCP 9993, ZeroTier's control port, out of the ports the firewall opens.
+The machine itself reaches that port, and so does an interface the host trusts wholly, which is pyrite's container bridge.
 A port opened on one interface by its name is outside the comparison; today those are mesh and container interfaces only, never an uplink.
 It reads the configuration only: what a deployed host listens on is read on the host.
 
