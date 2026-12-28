@@ -606,6 +606,24 @@
           primaryKey = [ "host" ];
           timeIndex = "ts";
         };
+        # One row per ended request for a deploy of a machine, from the fleet
+        # deployer's record, as deploy-request-record.service copies it. The
+        # record's reason, command, requester and session stay on the
+        # deployer's host. commit and closure are null for a request that
+        # ended before they were known; ts is when it began.
+        deploy_request = {
+          columns = [
+            (column "id" "string")
+            (column "host" "string")
+            (column "commit" "string")
+            (column "closure" "string")
+            (column "outcome" "string")
+            (column "finished_at" "timestamp")
+            (timeIndex "ts")
+          ];
+          primaryKey = [ "id" ];
+          timeIndex = "ts";
+        };
         # One row per release: a commit on the branch `deploy` signed with a
         # steering key, from the line release-record.service appends on
         # magnetite. commit is the main commit it releases, position its place

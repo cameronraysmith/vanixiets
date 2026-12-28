@@ -292,6 +292,10 @@
               reason = "its rows are logins a host's own sshd accepts, and this container runs none";
               provenBy = "case loginRecord of vmTests.x86_64-linux.fleet-ingress";
             };
+            deploy_request = {
+              reason = "the fleet deployer's host sends its rows";
+              provenBy = "vmTests.x86_64-linux.record-files";
+            };
           };
           fedTables = tables: lib.attrNames (removeAttrs tables (lib.attrNames unfedTables));
           # The tables whose place contradicts the collector's configuration:

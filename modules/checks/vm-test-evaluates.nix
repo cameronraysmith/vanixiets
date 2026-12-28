@@ -74,6 +74,10 @@
         };
         vm-test-evaluates-rauthy.class = "small";
         vm-test-evaluates-rauthy-mesh.class = "small";
+        vm-test-evaluates-record-files = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-shared-reference-tree.class = "small";
         vm-test-evaluates-shared-reference-tree-broken-control.class = "small";
         vm-test-evaluates-shared-reference-tree-group-writable.class = "small";

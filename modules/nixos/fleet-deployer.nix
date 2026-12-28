@@ -27,6 +27,8 @@
 #   which stays root-only; the request command never holds it (D12). ntfy's
 #   `alerter:fleet-*:rw` (modules/machines/nixos/cinnabar/ntfy.nix) admits
 #   the topic.
+# - deploy-request-record copies the ended deploys, without who asked and why,
+#   for the telemetry store (./deploy-request-record.nix).
 #
 # flake.lib.fleetDeployer.failures, asserted by modules/checks/machines.nix,
 # holds the account's authorized keys to the requesters' forced-command
@@ -35,6 +37,7 @@
 let
   d = config.flake.lib.fleetDeployer;
   secretsModule = config.flake.modules.nixos.secrets;
+  requestRecordModule = config.flake.modules.nixos.deploy-request-record;
   inherit (config.flake.lib.fleetConvergence) startUpConfig allowedSignersText signers;
 in
 {
@@ -236,7 +239,10 @@ in
       };
     in
     {
-      imports = [ secretsModule ];
+      imports = [
+        secretsModule
+        requestRecordModule
+      ];
 
       # Defaults are the fleet's; vmTests.x86_64-linux.fleet-deployer replaces
       # them with a local forge, cache, stubs and a test requester.
@@ -294,6 +300,11 @@ in
       };
 
       config = {
+        services.deploy-request-record = {
+          requests = "${stateDir}/requests.jsonl";
+          user = account;
+        };
+
         users.users.${account} = {
           isSystemUser = true;
           group = account;

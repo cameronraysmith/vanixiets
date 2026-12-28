@@ -510,6 +510,8 @@ The notifier keeps one stamp per open episode in `/var/lib/observability-notify/
 A stamp left behind by a failed `RESOLVED` post silences that unit until its next start or successful exit.
 Each posted `FAILED` also appends one line `<epoch> <unit> <host>` to `/var/lib/observability-notify/failed.log`; a suppressed episode appends nothing.
 
+Lines of the deployer's record have not the expected form when `FAILED deploy-request-record.service on cinnabar` is posted, and they are missing from `deploy_request`. The unit's journal gives their number, and the next request starts behind them.
+
 ## The external watch
 
 The check `fleet-deadman cinnabar` lives in a healthchecks.io account, not in the repository.
@@ -1038,7 +1040,7 @@ just obs sql devloop --table 'SHOW TABLES'
 just obs promql --table 'count(up) by (host_name)'
 ```
 
-The first lists the eleven tables, and the second counts each host's `up` series in `fleet`.
+The first lists the tables, and the second counts each host's `up` series in `fleet`.
 The database is `obs sql`'s first argument, or the embedded dashboard's connection database; a query run against `public` finds no table.
 
 On magnetite itself, which needs no checkout, query with curl in bash; the statement goes on standard input and the password through a file descriptor, as `obs-query` sends them:
@@ -1061,7 +1063,7 @@ Leave the `ORDER BY` out and sort the answer afterwards, or group by a cast of t
 just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS "logins" FROM "login_event" GROUP BY "h" ORDER BY "h"'
 ```
 
-### The eleven tables
+### The tables
 
 `flake.lib.otelCollectorSchema.devloop.tables` in `modules/clan/services/otel-collector/schema.nix` is the one list of tables and columns, and the store keeps nothing outside it.
 
@@ -1074,6 +1076,7 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 | `mq_event` | gitea-mq queue entry, batching or exit | `pr`, `msg`, `position`, `head`, `batch`, `reason`, `ts` | `pr`, `msg` | `ts` |
 | `alert_event` | alert instance's transition, from fleet-alert's transition file | `rule`, `instance`, `host`, `severity`, `state`, `fired_at`, `audience`, `told_person_at`, `ts` | `rule`, `instance` | `ts` |
 | `deploy_record` | deploy record line of a host: an activation, or a hold, release, converged, rejected or waiting line, told apart by `kind` | `host`, `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason`, `waiting`, `ts` | `host` | `ts` |
+| `deploy_request` | ended request to the fleet deployer for a deploy of a machine | `id`, `host`, `commit`, `closure`, `outcome`, `finished_at`, `ts` | `id` | `ts` |
 | `release` | release: a commit on the branch `deploy` signed with a steering key | `release`, `commit`, `position`, `ts` | `release` | `ts` |
 | `deploy_head` | reading of the head of `deploy`, every 15 min | `head`, `unreleased`, `unreleased_since`, `ts` | `head` | `ts` |
 | `main_head` | the merge queue's reading of main's head at GitHub, about every 15 min for each repository it serves | `project`, `commit_sha`, `skip_ci`, `ts` | `project`, `commit_sha` | `ts` |
@@ -1125,6 +1128,8 @@ A condition that returns within 30 minutes of its end continues the episode, so 
 Rows written before these columns existed have neither, and a `fired` row among them has no `fired_at`; an empty field there means not known.
 
 A row that arrives again with the same key and time replaces the stored one, because the tables are created with `append_mode = 'false'`; the collector re-reads every nixbot row about five times while it is younger than five minutes, and the store keeps it once.
+
+`deploy_request` is a copy of the deployer's own record on cinnabar, which `deploy-request-record.service` makes after each request. The reason, the command, the requester and the session stay in `/var/lib/fleet-deployer/requests.jsonl` there. `ts` is when the request began and `finished_at` when it ended. A release of a hold and a request that names no machine have no row. A line without the expected form is counted, and the unit fails once for it.
 
 ### Accepted SSH logins
 
@@ -1373,6 +1378,7 @@ Each receiver keeps its position in the collector's storage directory, `/var/lib
 | `file_log/deploy-record` | `receiver_filelog_deploy-record` | `deploy_record` | the whole of `/var/log/deploy-record.jsonl` |
 | `file_log/release` | `receiver_filelog_release` | `release` | the whole of `/var/log/release-record/releases.jsonl` |
 | `file_log/deploy-head` | `receiver_filelog_deploy-head` | `deploy_head` | the whole of `/var/log/release-record/deploy-heads.jsonl` |
+| `file_log/deploy-request` (on cinnabar) | `receiver_filelog_deploy-request` | `deploy_request` | the whole of `/var/log/deploy-request-record/requests.jsonl` |
 | `file_log/alert-transition` | `receiver_filelog_alert-transition` | `alert_event` | the whole of `/var/log/fleet-alert/transitions.jsonl` |
 | `journald/sshd-login` | `receiver_journald_sshd-login` | `login_event` | the whole retained journal of `sshd.service`, across every boot, on every collecting NixOS host |
 | `journald/tern-attach` | `receiver_journald_tern-attach` | `login_event` | the whole retained journal of `tern-remote.service`, across every boot, on every collecting NixOS host that serves Tern sessions |

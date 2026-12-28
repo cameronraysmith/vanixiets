@@ -45,6 +45,7 @@ nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-reconcile     # Pyrite or Magnetite, uid-range; enormous, announce first
+nix build .#vmTests.x86_64-linux.record-files                 # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.fleet-ingress                # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnetite, uid-range; enormous, announce first
 nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
@@ -271,6 +272,19 @@ Run `devloop-ingest` before merging any change to the dev-loop receivers, pipeli
 Only its `burnRule`, `ietsHealthRule`, `runtimeRules` and `convergenceRule` cases run that SQL on a real store.
 After a run notice, run `devloop-ingest-reconcile` before merging any change to the receivers, pipelines or reconcile; for the reconcile, build `checks.x86_64-linux.devloop-reconcile` before either test.
 Name each log in the pull request.
+
+### `record-files`
+
+`record-files`, a medium test on Pyrite or Magnetite (`uid-range`), runs `deploy-request-record`, whose file the collector ships into `devloop`, in one systemd-nspawn container.
+Run it before merging a change to that program, to how the collector reads or sends record files, or to the columns of its table.
+
+What it establishes:
+- an ended request for a deploy reaches `deploy_request` without its reason, command, requester and session, and these stand neither in the shipped file nor in the collector's queue;
+- a line without the expected form fails the unit, and the next request passes;
+- another account does not read the folder.
+
+The rules of the program are held by its unit test.
+It has no measured run yet.
 
 ### `fleet-ingress`
 

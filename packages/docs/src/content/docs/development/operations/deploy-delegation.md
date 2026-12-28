@@ -74,6 +74,7 @@ Its hold stays for 72 h, names the last commit attributed to the server as `comm
 | 9 | unconfirmed | the host was not confirmed after activation and was not read back on its previous system |
 
 Every request is appended to `/var/lib/fleet-deployer/requests.jsonl` on cinnabar and posted to the ntfy topic `fleet-deploy`, with refusals, unhealthy deploys and rollbacks at high priority.
+The telemetry store gets a copy of each ended deploy, without who asked, in which session, with which command and why it ended so ([`deploy_request`](/development/operations/fleet-observability/#the-tables)).
 The host's own deploy record (`/var/log/deploy-record.jsonl`) is the second witness, and carries the hold and release lines.
 
 ## Who may deploy what

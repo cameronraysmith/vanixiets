@@ -124,6 +124,7 @@
         agent [
           "fleet-deadman"
           "caddy-root-check"
+          "deploy-request-record"
           "fleet-deployer-keycheck"
           "host-sampler-receiver"
         ]

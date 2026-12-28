@@ -118,6 +118,10 @@
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "small";
+            package-deploy-request-record = {
+              class = "medium";
+              measured = false;
+            };
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-fleet-repair.class = "small";
@@ -367,6 +371,10 @@
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "medium";
+            package-deploy-request-record = {
+              class = "medium";
+              measured = false;
+            };
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-fleet-repair.class = "small";

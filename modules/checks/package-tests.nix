@@ -25,6 +25,7 @@
         carly-sessions-copy = [ "integration" ];
         comment-gate = [ "self-test" ];
         prose-gate = [ "self-test" ];
+        deploy-request-record = [ "unit" ];
         find-reference-pdf = [
           "matching"
           "skill"
@@ -91,6 +92,7 @@
       # package keeps them on every system.
       linuxOnly = {
         vanixiets-docs = [ "typecheck" ];
+        deploy-request-record = [ "unit" ];
       };
       gated =
         if system == "x86_64-linux" then
@@ -140,6 +142,10 @@
               measured = false;
             };
             package-comment-gate-test-self-test.class = "small";
+            package-deploy-request-record-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-find-reference-pdf-test-matching.class = "small";
             package-find-reference-pdf-test-skill.class = "small";
             package-ghq-shared-test-acl.class = "small";

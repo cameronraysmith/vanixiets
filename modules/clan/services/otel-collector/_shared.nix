@@ -54,14 +54,15 @@ let
     devloop_deploy_record = mib 4;
     devloop_eval_run = mib 4;
     devloop_runtime_test_result = mib 1;
-    # Seven devloop tables beyond those 53 MiB: 1 MiB each holds months of
+    # Eight devloop tables beyond those 53 MiB: 1 MiB each holds months of
     # main's few dozen pushes and the merge queue's few dozen lines, the alert evaluator's few
-    # transitions, the 96 heads of `deploy` and the releases a day, main's 192 heads, and days
+    # transitions, the deployer's few requests, the 96 heads of `deploy` and the releases a day, main's 192 heads, and days
     # of the fleet's accepted logins.
     devloop_mq_event = mib 1;
     devloop_main_event = mib 1;
     devloop_alert_event = mib 1;
     devloop_login_event = mib 1;
+    devloop_deploy_request = mib 1;
     devloop_release = mib 1;
     devloop_deploy_head = mib 1;
     devloop_main_head = mib 1;
@@ -179,6 +180,11 @@ let
                     table = lib.mkOption {
                       type = lib.types.str;
                       description = "The devloop table, a key of otelCollectorSchema.devloop.tables, whose allow-listed columns each line carries.";
+                    };
+                    group = lib.mkOption {
+                      type = lib.types.nullOr lib.types.str;
+                      default = null;
+                      description = "The group that may read the file, which the collector then joins; null where every user may.";
                     };
                   };
                 }
