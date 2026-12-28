@@ -49,6 +49,10 @@
           measured = false;
         };
         vm-test-evaluates-matrix-public-paths.class = "small";
+        vm-test-evaluates-ntfy-restart = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-omnigent-worker-isolation.class = "small";
         vm-test-evaluates-omnigraph-local-root.class = "small";
         vm-test-evaluates-omnigraph-seed.class = "small";

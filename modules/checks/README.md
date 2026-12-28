@@ -69,6 +69,7 @@ It keeps only the relations between the two hosts: the dead-man polls the heartb
 Relations within one host are module and host assertions, so evaluating that host fails when one breaks.
 On the host that enables the dead-man:
 - its URL is ntfy's listener;
+- `ntfy-sh.service` has `Restart=always`;
 - ntfy's access entries refuse anonymous writes to the heartbeat and alert topics, let `alerter` write both and decide no host-named topic;
 - the dead-man is ordered after `ntfy-sh`, `caddy` and `zerotierone` without wanting them.
 

@@ -50,6 +50,7 @@ nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.ntfy-restart                 # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.gitea-mq-reach               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
@@ -297,6 +298,16 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
+
+### `ntfy-restart`
+
+`ntfy-restart`, a medium test not yet measured, runs ntfy in one systemd-nspawn container as `flake.modules.nixos.ntfy-server` configures it, with a token made in the test.
+It publishes to `fleet-alerts`, kills ntfy with SIGKILL and publishes again once systemd has started it.
+It establishes:
+- that an anonymous subscriber then reads both messages, the first from ntfy's cache on disk;
+- that ntfy refuses an anonymous message to `fleet-alerts` with 403.
+
+It reaches ntfy on its loopback listener, so it establishes nothing about caddy, the mesh or delivery to a phone.
 
 ### `web-reach`
 

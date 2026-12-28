@@ -1040,6 +1040,10 @@ in
               }.";
             }
             {
+              assertion = (config.systemd.services.ntfy-sh.serviceConfig.Restart or null) == "always";
+              message = "fleet-alert: ntfy-sh.service on the dead-man's host does not have Restart=always.";
+            }
+            {
               assertion = lib.all (t: anonymous t != null && readOnly (anonymous t)) fleetTopics;
               message = "fleet-alert: ntfy's auth-access ${builtins.toJSON access} does not refuse an anonymous write to ${builtins.toJSON fleetTopics}.";
             }
