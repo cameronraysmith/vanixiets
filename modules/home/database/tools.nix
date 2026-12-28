@@ -20,7 +20,7 @@
         #   https://hydra.nixos.org/job/nixpkgs/trunk/python313Packages.pgcli.x86_64-linux/all
         #   https://hydra.nixos.org/job/nixpkgs/trunk/python313Packages.pgcli.aarch64-darwin/all
         # pgcli
-        postgresql_16
+        postgresql
         sqlite
         supabase-cli
         turso-cli
