@@ -17,7 +17,6 @@ in
     }:
     {
       systemd.services.caddy-root-check = {
-        restartIfChanged = false;
         description = "Verify the chain caddy serves for ntfy.${flakeLib.fleet.domain} against caddy's root";
         after = [
           "caddy.service"
@@ -26,6 +25,7 @@ in
         wants = [ "network-online.target" ];
         serviceConfig = {
           Type = "oneshot";
+          TimeoutStartSec = "1min";
           DynamicUser = true;
           ExecStart = lib.getExe (
             flakeLib.caddyRootCheck pkgs {

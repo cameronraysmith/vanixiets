@@ -370,7 +370,6 @@ in
         };
 
         systemd.services.fleet-deployer-keycheck = {
-          restartIfChanged = false;
           description = "Check the fleet deployer's keys are private and match the flake";
           wantedBy = [ "multi-user.target" ];
           after = [ "fleet-deployer-keys.service" ];
@@ -378,6 +377,7 @@ in
           environment.FLEET_DEPLOYER_AGE_RECIPIENT = if cfg.keys == null then "none" else cfg.keys.age;
           serviceConfig = {
             Type = "oneshot";
+            TimeoutStartSec = "1min";
             ExecStart = lib.getExe keycheck;
           };
         };
