@@ -38,12 +38,26 @@
 # successful post, so a post it could not send, or a killed run, leaves the
 # difference for the next run. `events` are the run's alert
 # transitions, from the state difference alone: `fired` when an instance's
-# phase becomes firing, which also sets its firedAt, and `resolved` when a
-# firing instance becomes resolved or is deleted without a RESOLVED post (an
-# info instance without a `resolved` text, or one never posted). The evaluator appends them to its
+# phase becomes firing, and `resolved` when a firing instance becomes resolved
+# or is deleted without a RESOLVED post (an info instance without a `resolved`
+# text, or one never posted). A third, `told`, comes from told_events($post)
+# when it is first posted to a person. The evaluator appends them to its
 # transition file. modules/checks/fleet-alert/model.py is
 # the reference model the property test compares this file with.
 
+# An episode is one alert, from firedAt to the instance's end. A condition
+# that returns within episode_gap of that end continues it, with the same
+# firedAt; state.ended keeps the episodes that ended so lately.
+#
+# The alerts of a rule with `audience` "agents" are rows in devloop.alert_event
+# for the agents that work on the fleet. One is posted to a person once,
+# when it has been open for `tellPersonAfter` seconds or the rule's `tellNow`
+# query returns a result. So is one whose row is still
+# missing from that table recorded_within seconds after it began. The end of
+# an alert for agents is posted only after such a post, and once episode_gap
+# has passed without a return.
+def episode_gap: 1800;
+def recorded_within: 900;
 def resolve_after: 300;
 def repost_every: 86400;
 def absent_after: 600;
@@ -63,7 +77,7 @@ def instance_id($alert; $labels):
   [$alert, ($labels | to_entries | sort_by(.key))] | tojson;
 
 def normalize_state:
-  { instances: {}, hosts: {}, firings: [], budgetPostedAt: null, lastRun: null } + (. // {});
+  { instances: {}, ended: {}, hosts: {}, firings: [], budgetPostedAt: null, lastRun: null } + (. // {});
 
 def title($kind; $alert; $host):
   "[\(if $kind == "resolved" then "RESOLVED" else "FIRING" end)] \($alert)"
@@ -74,6 +88,9 @@ def subject:
   .labels
   | (del(.instance, .job, .service_instance_id, .service_name) | if . == {} then null else . end) // .
   | to_entries | sort_by([.key != "host_name", .key]) | map(.value) | join(" ") | gsub("\n"; " ");
+
+# The label set as the transition file and alert_event hold it.
+def label_key: .labels | to_entries | sort_by(.key) | map("\(.key)=\(.value)") | join(",");
 
 def label_text: .labels | to_entries | map("\(.key)=\(.value)") | join(", ");
 
@@ -115,7 +132,9 @@ def conditions($observations; $rules; $hosts; $now):
                or ((internal_rule($r.alert) | not) and (($observations.results // {}) | has($r.alert))))
       | select(($r.window == null) or ($observations.windows[$r.alert] == true))
       | ($observations.results[$r.alert] // [])[]
-      | {rule: $r, labels: (.labels | del(.__name__)), value: (.value | tostring | whole)} ]
+      | (.labels | del(.__name__)) as $labels
+      | {rule: $r, labels: $labels, value: (.value | tostring | whole),
+         tellNow: any(($observations.tellNow[$r.alert] // [])[]; del(.__name__) == $labels)} ]
   + ( rule_named($rules; "RuleSignalMissing") as $missing
       | if $missing == null then [] else
           [ $rules[] | . as $r
@@ -144,42 +163,69 @@ def frozen($inst; $observations; $rules):
   else (($inst.labels.host_name) as $h | any(($observations.reporting // [])[]; . == $h) | not)
   end;
 
-def advance($inst; $cond; $now):
+# $earlier is the instance's entry in state.ended, or null.
+def advance($inst; $cond; $now; $earlier):
   if $cond != null then
     ($inst.phase // null) as $was
-    | ($inst // { alert: $cond.rule.alert, labels: $cond.labels, phase: "pending",
+    | ($inst // (if $earlier == null then {} else {firedAt: $earlier.firedAt, toldPersonAt: $earlier.toldPersonAt} end)
+              + { alert: $cond.rule.alert, labels: $cond.labels, phase: "pending",
                 activeSince: $now, firingPostedAt: null, lastPostedAt: null })
     | . + { severity: $cond.rule.severity, for: $cond.rule.for,
             summary: ($cond.rule.annotations.summary // ""),
             attributed: ((($cond.rule.attribution // []) | length) > 0),
-            value: $cond.value, database: $cond.rule.database, lastSeen: $now, absenceFrom: $now }
+            value: $cond.value, database: $cond.rule.database, lastSeen: $now, absenceFrom: $now,
+            audience: ($cond.rule.audience // "person"), tellPersonAfter: $cond.rule.tellPersonAfter,
+            tellNow: ($cond.tellNow == true) }
       + (($cond.rule.annotations // {}) | if has("resolved") then { resolvedSummary: .resolved } else {} end)
     | if .phase == "resolved" then .phase = "firing" else . end
     | if .phase == "pending" and ($now - .activeSince) >= .for then .phase = "firing" else . end
-    | if .phase == "firing" and $was != "firing" then .firedAt = $now else . end
+    | if .phase == "firing" and $was != "firing" then
+        .firedAt = (if $was == "resolved" and $now - (.resolvedAt // 0) > episode_gap then $now else .firedAt // $now end)
+        | del(.resolvedAt)
+      else . end
   elif $inst == null then null
   elif $inst.phase == "pending" then null
   elif $inst.phase == "firing" then
     ((if $inst | has("absenceFrom") then $inst.absenceFrom else $inst.lastSeen end) // $now) as $from
     | if ($now - $from) >= resolve_after then
         if ($inst.severity == "info" and $inst.resolvedSummary == null) or $inst.firingPostedAt == null then null
-        else $inst | .phase = "resolved" end
+        else $inst | .phase = "resolved" | .resolvedAt = $now end
       else $inst | .absenceFrom = $from end
   else $inst
   end;
 
+def unrecorded($inst; $now): $inst.recorded != true and $now - $inst.firedAt >= recorded_within;
+
+def for_person($inst; $now):
+  $inst.audience != "agents" or $inst.tellNow == true
+  or $now - $inst.firedAt >= $inst.tellPersonAfter or unrecorded($inst; $now);
+
 def due_kind($inst; $now):
-  if $inst.phase == "firing" and $inst.firingPostedAt == null then "firing"
+  if $inst.phase == "firing" and $inst.firingPostedAt == null then
+    if for_person($inst; $now) then "firing" else empty end
   elif $inst.phase == "firing" and $inst.severity == "critical" and ($now - $inst.lastPostedAt) >= repost_every then "repost"
-  elif $inst.phase == "resolved" then "resolved"
+  elif $inst.phase == "resolved" and ($inst.audience != "agents" or $now - $inst.resolvedAt >= episode_gap) then "resolved"
   else empty end;
 
-def post_for($id; $inst; $kind; $observations):
+def span: if . < 7200 then "\(. / 60 | floor) min" elif . < 172800 then "\(. / 3600 | floor) h" else "\(. / 86400 | floor) days" end;
+
+# Why an alert for agents is posted to a person, for the text of the post.
+def late_text($due; $now):
+  if $due[0].kind != "firing" or $due[0].inst.audience != "agents" then empty
+  else ($now - ([$due[].inst.firedAt] | min)) as $open
+    | select($open >= 60)
+    | (if ($due | length) > 1 then "The oldest" else "It" end) + " has stood open for \($open | span)."
+      + ( if any($due[].inst; unrecorded(.; $now) and .tellNow != true and $now - .firedAt < .tellPersonAfter)
+          then " The agents could not be told of it." else "" end )
+  end;
+
+def post_for($id; $inst; $kind; $observations; $now):
   ($inst.labels.host_name // "") as $host
   | { title: title($kind; $inst.alert;
             if $inst.alert == "StoreQueryFailing" then ($inst.labels.database // $host) else $host end),
       priority: priority_of($inst.severity),
       message: ( [ (if $kind == "resolved" then $inst.resolvedSummary // $inst.summary else $inst.summary end),
+                   late_text([{inst: $inst, kind: $kind}]; $now),
                    (if $inst.alert == "StoreQueryFailing" then "the store did not answer queries on \($inst.labels.database // "?")" else empty end),
                    ($inst | label_text),
                    (if $kind != "resolved" then "value \($inst.value)" else empty end),
@@ -192,12 +238,13 @@ def post_for($id; $inst; $kind; $observations):
 # ntfy's 4,096 bytes, past which a message arrives as an attachment. A critical
 # rule's names every subject that fits; another's the first ones with their
 # values.
-def group_post($due):
+def group_post($due; $now):
   $due[0] as $first
   | ($due | length) as $count
   | ([$due[].inst.labels.host_name // ""] | unique | if length == 1 then .[0] else "" end) as $host
   | def more($shown): if $count > $shown then "and \($count - $shown) more, on the dashboard \"Alerts\"" else empty end;
   [ (if $first.kind == "resolved" then $first.inst.resolvedSummary // $first.inst.summary else $first.inst.summary end),
+    late_text($due; $now),
     "\($count) at once:" ] as $head
   | { title: (title($first.kind; $first.inst.alert; $host) + " (\($count))"),
       priority: priority_of($first.inst.severity),
@@ -227,23 +274,25 @@ def replacement_post($due):
       message: "The full text of this alert could not be sent. The dashboard \"Alerts\" shows what it is about.",
       key: { kind: $first.kind, ids: [$due[].id] } };
 
-def posts_of($due; $observations):
+def posts_of($due; $observations; $now):
   [ $due | map(.replaced = (.inst.refused.kind == .kind and .inst.refused.times >= refused_enough))
     | group_by([.inst.alert, .kind, .replaced])[]
     | if .[0].replaced then replacement_post(.)
-      elif length > group_above then group_post(.)
-      else .[] | post_for(.id; .inst; .kind; $observations) end ]
+      elif length > group_above then group_post(.; $now)
+      else .[] | post_for(.id; .inst; .kind; $observations; $now) end ]
   | sort_by({ high: 0, default: 1, low: 2 }[.priority]);
 
-# One transition-file record. instance is the label set as sorted k=v pairs;
-# fired_at, on a resolution, is when the instance started firing, absent for
-# an instance from a state written before firedAt existed.
+# One transition-file record. rule, instance and fired_at name the episode;
+# fired_at is absent for an instance from a state written before firedAt
+# existed, and told_person_at while no person was sent the episode.
 def event($inst; $state; $now):
-  { rule: $inst.alert,
-    instance: ($inst.labels | to_entries | sort_by(.key) | map("\(.key)=\(.value)") | join(",")),
+  ($inst.toldPersonAt // $inst.firingPostedAt) as $told
+  | { rule: $inst.alert,
+    instance: ($inst | label_key), audience: ($inst.audience // "person"),
     severity: $inst.severity, state: $state, ts: ($now | todate) }
   + (if $inst.labels.host_name != null then {host: $inst.labels.host_name} else {} end)
-  + (if $state == "resolved" and $inst.firedAt != null then {fired_at: ($inst.firedAt | todate)} else {} end);
+  + (if $inst.firedAt != null then {fired_at: ($inst.firedAt | todate)} else {} end)
+  + (if $told != null then {told_person_at: ($told | todate)} else {} end);
 
 def budget_post($state; $observations; $now):
   ( [ $state.firings[] | {key: "\(.alert) \(.host)", host} ]
@@ -264,6 +313,7 @@ def budget_post($state; $observations; $now):
 def transition($observations; $now; $rules):
   normalize_state
   | .firings |= map(select(.at > $now - budget_window))
+  | .ended |= with_entries(select(.value.at >= $now - episode_gap))
   | . as $state
   | ( conditions($observations; $rules; $state.hosts; $now)
       | map({key: instance_id(.rule.alert; .labels), value: .}) | from_entries ) as $conds
@@ -280,11 +330,23 @@ def transition($observations; $now; $rules):
             # host was awake (design D10). Frozen runs leave absenceFrom null.
             ( if $inst != null and $inst.phase == "pending" and ($inst | has("absenceFrom")) and $inst.absenceFrom == null
               then $inst | .activeSince = $now else $inst end ) as $thawed
-            | advance($thawed; $cond; $now) as $next
-            | if $next == null then . else .[$id] = $next end
+            | advance($thawed; $cond; $now; $state.ended[$id]) as $next
+            | if $next == null then . else .[$id] = ($next
+                | if .audience == "agents" and .phase == "firing" and .recorded != true
+                     and (. as $i | ($i | label_key) as $key
+                          | any(($observations.recorded // [])[]; .rule == $i.alert and .instance == $key and .ts >= $i.firedAt))
+                  then .recorded = true else . end) end
           end) ) as $instances
+  | [ $ids[] as $id
+      | $state.instances[$id] as $prev
+      | $instances[$id] as $cur
+      | if ($cur.phase // null) == "firing" and ($prev.phase // null) != "firing" then {id: $id, inst: $cur, state: "fired"}
+        elif ($prev.phase // null) == "firing" and ($cur == null or $cur.phase == "resolved") then {id: $id, inst: $prev, state: "resolved"}
+        else empty end ] as $changes
   | ( $state
       | .instances = $instances
+      | reduce ($changes[] | select(.state == "resolved")) as $c (.; .ended[$c.id] =
+          {at: $now, firedAt: $c.inst.firedAt, toldPersonAt: ($c.inst.toldPersonAt // $c.inst.firingPostedAt)})
       | .lastRun = $now
       | if store_failed($observations; reporting_database($rules)) then .
         else .hosts += (reduce ($observations.reporting // [])[] as $h ({}; .[$h] = $now)) end
@@ -294,14 +356,20 @@ def transition($observations; $now; $rules):
                           | $instances[$id] as $inst
                           | select($inst != null)
                           | select(frozen($inst; $observations; $rules) | not)
-                          | {id: $id, inst: $inst, kind: due_kind($inst; $now)} ]; $observations)
+                          | {id: $id, inst: $inst, kind: due_kind($inst; $now)} ]; $observations; $now)
                + budget_post($next; $observations; $now) ),
-      events: [ $ids[] as $id
-                | $state.instances[$id] as $prev
-                | $instances[$id] as $cur
-                | if ($cur.phase // null) == "firing" and ($prev.phase // null) != "firing" then event($cur; "fired"; $now)
-                  elif ($prev.phase // null) == "firing" and ($cur == null or $cur.phase == "resolved") then event($prev; "resolved"; $now)
-                  else empty end ] };
+      events: [ $changes[] | event(.inst; .state; $now) ] };
+
+# The `told` records of the episodes that $post, before mark_posted, brings to
+# a person for the first time. Their ts is a second past the run's:
+# alert_event keeps one row per rule, instance and ts, and `fired` may have the
+# run's.
+def told_events($post):
+  normalize_state
+  | .lastRun as $t
+  | [ $post.key | select(.kind == "firing") | .ids[] ] as $ids
+  | [ .instances[$ids[]] | select(. != null and .toldPersonAt == null)
+      | event(.toldPersonAt = $t; "told"; $t + 1) ];
 
 def mark_posted($post):
   normalize_state
@@ -309,7 +377,8 @@ def mark_posted($post):
   | if $post.key.kind == "firing" or $post.key.kind == "repost" then
       [ $post.key.ids[] as $id | .instances[$id] | select(. != null) ] as $told
       | reduce ($post.key.ids[] as $id | select(.instances[$id] != null) | $id) as $id (.;
-          .instances[$id] |= (.firingPostedAt = (.firingPostedAt // $t) | .lastPostedAt = $t | del(.refused)))
+          .instances[$id] |= (.firingPostedAt = (.firingPostedAt // $t) | .lastPostedAt = $t
+            | .toldPersonAt = (.toldPersonAt // .firingPostedAt) | del(.refused)))
       | if $told == [] or $told[0].severity == "info" then .
         else .firings += [ {at: $t, alert: $told[0].alert,
                             host: ([$told[].labels.host_name // ""] | unique | if length == 1 then .[0] else "" end)} ] end

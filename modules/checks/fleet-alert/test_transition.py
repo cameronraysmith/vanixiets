@@ -22,6 +22,7 @@ FLEET_ALERT_JQ_LIB names a directory holding transition.jq.
 import json
 import os
 import subprocess
+import sys
 
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
@@ -52,7 +53,7 @@ def rule(alert, seconds, severity, database="fleet"):
 
 # Crit, Warn, Info and Told on fleet, Told an info rule with a text for its
 # end, Dev on devloop; StoreQueryFailing has no
-# database of its own, as in rules.nix. Burst's instances name a unit, and one
+# database of its own, as in rules.nix. Quiet is for agents. Burst's instances name a unit, and one
 # or two hosts.
 RULES = [
     rule("Crit", 0, "critical"),
@@ -61,6 +62,7 @@ RULES = [
     {**rule("Told", 0, "info"), "annotations": {"summary": "Told", "resolved": "over"}},
     rule("Dev", 60, "critical", "devloop"),
     rule("Burst", 0, "warning"),
+    {**rule("Quiet", 60, "warning"), "audience": "agents", "tellPersonAfter": 7200},
     {
         "alert": "StoreQueryFailing",
         "for": 180,
@@ -70,8 +72,8 @@ RULES = [
         "attribution": [],
     },
 ]
-RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Dev"]
-FLEET_RULE_NAMES = ["Crit", "Warn", "Info", "Told"]
+RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Dev", "Quiet"]
+FLEET_RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Quiet"]
 RULE_DATABASE = {r["alert"]: r["database"] for r in RULES if "database" in r}
 
 DRIVER = r"""
@@ -82,9 +84,11 @@ include "transition";
     | .posts += [$r.posts | map({title, priority, kind: .key.kind, ids: .key.ids})]
     | .events += [$r.events]
     | .state = (reduce ($r.posts | to_entries[]) as $p ($r.state;
-                if $s.failAt == null or $p.key < $s.failAt or ($s.refuses and $p.key > $s.failAt) then mark_posted($p.value)
+                if $s.failAt == null or $p.key < $s.failAt or ($s.refuses and $p.key > $s.failAt) then
+                  .told += told_events($p.value) | mark_posted($p.value)
                 elif $s.refuses and $p.key == $s.failAt then mark_refused($p.value)
-                else . end)))
+                else . end))
+    | .events[-1] += (.state.told // []) | del(.state.told))
 """
 
 INSTANCE_FIELDS = (
@@ -99,6 +103,12 @@ INSTANCE_FIELDS = (
     "firingPostedAt",
     "lastPostedAt",
     "firedAt",
+    "toldPersonAt",
+    "resolvedAt",
+    "recorded",
+    "audience",
+    "tellPersonAfter",
+    "tellNow",
     "refused",
 )
 
@@ -110,6 +120,7 @@ def project(state):
             iid: {field: instance.get(field) for field in INSTANCE_FIELDS}
             for iid, instance in state["instances"].items()
         },
+        "ended": state["ended"],
         "hosts": state["hosts"],
         "firings": state["firings"],
         "budgetPostedAt": state["budgetPostedAt"],
@@ -120,8 +131,12 @@ def project(state):
 def build(steps):
     now = T0
     built = []
+    known = []
     for step in steps:
         now += step["dt"]
+        # What alert_event shows: each condition of Quiet some run saw before.
+        shown = [{"rule": "Quiet", "instance": f"host_name={host}", "ts": at} for at, host in known]
+        known += [(now, host) for host in step["results"]["Quiet"]]
         built.append(
             {
                 "now": now,
@@ -141,6 +156,8 @@ def build(steps):
                             for n in step["burst"]
                         ]
                     },
+                    "tellNow": {"Quiet": [{"__name__": "x", "host_name": host} for host in step["tellNow"]]},
+                    "recorded": shown if step["recorded"] else None,
                     "failedLog": [],
                 },
             }
@@ -175,6 +192,7 @@ def run_model(timeline):
         )
         for at, post in enumerate(planned):
             if step["failAt"] is None or at < step["failAt"] or (step.get("refuses") and at > step["failAt"]):
+                events[-1] = events[-1] + model.told_events(state, post)
                 state = model.mark_posted(state, post)
             elif step.get("refuses") and at == step["failAt"]:
                 state = model.mark_refused(state, post)
@@ -191,6 +209,8 @@ step_strategy = st.fixed_dictionaries(
         ),
         "burst": st.one_of(st.just([]), st.lists(st.integers(0, 7), unique=True), st.just(list(range(8)))),
         "spread": st.sampled_from([1, 1, 2]),
+        "tellNow": st.sampled_from([[], [], [], ["magnetite"], HOSTS]),
+        "recorded": st.sampled_from([True, True, False]),
         "failAt": st.one_of(st.none(), st.integers(min_value=0, max_value=3)),
         "refuses": st.booleans(),
     }
@@ -461,19 +481,19 @@ def iso(offset):
 
 # The transitions that post nothing are recorded too: an info instance and a
 # firing instance whose FIRING post never succeeded are deleted when they
-# end, each with a `resolved` record naming when it fired; a pending
-# instance that ends records nothing, and a frozen run records nothing.
+# end, each with a `resolved` record; both records name when it fired. The
+# first post that arrives adds `told`. A pending instance that ends records nothing, and a frozen run records nothing.
 def test_events_cases():
     cases = {
         "info": (
             rule("Info", 0, "info"),
             [(60, ["magnetite"], HOSTS, None), (60, [], HOSTS, None), (300, [], HOSTS, None)],
-            [(0, "fired", None), (2, "resolved", iso(60))],
+            [(0, "fired", iso(60)), (0, "told", iso(60)), (2, "resolved", iso(60))],
         ),
         "never-posted": (
             rule("Crit", 0, "critical"),
             [(60, ["magnetite"], HOSTS, 0), (60, [], HOSTS, 0), (300, [], HOSTS, 0)],
-            [(0, "fired", None), (2, "resolved", iso(60))],
+            [(0, "fired", iso(60)), (2, "resolved", iso(60))],
         ),
         "pending": (
             rule("Warn", 600, "warning"),
@@ -483,7 +503,7 @@ def test_events_cases():
         "frozen": (
             rule("Crit", 0, "critical"),
             [(60, ["magnetite"], HOSTS, None), (600, [], ["stibnite"], None), (60, ["magnetite"], HOSTS, None)],
-            [(0, "fired", None)],
+            [(0, "fired", iso(60)), (0, "told", iso(60))],
         ),
     }
     for name, (rule_def, steps, want) in cases.items():
@@ -491,6 +511,118 @@ def test_events_cases():
         for runner, run in (("transition.jq", run_jq), ("model", run_model)):
             got = flat_events(run(timeline))
             assert got == want, f"{name}: {runner} events {got}, want {want}"
+
+
+def test_episodes():
+    """For whom an episode is, when a person is told of it, and what a return continues.
+
+    Each case is a rule and its runs, (minute, does it hold, does its second
+    query hold), with the posts and the records they must make. The store shows
+    every beginning unless the case is named for it.
+    """
+    agents = {**rule("Quiet", 0, "warning"), "audience": "agents", "tellPersonAfter": 7200}
+    plain = rule("Plain", 0, "warning")
+
+    def every_ten(first, last, holds=True):
+        return [(minute, holds, False) for minute in range(first, last + 1, 10)]
+
+    def told_after(text):
+        return f"Quiet|{text}|host_name=magnetite|value 1"
+
+    ended = "Quiet|host_name=magnetite"
+    cases = {
+        "young": (agents, every_ten(0, 110) + every_ten(111, 201, False), [], [(0, "fired", 0, None), (121, "resolved", 0, None)]),
+        "two hours": (
+            agents,
+            every_ten(0, 240) + every_ten(250, 310, False),
+            [(120, "firing", told_after("It has stood open for 2 h.")), (280, "resolved", ended)],
+            [(0, "fired", 0, None), (120, "told", 0, 120), (250, "resolved", 0, 120)],
+        ),
+        "second query": (
+            agents,
+            [(0, True, False), (3, True, True), (4, True, False), (5, True, True)],
+            [(3, "firing", told_after("It has stood open for 3 min."))],
+            [(0, "fired", 0, None), (3, "told", 0, 3)],
+        ),
+        "second query at once": (
+            agents,
+            [(0, True, True), (1, True, True)],
+            [(0, "firing", "Quiet|host_name=magnetite|value 1")],
+            [(0, "fired", 0, None), (0, "told", 0, 0)],
+        ),
+        "return in time": (
+            agents,
+            [(0, True, False), (60, False, False), (90, True, False), (119, True, False), (120, True, False)],
+            [(120, "firing", told_after("It has stood open for 2 h."))],
+            [(0, "fired", 0, None), (60, "resolved", 0, None), (90, "fired", 0, None), (120, "told", 0, 120)],
+        ),
+        "return too late": (
+            agents,
+            [(0, True, False), (60, False, False), (91, True, False), (210, True, False), (211, True, False)],
+            [(211, "firing", told_after("It has stood open for 2 h."))],
+            [(0, "fired", 0, None), (60, "resolved", 0, None), (91, "fired", 91, None), (211, "told", 91, 211)],
+        ),
+        "return after it was told": (
+            agents,
+            [(0, True, True), (10, False, False), (40, True, True), (50, False, False), (79, False, False), (80, False, False)],
+            [(0, "firing", "Quiet|host_name=magnetite|value 1"), (80, "resolved", ended)],
+            [(0, "fired", 0, None), (0, "told", 0, 0), (10, "resolved", 0, 0), (40, "fired", 0, 0), (50, "resolved", 0, 0)],
+        ),
+        "not in the store": (
+            agents,
+            [(0, True, False), (14, True, False), (15, True, False), (16, True, False)],
+            [(15, "firing", told_after("It has stood open for 15 min. The agents could not be told of it."))],
+            [(0, "fired", 0, None), (15, "told", 0, 15)],
+        ),
+        "for a person": (
+            plain,
+            [(0, True, False), (10, False, False), (40, True, False)],
+            [(0, "firing", "Plain|host_name=magnetite|value 1"), (10, "resolved", "Plain|host_name=magnetite"), (40, "firing", "Plain|host_name=magnetite|value 1")],
+            [(0, "fired", 0, None), (0, "told", 0, 0), (10, "resolved", 0, 0), (40, "fired", 0, 0)],
+        ),
+    }
+    program = r"""
+include "transition";
+. as $timeline
+| reduce $timeline.steps[] as $s ({state: null, posts: [], events: []};
+    (.state | transition($s.observations; $s.now; $timeline.rules)) as $r
+    | .posts += [$r.posts[] | [$s.now, .key.kind, (.message | gsub("\n"; "|"))]]
+    | .events += $r.events
+    | reduce $r.posts[] as $p (.state = $r.state; .events += (.state | told_events($p)) | .state |= mark_posted($p)))
+| {posts, events}
+"""
+    series = [{"labels": {"host_name": "magnetite"}, "value": "1"}]
+    for name, (rule_def, runs, posts, events) in cases.items():
+        steps = [
+            {
+                "now": T0 + 60 * minute,
+                "observations": {
+                    "reporting": HOSTS,
+                    "results": {rule_def["alert"]: series if holds else []},
+                    "tellNow": {rule_def["alert"]: [series[0]["labels"]] if now_too else []},
+                    "recorded": [] if name == "not in the store" else [
+                        {"rule": rule_def["alert"], "instance": "host_name=magnetite", "ts": T0 + 60 * at} for at, held, _ in runs if held and at < minute
+                    ],
+                },
+            }
+            for minute, holds, now_too in runs
+        ]
+        done = subprocess.run(
+            ["jq", "-c", "-L", JQ_LIB, program], input=json.dumps({"rules": [rule_def], "steps": steps}), capture_output=True, text=True, check=True
+        )
+        got = json.loads(done.stdout)
+        assert [((now - T0) // 60, kind, text) for now, kind, text in got["posts"]] == posts, f"{name}: posts {got['posts']}"
+        want = [
+            {
+                "rule": rule_def["alert"], "instance": "host_name=magnetite", "host": "magnetite", "severity": "warning",
+                "audience": rule_def.get("audience", "person"), "state": state, "ts": iso(60 * at + (state == "told")), "fired_at": iso(60 * since),
+            }
+            | ({} if told is None else {"told_person_at": iso(60 * told)})
+            for at, state, since, told in events
+        ]
+        assert got["events"] == want, f"{name}: records {got['events']}"
+        keys = [(e["rule"], e["instance"], e["ts"]) for e in got["events"]]
+        assert len(set(keys)) == len(keys), f"{name}: two records under one key of alert_event"
 
 
 def test_resolved_text():
@@ -582,7 +714,9 @@ def test_whole_numbers():
         assert done.stdout == f"Burst\nunit=u\nvalue {want}\n", (value, done.stdout)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1:] == ["episodes"]:
+    test_episodes()
+elif __name__ == "__main__":
     test_whole_numbers()
     print("ok: a whole number is posted without a decimal")
     test_burst()
@@ -591,6 +725,8 @@ if __name__ == "__main__":
     print("ok: transition.jq equals the reference model on every generated timeline")
     test_events_cases()
     print("ok: info, never-posted, pending and frozen instances record the transitions they made")
+    test_episodes()
+    print("ok: an alert for agents is told to a person once, when it must be, and a return within 30 min continues its episode")
     test_rule_without_expr_matches_rule_with_expr()
     print("ok: a rule without expr but with a results entry fires and resolves as its expr twin")
     test_rule_without_expr_or_results_is_silent()

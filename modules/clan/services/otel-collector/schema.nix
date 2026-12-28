@@ -563,6 +563,8 @@
             (column "severity" "string")
             (column "state" "string")
             (column "fired_at" "timestamp")
+            (column "audience" "string")
+            (column "told_person_at" "timestamp")
             (timeIndex "ts")
           ];
           primaryKey = [

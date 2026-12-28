@@ -68,6 +68,12 @@
 # days, with their labels, and those whose date has come, and with no date
 # registered it answers both with no series.
 #
+# alert_event keeps the `fired` row of an alert beside the `told` row of the
+# same run, because `told` has a later second. The key is rule, instance and
+# ts, so with the same second the second row would overwrite the first.
+# The evaluator's query finds each beginning, also of an alert without labels,
+# whose instance the store holds as null.
+#
 # LaunchdJobFailed, in PromQL: a job that an activation restarted raises no
 # alert, and the store answers the rule also before any Mac has sent the
 # time of an activation; without the rule's fallback it refuses the query.
@@ -1247,6 +1253,27 @@ in
                 assert ended == [("vars:fx-passed", "2030-01-01", 2.0)], ended
                 for alert, query in NO_SECRET_RULES.items():
                     assert prom(query) == [], f"{alert} returns a series with no date registered"
+
+            with subtest("alert_event keeps an episode's beginning beside the word that a person was told"):
+                RECORDED = json.loads(${
+                  builtins.toJSON (builtins.toJSON (self.lib.fleetAlertRules { inherit lib; }).recordedQuery)
+                })
+                began, second_later = at(300), at(299)
+                for rule, instance, told_at in (("Kept", "'host_name=alpha'", second_later), ("Replaced", "NULL", began)):
+                    for state, ts in (("fired", began), ("told", told_at)):
+                        sql(
+                            "admin",
+                            'INSERT INTO "alert_event" ("rule", "instance", "severity", "state", "fired_at", "audience", "told_person_at", "ts") '
+                            f"VALUES ('{rule}', {instance}, 'warning', '{state}', '{began}', 'person', '{began}', '{ts}')",
+                        )
+                got = rows('SELECT "rule", "state" FROM "alert_event" WHERE "rule" IN (\'Kept\', \'Replaced\') ORDER BY "rule", "ts"')
+                assert got == [["Kept", "fired"], ["Kept", "told"], ["Replaced", "told"]], got
+                sql(
+                    "admin",
+                    f'INSERT INTO "alert_event" ("rule", "severity", "state", "ts") VALUES (\'Unlabelled\', \'warning\', \'fired\', \'{began}\')',
+                )
+                got = [row for row in rows(RECORDED) if row[0] in ("Kept", "Replaced", "Unlabelled")]
+                assert sorted(got) == [["Kept", "host_name=alpha", int(NOW - 300)], ["Unlabelled", "", int(NOW - 300)]], got
 
             with subtest("LaunchdJobFailed is answered before any Mac has told when it was activated"):
                 JOB_FAILED = json.loads(${

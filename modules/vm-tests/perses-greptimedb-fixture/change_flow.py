@@ -196,6 +196,7 @@ def change_flow_fixture(base):
     alerts = [
         # rule, instance, host, severity, state, fired_at, ts
         ("HostMemoryPressure", "host_name=zeta", "zeta", "warning", "fired", None, at(17.5)),
+        ("HostMemoryPressure", "host_name=zeta", "zeta", "warning", "told", at(17.5), at(17.5 + 1 / 3600)),
         ("HostMemoryPressure", "host_name=zeta", "zeta", "warning", "resolved", at(17.5), at(17.5 + 20 / 60)),
         ("HostMemoryPressure", "host_name=eta", "eta", "warning", "fired", None, at(17.2)),
         ("HostOOMKill", "host_name=theta", "theta", "critical", "fired", None, at(22.0 + 1 / 3600)),

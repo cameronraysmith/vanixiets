@@ -539,15 +539,43 @@ in
         "${byExit} or ((${relaunched}) and on (host_name, launchd_label) increase(launchd_job_runs_total[30m]) > 0 unless on (host_name, launchd_label) (${restartedOnce}))";
 
       # A window opens on one ISO weekday, or on every day with `daily`.
+      # `audience` says who gets a rule's alerts: a person, by a post, or the
+      # agents that work on the fleet, for whom an alert is only a row in
+      # devloop.alert_event. Such an alert is posted to a person once it has
+      # been open for `tellPersonAfter`, or as soon as `tellNow` returns a
+      # result, a query with the labels, language and database of `expr`.
       rule =
         r:
+        let
+          audience = r.audience or "person";
+        in
         assert lib.assertMsg (
           !(r ? window) || (r.window ? weekday) != (r.window.daily or false)
         ) "fleetAlertRules: ${r.alert}'s window must name one weekday or set daily, not both or neither";
+        assert lib.assertMsg (builtins.elem audience [
+          "agents"
+          "person"
+        ]) "fleetAlertRules: ${r.alert}'s audience must be agents or person";
+        assert lib.assertMsg (audience == "agents" || !(r ? tellPersonAfter || r ? tellNow))
+          "fleetAlertRules: ${r.alert} is for a person from the start, so it has no tellPersonAfter or tellNow";
+        assert lib.assertMsg (
+          audience == "person" || r.severity != "critical"
+        ) "fleetAlertRules: ${r.alert} is critical, so it must be for a person";
+        # Outside its window a rule has no answer, so its episodes end there.
+        assert lib.assertMsg
+          (
+            audience == "person"
+            || (
+              !(r ? window) && (r.tellPersonAfter or "24h") != null && seconds (r.tellPersonAfter or "24h") > 0
+            )
+          )
+          "fleetAlertRules: ${r.alert} is for agents, so it needs a tellPersonAfter that comes, and no window";
         {
+          inherit audience;
           presence = [ ];
           attribution = [ ];
         }
+        // lib.optionalAttrs (audience == "agents") { tellPersonAfter = "24h"; }
         // lib.optionalAttrs (r.alert != "StoreQueryFailing") {
           database = "fleet";
           language = "promql";
@@ -1750,7 +1778,20 @@ in
     {
       rules = table;
       inherit mayBeAbsent declaredLoginsPlaceholder declaredAttachesPlaceholder;
-      json = builtins.toJSON (map (r: r // { for = seconds r.for; }) deployed);
+      inherit rule;
+      # The alerts whose beginning has a row in alert_event. The evaluator
+      # looks for its open alerts for agents among them.
+      recordedQuery = ''SELECT "rule", coalesce("instance", ''') AS "instance", CAST("ts" AS BIGINT) / 1000000 AS "value" FROM "alert_event" WHERE "state" = 'fired' AND now() - INTERVAL '1 day' <= "ts"'';
+      json = builtins.toJSON (
+        map (
+          r:
+          r
+          // {
+            for = seconds r.for;
+          }
+          // lib.optionalAttrs (r ? tellPersonAfter) { tellPersonAfter = seconds r.tellPersonAfter; }
+        ) deployed
+      );
       yaml = builtins.toJSON {
         groups = [
           {

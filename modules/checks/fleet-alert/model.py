@@ -30,10 +30,19 @@ one that names the rule only, shared by all of the rule's instances in that
 state. Posts go out by priority, the highest first, and within one
 priority by rule and kind.
 
-Alert transitions: `fired` when an instance's phase becomes firing, which
-records firedAt, and `resolved` when a firing instance resolves or is
-deleted without a RESOLVED post. Each names the rule, the label set as
-sorted k=v pairs, the host, the severity and the run's time.
+Alert transitions: `fired` when an instance's phase becomes firing, and
+`resolved` when a firing instance resolves or is deleted without a RESOLVED
+post. Each names the rule, the label set as sorted k=v pairs, the host, the
+severity, the audience, the run's time and the episode's beginning. A third,
+`told`, a second later, is the first post of an episode that arrived.
+
+A condition that returns within 30 min of its end continues the episode.
+
+An alert of a rule for agents is a row in the store and is not posted at first.
+It is posted to a person once it has been open for the rule's time, or the
+rule's second query returns a result, or its row is still missing from the
+store 15 min after it began. A RESOLVED follows only that post,
+and only 30 min after the end.
 Messages are not modelled.
 """
 
@@ -42,6 +51,8 @@ import datetime
 import json
 
 RESOLVE_AFTER = 300
+EPISODE_GAP = 1800
+RECORDED_WITHIN = 900
 REPOST_EVERY = 86400
 ABSENT_AFTER = 600
 GROUP_ABOVE = 3
@@ -58,7 +69,7 @@ def instance_id(alert, labels):
 
 
 def normalize(state):
-    base = {"instances": {}, "hosts": {}, "firings": [], "budgetPostedAt": None, "lastRun": None}
+    base = {"instances": {}, "ended": {}, "hosts": {}, "firings": [], "budgetPostedAt": None, "lastRun": None}
     base.update(copy.deepcopy(state or {}))
     return base
 
@@ -142,10 +153,48 @@ def frozen(alert, labels, database, observations, rules):
     return host not in (observations.get("reporting") or [])
 
 
+def label_key(labels):
+    return ",".join(f"{key}={labels[key]}" for key in sorted(labels))
+
+
+def follow_episode(before, after, tell_now, observations, earlier, now):
+    """Give `after` the fields of its episode, which advance leaves alone."""
+    rule_for_agents = after["audience"] == "agents"
+    started = before is not None and before["phase"] == "firing"
+    if before is None and earlier is not None:
+        after["firedAt"], after["toldPersonAt"] = earlier["firedAt"], earlier["toldPersonAt"]
+    if after["phase"] == "firing" and not started:
+        ended = after.pop("resolvedAt", None)
+        if after.get("firedAt") is None or (ended is not None and now - ended > EPISODE_GAP):
+            after["firedAt"] = now
+    if after["phase"] == "resolved" and started:
+        after["resolvedAt"] = now
+    if tell_now is not None:
+        after["tellNow"] = tell_now
+    if rule_for_agents and after["phase"] == "firing" and not after.get("recorded"):
+        for row in observations.get("recorded") or []:
+            if (row["rule"], row["instance"]) == (after["alert"], label_key(after["labels"])) and row["ts"] >= after["firedAt"]:
+                after["recorded"] = True
+
+
+def left_to_agents(instance, now):
+    if instance.get("audience") != "agents":
+        return False
+    age = now - instance["firedAt"]
+    return (
+        age < instance["tellPersonAfter"]
+        and not instance.get("tellNow")
+        and (bool(instance.get("recorded")) or age < RECORDED_WITHIN)
+    )
+
+
+def first_told(instance):
+    return instance.get("toldPersonAt") or instance.get("firingPostedAt")
+
+
 def advance(instance, condition, now):
     if condition is not None:
         rule, labels, _value = condition
-        was = instance["phase"] if instance is not None else None
         if instance is None:
             nxt = {
                 "alert": rule["alert"],
@@ -164,6 +213,8 @@ def advance(instance, condition, now):
                 "database": rule.get("database"),
                 "lastSeen": now,
                 "absenceFrom": now,
+                "audience": rule.get("audience", "person"),
+                "tellPersonAfter": rule.get("tellPersonAfter"),
             }
         )
         if "resolved" in rule.get("annotations", {}):
@@ -172,8 +223,6 @@ def advance(instance, condition, now):
             nxt["phase"] = "firing"
         if nxt["phase"] == "pending" and now - nxt["activeSince"] >= nxt["for"]:
             nxt["phase"] = "firing"
-        if nxt["phase"] == "firing" and was != "firing":
-            nxt["firedAt"] = now
         return nxt
     if instance is None or instance["phase"] == "pending":
         return None
@@ -194,7 +243,7 @@ def advance(instance, condition, now):
 
 def post_kind(instance, now):
     if instance["phase"] == "firing" and instance["firingPostedAt"] is None:
-        return "firing"
+        return None if left_to_agents(instance, now) else "firing"
     if (
         instance["phase"] == "firing"
         and instance["severity"] == "critical"
@@ -202,7 +251,8 @@ def post_kind(instance, now):
     ):
         return "repost"
     if instance["phase"] == "resolved":
-        return "resolved"
+        waits = instance.get("audience") == "agents" and now - instance["resolvedAt"] < EPISODE_GAP
+        return None if waits else "resolved"
     return None
 
 
@@ -225,15 +275,18 @@ def event(instance, state, now):
     labels = instance["labels"]
     record = {
         "rule": instance["alert"],
-        "instance": ",".join(f"{key}={labels[key]}" for key in sorted(labels)),
+        "instance": label_key(labels),
+        "audience": instance.get("audience", "person"),
         "severity": instance["severity"],
         "state": state,
         "ts": iso(now),
     }
     if labels.get("host_name") is not None:
         record["host"] = labels["host_name"]
-    if state == "resolved" and instance.get("firedAt") is not None:
+    if instance.get("firedAt") is not None:
         record["fired_at"] = iso(instance["firedAt"])
+    if first_told(instance) is not None:
+        record["told_person_at"] = iso(first_told(instance))
     return record
 
 
@@ -262,6 +315,7 @@ def budget_post(state, observations, now):
 def transition(state, observations, now, rules):
     state = normalize(state)
     state["firings"] = [f for f in state["firings"] if f["at"] > now - BUDGET_WINDOW]
+    state["ended"] = {iid: e for iid, e in state["ended"].items() if now - e["at"] <= EPISODE_GAP}
     state_before = state["instances"]
     conds = {}
     for rule, labels, value in conditions(observations, rules, state["hosts"], now):
@@ -284,6 +338,12 @@ def transition(state, observations, now, rules):
             instance = dict(instance, activeSince=now)
         nxt = advance(instance, condition, now)
         if nxt is not None:
+            tell_now = None
+            if condition is not None:
+                also = (observations.get("tellNow") or {}).get(alert) or []
+                tell_now = labels in [{k: v for k, v in a.items() if k != "__name__"} for a in also]
+            nxt = dict(nxt)
+            follow_episode(instance, nxt, tell_now, observations, state["ended"].get(iid), now)
             instances[iid] = nxt
     state["instances"] = instances
     state["lastRun"] = now
@@ -332,7 +392,17 @@ def transition(state, observations, now, rules):
             events.append(event(after, "fired", now))
         elif was == "firing" and now_phase in (None, "resolved"):
             events.append(event(before, "resolved", now))
+            state["ended"][iid] = {"at": now, "firedAt": before.get("firedAt"), "toldPersonAt": first_told(before)}
     return state, posts + budget_post(state, observations, now), events
+
+
+def told_events(state, post):
+    """The `told` records of a post that arrived, from the state before mark_posted."""
+    if post["key"]["kind"] != "firing":
+        return []
+    at = state["lastRun"]
+    told = [state["instances"][iid] for iid in post["key"]["ids"]]
+    return [event(dict(i, toldPersonAt=at), "told", at + 1) for i in told if i.get("toldPersonAt") is None]
 
 
 def mark_posted(state, post):
@@ -345,6 +415,7 @@ def mark_posted(state, post):
             if instance["firingPostedAt"] is None:
                 instance["firingPostedAt"] = at
             instance["lastPostedAt"] = at
+            instance["toldPersonAt"] = first_told(instance)
             instance.pop("refused", None)
         if told and told[0]["severity"] != "info":
             state["firings"].append({"at": at, "alert": told[0]["alert"], "host": common_host(told)})

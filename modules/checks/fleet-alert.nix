@@ -138,6 +138,8 @@
 #   presence selectors or in the rules' `mayBeAbsent` with a reason, which
 #   names no other series; the mutants signalUnnamed, signalUnwatched,
 #   signalWithoutReason, signalStale and signalWatchedToo must each fail.
+# - audienceClause: a rule for agents is not critical, has no window and sets
+#   a time after which its alert is posted to a person; no other rule sets one.
 # - mainRulesClause: the rules about main are warnings, but for
 #   MainTextFindings, which is quieter, and each has a text for its end.
 # - releaseRulesClause: ReleaseAwaited posts at
@@ -3280,7 +3282,7 @@
               inherit (r) alert;
               inherit series;
               watched = lib.any (p: seriesOf p.selector == [ series ]) r.presence;
-            }) (seriesOf r.expr)
+            }) (seriesOf (r.expr + lib.optionalString (r ? tellNow) " or ${r.tellNow}"))
           ) (lib.filter (r: r ? expr && r.language == "promql") rules);
         in
         map (s: "${s.alert} reads ${s.series}, which is neither in its presence nor in mayBeAbsent") (
@@ -3338,6 +3340,70 @@
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head signalMutants.${n}}"}
           '') (builtins.attrNames signalMutants)}
+          touch "$out"
+        '';
+
+      # What a rule may not say of whom it is for.
+      audienceClause =
+        let
+          accepted =
+            change:
+            (builtins.tryEval (
+              rules.rule (
+                {
+                  alert = "Planted";
+                  expr = "planted";
+                  for = "5m";
+                  severity = "warning";
+                }
+                // change
+              )
+            )).success;
+          agents = {
+            audience = "agents";
+          };
+          refused = {
+            unknownAudience.audience = "nobody";
+            criticalForAgents = agents // {
+              severity = "critical";
+            };
+            neverTold = agents // {
+              tellPersonAfter = null;
+            };
+            toldAfterNothing = agents // {
+              tellPersonAfter = "0m";
+            };
+            windowForAgents = agents // {
+              window.daily = true;
+            };
+            waitForPerson.tellPersonAfter = "24h";
+            tellNowForPerson.tellNow = "planted > 1";
+          };
+          wrong = builtins.attrNames (lib.filterAttrs (_: accepted) refused);
+        in
+        assert lib.assertMsg (lib.all accepted [
+          { }
+          agents
+          (
+            agents
+            // {
+              tellPersonAfter = "2h";
+              tellNow = "planted > 1";
+            }
+          )
+        ]) "fleet-alert: a rule for a person or for agents is refused";
+        assert lib.assertMsg (wrong == [ ]) "fleet-alert: rules accepted: ${toString wrong}";
+        assert lib.assertMsg (
+          (rules.rule (
+            agents
+            // {
+              alert = "Planted";
+              severity = "info";
+            }
+          )).tellPersonAfter == "24h"
+        ) "fleet-alert: a rule for agents tells a person after 24 h where it names no time";
+        pkgs.runCommand "fleet-alert-audience-clause" { } ''
+          echo "ok: a rule for agents is not critical and has an end of its waiting"
           touch "$out"
         '';
 
@@ -3448,6 +3514,7 @@
             heartbeatGraceSec = 180;
             transitionFile = "/nonexistent/transitions.jsonl";
             failedLog = "/nonexistent/failed.log";
+            inherit (rules) recordedQuery;
             rules = rulesList;
           }
         );
@@ -3473,11 +3540,19 @@
               query = "count by (host_name) (system_memory_usage_bytes)";
               inherit (missing) database;
             }
+            {
+              query = rules.recordedQuery;
+              database = "devloop";
+            }
           ]
           ++ lib.concatMap (
             r:
             lib.optional (r ? expr) {
               query = r.expr;
+              inherit (r) database;
+            }
+            ++ lib.optional (r ? tellNow) {
+              query = r.tellNow;
               inherit (r) database;
             }
             ++ map (p: {
@@ -3628,6 +3703,22 @@
           answers =
             presence
             // ruleAnswers
+            // lib.listToAttrs (
+              map (
+                r:
+                lib.nameValuePair r.tellNow (
+                  vector step.at (
+                    map (metric: {
+                      inherit metric;
+                      value = "1";
+                    }) (step.tellNow or [ ])
+                  )
+                )
+              ) (builtins.filter (r: r ? tellNow) rulesList)
+            )
+            // {
+              ${rules.recordedQuery} = sqlAnswer (step.recorded or [ ]);
+            }
             // lib.foldl' (acc: host: acc // attributionAnswers step.at host) { } attributedHosts;
         in
         if step ? error then lib.mapAttrs (_: _: { status = step.error; }) answers else answers;
@@ -4790,6 +4881,76 @@
         expect = [ "2 [FIRING] HostOOMKill magnetite high" ];
       };
 
+      # One rule for agents, whose alert is posted to a person after an hour.
+      agentsRules = [
+        (
+          (ruleNamed "HostOOMKill")
+          // {
+            alert = "ForAgents";
+            audience = "agents";
+            severity = "warning";
+            tellPersonAfter = 3600;
+            tellNow = "node_vmstat_oom_kill > 95";
+            attribution = [ ];
+          }
+        )
+      ]
+      ++ lib.filter (r: r.alert == "RuleSignalMissing") evaluatorRules;
+      agentsRun =
+        n: more:
+        {
+          at = minute n;
+          series.ForAgents = [ { host_name = "magnetite"; } ];
+        }
+        // more;
+      agentsLeg = {
+        name = "an alert for agents, once the store shows it, is posted to a person once, after an hour";
+        rules = agentsRules;
+        steps = [
+          (agentsRun 0 { })
+          (agentsRun 1 {
+            recorded = [
+              {
+                rule = "ForAgents";
+                instance = "host_name=magnetite";
+                value = minute 0;
+              }
+            ];
+          })
+          (agentsRun 20 { })
+          (agentsRun 60 { })
+          (agentsRun 61 { })
+        ];
+        recorded = [ "1 /v1/sql devloop ${rules.recordedQuery}" ];
+        expect = [ "3 [FIRING] ForAgents magnetite default" ];
+        transitions = [ "0 fired ForAgents magnetite" ];
+        told = [ "3 told ForAgents magnetite" ];
+        messages = [ "It has stood open for 60 min." ];
+      };
+      agentsNowLeg = {
+        name = "an alert for agents whose second query holds is posted at once";
+        rules = agentsRules;
+        steps = [ (agentsRun 0 { tellNow = [ { host_name = "magnetite"; } ]; }) ];
+        expect = [ "0 [FIRING] ForAgents magnetite default" ];
+        told = [ "0 told ForAgents magnetite" ];
+      };
+      unwritableLeg = {
+        name = "a transition file that cannot be written fails the run, after its posts";
+        steps = [
+          (
+            oomRuns 0
+            // {
+              exit = 1;
+              transitionsMode = "0400";
+            }
+          )
+          (oomRuns 1 // { transitionsMode = "0600"; })
+        ];
+        expect = [ "0 [FIRING] HostOOMKill magnetite high" ];
+        transitions = [ ];
+        told = [ ];
+      };
+
       # The fleet-alerting-interface scenario `The timeline is replayed`
       # (stand-up-devloop-collection design D17; tasks.md 5.1): the burn
       # rule's SQL answers one row, value 0.15, on 65 consecutive runs (runs
@@ -5496,6 +5657,7 @@
           budgetOldLogLeg
           unreadableLogLeg
           retryLeg
+          unwritableLeg
           burstLeg
           refusedPostLeg
           wayLostLeg
@@ -5526,6 +5688,7 @@
         posts = lines: postsDiffer + joinedText lines;
         transitionsDiffer = "${leg.name}: the alert transitions differ from the expected list, recording ";
         transitions = lines: transitionsDiffer + joinedText lines;
+        toldDiffer = "${leg.name}: the records of what a person was told differ from the expected list, recording ";
         message = text: "${leg.name}: no posted message carries: ${text}";
       };
 
@@ -5559,6 +5722,10 @@
           echo ${i} > "$leg_dir/step"
           : > "${posts}"
           before=$(wc -l < "$leg_dir/transitions.jsonl")
+          told_before=$(grep -c '"state":"told"' "$leg_dir/transitions.jsonl" || true)
+          ${lib.optionalString (
+            step ? transitionsMode
+          ) ''chmod ${step.transitionsMode} "$leg_dir/transitions.jsonl"''}
           code=0
           FLEET_ALERT_CONFIG="$leg_dir/config.json" FLEET_ALERT_NOW=${toString step.at} \
             FLEET_ALERT_POSTS="${posts}" FLEET_ALERT_POST_STATUS=${toString (step.postStatus or 0)} \
@@ -5576,11 +5743,14 @@
             } \
             CREDENTIALS_DIRECTORY=${fixtureCredentials} NTFY_TOKEN_FILE=${fixtureCredentials}/alerter-token \
             "$evaluator" > "$leg_dir/run-${i}.log" 2>&1 || code=$?
-          after=$(wc -l < "$leg_dir/transitions.jsonl")
+          # The records of what a person was told follow the posts.
+          after=$(($(wc -l < "$leg_dir/transitions.jsonl") - $(grep -c '"state":"told"' "$leg_dir/transitions.jsonl" || true) + told_before))
           [ "$(jq -s --argjson n "$after" 'all(.[]; .transitionLines == $n)' "${posts}")" = true ] \
             || miss ${lib.escapeShellArg ((missOf leg).postedEarly i)}
           tail -n +$((before + 1)) "$leg_dir/transitions.jsonl" \
-            | jq -r '"${i} \(.state) \(.rule) \(.host // "-")"' >> "$leg_dir/transitions-actual"
+            | jq -r '"${i} \(.state) \(.rule) \(.host // "-")"' > "$leg_dir/records"
+          grep -v '^[0-9]* told ' "$leg_dir/records" >> "$leg_dir/transitions-actual" || true
+          grep '^[0-9]* told ' "$leg_dir/records" >> "$leg_dir/told-actual" || true
           if [ "$code" != ${exit} ]; then
             miss ${lib.escapeShellArg "${leg.name}: run ${i} exited "}"$code"${lib.escapeShellArg ", expected ${exit}"}
             tail -n 3 "$leg_dir/run-${i}.log" >&2
@@ -5617,6 +5787,9 @@
           expected = pkgs.writeText "fleet-alert-expected" (
             lib.concatMapStrings (line: line + "\n") leg.expect
           );
+          expectedTold = pkgs.writeText "fleet-alert-expected-told" (
+            lib.concatMapStrings (line: line + "\n") (leg.told or [ ])
+          );
           expectedTransitions = pkgs.writeText "fleet-alert-expected-transitions" (
             lib.concatMapStrings (line: line + "\n") (leg.transitions or [ ])
           );
@@ -5629,6 +5802,7 @@
           : > "$leg_dir/messages"
           : > "$leg_dir/transitions.jsonl"
           : > "$leg_dir/transitions-actual"
+          : > "$leg_dir/told-actual"
           printf '%s' ${
             lib.escapeShellArg (lib.concatMapStrings (line: line + "\n") (leg.failedLog or [ ]))
           } > "$leg_dir/failed.log"
@@ -5672,6 +5846,11 @@
           if ! diff -u ${expected} "$leg_dir/actual" >&2; then
             miss ${lib.escapeShellArg (missOf leg).postsDiffer}"$(joined "$leg_dir/actual")"
           fi
+          ${lib.optionalString (leg ? told) ''
+            if ! diff -u ${expectedTold} "$leg_dir/told-actual" >&2; then
+              miss ${lib.escapeShellArg (missOf leg).toldDiffer}"$(joined "$leg_dir/told-actual")"
+            fi
+          ''}
           ${lib.optionalString (leg ? transitions) ''
             if ! diff -u ${expectedTransitions} "$leg_dir/transitions-actual" >&2; then
               miss ${lib.escapeShellArg (missOf leg).transitionsDiffer}"$(joined "$leg_dir/transitions-actual")"
@@ -5707,6 +5886,43 @@
       # misses by kind, states every miss its mutation causes there, with
       # the posts and transitions it makes instead.
       runtimeMutants = {
+        tellNowUnasked = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "tellNowUnasked" ''[ -n "$tell_now" ]'' "false" old.text;
+          });
+          config = checkConfig agentsRules;
+          legs = [ agentsNowLeg ];
+          fails = m: [
+            "${m.toldDiffer}nothing"
+            (m.posts [ ])
+          ];
+        };
+        # The store is never asked for the alert's row, so the row counts as
+        # missing.
+        recordedUnasked = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "recordedUnasked" ''any(.instances[]; .audience == "agents"''
+                ''any(.instances[]; .audience == "nobody"''
+                old.text;
+          });
+          config = checkConfig agentsRules;
+          legs = [ agentsLeg ];
+          fails = m: [
+            (m.unrecorded (builtins.head agentsLeg.recorded))
+            (m.posts [ "2 [FIRING] ForAgents magnetite default" ])
+            "${m.toldDiffer}2 told ForAgents magnetite"
+            (m.message "It has stood open for 60 min.")
+          ];
+        };
+        unwrittenForgiven = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "unwrittenForgiven" ''"$refused$unwritten"'' ''"$refused"'' old.text;
+          });
+          config = realConfig;
+          legs = [ unwritableLeg ];
+          fails = m: [ (m.exited 0 0 1) ];
+        };
         # A heartbeat file that a failure renews: the run never fails.
         heartbeatForgiven = {
           evaluator = realEvaluator.overrideAttrs (old: {
@@ -6384,6 +6600,8 @@
           (legCheck twoDatabaseConfig twoDatabaseLeg)
           (legCheck (checkConfig deployedRules) sizeWindowLeg)
           (legCheck (checkConfig separateRules) separateLeg)
+          (legCheck (checkConfig agentsRules) agentsLeg)
+          (legCheck (checkConfig agentsRules) agentsNowLeg)
         ]
         ++ map (legCheck pyriteConfig) [
           laptopSilentLeg
@@ -6412,7 +6630,7 @@
       # are added for them rather than freed elsewhere, as they are for the
       # heartbeat's grace and its two mutants.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1106;
+      fixtureRunBudget = 1122;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;
@@ -6477,6 +6695,55 @@
           "  elif store_failed($observations; database_of($inst)) then true\n"
           "  elif (store_errors($observations) | length) > 0 then true\n";
 
+      # Each with the first case of test_episodes that must refuse it.
+      episodeMutants = {
+        agentsToldAtOnce = {
+          from = "$inst.audience != \"agents\" or $inst.tellNow";
+          to = "true or $inst.tellNow";
+          fails = "young";
+        };
+        untoldEndPosted = {
+          from = " or $inst.firingPostedAt == null then null";
+          to = " then null";
+          fails = "young";
+        };
+        personNeverTold = {
+          from = ">= $inst.tellPersonAfter or";
+          to = "< 0 or";
+          fails = "two hours";
+        };
+        endPostedAtOnce = {
+          from = "$now - $inst.resolvedAt >= episode_gap) then";
+          to = "true) then";
+          fails = "two hours";
+        };
+        tellNowIgnored = {
+          from = "$inst.tellNow == true\n";
+          to = "false\n";
+          fails = "second query";
+        };
+        toldInTheSameSecond = {
+          from = "\"told\"; $t + 1";
+          to = "\"told\"; $t";
+          fails = "two hours";
+        };
+        returnStartsAnew = {
+          from = "$now; $state.ended[$id])";
+          to = "$now; null)";
+          fails = "return in time";
+        };
+        returnNeverTooLate = {
+          from = "select(.value.at >= $now - episode_gap)";
+          to = "select(true)";
+          fails = "return too late";
+        };
+        storeNotAsked = {
+          from = "$inst.recorded != true and";
+          to = "false and";
+          fails = "not in the store";
+        };
+      };
+
       propertyRehearsal =
         pkgs.runCommand "fleet-alert-property"
           {
@@ -6513,6 +6780,16 @@
             fi
             grep -q "value 1.0" decimal-kept.log
             echo "mutant decimalKept rejected"
+            ${lib.concatMapAttrsStringSep "\n" (name: change: ''
+              if FLEET_ALERT_JQ_LIB=${
+                jqLibOf name (mutantTransition name change.from change.to)
+              } python3 ${./fleet-alert}/test_transition.py episodes > episode.log 2>&1; then
+                echo "FAIL: the episode cases accepted the mutant ${name}" >&2
+                exit 1
+              fi
+              grep -qF ${lib.escapeShellArg "AssertionError: ${change.fails}: "} episode.log || { cat episode.log >&2; exit 1; }
+              echo "mutant ${name} rejected: ${change.fails}"
+            '') episodeMutants}
             touch "$out"
           '';
     in
@@ -6549,6 +6826,7 @@
                   releaseRulesClause
                   mainRulesClause
                   signalsClause
+                  audienceClause
                   ;
               };
             }
@@ -6573,6 +6851,7 @@
               test -e ${releaseRulesClause}
               test -e ${mainRulesClause}
               test -e ${signalsClause}
+              test -e ${audienceClause}
               touch "$out"
             '';
       };

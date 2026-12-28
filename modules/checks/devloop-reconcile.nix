@@ -22,6 +22,13 @@
         fired_at = "${day}T14:00:00Z";
         ts = "${day}T14:09:00Z";
       };
+      told = {
+        state = "told";
+        fired_at = "${day}T14:00:00Z";
+        told_person_at = "${day}T14:00:00Z";
+        audience = "agents";
+        ts = "${day}T14:00:01Z";
+      };
       withHost = {
         rule = "HostMemoryPressure";
         instance = "host_name=store";
@@ -36,6 +43,7 @@
       transitionFile = pkgs.writeText "transitions.jsonl" (
         lib.concatMapStrings (line: builtins.toJSON line + "\n") [
           (withHost // transition)
+          (withHost // told)
           (withHost // resolution)
           (withoutLabels // transition)
           (withoutLabels // resolution)
@@ -50,7 +58,20 @@
           "warning"
           "fired"
           null
+          null
+          null
           firedAt
+        ]
+        [
+          "HostMemoryPressure"
+          "host_name=store"
+          "store"
+          "warning"
+          "told"
+          firedAt
+          firedAt
+          "agents"
+          (firedAt + 1000000)
         ]
         [
           "HostMemoryPressure"
@@ -59,6 +80,8 @@
           "warning"
           "resolved"
           firedAt
+          null
+          null
           resolvedAt
         ]
       ];
@@ -69,6 +92,8 @@
         "info"
         "fired"
         null
+        null
+        null
         firedAt
       ];
       storedResolved = [
@@ -78,6 +103,8 @@
         "info"
         "resolved"
         firedAt
+        null
+        null
         resolvedAt
       ];
 
@@ -132,7 +159,7 @@
           script = lib.getExe real;
           rows = storedWithHost ++ [ storedFired ];
           exit = 1;
-          verdict = "FAIL ${missing}: 1 (first: WeeklyPipelineTest/NULL/NULL/info/resolved/${toString firedAt}/${toString resolvedAt})";
+          verdict = "FAIL ${missing}: 1 (first: WeeklyPipelineTest/NULL/NULL/info/resolved/${toString firedAt}/NULL/NULL/${toString resolvedAt})";
         }
         {
           name = "mutant emptyInstanceKept";
@@ -146,7 +173,7 @@
             let
               both =
                 instance:
-                "WeeklyPipelineTest/${instance}/NULL/info/fired/NULL/${toString firedAt},WeeklyPipelineTest/${instance}/NULL/info/resolved/${toString firedAt}/${toString resolvedAt}";
+                "WeeklyPipelineTest/${instance}/NULL/info/fired/NULL/NULL/NULL/${toString firedAt},WeeklyPipelineTest/${instance}/NULL/info/resolved/${toString firedAt}/NULL/NULL/${toString resolvedAt}";
             in
             "FAIL ${missing}: 2 (first: ${both ""}); ${extra}: 2 (first: ${both "NULL"})";
         }

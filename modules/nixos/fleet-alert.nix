@@ -175,6 +175,9 @@ let
         trap 'rm -rf "$work"' EXIT
         : > "$work/presence.jsonl"
         : > "$work/results.jsonl"
+        : > "$work/tell-now.jsonl"
+        : > "$work/told.jsonl"
+        echo '[]' > "$work/recorded.json"
         : > "$work/windows.jsonl"
         : > "$work/attribution.jsonl"
 
@@ -270,11 +273,16 @@ let
         # - presence selectors, each in the database of the rule naming it, and
         #   system_memory_usage_bytes, what `reporting` reads, in RuleSignalMissing's;
         # - rule expressions, each in its rule's database and language;
+        # - where a rule with `tellNow` answered a series, that query, in the
+        #   rule's language and database;
+        # - which alerts have a row in alert_event, while an open alert for
+        #   agents was not yet found there; without an answer none counts as
+        #   found;
         # - attribution, in the attributing rule's database, for the hosts in
         #   the results of rules that name attribution queries.
         # A query whose database has failed is skipped and records nothing.
         collect() {
-          local presence selector database language rule alert expr window inside host attr name label attr_query
+          local tell_now presence selector database language rule alert expr window inside host attr name label attr_query
           while IFS= read -r presence; do
             selector=$(jq -r .selector <<< "$presence")
             database=$(jq -r .database <<< "$presence")
@@ -308,8 +316,20 @@ let
               jq -c --arg alert "$alert" \
                 '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
                 "$work/body" >> "$work/results.jsonl"
+              tell_now=$(jq -r '.tellNow // empty' <<< "$rule")
+              if [ -n "$tell_now" ] && jq -e '.data.result != []' "$work/body" > /dev/null \
+                && ask_store "$language" "$database" "$tell_now"; then
+                jq -c --arg alert "$alert" '{alert: $alert, labels: [.data.result[].metric]}' \
+                  "$work/body" >> "$work/tell-now.jsonl"
+              fi
             fi
           done < <(jq -c '.rules[] | select(has("expr"))' "$config")
+
+          if [ -s "$state_file" ] && jq -e 'any(.instances[]; .audience == "agents" and .phase == "firing" and .recorded != true)' \
+            "$state_file" > /dev/null && [[ " $failed_databases" != *" devloop "* ]] \
+            && query sql devloop "$(setting recordedQuery)"; then
+            jq -c '[.data.result[] | .metric + {ts: (.value[1] | tonumber)}]' "$work/body" > "$work/recorded.json"
+          fi
 
           while IFS= read -r host; do
             if ! [[ "$host" =~ ^[A-Za-z0-9._-]+$ ]]; then
@@ -355,6 +375,8 @@ let
           --slurpfile presence "$work/presence.jsonl" \
           --slurpfile results "$work/results.jsonl" \
           --slurpfile windows "$work/windows.jsonl" \
+          --slurpfile tellNow "$work/tell-now.jsonl" \
+          --slurpfile recorded "$work/recorded.json" \
           --slurpfile attribution "$work/attribution.jsonl" \
           --slurpfile failed "$work/failed.json" '
           def mb: (tonumber / 1000000 | floor | tostring) + " MB";
@@ -363,6 +385,8 @@ let
             presence: ($presence | map({key: .selector, value: .hosts}) | from_entries),
             reporting: ([$presence[] | select(.selector == "system_memory_usage_bytes") | .hosts[]] | unique),
             results: ($results | map({key: .alert, value: .result}) | from_entries),
+            tellNow: ($tellNow | map({key: .alert, value: .labels}) | from_entries),
+            recorded: $recorded[0],
             windows: ($windows | map({key: .alert, value: .inside}) | from_entries),
             attribution: ($attribution | group_by(.host) | map({
               key: .[0].host,
@@ -393,8 +417,12 @@ let
 
         # The transitions follow the state that holds them and precede every
         # post, so a failed post cannot lose one; a run killed between the
-        # state and this append does.
-        jq -c '.events[]' "$work/result.json" >> "$(setting transitionFile)"
+        # state and this append does. A failed append fails the run at its
+        # end, after its posts.
+        unwritten=
+        if ! jq -c '.events[]' "$work/result.json" >> "$(setting transitionFile)"; then
+          unwritten=1
+        fi
 
         if ! ${ntfySend} "ok $now" "$heartbeat_topic" -H "Priority: min"; then
           # The file holds when a heartbeat was last accepted, or first failed
@@ -421,6 +449,7 @@ let
           title=$(jq -r .title <<< "$post")
           if status=$(${ntfySend} "$(jq -r .message <<< "$post")" "$(jq -r .topic <<< "$post")" \
             -H "Title: $title" -H "Priority: $(jq -r .priority <<< "$post")" -o /dev/null -w '%{http_code}'); then
+            jq -c -L "$jqlib" --argjson post "$post" 'include "transition"; told_events($post)[]' "$state_file" >> "$work/told.jsonl"
             jq -L "$jqlib" --argjson post "$post" 'include "transition"; mark_posted($post)' "$state_file" | save_state
             sent=1
             continue
@@ -438,6 +467,11 @@ let
             *) left=1 ;;
           esac
         done < <(jq -c '.posts[]' "$work/result.json")
+        # A run killed before this line loses only the `told` records; the
+        # `resolved` record of the same alert has that time as well.
+        if ! cat "$work/told.jsonl" >> "$(setting transitionFile)"; then
+          unwritten=1
+        fi
 
         if [ "$store_errors" != '[]' ]; then
           printf 'fleet-alert: the store did not answer queries on %s; the instances on them are frozen\n' \
@@ -453,7 +487,10 @@ let
         else
           rm -f "$waiting_file"
         fi
-        if [ -n "$refused" ]; then
+        if [ -n "$unwritten" ]; then
+          echo "fleet-alert: the transition file could not be written" >&2
+        fi
+        if [ -n "$refused$unwritten" ]; then
           exit 1
         fi
       '';
@@ -821,6 +858,7 @@ in
               heartbeatGraceSec = 180;
               transitionFile = flakeLib.devloopCollection.alertTransitionFile;
               failedLog = "/var/lib/observability-notify/failed.log";
+              inherit (rendered) recordedQuery;
               rules = builtins.fromJSON rendered.json;
             }
           )

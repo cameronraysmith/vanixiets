@@ -715,7 +715,7 @@ let
     | select(type == "object")
     | (.ts | us) as $t
     | select($t >= $from and $t < $to)
-    | [.rule, .instance, .host, .severity, .state, (.fired_at | if . == null then null else us end), $t]
+    | [.rule, .instance, .host, .severity, .state, (.fired_at, .told_person_at | if . == null then null else us end), .audience, $t]
     | map(if . == null or . == "" then "NULL" else tostring end)
     | join("\t")
   '';
@@ -1134,7 +1134,7 @@ let
         else
           : > "$work/alert-lines"
         fi
-        rowwise "C10 alert-transitions" alert_event '"rule", "instance", "host", "severity", "state", "fired_at", "ts"' \
+        rowwise "C10 alert-transitions" alert_event '"rule", "instance", "host", "severity", "state", "fired_at", "told_person_at", "audience", "ts"' \
           "$work/alert-lines" "$alerts"
 
         exit "$failed"

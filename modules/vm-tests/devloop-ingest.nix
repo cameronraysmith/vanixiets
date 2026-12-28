@@ -1914,7 +1914,7 @@
             print(f"ok: mqEvents: {len(got)} rows equal the journal's queue records; the poller's line is not stored")
           '';
 
-          # Two lines appended to the transition file reach alert_event field
+          # Three lines appended to the transition file reach alert_event field
           # for field.
           alertEvents = ''
             now = int(store.succeed("date -u +%s").strip())
@@ -1925,21 +1925,25 @@
 
 
             fired = {"rule": "HostMemoryPressure", "instance": "host_name=store", "host": "store", "severity": "warning", "state": "fired", "ts": iso(now - 120)}
-            resolved = dict(fired, state="resolved", fired_at=iso(now - 120), ts=iso(now - 60))
-            store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{json.dumps(fired)}\n{json.dumps(resolved)}\nEOF")
+            fired |= {"audience": "person", "fired_at": iso(now - 120)}
+            told = dict(fired, state="told", told_person_at=iso(now - 120), ts=iso(now - 119))
+            resolved = dict(told, state="resolved", ts=iso(now - 60))
+            lines = "\n".join(json.dumps(line) for line in (fired, told, resolved))
+            store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{lines}\nEOF")
             since = f'"ts" >= to_timestamp({now - 120})'
             retry(
-                lambda _last: gsql(f'SELECT count(*) FROM "alert_event" WHERE {since}') == [[2]],
+                lambda _last: gsql(f'SELECT count(*) FROM "alert_event" WHERE {since}') == [[3]],
                 timeout=dt.timedelta(minutes=3),
             )
-            got = gsql(f'SELECT "rule", "instance", "host", "severity", "state", "fired_at", "ts" FROM "alert_event" WHERE {since} ORDER BY "ts"')
+            got = gsql(f'SELECT "rule", "instance", "host", "severity", "state", "fired_at", "audience", "told_person_at", "ts" FROM "alert_event" WHERE {since} ORDER BY "ts"')
             want = [
-                ["HostMemoryPressure", "host_name=store", "store", "warning", "fired", None, (now - 120) * 10**6],
-                ["HostMemoryPressure", "host_name=store", "store", "warning", "resolved", (now - 120) * 10**6, (now - 60) * 10**6],
+                ["HostMemoryPressure", "host_name=store", "store", "warning", "fired", (now - 120) * 10**6, "person", None, (now - 120) * 10**6],
+                ["HostMemoryPressure", "host_name=store", "store", "warning", "told", (now - 120) * 10**6, "person", (now - 120) * 10**6, (now - 119) * 10**6],
+                ["HostMemoryPressure", "host_name=store", "store", "warning", "resolved", (now - 120) * 10**6, "person", (now - 120) * 10**6, (now - 60) * 10**6],
             ]
             assert got == want, (got, want)
             assert send_failed("alert_event") == 0, send_failed("alert_event")
-            print("ok: alertEvents: a fired and a resolved transition reach alert_event field for field")
+            print("ok: alertEvents: a fired, a told and a resolved transition reach alert_event field for field")
           '';
 
           # Every stored build carries its nixbot project as owner/name, its

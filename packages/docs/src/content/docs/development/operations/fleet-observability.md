@@ -343,6 +343,12 @@ Every step is the operator's, and each merge lands through a pull request; run e
 An alert's title is `[FIRING] <alert> <host>` or `[RESOLVED] <alert> <host>`; an alert that carries no host, such as `RuleSignalMissing` for a whole selector, `AlertBudgetExceeded`, `WeeklyPipelineTest` or `PullRequestQueueWaitBurn`, has no host in its title, and `StoreQueryFailing` names the database that stopped answering in the host's place, as in `[FIRING] StoreQueryFailing devloop`.
 Its priority follows the rule's severity: `high` for `critical`, `default` for `warning`, `low` for `info`.
 
+Some alerts are for the agents that work on the fleet and do not go to a person's phone: those of a rule with `audience = "agents"` in `modules/nixos/fleet-alert/rules.nix`.
+When such a rule fires, nothing is posted; the alert is a row in the table `devloop.alert_event`.
+It is posted to a person once, when it has been open for the rule's `tellPersonAfter`, 24 hours unless the rule sets another time, or as soon as the rule's second query, `tellNow`, returns a result.
+It is also posted when its row is still missing from the table 15 minutes after it began, because then no agent can see it.
+The end of such an alert is posted only if the alert itself was, and 30 minutes late, so that no end is posted for a condition that comes back within that time.
+
 When more than 3 instances of one rule fire or end at once, they share one post.
 Its title ends with their number, as in `[FIRING] SystemdUnitFailed magnetite (7)`, and its text has the first 5, or for a `critical` rule all names that fit.
 When ntfy refuses the text of an alert 3 times, a post that names only the rule takes its place.
@@ -1053,7 +1059,7 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 | `main_event` | push to a repository's default branch (`moved`), verdict on it (`judged`), and result of an effect that ran for it (`stepped`) | `project`, `kind`, `commit_sha`, `step`, `subject`, `actor`, `pushed_at`, `status`, `build_number`, `checks`, `failed`, `failing`, `texts`, `findings`, `brought_by`, `ts` | `project`, `kind`, `commit_sha`, `step` | `ts` |
 | `batch_event` | gitea-mq batch transition | `batch`, `msg`, `build`, `sha`, `failed_check`, `members`, `landed`, `ejected`, `builds`, `flaky`, `ts` | `batch`, `msg` | `ts` |
 | `mq_event` | gitea-mq queue entry, batching or exit | `pr`, `msg`, `position`, `head`, `batch`, `reason`, `ts` | `pr`, `msg` | `ts` |
-| `alert_event` | alert instance's transition, from fleet-alert's transition file | `rule`, `instance`, `host`, `severity`, `state`, `fired_at`, `ts` | `rule`, `instance` | `ts` |
+| `alert_event` | alert instance's transition, from fleet-alert's transition file | `rule`, `instance`, `host`, `severity`, `state`, `fired_at`, `audience`, `told_person_at`, `ts` | `rule`, `instance` | `ts` |
 | `deploy_record` | deploy record line of a host: an activation, or a hold, release, converged, rejected or waiting line, told apart by `kind` | `host`, `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason`, `waiting`, `ts` | `host` | `ts` |
 | `release` | release: a commit on the branch `deploy` signed with a steering key | `release`, `commit`, `position`, `ts` | `release` | `ts` |
 | `deploy_head` | reading of the head of `deploy`, every 15 min | `head`, `unreleased`, `unreleased_since`, `ts` | `head` | `ts` |
@@ -1079,8 +1085,6 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 - A bisected batch repeats `batch built`, `batch landed` and `batch bisecting`, and each repetition is its own row, because its time differs.
 - `mq_event.msg` is one of `enqueued PR` (with `position` and `head`, the pull request's head commit at enqueue), `pr batched` (with `batch`) and `pr dequeued` (with `reason`, and `batch` when the entry was in one); `reason` is `merged` for a landing and otherwise the exit gitea-mq names, such as `check_failed`, `conflict`, `pushed` or `blocked`.
   A pull request queued twice has two `enqueued PR` rows, told apart by `ts`.
-- `alert_event.state` is `fired` or `resolved`; `instance` is the instance's labels as sorted `k=v` pairs joined by `,`, `host` its `host_name` label, and `fired_at`, on a `resolved` row, when it started firing.
-  An info instance whose rule has no text for its end, or an instance never posted, is resolved by its deletion from the evaluator's state, so it has a `resolved` row though no RESOLVED was posted.
 - `deploy_record.closure` is the system the host activated and `previous_closure` the one it replaced; a record without `previous_closure` is a boot, not a deploy, and `ts` has whole seconds.
 - `release` and `deploy_head` are written by `release-record.service` on magnetite, which reads the public repository without a credential; until the first release makes the branch `deploy`, both are empty and the unit succeeds.
 - `main_head` is written from the merge queue's `main read` journal lines (`modules/nixos/gitea-mq-main-read.patch`); the queue reads with its own GitHub App, so nixbot has no part in it, and `skip_ci` is whether the commit's message holds one of the marks for which nixbot builds nothing.
@@ -1098,6 +1102,14 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
   A push to `main` reuses the build of its merge-queue batch, whose branch stays `gitea-mq/batch/<n>`, so the builds of commits on `main` are the succeeded ones without a `pr_number` on either; the commits inside a batch have a cancelled build or none.
   The push clears `pr_number` in `ci_build` only, so for an attribute's lane join `ci_attribute` to `ci_build` on `build_id`.
 - An empty value is stored as `NULL`.
+
+`alert_event.state` is `fired` when the alert began, `resolved` when it ended, or `told` when it was first posted to a person, each in a row of its own; `instance` is the instance's labels as sorted `k=v` pairs joined by `,` and `host` its `host_name` label.
+An info instance whose rule has no text for its end, or an instance never posted, is resolved by its deletion from the evaluator's state, so it has a `resolved` row though no RESOLVED was posted.
+
+In `alert_event`, `rule`, `instance` and `fired_at` identify an episode, which is one alert from its beginning to its end: `fired_at` is when it first began, and it is the same in every row of the episode.
+A condition that returns within 30 minutes of its end continues the episode, so a further `fired` row has the old `fired_at`.
+`audience` is `agents` or `person`, and `told_person_at` is when the alert was first posted to a person.
+Rows written before these columns existed have neither, and a `fired` row among them has no `fired_at`; an empty field there means not known.
 
 A row that arrives again with the same key and time replaces the stored one, because the tables are created with `append_mode = 'false'`; the collector re-reads every nixbot row about five times while it is younger than five minutes, and the store keeps it once.
 
