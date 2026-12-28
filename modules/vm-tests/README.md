@@ -246,7 +246,7 @@ It runs clauses C1 to C8 within one UTC day, waiting for the next day when fewer
 It then runs the C9 and C10 leg within one UTC day, waiting for the next day when fewer than 7 minutes remain.
 On 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start, and the C9 and C10 leg 24.86 s.
 
-`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote.
+`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the delivery view's queries over rows the collector wrote.
 It is a medium run because its cases wait on the receivers' polls.
 Its script took 26.39 s on Pyrite on 2026-12-02.
 On 2026-12-03, with its cases as subtests and the journal vacuumed by size, it took 27.00 s, against 29.15 s on 2026-12-02 before these changes.

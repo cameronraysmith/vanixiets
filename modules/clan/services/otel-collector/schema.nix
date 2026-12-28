@@ -470,7 +470,7 @@
             # column existed that no classification has named yet.
             (column "project" "string")
             # The build's commit, and the pull request whose merge push took
-            # the build over (nixbot clears pr_number then); the change-flow
+            # the build over (nixbot clears pr_number then); the delivery
             # view's lanes read them instead of ci_attribute. Null on a row
             # stored before the columns existed that no classification has
             # filled.

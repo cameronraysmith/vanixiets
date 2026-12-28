@@ -508,7 +508,7 @@ let
     # finished_at and keeps created_at (Mic92/nixbot@d020013fa:
     # nixbot/nixbot/db_gen/maintenance.py:96-123), so a rerun is a second row
     # of the build, the one with the later finished_at, whose wait is inflated.
-    # A pull-request build is one the change-flow view puts in its
+    # A pull-request build is one the delivery view puts in its
     # pull-request lane: not on a merge-queue batch branch, with pr_number
     # or merged_pr_number on any of its rows, or building a queued head.
     queueWait = ''

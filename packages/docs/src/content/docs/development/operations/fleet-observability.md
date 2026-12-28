@@ -52,19 +52,39 @@ The views are in the project `fleet`:
 - `fleet-hosts`, selected by `host_name`: memory and ARC pressure, swap, the largest processes, OOM kills, ZFS file systems, pool states, pool capacity and fragmentation, pool errors and the time since each pool's last scrub, quota use of each dataset with a quota, and ARC, failed and restarting units, exporter health and NVMe health; beside them, for every host whatever the selection, the memory budget of the host nixbot evaluates on: each listed unit's memory, ZFS ARC and its limit, the RAM zram uses and available memory.
   Its host list is every host that stores `system_memory_usage_bytes`, stibnite among them since 2026-11-06; stibnite has no ZFS, OOM-kill or unit series, and no panel shows its launchd jobs.
   Its units panels read the units the collector stores, which do not include `perses` itself.
-- `change-flow`: each change from its first CI build through the merge queue to the hosts running it, in bars per 24 h from the start of the dashboard's range, counting only `cameronraysmith/vanixiets` builds.
-  `recent-changes` gives one row per pull request landed in the range: its first CI build, last queue entry, batch and its formation, landed commit and time, the first attributed deploy on any host of a commit containing it, the time by which every host that took it had done so, and how many hosts did.
-  The throughput panels count pull requests landed, batches done, landed commits and closure-changing deploys per host, with those that carry no attribution entry; the lead-time panels give the 50th and 90th percentile of first build to landing, last queue entry to landing, landing to deploy per host and landing to the last converging host that took the change, beside the count of pull requests not yet on every converging host; the queue-wait panels give the CI queue wait of pull-request-lane builds against its 1 h objective, the merge-queue wait and batch formation to landing; `batch-size` gives the mean and largest batch and the pull requests per landed commit.
-  The failure and retry panels give the CI failure ratio per lane, the failing checks, reruns, requeues, queue exits by reason, bisected and flaky batches, deploy rejections, deploys of commits no landing announced, the change failure rate and the time to restore; `evaluation` keeps the iets evaluator's largest memory peak against nixbot's 20 GiB throttle level beside its 90th-percentile wall time, and `build-repositories` counts builds per repository, `unknown` included.
-  A build's lane is merge queue when its branch starts with `gitea-mq/batch/`, even when it builds one pull request's head; otherwise pull request when the build or one of its attribute rows carries a pull-request number, or one of its attribute rows' commit is a head the merge queue recorded at enqueue; and main otherwise, which also holds pull-request builds with no number whose commit was never queued.
-  Each SQL chart bins its rows per 24 h from the range's start, not per calendar day, and draws bars, because a chart of one row per event draws nothing over a range of days; `checks.x86_64-linux.perses-lint` rejects an SQL chart that does not bin with `date_bin` from `$__from`, or that draws neither bars nor every point.
-  Its deploys panel links to `fleet-convergence`.
-  The dev-loop view's old address, `/projects/fleet/dashboards/devloop`, redirects to `change-flow` for 90 days after the rename.
+- `delivery` ("Delivery"): how long a change takes from its first CI build to the servers, and what slows it down.
+  Unless a panel says otherwise, it counts only `cameronraysmith/vanixiets` builds.
+  - Three tiles give the median time from the first CI build to the merge, the median time from the merge until a server runs the change, and the share of builds that failed.
+  - "Recently merged pull requests" gives one row per pull request, the newest first.
+    It shows when the change was first built, queued and merged, and with which commit.
+    It also shows when a host first deployed a commit containing the change, when the last host did, and how many hosts have it.
+    A deployment counts only through its attribution entry ("Attributing a deploy to its commits").
+  - The charts of times give the median and the 90th percentile, in hours or minutes as the title says.
+    "Time from merge to all servers updated" runs to the last converging host that took the change.
+    The wait for CI has a line at its goal of 1 hour.
+  - "Pull requests removed from the merge queue" counts the reasons `conflict`, `check_failed`, `cancelled`, `pushed` and `blocked`.
+  - "Recently failed checks" names the 50 checks that failed last, and whether each passes in the newest build of a merged pull request.
+    That is `unknown` when no such build in the range ran the check.
+  - "CI evaluation memory and time" shows the iets evaluator, with a line at nixbot's 20 GiB throttle level.
+
+  A day without an event has the value 0 in a chart that counts, and no bar in the others.
+  A table or tile with nothing to show says so, and says `unknown` when its source holds no row in the range.
+
+  A build's lane is merge queue when its branch starts with `gitea-mq/batch/`, even when it builds one pull request's head.
+  Otherwise it is pull request when one of the build's rows carries a pull-request number, or its commit is a head the merge queue recorded at enqueue.
+  All others are in the lane main, also a pull request's build without a number whose commit was never queued.
+  The lanes read `ci_build` and `mq_event`, never `ci_attribute`.
+
+  Each SQL chart bins its rows per 24 h from the start of the dashboard's range, not per calendar day.
+  It draws bars, because a chart of one row per event draws nothing over a range of days.
+  `checks.x86_64-linux.perses-lint` rejects an SQL chart that does not bin with `date_bin` from `$__from`, or that draws neither bars nor every point.
 - `fleet-convergence`: which release each server runs, which it should run, and if they differ, why.
   `servers` gives one row per server: whether it is on the newest release (`newer` is a later build of `main` deployed by hand, `unknown` a release with no build on record for that server), its active hold, its wait or its rejection of that release, or when it is due; then the first commit of `main` built to that system, the built commits of `main` after it, and since when and as which generation it runs.
   `release` gives the newest release, the merges it does not contain and whether the head of `deploy` is a signed release; `comin` the result of comin's last steps, with no data until a server follows releases, and with fetches that read as succeeded even when the branch comin follows no longer exists, which only `ConvergenceBehind` shows; `rejections` the releases a server went back from in the range.
   The servers and which of them follow releases are written in the query of `servers`; `checks.x86_64-linux.perses-config` fails when they differ from `flake.lib.fleetConvergence` and prints the text to put there, so a change to `enrolled`, `observeOnly` or `hosts` edits `dashboard-fleet-convergence.json` too.
   A Mac has a row once it is enrolled.
+
+The address of a view that was renamed redirects to its new one; `flake.lib.persesMovedViews` (`modules/nixos/perses.nix`) lists them.
 
 Every reader holds read permission only, and the server runs read-only: saving, editing or deleting a view or datasource is refused.
 The views reach the store only through Perses' proxy, which adds the `perses` read-only credential itself, so no store password reaches a browser.
@@ -1032,7 +1052,9 @@ Every night `devloop-reconcile` compares the previous UTC day with the sources, 
 
 ### Reaching the SQL API
 
-The `devloop` view at `obs.` charts queue wait, formation to landing, deploys and nixbot evaluations; for any other query, both read-only accounts can read `devloop`: `perses` from the workstation through the tunnel of "The operator's fallback: the embedded dashboard", and `regulator` through `obs-query`.
+The `delivery` view at `obs.` charts the way of a change to the servers and nixbot's evaluations.
+For any other query, both read-only accounts can read `devloop`.
+`perses` does so from the workstation through the tunnel of "The operator's fallback: the embedded dashboard", and `regulator` through `obs-query`.
 In the embedded dashboard, set the connection database to `devloop` and use Table Query.
 From a vanixiets checkout on the workstation, `just obs sql <database> '<sql>'` runs one SQL statement as `regulator`, and `just obs promql '<query>'` one PromQL query against `fleet`, a range query with `--start`, `--end` and `--step`; both wrap `nix run .#obs-query`, whose `tql <database> '<tql>'` runs TQL.
 The query travels to magnetite over SSH on standard input, and there `sudo` reads the password and curl receives it through a file descriptor, so neither the query nor the password appears on a command line and the password never leaves magnetite.
@@ -1104,7 +1126,6 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 - `ci_build.project` is the build's repository as `owner/name`; builds stored before the column existed carry the repository their attribute rows name, written once by `devloop-classify-builds`, or `unknown` when they have none.
 - `ci_build.commit_sha` is the build's commit, and `merged_pr_number` the pull request whose build a push to `main` or a merge-queue batch took over: nixbot reuses a build for an identical tree, clears `pr_number` and keeps the number there.
   `devloop-classify-builds` writes, once after any deploy that changes the build export query, the commit a row's attribute rows name where `commit_sha` is null, and their pull-request number into `merged_pr_number` where the row has neither number; `pr_number` stays nixbot's own.
-  The change-flow view's lanes read these columns and `mq_event`, never `ci_attribute`.
 - `batch_event.msg` is one of `batch formed` (with `members`), `batch built` (with `build` and `sha`), `batch landed` (with `sha`), `batch bisecting` (with `build` and `failed_check`) and `batch done` (with `landed`, `ejected`, `builds` and `flaky`); `ts` is the journal's time of the line.
 - A bisected batch repeats `batch built`, `batch landed` and `batch bisecting`, and each repetition is its own row, because its time differs.
 - `mq_event.msg` is one of `enqueued PR` (with `position` and `head`, the pull request's head commit at enqueue), `pr batched` (with `batch`) and `pr dequeued` (with `reason`, and `batch` when the entry was in one); `reason` is `merged` for a landing and otherwise the exit gitea-mq names, such as `check_failed`, `conflict`, `pushed` or `blocked`.
@@ -1254,7 +1275,7 @@ ORDER BY f."batch"
 ```
 
 Queue wait is the 50th, 90th and 99th percentile of `started_at - created_at` over the first attempt of each pull-request build that started.
-A pull-request build is one the change-flow view puts in its pull-request lane: not on a `gitea-mq/batch/` branch, with `pr_number` or `merged_pr_number` on any of its `ci_build` rows, or building a head the merge queue recorded at enqueue.
+A pull-request build is one the delivery view puts in its pull-request lane: not on a `gitea-mq/batch/` branch, with `pr_number` or `merged_pr_number` on any of its `ci_build` rows, or building a head the merge queue recorded at enqueue.
 A restarted build keeps its `build_id` and `created_at` and gets new start and finish times, so the store holds a second `ci_build` row for it whose wait counts from the original creation; only the row with the smallest `finished_at` per `build_id`, the first attempt, is counted.
 ADR-005 D5-R4's objective is a 90th percentile of at most one hour.
 
@@ -1320,9 +1341,10 @@ The commit a deploy ran is read only from an attribution entry in the host's dep
 - a `converged` line with a `commit` gives that `commit`, at its own `ts`;
 - an activation of the closure of a `hold` line on the same host, after the hold, before its `until` and before a `release` line naming the hold, gives the hold's `commit`, at the activation's `ts`.
 
-A closure-changing activation with neither is unattributed: the change-flow view counts it per host in `deploys` and counts it for no change.
+A closure-changing activation with neither is unattributed: the delivery view counts it among the deployments of its change failure rate and counts it for no change.
 An activation is attributed through a convergence only by a `converged` line with a `commit` naming its closure at or after it and before the host's next activation; after a rollback to an earlier closure, the convergence attributes the rollback's activation, not the earlier one.
-A deploy whose commit is a landed commit (a `batch landed` `sha`) runs every change whose landing is at or before that commit's, because `main` moves only forward; a deploy of any other commit, such as the forge's commit of a stack merge or a direct push to `main`, counts for no change and is counted in `deploys-off-landing`.
+A deploy whose commit is a landed commit (a `batch landed` `sha`) runs every change whose landing is at or before that commit's, because `main` moves only forward.
+A deploy of any other commit, such as the forge's commit of a stack merge or a direct push to `main`, counts for no change.
 A boot record repeats the booted closure with no `previous_closure`, so a deploy is a record whose `closure` differs from its `previous_closure`.
 
 ### When devloop-reconcile fails

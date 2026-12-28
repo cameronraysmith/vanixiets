@@ -4,7 +4,7 @@
 #     queries and six SQL alert rules: firstStart, releaseRecord,
 #     noAutoCreate, overlap, tableShape, switch, documentedQueries, burnRule,
 #     ietsHealthRule, runtimeRules, convergenceRule;
-#   - devloop-ingest-flow, the medium test of the change-flow collection
+#   - devloop-ingest-flow, the medium test of the delivery collection
 #     path: firstStart, mqEvents, alertEvents, ciBuildProject, flowQueries;
 #   - devloop-ingest-reconcile, the enormous test of devloop-reconcile and its
 #     mutant legs, whose waits on the receiver's polls are what it proves:
@@ -687,7 +687,7 @@
             )
             admin_sql(f"INSERT INTO \"mq_event\" (\"pr\", \"msg\", \"position\", \"head\", \"ts\") VALUES (7, 'enqueued PR', 1, 'h616', '{at(0)}')")
 
-            # Within a relative 1e-6, as the change-flow expectations are:
+            # Within a relative 1e-6, as the delivery expectations are:
             # percentile_cont answers 712.8 as 712.79994.
             def close(a, b):
                 return abs(a - b) <= 1e-6 * max(abs(a), abs(b), 1.0)
@@ -1978,21 +1978,20 @@
             print(f"ok: ciBuildProject: ci_build carries each build's project, commit and merged pull request: {want}")
           '';
 
-          # The change-flow view's lead-time, attribution and change-failure
+          # The delivery view's lead-time, attribution and change-failure
           # queries, read from the view file, by <panel>/<index>.
-          changeFlow = lib.importJSON ../nixos/perses/resources/dashboard-change-flow.json;
+          delivery = lib.importJSON ../nixos/perses/resources/dashboard-delivery.json;
           viewQuery =
             key:
             let
               parts = lib.splitString "/" key;
             in
-            (lib.elemAt changeFlow.spec.panels.${lib.head parts}.spec.queries (lib.toInt (lib.last parts)))
+            (lib.elemAt delivery.spec.panels.${lib.head parts}.spec.queries (lib.toInt (lib.last parts)))
             .spec.plugin.spec.query;
           flowViewQueries = lib.genAttrs [
             "recent-changes/0"
             "lead-build-to-land/0"
             "lead-land-to-deploy/0"
-            "deploys/1"
             "change-failure-rate/0"
             "time-to-restore/0"
           ] viewQuery;
@@ -2065,7 +2064,6 @@
 
             enqueued_4712 = printed_at('msg="enqueued PR" pr=4712')
             enqueued_4714 = printed_at('msg="enqueued PR" pr=4714')
-            formed = printed_at('msg="batch formed"')
             landed_1 = printed_at(f"sha={L1}")
             landed_2 = printed_at(f"sha={L2}")
             base = (landed_2 // 10**6 + 1) * 10**6
@@ -2123,18 +2121,28 @@
 
             from_ms = (landed_1 // 10**6 - 3600) * 1000
             to_ms = from_ms + 86400 * 1000
-            day = from_ms * 10**6
             deployed = after(120)
+
+
+            def new_york(us):
+                return dt.datetime.fromtimestamp(us // 10**6, zoneinfo.ZoneInfo("America/New_York")).strftime("%b %-d, %H:%M")
+
+
+            def merged(pr, first_build, enqueued, landing, landed):
+                """The row of a pull request that alpha alone took."""
+                times = [new_york(t) for t in (first_build, enqueued, landed)]
+                return [landed, 0, f"vanixiets #{pr}", *times, landing[:12], new_york(deployed), new_york(deployed), 1, to_ms]
+
+
             expected = {
                 "recent-changes/0": [
-                    [4712, created[9301], enqueued_4712, 1019, formed, L1, landed_1, deployed, deployed, 1, to_ms],
-                    [4714, created[9302], enqueued_4714, 1019, formed, L2, landed_2, deployed, deployed, 1, to_ms],
+                    merged(4714, created[9302], enqueued_4714, L2, landed_2),
+                    merged(4712, created[9301], enqueued_4712, L1, landed_1),
                 ],
-                "lead-build-to-land/0": [[day, ((landed_1 - created[9301]) + (landed_2 - created[9302])) / 2e6]],
-                "lead-land-to-deploy/0": [[day, ((deployed - landed_1) + (deployed - landed_2)) / 2e6, "alpha"]],
-                "deploys/1": [[day, 1, "delta"], [day, 1, "gamma"], [day, 1, "theta"]],
-                "change-failure-rate/0": [[day, 0.25]],
-                "time-to-restore/0": [[day, 1200.0]],
+                "lead-build-to-land/0": [[from_ms, ((landed_1 - created[9301]) + (landed_2 - created[9302])) / 7.2e9]],
+                "lead-land-to-deploy/0": [[from_ms, ((deployed - landed_1) + (deployed - landed_2)) / 7.2e9]],
+                "change-failure-rate/0": [[from_ms, 0.25]],
+                "time-to-restore/0": [[from_ms, 1200 / 3600]],
             }
 
 
@@ -2207,7 +2215,7 @@
               )
             ) names;
 
-          # The change-flow collection path: the queue and alert receivers,
+          # The delivery collection path: the queue and alert receivers,
           # the build's project, and the view's queries over what they wrote.
           flowCases = [
             "firstStart"

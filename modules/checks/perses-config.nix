@@ -3,7 +3,8 @@
 # flake.lib.persesServingFailures (modules/nixos/perses.nix) is asserted over
 # magnetite's own values in the module. This check judges the predicate
 # itself without evaluating a NixOS configuration: a literal valid input,
-# written here independently of the module, must pass, and at least one
+# written here independently of the module but for the names of the renamed
+# views (flake.lib.persesMovedViews), must pass, and at least one
 # mutant per clause of design D10 must fail. Each mutant's name carries the
 # clause number it targets, and the check requires the first failure it
 # reports to be that clause's, so a mutant rejected for another reason does
@@ -23,6 +24,14 @@ let
     "User-Agent"
     "x-greptime-db-name"
   ];
+  movedViews = config.flake.lib.persesMovedViews;
+  view = name: {
+    kind = "Dashboard";
+    metadata = {
+      inherit name;
+      project = "fleet";
+    };
+  };
   valid = {
     listenAddress = "127.0.0.1";
     port = 8095;
@@ -98,10 +107,13 @@ let
         "= /metrics" = {
           return = "404";
         };
-        "= /projects/fleet/dashboards/devloop" = {
-          return = "301 /projects/fleet/dashboards/change-flow$is_args$args";
-        };
-      };
+      }
+      // lib.mapAttrs' (
+        old: new:
+        lib.nameValuePair "= /projects/fleet/dashboards/${old}" {
+          return = "301 /projects/fleet/dashboards/${new}$is_args$args";
+        }
+      ) movedViews;
     };
     client = {
       originUrl = "https://obs.scientistexperience.net/api/auth/providers/oidc/kanidm/callback";
@@ -136,7 +148,8 @@ let
           ];
         };
       }
-    ];
+    ]
+    ++ map view (lib.unique (lib.attrValues movedViews));
   };
   set = path: value: lib.recursiveUpdate valid (lib.setAttrByPath path value);
   mapProvider =
@@ -293,9 +306,26 @@ let
       "locations"
       "= /projects/fleet/dashboards/devloop"
       "return"
-    ] "301 https://example.org/projects/fleet/dashboards/change-flow$is_args$args";
+    ] "301 https://example.org/projects/fleet/dashboards/delivery$is_args$args";
+    "9-redirectTwice" = set [
+      "vhost"
+      "locations"
+      "= /projects/fleet/dashboards/devloop"
+      "return"
+    ] "301 /projects/fleet/dashboards/change-flow$is_args$args";
+    "9-redirectMissing" = valid // {
+      vhost = valid.vhost // {
+        locations = removeAttrs valid.vhost.locations [ "= /projects/fleet/dashboards/change-flow" ];
+      };
+    };
     "9-redirectProxied" = set [ "vhost" "locations" "= /projects/fleet/dashboards/devloop" ] {
       proxyPass = "http://127.0.0.1:8095";
+    };
+    "9-redirectToNoView" = valid // {
+      resources = lib.filter (r: r.metadata.name != "delivery") valid.resources;
+    };
+    "9-oldViewProvisioned" = valid // {
+      resources = valid.resources ++ [ (view "change-flow") ];
     };
     "10-secondGroup" = set [ "client" "scopeMaps" "other_access" ] [ "openid" ];
     "11-pluginsOnTmpfs" = set [ "settings" "plugin" "path" ] "/run/perses/plugins";
@@ -358,7 +388,7 @@ let
         lib.replaceStrings
           [
             "'example/followed', 'example/builder', '${committedSlug}'"
-            "example/followed and example/builder and ${committedSlug} builds"
+            "builds of example/followed and example/builder and ${committedSlug}"
             (lib.replaceStrings [ "\"" ] [ "\\\"" ]
               (config.flake.lib.persesConvergenceHosts switchedPlan).attrs
             )

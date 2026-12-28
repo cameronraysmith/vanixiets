@@ -35,10 +35,17 @@ let
   # from role bindings, which are wiped with the rest.
   wipe = "rm -rf /var/lib/perses/plugins && if [ -d /var/lib/perses/db ]; then find /var/lib/perses/db -mindepth 1 -maxdepth 1 ! -name users -exec rm -rf {} +; fi";
   strip = ''proxy_set_header x-greptime-auth "";'';
-  # The dev-loop view's old address, redirected on the same host for as
-  # long as the fleet-dashboard spec requires it to reach the change-flow view.
-  oldView = "= /projects/fleet/dashboards/devloop";
-  oldViewReturn = "301 /projects/fleet/dashboards/change-flow$is_args$args";
+  # The old name of each renamed view and the name it has now. The address of
+  # the old one redirects on the same host.
+  persesMovedViews = {
+    change-flow = "delivery";
+    devloop = "delivery";
+  };
+  # The vhost's locations that do so.
+  oldAddresses = lib.mapAttrs' (
+    old: new:
+    lib.nameValuePair "= /projects/fleet/dashboards/${old}" "301 /projects/fleet/dashboards/${new}$is_args$args"
+  ) persesMovedViews;
 
   inherit (flakeLib.nixbotBuilds)
     nameIn
@@ -150,7 +157,7 @@ let
       locations = vhost.locations or { };
       root = locations."/" or { };
       metrics = locations."= /metrics" or { };
-      redirect = locations.${oldView} or { };
+      views = map (r: r.metadata.name) (ofKind "Dashboard");
 
       fail =
         clause: ok: message:
@@ -213,20 +220,34 @@ let
       ) "the vhost must set forceSSL and enableACME")
       (fail 9
         (
-          lib.attrNames locations == [
-            "/"
-            "= /metrics"
-            oldView
-          ]
+          lib.attrNames locations == lib.attrNames (
+            oldAddresses
+            // {
+              "/" = null;
+              "= /metrics" = null;
+            }
+          )
           && (root.proxyPass or null) == "http://127.0.0.1:${toString port}"
           && lib.hasInfix strip (root.extraConfig or "")
           && toString (metrics.return or "") == "404"
         )
-        "the vhost must hold only / proxying to the listener with the x-greptime-auth strip, = /metrics returning 404 and ${oldView}"
+        "the vhost must hold only / proxying to the listener with the x-greptime-auth strip, = /metrics returning 404 and ${lib.concatStringsSep ", " (lib.attrNames oldAddresses)}"
       )
+      (lib.concatLists (
+        lib.mapAttrsToList (
+          address: return:
+          let
+            redirect = locations.${address} or { };
+          in
+          fail 9 (
+            toString (redirect.return or "") == return && (redirect.proxyPass or null) == null
+          ) "the location ${address} must return '${return}', a redirect on the same host"
+        ) oldAddresses
+      ))
       (fail 9 (
-        toString (redirect.return or "") == oldViewReturn && (redirect.proxyPass or null) == null
-      ) "the location ${oldView} must return '${oldViewReturn}', a redirect on the same host")
+        lib.subtractLists views (lib.attrValues persesMovedViews) == [ ]
+        && lib.intersectLists views (lib.attrNames persesMovedViews) == [ ]
+      ) "each address of ${builtins.toJSON persesMovedViews} must lead from no provisioned view to one")
       (fail 10 (
         lib.attrNames (client.scopeMaps or { }) == [ "perses_users" ]
       ) "the client's scope maps must name only perses_users")
@@ -333,8 +354,8 @@ let
           }(nixos|darwin)-";
         }
         {
-          from = "${committedSlug} builds";
-          to = "${lib.concatStringsSep " and " (slugsOf plan)} builds";
+          from = "builds of ${committedSlug}";
+          to = "builds of ${lib.concatStringsSep " and " (slugsOf plan)}";
         }
       ];
     in
@@ -343,6 +364,7 @@ in
 {
   flake.lib = {
     inherit
+      persesMovedViews
       persesServingFailures
       persesConvergenceHosts
       persesConvergenceFailures
@@ -526,15 +548,16 @@ in
         services.nginx.virtualHosts.${domain} = {
           forceSSL = true;
           enableACME = true;
-          # The store reads x-greptime-auth before Authorization; nginx drops a
-          # header set to the empty string.
-          locations."/" = {
-            proxyPass = "http://127.0.0.1:${toString port}";
-            extraConfig = strip;
+          locations = lib.mapAttrs (_: return: { inherit return; }) oldAddresses // {
+            # The store reads x-greptime-auth before Authorization; nginx drops a
+            # header set to the empty string.
+            "/" = {
+              proxyPass = "http://127.0.0.1:${toString port}";
+              extraConfig = strip;
+            };
+            # Perses serves its own metrics on the listener without a session.
+            "= /metrics".return = "404";
           };
-          # Perses serves its own metrics on the listener without a session.
-          locations."= /metrics".return = "404";
-          locations.${oldView}.return = oldViewReturn;
         };
 
         assertions = [

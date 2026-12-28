@@ -1,4 +1,4 @@
-# The change-flow view's fixture and the rows each of its queries must
+# The delivery view's fixture and the rows each of its queries must
 # return over it, read into perses-greptimedb's test script. Times are
 # hours after BASE, the UTC midnight three days before the run, so the
 # expectation case reads the three days as three daily bins and the views
@@ -9,7 +9,7 @@ I = "sciexp/ironstar"
 DAY = 86400
 
 
-def change_flow_fixture(base):
+def delivery_fixture(base):
     """The SQL statements writing the fixture into devloop, as collector.
 
     The rows tell the view's joins apart:
@@ -20,8 +20,8 @@ def change_flow_fixture(base):
       earlier time;
     - batch 701 lands two pull requests together, and batch 702 is bisected,
       landing 5003 and then 5004 and ejecting 5005;
-    - 5006 is queued twice, 5007 is held back blocked, and 5008's only build
-      carries no number and is found through its queued head;
+    - 5006 is queued twice, 5007 leaves the queue as blocked, and 5008's
+      only build carries no number and is found through its queued head;
     - build 115, a merge-queue build, builds 5005's queued head.
 
     The rows by host:
@@ -45,6 +45,13 @@ def change_flow_fixture(base):
     took over, and its rerun row carries no number, as after another pull
     request's event cleared both. The commit of 109 is no queued head, so
     109's pr_number alone puts it in the pull-request lane.
+
+    checks.d passed in build 102 and failed later in build 103, so its newest
+    build of a merged pull request failed; checks.a passed in both, and
+    checks.c ran in neither.
+
+    No build carries the queued head of 5002 or 5003, so their repository is
+    not known; the view then writes their number alone.
     """
 
     def t(h):
@@ -94,6 +101,8 @@ def change_flow_fixture(base):
         (101, "checks.b", "succeeded", at(2.0), "h5001", 5001, V),
         (101, "checks.a", "succeeded", at(3.0), "h5001", 5001, V),
         (102, "checks.a", "succeeded", at(2.5), "h5002x", 5002, V),
+        (102, "checks.d", "succeeded", at(2.5), "h5002x", 5002, V),
+        (103, "checks.d", "failed", at(5.0), "h5003x", None, V),
         (103, "checks.a", "succeeded", at(4.0), "h5003x", None, V),
         (105, "checks.a", "succeeded", at(3.9), "h5004", 5004, V),
         (106, "checks.a", "succeeded", at(3.8), "h5005", 5005, V),
@@ -228,21 +237,48 @@ def change_flow_fixture(base):
     ]
 
 
-def change_flow_expected(encoded, base):
-    """change-flow-expected.json's rows at BASE: {"day": n} is the n-th
-    daily bin as date_bin returns it (ns), {"at": h} a stored time h hours
-    after BASE (us), and {"to": "ms"} the range end a table reads as its ts."""
+def delivery_expected(encoded, base, end):
+    """delivery-expected.json's rows at BASE.
+
+    - {"day": n} is the start of the n-th day of the range, in ms.
+    - {"at": h} is a stored time h hours after BASE, in us.
+    - {"ny": h} is that time as a table writes it for a reader in New York.
+    - {"to": "ms"} is the range's end, which a table reads as its ts.
+    """
 
     def value(v):
         if isinstance(v, dict) and "day" in v:
-            return (base + v["day"] * DAY) * 10**9
+            return (base + v["day"] * DAY) * 1000
         if isinstance(v, dict) and "at" in v:
             return (base + round(v["at"] * 3600)) * 10**6
+        if isinstance(v, dict) and "ny" in v:
+            return new_york(base + round(v["ny"] * 3600))
         if isinstance(v, dict) and "to" in v:
-            return (base + 3 * DAY) * 1000
+            return end * 1000
         return v
 
     return {key: [[value(v) for v in row] for row in rows] for key, rows in encoded.items()}
+
+
+def new_york(seconds):
+    """A time as the views' tables write it."""
+    return dt.datetime.fromtimestamp(seconds, zoneinfo.ZoneInfo("America/New_York")).strftime("%b %-d, %H:%M")
+
+
+def delivery_without_rows(range_end, unknown, merged, failed, check):
+    """The rows of the tables and tiles when they have nothing to show."""
+    return {
+        "recent-changes/0": [[range_end * 1000, 0, merged, "", "", "", "", "", "", 0, range_end]],
+        "failing-checks/0": [[0, check, "", 0, "", "", range_end]],
+        "tile-build/0": [[range_end, unknown]],
+        "tile-deploy/0": [[range_end, unknown]],
+        "tile-failed/0": [[range_end, failed]],
+    }
+
+
+# A range in which something was queued and another repository's build
+# finished, but nothing merged and no build of this repository finished.
+QUIET_HOURS = (8.9, 9.55)
 
 
 def rows_equal(got, want):
@@ -260,51 +296,49 @@ def rows_equal(got, want):
 
 # The bound on ci_attribute: the lanes read ci_build's commit_sha and
 # merged_pr_number, so the only query reading ci_attribute is
-# failing-checks/0, which lists attributes, and it reads them only between
-# the range's start and end.
+# failing-checks/0, which lists attributes, and each of its scans reads them
+# only between the range's start and end.
 ATTRIBUTE_READER = "failing-checks/0"
 ATTRIBUTE_BOUND = '"finished_at" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)'
 
 
 def attribute_bound_broken(queries):
     """The queries, by <panel>/<index>, that break the bound: any but
-    failing-checks/0 reading ci_attribute, or failing-checks/0 without both
-    $__from and $__to on its scan."""
-    return sorted(key for key, text in queries.items() if '"ci_attribute"' in text and (key != ATTRIBUTE_READER or ATTRIBUTE_BOUND not in text))
+    failing-checks/0 reading ci_attribute, or failing-checks/0 with a scan
+    of it that lacks $__from and $__to."""
+    return sorted(
+        key
+        for key, text in queries.items()
+        if '"ci_attribute"' in text and (key != ATTRIBUTE_READER or text.count('"ci_attribute"') != text.count(ATTRIBUTE_BOUND))
+    )
 
 
 # One mutant per join or predicate: the query it changes, the text it
 # replaces and the replacement. Each must change that query's rows.
-CHANGE_FLOW_MUTANTS = {
+DELIVERY_MUTANTS = {
     "oldestLanding": ("lead-build-to-land/1", 'ORDER BY l."ts" DESC', 'ORDER BY l."ts" ASC'),
     "firstBuildAnyProject": ("lead-build-to-land/0", '\n         WHERE b."project" = \'cameronraysmith/vanixiets\') AS k', ') AS k'),
-    "queueWaitAnyProject": ("queue-wait/4", '\n  AND c."project" = \'cameronraysmith/vanixiets\'', ''),
-    "queueWaitOldPredicate": ("queue-wait/4", 'b."pr_number" IS NOT NULL OR b."merged_pr_number" IS NOT NULL OR e."head" IS NOT NULL', 'b."pr_number" IS NOT NULL'),
-    "queueWaitBatchBuild": ("queue-wait/4", '\n  AND coalesce(c."branch", \'\') NOT LIKE \'gitea-mq/batch/%\'', ''),
+    "queueWaitAnyProject": ("queue-wait/1", '\n  AND c."project" = \'cameronraysmith/vanixiets\'', ''),
+    "queueWaitOldPredicate": ("queue-wait/1", 'b."pr_number" IS NOT NULL OR b."merged_pr_number" IS NOT NULL OR e."head" IS NOT NULL', 'b."pr_number" IS NOT NULL'),
+    "queueWaitBatchBuild": ("queue-wait/1", '\n  AND coalesce(c."branch", \'\') NOT LIKE \'gitea-mq/batch/%\'', ''),
     "firstBuildNoHead": ("recent-changes/0", 'b."merged_pr_number", e."pr"))', 'b."merged_pr_number"))'),
     "firstBuildNoMergedNumber": ("recent-changes/0", 'b."pr_number", b."merged_pr_number", e."pr"', 'b."pr_number", e."pr"'),
-    "laneNoBuildNumber": ("ci-failure-ratio/0", 'b."pr_number" IS NOT NULL OR b."merged_pr_number"', 'b."merged_pr_number"'),
-    "laneNoMergedNumber": ("ci-failure-ratio/0", ' OR b."merged_pr_number" IS NOT NULL', ''),
-    "laneNoQueuedHead": ("ci-failure-ratio/0", ' OR e."head" IS NOT NULL', ''),
-    "laneNoBatchBranch": ("ci-failure-ratio/0", "LIKE 'gitea-mq/batch/%'", "LIKE 'gitea-mq/none/%'"),
-    "laneRowOnly": ("ci-failure-ratio/0", 'OVER (PARTITION BY b."build_id") AS "numbered"', 'OVER (PARTITION BY b."build_id", b."finished_at") AS "numbered"'),
+    "laneNoBuildNumber": ("ci-failure-ratio/1", 'b."pr_number" IS NOT NULL OR b."merged_pr_number"', 'b."merged_pr_number"'),
+    "laneNoMergedNumber": ("ci-failure-ratio/1", ' OR b."merged_pr_number" IS NOT NULL', ''),
+    "laneNoQueuedHead": ("ci-failure-ratio/2", ' OR e."head" IS NOT NULL', ''),
+    "laneNoBatchBranch": ("ci-failure-ratio/2", "LIKE 'gitea-mq/batch/%'", "LIKE 'gitea-mq/none/%'"),
+    "laneRowOnly": ("ci-failure-ratio/1", 'OVER (PARTITION BY b."build_id") AS "numbered"', 'OVER (PARTITION BY b."build_id", b."finished_at") AS "numbered"'),
     "attributionAnyHost": ("recent-changes/0", 'h."host" = a."host" AND h."kind" = \'hold\'', 'h."kind" = \'hold\''),
     "attributionAfterRelease": ("recent-changes/0", 'x."ts" <= a."ts"', 'x."ts" < h."ts"'),
     "attributionAfterExpiry": ("recent-changes/0", ' AND a."ts" < h."until"', ""),
     "sameLandingOnly": ("recent-changes/0", 'l."ts" >= p."landed_at"', 'l."sha" = p."sha"'),
-    "everyActivation": ("deploys/0", 'a."closure" <> coalesce(a."previous_closure", \'\')', "true"),
+    "everyActivation": ("change-failure-rate/0", 'a."closure" <> coalesce(a."previous_closure", \'\')', "true"),
     "windowPlusOneSecond": ("change-failure-rate/0", "<= 7200000000", "<= 7201000000"),
     "anyEarlierDeploy": ("change-failure-rate/0", 'WHERE b."rn" = 1', 'WHERE b."rn" >= 1'),
     "noPriorFiring": ("change-failure-rate/0", 'AND CAST(b."deployed_at" AS BIGINT) - CAST(o."ts" AS BIGINT) <= 86400000000', "AND false"),
     "alertingPathCounted": ("change-failure-rate/0", "NOT IN ('RuleSignalMissing', 'AlertEvaluatorSilent', 'StoreQueryFailing')", "NOT IN ('none')"),
     "infoCounted": ("change-failure-rate/0", "IN ('warning', 'critical')", "IN ('warning', 'critical', 'info')"),
-    "laneBatchAfterPr": ("ci-failure-ratio/0", 'WHEN c."branch" LIKE \'gitea-mq/batch/%\' THEN \'merge queue\'\n            WHEN c."numbered" = 1 THEN \'pull request\'', 'WHEN c."numbered" = 1 THEN \'pull request\'\n            WHEN c."branch" LIKE \'gitea-mq/batch/%\' THEN \'merge queue\''),
-    "convergedAfterNextActivation": (
-        "deploys/1",
-        '\n     AND NOT EXISTS (SELECT 1 FROM "devloop"."deploy_record" AS y WHERE y."host" = b."host" AND y."kind" = \'activation\' AND y."ts" > b."ts" AND y."ts" <= v."ts")',
-        "",
-    ),
-    "convergedNullCommit": ("deploys/1", 'v."kind" = \'converged\' AND v."commit" IS NOT NULL', 'v."kind" = \'converged\''),
+    "laneBatchAfterPr": ("ci-failure-ratio/0", 'WHEN c."branch" LIKE \'gitea-mq/batch/%\' THEN \'merge queue\' WHEN c."numbered" = 1 THEN \'pull request\'', 'WHEN c."numbered" = 1 THEN \'pull request\' WHEN c."branch" LIKE \'gitea-mq/batch/%\' THEN \'merge queue\''),
     "convergedEveryHost": (
         "lead-land-to-converged/1",
         'GROUP BY t."pr", t."landed_at") AS z',
@@ -312,7 +346,13 @@ CHANGE_FLOW_MUTANTS = {
         'AND "ts" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS n\n'
         '      GROUP BY t."pr", t."landed_at", n."hosts"\n      HAVING count(*) = n."hosts") AS z',
     ),
-    "convergingNullCommit": ("lead-land-to-converged/2", '"kind" = \'converged\' AND "commit" IS NOT NULL', '"kind" = \'converged\''),
+    "checkOfAnyBuild": ("failing-checks/0", 'WHERE b."branch" = \'main\' AND b."merged_pr_number" IS NOT NULL', ""),
+    "checkOldestBuild": ("failing-checks/0", 'ORDER BY a."finished_at" DESC', 'ORDER BY a."finished_at"'),
+    "emptyDayLeftOut": ("landed-per-day/0", "coalesce(max(v.\"prs_landed\"), 0)", "max(v.\"prs_landed\")"),
+    "secondsForHours": ("lead-build-to-land/0", "/ 3600.0", "/ 60.0"),
+    "tileMergeQuantile": ("tile-build/0", '0.5) AS "value"', '0.9) AS "value"'),
+    "tileDeployQuantile": ("tile-deploy/0", '0.5) AS "value"', '0.9) AS "value"'),
+    "tileCancelledCounted": ("tile-failed/0", 'c."status" <> \'cancelled\'', "true"),
     "convergedQuantileSwap": ("lead-land-to-converged/0", '0.5) AS "p50_s"', '0.9) AS "p50_s"'),
     "deployQuantileSwap": ("lead-land-to-deploy/0", '0.5) AS "p50_s"', '0.9) AS "p50_s"'),
     "restoreQuantileSwap": ("time-to-restore/0", '0.5) AS "p50_s"', '0.9) AS "p50_s"'),
