@@ -44,11 +44,15 @@ Add a new chain to the join immediately after creating it, before any edit, sinc
 Besides that derived form, the only rebase that may move `@` is the catch-up: after every `jj git fetch` that moves the trunk, and before any pre-publish check, publish or new chain, run `flock <lock> jj rebase -b @ -d 'trunk()'`.
 It moves every root of `trunk()..@`, every session's chains included, onto the trunk, and keeps the join's parents and `@` a child of the join with its changes.
 Without it each chain keeps the trunk it was created on, so the join integrates stale bases and a pre-publish check builds a tree other than the one that lands.
+
 It rewrites files in `@` wherever the trunk moved, so a write between its snapshot and checkout can be lost, and a trunk change that conflicts with unrouted edits writes conflict markers into a file someone is editing.
 So announce it, and wait until every session with unrouted edits in `@` has acknowledged that it is between edits.
-If `conflicts()` is not empty afterwards, take the rebase back with `jj op revert <its id from jj --ignore-working-copy op log>`, never with `jj undo`, which takes back a neighbour's newest edits instead, and tell the owner of the conflicted chain, who resolves it on that chain; never resolve another session's chain as part of a catch-up.
+If `conflicts()` is not empty, take the rebase back with `jj op revert <its id from jj --ignore-working-copy op log>`, never with `jj undo`, and tell the owner of the conflicted chain, who resolves it there.
+Never resolve another session's chain as part of a catch-up.
 Otherwise confirm every session's chains are still the join's parents, abandon only your own chains left empty because they landed, and tell running agents that commit ids changed.
+
 Catch-ups change every chain's commit ids several times a day, so briefs and review requests name change ids, with commit ids only as snapshots; hidden commits stay addressable, so an interdiff from an old commit id still works.
+Where a repository's page on its shared checkout gives another way, that way holds.
 
 Before the first jj command that changes the graph in a shared checkout, find the other sessions, through the harness's inter-session messaging where it has one (in omp, `agent://peers`) and otherwise by asking the person steering this session.
 Before that command, also read the join's parents and what each touches.

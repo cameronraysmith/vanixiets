@@ -194,6 +194,7 @@ jjl describe <join> -m "join N=<count>: <all parents>"
 After every fetch that moves the trunk, and before a pre-publish check, a publish or a new chain, move all chains onto it.
 Otherwise you test a tree that is not the one that lands.
 It moves everybody's chains and rewrites files wherever the trunk changed, so announce it and wait until each session with unrouted edits says it is between edits.
+Where a repository's page on its shared checkout gives another way, that way holds.
 
 ```bash
 jjl git fetch
