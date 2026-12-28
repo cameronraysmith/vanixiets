@@ -27,10 +27,15 @@
 # `alwaysOn` list that the store answered without for 10 min, counted from
 # state.hosts (the last run it reported on, or the first run the state saw
 # it missing), with no `for` and no host freeze (ADR-009 item 16, charter
-# v20); it resolves once the host reports again. Posts carry no topic; the
-# caller adds it. The caller posts in order and applies mark_posted($post)
-# to the saved state
-# after each successful post, so a failed post or a killed run leaves the
+# v20); it resolves once the host reports again. More than group_above
+# instances of one rule that would post the same kind at once share one post,
+# because ntfy refuses a burst; its `ids` name them all, and it counts as one
+# in the alert budget. The caller applies mark_refused($post) when ntfy refuses
+# a post for itself; after refused_enough times a post that names only the rule
+# takes its place. Posts are ordered by priority, the highest first, so a
+# refused rest is the least urgent. Posts carry no topic; the caller adds it.
+# The caller applies mark_posted($post) to the saved state after each
+# successful post, so a post it could not send, or a killed run, leaves the
 # difference for the next run. `events` are the run's alert
 # transitions, from the state difference alone: `fired` when an instance's
 # phase becomes firing, which also sets its firedAt, and `resolved` when a
@@ -42,6 +47,11 @@
 def resolve_after: 300;
 def repost_every: 86400;
 def absent_after: 600;
+def group_above: 3;
+def group_shown: 5;
+def group_line: 240;
+def message_bytes: 3900;
+def refused_enough: 3;
 def budget_window: 86400;
 def budget_fleet: 10;
 def budget_hosts: { stibnite: 3, pyrite: 3 };
@@ -58,6 +68,14 @@ def normalize_state:
 def title($kind; $alert; $host):
   "[\(if $kind == "resolved" then "RESOLVED" else "FIRING" end)] \($alert)"
   + (if $host == "" then "" else " \($host)" end);
+
+# What an instance is about, without the labels every series of a host shares.
+def subject:
+  .labels
+  | (del(.instance, .job, .service_instance_id, .service_name) | if . == {} then null else . end) // .
+  | to_entries | sort_by([.key != "host_name", .key]) | map(.value) | join(" ") | gsub("\n"; " ");
+
+def label_text: .labels | to_entries | map("\(.key)=\(.value)") | join(", ");
 
 def minutes_of($hhmm): ($hhmm | split(":") | map(tonumber)) as $p | $p[0] * 60 + $p[1];
 
@@ -147,23 +165,72 @@ def advance($inst; $cond; $now):
   else $inst
   end;
 
-def post_for($id; $inst; $now; $observations):
+def due_kind($inst; $now):
+  if $inst.phase == "firing" and $inst.firingPostedAt == null then "firing"
+  elif $inst.phase == "firing" and $inst.severity == "critical" and ($now - $inst.lastPostedAt) >= repost_every then "repost"
+  elif $inst.phase == "resolved" then "resolved"
+  else empty end;
+
+def post_for($id; $inst; $kind; $observations):
   ($inst.labels.host_name // "") as $host
-  | ( if $inst.phase == "firing" and $inst.firingPostedAt == null then "firing"
-      elif $inst.phase == "firing" and $inst.severity == "critical" and ($now - $inst.lastPostedAt) >= repost_every then "repost"
-      elif $inst.phase == "resolved" then "resolved"
-      else empty end ) as $kind
   | { title: title($kind; $inst.alert;
             if $inst.alert == "StoreQueryFailing" then ($inst.labels.database // $host) else $host end),
       priority: priority_of($inst.severity),
       message: ( [ (if $kind == "resolved" then $inst.resolvedSummary // $inst.summary else $inst.summary end),
                    (if $inst.alert == "StoreQueryFailing" then "the store did not answer queries on \($inst.labels.database // "?")" else empty end),
-                   ($inst.labels | to_entries | map("\(.key)=\(.value)") | join(", ")),
+                   ($inst | label_text),
                    (if $kind != "resolved" then "value \($inst.value)" else empty end),
                    (if $kind != "resolved" and $inst.attributed and $host != ""
                     then ($observations.attribution[$host] // "attribution unavailable") else empty end) ]
                  | map(select(. != "")) | join("\n") ),
-      key: { kind: $kind, id: $id } };
+      key: { kind: $kind, ids: [$id] } };
+
+# One post for `$due`, [{id, inst, kind}] of one rule and one kind, kept under
+# ntfy's 4,096 bytes, past which a message arrives as an attachment. A critical
+# rule's names every subject that fits; another's the first ones with their
+# values.
+def group_post($due):
+  $due[0] as $first
+  | ($due | length) as $count
+  | ([$due[].inst.labels.host_name // ""] | unique | if length == 1 then .[0] else "" end) as $host
+  | def more($shown): if $count > $shown then "and \($count - $shown) more, on the dashboard \"Alerts\"" else empty end;
+  [ (if $first.kind == "resolved" then $first.inst.resolvedSummary // $first.inst.summary else $first.inst.summary end),
+    "\($count) at once:" ] as $head
+  | { title: (title($first.kind; $first.inst.alert; $host) + " (\($count))"),
+      priority: priority_of($first.inst.severity),
+      message: ( $head
+                 + ( if $first.inst.severity == "critical" then
+                       ( reduce ($due[].inst | subject) as $name ({names: [], bytes: ($head | join("\n") | utf8bytelength), full: false};
+                           .bytes += ($name | utf8bytelength) + 2
+                           | if .full or .bytes > message_bytes then .full = true else .names += [$name] end)
+                         | .names ) as $names
+                       | [($names | join(", ")), more($names | length)]
+                     else
+                       [ $due[:group_shown][] | .kind as $kind | .inst
+                         | subject + (if $kind == "resolved" then "" else ": \(.value)" end)
+                         | gsub("\n"; " ")
+                         | if length > group_line then .[:group_line] + "…" else . end ]
+                       + [ more(group_shown) ]
+                     end )
+                 | map(select(. != "")) | join("\n") ),
+      key: { kind: $first.kind, ids: [$due[].id] } };
+
+# The post that takes the place of one ntfy keeps refusing for itself. Its text
+# is fixed but for the rule's name, so nothing in it can be what ntfy refuses.
+def replacement_post($due):
+  $due[0] as $first
+  | { title: title($first.kind; $first.inst.alert; ""),
+      priority: priority_of($first.inst.severity),
+      message: "The full text of this alert could not be sent. The dashboard \"Alerts\" shows what it is about.",
+      key: { kind: $first.kind, ids: [$due[].id] } };
+
+def posts_of($due; $observations):
+  [ $due | map(.replaced = (.inst.refused.kind == .kind and .inst.refused.times >= refused_enough))
+    | group_by([.inst.alert, .kind, .replaced])[]
+    | if .[0].replaced then replacement_post(.)
+      elif length > group_above then group_post(.)
+      else .[] | post_for(.id; .inst; .kind; $observations) end ]
+  | sort_by({ high: 0, default: 1, low: 2 }[.priority]);
 
 # One transition-file record. instance is the label set as sorted k=v pairs;
 # fired_at, on a resolution, is when the instance started firing, absent for
@@ -188,7 +255,7 @@ def budget_post($state; $observations; $now):
       | [ { title: "[FIRING] AlertBudgetExceeded",
             priority: "default",
             message: "\($total) FIRING posts and failure notices in 24 h exceed the alert budget (10 fleet-wide, 3 per laptop); most firings: \($top.key) (\($top.count)). Nothing is suppressed; review the threshold.",
-            key: { kind: "budget", id: "AlertBudgetExceeded" } } ]
+            key: { kind: "budget", ids: ["AlertBudgetExceeded"] } } ]
     else [] end;
 
 def transition($observations; $now; $rules):
@@ -220,11 +287,11 @@ def transition($observations; $now; $rules):
         else .hosts += (reduce ($observations.reporting // [])[] as $h ({}; .[$h] = $now)) end
       | reduce ((rule_named($rules; "RuleSignalMissing") // {}).alwaysOn // [])[] as $h (.; .hosts[$h] //= $now) ) as $next
   | { state: $next,
-      posts: ( [ $ids[] as $id
-                 | $instances[$id] as $inst
-                 | select($inst != null)
-                 | select(frozen($inst; $observations; $rules) | not)
-                 | post_for($id; $inst; $now; $observations) ]
+      posts: ( posts_of([ $ids[] as $id
+                          | $instances[$id] as $inst
+                          | select($inst != null)
+                          | select(frozen($inst; $observations; $rules) | not)
+                          | {id: $id, inst: $inst, kind: due_kind($inst; $now)} ]; $observations)
                + budget_post($next; $observations; $now) ),
       events: [ $ids[] as $id
                 | $state.instances[$id] as $prev
@@ -237,12 +304,20 @@ def mark_posted($post):
   normalize_state
   | .lastRun as $t
   | if $post.key.kind == "firing" or $post.key.kind == "repost" then
-      .instances[$post.key.id] as $inst
-      | if $inst == null then .
-        else .instances[$post.key.id] = ($inst | .firingPostedAt = (.firingPostedAt // $t) | .lastPostedAt = $t)
-          | if $inst.severity == "info" then .
-            else .firings += [ {at: $t, alert: $inst.alert, host: ($inst.labels.host_name // "")} ] end
-        end
-    elif $post.key.kind == "resolved" then del(.instances[$post.key.id])
+      [ $post.key.ids[] as $id | .instances[$id] | select(. != null) ] as $told
+      | reduce ($post.key.ids[] as $id | select(.instances[$id] != null) | $id) as $id (.;
+          .instances[$id] |= (.firingPostedAt = (.firingPostedAt // $t) | .lastPostedAt = $t | del(.refused)))
+      | if $told == [] or $told[0].severity == "info" then .
+        else .firings += [ {at: $t, alert: $told[0].alert,
+                            host: ([$told[].labels.host_name // ""] | unique | if length == 1 then .[0] else "" end)} ] end
+    elif $post.key.kind == "resolved" then reduce $post.key.ids[] as $id (.; del(.instances[$id]))
     elif $post.key.kind == "budget" then .budgetPostedAt = $t
     else . end;
+
+# ntfy refused $post for itself. The count is per kind, so an alert's end is
+# tried in full again after its beginning was refused.
+def mark_refused($post):
+  normalize_state
+  | reduce ($post.key.ids[] as $id | select(.instances[$id] != null) | $id) as $id (.;
+      .instances[$id] |= (.refused = { kind: $post.key.kind,
+        times: ((if .refused.kind == $post.key.kind then .refused.times else 0 end) + 1) }));

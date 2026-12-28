@@ -1679,7 +1679,11 @@
 
       # Records each call as { topic, message, headers, tokenFile,
       # transitionLines }, the last the transition file's line count when the
-      # call came, and exits with FLEET_ALERT_POST_STATUS.
+      # call came, and exits with FLEET_ALERT_POST_STATUS. An alert post it
+      # refuses goes to FLEET_ALERT_POSTS.refused as its title, answered as
+      # curl does under -f and -w '%{http_code}' with FLEET_ALERT_REFUSE:
+      # each post past the run's first FLEET_ALERT_REFUSE_AFTER, or each whose
+      # title holds FLEET_ALERT_REFUSE_TITLE.
       ntfySendStub = pkgs.writeShellScriptBin "ntfy-send" ''
         set -euo pipefail
         message=$1
@@ -1694,6 +1698,15 @@
             shift
           fi
         done
+        if [ -n "''${FLEET_ALERT_REFUSE:-}" ] && [ "$topic" != fleet-heartbeat ]; then
+          if [ "$(wc -l < "$FLEET_ALERT_POSTS")" -ge "''${FLEET_ALERT_REFUSE_AFTER:-1000}" ] \
+            || [[ "''${headers[0]}" == *"''${FLEET_ALERT_REFUSE_TITLE:-no such title}"* ]]; then
+            printf '%s\n' "''${headers[0]}" >> "$FLEET_ALERT_POSTS.refused"
+            printf '%s' "$FLEET_ALERT_REFUSE"
+            [ "$FLEET_ALERT_REFUSE" != 000 ] || exit 7
+            exit 22
+          fi
+        fi
         lines=0
         if [ -n "''${FLEET_ALERT_TRANSITIONS:-}" ] && [ -e "$FLEET_ALERT_TRANSITIONS" ]; then
           lines=$(wc -l < "$FLEET_ALERT_TRANSITIONS")
@@ -4336,26 +4349,243 @@
         host: unit: (seriesOn host "SystemdUnitRestartLoop") // { systemd_unit_name = unit; };
       budgetUnits = n: map (i: "budget-${toString i}.service") (lib.range 1 n);
       budgetFleetLeg = {
-        name = "11 instances within 24 h post all 11 FIRINGs and exactly one AlertBudgetExceeded";
+        name = "11 posts within 24 h, 3 a minute, are followed by exactly one AlertBudgetExceeded";
         steps = map (n: {
           at = minute n;
-          series.SystemdUnitRestartLoop = map (restartLoopOn "magnetite") (budgetUnits 11);
-        }) (lib.range 0 2);
-        expect = lib.replicate 11 "0 [FIRING] SystemdUnitRestartLoop magnetite default" ++ [
-          "1 [FIRING] AlertBudgetExceeded default"
-        ];
+          series.SystemdUnitRestartLoop = map (restartLoopOn "magnetite") (
+            budgetUnits (lib.min 11 (3 * n + 3))
+          );
+        }) (lib.range 0 5);
+        expect =
+          lib.concatMap (n: lib.replicate 3 "${toString n} [FIRING] SystemdUnitRestartLoop magnetite default")
+            [
+              0
+              1
+              2
+            ]
+          ++ lib.replicate 2 "3 [FIRING] SystemdUnitRestartLoop magnetite default"
+          ++ [ "4 [FIRING] AlertBudgetExceeded default" ];
       };
       budgetLaptopLeg = {
-        name = "4 instances on stibnite within 24 h post exactly one AlertBudgetExceeded";
+        name = "4 posts about stibnite within 24 h are followed by exactly one AlertBudgetExceeded";
         steps = map (n: {
           at = minute n;
           reporting = both;
-          series.SystemdUnitRestartLoop = map (restartLoopOn "stibnite") (budgetUnits 4);
-        }) (lib.range 0 2);
-        expect = lib.replicate 4 "0 [FIRING] SystemdUnitRestartLoop stibnite default" ++ [
-          "1 [FIRING] AlertBudgetExceeded default"
+          series.SystemdUnitRestartLoop = map (restartLoopOn "stibnite") (budgetUnits (lib.min 4 (n + 3)));
+        }) (lib.range 0 3);
+        expect = lib.replicate 3 "0 [FIRING] SystemdUnitRestartLoop stibnite default" ++ [
+          "1 [FIRING] SystemdUnitRestartLoop stibnite default"
+          "2 [FIRING] AlertBudgetExceeded default"
         ];
       };
+
+      # A hundred instances of one rule beside other rules' alerts, in the
+      # window of the rule that has one instance per check.
+      burstLeg = {
+        name = "100 instances of one rule at once are one post, behind the more urgent ones, and post nothing on the next run";
+        steps = map (n: {
+          at = minute n;
+          series = {
+            HostOOMKill = [ (seriesOn "magnetite" "HostOOMKill") ];
+            SystemdUnitRestartLoop = [ (restartLoopOn "magnetite" "one.service") ];
+            CheckOutgrewItsClass = map (i: {
+              attr = "checks.x86_64-linux.burst-${lib.fixedWidthNumber 3 i}";
+              value = "median 420.0 s";
+            }) (lib.range 1 100);
+          };
+        }) (lib.range 30 31);
+        expect = [
+          "0 [FIRING] HostOOMKill magnetite high"
+          "0 [FIRING] SystemdUnitRestartLoop magnetite default"
+          "0 [FIRING] CheckOutgrewItsClass (100) low"
+        ];
+        messages = [
+          "100 at once:"
+          "checks.x86_64-linux.burst-005: median 420.0 s"
+          "and 95 more, on the dashboard \"Alerts\""
+        ];
+      };
+
+      # 84 alerts of as many rules, which no post can join, against ntfy's
+      # allowance: 60 posts at once, the heartbeat among them, then 12 a
+      # minute. The one critical rule is the last by name.
+      separateRules =
+        map (
+          n:
+          (ruleNamed "HostOOMKill")
+          // {
+            alert = "Separate${lib.fixedWidthNumber 2 n}";
+            expr = "separate_${toString n}";
+            severity = if n == 84 then "critical" else "warning";
+            presence = [ ];
+            attribution = [ ];
+          }
+        ) (lib.range 1 84)
+        ++ lib.filter (r: r.alert == "RuleSignalMissing") evaluatorRules;
+      separateLeg = {
+        name = "84 separate alerts past ntfy's rate all arrive once, the critical one first, and no run fails";
+        rules = separateRules;
+        steps =
+          let
+            run = n: after: times: {
+              at = minute n;
+              series = lib.listToAttrs (
+                map (i: lib.nameValuePair "Separate${lib.fixedWidthNumber 2 i}" [ { value = "1"; } ]) (
+                  lib.range 1 84
+                )
+              );
+              refuse = {
+                code = "429";
+                inherit after times;
+              };
+            };
+          in
+          [
+            (run 0 60 1)
+            (run 1 12 1)
+            (run 2 12 1)
+            (run 3 12 0)
+          ];
+        expect =
+          let
+            sent =
+              run:
+              lib.concatMap (n: [
+                "${toString run} [FIRING] Separate${lib.fixedWidthNumber 2 n} default"
+              ]);
+          in
+          [ "0 [FIRING] Separate84 high" ]
+          ++ sent 0 (lib.range 1 58)
+          ++ sent 1 (lib.range 59 69)
+          ++ sent 2 (lib.range 70 80)
+          ++ sent 3 (lib.range 81 83)
+          ++ [ "3 [FIRING] AlertBudgetExceeded default" ];
+      };
+
+      # Two alerts, of which the first is not accepted.
+      twoAlerts = n: exit: {
+        at = minute n;
+        inherit exit;
+        series = {
+          HostOOMKill = [ (seriesOn "magnetite" "HostOOMKill") ];
+          SystemdUnitRestartLoop = [ (restartLoopOn "magnetite" "one.service") ];
+        };
+      };
+      refusedPostLeg =
+        let
+          refusing =
+            n:
+            twoAlerts n 1
+            // {
+              refuse = {
+                code = "400";
+                title = "HostOOMKill magnetite";
+                times = 1;
+              };
+            };
+        in
+        {
+          name = "a post that ntfy refuses for itself fails 3 runs, the others being sent, then a post of the rule's name takes its place";
+          steps =
+            map refusing [
+              0
+              1
+              2
+            ]
+            ++ [
+              # ntfy still refuses the full text, which is not tried again.
+              (
+                refusing 3
+                // {
+                  exit = 0;
+                  refuse = (refusing 3).refuse // {
+                    times = 0;
+                  };
+                }
+              )
+              (twoAlerts 4 0)
+            ];
+          expect = [
+            "0 [FIRING] SystemdUnitRestartLoop magnetite default"
+            "3 [FIRING] HostOOMKill high"
+          ];
+          messages = [ "The full text of this alert could not be sent." ];
+        };
+      # One alert stays without an answer. While others go out beside it, no
+      # time counts as waiting; once nothing does, it counts from then.
+      oneUnansweredLeg = {
+        name = "an alert without an answer fails the run only after 3 min in which nothing at all went out";
+        steps =
+          let
+            beside =
+              n: units: exit:
+              let
+                step = twoAlerts n exit;
+              in
+              step
+              // {
+                series = step.series // {
+                  SystemdUnitRestartLoop = map (restartLoopOn "magnetite") (budgetUnits units);
+                };
+                refuse = {
+                  code = "000";
+                  title = "HostOOMKill";
+                  times = 1;
+                };
+              };
+          in
+          [
+            (beside 0 1 0)
+            (beside 2 2 0)
+            (beside 4 3 0)
+            (beside 5 3 0)
+            (beside 8 3 1)
+          ];
+        expect = map (n: "${toString n} [FIRING] SystemdUnitRestartLoop magnetite default") [
+          0
+          1
+          2
+        ];
+      };
+      wayLostLeg =
+        let
+          lost =
+            n: exit: times:
+            twoAlerts n exit
+            // {
+              refuse = {
+                code = "000";
+                after = 1;
+                inherit times;
+              };
+            };
+          second =
+            step:
+            step
+            // {
+              series = step.series // {
+                SystemdUnitRestartLoop = step.series.SystemdUnitRestartLoop ++ [
+                  (restartLoopOn "magnetite" "two.service")
+                ];
+              };
+            };
+        in
+        {
+          name = "posts whose way is lost for one run fail nothing, for 3 min fail the run, and each is sent once when it is back";
+          steps = [
+            (lost 0 0 2)
+            (twoAlerts 1 0)
+            (second (lost 2 0 1))
+            (second (lost 4 0 1))
+            (second (lost 5 1 1))
+            (second (twoAlerts 6 0))
+          ];
+          expect = [
+            "1 [FIRING] HostOOMKill magnetite high"
+            "1 [FIRING] SystemdUnitRestartLoop magnetite default"
+            "5 [FIRING] SystemdUnitRestartLoop magnetite default"
+          ];
+        };
       failedLine = at: "${toString at} greptimedb.service magnetite";
       oomRuns = n: {
         at = minute n;
@@ -5127,6 +5357,10 @@
           budgetOldLogLeg
           unreadableLogLeg
           retryLeg
+          burstLeg
+          refusedPostLeg
+          wayLostLeg
+          oneUnansweredLeg
           burnRuleLeg
           loginUndeclaredLeg
           attachUndeclaredLeg
@@ -5190,6 +5424,17 @@
           FLEET_ALERT_CONFIG="$leg_dir/config.json" FLEET_ALERT_NOW=${toString step.at} \
             FLEET_ALERT_POSTS="${posts}" FLEET_ALERT_POST_STATUS=${toString (step.postStatus or 0)} \
             FLEET_ALERT_TRANSITIONS="$leg_dir/transitions.jsonl" \
+            ${
+              lib.optionalString (step ? refuse) (
+                lib.concatStringsSep " " (
+                  [ "FLEET_ALERT_REFUSE=${step.refuse.code}" ]
+                  ++ lib.optional (step.refuse ? after) "FLEET_ALERT_REFUSE_AFTER=${toString step.refuse.after}"
+                  ++ lib.optional (
+                    step.refuse ? title
+                  ) "FLEET_ALERT_REFUSE_TITLE=${lib.escapeShellArg step.refuse.title}"
+                )
+              )
+            } \
             CREDENTIALS_DIRECTORY=${fixtureCredentials} NTFY_TOKEN_FILE=${fixtureCredentials}/alerter-token \
             "$evaluator" > "$leg_dir/run-${i}.log" 2>&1 || code=$?
           after=$(wc -l < "$leg_dir/transitions.jsonl")
@@ -5213,6 +5458,12 @@
             # A post to another topic is listed with that topic first.
             jq -r 'select(.topic != "fleet-heartbeat") | "${i} " + (if .topic == "fleet-alerts" then "" else .topic + " " end) + ([.headers[] | select(startswith("Title: ")) | ltrimstr("Title: ")] | first) + " " + ([.headers[] | select(startswith("Priority: ")) | ltrimstr("Priority: ")] | first)' "${posts}" >> "$leg_dir/actual"
             jq -r 'select(.topic != "fleet-heartbeat") | .message' "${posts}" >> "$leg_dir/messages"
+          ''}
+          ${lib.optionalString (step ? refuse) ''
+            touch "${posts}.refused"
+            tried=$(wc -l < "${posts}.refused")
+            [ "$((tried))" = ${toString step.refuse.times} ] \
+              || miss ${lib.escapeShellArg "${leg.name}: run ${i} had "}"$((tried))"${lib.escapeShellArg " posts refused, expected ${toString step.refuse.times}"}
           ''}
           ${lib.optionalString (step ? requests) ''
             [ "$(grep -c '^REQUEST ${i} ' "$leg_dir/server.log")" = ${toString step.requests} ] \
@@ -5341,6 +5592,123 @@
           fails = m: [
             (m.exited 0 1 0)
             (m.exited 3 1 0)
+          ];
+        };
+        # HTTP 429 (rate limit) handled as another refusal: the run tries every post
+        # and fails.
+        rateRefusalFails = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "rateRefusalFails" "429)" "428)" old.text;
+          });
+          config = checkConfig separateRules;
+          legs = [
+            (
+              separateLeg
+              // {
+                steps = lib.take 1 separateLeg.steps;
+                expect = lib.take 59 separateLeg.expect;
+              }
+            )
+          ];
+          fails = m: [
+            "${separateLeg.name}: run 0 had 25 posts refused, expected 1"
+            (m.exited 0 1 0)
+          ];
+        };
+        # An ntfy that cannot be reached fails the run at once.
+        lostWayFails = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "lostWayFails" "*) left=1 ;;" "*) refused=1 ;;" old.text;
+          });
+          config = realConfig;
+          legs = [ wayLostLeg ];
+          fails = m: [
+            (m.exited 0 1 0)
+            (m.exited 2 1 0)
+            (m.exited 3 1 0)
+          ];
+        };
+        # An ntfy that cannot be reached never fails a run.
+        lostWayForgiven = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "lostWayForgiven" "*) left=1 ;;" "*) ;;" old.text;
+          });
+          config = realConfig;
+          legs = [ wayLostLeg ];
+          fails = m: [ (m.exited 4 0 1) ];
+        };
+        # A refused post that ends the posting.
+        refusedPostEnds = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "refusedPostEnds" "refused=1\n" "refused=1; break\n" old.text;
+          });
+          config = realConfig;
+          legs = [
+            (
+              refusedPostLeg
+              // {
+                steps = lib.take 1 refusedPostLeg.steps;
+                expect = lib.take 1 refusedPostLeg.expect;
+                messages = [ ];
+              }
+            )
+          ];
+          fails = m: [ (m.posts [ ]) ];
+        };
+        # A refused post that is tried in full for ever.
+        refusedForEver = {
+          evaluator = evaluatorWith (
+            mutantTransition "refusedForEver" "def refused_enough: 3;" "def refused_enough: 1000;"
+          );
+          config = realConfig;
+          legs = [ (refusedPostLeg // { steps = lib.take 4 refusedPostLeg.steps; }) ];
+          fails = m: [
+            (m.exited 3 1 0)
+            "${refusedPostLeg.name}: run 3 had 1 posts refused, expected 0"
+            (m.posts [ "0 [FIRING] SystemdUnitRestartLoop magnetite default" ])
+            (m.message "The full text of this alert could not be sent.")
+          ];
+        };
+        # A post without an answer counted as waiting beside others that went
+        # out.
+        sentStillWaits = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "sentStillWaits" "[ -n \"$left\" ] && [ -z \"$sent\" ]"
+                "[ -n \"$left\" ] && [ -n \"$left$sent\" ]"
+                old.text;
+          });
+          config = realConfig;
+          legs = [ (oneUnansweredLeg // { steps = lib.take 3 oneUnansweredLeg.steps; }) ];
+          fails = m: [ (m.exited 2 1 0) ];
+        };
+        # Every instance posted alone.
+        burstUngrouped = {
+          evaluator = evaluatorWith (
+            mutantTransition "burstUngrouped" "def group_above: 3;" "def group_above: 1000;"
+          );
+          config = realConfig;
+          legs = [ (burstLeg // { steps = lib.take 1 burstLeg.steps; }) ];
+          fails = m: [
+            (m.posts (lib.take 2 burstLeg.expect ++ lib.replicate 100 "0 [FIRING] CheckOutgrewItsClass low"))
+            (m.message "100 at once:")
+            (m.message "checks.x86_64-linux.burst-005: median 420.0 s")
+            (m.message "and 95 more, on the dashboard \"Alerts\"")
+          ];
+        };
+        # The posts in the rules' order.
+        urgentLast = {
+          evaluator = evaluatorWith (
+            mutantTransition "urgentLast" "  | sort_by({ high: 0, default: 1, low: 2 }[.priority]);" ";"
+          );
+          config = realConfig;
+          legs = [ (burstLeg // { steps = lib.take 1 burstLeg.steps; }) ];
+          fails = m: [
+            (m.posts [
+              "0 [FIRING] CheckOutgrewItsClass (100) low"
+              "0 [FIRING] HostOOMKill magnetite high"
+              "0 [FIRING] SystemdUnitRestartLoop magnetite default"
+            ])
           ];
         };
         noStateWrite = {
@@ -5876,6 +6244,7 @@
         ++ [
           (legCheck twoDatabaseConfig twoDatabaseLeg)
           (legCheck (checkConfig deployedRules) sizeWindowLeg)
+          (legCheck (checkConfig separateRules) separateLeg)
         ]
         ++ map (legCheck pyriteConfig) [
           laptopSilentLeg
@@ -5904,7 +6273,7 @@
       # are added for them rather than freed elsewhere, as they are for the
       # heartbeat's grace and its two mutants.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1057;
+      fixtureRunBudget = 1106;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;

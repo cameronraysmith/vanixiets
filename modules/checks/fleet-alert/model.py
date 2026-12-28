@@ -24,6 +24,12 @@ run it reported on (or the first run the state saw it missing), with no `for`
 and no host freeze. R9.1's 24 h count runs over posted FIRINGs and failed.log,
 with one AlertBudgetExceeded per 24 h.
 
+More than 3 instances of one rule due for the same kind of post share one,
+which counts once. A post refused for itself 3 times for one kind is replaced by
+one that names the rule only, shared by all of the rule's instances in that
+state. Posts go out by priority, the highest first, and within one
+priority by rule and kind.
+
 Alert transitions: `fired` when an instance's phase becomes firing, which
 records firedAt, and `resolved` when a firing instance resolves or is
 deleted without a RESOLVED post. Each names the rule, the label set as
@@ -38,6 +44,8 @@ import json
 RESOLVE_AFTER = 300
 REPOST_EVERY = 86400
 ABSENT_AFTER = 600
+GROUP_ABOVE = 3
+REFUSED_ENOUGH = 3
 BUDGET_WINDOW = 86400
 BUDGET_FLEET = 10
 BUDGET_HOSTS = {"stibnite": 3, "pyrite": 3}
@@ -203,6 +211,12 @@ def title(kind, alert, host):
     return f"[{word}] {alert}" + (f" {host}" if host else "")
 
 
+def common_host(instances):
+    """The host every instance is on, or an empty string."""
+    hosts = {instance["labels"].get("host_name") or "" for instance in instances}
+    return hosts.pop() if len(hosts) == 1 else ""
+
+
 def iso(seconds):
     return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -239,7 +253,7 @@ def budget_post(state, observations, now):
             {
                 "title": "[FIRING] AlertBudgetExceeded",
                 "priority": "default",
-                "key": {"kind": "budget", "id": "AlertBudgetExceeded"},
+                "key": {"kind": "budget", "ids": ["AlertBudgetExceeded"]},
             }
         ]
     return []
@@ -278,27 +292,36 @@ def transition(state, observations, now, rules):
             state["hosts"][host] = now
     for host in (rule_named(rules, "RuleSignalMissing") or {}).get("alwaysOn") or []:
         state["hosts"].setdefault(host, now)
-    posts = []
+    due = {}
     for iid in ids:
         instance = instances.get(iid)
         if instance is None or frozen(instance["alert"], instance["labels"], database_of(instance), observations, rules):
             continue
         kind = post_kind(instance, now)
         if kind is not None:
+            refused = instance.get("refused") or {"kind": None, "times": 0}
+            replaced = refused["kind"] == kind and refused["times"] >= REFUSED_ENOUGH
+            due.setdefault((instance["alert"], kind, replaced), []).append(iid)
+    posts = []
+    for (alert, kind, replaced), members in sorted(due.items()):
+        together = len(members) > GROUP_ABOVE and not replaced
+        for chosen in [members] if together or replaced else [[iid] for iid in members]:
+            first = instances[chosen[0]]
+            if replaced:
+                place = ""
+            elif alert == "StoreQueryFailing" and not together:
+                # It names its database where a host would stand.
+                place = first["labels"]["database"]
+            else:
+                place = common_host([instances[iid] for iid in chosen])
             posts.append(
                 {
-                    # StoreQueryFailing names its database where a host would stand.
-                    "title": title(
-                        kind,
-                        instance["alert"],
-                        (instance["labels"].get("database") if instance["alert"] == "StoreQueryFailing" else None)
-                        or instance["labels"].get("host_name")
-                        or "",
-                    ),
-                    "priority": PRIORITY.get(instance["severity"], "default"),
-                    "key": {"kind": kind, "id": iid},
+                    "title": title(kind, alert, place) + (f" ({len(chosen)})" if together else ""),
+                    "priority": PRIORITY.get(first["severity"], "default"),
+                    "key": {"kind": kind, "ids": chosen},
                 }
             )
+    posts.sort(key=lambda post: ["high", "default", "low"].index(post["priority"]))
     events = []
     for iid in ids:
         before = state_before.get(iid)
@@ -315,19 +338,30 @@ def transition(state, observations, now, rules):
 def mark_posted(state, post):
     state = normalize(state)
     at = state["lastRun"]
-    kind, iid = post["key"]["kind"], post["key"]["id"]
+    kind, ids = post["key"]["kind"], post["key"]["ids"]
     if kind in ("firing", "repost"):
-        instance = state["instances"].get(iid)
-        if instance is not None:
+        told = [state["instances"][iid] for iid in ids if iid in state["instances"]]
+        for instance in told:
             if instance["firingPostedAt"] is None:
                 instance["firingPostedAt"] = at
             instance["lastPostedAt"] = at
-            if instance["severity"] != "info":
-                state["firings"].append(
-                    {"at": at, "alert": instance["alert"], "host": instance["labels"].get("host_name") or ""}
-                )
+            instance.pop("refused", None)
+        if told and told[0]["severity"] != "info":
+            state["firings"].append({"at": at, "alert": told[0]["alert"], "host": common_host(told)})
     elif kind == "resolved":
-        state["instances"].pop(iid, None)
+        for iid in ids:
+            state["instances"].pop(iid, None)
     elif kind == "budget":
         state["budgetPostedAt"] = at
+    return state
+
+
+def mark_refused(state, post):
+    state = normalize(state)
+    kind = post["key"]["kind"]
+    for iid in post["key"]["ids"]:
+        if iid in state["instances"]:
+            before = state["instances"][iid].get("refused") or {"kind": None, "times": 0}
+            times = before["times"] if before["kind"] == kind else 0
+            state["instances"][iid]["refused"] = {"kind": kind, "times": times + 1}
     return state

@@ -1,18 +1,21 @@
 """Property test: transition.jq equals model.py.
 
-Hypothesis generates timelines of runs: the time step, the databases whose
-queries failed (storeErrors, over fleet and devloop), the hosts reporting
-system_memory_usage_bytes, each rule's firing hosts, and the index of the
-first post that fails in that run (the posts before it succeed, as the
-evaluator posts in order and stops at a failure). One jq process folds each
-whole timeline through transition and mark_posted; the model does the same;
-posts, events and state must be equal at every run. Further properties,
-written from the timeline alone, hold both to posting a RESOLVED only once
-an instance has been absent and unfrozen for 5 min, to leaving fleet's posts
-unchanged by a devloop failure, and to one StoreQueryFailing per failing
-database. The test is derandomized,
-with no example database and no deadline, so it is a pure function of its
-source and cannot flake the merge queue.
+Hypothesis generates timelines of runs. Each run has the time step, the
+databases whose queries failed (storeErrors, over fleet and devloop) and the
+hosts reporting system_memory_usage_bytes. It also has each rule's firing hosts,
+the firing units of a rule that has up to eight at once, and the index of the
+first post that fails. The posts before that one succeed. That one is refused for
+itself and the later ones succeed too, or it and the rest are not tried. One jq process folds each whole timeline through transition and
+mark_posted, and the model does the same. Posts, events and state must be equal
+at every run.
+
+Further properties are written from the timeline alone and hold both. A RESOLVED
+is posted only once an instance has been absent and unfrozen for 5 min. A devloop
+failure leaves fleet's posts unchanged. Each failing database has one
+StoreQueryFailing. The test is derandomized, with no example database and no
+deadline, so it is a pure function of its source and cannot flake the merge
+queue.
+
 FLEET_ALERT_JQ_LIB names a directory holding transition.jq.
 """
 
@@ -27,6 +30,7 @@ import model
 
 JQ_LIB = os.environ["FLEET_ALERT_JQ_LIB"]
 HOSTS = ["magnetite", "stibnite"]
+UNITS = [f"u{n}" for n in range(8)]
 T0 = 1793102400
 
 
@@ -48,13 +52,15 @@ def rule(alert, seconds, severity, database="fleet"):
 
 # Crit, Warn, Info and Told on fleet, Told an info rule with a text for its
 # end, Dev on devloop; StoreQueryFailing has no
-# database of its own, as in rules.nix.
+# database of its own, as in rules.nix. Burst's instances name a unit, and one
+# or two hosts.
 RULES = [
     rule("Crit", 0, "critical"),
     rule("Warn", 120, "warning"),
     rule("Info", 0, "info"),
     {**rule("Told", 0, "info"), "annotations": {"summary": "Told", "resolved": "over"}},
     rule("Dev", 60, "critical", "devloop"),
+    rule("Burst", 0, "warning"),
     {
         "alert": "StoreQueryFailing",
         "for": 180,
@@ -73,10 +79,12 @@ include "transition";
 . as $timeline
 | reduce $timeline.steps[] as $s ({state: null, posts: [], events: []};
     (.state | transition($s.observations; $s.now; $timeline.rules)) as $r
-    | .posts += [$r.posts | map({title, priority, kind: .key.kind, id: .key.id})]
+    | .posts += [$r.posts | map({title, priority, kind: .key.kind, ids: .key.ids})]
     | .events += [$r.events]
-    | .state = (reduce ($r.posts | if $s.failAt == null then . else .[:$s.failAt] end)[] as $p
-                ($r.state; mark_posted($p))))
+    | .state = (reduce ($r.posts | to_entries[]) as $p ($r.state;
+                if $s.failAt == null or $p.key < $s.failAt or ($s.refuses and $p.key > $s.failAt) then mark_posted($p.value)
+                elif $s.refuses and $p.key == $s.failAt then mark_refused($p.value)
+                else . end)))
 """
 
 INSTANCE_FIELDS = (
@@ -91,6 +99,7 @@ INSTANCE_FIELDS = (
     "firingPostedAt",
     "lastPostedAt",
     "firedAt",
+    "refused",
 )
 
 
@@ -117,6 +126,7 @@ def build(steps):
             {
                 "now": now,
                 "failAt": step["failAt"],
+                "refuses": step["refuses"],
                 "observations": {
                     "storeErrors": step["storeErrors"],
                     "reporting": step["reporting"],
@@ -124,6 +134,12 @@ def build(steps):
                     "results": {
                         alert: [{"labels": {"host_name": host}, "value": "1"} for host in hosts]
                         for alert, hosts in step["results"].items()
+                    }
+                    | {
+                        "Burst": [
+                            {"labels": {"host_name": HOSTS[n % step["spread"]], "unit": UNITS[n]}, "value": "1"}
+                            for n in step["burst"]
+                        ]
                     },
                     "failedLog": [],
                 },
@@ -153,13 +169,15 @@ def run_model(timeline):
         events.append(happened)
         posts.append(
             [
-                {"title": p["title"], "priority": p["priority"], "kind": p["key"]["kind"], "id": p["key"]["id"]}
+                {"title": p["title"], "priority": p["priority"], "kind": p["key"]["kind"], "ids": p["key"]["ids"]}
                 for p in planned
             ]
         )
-        succeeded = planned if step["failAt"] is None else planned[: step["failAt"]]
-        for post in succeeded:
-            state = model.mark_posted(state, post)
+        for at, post in enumerate(planned):
+            if step["failAt"] is None or at < step["failAt"] or (step.get("refuses") and at > step["failAt"]):
+                state = model.mark_posted(state, post)
+            elif step.get("refuses") and at == step["failAt"]:
+                state = model.mark_refused(state, post)
     return {"posts": posts, "events": events, "state": project(state)}
 
 
@@ -171,7 +189,10 @@ step_strategy = st.fixed_dictionaries(
         "results": st.fixed_dictionaries(
             {name: st.lists(st.sampled_from(HOSTS), unique=True) for name in RULE_NAMES}
         ),
+        "burst": st.one_of(st.just([]), st.lists(st.integers(0, 7), unique=True), st.just(list(range(8)))),
+        "spread": st.sampled_from([1, 1, 2]),
         "failAt": st.one_of(st.none(), st.integers(min_value=0, max_value=3)),
+        "refuses": st.booleans(),
     }
 )
 
@@ -303,7 +324,7 @@ def unobserved_resolves(timeline, posts):
                 if now - since[iid] >= model.RESOLVE_AFTER:
                     due[iid] = True
         found += [
-            f"run {index}: {post['title']}" for post in planned if post["kind"] == "resolved" and not due[post["id"]]
+            f"run {index}: {post['title']}" for post in planned if post["kind"] == "resolved" and not all(due.get(iid, True) for iid in post["ids"])
         ]
     return found
 
@@ -346,7 +367,7 @@ def without_devloop_failures(timeline):
 
 
 def on_fleet(post):
-    alert, entries = json.loads(post["id"])
+    alert, entries = json.loads(post["ids"][0])
     return alert in FLEET_RULE_NAMES or (
         alert == "StoreQueryFailing" and entries == [{"key": "database", "value": "fleet"}]
     )
@@ -395,15 +416,15 @@ def test_store_query_failing_is_keyed_by_database(steps):
             post
             for posts in got["posts"]
             for post in posts
-            if post["kind"] != "budget" and json.loads(post["id"])[0] == "StoreQueryFailing"
+            if post["kind"] != "budget" and json.loads(post["ids"][0])[0] == "StoreQueryFailing"
         ]
-        ids = {post["id"] for post in failing}
+        ids = {iid for post in failing for iid in post["ids"]}
         ids |= {iid for iid, inst in got["state"]["instances"].items() if inst["alert"] == "StoreQueryFailing"}
         assert ids <= allowed, f"{name}: StoreQueryFailing instances {sorted(ids - allowed)}"
         titles = [
             post["title"]
             for post in failing
-            if not post["title"].endswith(" StoreQueryFailing " + json.loads(post["id"])[1][0]["value"])
+            if not post["title"].endswith(" StoreQueryFailing " + json.loads(post["ids"][0])[1][0]["value"])
         ]
         assert not titles, f"{name}: StoreQueryFailing titles without their database {titles}"
 
@@ -504,7 +525,49 @@ include "transition";
     ]
 
 
+def test_burst():
+    """A hundred instances at once are one post under ntfy's limit, behind the critical one; three are three.
+
+    A critical rule's post names every subject that fits.
+    """
+
+    def run_of(units, value="7", crits=1, name="h{:03}"):
+        observations = {
+            "storeErrors": [], "reporting": [*HOSTS, *(name.format(n) for n in range(crits))], "presence": {}, "failedLog": [],
+            "results": {
+                "Burst": [{"labels": {"host_name": "magnetite", "job": "node", "unit": f"u{n:03}"}, "value": value} for n in range(units)],
+                "Crit": [{"labels": {"host_name": name.format(n), "disk": "root"}, "value": "1"} for n in range(crits)],
+            },
+        }
+        program = 'include "transition"; . as $i | null | transition($i.o; $i.now; $i.rules) | .posts'
+        done = subprocess.run(
+            ["jq", "-c", "-L", JQ_LIB, program],
+            input=json.dumps({"o": observations, "now": T0, "rules": RULES}), capture_output=True, text=True, check=True,
+        )
+        return json.loads(done.stdout)
+
+    crit, burst = run_of(100)
+    assert (crit["title"], burst["title"]) == ("[FIRING] Crit h000", "[FIRING] Burst magnetite (100)")
+    assert burst["message"].split("\n") == [
+        "Burst", "100 at once:", *(f"magnetite u{n:03}: 7" for n in range(5)),
+        "and 95 more, on the dashboard \"Alerts\"",
+    ]
+    assert len(burst["key"]["ids"]) == 100
+    assert [post["title"] for post in run_of(3)[1:]] == ["[FIRING] Burst magnetite"] * 3
+    longest = run_of(100, "é\n" * 5000)[1]["message"]
+    assert len(longest.encode()) < 3000 and longest.count("\n") == 7, len(longest.encode())
+    assert run_of(0, crits=7)[0]["message"].split("\n") == [
+        "Crit", "7 at once:", ", ".join(f"h{n:03} root" for n in range(7)),
+    ]
+    cut = run_of(0, crits=400, name="é" * 10 + "{:03}")[0]["message"]
+    *_, names, more = cut.split("\n")
+    shown = names.count(",") + 1
+    assert 3700 < len(cut.encode()) <= 4096 and more == f'and {400 - shown} more, on the dashboard "Alerts"', (len(cut.encode()), more)
+
+
 if __name__ == "__main__":
+    test_burst()
+    print("ok: a burst of one rule is one post that names the first five and how many more, behind the critical one")
     test_transition_matches_model()
     print("ok: transition.jq equals the reference model on every generated timeline")
     test_events_cases()

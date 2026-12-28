@@ -22,9 +22,16 @@
 # min, then posts each alert through ntfy-send to the configured topic;
 # ntfy-send reads the alerter token from NTFY_TOKEN_FILE. The evaluator
 # records each successful post with mark_posted, writing the state through a
-# temporary file and a rename. No post starts after postDeadlineSec, and a
-# failed post fails the run, so the notifier reports it and the next run
-# retries what is unposted. A run whose heartbeat fails posts nothing else and
+# temporary file and a rename. The next run retries what is unposted.
+# - HTTP 429 (rate limit), or postDeadlineSec, ends the posting. After
+#   any other failure the rest is still sent.
+# - What these or a post without an answer leave unsent does not fail the run
+#   at once, because its failure notice would join the burst, and a deploy cuts
+#   the way to ntfy for seconds. The run fails once posts have waited
+#   heartbeatGraceSec in runs that sent none.
+# - A post that ntfy refuses for itself (another 4xx) fails the run; after a
+#   few refusals transition.jq puts one in its place that ntfy can take.
+# A run whose heartbeat fails posts nothing else and
 # fails only once heartbeatGraceSec passed without an accepted one. A relay or
 # a network that restarts therefore does not fail the unit, and one that stays
 # away fails it well before the dead-man's 10 min window is empty. A run with a
@@ -160,6 +167,9 @@ let
         failed_log=$(setting failedLog)
         heartbeat_file=$(setting heartbeatFile)
         heartbeat_grace=$(setting heartbeatGraceSec)
+        # When a run first sent none of the posts it had; gone after one that
+        # sent some or left none.
+        waiting_file=$state_file.waiting
 
         work=$(mktemp -d)
         trap 'rm -rf "$work"' EXIT
@@ -399,22 +409,52 @@ let
         fi
         echo "$now" > "$heartbeat_file"
 
+        sent=
+        refused=
+        left=
         while IFS= read -r post; do
           if [ "$SECONDS" -ge "$post_deadline" ]; then
-            echo "fleet-alert: post deadline of ''${post_deadline}s reached; unposted transitions stay pending" >&2
-            exit 1
+            echo "fleet-alert: post deadline of ''${post_deadline}s reached; the rest waits for the next run" >&2
+            left=1
+            break
           fi
-          if ! ${ntfySend} "$(jq -r .message <<< "$post")" "$(jq -r .topic <<< "$post")" \
-            -H "Title: $(jq -r .title <<< "$post")" -H "Priority: $(jq -r .priority <<< "$post")"; then
-            printf 'fleet-alert: post failed: %s\n' "$(jq -r .title <<< "$post")" >&2
-            exit 1
+          title=$(jq -r .title <<< "$post")
+          if status=$(${ntfySend} "$(jq -r .message <<< "$post")" "$(jq -r .topic <<< "$post")" \
+            -H "Title: $title" -H "Priority: $(jq -r .priority <<< "$post")" -o /dev/null -w '%{http_code}'); then
+            jq -L "$jqlib" --argjson post "$post" 'include "transition"; mark_posted($post)' "$state_file" | save_state
+            sent=1
+            continue
           fi
-          jq -L "$jqlib" --argjson post "$post" 'include "transition"; mark_posted($post)' "$state_file" | save_state
+          printf 'fleet-alert: post failed (HTTP %s): %s\n' "''${status:-none}" "$title" >&2
+          case "$status" in
+            429)
+              left=1
+              break
+              ;;
+            4??)
+              refused=1
+              jq -L "$jqlib" --argjson post "$post" 'include "transition"; mark_refused($post)' "$state_file" | save_state
+              ;;
+            *) left=1 ;;
+          esac
         done < <(jq -c '.posts[]' "$work/result.json")
 
         if [ "$store_errors" != '[]' ]; then
           printf 'fleet-alert: the store did not answer queries on %s; the instances on them are frozen\n' \
             "$(jq -r 'join(", ")' <<< "$store_errors")" >&2
+        fi
+        if [ -n "$left" ] && [ -z "$sent" ]; then
+          [ -s "$waiting_file" ] || echo "$now" > "$waiting_file"
+          waited=$((now - $(< "$waiting_file")))
+          echo "fleet-alert: posts have waited for ''${waited}s" >&2
+          if [ "$waited" -ge "$heartbeat_grace" ]; then
+            exit 1
+          fi
+        else
+          rm -f "$waiting_file"
+        fi
+        if [ -n "$refused" ]; then
+          exit 1
         fi
       '';
     };

@@ -342,6 +342,11 @@ Every step is the operator's, and each merge lands through a pull request; run e
 
 An alert's title is `[FIRING] <alert> <host>` or `[RESOLVED] <alert> <host>`; an alert that carries no host, such as `RuleSignalMissing` for a whole selector, `AlertBudgetExceeded`, `WeeklyPipelineTest` or `PullRequestQueueWaitBurn`, has no host in its title, and `StoreQueryFailing` names the database that stopped answering in the host's place, as in `[FIRING] StoreQueryFailing devloop`.
 Its priority follows the rule's severity: `high` for `critical`, `default` for `warning`, `low` for `info`.
+
+When more than 3 instances of one rule fire or end at once, they share one post.
+Its title ends with their number, as in `[FIRING] SystemdUnitFailed magnetite (7)`, and its text has the first 5, or for a `critical` rule all names that fit.
+When ntfy refuses the text of an alert 3 times, a post that names only the rule takes its place.
+
 An alert fires after its condition has held on every evaluation for the rule's `for`, and resolves after the condition has been absent for 5 minutes of unfrozen evaluations.
 Time spent frozen does not count as absence: after the store stopped answering on an alert's database, or after a host's silence, an alert resolves only 5 minutes after the first unfrozen evaluation that no longer sees its condition.
 A `critical` alert that stays firing is posted again once every 24 hours; a `warning` alert is never posted again while it fires; an `info` alert posts a `RESOLVED` only where its rule has a text for it, as `MainTextFindings` does.
@@ -456,7 +461,7 @@ nix eval --json .#nixosConfigurations.<host>.config.services.observability-notif
 - `FAILED <unit> on <host>` means the unit entered the failed state and a new failure episode began.
 - `RESOLVED <unit> on <host>` means the same unit has since started again, or exited successfully, and the episode is over.
 
-A `FAILED fleet-alert.service on magnetite` means a run could not post an alert, reached its post deadline, or could not post its heartbeat and none was accepted for 3 min; `sudo journalctl -u fleet-alert -n 50 --no-pager` on magnetite names the post.
+A `FAILED fleet-alert.service on magnetite` means that ntfy refused the text of an alert, or that for 3 min it accepted no heartbeat or none of the waiting alerts. `sudo journalctl -u fleet-alert -n 50 --no-pager` on magnetite names the post.
 A deploy that restarts the store, the mesh or ntfy fails the evaluator run that falls inside the restart, as on 2026-10-25, when a deploy of magnetite stopped the store and ZeroTier for about 20 s and a deploy of cinnabar stopped ntfy and ZeroTier for about 17 s; one failed run during such a deploy, followed by a passing run a minute later, is the deploy, not a fault, but its `FAILED` notice may never arrive, because the notifier cannot post while the mesh or ntfy is down and the switch clears the failed instance.
 A deploy's switch can also stop a timer's run in flight: on 2026-11-06 magnetite's deploy stopped a `fleet-alert.service` run (`code=killed, status=15/TERM`), which posted `FAILED fleet-alert.service on magnetite`, and the next run 12 s later posted its `RESOLVED`; this happened once in 25 magnetite deploys over 14 days (CAM-85).
 After a deploy, look for notices that were never posted with `sudo journalctl -u 'observability-notify@*' --since '<deploy start>' --no-pager`; a `Failed with result` line marks one.
