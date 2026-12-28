@@ -1000,6 +1000,9 @@ in
               "greptimedb-schema.service"
               "zerotierone.service"
             ];
+            # A switch would otherwise stop the run in progress and so fail
+            # it. The timer's next run has the new unit.
+            restartIfChanged = false;
             environment = {
               FLEET_ALERT_CONFIG = "${evaluatorConfig}";
               NTFY_TOKEN_FILE = "%d/alerter-token";

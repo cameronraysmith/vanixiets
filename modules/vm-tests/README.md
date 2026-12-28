@@ -57,6 +57,7 @@ nix build .#vmTests.x86_64-linux.zerotier-control-port        # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh-partition         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-deployer               # Pyrite, kvm
@@ -315,6 +316,16 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
+
+### `fleet-alert-switch`
+
+`fleet-alert-switch`, a medium test not yet measured, runs the unit and the timer of `flake.modules.nixos.fleet-alert` in one VM.
+The program in the unit is the test's own; it takes 20 s and records when it begins and ends.
+The test switches to a system with another program while a run is in progress.
+It establishes:
+- that the run ends by itself and with success;
+- that the next minute runs the new program;
+- that a switch kills the run when the unit has no `restartIfChanged = false`.
 
 ### `ntfy-restart`
 

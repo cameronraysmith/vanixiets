@@ -37,6 +37,10 @@
         vm-test-evaluates-devloop-ingest-reconcile.class = "small";
         vm-test-evaluates-fleet-convergence.class = "small";
         vm-test-evaluates-fleet-deployer.class = "small";
+        vm-test-evaluates-fleet-alert-switch = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-fleet-ingress.class = "small";
         vm-test-evaluates-fleet-ingress-login-fingerprint-uncaptured.class = "small";
         vm-test-evaluates-fleet-ingress-outage.class = "small";
