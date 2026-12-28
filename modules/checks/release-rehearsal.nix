@@ -248,7 +248,12 @@
             python3 ${githubStub} "$TMPDIR/requests.jsonl" "$TMPDIR/port" "$TMPDIR/pull.json" &
             stub_pid=$!
             trap 'kill "$stub_pid"' EXIT
-            for _ in $(seq 100); do [ -s "$TMPDIR/port" ] && break; sleep 0.1; done
+            # Python alone can take longer than ten seconds on a busy builder.
+            for _ in $(seq 600); do
+              [ -s "$TMPDIR/port" ] && break
+              kill -0 "$stub_pid" 2>/dev/null || break
+              sleep 0.1
+            done
             [ -s "$TMPDIR/port" ] || { echo "github stub did not start" >&2; exit 1; }
             touch "$TMPDIR/requests.jsonl"
 
