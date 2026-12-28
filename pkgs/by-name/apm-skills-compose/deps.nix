@@ -38,15 +38,20 @@ let
   # unaffected.
   listedRepos = {
     "obra/superpowers".withheld = [ ];
-    # Both are one-time installers of a Claude Code SessionStart hook that runs
-    # a curl-driven script on every session: autosync-ic-skills rewrites
-    # .claude/skills from skills.internetcomputer.org, autoupgrade-icp-cli
-    # upgrades the icp and ic-wasm binaries. The skills are pinned here instead,
-    # and icp, ic-wasm and mops come from pkgs/by-name/icp-cli-bin, ic-wasm-bin
-    # and mops-bin.
+    # autosync-ic-skills and autoupgrade-icp-cli are one-time installers of a
+    # Claude Code SessionStart hook that runs a curl-driven script on every
+    # session: the first rewrites .claude/skills from
+    # skills.internetcomputer.org, the second upgrades the icp and ic-wasm
+    # binaries. The skills are pinned here instead, and icp, ic-wasm and mops
+    # come from pkgs/by-name/icp-cli-bin, ic-wasm-bin and mops-bin.
+    # motoko-commandments asks to be loaded for all Motoko work. There it
+    # starts three verifying agents for every migration and moves a project
+    # from moc 1 to moc 2 first. Its rule on parentheses contradicts
+    # writing-motoko, which is delivered.
     "dfinity/icskills".withheld = [
       "autosync-ic-skills"
       "autoupgrade-icp-cli"
+      "motoko-commandments"
     ];
     "namespacelabs/agent-skills".withheld = [ "devboxes" ];
   };
