@@ -3,6 +3,8 @@
 # restartIfChanged and no TimeoutStartSec or TimeoutSec up to 5 minutes.
 # systemd gives a oneshot no limit of its own. With `restartIfChanged = false`
 # a run goes on through the switch, and the timer's next one has the new unit.
+# A job that is not running is started by a switch only when an active target
+# wants it, whatever restartIfChanged says.
 # The jobs in `fromNixpkgs` are let through, so a switch can still wait for one.
 # checks.x86_64-linux.timed-job-restarts runs the rule on fixtures.
 { lib, ... }:
