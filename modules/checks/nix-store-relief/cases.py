@@ -49,16 +49,17 @@ class World:
             with open(self.path(f"disk.{suffix}"), "w") as f:
                 f.write(row)
 
-    def tick(self, leaves=None, code=0, minutes=1, body=None):
+    def tick(self, leaves=None, code=0, minutes=1, body=None, limit=60):
         """One run of the minute, whose collection leaves the disk `leaves`
-        percent full and exits with `code`."""
+        percent full and exits with `code`. It is stopped after `limit`
+        seconds of real time, which only a hanging one may reach."""
         self.now += minutes * 60
         dataset, pool = self.rows(leaves) if leaves is not None else (None, None)
         keep = "" if leaves is None else f"printf '%s' '{dataset}' > $DISK.set; printf '%s' '{pool}' > $DISK.pool\n"
         self.script("gc", f"echo \"$@\" >> $DISK.runs\n{body or ''}\n{keep}exit {code}")
         subprocess.run(
             [sys.executable, self.program, "--hold-file", self.path("hold"), "check", "--above", "85", "--below", "80",
-             "--settle", "0", "--run-limit", "1", "--gc-lock", self.path("gc.lock"), "--state", self.path("state"),
+             "--settle", "0", "--run-limit", str(limit), "--gc-lock", self.path("gc.lock"), "--state", self.path("state"),
              "--metrics", self.path("metrics"), "--now", str(self.now), "--", self.path("gc"), "--keep-recent", "6h"],
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             env=os.environ | {"PATH": self.path("bin") + ":" + os.environ["PATH"], "DISK": self.path("disk")},
@@ -176,7 +177,7 @@ def after_failure(w):
 def endless(w):
     """A collection past its limit is stopped and failed."""
     w.fill(88)
-    w.tick(body="exec sleep 60")
+    w.tick(body="exec sleep 60", limit=1)
     expect("result", w.result(), "failed")
 
 

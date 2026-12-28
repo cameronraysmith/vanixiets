@@ -122,7 +122,6 @@ def collecting(lock_path):
 class Relief:
     def __init__(self, args):
         self.args = args
-        self.skew = args.now - time.time() if args.now else 0
         self.state = {
             "start": 0, "end": 0, "result": "none", "blocked": None,
             "before": {}, "after": {}, "helped": [], "samples": [],
@@ -130,7 +129,7 @@ class Relief:
         self.held_until = 0
 
     def now(self):
-        return time.time() + self.skew
+        return time.time() if self.args.now is None else self.args.now
 
     def sample(self, disk):
         samples = [s for s in self.state["samples"] if s[0] > self.now() - RATE_WINDOW]
@@ -276,7 +275,7 @@ def main():
     check.add_argument("--gc-lock", default="/nix/var/nix/gc.lock")
     check.add_argument("--state", required=True)
     check.add_argument("--metrics", required=True)
-    check.add_argument("--now", type=float, help="the time to take as now, for tests")
+    check.add_argument("--now", type=float, help="the time it is throughout the run, for tests")
     check.add_argument("gc", nargs="+", help="the collection to run")
     holding = commands.add_parser("hold")
     holding.add_argument("hours", type=float)
