@@ -140,6 +140,9 @@
 #   signalWithoutReason, signalStale and signalWatchedToo must each fail.
 # - audienceClause: a rule for agents is not critical, has no window and sets
 #   a time after which its alert is posted to a person; no other rule sets one.
+# - factsClause: every rule states `subjectPrivate` and `endsByClock` in the
+#   rules file; one whose labels name a user, a login or a key says so, and an
+#   expression holds the span its rule states.
 # - mainRulesClause: the rules about main are warnings, but for
 #   MainTextFindings, which is quieter, and each has a text for its end.
 # - releaseRulesClause: ReleaseAwaited posts at
@@ -3343,6 +3346,108 @@
           touch "$out"
         '';
 
+      # The labels an expression answers with, as far as its text names them.
+      # Of SQL, the columns of its outermost selects; of PromQL, the labels it
+      # groups by or sets.
+      labelsNamed =
+        r:
+        let
+          text = lib.concatStrings (
+            lib.imap0 (i: part: if lib.mod i 2 == 0 then part else "") (lib.splitString "'" r.expr)
+          );
+          outermost =
+            (lib.foldl'
+              (
+                acc: part:
+                if part == [ "(" ] then
+                  acc // { depth = acc.depth + 1; }
+                else if part == [ ")" ] then
+                  acc // { depth = acc.depth - 1; }
+                else if acc.depth == 0 then
+                  acc // { text = acc.text + part; }
+                else
+                  acc
+              )
+              {
+                depth = 0;
+                text = "";
+              }
+              (builtins.split "([()])" text)
+            ).text;
+          columnsOf = select: lib.splitString "," (builtins.head (lib.splitString " FROM " select));
+          nameOf =
+            column:
+            lib.last (lib.splitString " " (builtins.replaceStrings [ "\"" "." ] [ "" " " ] (lib.trim column)));
+          groups = lib.concatMap lib.flatten (
+            lib.filter builtins.isList (builtins.split "by \\(([^)]*)\\)|label_replace\\(" r.expr)
+          );
+        in
+        if r.language or "promql" == "sql" then
+          map nameOf (lib.concatMap columnsOf (lib.tail (lib.splitString "SELECT " outermost)))
+        else
+          map lib.trim (lib.concatMap (lib.splitString ",") (lib.filter (g: g != null) groups))
+          ++ builtins.attrNames (fixtures.series.${r.alert} or { });
+      namesSomebody =
+        label: builtins.match ".*(user|account|login|fingerprint|key|person|actor).*|by" label != null;
+      privateUnsaid = lib.filter (
+        r: r ? expr && !r.subjectPrivate && lib.any namesSomebody (labelsNamed r)
+      );
+      # Rules whose expression does not hold the span they state.
+      spanAlone = lib.filter (
+        r:
+        r.endsByClock or null != null
+        && !(r ? window)
+        && !lib.any (form: lib.hasInfix form r.expr) (
+          [ "[${r.endsByClock}]" ]
+          ++ lib.optionals (lib.hasSuffix "h" r.endsByClock) (
+            let
+              hours = lib.toInt (lib.removeSuffix "h" r.endsByClock);
+            in
+            [
+              "INTERVAL '${toString hours} hours'"
+              "< ${toString (hours * 3600)}"
+            ]
+          )
+        )
+      );
+      factsClause =
+        let
+          planted = change: [ ((ruleNamed "HostOOMKill") // change) ];
+          names = map (r: r.alert);
+        in
+        assert lib.assertMsg (lib.all (
+          r: r ? subjectPrivate && r ? endsByClock
+        ) deployedRules) "fleet-alert: the rules file leaves out subjectPrivate or endsByClock for a rule";
+        assert lib.assertMsg (privateUnsaid rules.rules == [ ])
+          "fleet-alert: these rules' labels name a user, a login or a key, and they do not say so with subjectPrivate: ${toString (names (privateUnsaid rules.rules))}";
+        assert lib.assertMsg (spanAlone rules.rules == [ ])
+          "fleet-alert: these rules' expressions do not hold their endsByClock: ${toString (names (spanAlone rules.rules))}";
+        assert lib.assertMsg (
+          lib.all (r: privateUnsaid [ (r // { subjectPrivate = false; }) ] != [ ]) (
+            lib.filter (r: r.subjectPrivate) rules.rules
+          )
+          && lib.length (lib.filter (r: r.subjectPrivate) rules.rules) > 0
+        ) "fleet-alert: a rule whose subjectPrivate is taken away is accepted";
+        assert lib.assertMsg (
+          privateUnsaid (planted {
+            expr = "sum by (host_name, user) (planted)";
+          }) != [ ]
+          &&
+            privateUnsaid (planted {
+              language = "sql";
+              expr = "SELECT host, concat(account) AS value FROM (SELECT account FROM t)";
+            }) == [ ]
+        ) "fleet-alert: the labels an expression names are misread";
+        assert lib.assertMsg (
+          spanAlone (planted {
+            endsByClock = "11m";
+          }) != [ ]
+        ) "fleet-alert: an endsByClock changed alone is accepted";
+        pkgs.runCommand "fleet-alert-facts-clause" { } ''
+          echo "ok: every rule says whether its labels name somebody and whether it ends by the clock"
+          touch "$out"
+        '';
+
       # What a rule may not say of whom it is for.
       audienceClause =
         let
@@ -3355,12 +3460,22 @@
                   expr = "planted";
                   for = "5m";
                   severity = "warning";
+                  subjectPrivate = false;
+                  endsByClock = null;
                 }
                 // change
               )
             )).success;
           agents = {
             audience = "agents";
+          };
+          morning = {
+            window = {
+              daily = true;
+              start = "09:00";
+              end = "09:05";
+            };
+            endsByClock = "5m";
           };
           refused = {
             unknownAudience.audience = "nobody";
@@ -3374,7 +3489,12 @@
               tellPersonAfter = "0m";
             };
             windowForAgents = agents // {
-              window.daily = true;
+              inherit (morning) window endsByClock;
+            };
+            privateUnsaid.subjectPrivate = null;
+            endUnsaid.endsByClock = "a while";
+            windowOfAnotherLength = morning // {
+              endsByClock = "10m";
             };
             waitForPerson.tellPersonAfter = "24h";
             tellNowForPerson.tellNow = "planted > 1";
@@ -3383,6 +3503,7 @@
         in
         assert lib.assertMsg (lib.all accepted [
           { }
+          morning
           agents
           (
             agents
@@ -3399,6 +3520,8 @@
             // {
               alert = "Planted";
               severity = "info";
+              subjectPrivate = false;
+              endsByClock = null;
             }
           )).tellPersonAfter == "24h"
         ) "fleet-alert: a rule for agents tells a person after 24 h where it names no time";
@@ -6827,6 +6950,7 @@
                   mainRulesClause
                   signalsClause
                   audienceClause
+                  factsClause
                   ;
               };
             }
@@ -6852,6 +6976,7 @@
               test -e ${mainRulesClause}
               test -e ${signalsClause}
               test -e ${audienceClause}
+              test -e ${factsClause}
               touch "$out"
             '';
       };

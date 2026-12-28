@@ -539,6 +539,27 @@ in
         "${byExit} or ((${relaunched}) and on (host_name, launchd_label) increase(launchd_job_runs_total[30m]) > 0 unless on (host_name, launchd_label) (${restartedOnce}))";
 
       # A window opens on one ISO weekday, or on every day with `daily`.
+      windowSpan =
+        window:
+        let
+          minutes =
+            time:
+            let
+              part = map lib.toIntBase10 (lib.splitString ":" time);
+            in
+            builtins.head part * 60 + builtins.elemAt part 1;
+        in
+        "${toString (minutes window.end - minutes window.start)}m";
+      # "12h" as an SQL interval holds it.
+      sqlSpan = span: "${toString (seconds span / 3600)} hours";
+
+      # Every rule states two facts for whoever shows its alerts elsewhere.
+      # `subjectPrivate`: its labels name a person, a login or a key.
+      # `endsByClock`: the span it looks back over, or its window's length,
+      # where its alert ends because that time has passed. It is null where an
+      # end means that the condition is gone, in one arm of the expression at
+      # least. The expression takes its span from this field.
+      #
       # `audience` says who gets a rule's alerts: a person, by a post, or the
       # agents that work on the fleet, for whom an alert is only a row in
       # devloop.alert_event. Such an alert is posted to a person once it has
@@ -552,6 +573,16 @@ in
         assert lib.assertMsg (
           !(r ? window) || (r.window ? weekday) != (r.window.daily or false)
         ) "fleetAlertRules: ${r.alert}'s window must name one weekday or set daily, not both or neither";
+        assert lib.assertMsg (builtins.isBool (r.subjectPrivate or null))
+          "fleetAlertRules: ${r.alert} must say with subjectPrivate whether its labels name a person, a login or a key";
+        assert lib.assertMsg
+          (
+            r ? endsByClock
+            && (r.endsByClock == null || builtins.match "[1-9][0-9]*[smhd]" r.endsByClock != null)
+          )
+          "fleetAlertRules: ${r.alert} must say with endsByClock after what time its alert ends by itself, or null";
+        assert lib.assertMsg (!(r ? window) || r.endsByClock == windowSpan r.window)
+          "fleetAlertRules: ${r.alert} ends when its window closes, so its endsByClock must be that window's length";
         assert lib.assertMsg (builtins.elem audience [
           "agents"
           "person"
@@ -585,6 +616,8 @@ in
       rules = map rule [
         {
           alert = "HostMemoryPressure";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = ''((sum by (host_name) (system_linux_memory_available_bytes) + sum by (host_name) (node_zfs_arc_size - node_zfs_arc_c_min)) / (sum by (host_name) (system_memory_usage_bytes{state="used"}) + sum by (host_name) (system_linux_memory_available_bytes)) < 0.10) or (sum by (host_name) (system_paging_usage_bytes{state="used"}) / sum by (host_name) (system_paging_usage_bytes) > 0.85)'';
           for = "5m";
           severity = "warning";
@@ -598,17 +631,26 @@ in
           ];
           attribution = memoryAttribution;
         }
-        {
-          alert = "HostOOMKill";
-          expr = "increase(node_vmstat_oom_kill[10m]) > 0";
-          for = "0s";
-          severity = "critical";
-          annotations.summary = "The kernel killed a process for memory in the last 10 min";
-          presence = [ (presence nixosHosts "node_vmstat_oom_kill") ];
-          attribution = memoryAttribution;
-        }
+        (
+          let
+            lookback = "10m";
+          in
+          {
+            alert = "HostOOMKill";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            expr = "increase(node_vmstat_oom_kill[${lookback}]) > 0";
+            for = "0s";
+            severity = "critical";
+            annotations.summary = "The kernel killed a process for memory in the last 10 min";
+            presence = [ (presence nixosHosts "node_vmstat_oom_kill") ];
+            attribution = memoryAttribution;
+          }
+        )
         {
           alert = "ZfsPoolUnhealthy";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = ''node_zfs_zpool_state{state!="online"} == 1'';
           for = "1m";
           severity = "critical";
@@ -623,6 +665,8 @@ in
         # read `zpool status -v` or run a scrub, not a page.
         {
           alert = "ZfsPoolErrors";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "max by (host_name, zpool) (vanixiets_zpool_data_errors) > 0 or max by (host_name, zpool) (vanixiets_zpool_device_errors) > 0";
           for = "10m";
           severity = "warning";
@@ -640,6 +684,8 @@ in
         # share; these judge the pool.
         {
           alert = "ZfsPoolCapacityWarn";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = poolRatio + " > 0.75";
           for = "30m";
           severity = "warning";
@@ -648,6 +694,8 @@ in
         }
         {
           alert = "ZfsPoolCapacityCritical";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = poolRatio + " > 0.85";
           for = "10m";
           severity = "critical";
@@ -663,6 +711,8 @@ in
         # hosts set a quota, and a host without one writes no sample.
         {
           alert = "ZfsDatasetQuotaFilling";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "max by (host_name, dataset) (vanixiets_zfs_dataset_used_bytes) / max by (host_name, dataset) (vanixiets_zfs_dataset_quota_bytes) > 0.85";
           for = "15m";
           severity = "warning";
@@ -670,6 +720,8 @@ in
         }
         {
           alert = "FilesystemFillingWarn";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = fsRatio + " > 0.85";
           for = "15m";
           severity = "warning";
@@ -678,6 +730,8 @@ in
         }
         {
           alert = "FilesystemFull";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = fsRatio + " > 0.95";
           for = "5m";
           severity = "critical";
@@ -688,6 +742,8 @@ in
         # names an OTLP Sum with `_total`.
         {
           alert = "NvmeCriticalWarning";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "smartctl_device_critical_warning_total != 0";
           for = "0s";
           severity = "critical";
@@ -696,6 +752,8 @@ in
         }
         {
           alert = "NvmeWearHigh";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "smartctl_device_percentage_used_total > 90";
           for = "1h";
           severity = "warning";
@@ -704,6 +762,8 @@ in
         }
         {
           alert = "LaunchdJobNotRunning";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = ''launchd_job_state{launchd_state="running", launchd_label=~"${keptAlive}"} == 0 or launchd_job_state{launchd_state="unloaded", launchd_label!~"${keptAlive}"} == 1'';
           for = "10m";
           severity = "warning";
@@ -712,6 +772,8 @@ in
         }
         {
           alert = "LaunchdJobFailed";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = jobFailedExpr;
           for = "5m";
           severity = "warning";
@@ -722,14 +784,21 @@ in
             "launchd_job_state"
           ];
         }
-        {
-          alert = "LaunchdJobRestartLoop";
-          expr = "increase(launchd_job_runs_total[15m]) > 5";
-          for = "0s";
-          severity = "warning";
-          annotations.summary = "A launchd job relaunched more than five times in 15 minutes";
-          presence = [ (presence darwinHosts "launchd_job_runs_total") ];
-        }
+        (
+          let
+            lookback = "15m";
+          in
+          {
+            alert = "LaunchdJobRestartLoop";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            expr = "increase(launchd_job_runs_total[${lookback}]) > 5";
+            for = "0s";
+            severity = "warning";
+            annotations.summary = "A launchd job relaunched more than five times in 15 minutes";
+            presence = [ (presence darwinHosts "launchd_job_runs_total") ];
+          }
+        )
         # bound-fleet-garbage-collection D7: harmonia-gc still running an
         # hour after it started, which a wait on gc.lock causes; its 2 h
         # bound then ends it and LaunchdJobFailed or SystemdUnitFailed reports
@@ -738,6 +807,8 @@ in
         # next run to be skipped, since systemd does not start an active unit.
         {
           alert = "GarbageCollectionOverrun";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = ''launchd_job_state{launchd_label="org.nixos.harmonia-gc", launchd_state="running"} == 1 or systemd_unit_state{systemd_unit_name="harmonia-gc.service", systemd_unit_active_state="activating"} == 1'';
           for = "60m";
           severity = "warning";
@@ -756,6 +827,8 @@ in
         # packages/docs/src/content/docs/development/operations/fleet-observability.md.
         {
           alert = "NixDaemonWorkerStuck";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "nix_daemon_busy_worker_age_seconds > 14400";
           for = "0s";
           severity = "warning";
@@ -766,6 +839,8 @@ in
         # NixOS probes' named in vanixiets.nodeExporter.textfileWriters.
         {
           alert = "HostProbeStale";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "time() - node_textfile_mtime_seconds > 300 or node_textfile_scrape_error == 1";
           for = "10m";
           severity = "warning";
@@ -785,6 +860,8 @@ in
         # the instance is the same while either holds.
         {
           alert = "SystemdUnitRestartLoop";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = ''max by (host_name, systemd_unit_name) (increase(systemd_service_restarts_total[15m])) > 5 or on (host_name, systemd_unit_name) max by (host_name, systemd_unit_name) (systemd_unit_state{systemd_unit_active_state="failed"} == 1 and on (host_name, systemd_unit_name) systemd_service_restarts_total > 5)'';
           for = "0s";
           severity = "warning";
@@ -796,6 +873,8 @@ in
         }
         {
           alert = "SystemdUnitFailed";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = unitFailedExpr;
           for = "5m";
           severity = "warning";
@@ -804,6 +883,8 @@ in
         }
         {
           alert = "LocalExporterDown";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = ''up{job=~"node|smartctl"} == 0'';
           for = "10m";
           severity = "warning";
@@ -835,6 +916,8 @@ in
         # reports 0.
         {
           alert = "PostgresqlCollationDrift";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "vanixiets_postgresql_collation_drift == 1";
           for = "10m";
           severity = "warning";
@@ -856,6 +939,8 @@ in
         # Runbook: packages/docs/src/content/docs/development/operations/postgresql-backup.md.
         {
           alert = "PostgresqlBackupStale";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600";
           for = "10m";
           severity = "warning";
@@ -876,6 +961,8 @@ in
         # Runbook: packages/docs/src/content/docs/development/operations/omnigraph.md.
         {
           alert = "OmnigraphNotServing";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = ''vanixiets_omnigraph_ready == 0 or vanixiets_omnigraph_graphs{state="blocked"} > 0'';
           for = "5m";
           severity = "warning";
@@ -896,6 +983,8 @@ in
         # Runbook: packages/docs/src/content/docs/development/operations/omnigraph.md.
         {
           alert = "OmnigraphBackupStale";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "time() - vanixiets_omnigraph_backup_last_success_timestamp_seconds > 129600";
           for = "10m";
           severity = "warning";
@@ -911,6 +1000,8 @@ in
         # The poller writes the latest storage sample's uploadCount hourly.
         {
           alert = "R2MultipartUploadPending";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "vanixiets_r2_bucket_pending_uploads > 0";
           for = "24h";
           severity = "warning";
@@ -924,13 +1015,20 @@ in
         # over a day; no presence selector (mayBeAbsent). The collector's own
         # page has both counters without the `_total` the store adds. Info: it
         # pages no one.
-        {
-          alert = "LangfuseSendFailing";
-          expr = ''sum by (host_name) (increase(otelcol_exporter_send_failed_spans_total{exporter="otlp_http/langfuse"}[1d])) > sum by (host_name) (increase(otelcol_exporter_sent_spans_total{exporter="otlp_http/langfuse"}[1d]))'';
-          for = "1h";
-          severity = "info";
-          annotations.summary = "More agent spans failed to reach Langfuse Cloud than reached it over the last day: Langfuse may be refusing the fleet's spans (a quota block answers 403); the store still has them. Check the Langfuse project's usage";
-        }
+        (
+          let
+            lookback = "1d";
+          in
+          {
+            alert = "LangfuseSendFailing";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            expr = ''sum by (host_name) (increase(otelcol_exporter_send_failed_spans_total{exporter="otlp_http/langfuse"}[${lookback}])) > sum by (host_name) (increase(otelcol_exporter_sent_spans_total{exporter="otlp_http/langfuse"}[${lookback}]))'';
+            for = "1h";
+            severity = "info";
+            annotations.summary = "More agent spans failed to reach Langfuse Cloud than reached it over the last day: Langfuse may be refusing the fleet's spans (a quota block answers 403); the store still has them. Check the Langfuse project's usage";
+          }
+        )
         # track-r2-usage design D4: Class A and Class B projected past their
         # free tier by the end of the billing period, each a whole-million
         # step in the bill ($4.50 and $0.36) because Cloudflare rounds up,
@@ -938,6 +1036,8 @@ in
         # today's level for the period. One instance per class.
         {
           alert = "R2CostProjected";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "${r2ClassProjected "A" r2.freeTier.classA} or ${r2ClassProjected "B" r2.freeTier.classB} or label_replace(sum(vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes), \"class\", \"storage\", \"\", \"\") > ${
             toString (r2.storageBudgetGBMonth * 1000000000)
           }";
@@ -960,14 +1060,21 @@ in
         # history both windows hold the same samples and compare equal, so
         # it stays silent rather than guessing, and it discriminates fully
         # from 30 days on. Payload only: metadata is under 0.1 % of it.
-        {
-          alert = "R2BucketGrowthAnomalous";
-          expr = "deriv(vanixiets_r2_bucket_payload_bytes[7d]) * 604800 > 1000000000 and deriv(vanixiets_r2_bucket_payload_bytes[7d]) > 3 * deriv(vanixiets_r2_bucket_payload_bytes[30d])";
-          for = "2h";
-          severity = "warning";
-          annotations.summary = "An R2 bucket grew by more than 1 GB in the last week, over three times its 30-day rate; see the bucket's panels on the R2 usage dashboard";
-          presence = [ (presence r2Hosts "vanixiets_r2_bucket_payload_bytes") ];
-        }
+        (
+          let
+            lookback = "7d";
+          in
+          {
+            alert = "R2BucketGrowthAnomalous";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            expr = "deriv(vanixiets_r2_bucket_payload_bytes[${lookback}]) * 604800 > 1000000000 and deriv(vanixiets_r2_bucket_payload_bytes[${lookback}]) > 3 * deriv(vanixiets_r2_bucket_payload_bytes[30d])";
+            for = "2h";
+            severity = "warning";
+            annotations.summary = "An R2 bucket grew by more than 1 GB in the last week, over three times its 30-day rate; see the bucket's panels on the R2 usage dashboard";
+            presence = [ (presence r2Hosts "vanixiets_r2_bucket_payload_bytes") ];
+          }
+        )
         # F87: a bucket in the account that terranix does not declare
         # (flake.lib.r2Usage.declaredBuckets, read from
         # modules/terranix/cloudflare.nix) and that is not listed as managed
@@ -982,6 +1089,8 @@ in
         # resolves within that time.
         {
           alert = "R2BucketUndeclared";
+          subjectPrivate = false;
+          endsByClock = null;
           expr =
             let
               names = r2.declaredBuckets ++ lib.attrNames r2ExternalBuckets;
@@ -1006,6 +1115,8 @@ in
         # run when no poll has succeeded. Two hourly polls missed.
         {
           alert = "R2UsageStale";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "time() - vanixiets_r2_last_success_timestamp_seconds > 7200";
           for = "10m";
           severity = "warning";
@@ -1016,6 +1127,8 @@ in
         # the date comes; a later date in the registry resolves both.
         {
           alert = "SecretValueEndsSoon";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "ceil((${secretEndSeries} - time()) / 86400) <= 14";
           for = "0s";
           severity = "warning";
@@ -1023,34 +1136,50 @@ in
         }
         {
           alert = "SecretValueEnded";
+          subjectPrivate = false;
+          endsByClock = null;
           expr = "floor((time() - ${secretEndSeries}) / 86400) >= 0";
           for = "0s";
           severity = "warning";
           annotations.summary = "The date in ends has come, so the issuer has ended this secret's value or ends it today, and whatever uses it is refused; the value is the days since. If it was replaced, record the new value's end date as `ends` of its entry in flake.secretRotation; otherwise replace it now, with the steps `nix run .#secret-rotation-report` prints. This resolves when magnetite is deployed with the later date";
         }
-        {
-          alert = "WeeklyPipelineTest";
-          expr = "count(count by (host_name) (system_memory_usage_bytes))";
-          for = "0s";
-          severity = "info";
-          annotations.summary = "Weekly test of the alert path: the value is the number of hosts reporting host memory";
-          presence = [ (presence agentHosts "system_memory_usage_bytes") ];
-          window = {
-            zone = "America/New_York";
-            weekday = 1;
-            start = "09:00";
-            end = "09:05";
-          };
-        }
-        {
-          alert = "PullRequestQueueWaitBurn";
-          database = "devloop";
-          language = "sql";
-          expr = "SELECT CAST(sum(CASE WHEN c.started_at > c.created_at + INTERVAL '1 hour' THEN 1 ELSE 0 END) AS DOUBLE) / count(*) AS value FROM ci_build c JOIN (SELECT build_id, min(finished_at) AS first_finished FROM ci_build GROUP BY build_id) f ON c.build_id = f.build_id AND c.finished_at = f.first_finished WHERE c.pr_number IS NOT NULL AND c.started_at IS NOT NULL AND c.finished_at >= now() - INTERVAL '24 hours' HAVING count(*) >= 10 AND sum(CASE WHEN c.started_at > c.created_at + INTERVAL '1 hour' THEN 1 ELSE 0 END) * 10 > count(*)";
-          for = "1h";
-          severity = "warning";
-          annotations.summary = "More than one in ten of the at least 10 pull-request builds whose first attempt finished in the last 24 h waited over an hour to start; the value is that share";
-        }
+        (
+          let
+            window = {
+              zone = "America/New_York";
+              weekday = 1;
+              start = "09:00";
+              end = "09:05";
+            };
+          in
+          {
+            alert = "WeeklyPipelineTest";
+            subjectPrivate = false;
+            endsByClock = windowSpan window;
+            expr = "count(count by (host_name) (system_memory_usage_bytes))";
+            for = "0s";
+            severity = "info";
+            annotations.summary = "Weekly test of the alert path: the value is the number of hosts reporting host memory";
+            presence = [ (presence agentHosts "system_memory_usage_bytes") ];
+            inherit window;
+          }
+        )
+        (
+          let
+            lookback = "24h";
+          in
+          {
+            alert = "PullRequestQueueWaitBurn";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            database = "devloop";
+            language = "sql";
+            expr = "SELECT CAST(sum(CASE WHEN c.started_at > c.created_at + INTERVAL '1 hour' THEN 1 ELSE 0 END) AS DOUBLE) / count(*) AS value FROM ci_build c JOIN (SELECT build_id, min(finished_at) AS first_finished FROM ci_build GROUP BY build_id) f ON c.build_id = f.build_id AND c.finished_at = f.first_finished WHERE c.pr_number IS NOT NULL AND c.started_at IS NOT NULL AND c.finished_at >= now() - INTERVAL '${sqlSpan lookback}' HAVING count(*) >= 10 AND sum(CASE WHEN c.started_at > c.created_at + INTERVAL '1 hour' THEN 1 ELSE 0 END) * 10 > count(*)";
+            for = "1h";
+            severity = "warning";
+            annotations.summary = "More than one in ten of the at least 10 pull-request builds whose first attempt finished in the last 24 h waited over an hour to start; the value is that share";
+          }
+        )
         # CAM-111 6.1: the safety valve's detector. Each production nixbot
         # evaluation writes one `evaluation finished` record
         # (nixbot-evaluation-record.patch), which the collector's
@@ -1134,15 +1263,22 @@ in
         # 3. Revert to stock nix-eval-jobs (task 7.3's change) only if the
         #    failure blocks merges and no fix or pin is quick, as a
         #    deliberate decision recorded in verify.md.
-        {
-          alert = "IetsEvaluationUnhealthy";
-          database = "devloop";
-          language = "sql";
-          expr = "SELECT build_id, ts, evaluator_version, worker_kills, oom_kill, budget_kills, exit_status AS value FROM (SELECT e.build_id, e.ts, e.evaluator_version, e.worker_kills, e.oom_kill, e.budget_kills, e.exit_status, c.status, row_number() OVER (PARTITION BY e.build_id, e.ts ORDER BY c.finished_at) AS settlement FROM eval_run AS e JOIN ci_build AS c ON c.build_id = e.build_id AND c.finished_at >= e.ts WHERE e.evaluator = 'iets' AND e.ts >= now() - INTERVAL '12 hours' AND (e.worker_kills > 0 OR e.oom_kill > 0 OR e.budget_kills > 0 OR e.exit_status <> 0)) AS judged WHERE settlement = 1 AND status <> 'cancelled'";
-          for = "0s";
-          severity = "critical";
-          annotations.summary = "A production nixbot evaluation by iets lost a worker, was killed or crashed; the value is its exit status. 1. Rebuild build_id in nixbot; if it passes, record it in verify.md as transient. 2. If it fails again: kills above 0 are capacity, so tune evalWorkerCount or evalMaxMemorySize (D9); a crash, or errors stock nix-eval-jobs does not produce (the stock check command in the runbook), is fixed forward, e.g. by pinning iets to its last good revision. 3. Revert to stock (task 7.3) only if merges are blocked and no quick fix exists, recorded in verify.md (runbook in modules/nixos/fleet-alert/rules.nix). Resolves 12 h after the evaluation, not when fixed";
-        }
+        (
+          let
+            lookback = "12h";
+          in
+          {
+            alert = "IetsEvaluationUnhealthy";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            database = "devloop";
+            language = "sql";
+            expr = "SELECT build_id, ts, evaluator_version, worker_kills, oom_kill, budget_kills, exit_status AS value FROM (SELECT e.build_id, e.ts, e.evaluator_version, e.worker_kills, e.oom_kill, e.budget_kills, e.exit_status, c.status, row_number() OVER (PARTITION BY e.build_id, e.ts ORDER BY c.finished_at) AS settlement FROM eval_run AS e JOIN ci_build AS c ON c.build_id = e.build_id AND c.finished_at >= e.ts WHERE e.evaluator = 'iets' AND e.ts >= now() - INTERVAL '${sqlSpan lookback}' AND (e.worker_kills > 0 OR e.oom_kill > 0 OR e.budget_kills > 0 OR e.exit_status <> 0)) AS judged WHERE settlement = 1 AND status <> 'cancelled'";
+            for = "0s";
+            severity = "critical";
+            annotations.summary = "A production nixbot evaluation by iets lost a worker, was killed or crashed; the value is its exit status. 1. Rebuild build_id in nixbot; if it passes, record it in verify.md as transient. 2. If it fails again: kills above 0 are capacity, so tune evalWorkerCount or evalMaxMemorySize (D9); a crash, or errors stock nix-eval-jobs does not produce (the stock check command in the runbook), is fixed forward, e.g. by pinning iets to its last good revision. 3. Revert to stock (task 7.3) only if merges are blocked and no quick fix exists, recorded in verify.md (runbook in modules/nixos/fleet-alert/rules.nix). Resolves 12 h after the evaluation, not when fixed";
+          }
+        )
         # A check's cost judged on nixbot's recorded runs (sizeRuns). One row
         # per declared check with a run over 3,600 s, or with three runs and
         # a median over its class limit; `condition` names which. It reads
@@ -1152,6 +1288,8 @@ in
         # the scan to declared checks. Info: it pages no one.
         {
           alert = "CheckOutgrewItsClass";
+          subjectPrivate = false;
+          endsByClock = windowSpan sizeWindow;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1177,32 +1315,36 @@ in
         # returns no row. The evaluator deletes the instance outside its
         # window, so a list that stays non-empty posts again the next week.
         # The IN list holds only the unmeasured checks. Info: it pages no one.
-        {
-          alert = "ChecksReadyToClassify";
-          database = "devloop";
-          language = "sql";
-          expr = lib.concatStringsSep " " [
-            "WITH r AS (SELECT attr, count(*) AS runs, median(d) AS median_s FROM (${sizeRuns checkLimits.unmeasured}) AS runs GROUP BY attr),"
-            "ready AS (SELECT concat(r.attr, ' (', l.class, '): median ', CAST(round(r.median_s, 1) AS STRING), ' s of ', CAST(r.runs AS STRING), ' runs, gives ', ${classOf "r.median_s"}) AS line, row_number() OVER (ORDER BY r.attr) AS rn, count(*) OVER () AS total"
-            "FROM r JOIN (VALUES ${checkLimits.values}) AS l (attr, class, limit_s, measured) ON r.attr = l.attr WHERE r.runs >= 3)"
-            "SELECT concat(string_agg(line, chr(10) ORDER BY rn), CASE WHEN max(total) > ${toString readyListCap} THEN concat(chr(10), 'and ', CAST(max(total) - ${toString readyListCap} AS STRING), ' more') ELSE '' END) AS value"
-            "FROM ready WHERE rn <= ${toString readyListCap} HAVING count(*) > 0"
-          ];
-          for = "0s";
-          severity = "info";
-          window =
-            let
-              monday = {
-                zone = "America/New_York";
-                weekday = 1;
-                start = "08:30";
-                end = "08:35";
-              };
-            in
-            assert flushFits "ChecksReadyToClassify" monday;
-            monday;
-          annotations.summary = "Checks declared without a measurement (measured = false) that now have three builds, without the runs that fetched them from the cache, in the 30 whole UTC days before today: one line each with its declared class, median, run count and the class that median gives. Run `just nix classify-ready` for the table with each entry's file and line, set each entry to the class its median gives and remove measured = false, with the measurement in the commit message (modules/checks/README.md, Size classes)";
-        }
+        (
+          let
+            monday = {
+              zone = "America/New_York";
+              weekday = 1;
+              start = "08:30";
+              end = "08:35";
+            };
+          in
+          {
+            alert = "ChecksReadyToClassify";
+            subjectPrivate = false;
+            endsByClock = windowSpan monday;
+            database = "devloop";
+            language = "sql";
+            expr = lib.concatStringsSep " " [
+              "WITH r AS (SELECT attr, count(*) AS runs, median(d) AS median_s FROM (${sizeRuns checkLimits.unmeasured}) AS runs GROUP BY attr),"
+              "ready AS (SELECT concat(r.attr, ' (', l.class, '): median ', CAST(round(r.median_s, 1) AS STRING), ' s of ', CAST(r.runs AS STRING), ' runs, gives ', ${classOf "r.median_s"}) AS line, row_number() OVER (ORDER BY r.attr) AS rn, count(*) OVER () AS total"
+              "FROM r JOIN (VALUES ${checkLimits.values}) AS l (attr, class, limit_s, measured) ON r.attr = l.attr WHERE r.runs >= 3)"
+              "SELECT concat(string_agg(line, chr(10) ORDER BY rn), CASE WHEN max(total) > ${toString readyListCap} THEN concat(chr(10), 'and ', CAST(max(total) - ${toString readyListCap} AS STRING), ' more') ELSE '' END) AS value"
+              "FROM ready WHERE rn <= ${toString readyListCap} HAVING count(*) > 0"
+            ];
+            for = "0s";
+            severity = "info";
+            window =
+              assert flushFits "ChecksReadyToClassify" monday;
+              monday;
+            annotations.summary = "Checks declared without a measurement (measured = false) that now have three builds, without the runs that fetched them from the cache, in the 30 whole UTC days before today: one line each with its declared class, median, run count and the class that median gives. Run `just nix classify-ready` for the table with each entry's file and line, set each entry to the class its median gives and remove measured = false, with the measurement in the commit message (modules/checks/README.md, Size classes)";
+          }
+        )
         # declare-test-size-classes design D10, D11, D13: a runtime test's
         # cost over time, judged on the weekly run's records in
         # devloop.runtime_test_result, never on one run. Its runs are its
@@ -1217,6 +1359,8 @@ in
         # the limit alone is not drift. Info: it pages no one.
         {
           alert = "RuntimeTestCostDrift";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr = "SELECT r.test, r.class, concat('median ', CAST(round(r.median_s, 1) AS STRING), ' s of ', CAST(r.runs AS STRING), ' runs, spread ', CAST(round(r.spread_s, 1) AS STRING), ' s, newest three ', coalesce(CAST(round(r.newest_s, 1) AS STRING), '-'), ' s against ', coalesce(CAST(round(r.older_s, 1) AS STRING), '-'), ' s, limit ', CAST(r.limit_s AS STRING), ' s') AS value FROM (SELECT test, count(*) AS runs, max(CASE WHEN rn = 1 THEN class END) AS class, max(CASE WHEN rn = 1 THEN limit_s END) AS limit_s, median(s) AS median_s, max(s) - min(s) AS spread_s, median(CASE WHEN rn <= 3 THEN s END) AS newest_s, median(CASE WHEN rn > 3 THEN s END) AS older_s FROM (SELECT test, class, limit_s, CAST(script_ms AS DOUBLE) / 1000.0 AS s, row_number() OVER (PARTITION BY test ORDER BY finished_at DESC) AS rn FROM runtime_test_result WHERE outcome IN ('passed', 'timed_out') AND script_ms IS NOT NULL AND finished_at >= now() - INTERVAL '180 days') AS w WHERE rn <= 8 GROUP BY test) AS r WHERE (r.runs >= 6 AND r.newest_s - r.older_s > r.limit_s / 10.0) OR (r.runs >= 2 AND r.limit_s - r.median_s < r.spread_s)";
@@ -1240,6 +1384,8 @@ in
         # first run does not post.
         {
           alert = "EnormousTestStale";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr =
@@ -1295,6 +1441,8 @@ in
         # rarely, may one that did, whose system no release leads a host to.
         {
           alert = "ConvergenceBehind";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1333,6 +1481,8 @@ in
         # a wait stays listed until someone acts; deploy_record is small.
         {
           alert = "ConvergenceHeldOrWaiting";
+          subjectPrivate = false;
+          endsByClock = windowSpan convergenceMorning;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1361,6 +1511,8 @@ in
         # holds two instances. storedEvents keeps an odd host from freezing it.
         {
           alert = "HandDeployUnfinished";
+          subjectPrivate = true;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           storedEvents = true;
@@ -1383,6 +1535,8 @@ in
         # The scan has no time bound, as the daily list's.
         {
           alert = "ConvergenceWaitingForKey";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1403,6 +1557,8 @@ in
         # deploy_head is 96 rows.
         {
           alert = "ReleaseAwaited";
+          subjectPrivate = false;
+          endsByClock = windowSpan convergenceMorning;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1421,6 +1577,8 @@ in
         # shorter than that does not resolve the instance.
         {
           alert = "DeployHeadUnverified";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1442,74 +1600,88 @@ in
         # fingerprint, as an `unparsed` row's are, fire with "null" labels.
         # One login is the whole event, so `for` is 0; the instance resolves
         # 12 h after the last such row arrived.
-        {
-          alert = "SshLoginWithUndeclaredKey";
-          database = "devloop";
-          language = "sql";
-          # Its rows are already stored, so a host that stops reporting host
-          # memory does not freeze it (transition.jq's `frozen`).
-          storedEvents = true;
-          expr =
-            let
-              # Gitea's users log in to Gitea's account under its forced
-              # command with keys Gitea, not the repository, decides; their
-              # logins stay recorded.
-              exempt =
-                if giteaLogin == null then
-                  ""
-                else
-                  assert lib.assertMsg
-                    (lib.all (n: builtins.match "[a-z_][a-z0-9_-]*" n != null) [
-                      giteaLogin.host
-                      giteaLogin.account
-                    ])
-                    "fleetAlertRules: giteaLogin's host and account must match [a-z_][a-z0-9_-]*, so the exemption needs no escape; got ${builtins.toJSON giteaLogin}";
-                  " AND NOT coalesce(l.host = '${giteaLogin.host}' AND l.account = '${giteaLogin.account}' AND l.method = 'publickey', false)";
-              judgedFrom =
-                if loginJudgedFrom == null then
-                  ""
-                else
-                  assert lib.assertMsg (
-                    builtins.match "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z" loginJudgedFrom != null
-                  ) "fleetAlertRules: loginJudgedFrom must be YYYY-MM-DDTHH:MM:SSZ; got ${loginJudgedFrom}";
-                  " AND ts >= CAST('${loginJudgedFrom}' AS TIMESTAMP)";
-            in
-            lib.concatStringsSep " " [
-              "SELECT l.host AS host_name, l.account, l.key_type, l.fingerprint, l.method,"
-              "concat(CAST(count(*) AS STRING), CASE WHEN count(*) = 1 THEN ' login' ELSE ' logins' END, ', first ', CAST(min(l.ts) AS STRING), ', last ', CAST(max(l.ts) AS STRING), ', from ', coalesce(string_agg(DISTINCT l.source_address, ' '), 'no address')) AS value"
-              "FROM (SELECT CAST(host AS STRING) AS host, CAST(account AS STRING) AS account, CAST(method AS STRING) AS method, CAST(key_type AS STRING) AS key_type, CAST(fingerprint AS STRING) AS fingerprint, CAST(source_address AS STRING) AS source_address, ts FROM login_event WHERE received_at >= now() - INTERVAL '12 hours'${judgedFrom}) AS l"
-              "LEFT JOIN (VALUES ${declaredLogins}) AS d (host, account, key_type, fingerprint, forced_command, source_restricted)"
-              "ON d.host = l.host AND d.account = l.account AND d.key_type = l.key_type AND d.fingerprint = l.fingerprint"
-              "WHERE (coalesce(l.method, '') <> 'publickey' OR d.host IS NULL)${exempt} AND coalesce(l.method, '') NOT IN ${ternMethods}"
-              "GROUP BY l.host, l.account, l.key_type, l.fingerprint, l.method"
-            ];
-          for = "0s";
-          severity = "critical";
-          annotations.summary = "sshd on this host accepted a login with a key the repository does not declare for this account here, or by a method other than a public key; the labels name the account, key type, fingerprint and method, and the value the logins, the first and last time and the source addresses. If login keys changed today, deploy magnetite and then this host; it resolves 12 h after the last such login arrived. Otherwise treat the host as entered: on it run ssh-keygen -lf over /etc/ssh/authorized_keys.d/<account> and ~<account>/.ssh/authorized_keys to find the line and remove a hand-added one, list every login by this fingerprint with just obs sql devloop, and replace what the account could read";
-        }
+        (
+          let
+            lookback = "12h";
+          in
+          {
+            alert = "SshLoginWithUndeclaredKey";
+            subjectPrivate = true;
+            endsByClock = lookback;
+            database = "devloop";
+            language = "sql";
+            # Its rows are already stored, so a host that stops reporting host
+            # memory does not freeze it (transition.jq's `frozen`).
+            storedEvents = true;
+            expr =
+              let
+                # Gitea's users log in to Gitea's account under its forced
+                # command with keys Gitea, not the repository, decides; their
+                # logins stay recorded.
+                exempt =
+                  if giteaLogin == null then
+                    ""
+                  else
+                    assert lib.assertMsg
+                      (lib.all (n: builtins.match "[a-z_][a-z0-9_-]*" n != null) [
+                        giteaLogin.host
+                        giteaLogin.account
+                      ])
+                      "fleetAlertRules: giteaLogin's host and account must match [a-z_][a-z0-9_-]*, so the exemption needs no escape; got ${builtins.toJSON giteaLogin}";
+                    " AND NOT coalesce(l.host = '${giteaLogin.host}' AND l.account = '${giteaLogin.account}' AND l.method = 'publickey', false)";
+                judgedFrom =
+                  if loginJudgedFrom == null then
+                    ""
+                  else
+                    assert lib.assertMsg (
+                      builtins.match "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z" loginJudgedFrom != null
+                    ) "fleetAlertRules: loginJudgedFrom must be YYYY-MM-DDTHH:MM:SSZ; got ${loginJudgedFrom}";
+                    " AND ts >= CAST('${loginJudgedFrom}' AS TIMESTAMP)";
+              in
+              lib.concatStringsSep " " [
+                "SELECT l.host AS host_name, l.account, l.key_type, l.fingerprint, l.method,"
+                "concat(CAST(count(*) AS STRING), CASE WHEN count(*) = 1 THEN ' login' ELSE ' logins' END, ', first ', CAST(min(l.ts) AS STRING), ', last ', CAST(max(l.ts) AS STRING), ', from ', coalesce(string_agg(DISTINCT l.source_address, ' '), 'no address')) AS value"
+                "FROM (SELECT CAST(host AS STRING) AS host, CAST(account AS STRING) AS account, CAST(method AS STRING) AS method, CAST(key_type AS STRING) AS key_type, CAST(fingerprint AS STRING) AS fingerprint, CAST(source_address AS STRING) AS source_address, ts FROM login_event WHERE received_at >= now() - INTERVAL '${sqlSpan lookback}'${judgedFrom}) AS l"
+                "LEFT JOIN (VALUES ${declaredLogins}) AS d (host, account, key_type, fingerprint, forced_command, source_restricted)"
+                "ON d.host = l.host AND d.account = l.account AND d.key_type = l.key_type AND d.fingerprint = l.fingerprint"
+                "WHERE (coalesce(l.method, '') <> 'publickey' OR d.host IS NULL)${exempt} AND coalesce(l.method, '') NOT IN ${ternMethods}"
+                "GROUP BY l.host, l.account, l.key_type, l.fingerprint, l.method"
+              ];
+            for = "0s";
+            severity = "critical";
+            annotations.summary = "sshd on this host accepted a login with a key the repository does not declare for this account here, or by a method other than a public key; the labels name the account, key type, fingerprint and method, and the value the logins, the first and last time and the source addresses. If login keys changed today, deploy magnetite and then this host; it resolves 12 h after the last such login arrived. Otherwise treat the host as entered: on it run ssh-keygen -lf over /etc/ssh/authorized_keys.d/<account> and ~<account>/.ssh/authorized_keys to find the line and remove a hand-added one, list every login by this fingerprint with just obs sql devloop, and replace what the account could read";
+          }
+        )
         # A viewer Tern let in on a collecting NixOS session host with a key
         # flake.lib.tern.attachEnvelope does not hold for that host and
         # account, or a login line the parser could not take apart. Tern's
         # line has no key type; the fingerprint is over the whole key, type
         # included. Window, instance and `for` as for the sshd rule.
-        {
-          alert = "TernAttachWithUndeclaredKey";
-          database = "devloop";
-          language = "sql";
-          storedEvents = true;
-          expr = lib.concatStringsSep " " [
-            "SELECT l.host AS host_name, l.account, l.fingerprint, l.method,"
-            "concat(CAST(count(*) AS STRING), CASE WHEN count(*) = 1 THEN ' attach' ELSE ' attaches' END, ', first ', CAST(min(l.ts) AS STRING), ', last ', CAST(max(l.ts) AS STRING), ', from ', coalesce(string_agg(DISTINCT l.source_address, ' '), 'no address')) AS value"
-            "FROM (SELECT CAST(host AS STRING) AS host, CAST(account AS STRING) AS account, CAST(method AS STRING) AS method, CAST(fingerprint AS STRING) AS fingerprint, CAST(source_address AS STRING) AS source_address, ts FROM login_event WHERE received_at >= now() - INTERVAL '12 hours') AS l"
-            "LEFT JOIN (VALUES ${declaredAttaches}) AS d (host, account, key_type, fingerprint, forced_command, source_restricted)"
-            "ON d.host = l.host AND d.account = l.account AND d.fingerprint = l.fingerprint"
-            "WHERE l.method IN ${ternMethods} AND (l.method <> 'tern' OR d.host IS NULL)"
-            "GROUP BY l.host, l.account, l.fingerprint, l.method"
-          ];
-          for = "0s";
-          severity = "critical";
-          annotations.summary = "Tern on this host opened a session for a key the repository does not declare to attach there, or wrote a login line the collector could not take apart; the labels name the account, fingerprint and method, and the value the attaches, the first and last time and the source addresses. If attach keys changed today, deploy magnetite and then this host; if Tern was updated, compare its line (journalctl -u tern-remote -g 'logged in$') with flake.lib.ternAttachRecord's expression; it resolves 12 h after the last such attach arrived. Otherwise treat the host as entered: systemctl stop tern-remote, systemctl kill tern-remote, and find how the key came to be accepted in the unit's --authorized-keys file";
-        }
+        (
+          let
+            lookback = "12h";
+          in
+          {
+            alert = "TernAttachWithUndeclaredKey";
+            subjectPrivate = true;
+            endsByClock = lookback;
+            database = "devloop";
+            language = "sql";
+            storedEvents = true;
+            expr = lib.concatStringsSep " " [
+              "SELECT l.host AS host_name, l.account, l.fingerprint, l.method,"
+              "concat(CAST(count(*) AS STRING), CASE WHEN count(*) = 1 THEN ' attach' ELSE ' attaches' END, ', first ', CAST(min(l.ts) AS STRING), ', last ', CAST(max(l.ts) AS STRING), ', from ', coalesce(string_agg(DISTINCT l.source_address, ' '), 'no address')) AS value"
+              "FROM (SELECT CAST(host AS STRING) AS host, CAST(account AS STRING) AS account, CAST(method AS STRING) AS method, CAST(fingerprint AS STRING) AS fingerprint, CAST(source_address AS STRING) AS source_address, ts FROM login_event WHERE received_at >= now() - INTERVAL '${sqlSpan lookback}') AS l"
+              "LEFT JOIN (VALUES ${declaredAttaches}) AS d (host, account, key_type, fingerprint, forced_command, source_restricted)"
+              "ON d.host = l.host AND d.account = l.account AND d.fingerprint = l.fingerprint"
+              "WHERE l.method IN ${ternMethods} AND (l.method <> 'tern' OR d.host IS NULL)"
+              "GROUP BY l.host, l.account, l.fingerprint, l.method"
+            ];
+            for = "0s";
+            severity = "critical";
+            annotations.summary = "Tern on this host opened a session for a key the repository does not declare to attach there, or wrote a login line the collector could not take apart; the labels name the account, fingerprint and method, and the value the attaches, the first and last time and the source addresses. If attach keys changed today, deploy magnetite and then this host; if Tern was updated, compare its line (journalctl -u tern-remote -g 'logged in$') with flake.lib.ternAttachRecord's expression; it resolves 12 h after the last such attach arrived. Otherwise treat the host as entered: systemctl stop tern-remote, systemctl kill tern-remote, and find how the key came to be accepted in the unit's --authorized-keys file";
+          }
+        )
         # A collecting NixOS host that sent host memory in the last 24 h and
         # no login_event row the store received in that time: its sshd-login
         # receiver stopped, sshd logs under another unit, or sshd words the
@@ -1522,6 +1694,8 @@ in
         # has left no fresh evidence of a stopped receiver.
         {
           alert = "SshLoginRecordSilent";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr =
@@ -1545,6 +1719,8 @@ in
         # runs again its earlier verdict stands.
         {
           alert = "MainRed";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1569,6 +1745,8 @@ in
         }
         {
           alert = "MainStepFailed";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1591,6 +1769,8 @@ in
         # or one of another form, failed in itself.
         {
           alert = "MainTextFindings";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1625,6 +1805,8 @@ in
         # nixbot builds the head of main it has no build of (reconcile_repo).
         {
           alert = "MainNotJudged";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1655,22 +1837,36 @@ in
         # commit was ever on main, and gives them a token that can write check
         # results and comments. Such a run could mark any commit as passed, the
         # checks the merge queue waits for included.
-        {
-          alert = "TagPushed";
-          expr = "time() - ${tagPushProbe.seriesName} < 86400";
-          for = "0s";
-          severity = "warning";
-          annotations.summary = "The tag below was pushed to the repository below in the last 24 h, and nixbot runs the effects its commit declares, even if that commit never passed the merge queue. If it was you, nothing needs doing; otherwise see who pushed it under https://github.com/<repository>/activity, and read what the commit's effects did in nixbot's build of it";
-        }
+        (
+          let
+            lookback = "24h";
+          in
+          {
+            alert = "TagPushed";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            expr = "time() - ${tagPushProbe.seriesName} < ${toString (seconds lookback)}";
+            for = "0s";
+            severity = "warning";
+            annotations.summary = "The tag below was pushed to the repository below in the last 24 h, and nixbot runs the effects its commit declares, even if that commit never passed the merge queue. If it was you, nothing needs doing; otherwise see who pushed it under https://github.com/<repository>/activity, and read what the commit's effects did in nixbot's build of it";
+          }
+        )
         # A changed log format of nixbot must not read as quiet.
-        {
-          alert = "TagJournalUnread";
-          expr = "max_over_time(${tagPushProbe.unreadSeriesName}[1h]) > 0";
-          for = "0s";
-          severity = "warning";
-          annotations.summary = "tag-push-probe could not read some lines of nixbot's journal in the last hour, so TagPushed may miss a tag. On magnetite, sudo journalctl -u tag-push-probe --since -2h shows the lines; most likely an update changed nixbot's log format, and pkgs/by-name/tag-push-probe must follow";
-          presence = [ (presence (notifying "tag-push-probe") tagPushProbe.unreadSeriesName) ];
-        }
+        (
+          let
+            lookback = "1h";
+          in
+          {
+            alert = "TagJournalUnread";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            expr = "max_over_time(${tagPushProbe.unreadSeriesName}[${lookback}]) > 0";
+            for = "0s";
+            severity = "warning";
+            annotations.summary = "tag-push-probe could not read some lines of nixbot's journal in the last hour, so TagPushed may miss a tag. On magnetite, sudo journalctl -u tag-push-probe --since -2h shows the lines; most likely an update changed nixbot's log format, and pkgs/by-name/tag-push-probe must follow";
+            presence = [ (presence (notifying "tag-push-probe") tagPushProbe.unreadSeriesName) ];
+          }
+        )
         # nixbot posts a status for every build, and GitHub then delivers it to
         # the queue: in 11 days of nginx's log each of 904 finished builds of
         # this repository had an accepted delivery within 8 s, while the
@@ -1681,6 +1877,8 @@ in
         # every repository the queue serves count.
         {
           alert = "MergeQueueDeaf";
+          subjectPrivate = false;
+          endsByClock = null;
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
@@ -1700,12 +1898,16 @@ in
         }
         {
           alert = "StoreQueryFailing";
+          subjectPrivate = false;
+          endsByClock = null;
           for = "3m";
           severity = "critical";
           annotations.summary = "The telemetry store has not answered the evaluator's queries on the database named below for 3 min; the alert instances on that database are frozen, and those on other databases are evaluated as usual";
         }
         {
           alert = "RuleSignalMissing";
+          subjectPrivate = false;
+          endsByClock = null;
           for = "30m";
           severity = "warning";
           annotations.summary = "A rule's presence selector returned no series while an expected host reported host memory, so the rule cannot fire; with host_name, that always-on host has reported no host memory for 10 min while the store answers";
@@ -1720,6 +1922,8 @@ in
         lib.optionals (meshWebServices != { }) [
           {
             alert = "MeshServiceOpen";
+            subjectPrivate = false;
+            endsByClock = null;
             expr = ''max by (host_name, site) (vanixiets_web_reach{way=~"ipv4|ipv6",answer="served"}) == 1 or max by (host_name, site) (vanixiets_web_reach_record{record="other"}) == 1'';
             for = "2m";
             severity = "critical";
@@ -1731,6 +1935,8 @@ in
           }
           {
             alert = "MeshServiceUnproven";
+            subjectPrivate = false;
+            endsByClock = null;
             expr = ''max by (host_name, site) (vanixiets_web_reach{answer="none"}) == 1 or max by (host_name, site) (vanixiets_web_reach{way="mesh",answer="refused"}) == 1 or max by (host_name, site) (vanixiets_web_reach_record{record="none"}) == 1'';
             for = "15m";
             severity = "warning";
