@@ -60,8 +60,8 @@
               run() { PATH="$TMPDIR/stubs:$PATH" ${bunDeps} "$@"; }
 
               tree() {
-                mkdir -p "$1/.github" "$1/packages/docs"
-                cp ${fixtures}/renovate.json "$1/.github/renovate.json"
+                mkdir -p "$1/modules/lib" "$1/packages/docs"
+                cp ${fixtures}/renovate.json "$1/modules/lib/renovate-rules.json"
                 cp "${fixtures}/$2-root.json" "$1/package.json"
                 cp "${fixtures}/$2-docs.json" "$1/packages/docs/package.json"
                 chmod -R u+w "$1"
@@ -117,7 +117,7 @@
               # negative control: a regex allowedVersions is refused
               tree "$TMPDIR/regex" held
               printf '{"packageRules": [{"matchPackageNames": ["left-pad"], "allowedVersions": "!/^2\\\\.1\\\\.0$/"}]}\n' \
-                >"$TMPDIR/regex/.github/renovate.json"
+                >"$TMPDIR/regex/modules/lib/renovate-rules.json"
               status=0
               (cd "$TMPDIR/regex" && run check-holds) 2>"$TMPDIR/regex.err" || status=$?
               [ "$status" = 1 ] || fail "check-holds exited $status on a regex hold"

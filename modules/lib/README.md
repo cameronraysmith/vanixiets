@@ -239,7 +239,7 @@ A version held back from the one nixpkgs or an input brings carries a comment at
 
 Every nixpkgs update looks at all of them again, found with `git grep -nI 'Held back:'`.
 A hold whose question is answered goes, and one that stays gets its reason checked against the new version.
-Renovate's holds are not under that search: they stand in `.github/renovate.json`, as `allowedVersions` and `dependencyDashboardApproval`.
+Renovate's holds are not under that search: they stand in `modules/lib/renovate-rules.json`, as `allowedVersions` and `dependencyDashboardApproval`.
 
 ### What the checks judge
 

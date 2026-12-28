@@ -137,5 +137,5 @@ This moves four things together, all in `pin.json`: Veil, the Lean release of th
 The version of cvc5 is not Veil's, so it stands in the archive's address: when the library lean-cvc5 asks for another one, the build fails with a file it cannot find, and the address in `pin.json` is changed by hand to the one in lean-cvc5's `lakefile.lean`.
 
 Run it on x86_64-linux and in a clone: the package does not exist on a Mac, and `realize-pin` fails in a linked git worktree.
-Renovate opens a pull request for a new release only after someone approves it on the Dependency Dashboard (`.github/renovate.json`).
+Renovate opens a pull request for a new release only after someone approves it on the Dependency Dashboard (`modules/lib/renovate-rules.json`).
 Models checked elsewhere in this repository are checked again with the new release, and one whose number of states changed shows it there.

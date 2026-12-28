@@ -290,7 +290,7 @@ See [CI/CD Setup](/about/contributing/ci-cd-setup/#package-pins) for the pin rul
 
 | Unit | Purpose | Local equivalent |
 |------|---------|------------------|
-| `renovate.service` (timer `renovate.timer`) | Update dependencies in `.github/renovate.json`'s scope, running each update's post-upgrade tasks in the same commit | `systemctl start renovate.service` and `journalctl -u renovate.service` on magnetite |
+| `renovate.service` (timer `renovate.timer`) | Update dependencies in `modules/lib/renovate-rules.json`'s scope, running each update's post-upgrade tasks in the same commit | `systemctl start renovate.service` and `journalctl -u renovate.service` on magnetite |
 | `checks.x86_64-linux.renovate-allowed-commands` | Every post-upgrade task command is on the instance's allowlist, the realize-pin task rendered with every pin's name and version | `nix build .#checks.x86_64-linux.renovate-allowed-commands` |
 | `checks.<system>.pin-realized` (x86_64-linux, aarch64-darwin) | Every `pin.json` has a `realizedVersion` equal to its `version`, so a version whose realization did not complete fails | `nix build .#checks.aarch64-darwin.pin-realized` |
 | `checks.x86_64-linux.pin-contract` | Every package pin evaluates against the pin type, with valid and malformed fixtures | `nix build .#checks.x86_64-linux.pin-contract` |

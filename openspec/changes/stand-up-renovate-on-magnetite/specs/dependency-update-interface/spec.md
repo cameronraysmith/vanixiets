@@ -4,6 +4,10 @@
 
 magnetite's evaluated configuration SHALL enable the nixpkgs `services.renovate` module for `cameronraysmith/vanixiets` alone, on the schedule `*-*-* 00/2:17:00` with up to ten minutes of timer jitter, with at most four commits per run, and with a unit run-time ceiling of fifty-five minutes, shorter than the forge credential's lifetime.
 
+While the repository's history is written from `sciexp/orbifold`, the module SHALL stay disabled and `.github/renovate.json` SHALL hold only `enabled` as `false`, the schema and a description.
+The rules that this capability requires of `.github/renovate.json` then stand in `modules/lib/renovate-rules.json`, where the flake checks read them.
+The requirements on the running updater apply again when it is enabled.
+
 #### Scenario: The evaluated settings and timer are read
 
 - **WHEN** `services.renovate.settings`, `systemd.services.renovate.serviceConfig` and `systemd.timers.renovate.timerConfig` are read from magnetite's evaluated configuration

@@ -413,7 +413,8 @@ The per-trigger `secrets` list is a convention that review enforces.
 ## Dependency updates
 
 Renovate's unit on magnetite is switched off, because it writes to the public repository, which is written from `sciexp/orbifold`.
-What follows describes it as it runs when `services.renovate.enable` is true.
+What follows describes it as it runs when `services.renovate.enable` is true and `.github/renovate.json`, where Renovate looks for its rules, holds those of `modules/lib/renovate-rules.json`.
+That file now says only that Renovate is off for this repository, so no other Renovate acts on it either.
 
 [Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads its repository configuration from `.github/renovate.json`.
 It acts as its own GitHub App, `vanixiets-renovate`, installed on this repository only.
@@ -446,7 +447,7 @@ A person enqueues these:
 The pinned packages of the developer shell run from a checkout of `main` as soon as it is entered, before any activation, so Renovate proposes their releases only when they are three days old, and never one without a date.
 `checks.<system>.renovate-config` holds that list equal to the pins the shell lists.
 
-Every commit Renovate pushes is complete, so nixbot passes it without a fix-up commit: post-upgrade tasks in `.github/renovate.json` run in the same branch before the commit.
+Every commit Renovate pushes is complete, so nixbot passes it without a fix-up commit: post-upgrade tasks in `modules/lib/renovate-rules.json` run in the same branch before the commit.
 
 | Update | Tasks in the same commit |
 |--------|--------------------------|
@@ -456,7 +457,7 @@ Every commit Renovate pushes is complete, so nixbot passes it without a fix-up c
 | The `playwright-web-flake` tag | `nix flake lock`, `nix run .#bun-deps -- repin-playwright`, `bun install --ignore-scripts`, `nix run .#regenerate-bun-nix`, so npm `playwright` equals the flake's driver version |
 
 npm `playwright` and `@playwright/test` are never updated on their own; they follow the flake input.
-Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovateSettings`, `modules/lib/renovate-settings.nix`), and a command it refuses still yields a pushed, incomplete commit, so `checks.x86_64-linux.renovate-allowed-commands` fails when any task command in `.github/renovate.json` is not on that list.
+Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovateSettings`, `modules/lib/renovate-settings.nix`), and a command it refuses still yields a pushed, incomplete commit, so `checks.x86_64-linux.renovate-allowed-commands` fails when any task command in `modules/lib/renovate-rules.json` is not on that list.
 
 Flake inputs are split between two updaters, so no input has two.
 Renovate updates the inputs pinned to a version tag (the regex managers above); lock file maintenance is off, so it never refreshes the rest.
@@ -467,12 +468,12 @@ Inputs that track a branch are refreshed one pull request per input by the sched
 ### Package pins
 
 A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream, the hash of every artifact it fetches, and the companion files that move with the version.
-The upstream is a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`.
+The upstream is a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `modules/lib/renovate-rules.json`.
 `modules/lib/_pins.nix` evaluates the pin into the fetches the package builds from.
 Renovate's `custom.jsonata` manager matches `pkgs/by-name/*/pin.json`, so adding a pin is all it takes for Renovate to track a package; there is no list to maintain.
 Packages without a pin keep their `update.sh` updater, or have none, and Renovate never touches them; [Bumping a package](/development/operations/bump-procedure/) covers both routes.
 
-The pin rule in `.github/renovate.json` gives each package one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
+The pin rule in `modules/lib/renovate-rules.json` gives each package one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
 A rule after it labels an update that crosses a major version `major`.
 The rule's one post-upgrade task, `nix run .#realize-pin -- <package> <version>`, runs in the branch before the commit, and Renovate commits only the task's writes that match its `fileFilters`: `pin.json`, `hashes.json`, `pkgs/by-name/apm-skills-compose/skills.json` and the `apm.yml` files under `modules/home/ai/plugins`.
 realize-pin derives each hash from the upstream's checksum file or by prefetching, writes `version` first, then each hash and companion file, and `realizedVersion` last, and stops after ten minutes.

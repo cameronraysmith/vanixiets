@@ -28,6 +28,6 @@ The package wraps none in.
 The repository belongs to the GitHub organisation `tlaplus-x` and names its maintainers only as "The tlx authors"; most of its commits are by the account `kylezh`.
 It is not the `tlaplus` organisation, which publishes TLC.
 
-Releases come every few days, so Renovate opens a pull request for one only after someone approves it on the Dependency Dashboard (`.github/renovate.json`).
+Releases come every few days, so Renovate opens a pull request for one only after someone approves it on the Dependency Dashboard (`modules/lib/renovate-rules.json`).
 Read the source diff between the pinned and the new release before relying on the new one's verdicts.
 The package test runs three configurations of one small model, and may not notice a changed liveness check.
