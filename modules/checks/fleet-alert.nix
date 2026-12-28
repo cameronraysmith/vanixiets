@@ -2020,6 +2020,7 @@
         reset
         run 403 200 "$empty" 1000 1
         [ "$code" != 0 ] || fail "a failed post exited 0"
+        [ "$(tail -n 1 "$work/out")" = "fleet-deadman: post failed: ''${firing#Title: }" ] || fail "a failed post is not named by the last line"
         [ -s "$work/state.json" ] || fail "a failed post left no state"
         run 403 200 "$empty" 1300
         [ "$code" = 0 ] || fail "the retry run: exit $code"
@@ -5057,6 +5058,20 @@
         expect = [ "0 [FIRING] ForAgents magnetite default" ];
         told = [ "0 told ForAgents magnetite" ];
       };
+      # The last line of a failed run goes to phones, so no message holds a
+      # query.
+      queryUnprintedLeg = {
+        name = "a query that fails is named by its rule and never printed";
+        steps = [
+          {
+            at = minute 0;
+            sqlError = 500;
+            logged = [ "fleet-alert: HTTP 500 for the query of PullRequestQueueWaitBurn" ];
+            unlogged = [ "SELECT" ];
+          }
+        ];
+        expect = [ ];
+      };
       unwritableLeg = {
         name = "a transition file that cannot be written fails the run, after its posts";
         steps = [
@@ -5781,6 +5796,7 @@
           unreadableLogLeg
           retryLeg
           unwritableLeg
+          queryUnprintedLeg
           burstLeg
           refusedPostLeg
           wayLostLeg
@@ -5811,6 +5827,8 @@
         posts = lines: postsDiffer + joinedText lines;
         transitionsDiffer = "${leg.name}: the alert transitions differ from the expected list, recording ";
         transitions = lines: transitionsDiffer + joinedText lines;
+        unlogged = i: text: "${leg.name}: run ${toString i} did not print: ${text}";
+        printed = i: text: "${leg.name}: run ${toString i} printed: ${text}";
         toldDiffer = "${leg.name}: the records of what a person was told differ from the expected list, recording ";
         message = text: "${leg.name}: no posted message carries: ${text}";
       };
@@ -5897,6 +5915,15 @@
             [ "$((tried))" = ${toString step.refuse.times} ] \
               || miss ${lib.escapeShellArg "${leg.name}: run ${i} had "}"$((tried))"${lib.escapeShellArg " posts refused, expected ${toString step.refuse.times}"}
           ''}
+          ${lib.concatMapStrings (text: ''
+            grep -qF -- ${lib.escapeShellArg text} "$leg_dir/run-${i}.log" \
+              || miss ${lib.escapeShellArg ((missOf leg).unlogged i text)}
+          '') (step.logged or [ ])}
+          ${lib.concatMapStrings (text: ''
+            if grep -qF -- ${lib.escapeShellArg text} "$leg_dir/run-${i}.log"; then
+              miss ${lib.escapeShellArg ((missOf leg).printed i text)}
+            fi
+          '') (step.unlogged or [ ])}
           ${lib.optionalString (step ? requests) ''
             [ "$(grep -c '^REQUEST ${i} ' "$leg_dir/server.log")" = ${toString step.requests} ] \
               || miss "${leg.name}: run ${i} did not send exactly ${toString step.requests} queries, the first of each database, which then failed"
@@ -6009,6 +6036,17 @@
       # misses by kind, states every miss its mutation causes there, with
       # the posts and transitions it makes instead.
       runtimeMutants = {
+        queryPrinted = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "queryPrinted" "for the query of %s\\n' \"$status\" \"$name\""
+                "for the query of %s\\n' \"$status\" \"$name: $expr\""
+                old.text;
+          });
+          config = realConfig;
+          legs = [ queryUnprintedLeg ];
+          fails = m: [ (m.printed 0 "SELECT") ];
+        };
         tellNowUnasked = {
           evaluator = realEvaluator.overrideAttrs (old: {
             text = mutateText "tellNowUnasked" ''[ -n "$tell_now" ]'' "false" old.text;
@@ -6753,7 +6791,7 @@
       # are added for them rather than freed elsewhere, as they are for the
       # heartbeat's grace and its two mutants.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1122;
+      fixtureRunBudget = 1124;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;

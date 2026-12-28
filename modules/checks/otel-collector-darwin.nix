@@ -1148,9 +1148,14 @@
             assert lib.assertMsg (
               builtins.length (builtins.split (lib.escapeRegex from) source) == 3
             ) "postEveryFailure: the replaced text must occur exactly once";
-            import (builtins.toFile "observability-notify-run-postEveryFailure.nix" (
-              builtins.replaceStrings [ from ] [ "if false; then" ] source
-            )) { inherit lib; };
+            import
+              (builtins.toFile "observability-notify-run-postEveryFailure.nix" (
+                builtins.replaceStrings [ from ] [ "if false; then" ] source
+              ))
+              {
+                inherit lib;
+                config.flake.lib = self.lib;
+              };
         in
         mutated.flake.lib.observabilityNotifyRun notifyPkgs (wrapperArgs // { minIntervalSec = 0; });
       titles = ''cut -d'|' -f1 "$NTFY_STUB_LOG" | tr '\n' ';' '';

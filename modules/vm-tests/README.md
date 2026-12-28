@@ -58,6 +58,7 @@ nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
+nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh-partition         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-deployer               # Pyrite, kvm
@@ -326,6 +327,15 @@ It establishes:
 - that each run ends by itself and with success;
 - that the next run of each is the new program;
 - that a switch kills a run when its unit has no `restartIfChanged = false`.
+
+### `observability-notify-line`
+
+`observability-notify-line`, a medium test not yet measured, runs failing units in one systemd-nspawn container under `flake.modules.nixos.observability-notify`.
+Its own sender writes each notice to a file.
+It establishes:
+- that the notice of a listed unit has the last line of the run that failed, and not of an earlier run;
+- that a last line the list does not allow is left out, and no earlier line takes its place;
+- that a unit that is not listed has no line.
 
 ### `ntfy-restart`
 

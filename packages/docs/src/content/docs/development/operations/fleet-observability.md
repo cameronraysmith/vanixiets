@@ -467,6 +467,9 @@ nix eval --json .#nixosConfigurations.<host>.config.services.observability-notif
 - `FAILED <unit> on <host>` means the unit entered the failed state and a new failure episode began.
 - `RESOLVED <unit> on <host>` means the same unit has since started again, or exited successfully, and the episode is over.
 
+For the few units in `modules/lib/observability-notify-lines.nix`, the last line of the failed run follows on a second line of the notice.
+The list gives a reason for each unit, because the notice goes to phones. For any other unit, or a last line of another form, read the journal.
+
 A `FAILED fleet-alert.service on magnetite` means that ntfy refused the text of an alert, or that for 3 min it accepted no heartbeat or none of the waiting alerts. `sudo journalctl -u fleet-alert -n 50 --no-pager` on magnetite names the post.
 A deploy does not fail a run: its switch lets a run in progress end, and what a restart of ntfy or the mesh holds back goes out with a later run.
 After a deploy, look for notices that were never posted with `sudo journalctl -u 'observability-notify@*' --since '<deploy start>' --no-pager`; a `Failed with result` line marks one.

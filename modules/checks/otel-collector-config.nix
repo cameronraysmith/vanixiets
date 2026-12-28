@@ -123,6 +123,7 @@
         ntfySend = lib.getExe self.nixosConfigurations.magnetite.pkgs.ntfy-send;
         stampDir = "/var/lib/observability-notify";
         hostName = "magnetite";
+        journalctl = "${self.nixosConfigurations.magnetite.config.systemd.package}/bin/journalctl";
       };
 
       # The notifier's scripts against a temporary stamp directory (`$TMPDIR`
@@ -142,6 +143,104 @@
         hostName = "rehearsal";
         retrySec = 4;
         retryDelaySec = 1;
+        journalctl = "${journalStub}";
+      };
+      # A journal whose run `run-1` ends with JOURNAL_STUB, and which cannot be
+      # read where that is unset.
+      journalStub = pkgs.writeShellScript "journalctl-stub" ''
+        [ "$1" != --sync ] || exit 0
+        [ -n "''${JOURNAL_STUB+set}" ] || exit 1
+        if [ "''${!#}" = _SYSTEMD_INVOCATION_ID=run-1 ]; then
+          printf '%s\n' "$JOURNAL_STUB"
+        else
+          echo "queue-delivery-probe: journalctl exited 99"
+        fi
+      '';
+      # What the notice of a failed unit adds: the case, the unit, the last
+      # line of its run and the line sent, empty for none.
+      lineCases = [
+        {
+          name = "listed";
+          unit = "queue-delivery-probe";
+          last = "queue-delivery-probe: journalctl exited 2";
+          sent = "queue-delivery-probe: journalctl exited 2";
+        }
+        {
+          name = "dataset";
+          unit = "zfs-set-root-nix-quota";
+          last = "cannot set property for 'zroot/root/nix': size is less than current used or reserved space";
+          sent = "cannot set property for 'zroot/root/nix': size is less than current used or reserved space";
+        }
+        {
+          name = "dead-man";
+          unit = "fleet-deadman";
+          last = "fleet-deadman: poll of fleet-heartbeat failed";
+          sent = "fleet-deadman: poll of fleet-heartbeat failed";
+        }
+        {
+          name = "watch's answer";
+          unit = "fleet-deadman";
+          last = "fleet-deadman: external ping answered 'planted', expected OK";
+          sent = "";
+        }
+        {
+          name = "not listed";
+          unit = "devloop-reconcile";
+          last = "devloop-reconcile: planted";
+          sent = "";
+        }
+        {
+          name = "longer name";
+          unit = "greptimedb-schema-planted";
+          last = "greptimedb-schema: planted";
+          sent = "";
+        }
+        {
+          name = "another program's line";
+          unit = "greptimedb-schema";
+          last = "curl: (22) planted";
+          sent = "";
+        }
+        {
+          name = "long, with control characters";
+          unit = "greptimedb-schema";
+          last = "greptimedb-schema: \t${lib.concatStrings (lib.replicate 300 "é")}";
+          sent = "greptimedb-schema: ${lib.concatStrings (lib.replicate 181 "é")}";
+        }
+      ];
+      lineRehearsal =
+        script:
+        lib.concatMapStrings (c: ''
+          got=$(MONITOR_INVOCATION_ID=run-1 JOURNAL_STUB=${lib.escapeShellArg c.last} ${script} ${c.unit}.service)
+          [ "$got" = ${lib.escapeShellArg c.sent} ] || { echo ${lib.escapeShellArg "MISS ${c.name}"}": $got"; exit 1; }
+        '') lineCases;
+      # Each with the first case that must refuse it.
+      lineMutants = {
+        everyUnit = {
+          from = "[ -n \"$allowed\" ] || exit 0";
+          to = "allowed='.*'";
+          fails = "watch's answer";
+        };
+        everyLine = {
+          from = "if [[ $line =~ $allowed ]]; then";
+          to = "if [ -n \"$line\" ]; then";
+          fails = "watch's answer";
+        };
+        uncut = {
+          from = "\${line:0:200}";
+          to = "$line";
+          fails = "long, with control characters";
+        };
+        controlsKept = {
+          from = "line=\${line//[[:cntrl:]]/}";
+          to = ":";
+          fails = "long, with control characters";
+        };
+        openName = {
+          from = "'^(greptimedb-schema)$'";
+          to = "'^(greptimedb-schema)'";
+          fails = "longer name";
+        };
       };
       notifierRehearsal =
         pkgs.runCommand "observability-notify-rehearsal"
@@ -275,6 +374,41 @@
               exit 1
             fi
             echo "ok: mutant no-retry rejected"
+            (${lineRehearsal rehearsedNotify.lastLine})
+            echo "ok: a notice has the last line of a listed unit, cut and cleaned, and of no other"
+            ${lib.concatMapAttrsStringSep "\n" (name: m: ''
+              cp ${
+                pkgs.writeShellScript "last-line-${name}" (
+                  let
+                    text = builtins.replaceStrings [ m.from ] [ m.to ] rehearsedNotify.lastLine.text;
+                  in
+                  assert lib.assertMsg (
+                    text != rehearsedNotify.lastLine.text
+                  ) "last-line mutant ${name} matched nothing";
+                  text
+                )
+              } "$TMPDIR/last-line"
+              if (${lineRehearsal "\"$TMPDIR/last-line\""}) > "$TMPDIR/miss"; then
+                echo "FAIL: the last-line cases accepted mutant ${name}" >&2
+                exit 1
+              fi
+              grep -qF ${lib.escapeShellArg "MISS ${m.fails}:"} "$TMPDIR/miss" || { cat "$TMPDIR/miss" >&2; exit 1; }
+              rm -f "$TMPDIR/last-line"
+              echo "ok: mutant last-line ${name} rejected"
+            '') lineMutants}
+            # notice DESCRIPTION WANT: the one post for a failed listed unit.
+            notice() {
+              rm -rf "$TMPDIR/notify"
+              mkdir "$TMPDIR/notify"
+              : > "$NTFY_STUB_LOG"
+              ${rehearsedNotify.failed} queue-delivery-probe.service
+              expect "$1" "FAILED queue-delivery-probe.service on rehearsal$2|fleet-alerts"
+            }
+            MONITOR_INVOCATION_ID=run-1 JOURNAL_STUB="queue-delivery-probe: journalctl exited 2" \
+              notice "the line follows the notice" $'\n'"queue-delivery-probe: journalctl exited 2"
+            MONITOR_INVOCATION_ID=run-1 notice "a journal that cannot be read holds no notice back" ""
+            JOURNAL_STUB="queue-delivery-probe: journalctl exited 2" \
+              notice "without the run's name the notice has no line" ""
             mutant drop-append '>> "$log"'
             mutant drop-mode 'install -m 0644'
             touch "$out"
@@ -1200,6 +1334,17 @@
           (check
             "R3.1: a greptimedb*, zfs-set-*, zfs-assert-*, devloop-*, collector, otel-envelope or agent-session unit is not notified"
             (lib.all (name: builtins.elem name i.notifyUnits) (builtins.filter notifiedByPolicy hostUnits))
+          )
+          (check "an entry of flake.lib.observabilityNotifyLines matches no notified unit or gives no reason"
+            (
+              lib.all (
+                entry:
+                lib.trim entry.reason != ""
+                && lib.any (name: builtins.match entry.units name != null) (
+                  lib.concatMap (row: row.notifiedUnits) (lib.attrValues self.lib.observabilityHosts)
+                )
+              ) self.lib.observabilityNotifyLines
+            )
           )
           (check "R3.1: a named unit is not wired to the notifier" (lib.all unitWired i.notifyUnits))
           (check "R3.1: a notified unit lacks the start-time RESOLVED hook sharing its stop hook's script" (

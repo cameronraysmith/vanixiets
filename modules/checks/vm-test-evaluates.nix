@@ -42,6 +42,10 @@
           measured = false;
         };
         vm-test-evaluates-fleet-ingress.class = "small";
+        vm-test-evaluates-observability-notify-line = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-fleet-ingress-login-fingerprint-uncaptured.class = "small";
         vm-test-evaluates-fleet-ingress-outage.class = "small";
         vm-test-evaluates-gitea-mq-reach.class = "small";

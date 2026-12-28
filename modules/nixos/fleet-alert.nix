@@ -191,9 +191,12 @@ let
         # src/servers/src/http.rs:291-338, 395-400). Fails on a transport
         # error, a timeout, any other status or body, or when the query
         # deadline has passed; ask_store below turns a failure into the
-        # failure of the query's database for the run.
+        # failure of the query's database for the run. NAME says in a message
+        # what was asked; the expression is never printed, since the last
+        # line of a failed run goes to phones
+        # (modules/lib/observability-notify-lines.nix).
         query() {
-          local language=$1 database=$2 expr=$3
+          local language=$1 database=$2 expr=$3 name=$4
           local remaining status
           local -a request
           remaining=$((query_deadline - SECONDS))
@@ -213,24 +216,24 @@ let
               request=(--url-query "db=$database" --data-urlencode "sql=$expr" "$store_url/v1/sql")
               ;;
             *)
-              printf 'fleet-alert: unknown query language %s for: %s\n' "$language" "$expr" >&2
+              printf 'fleet-alert: unknown query language %s for %s\n' "$language" "$name" >&2
               return 1
               ;;
           esac
           if ! status=$(printf 'user = "%s:%s"\n' "$user" "$(< "$credentials/regulator-password")" \
             | curl --config - --silent --show-error --max-time "$remaining" \
                 --output "$work/answer" --write-out '%{http_code}' "''${request[@]}"); then
-            printf 'fleet-alert: query failed: %s\n' "$expr" >&2
+            printf 'fleet-alert: the query of %s failed\n' "$name" >&2
             return 1
           fi
           if [ "$status" != 200 ]; then
-            printf 'fleet-alert: HTTP %s for query: %s\n' "$status" "$expr" >&2
+            printf 'fleet-alert: HTTP %s for the query of %s\n' "$status" "$name" >&2
             return 1
           fi
           if [ "$language" = sql ]; then
             if ! jq -e '(.output | length) == 1 and (.output[0] | has("records"))
                 and any(.output[0].records.schema.column_schemas[]; .name == "value")' "$work/answer" > /dev/null; then
-              printf 'fleet-alert: no single records answer with a value column for query: %s\n' "$expr" >&2
+              printf 'fleet-alert: no single records answer with a value column for %s\n' "$name" >&2
               return 1
             fi
             jq '.output[0].records as $records
@@ -243,7 +246,7 @@ let
             mv -f "$work/answer" "$work/body"
           fi
           if ! jq -e '.status == "success" and .data.resultType == "vector"' "$work/body" > /dev/null; then
-            printf 'fleet-alert: HTTP %s for query: %s\n' "$status" "$expr" >&2
+            printf 'fleet-alert: HTTP %s for the query of %s\n' "$status" "$name" >&2
             return 1
           fi
         }
@@ -252,7 +255,7 @@ let
         # (review F7); names come from the rule table and hold no space.
         failed_databases=""
 
-        # ask_store LANGUAGE DATABASE EXPR: query EXPR unless DATABASE has
+        # ask_store LANGUAGE DATABASE EXPR NAME: query EXPR unless DATABASE has
         # already failed this run. A failed query marks DATABASE failed, so
         # its remaining rule, presence and attribution queries are skipped
         # while other databases' queries continue; once the query deadline
@@ -262,7 +265,7 @@ let
           if [[ " $failed_databases" == *" $2 "* ]]; then
             return 1
           fi
-          if ! query "$1" "$2" "$3"; then
+          if ! query "$1" "$2" "$3" "$4"; then
             failed_databases+="$2 "
             printf 'fleet-alert: the store did not answer queries on %s; its instances are frozen this run\n' "$2" >&2
             return 1
@@ -286,7 +289,7 @@ let
           while IFS= read -r presence; do
             selector=$(jq -r .selector <<< "$presence")
             database=$(jq -r .database <<< "$presence")
-            if ask_store promql "$database" "count by (host_name) ($selector)"; then
+            if ask_store promql "$database" "count by (host_name) ($selector)" "the signal $selector"; then
               jq -c --arg selector "$selector" \
                 '{selector: $selector, hosts: [.data.result[].metric.host_name // empty]}' \
                 "$work/body" >> "$work/presence.jsonl"
@@ -312,13 +315,13 @@ let
                 continue
               fi
             fi
-            if ask_store "$language" "$database" "$expr"; then
+            if ask_store "$language" "$database" "$expr" "$alert"; then
               jq -c --arg alert "$alert" \
                 '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
                 "$work/body" >> "$work/results.jsonl"
               tell_now=$(jq -r '.tellNow // empty' <<< "$rule")
               if [ -n "$tell_now" ] && jq -e '.data.result != []' "$work/body" > /dev/null \
-                && ask_store "$language" "$database" "$tell_now"; then
+                && ask_store "$language" "$database" "$tell_now" "$alert"; then
                 jq -c --arg alert "$alert" '{alert: $alert, labels: [.data.result[].metric]}' \
                   "$work/body" >> "$work/tell-now.jsonl"
               fi
@@ -327,7 +330,7 @@ let
 
           if [ -s "$state_file" ] && jq -e 'any(.instances[]; .audience == "agents" and .phase == "firing" and .recorded != true)' \
             "$state_file" > /dev/null && [[ " $failed_databases" != *" devloop "* ]] \
-            && query sql devloop "$(setting recordedQuery)"; then
+            && query sql devloop "$(setting recordedQuery)" "the open alerts for agents"; then
             jq -c '[.data.result[] | .metric + {ts: (.value[1] | tonumber)}]' "$work/body" > "$work/recorded.json"
           fi
 
@@ -341,7 +344,7 @@ let
               label=$(jq -r '.label // ""' <<< "$attr")
               attr_query=$(jq -r .query <<< "$attr")
               database=$(jq -r .database <<< "$attr")
-              if ask_store promql "$database" "''${attr_query//<host>/$host}"; then
+              if ask_store promql "$database" "''${attr_query//<host>/$host}" "the attribution of $host"; then
                 jq -c --arg host "$host" --arg name "$name" --arg label "$label" \
                   '{host: $host, name: $name, label: $label, result: .data.result}' \
                   "$work/body" >> "$work/attribution.jsonl"
@@ -727,7 +730,10 @@ let
           [ -n "$post" ] || continue
           ${ntfySend} "$(jq -r .message <<< "$post")" "$(jq -r .topic <<< "$post")" \
             -H "Title: $(jq -r .title <<< "$post")" \
-            -H "Priority: $(jq -r .priority <<< "$post")"
+            -H "Priority: $(jq -r .priority <<< "$post")" || {
+            echo "fleet-deadman: post failed: $(jq -r .title <<< "$post")" >&2
+            exit 1
+          }
           state=$(jq -c -L "$jqlib" --argjson post "$post" 'include "transition"; mark_posted($post)' <<< "$state")
           write_state
         done <<< "$(jq -c '.posts[]' <<< "$result")"
