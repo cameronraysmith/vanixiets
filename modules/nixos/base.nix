@@ -45,6 +45,7 @@
     "base-root-key"
     "memory-pressure-guards"
     "base-web-reach"
+    "base-timed-job-restarts"
   ];
   flake.modules.nixos.base.imports = map (
     name: config.flake.modules.nixos.${name}
