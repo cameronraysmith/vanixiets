@@ -90,7 +90,7 @@ For `mergify-cli-bin`, `worktrunk-bin`, `linear-cli` and `uncomment-bin`, `reali
 
 ### For marketplace users
 
-`planning-and-development` depends on 15 superpowers skills from `obra/superpowers` v7.0.2 and on agency's `hickey`, `lowy` and `fact-check`, each declared as its own skill directory (`planning-and-development/apm.yml`).
+`planning-and-development` depends on 15 superpowers skills from `obra/superpowers` v7.1.0 and on agency's `hickey`, `lowy` and `fact-check`, each declared as its own skill directory (`planning-and-development/apm.yml`).
 apm therefore installs only those skill directories: neither repository's hooks, agency's subagents nor its rule are installed, and a plain `apm install` of this package succeeds for the `agent-skills`, `claude`, `codex`, `copilot`, `cursor`, `gemini` and `opencode` targets (`logs/apm-marketplace-20261118-134756.log`).
 superpowers' SessionStart hook, which loads `using-superpowers` at the start of each session, is deliberately absent; apm 0.36 refuses superpowers' hook files, and upstream declined apm support (obra/superpowers#2681).
 For that hook and the plugin experience, install superpowers natively instead (`/plugin install superpowers@claude-plugins-official`, or its README for other harnesses), and either do not install `planning-and-development` alongside it or remove its superpowers lines, so the same skills are not installed twice.

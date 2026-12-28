@@ -10,21 +10,21 @@ dependencies:
     # repository shares one full 40-char SHA; the apm-deps guard fails
     # evaluation otherwise, and the apm-deps download fails if the superpowers
     # list differs from upstream skills/ at that commit.
-    - obra/superpowers/skills/brainstorming#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/diagnosing-superpowers#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/dispatching-parallel-agents#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/executing-plans#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/finishing-a-development-branch#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/receiving-code-review#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/requesting-code-review#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/subagent-driven-development#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/systematic-debugging#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/test-driven-development#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/using-git-worktrees#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/using-superpowers#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/verification-before-completion#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/writing-plans#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/writing-skills#22f0b463e7a5e579904dd6211a520321035526f7
+    - obra/superpowers/skills/brainstorming#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/diagnosing-superpowers#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/dispatching-parallel-agents#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/executing-plans#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/finishing-a-development-branch#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/receiving-code-review#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/requesting-code-review#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/subagent-driven-development#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/systematic-debugging#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/test-driven-development#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/using-git-worktrees#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/using-superpowers#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/verification-before-completion#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/writing-plans#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/writing-skills#522986dabe61efd8bee711a6ffe30df679cf6195
     - srid/agency/.apm/skills/hickey#25a20c4926736d6c33d9135b97a0b3f1d9dbd128
     - srid/agency/.apm/skills/lowy#25a20c4926736d6c33d9135b97a0b3f1d9dbd128
     - srid/agency/.apm/skills/fact-check#25a20c4926736d6c33d9135b97a0b3f1d9dbd128
