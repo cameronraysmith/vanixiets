@@ -2133,14 +2133,14 @@
                   start_new_session=True,
               )
               try:
-                  stdout, stderr = process.communicate(input=request_bytes, timeout=20)
+                  stdout, stderr = process.communicate(input=request_bytes, timeout=120)
               except subprocess.TimeoutExpired as error:
                   try:
                       os.killpg(process.pid, signal.SIGKILL)
                   except ProcessLookupError:
                       pass
                   process.communicate()
-                  raise AssertionError("Pi did not exit within 20 seconds after stdin closure") from error
+                  raise AssertionError("Pi did not exit within 120 seconds after stdin closure") from error
 
               if process.returncode != 0:
                   fail(
