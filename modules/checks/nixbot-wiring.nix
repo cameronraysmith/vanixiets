@@ -208,8 +208,8 @@
               readUndeclared = secretRuleCase [ ] { release = readingOnMain [ "GITHUB_TOKEN" ]; };
             };
 
-            # Admitted is not built: ironstar's project is disabled
-            # (flake.lib.nixbotProjects) and keeps its record by staying listed.
+            # Admitted is not built: both projects are disabled
+            # (flake.lib.nixbotProjects) and keep their record by staying listed.
             nixbotAdmitsVanixiets = nixbotAdmits "cameronraysmith/vanixiets";
             nixbotAdmitsIronstar = nixbotAdmits "sciexp/ironstar";
 
@@ -271,7 +271,6 @@
             # to nixbot's convention, so nixbot loads a credential for it and
             # the effects do not stop at a missing-secret guard.
             effectsCredentialNames = [
-              "effects-secret__github_colon_cameronraysmith_slash_vanixiets"
               "effects-secret__github_colon_sciexp_slash_orbifold"
             ];
             memoryAndOomKnobs = [ "MemoryHigh" ];

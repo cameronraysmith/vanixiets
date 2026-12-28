@@ -330,7 +330,7 @@ The builds that count for this flake are those of these repositories:
 - those `flake.lib.fleetConvergence.builtBefore` lists, the repositories nixbot built this flake in earlier.
 
 `flake.lib.nixbotBuilds` renders the condition for the alert rules, the Perses views and `just nix classify-ready`.
-With one repository in all three, that condition is `project = 'cameronraysmith/vanixiets'`.
+That condition covers the checks of `sciexp/orbifold` whose names begin with `vanixiets-`, and the builds of `cameronraysmith/vanixiets`.
 
 For one check, the median is taken over its rows with `status = 'succeeded'`, `NOT cached` and `built`, in the 30 days before the query when there are at least three, otherwise over all its rows when there are at least three.
 A check with fewer than three such rows in all is declared `measured = false`.

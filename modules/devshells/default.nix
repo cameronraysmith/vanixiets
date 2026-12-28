@@ -235,9 +235,9 @@ in
           pkgs.llm-agents.openspec
           # Supplies both `renovate` and `renovate-config-validator`. The
           # validator is what `checks.renovate-config` runs in the sandbox;
-          # having it on PATH lets an edit to .github/renovate.json be checked
-          # in a second rather than through a nix build. `just ci renovate`
-          # carries its own Renovate (pkgs/by-name/renovate-preview).
+          # having it on PATH lets an edit to modules/lib/renovate-rules.json
+          # be checked in a second rather than through a nix build. `just ci
+          # renovate` carries its own Renovate (pkgs/by-name/renovate-preview).
           pkgs.renovate
         ]
         # Every language server modules/home/development/language-servers.nix

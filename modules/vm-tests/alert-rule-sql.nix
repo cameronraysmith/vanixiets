@@ -324,7 +324,9 @@ let
   loginRule = loginRuleOver { };
   judgedRule = loginRuleOver { loginJudgedFrom = judgedStart; };
   silentRule = ruleIn "SshLoginRecordSilent" (self.lib.fleetAlertRules { inherit lib; }).rules;
-  deafRule = ruleIn "MergeQueueDeaf" (self.lib.fleetAlertRules { inherit lib; }).rules;
+  deafRule =
+    ruleIn "MergeQueueDeaf"
+      (self.lib.fleetAlertRules { inherit lib queueRepositories; }).rules;
   attachRule =
     ruleIn "TernAttachWithUndeclaredKey"
       (self.lib.fleetAlertRules ({ inherit lib; } // loginArgs)).rules;
@@ -368,6 +370,11 @@ let
       (step "s/moved" "hourly" "compare" 3)
       (step "s/never" "hourly" "default.compare" 3)
     ];
+  # Two, so that a rule which reads one alone is seen.
+  queueRepositories = [
+    "cameronraysmith/vanixiets"
+    "sciexp/orbifold"
+  ];
   sqlRulesOver =
     convergence:
     map (r: { inherit (r) alert database expr; }) (
@@ -380,6 +387,7 @@ let
             machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
             loginJudgedFrom = judgedStart;
             scheduledSteps = fixtureSteps;
+            inherit queueRepositories;
           }
           // loginArgs
         )).rules

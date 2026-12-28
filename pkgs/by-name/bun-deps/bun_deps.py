@@ -1,6 +1,6 @@
 """Keep the workspace's bun dependencies within Renovate's version holds.
 
-Run from the repository root. .github/renovate.json is the only source of the
+Run from the repository root. modules/lib/renovate-rules.json is the only source of the
 holds: every packageRule carrying allowedVersions, expanded to one row per
 matched package name (matchPackageNames and matchDepNames, glob patterns left
 intact). Ranges are judged by bun's own semver (Bun.semver), the resolver that
@@ -15,7 +15,7 @@ import re
 import subprocess
 import sys
 
-RENOVATE_CONFIG = ".github/renovate.json"
+RENOVATE_CONFIG = "modules/lib/renovate-rules.json"
 WORKSPACE_PACKAGES = ("package.json", "packages/docs/package.json")
 DOCS_PACKAGE = "packages/docs/package.json"
 SECTIONS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")

@@ -283,7 +283,7 @@ in
                   for path in ("/", "/static/style.css", "/healthz"):
                       status, text = ask(member, OVERLAY, path)
                       assert status == "200" and text == server.succeed(f"curl -sf {LISTENER}{path}"), (path, status)
-                  assert "cameronraysmith/vanixiets" in ask(member, OVERLAY, "/")[1]
+                  assert "sciexp/orbifold" in ask(member, OVERLAY, "/")[1]
                   for address in PUBLIC:
                       assert ask(member, address, "/") == ("403", REFUSAL), address
 

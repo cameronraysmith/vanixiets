@@ -29,6 +29,7 @@
       mutants = {
         ironstar-built = without "('${ironstar}', false)" "('${ironstar}', true)";
         ironstar-forgotten = without "'${ironstar}'" "'0'";
+        vanixiets-built = without "('${vanixiets}', false)" "('${vanixiets}', true)";
         every-project = without "AND forge_repo_id = held.id" "";
         any-forge = without "forge = 'github' AND " "";
         new-database = without "\\if :migrated" "\\if true";
@@ -51,12 +52,12 @@
               rows = ''
                 INSERT INTO projects (forge, forge_repo_id, owner, name, url, default_branch, enabled) VALUES
                 ('github', '${ironstar}', 'o', 'ironstar', 'u', 'main', true),
-                ('github', '${vanixiets}', 'o', 'vanixiets', 'u', 'main', false),
+                ('github', '${vanixiets}', 'o', 'vanixiets', 'u', 'main', true),
                 ('github', '3', 'o', 'on', 'u', 'main', true),
                 ('github', '4', 'o', 'off', 'u', 'main', false),
                 ('gitea', '${ironstar}', 'o', 'elsewhere', 'u', 'main', true);
               '';
-              expected = "elsewhere=true ironstar=false off=false on=true vanixiets=true";
+              expected = "elsewhere=true ironstar=false off=false on=true vanixiets=false";
               passAsFile = [ "rows" ];
               postgresqlTestUserOptions = "LOGIN SUPERUSER";
             }

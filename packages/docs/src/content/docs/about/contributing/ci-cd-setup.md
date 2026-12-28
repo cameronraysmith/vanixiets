@@ -8,6 +8,10 @@ sidebar:
 vanixiets builds on [nixbot](https://github.com/Mic92/nixbot) running on magnetite, lands changes through the gitea-mq merge queue, and deploys through hercules-ci-style effects.
 The GitHub Actions release, docs-deploy and pull request workflows are retired; git history restores them.
 
+nixbot builds vanixiets's checks in `sciexp/orbifold`, from which the public repository is written.
+In the public repository it builds nothing and runs no effect, because its project for it is disabled (`flake.lib.nixbotProjects`).
+What this page says of nixbot's builds and effects describes them while that project is enabled.
+
 ## The rule: secrets are only held by code from main
 
 Effects are the only CI programs that receive deploy secrets (the Cloudflare API token, the GitHub release token, the R2 token for browser evidence, and the flake updater App's key).
@@ -139,7 +143,10 @@ A held pull request is approved with its check run's button.
 
 ## Landing
 
-`main` is the default branch, and a change reaches it through a pull request and a merge queue, gitea-mq:
+A change to vanixiets is made in `sciexp/orbifold`, below `platform/vanixiets`, and proposed there with `just commits propose`.
+The public repository is written from there, and the queue lands no pull request opened in it.
+
+In a repository that the queue serves, a change reaches `main` through a pull request and the merge queue, gitea-mq:
 
 1. nixbot builds the checks of the pull request.
 2. Once they are green and the pull request is enqueued, gitea-mq tests it in a batch with others.
@@ -150,14 +157,15 @@ To land a pull request, enqueue it once; its checks may still be running.
 
 - **A pull request on its own:** `gh pr merge <PR> --auto --rebase`.
 - **A stack registered with GitHub:** put the label `merge-queue` on the topmost pull request that should land. Never switch auto-merge on for a member of a stack, because it could then be queued against its parent branch instead of `main`.
-- **A jj change:** `just publish` opens the pull request and enqueues it (`pkgs/by-name/vanixiets-publish/README.md`).
+
+`just publish` refuses in a checkout of the public repository (`pkgs/by-name/vanixiets-publish/README.md`).
 
 Enqueuing is the permission to merge.
 An approval on GitHub does not land anything.
 Mergify lands nothing either: `.github/mergify.yml` only assigns each pull request to its author and approves the owner's own when they carry the label `author-approved`.
 
 gitea-mq tests batches of queued pull requests and lands a batch by fast-forwarding `main` to the exact tested commit.
-Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, for this repository and `sciexp/orbifold`, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
+Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, which serves `sciexp/orbifold` alone, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
 That page answers only devices in the fleet's private tincr network, so the link of the `gitea-mq` check on a pull request shows everybody else a refusal; the check's own text on GitHub gives the state of the queue entry.
 A Mac or NixOS host gets the refusal too until its next activation after the page became private, which gives it the page's private address, and a phone gets it whenever it is not connected to that network.
 From outside, the server accepts only GitHub's deliveries, `POST /webhook/github`, whose signature gitea-mq checks (`modules/lib/web-services.nix`).
@@ -407,6 +415,10 @@ The per-trigger `secrets` list is a convention that review enforces.
 
 ## Dependency updates
 
+Renovate's unit on magnetite is switched off, because it writes to the public repository, which is written from `sciexp/orbifold`.
+What follows describes it as it runs when `services.renovate.enable` is true and `.github/renovate.json`, where Renovate looks for its rules, holds those of `modules/lib/renovate-rules.json`.
+That file now says only that Renovate is off for this repository, so no other Renovate acts on it either.
+
 [Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads its repository configuration from `.github/renovate.json`.
 It acts as its own GitHub App, `vanixiets-renovate`, installed on this repository only.
 Each run's privileged `ExecStartPre` mints a one-hour installation token from the App's private key, the `renovate-github-app-secret-key` clan vars generator on magnetite, and the key itself never reaches Renovate's process; `RuntimeMaxSec` stops a run at 55 minutes, before the token expires.
@@ -438,7 +450,7 @@ A person enqueues these:
 The pinned packages of the developer shell run from a checkout of `main` as soon as it is entered, before any activation, so Renovate proposes their releases only when they are three days old, and never one without a date.
 `checks.<system>.renovate-config` holds that list equal to the pins the shell lists.
 
-Every commit Renovate pushes is complete, so nixbot passes it without a fix-up commit: post-upgrade tasks in `.github/renovate.json` run in the same branch before the commit.
+Every commit Renovate pushes is complete, so nixbot passes it without a fix-up commit: post-upgrade tasks in `modules/lib/renovate-rules.json` run in the same branch before the commit.
 
 | Update | Tasks in the same commit |
 |--------|--------------------------|
@@ -448,7 +460,7 @@ Every commit Renovate pushes is complete, so nixbot passes it without a fix-up c
 | The `playwright-web-flake` tag | `nix flake lock`, `nix run .#bun-deps -- repin-playwright`, `bun install --ignore-scripts`, `nix run .#regenerate-bun-nix`, so npm `playwright` equals the flake's driver version |
 
 npm `playwright` and `@playwright/test` are never updated on their own; they follow the flake input.
-Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovateSettings`, `modules/lib/renovate-settings.nix`), and a command it refuses still yields a pushed, incomplete commit, so `checks.x86_64-linux.renovate-allowed-commands` fails when any task command in `.github/renovate.json` is not on that list.
+Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovateSettings`, `modules/lib/renovate-settings.nix`), and a command it refuses still yields a pushed, incomplete commit, so `checks.x86_64-linux.renovate-allowed-commands` fails when any task command in `modules/lib/renovate-rules.json` is not on that list.
 
 Flake inputs are split between two updaters, so no input has two.
 Renovate updates the inputs pinned to a version tag (the regex managers above); lock file maintenance is off, so it never refreshes the rest.
@@ -459,12 +471,12 @@ Inputs that track a branch are refreshed one pull request per input by the sched
 ### Package pins
 
 A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream, the hash of every artifact it fetches, and the companion files that move with the version.
-The upstream is a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`.
+The upstream is a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `modules/lib/renovate-rules.json`.
 `modules/lib/_pins.nix` evaluates the pin into the fetches the package builds from.
 Renovate's `custom.jsonata` manager matches `pkgs/by-name/*/pin.json`, so adding a pin is all it takes for Renovate to track a package; there is no list to maintain.
 Packages without a pin keep their `update.sh` updater, or have none, and Renovate never touches them; [Bumping a package](/development/operations/bump-procedure/) covers both routes.
 
-The pin rule in `.github/renovate.json` gives each package one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
+The pin rule in `modules/lib/renovate-rules.json` gives each package one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
 A rule after it labels an update that crosses a major version `major`.
 The rule's one post-upgrade task, `nix run .#realize-pin -- <package> <version>`, runs in the branch before the commit, and Renovate commits only the task's writes that match its `fileFilters`: `pin.json`, `hashes.json`, `pkgs/by-name/apm-skills-compose/skills.json` and the `apm.yml` files under `modules/home/ai/plugins`.
 realize-pin derives each hash from the upstream's checksum file or by prefetching, writes `version` first, then each hash and companion file, and `realizedVersion` last, and stops after ten minutes.
