@@ -25,7 +25,7 @@
 
 Each agent-session collector SHALL queue `otlp_http/ingress-metrics` 52 MiB (24 h), `otlp_http/ingress-agent` 64 MiB (8 h) and `otlp_http/ingress-traces` its row's `agentSpanQueueMiB`, 44 by default and 256 on stibnite (at least 3 h), below 512 MiB in sum. magnetite's `otlp_http/agent`, `otlp_http/agent_session_event` and `otlp_http/agent_span` SHALL hold 2 h, 2 h and 15 min (refusing when full) of every agent-telemetry host's rates, all its queues below 512 MiB.
 
-**Discharged by**: the agent role's assertion over the NixOS unit and the darwin fragment's over the daemon, each with an `extendModules` override seen failing; `checks.x86_64-linux.otel-collector-config`'s queue clauses with mutants `agentSpanQueueShort`, `agentSpanQueueBlocks` and `agentQueueShortThreeHosts`; resting on world assumptions `A203 — The collector's OTTL and queues behave as read at 0.155.0` for the refusal and `A212 — Each agent-telemetry host's agent output stays within the assumed rates`.
+**Discharged by**: the agent role's assertion over the NixOS unit and the darwin fragment's over the daemon, each with an `extendModules` override seen failing; `checks.x86_64-linux.otel-collector-config`'s queue clauses with mutants `agentSpanQueueShort`, `agentSpanQueueBlocks` and `agentQueueShortThreeHosts`; resting on world assumptions `A203 — The collector's OTTL and queues behave as read at 0.166.0` for the refusal and `A212 — Each agent-telemetry host's agent output stays within the assumed rates`.
 
 #### Scenario: pyrite's event queue is shrunk
 
