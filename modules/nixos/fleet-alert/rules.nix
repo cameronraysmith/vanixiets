@@ -1122,7 +1122,7 @@ in
           }";
           for = "1h";
           severity = "info";
-          annotations.summary = "R2 usage is projected past a cost edge this billing period: class A or B operations past the free tier (${toString r2.freeTier.classA} and ${toString r2.freeTier.classB}; each further million costs \$${builtins.toJSON r2.pricing.classAPerMillion} or \$${builtins.toJSON r2.pricing.classBPerMillion}), or storage past the ${toString r2.storageBudgetGBMonth} GB-month budget; see the R2 usage dashboard";
+          annotations.summary = "R2 usage is projected past a cost edge this billing period: class A or B operations past the free tier (${toString r2.freeTier.classA} and ${toString r2.freeTier.classB}; each further million costs \$${builtins.toJSON r2.pricing.classAPerMillion} or \$${builtins.toJSON r2.pricing.classBPerMillion}), or storage past the ${toString r2.storageBudgetGBMonth} GB-month budget; see the dashboard \"Object storage\"";
           presence = map (presence r2Hosts) [
             "vanixiets_r2_operations"
             "vanixiets_r2_billing_period_start_timestamp_seconds"
@@ -1150,7 +1150,7 @@ in
             expr = "deriv(vanixiets_r2_bucket_payload_bytes[${lookback}]) * 604800 > 1000000000 and deriv(vanixiets_r2_bucket_payload_bytes[${lookback}]) > 3 * deriv(vanixiets_r2_bucket_payload_bytes[30d])";
             for = "2h";
             severity = "warning";
-            annotations.summary = "An R2 bucket grew by more than 1 GB in the last week, over three times its 30-day rate; see the bucket's panels on the R2 usage dashboard";
+            annotations.summary = "An R2 bucket grew by more than 1 GB in the last week, over three times its 30-day rate; see the bucket's panels on the dashboard \"Object storage\"";
             presence = [ (presence r2Hosts "vanixiets_r2_bucket_payload_bytes") ];
           }
         )

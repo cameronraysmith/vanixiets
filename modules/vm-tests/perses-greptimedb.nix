@@ -40,6 +40,8 @@
 #     each mutant changes them;
 #   - the host-health view's numbers and its table of failed services say what
 #     the written series say, and not that nothing is known;
+#   - the object-storage view's costs and growth are those worked out from the
+#     written usage, and a poll that found nothing does not empty a bucket;
 #   - the fleet-convergence view's servers table reads as expected for a host
 #     per case, before the first release too;
 #   - the old address of each renamed view redirects to its new one with its
@@ -97,14 +99,13 @@
               "delivery"
               "fleet-convergence"
               "host-health"
+              "object-storage"
               "omnigraph"
             ];
             # The views case 14 does not run, each with its reason. A
             # provisioned view in neither list fails evaluation, so a new view
             # is placed by a decision rather than passing unchecked.
-            notQueryChecked = {
-              r2-usage = "its vanixiets_r2_* series are not emitted by this test";
-            };
+            notQueryChecked = { };
             placed = queryChecked ++ lib.attrNames notQueryChecked;
             unplaced = lib.subtractLists placed provisionedNames;
             unprovisioned = lib.subtractLists provisionedNames placed;
@@ -485,7 +486,7 @@
                           for query in panel["spec"]["queries"]:
                               plugin = query["spec"]["plugin"]
                               spec = plugin["spec"]
-                              text = spec["query"].replace("$host_name", ".*")
+                              text = spec["query"].replace("$host_name", ".*").replace("$bucket", ".*")
                               text = text.replace("$__from", str(now_ms - 30 * 86400 * 1000))
                               text = text.replace("$__to", str(now_ms + 86400 * 1000))
                               name = spec["datasource"]["name"]
@@ -513,7 +514,7 @@
 
 
               def emit_fleet(host):
-                  """OTLP gauges for every series the host-health and omnigraph views read, written as collector."""
+                  """OTLP gauges for every series the host-health, object-storage and omnigraph views read, written as collector."""
                   now = int(machine.succeed("date +%s").strip())
                   times = [now - 840 + 30 * i for i in range(29)]
 
@@ -666,6 +667,43 @@
                           ]
                       }
                   )
+                  # r2-usage-poller's series each hour of eight days, since
+                  # the object-storage view looks a week back. One request
+                  # for each name stays under the driver's cap. nix-cache
+                  # holds 190 GB, 197 GB from six days ago, 200 GB for the
+                  # last two days, and 0.4 GB of metadata; the last poll
+                  # found nothing and stored 0. Its class A operations come to
+                  # 2.5 million, 4000 more each hour and 8000 in the last two
+                  # days. archive keeps 10 GB and 5 million class B operations.
+                  # The billing period ends in ten days.
+                  def cache_bytes(ago):
+                      return 0 if ago == 0 else 200e9 if ago <= 48 else 197e9 if ago <= 144 else 190e9
+
+                  def hourly(value, labels):
+                      return [
+                          {"asDouble": float(value(ago)), "timeUnixNano": str((now - 3600 * ago) * 1_000_000_000), "attributes": attrs(labels)}
+                          for ago in range(196, -1, -1)
+                      ]
+
+                  cache, archive = {"bucket": "nix-cache"}, {"bucket": "archive"}
+                  for metrics in (
+                      [metric("vanixiets_r2_bucket_payload_bytes", hourly(cache_bytes, cache) + hourly(lambda ago: 10e9, archive))],
+                      [metric("vanixiets_r2_bucket_metadata_bytes", hourly(lambda ago: 4e8 if ago else 0, cache) + hourly(lambda ago: 0, archive))],
+                      [
+                          metric(
+                              "vanixiets_r2_operations",
+                              hourly(lambda ago: 2.5e6 - 4000 * ago - 4000 * min(ago, 48), {**cache, "class": "A"})
+                              + hourly(lambda ago: 5e6, {**archive, "class": "B"}),
+                          )
+                      ],
+                      [
+                          metric("vanixiets_r2_bucket_objects", series(lambda i: 1000, cache) + series(lambda i: 20, archive)),
+                          metric("vanixiets_r2_bucket_pending_uploads", series(lambda i: 0, cache) + series(lambda i: 0, archive)),
+                          metric("vanixiets_r2_billing_period_start_timestamp_seconds", series(lambda i: now - 20 * 86400)),
+                          metric("vanixiets_r2_billing_period_end_timestamp_seconds", series(lambda i: now + 10 * 86400)),
+                      ],
+                  ):
+                      post({"resourceMetrics": [resource({}, metrics)]})
 
 
               ${builtins.readFile ./perses-greptimedb-fixture/delivery.py}
@@ -1094,6 +1132,37 @@
                   shown = [row[1:3] for row in json.loads(body)["output"][0]["records"]["rows"]]
                   assert shown == [["demo-failed.service", host]], shown
                   ok(f"the tiles read {got_tiles}, and the failed service is named")
+
+              with subtest("20: the object-storage view's costs are those worked out from the usage"):
+                  panels = DASHBOARDS["object-storage"]["spec"]["panels"]
+                  texts = {
+                      name: [q["spec"]["plugin"]["spec"]["query"] for q in panels[name]["spec"]["queries"]]
+                      for name in ("cost", "total", "parts", "expected", "growth")
+                  }
+                  # Stored now: 200.4 + 10 GB, so 201 GB are paid, at 0.015
+                  # dollars each. Class A: 2.5 million, so 2 million are paid,
+                  # at 4.50 dollars each. Class B stays below its free amount.
+                  # Within a week the buckets grew from 200.4 to 210.4 GB.
+                  #
+                  # By the end of the period, low: 0.96 million more
+                  # operations at the median day's 96 000, so 3 million are
+                  # paid. High: 1.6 million more at the last three days'
+                  # 160 000 a day, so 4 million are paid; and 5 GB more, half
+                  # of what 3 GB in three days come to, so 206 GB are paid.
+                  costs = {
+                      "cost": [9.0, 0.0, 3.015],
+                      "total": [12.015],
+                      "parts": [3.015, 9.0],
+                      "expected": [16.515, 21.09],
+                      "growth": [10e9],
+                  }
+                  got_costs = {name: [round(number(text), 3) for text in queries] for name, queries in texts.items()}
+                  assert got_costs == costs, got_costs
+                  # The failed poll taken as an empty bucket.
+                  (total,) = texts["total"]
+                  assert "[3h:5m]" in total, total
+                  assert round(number(total.replace("[3h:5m]", "[5m:5m]")), 3) == 9.0, "mutant of total accepted"
+                  ok(f"the costs are {got_costs}")
             '';
           };
       };

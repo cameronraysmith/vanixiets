@@ -86,6 +86,11 @@ The views are in the project `fleet`:
   Each SQL chart bins its rows per 24 h from the start of the dashboard's range, not per calendar day.
   It draws bars, because a chart of one row per event draws nothing over a range of days.
   `checks.x86_64-linux.perses-lint` rejects an SQL chart that does not bin with `date_bin` from `$__from`, or that draws neither bars nor every point.
+- `object-storage` ("Object storage"), selected by `bucket`: what R2 costs in this billing period and by its end, how much the buckets hold, and how many requests they had.
+  - A poll that Cloudflare did not answer stores 0 for that hour.
+    The tiles then take the bucket's largest value of the last three hours, and the chart "Bucket size (GiB)" shows a gap.
+  - Prices and free amounts are written in the view's queries and descriptions.
+    `checks.x86_64-linux.r2-usage` fails when they differ from `flake.lib.r2Usage` (`modules/nixos/r2-usage.nix`).
 - `fleet-convergence`: which release each server runs, which it should run, and if they differ, why.
   `servers` gives one row per server: whether it is on the newest release (`newer` is a later build of `main` deployed by hand, `unknown` a release with no build on record for that server), its active hold, its wait or its rejection of that release, or when it is due; then the first commit of `main` built to that system, the built commits of `main` after it, and since when and as which generation it runs.
   `release` gives the newest release, the merges it does not contain and whether the head of `deploy` is a signed release; `comin` the result of comin's last steps, with no data until a server follows releases, and with fetches that read as succeeded even when the branch comin follows no longer exists, which only `ConvergenceBehind` shows; `rejections` the releases a server went back from in the range.

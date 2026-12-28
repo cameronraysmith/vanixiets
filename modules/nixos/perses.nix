@@ -41,6 +41,7 @@ let
     change-flow = "delivery";
     devloop = "delivery";
     fleet-hosts = "host-health";
+    r2-usage = "object-storage";
   };
   # The vhost's locations that do so.
   oldAddresses = lib.mapAttrs' (

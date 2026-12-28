@@ -35,13 +35,17 @@
 #   host awaiting its token, and another host with the poller off; it finds
 #   exactly one problem in each mutant: notEnabled, awaitingButEnabled,
 #   secretsMissing, unitNotNotified, otherHost, tokenOwned and tokenShared.
-# - The R2 usage dashboard's cost panel carries flake.lib.r2Usage.costQueries,
-#   so its prices and free tiers are the ones the rules use.
+# - The object-storage view computes costs with flake.lib.r2Usage.costQueries
+#   and names flake.lib.r2Usage.freeAmounts, so its prices and free amounts
+#   are the ones the rules use. The judge refuses the view with another price,
+#   another free amount, a failed poll counted as an empty bucket, and
+#   another free amount in words.
 #
 # Per-host facts are asserted by modules/checks/machines.nix. The fixtures
 # are literals, so the check runs on x86_64-linux only.
 { config, lib, ... }:
 let
+  inherit (builtins) toJSON;
   r2 = config.flake.lib.r2Usage;
   o = config.flake.lib.r2UsageObligations;
   now = "1795186800";
@@ -97,14 +101,38 @@ let
     });
   };
 
-  dashboard = lib.importJSON ../nixos/perses/resources/dashboard-r2-usage.json;
-  costPanelQueries = map (q: q.spec.plugin.spec.query) dashboard.spec.panels.cost.spec.queries;
-  costQueries = with r2.costQueries; [
-    classA
-    classB
-    storage
-    total
-  ];
+  viewText = builtins.readFile ../nixos/perses/resources/dashboard-object-storage.json;
+  # The panels of a view whose cost queries or free amounts differ from
+  # flake.lib.r2Usage.
+  viewProblems =
+    text:
+    let
+      inherit ((builtins.fromJSON text).spec) panels;
+    in
+    lib.filter (
+      panel: map (q: q.spec.plugin.spec.query) panels.${panel}.spec.queries != r2.costQueries.${panel}
+    ) (lib.attrNames r2.costQueries)
+    ++ lib.filter (
+      panel: !(lib.hasInfix r2.freeAmounts.${panel} panels.${panel}.spec.display.description)
+    ) (lib.attrNames r2.freeAmounts);
+  viewMutants = lib.mapAttrs (name: change: mutateText name change.from change.to viewText) {
+    otherPrice = {
+      from = "${toJSON r2.pricing.classBPerMillion} *";
+      to = "7 *";
+    };
+    otherFreeAmount = {
+      from = "- ${toJSON r2.freeTier.classB}, 0)";
+      to = "- 7, 0)";
+    };
+    failedPollCounted = {
+      from = "[3h:5m]";
+      to = "[5m:5m]";
+    };
+    otherFreeWords = {
+      from = r2.freeAmounts.total;
+      to = "Free each month: 7 GB.";
+    };
+  };
 
   mutateText =
     name: from: to: text:
@@ -122,7 +150,7 @@ in
         lib.getExe (
           pkgs.writers.writePython3Bin "r2-usage-poller-${name}" { flakeIgnore = [ "E501" ]; } text
         );
-      configOf = name: c: pkgs.writeText "r2-usage-${name}.json" (builtins.toJSON c);
+      configOf = name: c: pkgs.writeText "r2-usage-${name}.json" (toJSON c);
 
       # Formats the fixture with a poller and a configuration, and compares
       # it with expected.prom; `mutant` names the line the mutant must change.
@@ -214,8 +242,16 @@ in
               inherit cases;
               assertions = [
                 {
-                  assertion = costPanelQueries == costQueries;
-                  message = "the dashboard's cost panel queries ${builtins.toJSON costPanelQueries}, not flake.lib.r2Usage.costQueries ${builtins.toJSON costQueries}";
+                  assertion = viewProblems viewText == [ ];
+                  message = "the panels ${toJSON (viewProblems viewText)} of the object-storage view differ from flake.lib.r2Usage.costQueries ${toJSON r2.costQueries} or do not name ${toJSON r2.freeAmounts}";
+                }
+                {
+                  assertion =
+                    viewProblems viewText != [ ]
+                    || lib.all (text: viewProblems text != [ ]) (lib.attrValues viewMutants);
+                  message = "a mutant of the object-storage view is accepted: ${
+                    toJSON (lib.attrNames (lib.filterAttrs (_: text: viewProblems text == [ ]) viewMutants))
+                  }";
                 }
               ];
             }
@@ -223,7 +259,7 @@ in
               pkgs.runCommand "r2-usage"
                 {
                   passthru = legs;
-                  meta.description = "the R2 usage poller formats a recorded GraphQL response and rejects eight mutants; the poller's obligation judge; the dashboard's cost queries";
+                  meta.description = "the R2 usage poller formats a recorded GraphQL response and rejects eight mutants; the poller's obligation judge; the object-storage view's costs";
                 }
                 ''
                   ${lib.concatMapStrings (leg: "test -e ${leg}\n") (lib.attrValues legs)}
