@@ -172,7 +172,6 @@
       "niks3*.service"
       "nginx.service"
       "matrix-synapse.service"
-      "docker.service"
       "kanidm.service"
       "livekit.service"
       "perses.service"

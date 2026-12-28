@@ -35,17 +35,10 @@
 
   flake.lib.zfsBootInvariants.magnetite = [
     # Disko's `com.sun:auto-snapshot = "false"` on the reproducible-content
-    # datasets (root/nix, root/docker, root/podman).
+    # datasets (root/nix, root/podman).
     {
       unit = "zfs-assert-root-nix-noautosnap";
       dataset = "zroot/root/nix";
-      property = "com.sun:auto-snapshot";
-      value = "false";
-      when = null;
-    }
-    {
-      unit = "zfs-assert-root-docker-noautosnap";
-      dataset = "zroot/root/docker";
       property = "com.sun:auto-snapshot";
       value = "false";
       when = null;
@@ -91,18 +84,10 @@
       value = "none";
       when = null;
     }
-    # The container engines' ZFS storage drivers create a child dataset per
-    # image layer and container under these datasets. The bound is quota,
-    # which counts descendants, not refquota, which would leave the layers
-    # unbounded, so an image or container runaway fills its 20G and not
-    # the pool.
-    {
-      unit = "zfs-set-root-docker-quota";
-      dataset = "zroot/root/docker";
-      property = "quota";
-      value = "20G";
-      when = null;
-    }
+    # Podman's ZFS storage driver creates a child dataset per image layer and
+    # container under this dataset. The bound is quota, which counts
+    # descendants, not refquota, which would leave the layers unbounded, so an
+    # image or container runaway fills its 20G and not the pool.
     {
       unit = "zfs-set-root-podman-quota";
       dataset = "zroot/root/podman";

@@ -900,7 +900,7 @@
 
       # PromQL's own semantics for ZfsDatasetQuotaFilling over minute
       # samples of zpool-probe's dataset series, which carry the scrape's
-      # job label the rule's `max by` drops. On magnetite zroot/root/docker,
+      # job label the rule's `max by` drops. On magnetite zroot/root/podman,
       # quota 20 GB, holds 16 GB to minute 9 and 18 GB after: the rule is
       # pending at 24 min and fires at 25. zroot/root/nix stays at exactly
       # 0.85 of its quota and never fires. The mutant datasetQuotaThreshold,
@@ -931,11 +931,11 @@
                 interval = "1m";
                 input_series = [
                   {
-                    series = series "vanixiets_zfs_dataset_used_bytes" "zroot/root/docker";
+                    series = series "vanixiets_zfs_dataset_used_bytes" "zroot/root/podman";
                     values = "16000000000x9 18000000000x30";
                   }
                   {
-                    series = series "vanixiets_zfs_dataset_quota_bytes" "zroot/root/docker";
+                    series = series "vanixiets_zfs_dataset_quota_bytes" "zroot/root/podman";
                     values = "20000000000x40";
                   }
                   {
@@ -949,7 +949,7 @@
                 ];
                 alert_rule_test = [
                   (at 24 [ ])
-                  (at 25 [ "zroot/root/docker" ])
+                  (at 25 [ "zroot/root/podman" ])
                 ];
               }
             ];
@@ -3415,13 +3415,13 @@
           ];
         };
 
-      # magnetite's zroot/root/docker above 85 % of its quota, as the
+      # magnetite's zroot/root/podman above 85 % of its quota, as the
       # rule's expression answers it, posts one warning whose message names
       # the dataset and where to look; promtoolRehearsal's dataset quota
       # test shows when PromQL answers it.
       datasetQuotaLeg = fireAndResolveAt "ZfsDatasetQuotaFilling" // {
         messages = [
-          "dataset=zroot/root/docker"
+          "dataset=zroot/root/podman"
           "zfs list -o space -r"
         ];
       };
