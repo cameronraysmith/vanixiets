@@ -4,7 +4,7 @@ title: "perses"
 
 ## Purpose
 
-The dashboard layer is a standalone Perses 0.55.1 server on `magnetite`, `perses.service`, serving views of the store's signals to admitted humans at `https://obs.scientistexperience.net/` (ADR-002 Decision, reversed under charter v28).
+The dashboard layer is a standalone Perses server on `magnetite`, `perses.service`, serving views of the store's signals to admitted humans at `https://obs.scientistexperience.net/` (ADR-002 Decision, reversed under charter v28).
 It logs people in through its own Kanidm client and admits only the group `perses_users` (ADR-008 Readers and admission item 1).
 It is the read path for humans into the store, beside the operator's tunnelled fallback to the store's embedded dashboard (ADR-002 Decision).
 Its views, datasources and store-credential reference are Perses resource JSON files committed to this repository and provisioned at each start, so a commit and a deploy are the only way a view changes (ADR-002 Decision, Consequences).
@@ -12,7 +12,7 @@ The design is `openspec/changes/serve-the-fleet-dashboard/design.md` (CAM-73), l
 
 ## Decisions realized
 
-- ADR-002 Decision: the server is the upstream Perses 0.55.1 release, packaged as `pkgs.perses-bin` with the plugin archives `scripts/plugin/plugin.yaml` pins at the tag, run by nixpkgs' `services.perses` module (design D1, D2).
+- ADR-002 Decision: the server is the upstream Perses release, packaged as `pkgs.perses-bin` with the plugin archives `scripts/plugin/plugin.yaml` pins at the tag, run by nixpkgs' `services.perses` module (design D1, D2).
 - ADR-002 Decision: it listens on `127.0.0.1:8095` behind one nginx vhost, `obs.scientistexperience.net`, which strips `x-greptime-auth` and answers `/metrics` with 404 (design D2, D3).
 - ADR-002 Decision and Q4, Q6: Perses' own OIDC client `perses` at Kanidm, scoped only to `perses_users`, is the only login; native login and sign-up are off; one recorded refusal and one admission at first deploy are the login regulator (design D2, D4).
 - ADR-002 Decision: `security.readonly`, and logged-in people hold only `read` (design D2).

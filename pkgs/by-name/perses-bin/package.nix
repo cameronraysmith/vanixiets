@@ -1,6 +1,6 @@
 # perses-bin - upstream Perses release binaries with the plugin archives the
-# release tarball ships in plugins-archive. nixpkgs carries 0.54.0, whose
-# advisories 0.55.0 fixes; 0.55.1 adds further security fixes. pin.json holds
+# release tarball ships in plugins-archive. It is packaged here because nixpkgs'
+# release came after upstream's security fixes. pin.json holds
 # the version and the release checksums file's hashes; realize-pin rewrites
 # them per version.
 #

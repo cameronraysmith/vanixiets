@@ -30,6 +30,12 @@ let
   # checks.x86_64-linux.devloop-queries runs nixpkgs' postgresql_<major>, so it
   # reads no NixOS configuration, and the assertion below binds the constant
   # to the package of every host importing this module.
+  # Held back: PostgreSQL stays at 16, which magnetite's stateVersion selects,
+  # because a new major cannot read the data directory of the old one.
+  # Open: whether a dump of magnetite's databases restores into 18.
+  # Next: rehearse it with vmTests.x86_64-linux.postgresql-backup-restore, then
+  # change this constant, the service's package and the data together. 16 is
+  # supported until November 2028.
   postgresqlMajor = "16";
 
   # Every identifier is double-quoted: `status` is a reserved word in

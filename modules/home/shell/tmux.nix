@@ -15,24 +15,21 @@ in
       let
         # Tmux plugin for kubernetes context display (required by catppuccin kube module)
         # Provides #{kubectx_context} and #{kubectx_namespace} variables
-        # Patched to use yq-go (mikefarah/yq) instead of python-yq for correct YAML parsing
         tmux-kubectx = pkgs.tmuxPlugins.mkTmuxPlugin {
           pluginName = "tmux-kubectx";
-          version = "unstable-2024-12-28";
+          version = "0-unstable-2026-06-30";
           src = pkgs.fetchFromGitHub {
             owner = "tony-sol";
             repo = "tmux-kubectx";
-            rev = "7913d57d72d7162f6b0e6050d4c9364b129d7215";
-            sha256 = "0lymdzd5a8ycs6rqahn4yl2hyi5fy60w0jsg38wlxqa5ysa2mdqs";
+            # renovate: datasource=git-refs depName=tony-sol/tmux-kubectx packageName=https://github.com/tony-sol/tmux-kubectx currentValue=master
+            rev = "b1305022d8260995372c4a8dbfa8bf6ca48e496f";
+            sha256 = "1p0gllk0d5w55ilpr97nsrpqfmn50lclrc7f07cyxhvg30k0wvnr";
           };
 
-          # Patch to use full paths to yq-go and kubectl, and fix tilde expansion bug
+          # tmux runs the scripts with the server's PATH, which may lack kubectl.
           postPatch = ''
             substituteInPlace scripts/utils/kube.sh \
-              --replace-fail 'command -v yq' 'command -v ${pkgs.lib.getExe pkgs.yq-go}' \
-              --replace-fail 'command yq' '${pkgs.lib.getExe pkgs.yq-go}' \
-              --replace-fail 'command kubectl' '${pkgs.lib.getExe pkgs.kubectl}' \
-              --replace-fail '~/.kube/config' '$HOME/.kube/config'
+              --replace-fail 'command kubectl' '${pkgs.lib.getExe pkgs.kubectl}'
           '';
         };
       in

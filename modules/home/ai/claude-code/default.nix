@@ -107,6 +107,7 @@ in
                   source = {
                     source = "github";
                     repo = "anthropics/life-sciences";
+                    # renovate: datasource=github-tags depName=anthropics/life-sciences
                     ref = "v1.1.1";
                   };
                 };

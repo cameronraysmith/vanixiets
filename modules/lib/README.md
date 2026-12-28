@@ -232,6 +232,15 @@ The third route has no gate: between the merge and that reading, `nix` in the de
 That iets can affect drvPaths computed there and never what a host runs, since every deploy path evaluates with stock Nix.
 A difference the oracle finds is a finding: report the attribute and both drvPaths on the bump's pull request, and do not pin, exclude or rewrite anything to make the two agree.
 
+A version held back from the one nixpkgs or an input brings carries a comment at its place that starts with `Held back:` and gives:
+- the reason, as what was seen to fail;
+- the question still open;
+- the next step and, where there is one, the Linear issue or OpenSpec change that carries it.
+
+Every nixpkgs update looks at all of them again, found with `git grep -nI 'Held back:'`.
+A hold whose question is answered goes, and one that stays gets its reason checked against the new version.
+Renovate's holds are not under that search: they stand in `.github/renovate.json`, as `allowedVersions` and `dependencyDashboardApproval`.
+
 ### What the checks judge
 
 Every machine check (`checks.<system>.nixos-<host>`, `darwin-<host>`) judges its host's evaluators with `flake.lib.nixEvalJobsObligations`:

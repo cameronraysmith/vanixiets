@@ -46,6 +46,7 @@
       let
         lib = prev.lib;
 
+        # renovate: datasource=github-releases depName=AeneasVerif/aeneas versioning=regex:^nightly-(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)-[0-9a-f]+$
         tag = "nightly-2026.12.22-6aaefc2";
         assets = {
           aarch64-darwin = {

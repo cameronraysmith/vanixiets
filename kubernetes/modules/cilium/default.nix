@@ -20,12 +20,6 @@ in
   options.${moduleName} = {
     enable = lib.mkEnableOption moduleName;
 
-    version = lib.mkOption {
-      type = lib.types.str;
-      default = "1.20.2";
-      description = "Cilium version to deploy (must match cilium-src flake input)";
-    };
-
     helmValues = lib.mkOption {
       type = lib.types.anything;
       default = { };

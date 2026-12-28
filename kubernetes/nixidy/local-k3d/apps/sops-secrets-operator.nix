@@ -15,7 +15,6 @@
 let
   namespace = "sops-secrets-operator";
   ageKeySecret = "sops-age-key";
-  version = "0.21.2";
 in
 {
   applications.sops-secrets-operator = {
@@ -50,9 +49,6 @@ in
 
         # Watch all namespaces (cluster-wide secret management)
         namespaced = false;
-
-        # Image version
-        image.tag = version;
 
         # Mount age key secret as file
         secretsAsFiles = [

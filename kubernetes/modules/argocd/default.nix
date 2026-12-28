@@ -55,18 +55,6 @@ in
   options.${moduleName} = {
     enable = lib.mkEnableOption moduleName;
 
-    version = lib.mkOption {
-      type = lib.types.str;
-      default = "3.2.5";
-      description = "ArgoCD version (must match argocd-src flake input)";
-    };
-
-    chartVersion = lib.mkOption {
-      type = lib.types.str;
-      default = "9.3.4";
-      description = "ArgoCD Helm chart version (must match argocd-helm-src flake input)";
-    };
-
     namespace = lib.mkOption {
       type = lib.types.str;
       default = "argocd";

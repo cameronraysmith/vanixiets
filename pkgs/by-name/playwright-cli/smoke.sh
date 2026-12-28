@@ -30,7 +30,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$cli" --version | grep -Fx '0.1.21'
+"$cli" --version | grep -Fx '0.1.23'
 "$cli" --help > help.txt
 grep -F 'snapshot' help.txt
 

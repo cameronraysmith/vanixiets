@@ -39,12 +39,6 @@ in
   options.${moduleName} = {
     enable = lib.mkEnableOption moduleName;
 
-    version = lib.mkOption {
-      type = lib.types.str;
-      default = "1.29.0";
-      description = "step-certificates chart version (informational, chart from flake input)";
-    };
-
     namespace = lib.mkOption {
       type = lib.types.str;
       default = "step-ca";

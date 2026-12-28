@@ -21,14 +21,15 @@ let
   slop = fetchFromGitHub {
     owner = "Syntaf";
     repo = "vale-llm-slop";
+    # renovate: datasource=git-refs depName=Syntaf/vale-llm-slop packageName=https://github.com/Syntaf/vale-llm-slop currentValue=main
     rev = "4dda3ec6426efa219e493d88396ed5c0471f7454";
     hash = "sha256-4B07P6W1bMRjelFVajWB54+G1NzK4j0Z5KKfSZ1+tfU=";
   };
   ai-tells = fetchFromGitHub {
     owner = "tbhb";
     repo = "vale-ai-tells";
-    # The release v1.37.0.
-    rev = "dd60c5dc0d5432f71b0113fe2003fb06d069a71f";
+    # renovate: datasource=github-releases depName=tbhb/vale-ai-tells
+    tag = "v1.37.0";
     hash = "sha256-GwgAMjcxFqjuGqTc8OP5uvJb2jQiRhkIBxM+DQpauME=";
   };
   tools = [

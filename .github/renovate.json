@@ -21,6 +21,44 @@
       "datasourceTemplate": "github-tags"
     },
     {
+      "description": "A version, tag, commit or digest written in a Nix file, which no manager reads by itself: the comment `# renovate: datasource=... depName=...` on the line above names where its releases are. A commit or digest also names the branch or tag it follows, as `currentValue=`. checks.x86_64-linux.versions-tracked fails on one without the comment.",
+      "customType": "regex",
+      "managerFilePatterns": ["flake.nix", "modules/**/*.nix", "pkgs/**/*.nix"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\n[^\\n\"]*\"(?<currentValue>[^\"]+)\"",
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))? currentValue=(?<currentValue>\\S+)\\n[^\\n\"]*\"(?:github:[^\"/]+/[^\"/]+/)?(?<currentDigest>[0-9a-f]{40}|sha256:[0-9a-f]{64})\""
+      ]
+    },
+    {
+      "description": "The skills the plugin manifests take from other repositories, each at a commit of its main branch.",
+      "customType": "regex",
+      "managerFilePatterns": ["modules/home/ai/plugins/*/apm.yml"],
+      "matchStrings": [
+        "- (?<depName>[\\w.-]+/[\\w.-]+)/[^\\s#]+#(?<currentDigest>[0-9a-f]{40})",
+        "git: (?<depName>\\S+)\\n\\s+ref: (?<currentDigest>[0-9a-f]{40})"
+      ],
+      "datasourceTemplate": "git-refs",
+      "packageNameTemplate": "https://github.com/{{{depName}}}",
+      "currentValueTemplate": "{{#if (equals depName 'srid/agency')}}master{{else}}main{{/if}}"
+    },
+    {
+      "description": "The Nix installer the bootstrap scripts use.",
+      "customType": "regex",
+      "managerFilePatterns": ["scripts/bootstrap/nix-installer-version"],
+      "matchStrings": ["(?<currentValue>[0-9.]+)"],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "NixOS/nix-installer"
+    },
+    {
+      "description": "Radicle Desktop on macOS comes from a mirror without a release per version, so its newest version is the one nixpkgs has.",
+      "customType": "regex",
+      "managerFilePatterns": ["pkgs/by-name/radicle-desktop/srcs.json"],
+      "matchStrings": ["\"version\": \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "repology",
+      "depNameTemplate": "radicle-desktop",
+      "packageNameTemplate": "nix_unstable/radicle-desktop"
+    },
+    {
       "description": "One dependency per package pin (openspec automate-package-version-bumps design D6): depName is the pin's name and its source tag selects the datasource. githubRelease reads github-releases for owner/repo with an extractVersion built from tagTemplate, its literal text regex-escaped and {version} as the version group; npm and pypi read their registries; vendorJson and vendorText read the custom datasource named custom.<name>, and a vendorText pin's regex is its extractVersion; gitCommit reads git-refs on its branch with the pin's version, which is the commit, as currentDigest, so a digest update rewrites the field realizedVersion is checked against. currentValue is the pin's version, or a gitCommit pin's branch. Only a file directly in a package's directory is a pin: the realizer's test fixtures and the prose gate's shared copy, which has a pin.json of another form, lie deeper.",
       "customType": "jsonata",
       "fileFormat": "json",
@@ -126,11 +164,53 @@
     {
       "description": "Regex-manager flake.nix ref bumps never touch flake.lock; re-lock in the same commit so nixbot evaluates a complete tree.",
       "matchManagers": ["custom.regex"],
+      "matchFileNames": ["flake.nix"],
       "postUpgradeTasks": {
         "commands": ["nix flake lock"],
         "fileFilters": ["flake.lock"],
         "executionMode": "branch"
       }
+    },
+    {
+      "description": "A version written by hand has a hash, a second place or a runtime test beside it that Renovate does not move, so its pull request is opened only when a person asks for it on the dashboard, and never merges by itself.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["modules/**", "pkgs/**", "scripts/**"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "comin evaluates and activates every converging host, so a person reads its changes first.",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["nlewo/comin"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Every release of aeneas is marked a prerelease.",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["AeneasVerif/aeneas"],
+      "ignoreUnstable": false
+    },
+    {
+      "description": "catppuccin/nix names the commit of each theme, so these two move with it: checks.x86_64-linux.versions-tracked holds them equal.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["catppuccin/bottom", "catppuccin/starship"],
+      "enabled": false
+    },
+    {
+      "description": "One pull request for the skills of other repositories, since they share one download hash and one index: after it, put the new hash in pkgs/by-name/apm-skills-compose/hashes.json and run `just agents skills-index`.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["modules/home/ai/plugins/*/apm.yml"],
+      "groupName": "agent skills"
+    },
+    {
+      "description": "A skill that comes with a program we package moves with that program, not by itself.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["modules/home/ai/plugins/*/apm.yml"],
+      "matchPackageNames": [
+        "https://github.com/{github/gh-stack,max-sixty/worktrunk,Mergifyio/mergify-cli,microsoft/playwright-cli,polylint/uncomment,schpet/linear-cli}"
+      ],
+      "enabled": false
     },
     {
       "description": "bun manager updates bun.lock; regenerate bun.nix from it in the same commit.",

@@ -23,7 +23,7 @@
         s5cmd
         hcloud
         holos # from nixpkgs (custom version available at .#debug.holos)
-        # kcl
+        kcl
         kind
         kluctl
         krew
@@ -40,9 +40,7 @@
         tenv
         timoni
         vcluster
-        # https://github.com/NixOS/nixpkgs/issues/381980
-        # ❯ yarn dlx wrangler ...
-        # wrangler
+        wrangler
       ];
     };
 }

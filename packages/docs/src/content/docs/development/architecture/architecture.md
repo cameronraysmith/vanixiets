@@ -174,7 +174,7 @@ Platform conditionals isolate fixes to affected systems (isDarwin, isLinux, spec
 **Layer 3 - Custom packages (pkgs/by-name/)**: The third layer provides custom derivations organized in flat pkgs-by-name structure following nixpkgs RFC 140.
 Packages like atuin-format, markdown-tree-parser, starship-jj auto-discovered via pkgs-by-name-for-flake-parts.
 
-**Layer 4 - Per-package overrides (one file per package under modules/nixpkgs/overlays/, such as mactop.nix)**: The fourth layer applies build modifications using overrideAttrs for test disabling, flag changes, and compilation fixes.
+**Layer 4 - Per-package overrides (one file per package under modules/nixpkgs/overlays/, such as bitwarden-cli.nix)**: The fourth layer applies build modifications using overrideAttrs for wrapping, patches, and compilation fixes.
 
 **Layer 5 - External flake overlays (wrapper modules)**: The fifth layer integrates overlays from flake inputs through wrapper modules in modules/nixpkgs/overlays/.
 Each wrapper module (nuenv.nix) registers its external overlays under its name in nixpkgsOverlaysByName, as every internal overlay file does.
@@ -686,7 +686,7 @@ Layer 2 stable fallbacks: modules/nixpkgs/overlays/stable-fallbacks.nix with pla
 
 Layer 3 custom packages: pkgs/by-name/ with pkgs-by-name-for-flake-parts integration.
 
-Layer 4 overrides: one file per package under modules/nixpkgs/overlays/ (mactop.nix, nixos-facter.nix) with overrideAttrs patterns.
+Layer 4 overrides: one file per package under modules/nixpkgs/overlays/ (bitwarden-cli.nix, nixos-facter.nix) with overrideAttrs patterns.
 
 Layer 5 external: modules/nixpkgs/overlays/nuenv.nix registers its external overlay in nixpkgsOverlaysByName.nuenv, ordered by overlayOrder in modules/nixpkgs/compose.nix.
 

@@ -43,12 +43,6 @@ in
   options.${moduleName} = {
     enable = lib.mkEnableOption moduleName;
 
-    version = lib.mkOption {
-      type = lib.types.str;
-      default = "0.21.2";
-      description = "sops-secrets-operator version to deploy (compatible with k8s 1.34.x)";
-    };
-
     namespace = lib.mkOption {
       type = lib.types.str;
       default = "sops-secrets-operator";
@@ -119,9 +113,6 @@ in
 
         # Watch all namespaces (cluster-wide secret management)
         namespaced = false;
-
-        # Image version
-        image.tag = cfg.version;
 
         # Mount age key secret as file
         secretsAsFiles = [
