@@ -1,13 +1,13 @@
 {
   "kind": "Dashboard",
   "metadata": {
-    "name": "fleet-hosts",
+    "name": "host-health",
     "project": "fleet"
   },
   "spec": {
     "display": {
-      "name": "Fleet hosts",
-      "description": "Each collecting host's memory, swap, processes, OOM kills, file systems, ZFS pools and ARC, units, exporters and NVMe health, selectable by host, and the memory budget of the host nixbot evaluates on."
+      "name": "Host health",
+      "description": "Memory, disks and services of each host, with the limits at which an alert is raised."
     },
     "duration": "6h",
     "refreshInterval": "1m",
@@ -43,20 +43,27 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Memory",
-            "description": "Available and used bytes per host."
+            "name": "Memory used and available (GiB)",
+            "description": "Per host."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
                 "format": {
-                  "unit": "bytes"
+                  "unit": "decimal"
                 }
               },
               "legend": {
-                "position": "bottom",
+                "position": "right",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -71,7 +78,7 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "sum by (host_name) (system_linux_memory_available_bytes{host_name=~\"$host_name\"})",
+                    "query": "(sum by (host_name) (system_linux_memory_available_bytes{host_name=~\"$host_name\"})) / 1073741824",
                     "seriesNameFormat": "{{host_name}} available"
                   }
                 }
@@ -87,7 +94,7 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "sum by (host_name) (system_memory_usage_bytes{state=\"used\", host_name=~\"$host_name\"})",
+                    "query": "(sum by (host_name) (system_memory_usage_bytes{state=\"used\", host_name=~\"$host_name\"})) / 1073741824",
                     "seriesNameFormat": "{{host_name}} used"
                   }
                 }
@@ -100,13 +107,15 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Memory headroom",
-            "description": "HostMemoryPressure's ratio: available memory plus the ZFS ARC above its minimum, over used plus available; the alert fires below 0.10."
+            "name": "Available memory",
+            "description": "Share of memory that is free or can be freed at once, the ZFS cache included."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
+                "max": 1,
                 "format": {
                   "unit": "percent-decimal"
                 }
@@ -114,6 +123,21 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 0.1,
+                    "name": "critical below",
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -142,12 +166,14 @@
         "spec": {
           "display": {
             "name": "Swap used",
-            "description": "Used swap over total swap; HostMemoryPressure fires above 0.85."
+            "description": "Share of swap space in use."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
+                "max": 1,
                 "format": {
                   "unit": "percent-decimal"
                 }
@@ -155,6 +181,21 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 0.85,
+                    "name": "critical",
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -182,20 +223,27 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Top processes by resident memory",
-            "description": "The five executables holding the most resident memory on each host; swapped-out pages are not counted."
+            "name": "Top processes by memory (GiB)",
+            "description": "The five largest on each host. Memory that was swapped out is not counted."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
                 "format": {
-                  "unit": "bytes"
+                  "unit": "decimal"
                 }
               },
               "legend": {
-                "position": "bottom",
+                "position": "right",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -210,7 +258,7 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "topk by (host_name) (5, process_memory_usage_bytes{host_name=~\"$host_name\"})",
+                    "query": "(topk by (host_name) (5, process_memory_usage_bytes{host_name=~\"$host_name\"})) / 1073741824",
                     "seriesNameFormat": "{{host_name}} {{process_executable_name}}"
                   }
                 }
@@ -224,7 +272,7 @@
         "spec": {
           "display": {
             "name": "OOM kills",
-            "description": "Processes the kernel killed for memory in the last 10 min."
+            "description": "Processes that the kernel killed for lack of memory, in the last 10 minutes."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -237,6 +285,12 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -264,20 +318,27 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Evaluation host memory budget",
-            "description": "On the host nixbot evaluates on: each listed unit's memory, the system and user slices' totals, ZFS ARC and its limit, the RAM zram uses, and available memory."
+            "name": "Memory by service on the CI host (GiB)",
+            "description": "With the ZFS cache, its limit, and the memory that compressed swap takes."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
                 "format": {
-                  "unit": "bytes"
+                  "unit": "decimal"
                 }
               },
               "legend": {
-                "position": "bottom",
+                "position": "right",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -292,7 +353,7 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "sum by (host_name, unit) (vanixiets_unit_memory_current_bytes)",
+                    "query": "(sum by (host_name, unit) (vanixiets_unit_memory_current_bytes)) / 1073741824",
                     "seriesNameFormat": "{{host_name}} {{unit}}"
                   }
                 }
@@ -308,8 +369,8 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "sum by (host_name) (node_zfs_arc_size) and on (host_name) sum by (host_name) (vanixiets_zram_mem_used_bytes)",
-                    "seriesNameFormat": "{{host_name}} ZFS ARC"
+                    "query": "(sum by (host_name) (node_zfs_arc_size) and on (host_name) sum by (host_name) (vanixiets_zram_mem_used_bytes)) / 1073741824",
+                    "seriesNameFormat": "{{host_name}} ZFS cache"
                   }
                 }
               }
@@ -324,8 +385,8 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "sum by (host_name) (node_zfs_arc_c_max) and on (host_name) sum by (host_name) (vanixiets_zram_mem_used_bytes)",
-                    "seriesNameFormat": "{{host_name}} ZFS ARC limit"
+                    "query": "(sum by (host_name) (node_zfs_arc_c_max) and on (host_name) sum by (host_name) (vanixiets_zram_mem_used_bytes)) / 1073741824",
+                    "seriesNameFormat": "{{host_name}} ZFS cache limit"
                   }
                 }
               }
@@ -340,8 +401,8 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "sum by (host_name) (vanixiets_zram_mem_used_bytes)",
-                    "seriesNameFormat": "{{host_name}} zram RAM"
+                    "query": "(sum by (host_name) (vanixiets_zram_mem_used_bytes)) / 1073741824",
+                    "seriesNameFormat": "{{host_name}} compressed swap"
                   }
                 }
               }
@@ -356,7 +417,7 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "sum by (host_name) (system_linux_memory_available_bytes) and on (host_name) sum by (host_name) (vanixiets_zram_mem_used_bytes)",
+                    "query": "(sum by (host_name) (system_linux_memory_available_bytes) and on (host_name) sum by (host_name) (vanixiets_zram_mem_used_bytes)) / 1073741824",
                     "seriesNameFormat": "{{host_name}} available"
                   }
                 }
@@ -369,20 +430,42 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "File systems used",
-            "description": "Used over total per mount point; the alerts fire above 0.85 and 0.95."
+            "name": "Disk usage by mount point",
+            "description": "Snapshots are not counted. For ZFS, see pool and quota usage."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
+                "max": 1,
                 "format": {
                   "unit": "percent-decimal"
                 }
               },
               "legend": {
-                "position": "bottom",
+                "position": "right",
                 "mode": "list"
+              },
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 0.85,
+                    "name": "warning",
+                    "color": "#b57614"
+                  },
+                  {
+                    "value": 0.95,
+                    "name": "critical",
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -410,12 +493,94 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "ZFS pool states",
-            "description": "The state each pool reports; any state but online raises ZfsPoolUnhealthy."
+            "name": "ZFS pool status",
+            "description": "Any state but online raises an alert."
           },
           "plugin": {
             "kind": "Table",
-            "spec": {}
+            "spec": {
+              "density": "compact",
+              "defaultColumnHidden": true,
+              "columnSettings": [
+                {
+                  "name": "host_name",
+                  "header": "Host",
+                  "hide": false
+                },
+                {
+                  "name": "zpool",
+                  "header": "Pool",
+                  "hide": false
+                },
+                {
+                  "name": "state",
+                  "header": "State",
+                  "hide": false,
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "degraded"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "faulted"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "offline"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "removed"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unavail"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "suspended"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    }
+                  ]
+                }
+              ]
+            }
           },
           "queries": [
             {
@@ -440,13 +605,15 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "ZFS pool capacity",
-            "description": "Allocated over size per pool, the CAP of zpool list; ZfsPoolCapacityWarn fires above 0.75 for 30 min and ZfsPoolCapacityCritical above 0.85 for 10 min. zfs list -o space on the host shows which datasets hold it."
+            "name": "ZFS pool usage",
+            "description": "Run \"zfs list -o space\" on the host to see what fills a pool."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
+                "max": 1,
                 "format": {
                   "unit": "percent-decimal"
                 }
@@ -454,6 +621,26 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 0.75,
+                    "name": "warning",
+                    "color": "#b57614"
+                  },
+                  {
+                    "value": 0.85,
+                    "name": "critical",
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -482,12 +669,14 @@
         "spec": {
           "display": {
             "name": "ZFS pool fragmentation",
-            "description": "The fragmentation of each pool's free space, the FRAG of zpool list over 100; no alert reads it."
+            "description": "Of the free space. No alert uses it."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
+                "max": 1,
                 "format": {
                   "unit": "percent-decimal"
                 }
@@ -495,6 +684,12 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -523,7 +718,7 @@
         "spec": {
           "display": {
             "name": "ZFS pool errors",
-            "description": "Per pool: the data errors zpool status -v lists, the read, write and checksum errors summed over its vdevs, and the errors its last finished scrub found; ZfsPoolErrors fires when either of the first two is above 0 for 10 min. A data error with no file list is cleared by two clean scrubs."
+            "description": "An old data error stays until two scrubs in a row find nothing."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -534,8 +729,14 @@
                 }
               },
               "legend": {
-                "position": "bottom",
+                "position": "right",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -595,8 +796,8 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Time since each pool's last finished scrub",
-            "description": "Now less the end of each pool's last finished scrub; no line while a scrub or resilver runs. ZFS keeps a data error entry until two scrubs in a row find it clean, so beside the pool errors panel this tells an entry left from before the last scrub from a fresh one."
+            "name": "Time since last ZFS scrub",
+            "description": "No line while a scrub runs."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -609,6 +810,12 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -636,20 +843,37 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "ZFS dataset quota used",
-            "description": "Per dataset with a local quota, USED (children and snapshots included) over the quota, and USEDSNAP over the quota; ZfsDatasetQuotaFilling fires above 0.85 for 15 min. The file-system panel counts neither children nor snapshots."
+            "name": "ZFS dataset quota usage",
+            "description": "Snapshots count toward the quota and are also shown alone."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
+                "max": 1,
                 "format": {
                   "unit": "percent-decimal"
                 }
               },
               "legend": {
-                "position": "bottom",
+                "position": "right",
                 "mode": "list"
+              },
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 0.85,
+                    "name": "warning",
+                    "color": "#b57614"
+                  }
+                ]
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -693,20 +917,27 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "ZFS ARC size",
-            "description": "The ARC's size against its minimum and maximum."
+            "name": "ZFS cache size (GiB)",
+            "description": "With its smallest and largest allowed size."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
                 "format": {
-                  "unit": "bytes"
+                  "unit": "decimal"
                 }
               },
               "legend": {
-                "position": "bottom",
+                "position": "right",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -721,7 +952,7 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "node_zfs_arc_size{host_name=~\"$host_name\"}",
+                    "query": "(node_zfs_arc_size{host_name=~\"$host_name\"}) / 1073741824",
                     "seriesNameFormat": "{{host_name}} size"
                   }
                 }
@@ -737,8 +968,8 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "node_zfs_arc_c_min{host_name=~\"$host_name\"}",
-                    "seriesNameFormat": "{{host_name}} c_min"
+                    "query": "(node_zfs_arc_c_min{host_name=~\"$host_name\"}) / 1073741824",
+                    "seriesNameFormat": "{{host_name}} minimum"
                   }
                 }
               }
@@ -753,8 +984,8 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "node_zfs_arc_c_max{host_name=~\"$host_name\"}",
-                    "seriesNameFormat": "{{host_name}} c_max"
+                    "query": "(node_zfs_arc_c_max{host_name=~\"$host_name\"}) / 1073741824",
+                    "seriesNameFormat": "{{host_name}} maximum"
                   }
                 }
               }
@@ -766,13 +997,15 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "ZFS ARC hit ratio",
-            "description": "Hits over hits plus misses over 5 min."
+            "name": "ZFS cache hit rate",
+            "description": "Over 5 minutes."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
+                "max": 1,
                 "format": {
                   "unit": "percent-decimal"
                 }
@@ -780,6 +1013,12 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -807,25 +1046,60 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Failed units",
-            "description": "Units the collector stores that are in the failed state; perses.service is not among the stored units."
+            "name": "Failed services",
+            "description": "NixOS servers only. The server of these dashboards, perses.service, is not recorded."
           },
           "plugin": {
             "kind": "Table",
-            "spec": {}
+            "spec": {
+              "density": "compact",
+              "columnSettings": [
+                {
+                  "name": "service",
+                  "header": "Service",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "host",
+                  "header": "Host"
+                },
+                {
+                  "name": "last_read",
+                  "header": "Last read"
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
           },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
               "spec": {
                 "plugin": {
-                  "kind": "PrometheusTimeSeriesQuery",
+                  "kind": "GreptimeDBTimeSeriesQuery",
                   "spec": {
                     "datasource": {
-                      "kind": "PrometheusDatasource",
-                      "name": "greptimedb-promql"
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
                     },
-                    "query": "systemd_unit_state{systemd_unit_active_state=\"failed\", host_name=~\"$host_name\"} == 1"
+                    "query": "SELECT 0 AS \"value\", x.\"service\" AS \"service\", x.\"host\" AS \"host\", x.\"since\" AS \"last_read\", to_timestamp_millis($__to) AS \"ts\"\nFROM (SELECT CAST(u.\"systemd_unit_name\" AS STRING) AS \"service\", CAST(u.\"host_name\" AS STRING) AS \"host\", 0 AS \"rank\",\n             to_char(arrow_cast(max(u.\"greptime_timestamp\"), 'Timestamp(Millisecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"since\"\n      FROM \"fleet\".\"systemd_unit_state\" AS u\n      JOIN (SELECT \"host_name\" AS \"host_name\", max(\"greptime_timestamp\") AS \"newest\" FROM \"fleet\".\"systemd_unit_state\"\n            WHERE \"greptime_timestamp\" BETWEEN to_timestamp_millis($__to) - INTERVAL '15 minutes' AND to_timestamp_millis($__to) GROUP BY 1) AS n\n        ON CAST(n.\"host_name\" AS STRING) = CAST(u.\"host_name\" AS STRING) AND n.\"newest\" = u.\"greptime_timestamp\"\n      WHERE CAST(u.\"systemd_unit_active_state\" AS STRING) = 'failed' AND u.\"greptime_value\" = 1\n      GROUP BY 1, 2\n      UNION ALL\n      SELECT 'unknown' AS \"service\", CAST(\"host_name\" AS STRING) AS \"host\", 1 AS \"rank\",\n             to_char(arrow_cast(max(\"greptime_timestamp\"), 'Timestamp(Millisecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"since\"\n      FROM \"fleet\".\"systemd_unit_state\" WHERE \"greptime_timestamp\" BETWEEN to_timestamp_millis($__to) - INTERVAL '1 day' AND to_timestamp_millis($__to)\n      GROUP BY 2 HAVING max(\"greptime_timestamp\") < to_timestamp_millis($__to) - INTERVAL '15 minutes'\n      UNION ALL\n      SELECT CASE WHEN count(*) = 0 THEN 'unknown' ELSE 'none' END AS \"service\", '' AS \"host\", 2 AS \"rank\", '' AS \"since\"\n      FROM \"fleet\".\"systemd_unit_state\" WHERE \"greptime_timestamp\" BETWEEN to_timestamp_millis($__to) - INTERVAL '1 day' AND to_timestamp_millis($__to)\n      HAVING sum(CASE WHEN \"greptime_timestamp\" >= to_timestamp_millis($__to) - INTERVAL '15 minutes' AND CAST(\"systemd_unit_active_state\" AS STRING) = 'failed' AND \"greptime_value\" = 1 THEN 1 ELSE 0 END) = 0\n          OR count(*) = 0) AS x\nORDER BY x.\"rank\", 3, 2"
                   }
                 }
               }
@@ -837,8 +1111,8 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Unit restarts",
-            "description": "Restarts per unit in the last 15 min; SystemdUnitRestartLoop fires above 5."
+            "name": "Service restarts",
+            "description": "In the last 15 minutes."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -851,6 +1125,21 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 5,
+                    "name": "warning",
+                    "color": "#b57614"
+                  }
+                ]
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -878,13 +1167,15 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Loopback exporters",
-            "description": "1 while the collector scrapes the exporter, 0 when it is down."
+            "name": "Metric exporters up",
+            "description": "1 is up, 0 is down."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
+                "max": 1,
                 "format": {
                   "unit": "decimal"
                 }
@@ -892,6 +1183,12 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -919,8 +1216,8 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "NVMe critical warning",
-            "description": "The controller's critical-warning bits; any value but 0 raises NvmeCriticalWarning."
+            "name": "NVMe critical warnings",
+            "description": "Any value but 0 means that the drive reports a fault."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -933,6 +1230,12 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -960,13 +1263,15 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "NVMe endurance used",
-            "description": "Percentage of rated endurance used; NvmeWearHigh fires above 90."
+            "name": "NVMe wear",
+            "description": "Share of the rated lifetime that is used up."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
             "spec": {
               "yAxis": {
+                "min": 0,
+                "max": 100,
                 "format": {
                   "unit": "percent"
                 }
@@ -974,6 +1279,21 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "thresholds": {
+                "steps": [
+                  {
+                    "value": 90,
+                    "name": "warning",
+                    "color": "#b57614"
+                  }
+                ]
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -1001,8 +1321,8 @@
         "kind": "Panel",
         "spec": {
           "display": {
-            "name": "Remote build calls in flight",
-            "description": "nix-grpc-daemon's BuildDerivation and FetchNars calls in flight per builder. The daemon exports no per-call age: a call that stalls shows as a flat line above zero, and its length is the call's age."
+            "name": "Remote builds in progress",
+            "description": "A flat line above 0 means a build that hangs."
           },
           "plugin": {
             "kind": "TimeSeriesChart",
@@ -1015,6 +1335,12 @@
               "legend": {
                 "position": "bottom",
                 "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
               }
             }
           },
@@ -1037,6 +1363,302 @@
             }
           ]
         }
+      },
+      "tile-memory": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Hosts low on memory",
+            "description": "Less than 10% available, or more than 85% of swap in use."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#2a9152",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "(count(((sum by (host_name) (system_linux_memory_available_bytes) + sum by (host_name) (node_zfs_arc_size - node_zfs_arc_c_min)) / (sum by (host_name) (system_memory_usage_bytes{state=\"used\"}) + sum by (host_name) (system_linux_memory_available_bytes)) < 0.10) or (sum by (host_name) (system_paging_usage_bytes{state=\"used\"}) / sum by (host_name) (system_paging_usage_bytes) > 0.85)) or 0 * count((sum by (host_name) (system_linux_memory_available_bytes) + sum by (host_name) (node_zfs_arc_size - node_zfs_arc_c_min)) / (sum by (host_name) (system_memory_usage_bytes{state=\"used\"}) + sum by (host_name) (system_linux_memory_available_bytes)))) or vector(-1)"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "tile-disks": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Hosts with a full disk",
+            "description": "A mount point or quota over 85%, or a pool over 75%."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#2a9152",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "(count(count by (host_name) ((sum by (host_name, mountpoint) (system_filesystem_usage_bytes{state=\"used\"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes) > 0.85) or (max by (host_name, zpool) (vanixiets_zpool_capacity_ratio) > 0.75) or (max by (host_name, dataset) (vanixiets_zfs_dataset_used_bytes) / max by (host_name, dataset) (vanixiets_zfs_dataset_quota_bytes) > 0.85))) or 0 * count(sum by (host_name, mountpoint) (system_filesystem_usage_bytes{state=\"used\"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes))) or vector(-1)"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "tile-services": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Failed services",
+            "description": "NixOS servers only."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#2a9152",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "(count(systemd_unit_state{systemd_unit_active_state=\"failed\"} == 1) or 0 * count(systemd_unit_state)) or vector(-1)"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "tile-silent": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Hosts not reporting",
+            "description": "Reported within the last 24 hours and not now. A sleeping laptop counts."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#2a9152",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#7d8590"
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "(count(count by (host_name) (count_over_time(system_memory_usage_bytes[24h])) unless count by (host_name) (system_memory_usage_bytes)) or 0 * count(system_memory_usage_bytes)) or vector(-1)"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "fullest": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Fullest disks",
+            "description": "The three fullest of all mount points, pools and quotas."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "columnSettings": [
+                {
+                  "name": "host_name",
+                  "header": "Host",
+                  "hide": false
+                },
+                {
+                  "name": "disk",
+                  "header": "Disk",
+                  "hide": false
+                },
+                {
+                  "name": "value",
+                  "header": "Used",
+                  "hide": false,
+                  "align": "right",
+                  "sort": "desc",
+                  "format": {
+                    "unit": "percent-decimal",
+                    "decimalPlaces": 0
+                  }
+                }
+              ],
+              "defaultColumnHidden": true
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "topk(3, label_replace(sum by (host_name, mountpoint) (system_filesystem_usage_bytes{state=\"used\"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes), \"disk\", \"$1\", \"mountpoint\", \"(.*)\") or label_replace(max by (host_name, zpool) (vanixiets_zpool_capacity_ratio), \"disk\", \"pool $1\", \"zpool\", \"(.*)\") or label_replace(max by (host_name, dataset) (vanixiets_zfs_dataset_used_bytes) / max by (host_name, dataset) (vanixiets_zfs_dataset_quota_bytes), \"disk\", \"quota $1\", \"dataset\", \"(.*)\"))"
+                  }
+                }
+              }
+            }
+          ]
+        }
       }
     },
     "layouts": [
@@ -1044,7 +1666,65 @@
         "kind": "Grid",
         "spec": {
           "display": {
-            "title": "Memory",
+            "title": "Now",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 4,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/tile-memory"
+              }
+            },
+            {
+              "x": 4,
+              "y": 0,
+              "width": 4,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/tile-disks"
+              }
+            },
+            {
+              "x": 8,
+              "y": 0,
+              "width": 4,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/tile-services"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 4,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/tile-silent"
+              }
+            },
+            {
+              "x": 16,
+              "y": 0,
+              "width": 8,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/fullest"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Is a host running out of memory?",
             "collapse": {
               "open": true
             }
@@ -1056,7 +1736,7 @@
               "width": 12,
               "height": 8,
               "content": {
-                "$ref": "#/spec/panels/memory"
+                "$ref": "#/spec/panels/memory-headroom"
               }
             },
             {
@@ -1065,7 +1745,7 @@
               "width": 12,
               "height": 8,
               "content": {
-                "$ref": "#/spec/panels/memory-headroom"
+                "$ref": "#/spec/panels/swap"
               }
             },
             {
@@ -1074,7 +1754,7 @@
               "width": 12,
               "height": 8,
               "content": {
-                "$ref": "#/spec/panels/swap"
+                "$ref": "#/spec/panels/oom-kills"
               }
             },
             {
@@ -1085,24 +1765,6 @@
               "content": {
                 "$ref": "#/spec/panels/processes"
               }
-            },
-            {
-              "x": 0,
-              "y": 16,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/oom-kills"
-              }
-            },
-            {
-              "x": 0,
-              "y": 24,
-              "width": 24,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/memory-budget"
-              }
             }
           ]
         }
@@ -1111,7 +1773,7 @@
         "kind": "Grid",
         "spec": {
           "display": {
-            "title": "Storage",
+            "title": "Is a disk filling up or failing?",
             "collapse": {
               "open": true
             }
@@ -1132,7 +1794,123 @@
               "width": 12,
               "height": 8,
               "content": {
+                "$ref": "#/spec/panels/pool-capacity"
+              }
+            },
+            {
+              "x": 0,
+              "y": 8,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/dataset-quota"
+              }
+            },
+            {
+              "x": 12,
+              "y": 8,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/pool-errors"
+              }
+            },
+            {
+              "x": 0,
+              "y": 16,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/nvme-wear"
+              }
+            },
+            {
+              "x": 12,
+              "y": 16,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/nvme-warning"
+              }
+            },
+            {
+              "x": 0,
+              "y": 24,
+              "width": 24,
+              "height": 5,
+              "content": {
                 "$ref": "#/spec/panels/pools"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Are services failing?",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/units-failed"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/units-restarts"
+              }
+            },
+            {
+              "x": 0,
+              "y": 7,
+              "width": 24,
+              "height": 6,
+              "content": {
+                "$ref": "#/spec/panels/exporters"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Memory details",
+            "collapse": {
+              "open": false
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/memory"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/memory-budget"
               }
             },
             {
@@ -1152,19 +1930,23 @@
               "content": {
                 "$ref": "#/spec/panels/arc-hits"
               }
-            },
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Disk details",
+            "collapse": {
+              "open": false
+            }
+          },
+          "items": [
             {
               "x": 0,
-              "y": 16,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/pool-capacity"
-              }
-            },
-            {
-              "x": 12,
-              "y": 16,
+              "y": 0,
               "width": 12,
               "height": 8,
               "content": {
@@ -1172,26 +1954,8 @@
               }
             },
             {
-              "x": 0,
-              "y": 24,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/dataset-quota"
-              }
-            },
-            {
               "x": 12,
-              "y": 24,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/pool-errors"
-              }
-            },
-            {
-              "x": 0,
-              "y": 32,
+              "y": 0,
               "width": 12,
               "height": 8,
               "content": {
@@ -1205,88 +1969,17 @@
         "kind": "Grid",
         "spec": {
           "display": {
-            "title": "Units and exporters",
-            "collapse": {
-              "open": true
-            }
-          },
-          "items": [
-            {
-              "x": 0,
-              "y": 0,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/units-failed"
-              }
-            },
-            {
-              "x": 12,
-              "y": 0,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/units-restarts"
-              }
-            },
-            {
-              "x": 0,
-              "y": 8,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/exporters"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "kind": "Grid",
-        "spec": {
-          "display": {
-            "title": "NVMe",
-            "collapse": {
-              "open": true
-            }
-          },
-          "items": [
-            {
-              "x": 0,
-              "y": 0,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/nvme-warning"
-              }
-            },
-            {
-              "x": 12,
-              "y": 0,
-              "width": 12,
-              "height": 8,
-              "content": {
-                "$ref": "#/spec/panels/nvme-wear"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "kind": "Grid",
-        "spec": {
-          "display": {
             "title": "Remote builds",
             "collapse": {
-              "open": true
+              "open": false
             }
           },
           "items": [
             {
               "x": 0,
               "y": 0,
-              "width": 12,
-              "height": 8,
+              "width": 24,
+              "height": 7,
               "content": {
                 "$ref": "#/spec/panels/remote-builds-inflight"
               }

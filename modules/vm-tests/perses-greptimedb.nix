@@ -38,6 +38,8 @@
 #     delivery view's tables and tiles say unknown or none, and never a 0;
 #   - each delivery query returns the rows worked out for the fixture, and
 #     each mutant changes them;
+#   - the host-health view's numbers and its table of failed services say what
+#     the written series say, and not that nothing is known;
 #   - the fleet-convergence view's servers table reads as expected for a host
 #     per case, before the first release too;
 #   - the old address of each renamed view redirects to its new one with its
@@ -94,7 +96,7 @@
             queryChecked = [
               "delivery"
               "fleet-convergence"
-              "fleet-hosts"
+              "host-health"
               "omnigraph"
             ];
             # The views case 14 does not run, each with its reason. A
@@ -472,7 +474,9 @@
 
                   An SQL query that bins with date_bin must return at least
                   two rows, one per bin of the devloop fixture's first and
-                  third day, so a query that stops binning fails.
+                  third day, so a query that stops binning fails. A tile's
+                  PromQL query answers -1 when its series are absent, so that
+                  fails as an empty answer does.
                   """
                   now_ms = int(machine.succeed("date +%s").strip()) * 1000
                   failures = []
@@ -494,6 +498,7 @@
                                       status == 200
                                       and json.loads(body).get("status") == "success"
                                       and len(json.loads(body)["data"]["result"]) > 0
+                                      and all(s["value"][1] != "-1" for s in json.loads(body)["data"]["result"])
                                   )
                               else:
                                   status, body = curl(
@@ -508,7 +513,7 @@
 
 
               def emit_fleet(host):
-                  """OTLP gauges for every series the fleet-hosts and omnigraph views read, written as collector."""
+                  """OTLP gauges for every series the host-health and omnigraph views read, written as collector."""
                   now = int(machine.succeed("date +%s").strip())
                   times = [now - 840 + 30 * i for i in range(29)]
 
@@ -779,14 +784,14 @@
               with subtest("5: dashboard writes are refused"):
                   # The path the writes name exists: a read of it answers 200,
                   # so a refusal below is the method's, not a missing route's.
-                  status, text = curl("/api/v1/projects/fleet/dashboards/fleet-hosts")
-                  assert status == 200 and json.loads(text)["metadata"]["name"] == "fleet-hosts", (status, text)
-                  ok("GET /api/v1/projects/fleet/dashboards/fleet-hosts answers 200")
-                  body = shlex.quote(json.dumps(DASHBOARDS["fleet-hosts"]))
+                  status, text = curl("/api/v1/projects/fleet/dashboards/host-health")
+                  assert status == 200 and json.loads(text)["metadata"]["name"] == "host-health", (status, text)
+                  ok("GET /api/v1/projects/fleet/dashboards/host-health answers 200")
+                  body = shlex.quote(json.dumps(DASHBOARDS["host-health"]))
                   for method, path in [
                       ("POST", "/api/v1/projects/fleet/dashboards"),
-                      ("PUT", "/api/v1/projects/fleet/dashboards/fleet-hosts"),
-                      ("DELETE", "/api/v1/projects/fleet/dashboards/fleet-hosts"),
+                      ("PUT", "/api/v1/projects/fleet/dashboards/host-health"),
+                      ("DELETE", "/api/v1/projects/fleet/dashboards/host-health"),
                   ]:
                       status, text = curl(path, "-X", method, "-H", "Content-Type: application/json", raw=f"--data {body}" if method != "DELETE" else "")
                       # Perses under security.readonly answers 405 to every write.
@@ -878,12 +883,13 @@
                   count = sum(len(p["spec"]["queries"]) for v in DASHBOARDS.values() for p in v["spec"]["panels"].values())
                   binned = sum("date_bin(" in q["spec"]["plugin"]["spec"]["query"] for v in DASHBOARDS.values() for p in v["spec"]["panels"].values() for q in p["spec"]["queries"])
                   ok(f"all {count} committed queries succeed, every PromQL query returns series, and each of the {binned} date_bin queries returns two bins")
-                  mutant = copy.deepcopy(DASHBOARDS)
-                  first = mutant["fleet-hosts"]["spec"]["panels"]["memory"]["spec"]["queries"][0]
-                  first["spec"]["plugin"]["spec"]["query"] = "system_memory_usage_bytes_nope"
-                  failures = views_failures({"fleet-hosts": mutant["fleet-hosts"]})
-                  assert len(failures) == 1 and failures[0][2] == "system_memory_usage_bytes_nope", failures
-                  ok("views case rejects the mutant view query")
+                  for panel_name in ("memory", "tile-disks"):
+                      mutant = copy.deepcopy(DASHBOARDS["host-health"])
+                      first = mutant["spec"]["panels"][panel_name]["spec"]["queries"][0]["spec"]["plugin"]["spec"]
+                      first["query"] = first["query"].replace("system_linux_memory_available_bytes", "nope").replace("system_filesystem_usage_bytes", "nope")
+                      failures = views_failures({"host-health": mutant})
+                      assert [f[1] for f in failures] == [panel_name], failures
+                  ok("views case rejects a view with one absent series, in a chart and in a tile")
 
               with subtest("15: the home page carries the configured information"):
                   rendered = json.loads(machine.succeed("cat /run/perses/config.yaml"))["frontend"]["information"]
@@ -1058,6 +1064,36 @@
                       ).strip()
                       assert answer == f"301 http://{DOMAIN}/projects/fleet/dashboards/{new}?start=7d", answer
                       ok(f"/projects/fleet/dashboards/{old} answers {answer}")
+
+              with subtest("19: the host-health view counts what the series say"):
+                  panels = DASHBOARDS["host-health"]["spec"]["panels"]
+
+                  def number(text):
+                      status, body = promql("/api/v1/query", text)
+                      assert status == 200, (status, body)
+                      (series,) = json.loads(body)["data"]["result"]
+                      return float(series["value"][1])
+
+                  # The host has 83 % of its memory available, its disk, pool
+                  # and quota are at most 60 % full, and one unit has failed.
+                  tiles = {"tile-memory": 0, "tile-disks": 0, "tile-services": 1, "tile-silent": 0}
+                  texts = {name: panels[name]["spec"]["queries"][0]["spec"]["plugin"]["spec"]["query"] for name in tiles}
+                  got_tiles = {name: number(text) for name, text in texts.items()}
+                  assert got_tiles == tiles, got_tiles
+                  for name, old, new in (
+                      ("tile-memory", "< 0.10", "< 0.90"),
+                      ("tile-disks", "> 0.75", "> 0.50"),
+                      ("tile-services", '"failed"', '"active"'),
+                  ):
+                      assert old in texts[name], f"{name} holds no {old}"
+                      assert number(texts[name].replace(old, new)) != tiles[name], f"mutant of {name} accepted"
+                  now_ms = int(machine.succeed("date +%s").strip()) * 1000
+                  services = queries_of("host-health")["units-failed/0"].replace("$__to", str(now_ms))
+                  status, body = sql(services)
+                  assert status == 200, (status, body[:300])
+                  shown = [row[1:3] for row in json.loads(body)["output"][0]["records"]["rows"]]
+                  assert shown == [["demo-failed.service", host]], shown
+                  ok(f"the tiles read {got_tiles}, and the failed service is named")
             '';
           };
       };

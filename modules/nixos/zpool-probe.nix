@@ -52,11 +52,11 @@
 # left out and RuleSignalMissing reports the host.
 # omnigraph-probe also reports the used bytes and quota of the one dataset
 # holding an omnigraph root, quota or not, which the OmniGraph view reads;
-# these cover every dataset with a quota for the quota rule and the Fleet
-# hosts view.
+# these cover every dataset with a quota for the quota rule and the
+# host-health view.
 # The keep-list keeps only seriesNames, the series fleet-alert's
 # ZfsPoolErrors, ZfsPoolCapacityWarn, ZfsPoolCapacityCritical and
-# ZfsDatasetQuotaFilling and the Fleet hosts view read; the pool byte series
+# ZfsDatasetQuotaFilling and the host-health view read; the pool byte series
 # stay on the host's node_exporter for reading there.
 # The assertions keep the keep-list, the textfile collector and the writer
 # from drifting apart from the probe. They also hold every collecting NixOS
@@ -184,7 +184,7 @@ let
           lib.all (name: lib.elem name schema.nodeExporterKeep) seriesNames
           && lib.elem writer config.vanixiets.nodeExporter.textfileWriters
           && lib.elem "${flag}=${directory}" node.extraFlags;
-        message = "zpool-probe: node_exporter must run its textfile collector on ${directory} with ${writer} among vanixiets.nodeExporter.textfileWriters, and nodeExporterKeep must keep ${lib.concatStringsSep ", " seriesNames}, or the pool error and capacity rules and the Fleet hosts view never see a pool.";
+        message = "zpool-probe: node_exporter must run its textfile collector on ${directory} with ${writer} among vanixiets.nodeExporter.textfileWriters, and nodeExporterKeep must keep ${lib.concatStringsSep ", " seriesNames}, or the pool error and capacity rules and the host-health view never see a pool.";
       };
 
       vanixiets.nodeExporter.textfileWriters = lib.mkIf active [ writer ];

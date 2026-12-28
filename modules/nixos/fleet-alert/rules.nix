@@ -285,7 +285,7 @@ in
       reliefOrZero =
         name: matchers: "(${onStoreHost (relief name matchers)} or ${onStoreHost storeRatio} * 0)";
       poolRatio = "max by (host_name, zpool) (vanixiets_zpool_capacity_ratio)";
-      poolAdvice = "zfs list -o space on the host shows which datasets hold the pool, with their snapshots, reservations and children, and the Fleet hosts view's pool capacity panel shows its history";
+      poolAdvice = "zfs list -o space on the host shows which datasets hold the pool, with their snapshots, reservations and children, and the panel \"ZFS pool usage\" of the dashboard \"Host health\" shows its history";
       # Each dot written [.], which needs no escape in a PromQL string.
       launchdRegex =
         labels: lib.concatMapStringsSep "|" (builtins.replaceStrings [ "." ] [ "[.]" ]) labels;
@@ -707,7 +707,7 @@ in
           expr = "max by (host_name, zpool) (vanixiets_zpool_data_errors) > 0 or max by (host_name, zpool) (vanixiets_zpool_device_errors) > 0";
           for = "10m";
           severity = "warning";
-          annotations.summary = "A ZFS pool reports data errors, or read, write or checksum errors on its devices, the message's zpool naming it; run zpool status -v <pool> on the host, which lists the files a data error affects. An entry with no file list is cleared by two clean scrubs (zpool scrub <pool>), and the Fleet hosts view's pool errors panel shows when the last scrub ended";
+          annotations.summary = "A ZFS pool reports data errors, or read, write or checksum errors on its devices, the message's zpool naming it; run zpool status -v <pool> on the host, which lists the files a data error affects. An entry with no file list is cleared by two clean scrubs (zpool scrub <pool>), and the panel \"Time since last ZFS scrub\" of the dashboard \"Host health\" shows when the last one ended";
           presence = map (presence nixosHosts) [
             "vanixiets_zpool_data_errors"
             "vanixiets_zpool_device_errors"
@@ -753,7 +753,7 @@ in
           expr = "max by (host_name, dataset) (vanixiets_zfs_dataset_used_bytes) / max by (host_name, dataset) (vanixiets_zfs_dataset_quota_bytes) > 0.85 unless on (host_name, dataset) vanixiets_zfs_dataset_quota_bytes{host_name=\"${storeDisk.host}\", dataset=\"${storeDisk.dataset}\"}";
           for = "15m";
           severity = "warning";
-          annotations.summary = "A ZFS dataset's USED, its children and snapshots included, is above 85 % of its quota, the message's dataset naming it; statfs on its mount counts neither, so the file-system rules see it late. zfs list -o space -r <dataset> on the host shows what holds it, and the Fleet hosts view's dataset quota panel shows its history";
+          annotations.summary = "A ZFS dataset's USED, its children and snapshots included, is above 85 % of its quota, the message's dataset naming it; statfs on its mount counts neither, so the file-system rules see it late. zfs list -o space -r <dataset> on the host shows what holds it, and the panel \"ZFS dataset quota usage\" of the dashboard \"Host health\" shows its history";
         }
         {
           alert = "FilesystemFillingWarn";

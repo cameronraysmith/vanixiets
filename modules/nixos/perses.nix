@@ -40,6 +40,7 @@ let
   persesMovedViews = {
     change-flow = "delivery";
     devloop = "delivery";
+    fleet-hosts = "host-health";
   };
   # The vhost's locations that do so.
   oldAddresses = lib.mapAttrs' (
