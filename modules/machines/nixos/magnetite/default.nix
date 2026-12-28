@@ -277,11 +277,14 @@ in
       # the newest one older than the cutoff.
       # noVacuum, as upstream recommends for busy builders: concurrent daemon
       # readers stop the post-GC VACUUM's WAL from being cleaned up.
+      # keepRecent wins over ensureFree: a path younger than this stays even
+      # when the target is missed, and a day of Rust results fills the dataset.
       services.harmonia-dev.gc = {
         ensureFree = "40%";
         noVacuum = true;
         dates = "hourly UTC";
         deleteOlderThan = "3d";
+        keepRecent = "12h";
       };
 
       # R8.2 credential holders (ADR-008; review F5): for each greptimedb-users

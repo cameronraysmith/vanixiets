@@ -1040,6 +1040,10 @@ in
               }.";
             }
             {
+              assertion = (config.systemd.services.ntfy-sh.serviceConfig.Restart or null) == "always";
+              message = "fleet-alert: ntfy-sh.service on the dead-man's host does not have Restart=always.";
+            }
+            {
               assertion = lib.all (t: anonymous t != null && readOnly (anonymous t)) fleetTopics;
               message = "fleet-alert: ntfy's auth-access ${builtins.toJSON access} does not refuse an anonymous write to ${builtins.toJSON fleetTopics}.";
             }
@@ -1061,8 +1065,8 @@ in
           systemd.services.fleet-deadman = {
             description = "Fleet alert dead-man: R9.4 anonymous-publish probe and heartbeat poll";
             # Ordered, never pulled in: a boot does not probe ntfy or post
-            # through caddy and ZeroTier before they are up (every post goes
-            # to https://ntfy.zt), and the dead-man never starts a unit the
+            # through caddy before they are up (every post goes to
+            # https://ntfy.vanixiets.internal), and it never starts a unit the
             # operator stopped; ntfy's outage is CAM-76's (design D12).
             after = [
               "ntfy-sh.service"

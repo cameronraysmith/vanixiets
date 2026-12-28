@@ -30,6 +30,7 @@ let
     "apm"
     "aeneas"
     "llm-agents"
+    "ntfy-sh"
   ];
   named = config.nixpkgsOverlaysByName;
   unordered = lib.subtractLists overlayOrder (lib.attrNames named);

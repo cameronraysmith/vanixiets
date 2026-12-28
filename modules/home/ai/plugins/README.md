@@ -42,7 +42,7 @@ Composition and delivery are two stages with a filter between them, which is why
 flowchart LR
   A["16 apm packages<br/>.apm/skills/*"] --> B["apm-skills-compose<br/>+ remote apm deps"]
   B --> C{"delivery<br/>exclusion list"}
-  C -->|withheld| D["tdd, writing-for-agents, linear-cli, openspec"]
+  C -->|withheld| D["tdd, writing-for-agents, implement-spec,<br/>pr, retro, linear-cli, openspec"]
   C -->|delivered| E["~/.claude/skills<br/>~/.factory/skills<br/>codex, opencode"]
 ```
 
@@ -90,13 +90,14 @@ For `mergify-cli-bin`, `worktrunk-bin`, `linear-cli` and `uncomment-bin`, `reali
 
 ### For marketplace users
 
-`planning-and-development` depends on 15 superpowers skills from `obra/superpowers` v7.0.2 and on agency's `hickey`, `lowy` and `fact-check`, each declared as its own skill directory (`planning-and-development/apm.yml`).
+`planning-and-development` depends on 15 superpowers skills from `obra/superpowers` v7.1.0 and on agency's `hickey`, `lowy` and `fact-check`, each declared as its own skill directory (`planning-and-development/apm.yml`).
 apm therefore installs only those skill directories: neither repository's hooks, agency's subagents nor its rule are installed, and a plain `apm install` of this package succeeds for the `agent-skills`, `claude`, `codex`, `copilot`, `cursor`, `gemini` and `opencode` targets (`logs/apm-marketplace-20261118-134756.log`).
 superpowers' SessionStart hook, which loads `using-superpowers` at the start of each session, is deliberately absent; apm 0.36 refuses superpowers' hook files, and upstream declined apm support (obra/superpowers#2681).
 For that hook and the plugin experience, install superpowers natively instead (`/plugin install superpowers@claude-plugins-official`, or its README for other harnesses), and either do not install `planning-and-development` alongside it or remove its superpowers lines, so the same skills are not installed twice.
 
-`preferences-web-platform-and-deployment` depends on 41 of the 43 Internet Computer skills of `dfinity/icskills`, each declared as its own skill directory, so apm deploys them flat and nothing else from that repository.
-The two it withholds, `autosync-ic-skills` and `autoupgrade-icp-cli`, are one-time installers of a Claude Code SessionStart hook whose script fetches newer skills from skills.internetcomputer.org or upgrades `icp` and `ic-wasm` on every session; the withheld list and its reason sit in `pkgs/by-name/apm-skills-compose/deps.nix`.
+`preferences-web-platform-and-deployment` depends on 42 of the 45 Internet Computer skills of `dfinity/icskills`, each declared as its own skill directory, so apm deploys them flat and nothing else from that repository.
+Two of the three it withholds, `autosync-ic-skills` and `autoupgrade-icp-cli`, are one-time installers of a Claude Code SessionStart hook whose script fetches newer skills from skills.internetcomputer.org or upgrades `icp` and `ic-wasm` on every session.
+The third, `motoko-commandments`, makes itself a layer over all Motoko work that starts verifying agents and a move to moc 2 unasked; the withheld list and its reasons sit in `pkgs/by-name/apm-skills-compose/deps.nix`.
 `canhelp` is delivered and carries two scripts, pre-approved in its `allowed-tools`, that run `icp canister metadata` and query ic-api.internetcomputer.org when the skill is invoked.
 
 The marketplace supports the apm version this repository builds with (`modules/nixpkgs/overlays/apm.nix`; 0.38 at the time of writing) and later releases.
@@ -213,7 +214,7 @@ The clusters below are drawn directly from the removed index's existing bullet o
 Three separate, independently-operated mechanisms currently suppress or withhold a skill, and nothing before this section collected them in one place.
 
 1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 14 of the 108 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 14 are operational or command-style skills (meta-tooling commands, document-conversion utilities, and git/jj/nix operational commands), and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
-2. **The delivery exclusion list** (`excludedUpstreamSkills` in `../skills/default.nix`) removes a skill from every delivered harness target (`~/.claude/skills`, `~/.factory/skills`, codex, opencode) even though the skill still exists in the composed tree. It currently withholds `tdd`, `writing-for-agents`, `linear-cli` and `openspec`, each for a documented reason in that file.
+2. **The delivery exclusion list** (`excludedUpstreamSkills` in `../skills/default.nix`) removes a skill from every delivered harness target (`~/.claude/skills`, `~/.factory/skills`, codex, opencode) even though the skill still exists in the composed tree. It currently withholds `tdd`, `writing-for-agents`, `implement-spec`, `pr`, `retro`, `linear-cli` and `openspec`, each for a documented reason in that file.
 3. **A named reference with an explicit loading condition**, in `../../tools/agents-md.nix` (this file's sibling), states a skill's name in the generated context text alongside a stated condition for when to load it. It does not inline the skill's full body via a path-based force-load prefix, which would bypass both delivery and description-based discovery. Only one skill has such a named reference; see "Archived skill index" below for the one that used to carry the old `@` force-load prefix instead.
 
 Issue tracking for this repository runs through Linear and OpenSpec, not a local database: there is no `.beads/` directory in this tree, so a `bd status` invocation has nothing to read.

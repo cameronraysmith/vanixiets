@@ -50,8 +50,10 @@ nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.perses-greptimedb            # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.ntfy-restart                 # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.gitea-mq-reach               # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.zerotier-control-port        # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
@@ -84,6 +86,18 @@ Without that hardware, requesting it is a build failure, not a passed or silentl
 It stays outside PR gating so operators can run it when a suitable host is available, without PR CI depending on a laptop.
 Registering Pyrite as a remote builder does not put it back into PR gating; automatic opportunistic scheduling remains deferred.
 It and `zerotier-mss-clamp-runtime-nftables` are small tests: 34.20 s and 29.24 s of script on Pyrite on 2026-12-02.
+
+### `zerotier-control-port`
+
+`zerotier-control-port`, a small test, runs ZeroTier in four systemd-nspawn containers: one with `flake.modules.nixos.zerotier-control-port` on the iptables firewall, one with it on nftables, one without it, and a peer.
+It establishes that:
+- the peer gets no answer on TCP 9993 from the two containers with the module, over IPv4 or IPv6, and gets one from the container without it;
+- on each of the two the port answers on loopback, over IPv4 and IPv6, and `zerotier-cli` works;
+- the peer reaches ZeroTier on both of them over UDP 9993.
+
+Run it before merging a change to `nixos/closed-ports.nix` or `nixos/zerotier-control-port.nix`, or a new ZeroTier.
+It joins no network, so it establishes nothing about the controller or a ZeroTier interface.
+Its script ran 23.5 s on Magnetite on 2026-12-27.
 
 ### `fleet-deployer`
 
@@ -297,6 +311,16 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
+
+### `ntfy-restart`
+
+`ntfy-restart`, a medium test not yet measured, runs ntfy in one systemd-nspawn container as `flake.modules.nixos.ntfy-server` configures it, with a token made in the test.
+It publishes to `fleet-alerts`, kills ntfy with SIGKILL and publishes again once systemd has started it.
+It establishes:
+- that an anonymous subscriber then reads both messages, the first from ntfy's cache on disk;
+- that ntfy refuses an anonymous message to `fleet-alerts` with 403.
+
+It reaches ntfy on its loopback listener, so it establishes nothing about caddy, the mesh or delivery to a phone.
 
 ### `web-reach`
 

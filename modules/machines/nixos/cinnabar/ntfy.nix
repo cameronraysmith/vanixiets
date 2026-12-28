@@ -67,6 +67,17 @@ in
           ];
         };
       };
+
+      # ntfy comes back 5 s after it ends for any reason but a stop by
+      # systemd, and systemd counts no starts, so it keeps trying however
+      # often a start fails. vmTests.x86_64-linux.ntfy-restart kills it.
+      systemd.services.ntfy-sh = {
+        startLimitIntervalSec = 0;
+        serviceConfig = {
+          Restart = "always";
+          RestartSec = "5s";
+        };
+      };
     };
 
   flake.secretRotation.secrets."vars:ntfy-alerter-env" = {

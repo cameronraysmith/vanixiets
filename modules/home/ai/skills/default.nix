@@ -52,10 +52,9 @@ let
       # ${composed}/.claude/settings.json or any hooks/ that upstream dependencies
       # contribute (design.md D6 / hooks risk note).
       #
-      # mattpocock/skills is adopted whole-plugin, and two of its bare-named skills
-      # shadow first-party ecosystems at model-selection time, so they are withheld
-      # from delivery here. The compose still builds them; only the harness symlink
-      # is dropped. Remove a name to re-include it.
+      # mattpocock/skills is adopted whole-plugin, and five of its skills are
+      # withheld from delivery here. The compose still builds them; only the
+      # harness symlink is dropped. Remove a name to re-include it.
       #
       # `tdd` shadows our atdd-outer-loop -> test-driven-development ecosystem and
       # would bypass ATDD routing.
@@ -65,6 +64,18 @@ let
       # editing AGENTS.md and CLAUDE.md, so it became model-invocable in territory
       # meta-skill-creator, preferences-documentation and preferences-prose-clarity
       # already own. Same routing-bypass class as `tdd`, no name collision.
+      #
+      # `implement-spec` opens a pull request when the issue tracker closes work
+      # through them. It gives each implementer subagent a worktree and a branch
+      # of its own, resets them and removes them. It asks the person for none of
+      # this.
+      #
+      # `pr` is model-invocable for every pull-request body and prescribes its
+      # sections. preferences-prose-clarity and each repository's publishing
+      # command own that territory. Same routing-bypass class as `tdd`.
+      #
+      # `retro` calls `writing-for-agents`, which is withheld above. It proposes
+      # edits to CLAUDE.md and AGENTS.md, which home-manager and apm generate.
       #
       # `linear-cli` is declared in planning-and-development/apm.yml for marketplace
       # consumers (openspec-linear-sync drives it). Nix users receive it from
@@ -83,6 +94,9 @@ let
       excludedUpstreamSkills = [
         "tdd"
         "writing-for-agents"
+        "implement-spec"
+        "pr"
+        "retro"
         "linear-cli"
         "openspec"
       ];

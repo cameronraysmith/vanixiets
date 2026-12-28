@@ -10,24 +10,24 @@ dependencies:
     # repository shares one full 40-char SHA; the apm-deps guard fails
     # evaluation otherwise, and the apm-deps download fails if the superpowers
     # list differs from upstream skills/ at that commit.
-    - obra/superpowers/skills/brainstorming#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/diagnosing-superpowers#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/dispatching-parallel-agents#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/executing-plans#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/finishing-a-development-branch#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/receiving-code-review#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/requesting-code-review#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/subagent-driven-development#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/systematic-debugging#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/test-driven-development#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/using-git-worktrees#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/using-superpowers#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/verification-before-completion#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/writing-plans#22f0b463e7a5e579904dd6211a520321035526f7
-    - obra/superpowers/skills/writing-skills#22f0b463e7a5e579904dd6211a520321035526f7
-    - srid/agency/.apm/skills/hickey#81455051ccca654c57ad6088838c85e7248ac159
-    - srid/agency/.apm/skills/lowy#81455051ccca654c57ad6088838c85e7248ac159
-    - srid/agency/.apm/skills/fact-check#81455051ccca654c57ad6088838c85e7248ac159
+    - obra/superpowers/skills/brainstorming#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/diagnosing-superpowers#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/dispatching-parallel-agents#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/executing-plans#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/finishing-a-development-branch#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/receiving-code-review#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/requesting-code-review#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/subagent-driven-development#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/systematic-debugging#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/test-driven-development#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/using-git-worktrees#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/using-superpowers#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/verification-before-completion#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/writing-plans#522986dabe61efd8bee711a6ffe30df679cf6195
+    - obra/superpowers/skills/writing-skills#522986dabe61efd8bee711a6ffe30df679cf6195
+    - srid/agency/.apm/skills/hickey#25a20c4926736d6c33d9135b97a0b3f1d9dbd128
+    - srid/agency/.apm/skills/lowy#25a20c4926736d6c33d9135b97a0b3f1d9dbd128
+    - srid/agency/.apm/skills/fact-check#25a20c4926736d6c33d9135b97a0b3f1d9dbd128
     # mattpocock/skills is a Claude Code plugin repository (.claude-plugin/plugin.json).
     # apm >= 0.38 deploys a whole-repo plugin dependency without a skills:
     # selection whole to .agents/plugins/; the selection keeps it flat in
@@ -35,8 +35,8 @@ dependencies:
     # at this commit. The commit is pinned here only; Nix downloads it in
     # apm-deps (pkgs/by-name/apm-skills-compose/deps.nix).
     - git: mattpocock/skills
-      ref: 6acc160e4e0cd062dbbbd7a1b26ae92855edf07e
-      skills: [ask-matt, code-review, codebase-design, diagnosing-bugs, domain-modeling, grill-me, grill-with-docs, grilling, handoff, implement, improve-codebase-architecture, prototype, research, resolving-merge-conflicts, setup-matt-pocock-skills, tdd, teach, to-questionnaire, to-spec, to-tickets, triage, wait-what, wayfinder, wizard, writing-for-agents]
+      ref: d1478fcb140db0b93c0c8df17bcfd311844749d0
+      skills: [ask-matt, code-review, codebase-design, diagnosing-bugs, domain-modeling, grill-me, grill-with-docs, grilling, handoff, implement, implement-spec, improve-codebase-architecture, pr, prototype, research, retro, setup-matt-pocock-skills, tdd, teach, to-questionnaire, to-spec, to-tickets, triage, wait-what, wayfinder, wizard, writing-for-agents]
     # linear-cli ships one agent skill under skills/linear-cli/ alongside its
     # CLI. openspec-linear-sync in this plugin is linear-cli-driven, so marketplace
     # consumers need the skill propagated with the plugin; the skills subset takes

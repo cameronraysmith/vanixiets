@@ -37,7 +37,7 @@ let
   gcSettings = {
     enable = true;
     automatic = true;
-    keepRecent = "1d";
+    keepRecent = lib.mkDefault "1d";
   };
 
   fileLimitProblems =
