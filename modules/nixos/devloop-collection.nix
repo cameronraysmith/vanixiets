@@ -1191,12 +1191,13 @@ in
           # The unit, not the identifier, which is the wrapper gitea-mq-start
           # (logs/s2/grounding.md §2.1); the closing quote makes each of the
           # five messages an exact match (design D7). The receiver stores its
-          # journal cursor before it hands a line on
-          # (open-telemetry/opentelemetry-collector-contrib@aaf5045a2:
-          # pkg/stanza/operator/input/journald/input.go:181-191), so a line
+          # journal cursor even when a line could not be handed on, unless it
+          # is shutting down
+          # (open-telemetry/opentelemetry-collector-contrib@v0.166.0:
+          # pkg/stanza/operator/input/journald/input.go:200-211), so a line
           # the pipeline refuses would be lost; retry_on_failure with no
           # elapsed limit holds the reader until memory_limiter accepts it
-          # (receiver/journaldreceiver/README.md:52-55). journalctlAllBoots
+          # (receiver/journaldreceiver/README.md:54-57). journalctlAllBoots
           # reads every retained boot.
           "journald/gitea-mq" = {
             journalctl_path = "${journalctlAllBoots}";

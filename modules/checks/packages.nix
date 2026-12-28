@@ -259,6 +259,11 @@
               class = "medium";
               measured = false;
             };
+            package-turso = {
+              class = "large";
+              reason = packageBuild;
+              measured = false;
+            };
             package-uncomment-bin.class = "small";
             package-unclean-boot-guard = {
               class = "medium";
@@ -480,6 +485,11 @@
             package-tmux-command-palette.class = "medium";
             package-transcribe-audio = {
               class = "medium";
+              measured = false;
+            };
+            package-turso = {
+              class = "large";
+              reason = packageBuild;
               measured = false;
             };
             package-uncomment-bin.class = "small";

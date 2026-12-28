@@ -206,7 +206,6 @@ in
       "${shared}#CLOUDFLARE_ACCOUNT_ID" = identifier "cloudflare";
       "${shared}#FAST_FORWARD_PAT" = issued "github-cameron" "forge-token" // {
         ends = "unknown";
-        mirrors = [ "outside:actions-FAST_FORWARD_PAT" ];
       };
       "${shared}#FLAKE_UPDATER_APP_ID" = identifier "github-cameron";
       "${shared}#FLAKE_UPDATER_PRIVATE_KEY" = issued "github-cameron" "app-key" // {
@@ -252,15 +251,6 @@ in
         procedure = "reissue-actions";
         class = "third-party-key";
         mirrors = [ "${shared}#CACHIX_AUTH_TOKEN" ];
-      };
-      "outside:actions-FAST_FORWARD_PAT" = {
-        select = "GitHub Actions secret FAST_FORWARD_PAT of this repository";
-        origin = "issued";
-        place = "github-cameron";
-        procedure = "reissue-actions";
-        class = "forge-token";
-        ends = "unknown";
-        mirrors = [ "${shared}#FAST_FORWARD_PAT" ];
       };
       "outside:actions-SOPS_AGE_KEY" = {
         select = "GitHub Actions secret SOPS_AGE_KEY of this repository: the k3d-local reader's identity";

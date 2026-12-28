@@ -19,6 +19,7 @@ AGENT_PORT = 8889
 SESSION = "otel-agent-session"
 SESSION_PORT = 8890
 CONFIG = None
+COUNTER_TABLES = False
 
 
 def config():
@@ -217,6 +218,46 @@ def wait_drained(timeout=600):
     )
 
 
+def counter_tables():
+    """Create the tables of the collectors' own counters with every label
+    they carry, as a running fleet's store has them. When two first writes
+    of a table meet, GreptimeDB 1.2.1 creates it for one of them. If the
+    other has a further label, it gets a 400, which the exporter does not
+    retry. The two collectors' counters differ in `transport`, and their
+    first scrapes can be 2 s apart, so a slow flush of the store's would
+    fail the case."""
+    keep = config()["otelcolKeep"]
+    tables = [n if n.startswith("otelcol_exporter_queue_") else f"{n}_total" for n in keep]
+    labels = ["host_name", "receiver", "transport", "exporter", "data_type"]
+    columns = ", ".join(f"{label} STRING" for label in labels)
+    statements = []
+    for table in tables:
+        statements.append(
+            f"CREATE TABLE IF NOT EXISTS {table} (greptime_timestamp TIMESTAMP(3) TIME INDEX, greptime_value DOUBLE, "
+            f"{columns}, PRIMARY KEY ({', '.join(labels)})) ENGINE=metric WITH ('on_physical_table'='greptime_physical_table')"
+        )
+        # For a table a scrape has created already.
+        statements += [f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {label} STRING PRIMARY KEY" for label in labels]
+    # The ingress's first metric write creates the physical table.
+    wait_for(
+        lambda: gsql(
+            "SELECT count(*) FROM information_schema.tables "
+            "WHERE table_schema = 'fleet' AND table_name = 'greptime_physical_table'"
+        )[0][0] == 1,
+        "the physical metric table",
+        180,
+    )
+    curl = f"curl -sSf -o /dev/null --netrc-file {config()['vars']}/admin.netrc 'http://127.0.0.1:4000/v1/sql?db=fleet'"
+    store.succeed("\n".join(["set -e"] + [f"{curl} --data-urlencode {shlex.quote('sql=' + s)}" for s in statements]))
+    listed = ", ".join(f"'{t}'" for t in tables)
+    found = gsql(
+        "SELECT count(*) FROM information_schema.columns "
+        f"WHERE table_schema = 'fleet' AND column_name = 'transport' AND table_name IN ({listed})"
+    )[0][0]
+    assert found == len(tables), (found, tables)
+    print(f"  {found} counter tables created", flush=True)
+
+
 def fresh_start():
     """The store, its schema job and both collectors running with no mutant
     drop-in, freshly started; each collector's first send succeeds and no
@@ -230,6 +271,10 @@ def fresh_start():
     store.wait_until_succeeds("curl -sf http://127.0.0.1:4000/health", timeout=120)
     store.succeed(f"systemctl restart greptimedb-schema.service {INGRESS}.service")
     wait_telemetry(INGRESS_PORT)
+    global COUNTER_TABLES
+    if not COUNTER_TABLES:
+        counter_tables()
+        COUNTER_TABLES = True
     store.wait_until_succeeds("bash -c 'echo > /dev/tcp/127.0.0.1/4319'", timeout=60)
     store.succeed(f"systemctl restart {AGENT}.service")
     wait_telemetry(AGENT_PORT)

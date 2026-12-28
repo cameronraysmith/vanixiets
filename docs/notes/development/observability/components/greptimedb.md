@@ -65,6 +65,13 @@ Upstream:
 
 - The ADR-003 `ingress` collector on `magnetite` is the only writer, through one `otlp_http` exporter per database with endpoint `http://127.0.0.1:4000/v1/otlp`, the header `x-greptime-db-name`, the header `x-greptime-otlp-metric-promote-resource-attrs` listing ADR-004's resource allow-list, and `basicauth` with the `collector` password (ADR-003 Decision items 10 and 15).
 - While the store is below 1.3.0 the ingress metrics pipeline converts exponential histograms to explicit-bucket histograms with `convert_exponential_histogram_to_histogram` (ADR-001 Decision, ADR-003 Decision item 11).
+- Known limit at 1.2.1 and 1.3.3: two simultaneous first writes of one metric with different labels can lose the second one.
+  The store creates the table with the first write's labels and reports success to both.
+  It then answers the second write with HTTP 400, which the exporter does not retry; `otelcol_exporter_send_failed_metric_points` counts the loss.
+  Tables that already have every label are not affected; an empty store is affected most, because every table is new to it.
+  The workaround is to create such a table with all its labels before the first write, as `counter_tables` in `modules/vm-tests/fleet-ingress/helpers.py` does.
+  GreptimeDB mends it in 1.4.0 (its pull request 10718); 1.4.0-beta.1 has the change and no 1.3 release does.
+  On every agent host `otel-envelope`'s `C4 loss` clause fails within 5 minutes of such a loss and notifies, unless the collector restarted in between.
 
 Downstream:
 
