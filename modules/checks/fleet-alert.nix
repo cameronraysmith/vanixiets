@@ -6581,7 +6581,7 @@
           legs = [ agentsLeg ];
           fails = m: [
             (m.unrecorded (builtins.head agentsLeg.recorded))
-            (m.posts [ "2 [FIRING] ForAgents magnetite default" ])
+            (m.posts [ "2 [FIRING] Alerts for agents (1) default" ])
             "${m.toldDiffer}2 told ForAgents magnetite"
             (m.message "It has stood open for 60 min.")
           ];
