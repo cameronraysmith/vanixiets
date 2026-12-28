@@ -42,7 +42,7 @@ Composition and delivery are two stages with a filter between them, which is why
 flowchart LR
   A["16 apm packages<br/>.apm/skills/*"] --> B["apm-skills-compose<br/>+ remote apm deps"]
   B --> C{"delivery<br/>exclusion list"}
-  C -->|withheld| D["tdd, writing-for-agents, linear-cli, openspec"]
+  C -->|withheld| D["tdd, writing-for-agents, implement-spec,<br/>pr, retro, linear-cli, openspec"]
   C -->|delivered| E["~/.claude/skills<br/>~/.factory/skills<br/>codex, opencode"]
 ```
 
@@ -214,7 +214,7 @@ The clusters below are drawn directly from the removed index's existing bullet o
 Three separate, independently-operated mechanisms currently suppress or withhold a skill, and nothing before this section collected them in one place.
 
 1. **`disable-model-invocation: true` frontmatter**, set per skill, prevents that skill from auto-triggering on a description match; the skill is still delivered and still invocable by explicit name or slash command. 14 of the 108 skills in this corpus carry the flag set to `true`, and 2 carry it explicitly set to `false`. Factually, all 14 are operational or command-style skills (meta-tooling commands, document-conversion utilities, and git/jj/nix operational commands), and none of them are `preferences-*` conceptual-foundation skills; no `preferences-*` skill in this corpus carries the flag.
-2. **The delivery exclusion list** (`excludedUpstreamSkills` in `../skills/default.nix`) removes a skill from every delivered harness target (`~/.claude/skills`, `~/.factory/skills`, codex, opencode) even though the skill still exists in the composed tree. It currently withholds `tdd`, `writing-for-agents`, `linear-cli` and `openspec`, each for a documented reason in that file.
+2. **The delivery exclusion list** (`excludedUpstreamSkills` in `../skills/default.nix`) removes a skill from every delivered harness target (`~/.claude/skills`, `~/.factory/skills`, codex, opencode) even though the skill still exists in the composed tree. It currently withholds `tdd`, `writing-for-agents`, `implement-spec`, `pr`, `retro`, `linear-cli` and `openspec`, each for a documented reason in that file.
 3. **A named reference with an explicit loading condition**, in `../../tools/agents-md.nix` (this file's sibling), states a skill's name in the generated context text alongside a stated condition for when to load it. It does not inline the skill's full body via a path-based force-load prefix, which would bypass both delivery and description-based discovery. Only one skill has such a named reference; see "Archived skill index" below for the one that used to carry the old `@` force-load prefix instead.
 
 Issue tracking for this repository runs through Linear and OpenSpec, not a local database: there is no `.beads/` directory in this tree, so a `bd status` invocation has nothing to read.

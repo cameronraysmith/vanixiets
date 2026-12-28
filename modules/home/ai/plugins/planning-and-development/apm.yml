@@ -35,8 +35,8 @@ dependencies:
     # at this commit. The commit is pinned here only; Nix downloads it in
     # apm-deps (pkgs/by-name/apm-skills-compose/deps.nix).
     - git: mattpocock/skills
-      ref: 6acc160e4e0cd062dbbbd7a1b26ae92855edf07e
-      skills: [ask-matt, code-review, codebase-design, diagnosing-bugs, domain-modeling, grill-me, grill-with-docs, grilling, handoff, implement, improve-codebase-architecture, prototype, research, resolving-merge-conflicts, setup-matt-pocock-skills, tdd, teach, to-questionnaire, to-spec, to-tickets, triage, wait-what, wayfinder, wizard, writing-for-agents]
+      ref: d1478fcb140db0b93c0c8df17bcfd311844749d0
+      skills: [ask-matt, code-review, codebase-design, diagnosing-bugs, domain-modeling, grill-me, grill-with-docs, grilling, handoff, implement, implement-spec, improve-codebase-architecture, pr, prototype, research, retro, setup-matt-pocock-skills, tdd, teach, to-questionnaire, to-spec, to-tickets, triage, wait-what, wayfinder, wizard, writing-for-agents]
     # linear-cli ships one agent skill under skills/linear-cli/ alongside its
     # CLI. openspec-linear-sync in this plugin is linear-cli-driven, so marketplace
     # consumers need the skill propagated with the plugin; the skills subset takes
