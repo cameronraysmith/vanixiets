@@ -29,6 +29,7 @@ let
     "llm-agents"
     "ntfy-sh"
     "gfxstream"
+    "nix-git"
     "debugpy"
     "geos"
     "zig_0_15"
