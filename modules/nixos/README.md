@@ -1,5 +1,9 @@
 # NixOS aspects
 
+This folder has the modules that only NixOS hosts take.
+Two of them change how people work on a server, and are explained here.
+Paths in this file are relative to `modules/`.
+
 ## Rented servers
 
 Both provider aspects import `nixos/rented-server.nix`, so every rented server takes it with its provider and no host is named.

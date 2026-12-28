@@ -1,5 +1,7 @@
 # On-demand darwin clone tests
 
+Paths in this file are relative to `modules/`, except those that begin with `modules/` or `pkgs/`.
+
 A darwin clone test runs in a disposable macOS virtual machine on stibnite, cloned from a suspended base and deleted after the run.
 Tests are declared as `darwinVmTests.aarch64-darwin.<name>` (`vm-tests/darwin/default.nix`): a reduced nix-darwin configuration of the fleet's modules with fixtures, a script, mutants the script must fail, and the packages a passing run records.
 None is declared: `darwinVmTests.aarch64-darwin` is empty, no clone test has run, and the records root holds no `passed/` directory.

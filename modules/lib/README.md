@@ -1,5 +1,9 @@
 # Registries and shared functions
 
+This folder has the lists of machines, accounts and services that everything else is computed from, and the functions that several modules share.
+Here stands how to use the registry of hosts, and how to run the evaluators that `nix-eval-jobs-host.nix` chooses.
+Paths in this file are relative to `modules/`.
+
 ## Host registry
 
 Each fleet member is one typed record, `flake.fleet.hosts.<name>` (`lib/hosts.nix`); `flake.lib.hosts` is its read-only alias.
@@ -102,7 +106,7 @@ On magnetite a many-attribute evaluation needs 14 to 18 GiB of the host's 30 GiB
 The Macs have no evaluation lock, and several agents run at once on them, so their evaluations add up: before starting a many-attribute evaluation on a Mac, check `pgrep -fl '(^|/)(nix-eval-jobs(-stock)?|iets)( |$)'` and wait for a running one rather than start a second.
 The command is for looking only.
 Never stop a process by name or pattern; end only one that you started yourself, by its pid, and never an evaluation that somebody else started.
-A written repair step that stops by name, as in the page on [fleet observability](../packages/docs/src/content/docs/development/operations/fleet-observability.md), is a person's to run.
+A written repair step that stops by name, as in the page on [fleet observability](../../packages/docs/src/content/docs/development/operations/fleet-observability.md), is a person's to run.
 The pattern is anchored to the program name because `pgrep -f` matches a regular expression against whole command lines, and a bare `iets` matches `vanixiets` in the command line of every agent session started in this repository.
 
 ### Measurements behind the bounds

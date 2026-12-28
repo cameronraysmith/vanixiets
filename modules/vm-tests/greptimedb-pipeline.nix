@@ -53,7 +53,7 @@
       # time. Its last leg, a point emitted while the store is stopped,
       # waits for the collector's otlphttp exporter to retry the send after
       # the store starts again. That retry is what the leg proves, so
-      # the test waits on time and may not be small. modules/README.md
+      # the test waits on time and may not be small. modules/vm-tests/README.md
       # records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         greptimedb-pipeline = {

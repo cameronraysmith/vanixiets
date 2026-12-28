@@ -1,5 +1,9 @@
 # Clusters
 
+Each directory here describes one Kubernetes cluster: its parts, its machines and its tests.
+The parts themselves are in `kubernetes/`.
+Paths in this file are relative to `modules/`.
+
 ## `cluster-from-git`, `cluster-from-git-cilium`, `cluster-from-git-stream` and `cluster-local`
 
 `cluster-from-git`, a large test on Pyrite (`kvm`), boots three NixOS VMs with k3s, one server and two agents, 5 GB of memory together, and lets Flux take everything after itself from a Git branch.

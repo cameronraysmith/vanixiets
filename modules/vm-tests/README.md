@@ -1,5 +1,10 @@
 # Runtime tests
 
+These tests start a built system in a virtual machine or a container and look at what it does.
+They run when a person or an agent starts them, or once a week, and never on a pull request.
+Which test to run for which change stands at each test.
+Paths in this file are relative to `modules/`.
+
 ## On-demand VM tests
 
 `nixbot.toml` evaluates `checks`, which nixbot scopes to `checks.x86_64-linux` and `checks.aarch64-darwin`, both required; VM tests live under `vmTests`, which nixbot never runs.
@@ -22,7 +27,7 @@ The outer quotes are for your own shell and the inner ones for Pyrite's: without
 That source is a checkout on Pyrite, or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal "git+file://$PWD?rev=<commit>"` prints.
 
 `nix build --store ssh-ng://pyrite… --builders ''` from another host does not keep the build on Pyrite: the flag does not reach Pyrite's daemon, which handed such a `fleet-ingress` build to Magnetite (`openspec/changes/declare-test-size-classes/tasks.md` task 1.6).
-The commands below are as run in a checkout on the host that builds them, each with `nix-build-locked` in front ("The build lock" above):
+The commands below are as run in a checkout on the host that builds them, each with `nix-build-locked` in front (`nixos/README.md`, "The build lock"):
 
 ```sh
 nix build .#vmTests.x86_64-linux.zerotier-mss-clamp-runtime   # Pyrite, kvm
@@ -59,7 +64,7 @@ nix build .#vmTests.x86_64-linux.cluster-from-git-stream      # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.cluster-local                # Pyrite, kvm
 ```
 
-`vmTests.aarch64-darwin.*` run on stibnite only, started there by hand ("The Linux builder on stibnite" below).
+`vmTests.aarch64-darwin.*` run on stibnite only, started there by hand (`clan/services/nix-builders/README.md`, "The Linux builder on stibnite").
 
 NixOS advertises `kvm` in `nix.settings.system-features` unconditionally, and the claim is true only on Pyrite: Cinnabar, Electrum, Galena, Magnetite, and Scheelite are cloud VMs without nested virtualisation.
 Every NixOS host therefore imports `system/kvm-declaration.nix` and states `declaredKvm.present` explicitly.

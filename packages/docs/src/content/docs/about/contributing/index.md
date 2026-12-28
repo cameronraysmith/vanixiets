@@ -10,6 +10,7 @@ How to work on this repository and its documentation site.
 
 - [Working in a checkout](/about/contributing/working-in-a-checkout/) - Commit hooks, jj beside git, further working trees and shared checkouts
 - [Commit Conventions](/about/contributing/commit-conventions/) - Conventional commit format and rationale
+- [Reference repositories](/about/contributing/reference-repositories/) - Upstream sources worth reading, and how their local copies are kept
 
 ## Documentation Site
 

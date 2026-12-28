@@ -105,7 +105,7 @@ It requires:
 It rejects the mutants `renameCached`, `selectError`, `grantWithoutError`, `errorUnderAlias`, `builtIgnoresPath`, `builtExcludesShortest`, `builtNullReadsFalse`, `reconcileGrantWithoutFinishedAt` and `currentFinishIgnoresDuplicates`.
 `checks.x86_64-linux.devloop-reconcile` runs `flake.lib.devloopReconcile`'s own script over one fixed day against stubs of psql, journalctl and the store, and judges its exit status and its C10 line, alert transitions with and without labels.
 It requires the day to pass with every transition stored and to fail with one unlabelled transition missing from the store, and it rejects the mutant `emptyInstanceKept`.
-After a change to the reconcile job, run it first: it takes seconds, while `devloop-ingest` and `devloop-ingest-reconcile` (§On-demand VM tests) take minutes.
+After a change to the reconcile job, run it first: it takes seconds, while `devloop-ingest` and `devloop-ingest-reconcile` (`vm-tests/README.md`) take minutes.
 `checks.x86_64-linux.fleet-alert` also replays `PullRequestQueueWaitBurn` against `devloop` through the fixture server's `/v1/sql` and requires each rule's query to reach its own database.
 The receivers, the store's pipelines and `devloop-reconcile` against the real store are verified by `devloop-ingest` and at deployment, not by these checks.
 
@@ -164,7 +164,7 @@ Relations within stibnite are assertions in `darwin/otel-collector-agent.nix`, w
 
 ## Fleet obligations in the machine checks
 
-Every judge a machine check asserts is one `fleetObligations.<key> = { classes; failures; }` entry (`lib/fleet-obligations.nix`, a flake-parts option, not a flake output), registered as `checks/README.md` ("The ladder") describes.
+Every judge a machine check asserts is one `fleetObligations.<key> = { classes; failures; }` entry (`lib/fleet-obligations.nix`, a flake-parts option, not a flake output), registered as "The ladder" above describes.
 `checks/machines.nix` folds every entry whose `classes` (default both) contain a configuration's class into that configuration's check.
 It fails with `Fleet obligations unmet on <host>:` and one `<key>: <message>` line per unmet message, then the host's own failing assertions.
 Every machine check asserts that the literal `registeredObligations` list equals the registry's keys.

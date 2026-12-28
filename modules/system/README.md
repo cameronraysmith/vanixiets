@@ -1,5 +1,8 @@
 # Aspects of more than one class
 
+This folder has the modules that define a part for more than one class: NixOS, nix-darwin or home-manager.
+Paths in this file are relative to `modules/`.
+
 ## Secrets
 
 A module declares and reads secrets through one option, `vanixiets.secrets.<name>` on the NixOS and nix-darwin classes (`system/secrets.nix`), where `<name>` is the generator name:

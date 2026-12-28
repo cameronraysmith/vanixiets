@@ -62,7 +62,7 @@ home-package-names system="":
 # since git's HEAD there is the working-copy commit's parent; a plain git clone defaults it to
 # HEAD. The vanixiets-check driver comes from the current checkout and only resolves the commit
 # and launches the two apps. evaluators=path runs the deployed evaluators from PATH instead of
-# building them from rev. modules/README.md (Evaluators) has the details; an iets bump is merged
+# building them from rev. modules/lib/README.md (Evaluators) has the details; an iets bump is merged
 # only after this passes.
 # Usage: just nix eval-identity "aarch64-darwin" <rev> 2 path
 # Run both iets identity oracles at one commit; any difference fails

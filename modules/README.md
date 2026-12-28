@@ -20,17 +20,16 @@ These READMEs have the rest, each in the folder it is about; the paths in them a
 
 | Read | About |
 |---|---|
-| [lib](lib/README.md) | the host registry, accounts on hosts, evaluators, lock bumps |
+| [lib](lib/README.md) | the host registry and accounts on hosts; "Evaluators", with large evaluations and lock bumps |
 | [system](system/README.md) | secrets, the shared command-line tools |
-| [nixos](nixos/README.md) | rented servers, the build lock |
-| [darwin](darwin/README.md) | what may be done on people's Macs |
+| [nixos](nixos/README.md) | rented servers; "The build lock" |
+| [darwin](darwin/README.md) | "People's Macs": what needs the owner's word there |
 | [checks](checks/README.md) | what a check must carry, the gated checks, fleet obligations, size classes |
-| [vm-tests](vm-tests/README.md) | where a runtime test runs, and what each one establishes |
+| [vm-tests](vm-tests/README.md) | "Where a runtime test runs", and what each test establishes |
 | [vm-tests/darwin](vm-tests/darwin/README.md) | clone tests of macOS |
 | [clusters](clusters/README.md) | the Kubernetes test clusters |
 | [clan/services/nix-builders](clan/services/nix-builders/README.md) | remote builders |
 | [home](home/README.md) | homes, and below it the agent programs and skills |
-
 
 ## The unit: a named module, grouped by concern
 
@@ -102,10 +101,10 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 | Feature for some hosts | a named module in the class directory, imported by each host that takes it | `nixos/greptimedb-server.nix` and `nixos/r2-usage.nix`, imported in `machines/nixos/magnetite/default.nix`; no module is a PostgreSQL host role: a service that needs PostgreSQL turns it on (`nixos/omnigent.nix`), and `nixos/postgresql-backup.nix` only backs up a PostgreSQL already running |
 | Mac application several hosts take | a named module in `darwin/` (or `system/` with a NixOS half), imported by each host or by `darwin-workstation`, using the nix-darwin service when one exists and a cask otherwise; a host file lists only values that differ by host | `darwin/zeditor.nix`, imported by `darwin/darwin-workstation.nix` |
 | Service described apart from the host that runs it | `services/<name>/`: a typed module that knows no host, and its rendering for NixOS ("A service described apart from its host" below) | `services/rauthy/` |
-| Web service nginx serves with a certificate | an entry `flake.fleet.webServices.<public name>` in `lib/web-services.nix` naming its host and its `reach`, `mesh` or `everyone` ("Who may reach a web service" below), its virtual host in the service's own module, its name in `lib/topology-facts.nix`, and its unproxied public record in `terranix/cloudflare.nix` | `nixos/perses.nix` and `obs.scientistexperience.net` |
+| Web service nginx serves with a certificate | an entry `flake.fleet.webServices.<public name>` in `lib/web-services.nix`, which names its host and its `reach`, `mesh` or `everyone` (`checks/README.md`, "Who may reach a web service"). Its virtual host goes in the service's own module, its name in `lib/topology-facts.nix`, and its unproxied public record in `terranix/cloudflare.nix` | `nixos/perses.nix` and `obs.scientistexperience.net` |
 | Server service with roles on several hosts | a clan service under `clan/services/<name>/` importing plain named modules, and its instance in `clan/inventory/services/<name>.nix` | `clan/services/otel-collector/`, `clan/inventory/services/otel-collector.nix` |
-| Make a host a remote builder | an entry in `roles.builder.machines` in `clan/inventory/services/nix-builders.nix`, with the settings the existing entries set (`systems`, `maxJobs`, `speedFactor`, `supportedFeatures`, `address`). That role is the only builder path. It provides `nix-grpc-daemon` on port 50051, its client certificates and the dispatchers' trust, the mesh firewall rule and every dispatcher's `nix.buildMachines` entry. It also provides a NixOS builder's `nix-sandbox-reaper` and the daemon's metrics scrape ("Remote builders" below) | magnetite's entry in `clan/inventory/services/nix-builders.nix` |
-| Hand-entered secret | a `vanixiets.secrets.<name>` entry with a hidden prompt, `files.<f>.deploy = false`, and a script rendering the file the service reads (`system/secrets.nix`, "Secrets" below) | the `greptimedb-r2` entry in `nixos/greptimedb-server.nix` |
+| Make a host a remote builder | an entry in `roles.builder.machines` in `clan/inventory/services/nix-builders.nix`, with the settings the existing entries set (`systems`, `maxJobs`, `speedFactor`, `supportedFeatures`, `address`). That role is the only builder path. It provides `nix-grpc-daemon` on port 50051, its client certificates and the dispatchers' trust, the mesh firewall rule and every dispatcher's `nix.buildMachines` entry. It also provides a NixOS builder's `nix-sandbox-reaper` and the daemon's metrics scrape (`clan/services/nix-builders/README.md`) | magnetite's entry in `clan/inventory/services/nix-builders.nix` |
+| Hand-entered secret | a `vanixiets.secrets.<name>` entry with a hidden prompt, `files.<f>.deploy = false`, and a script rendering the file the service reads (`system/secrets.nix`; `system/README.md`, "Secrets") | the `greptimedb-r2` entry in `nixos/greptimedb-server.nix` |
 | Home tool | a file under `home/<area>/` assigning into that area's aggregate | `home/tools/bottom.nix` into `homeManager.tools` |
 | Check | the cheapest rung of the ladder in `checks/README.md` | `darwin/resolver-reload.nix` (an obligation), `checks/sshd-no-keyboard-interactive.nix` (a standalone check) |
 | Command people or agents run | its logic in a package under `pkgs/by-name/<name>/`, a `writeShellApplication` listing every command it runs in `runtimeInputs` or a `writers.writePython3Bin`, made an app in `apps/`. Its recipe in the justfile is only a name for it: at most three lines, each one command with no shell control. The recipe runs the app as `.#<app>`, or as `git+file://$PWD?rev=$(git rev-parse origin/main)#<app>` when the package acts on a forge, a remote host, a secret file or the shared jj state or judges the change under review. A command of the dev shell with literal arguments needs no package. `checks/justfile-entry-points.nix` fails on a recipe that holds logic | `pkgs/by-name/clan-update-ask/`, `apps/clan-update-ask.nix` and the `clan-update-ask` recipe |
@@ -135,6 +134,18 @@ Most definitions merge without an order that matters; where order matters it is 
 - `home/development/gh-dash.nix`: `prsOrder`, the order the pull-request bindings render in (`C`, `m`, `M`).
 
 ## How a named module reaches a configuration
+
+The drawing shows the six ways, called routes, by which a named module comes into a configuration.
+
+```mermaid
+flowchart LR
+  host["the host's own module"] -->|host| m[named module]
+  base["the class's base list"] -->|base| m
+  other[another named module] -->|include| m
+  clan["a clan service's role module"] -->|clan| m
+  gen["a generated module for the host"] -->|generated| m
+  home["a standalone home's list"] -->|home| m
+```
 
 Every configuration the module system evaluates records its import tree as `graph`, one node per module with `key`, `file`, `imports` and `disabled`; `nixosConfigurations.<host>.graph`, `darwinConfigurations.<host>.graph` and `homeConfigurations.<name>.graph` all exist.
 A named module's node has a `file` ending `, via option flake.modules.<class>.<name>`, and its route is the kind of its nearest named or host ancestor:

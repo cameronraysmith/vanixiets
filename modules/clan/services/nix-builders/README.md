@@ -2,6 +2,7 @@
 
 Remote builders are one Clan service, `nix-builders` (`clan/services/nix-builders/`, instance in `clan/inventory/services/nix-builders.nix`).
 A change takes effect only after both the dispatcher and the builder are activated.
+Paths in this file are relative to `modules/`.
 
 ## Builders
 
@@ -25,12 +26,24 @@ Every machine of the service has a `nix-grpc-cert` var signed by it, named by ma
 
 ## Dispatchers, and which work goes where
 
+The drawing shows which machine sends which work to which other one.
+
+```mermaid
+flowchart LR
+  S[Stibnite] -->|x86_64-linux| M[Magnetite]
+  S -->|x86_64-linux, and all that needs kvm| P[Pyrite]
+  M -->|aarch64-darwin| S
+  P -->|x86_64-linux| M
+  P -->|aarch64-darwin| S
+```
+
 A `dispatcher` machine loads the `grpc://` store plugin and gets a `nix.buildMachines` entry, `grpc://[<zerotier address>]:50051` with the CA and its own certificate, for every builder it does not exclude.
 Its plugin set also carries a build for the nix that `clan` wraps, from clan-core's own nixpkgs.
 The plugin loads only into the libnixstore version it was built for, and `clan` runs from a different nixpkgs than the system.
 
 - Stibnite dispatches x86_64-linux work to Magnetite and Pyrite, and Pyrite's entry is the only one advertising `kvm` for x86_64-linux.
 - Magnetite dispatches aarch64-darwin work, nixbot's required darwin checks included, to Stibnite only, and excludes Pyrite.
+- Pyrite dispatches x86_64-linux work to Magnetite and aarch64-darwin work to Stibnite, and builds what it can itself when neither is reachable.
 - Rosegold and Argentum stay excluded from Magnetite until the binary cache holds nixbot's darwin outputs; deleting a name from Magnetite's `exclude` and redeploying Magnetite re-admits that machine, whose builder side is already in place.
 
 ## Laptops as builders, and an unreachable builder

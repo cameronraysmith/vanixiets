@@ -48,7 +48,7 @@ A required `nixbot/effects` context is therefore satisfied without running anyth
 
 The required contexts are `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`.
 Two active default-branch rulesets gate it: ours requires `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`; the App's requires `gitea-mq`, which it posts only after enqueue.
-`checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/README.md` §Gated checks that need no runtime host).
+`checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/checks/README.md` §Gated checks that need no runtime host).
 
 A commit whose effect definitions do not evaluate gets a failed `nixbot/effects`; the error is on the build's page in nixbot.
 

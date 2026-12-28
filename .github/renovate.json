@@ -235,7 +235,7 @@
       "automerge": false
     },
     {
-      "description": "rauthy is held for operator approval: it releases about 21 times a year, and each release costs a build of about half an hour with 4 cores and 6 GB of memory. A person approves one at once when it closes a security fault or repairs something we need, otherwise once a month, and runs vmTests.x86_64-linux.rauthy before the deploy. The rule goes with the pin once nixpkgs has 0.38.5 or later (modules/README.md, section rauthy).",
+      "description": "rauthy is held for operator approval: it releases about 21 times a year, and each release costs a build of about half an hour with 4 cores and 6 GB of memory. A person approves one at once when it closes a security fault or repairs something we need, otherwise once a month, and runs vmTests.x86_64-linux.rauthy before the deploy. The rule goes with the pin once nixpkgs has 0.38.5 or later (modules/vm-tests/README.md, section rauthy).",
       "matchManagers": ["custom.jsonata"],
       "matchDepNames": ["rauthy"],
       "dependencyDashboardApproval": true,
