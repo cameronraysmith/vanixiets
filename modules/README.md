@@ -1349,7 +1349,7 @@ On a Mac the driver runs with the priority of an ordinary program instead of nix
 `just cluster up <name>` starts the same machines and leaves them running until Ctrl-C, which removes them and all they stored. It prints a kubeconfig, an ssh command for a shell on the server and, for `local`, the pages' addresses, such as `https://greptimedb.127.0.0.1.sslip.io:8443/dashboard/`, which any browser on that computer opens. sslip.io answers with the address in the name, 127.0.0.1, whose port 8443 leads to the gateway; the port is open to that computer only. A browser warns about the certificate, because the cluster makes its own root at each start.
 What `up` changes in the machines stands under the test's `interactive` options (`modules/clusters/visit.nix`, `modules/clusters/local/tests/default.nix`), so the test itself stays as it is.
 
-## Live steps on a person's Mac
+## People's Macs
 
 No live step with system-level effects runs on a person's Mac (stibnite, argentum, rosegold, and the MacBook that takes the reserved name blackphos) without the repository owner's explicit go for that step.
 A task whose verification is such a step cites that go.

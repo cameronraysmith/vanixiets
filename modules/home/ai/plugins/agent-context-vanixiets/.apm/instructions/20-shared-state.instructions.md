@@ -33,7 +33,7 @@ Sessions sharing one checkout run every jj command that mutates the repository o
 
 ## People's Macs
 
-No live step whose effects reach beyond the acting account's own home, preferences and keychain runs on a person's Mac without the repository owner's explicit go for that step: read `modules/README.md` §Live steps on a person's Mac first.
+No live step whose effects reach beyond the acting account's own home, preferences and keychain runs on a person's Mac without the repository owner's explicit go for that step: read `modules/README.md` §People's Macs first.
 
 ## Where runtime tests run
 
