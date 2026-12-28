@@ -68,6 +68,7 @@ direnv reload
 - Automatically loads the Nix development shell
 - Makes `just` and other dev tools available
 - Activates the project environment
+- Installs the commit hooks, so do this once in every new clone and working tree ([Working in a checkout](/about/contributing/working-in-a-checkout/))
 
 ### Step 4: Verify installation
 
@@ -169,7 +170,7 @@ just nix verify        # Verify system builds without activating
 
 ```bash
 just nix dev           # Enter development shell manually
-just lint              # Lint nix files
+just lint              # Run the commit hooks over the whole tree
 just nix clean         # Remove build output links
 ```
 

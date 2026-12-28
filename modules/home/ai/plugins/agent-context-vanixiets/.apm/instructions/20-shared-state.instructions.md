@@ -7,17 +7,8 @@ description: vanixiets shared state, covering landing and publishing, the shared
 Publish a change with `just publish`, as `pkgs/by-name/vanixiets-publish/README.md` says.
 How a change lands is in `packages/docs/src/content/docs/about/contributing/ci-cd-setup.md` §Landing.
 
-Checkouts of this repository are commonly colocated with [jujutsu](https://jj-vcs.github.io/jj/), in which case a detached git `HEAD` is normal and must not be reattached.
-In a clone that also has an `upstream` or `rad` remote, `trunk()` can resolve to that remote's `main`; pin it there with `jj config set --repo 'revset-aliases."trunk()"' main@origin`.
-Because this is a flake repository, flake evaluation resolves the root through git.
-So a second working tree must itself be a git worktree: either a colocated `jj workspace add` directory, which jj 0.46.0 and later creates by default here because `git.colocate` is `true`, or a `wt switch --create <branch>` worktree.
-
-Entering the devshell once in a new tree (`direnv allow`) installs the prek hooks, pins `core.hooksPath` to an absolute path so git runs them from every checkout, and runs `mergify stack setup`, so a git commit there gets treefmt, gitleaks, both gates and a `Change-Id` trailer.
-In a checkout with a `.jj/` directory the devshell also exports `CLAN_NO_COMMIT=1`, so clan registers the vars files it generates with `git add --intent-to-add` for jj to snapshot instead of committing them and moving git `HEAD` off the join; plain-git clones keep clan's commit.
-jj commits run no git hooks and take their `Change-Id` from `templates.commit_trailers`, so run the hooks yourself before pushing them.
-Run `just lint` from a clean clone or when no other session has unrouted edits; in a development join shared with other sessions, run `prek run --files <paths>` on your own paths instead, because a whole-tree run rewrites their in-progress files (`jj-version-control` skill, `hazards.md`).
-`just comment-gate <change>` and `just prose-gate <change>` judge a change once it is routed into its commit, as `just publish` does.
-Sessions sharing one checkout run every jj command that mutates the repository or snapshots the working copy as `flock /tmp/vanixiets-jj.lock jj …`; `just publish` and `just rebuild-join` take that lock themselves (`$VANIXIETS_JJ_LOCK` overrides the path), so run them bare, because wrapping them in `flock` on the same file deadlocks.
+In a checkout that other sessions use too, check only your own files, with `prek run --files <paths>`. `just lint` rewrites the unfinished files of the others.
+The dev shell, jj beside git, a second working tree and the lock for jj are in `packages/docs/src/content/docs/about/contributing/working-in-a-checkout.md`.
 
 ## People's Macs
 
