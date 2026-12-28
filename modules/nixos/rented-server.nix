@@ -5,7 +5,7 @@
 # restates the firewall's allInterfaces from that option's own default with
 # the one list filtered, and asserts there is a 5353 to remove. Read a
 # server's opened ports from allInterfaces.default, not allowedUDPPorts,
-# which still holds 5353 (modules/README.md, "Rented servers").
+# which still holds 5353 (modules/nixos/README.md, "Rented servers").
 _: {
   flake.modules.nixos.rented-server =
     {

@@ -48,7 +48,7 @@ A required `nixbot/effects` context is therefore satisfied without running anyth
 
 The required contexts are `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`.
 Two active default-branch rulesets gate it: ours requires `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`; the App's requires `gitea-mq`, which it posts only after enqueue.
-`checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/README.md` §Gated checks that need no runtime host).
+`checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/checks/README.md` §Gated checks that need no runtime host).
 
 A commit whose effect definitions do not evaluate gets a failed `nixbot/effects`; the error is on the build's page in nixbot.
 
@@ -138,6 +138,23 @@ Pull requests whose head branch lives in this repository are always trusted, bot
 A held pull request is approved with its check run's button.
 
 ## Landing
+
+`main` is the default branch, and a change reaches it through a pull request and a merge queue, gitea-mq:
+
+1. nixbot builds the checks of the pull request.
+2. Once they are green and the pull request is enqueued, gitea-mq tests it in a batch with others.
+3. When the batch is green, `main` moves to the tested commit. A pull request that conflicts or fails leaves the queue.
+4. nixbot runs the effects, which are the deploys and releases.
+
+To land a pull request, enqueue it once; its checks may still be running.
+
+- **A pull request on its own:** `gh pr merge <PR> --auto --rebase`.
+- **A stack registered with GitHub:** put the label `merge-queue` on the topmost pull request that should land. Never switch auto-merge on for a member of a stack, because it could then be queued against its parent branch instead of `main`.
+- **A jj change:** `just publish` opens the pull request and enqueues it (`pkgs/by-name/vanixiets-publish/README.md`).
+
+Enqueuing is the permission to merge.
+An approval on GitHub does not land anything.
+Mergify lands nothing either: `.github/mergify.yml` only assigns each pull request to its author and approves the owner's own when they carry the label `author-approved`.
 
 gitea-mq tests batches of queued pull requests and lands a batch by fast-forwarding `main` to the exact tested commit.
 Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, for this repository and `sciexp/orbifold`, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).

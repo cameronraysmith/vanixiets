@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Body of nix-build-locked; modules/lib/nix-build-lock.nix prepends its
-# settings and lock-holder.sh, and modules/README.md §Evaluators states the
+# settings and lock-holder.sh, and modules/nixos/README.md, The build lock, states the
 # rules it enforces. Pressure is read again once the lock is held and the lock
 # released if it has risen, so a build waiting on pressure never holds the
 # queue. The locks are taken as in nix-eval-lock.sh, on read-only descriptors

@@ -6,6 +6,12 @@
     flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
 
   inputs = {
+    # An input uses our nixpkgs with `follows`, except where we want its packages
+    # ready-built from its own cache; say at the input which cache it is.
+    # sops-nix, niks3, nix-tarmac, nix-grpc-store, tincr and harmonia follow
+    # although modules/lib/caches.nix names a cache for them: it has their
+    # packages only while both use the same nixpkgs revision.
+
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.xz";
     systems.url = "github:nix-systems/default";
 
@@ -14,8 +20,8 @@
     # nixpkgs-linux-stable.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.xz";
 
     # Only the guest of stibnite's Linux builder, a nixpkgs-unstable release
-    # pinned and moved by hand (modules/README.md, "The Linux builder on
-    # stibnite"): no machine here could build a guest cache.nixos.org lacks.
+    # pinned and moved by hand (modules/clan/services/nix-builders/README.md):
+    # no machine here could build a guest cache.nixos.org lacks.
     nixpkgs-linux-builder.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1144026.1e69be93f906/nixexprs.tar.xz";
     nixpkgs-linux-builder.flake = false;
 

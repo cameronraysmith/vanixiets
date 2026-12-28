@@ -61,7 +61,7 @@
       # collectors' first sends and the store's writes. A timeout failure
       # here is the regulator saying the test has outgrown medium; the
       # response is to remove the wait or work in the test, not to loosen
-      # the timeout. modules/README.md records the measured durations.
+      # the timeout. modules/vm-tests/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         fleet-ingress.class = "medium";
         fleet-ingress-login-fingerprint-uncaptured = {

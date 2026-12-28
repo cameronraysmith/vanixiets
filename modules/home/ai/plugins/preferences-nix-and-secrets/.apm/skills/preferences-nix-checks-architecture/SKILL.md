@@ -91,7 +91,7 @@ An evaluator that never restarts its workers, as iets on macOS, pays it once per
 ### One package set per system
 
 Instantiate nixpkgs once per system and pass it to machines and homes through `nixpkgs.pkgs`.
-`preferences-nix-development` has the mechanism, and the rule that an upstream input's own nixpkgs is never redirected.
+`preferences-nix-development` has the mechanism, and says when an upstream input's own nixpkgs is redirected and when not.
 
 ### System gating
 

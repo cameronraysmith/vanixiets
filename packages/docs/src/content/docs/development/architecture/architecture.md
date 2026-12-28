@@ -29,6 +29,7 @@ All machines are managed through a single configuration repository with cross-pl
 The accounts are the directories under `modules/home/users/`.
 Which account lives on which host, and whether it is that host's primary or admin account, is the host-user relation in `modules/lib/host-users.nix`; homes are built from those attachments by `modules/system/home-manager-integration.nix`.
 Older machines use the admin account `crs58`, newer ones `cameron`, an alias of the same person.
+A module with a user name written into it follows one of the two, and which one is right depends on the machine.
 
 ### Architectural principles
 

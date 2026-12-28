@@ -73,6 +73,13 @@ vars/
 
 On the host, sops-nix installs them under `/run/secrets/` during activation.
 
+### Clan in a jj checkout
+
+In a checkout with a `.jj/` directory the dev shell sets `CLAN_NO_COMMIT=1`.
+clan then only registers the files it generates, with `git add --intent-to-add`, and jj records them in your current change.
+Without the setting clan commits them itself, which moves git's `HEAD` away from the commit that jj works on.
+In a plain git clone clan still commits.
+
 ## Installing a darwin host's machine key
 
 A darwin host whose machine key exists in the repository (`sops/secrets/<host>-age.key`) needs `/var/lib/sops-nix/key.txt` before its first activation and after any machine-key rotation.

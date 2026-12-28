@@ -162,7 +162,7 @@ These Home Manager exports use consumer packages and stable module identities, s
 They require neither personal secrets nor `osConfig`, and selecting them confers no credentials or host authority.
 
 `nix-development` installs the `nix-eval-jobs` its host chose, and on a host that evaluates with iets, `nix-eval-jobs-stock` beside it, so the user profile, which precedes the system profile on PATH, never shadows the host's evaluator.
-The host's memory in `flake.lib.hosts` makes the choice, and so does nothing in the home (`modules/README.md`, Evaluators).
+The host's memory in `flake.lib.hosts` makes the choice, and so does nothing in the home (`modules/lib/README.md`, Evaluators).
 On NixOS the home takes the lock-wrapped packages of `services.nixEvalLock`, and on darwin those of `vanixiets.nixEvalJobs`.
 A standalone home, and a home on a NixOS host without the evaluation lock, gets stock `nix-eval-jobs`.
 

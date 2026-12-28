@@ -74,7 +74,7 @@
       # part's duration, and the whole script plus the larger of the two
       # worst-case sleeps must stay under 3,600 s: only one part can sleep,
       # as a part that slept starts the other far from the next midnight.
-      # modules/README.md records the measured durations.
+      # modules/vm-tests/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         devloop-ingest.class = "medium";
         # Its cases wait on the receivers' polls, so it is medium.

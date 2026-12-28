@@ -26,6 +26,7 @@ The routes consumers install by, and what each delivers, are tabulated in the do
 
 apm types a group as an apm package because its `apm.yml` sits beside an `.apm/` directory, and deploys every immediate child of `.apm/skills/`.
 Adding a skill means creating `<group>/.apm/skills/<name>/SKILL.md`, letting git track it, and regenerating the committed index of composed skills with `just agents skills-index`; the build fails while the index and the directories differ.
+Make and edit skills only there, never in a top-level `skills/` folder or in a skills folder that an agent program keeps in the project.
 
 ## Two things that will silently discard your edits
 
@@ -158,6 +159,7 @@ The repository-root `AGENTS.md` and `CLAUDE.md`, along with `GEMINI.md`, `SOUL.m
 The committed `.gitignore` covers all five through unanchored rules naming the family of agent context filenames, so none of them ever enters git history from this checkout.
 
 The generated file carries a source comment above each section identifying the exact fragment that section came from, so the correction always belongs in that fragment, not in the generated output.
+An edit to the generated file is lost without a warning at the next composition.
 
 Two recipes of the `agents` module drive the two consumers of these same fragments.
 `just agents context` composes the fragments of `agent-context-vanixiets` into the repository-root `AGENTS.md` (and the `CLAUDE.md` pointer alongside it).
@@ -174,10 +176,12 @@ The same fragments are also composed a second way, by Nix, into the eight user-l
 omp's subagents receive none of those surfaces, so the same composition writes them `~/.omp/agent/RULES.md` from the fragment lines listed under `ompSubagentRules` in the fragments' frontmatter (`modules/home/ai/README.md`).
 
 `.agents/` holds generated state: the composition stamp `.agents/.context-inputs-sha256` and its compile key, and, only where `just agents install` ran, a `.agents/skills/` tree materialized from `apm.yml` and `apm.lock.yaml`.
+The one tracked file there is `.agents/environment.json`, which the Antigravity platform reads (`../../users/antigravity/README.md`).
 
 Neither `.claude/` nor `.factory/` (droid's equivalent) is present in a fresh checkout of this repository, and neither is covered by any rule in the committed `.gitignore`.
 `.git/info/exclude` is also empty in this checkout, so nothing, neither `.claude/settings.local.json` nor any other per-checkout file, is currently excluded through it either.
-If either directory is created and gains content that should stay machine-local, add an ignore rule at that point rather than assuming one already exists.
+If either directory is created and gains content that should stay machine-local, add an ignore rule before that content goes in.
+This repository is public, and jj takes a new file into a commit by itself, so a forgotten one would be published.
 
 On a machine whose user profile already supplies the fleet and repository-class tiers, a project-level context file must not repeat them, because harnesses that load both levels concatenate them without de-duplicating.
 So a project file that is a superset of the user-level one injects the shared prose twice.

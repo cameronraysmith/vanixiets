@@ -13,7 +13,7 @@
 #
 # The rules, first match by platform, each from a measurement of
 # `nix-eval-jobs --force-recurse` over checks at nixbot's arguments, as the
-# evaluating cgroup's memory.peak (modules/README.md, Evaluators):
+# evaluating cgroup's memory.peak (modules/lib/README.md, Evaluators):
 # - nixos, at least 30 GiB: 5 workers x 3072 MiB, nixbot's own bound.
 #   magnetite (32 GiB), 2026-11-23: checks.x86_64-linux 41-43 s against
 #   stock's 121-131 s, both systems 69 s against 198 s. A user evaluation

@@ -180,7 +180,7 @@ When deferred module composition patterns and clan requirements conflict, apply 
 - Condition: Can deviate from pure deferred module composition if required for clan compatibility
 
 **Dependency management**:
-- Pin all flake inputs with `follows` where appropriate
+- Let an input use our nixpkgs with `follows`, except where we want its packages ready-built from that input's own cache; say at the input which cache it is
 - Use multi-channel pattern for stable fallbacks
 - Prefer stable packages when possible, unstable when needed
 - Document reasons for unstable channel usage

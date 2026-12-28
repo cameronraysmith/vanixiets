@@ -100,9 +100,8 @@ let
   # The repository's AGENTS.md, as apm-context-compile composes it from the
   # fragments of the `repository` package alone.
   repository = {
-    # Nearly full: an addition needs a removal, not a larger budget. First to
-    # go: the lines of 10-repository-overview that describe the tree.
-    budget = 20000;
+    # An addition needs a removal, not a larger budget.
+    budget = 1400;
   };
 
   withDeclaration =

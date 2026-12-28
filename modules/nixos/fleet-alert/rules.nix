@@ -1069,7 +1069,7 @@ in
             in
             assert flushFits "ChecksReadyToClassify" monday;
             monday;
-          annotations.summary = "Checks declared without a measurement (measured = false) that now have three builds, without the runs that fetched them from the cache, in the 30 whole UTC days before today: one line each with its declared class, median, run count and the class that median gives. Run `just nix classify-ready` for the table with each entry's file and line, set each entry to the class its median gives and remove measured = false, with the measurement in the commit message (modules/README.md, Size classes)";
+          annotations.summary = "Checks declared without a measurement (measured = false) that now have three builds, without the runs that fetched them from the cache, in the 30 whole UTC days before today: one line each with its declared class, median, run count and the class that median gives. Run `just nix classify-ready` for the table with each entry's file and line, set each entry to the class its median gives and remove measured = false, with the measurement in the commit message (modules/checks/README.md, Size classes)";
         }
         # declare-test-size-classes design D10, D11, D13: a runtime test's
         # cost over time, judged on the weekly run's records in

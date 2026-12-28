@@ -19,7 +19,7 @@ seconds; the class the median gives, once it has three runs; whether it is
 ready to classify (three runs); and the file and line of its testSizes.checks
 entry. Applying a ready row: set the entry's class to the class the median
 gives and remove `measured = false`, with the measurement in the commit
-message (modules/README.md, Size classes).
+message (modules/checks/README.md, Size classes).
 
 Exit status: 0 on a table, 1 when evaluation or the store fails.
 EOF

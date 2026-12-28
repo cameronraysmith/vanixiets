@@ -94,12 +94,12 @@ Each further `import inputs.nixpkgs { … }` evaluates the package set again, ev
 - `nixpkgs.overlays` beside `nixpkgs.pkgs` gives that host an instance of its own.
 - A host that needs a different package set, for CUDA for instance, keeps its own instance with the reason written beside it.
 
-## Never unify upstream inputs' nixpkgs
+## An upstream input's nixpkgs
 
-Sharing one instance is for the repository's own configurations only.
-Never set `inputs.<x>.inputs.nixpkgs.follows = "nixpkgs"` on an upstream flake: it changes the store path of everything that flake builds, so its project's binary cache no longer has any of it and you compile it yourself.
+Let an upstream flake use the repository's nixpkgs, with `inputs.<x>.inputs.nixpkgs.follows = "nixpkgs"`, which saves evaluating one more nixpkgs, except where you want its packages ready-built from its project's own binary cache.
+The redirect changes the store path of everything that flake builds, and that cache then has it only while both use the same nixpkgs revision; otherwise you compile it yourself.
 
-- An upstream input without a `follows` is deliberate, not an oversight.
+- An upstream input without a `follows` is deliberate, not an oversight: say beside it which cache serves it.
 - Adding or removing a `follows` needs its own argument about that input's cache, and is never part of work on evaluation cost.
 
 ## Packages

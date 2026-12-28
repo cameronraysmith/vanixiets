@@ -55,7 +55,7 @@
       ...
     }:
     {
-      # Size class: small; modules/README.md records the measured durations.
+      # Size class: small; modules/vm-tests/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         perses-greptimedb.class = "small";
       };

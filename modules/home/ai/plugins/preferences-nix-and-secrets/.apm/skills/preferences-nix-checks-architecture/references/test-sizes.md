@@ -68,7 +68,8 @@ Locally, `nix build --rebuild .#checks.<system>.<name>` rebuilds only the check 
 
 For a VM or container test:
 
-- Run it on the host whose measurement you want: `ssh <host> nix build --builders '' '<source>#vmTests.x86_64-linux.<name>'`, with the source already there (a checkout, or the store path that `nix flake archive --to ssh-ng://<host>` prints).
+- Run it on the host whose measurement you want: `ssh <host> nix build --builders "''" '<source>#vmTests.x86_64-linux.<name>'`, with the source already there (a checkout, or the store path that `nix flake archive --to ssh-ng://<host>` prints).
+  The inner quotes are needed: ssh hands the remote shell one line, in which a bare `''` is gone, and `--builders` then takes the next word as its value.
   Without `--builders ''` the host's daemon may hand the build to another builder.
   `nix build --store ssh-ng://<host> --builders ''` from elsewhere does not prevent that, because the flag does not reach the remote daemon.
 - Print a marker at the start of each case, such as `print("=== case <name>", flush=True)`; every driver line carries `[<seconds>s]`, so the log gives the time of each case.
