@@ -175,7 +175,6 @@
       "docker.service"
       "kanidm.service"
       "livekit.service"
-      "coturn.service"
       "perses.service"
       "opentelemetry-collector.service"
       "omnigent.service"

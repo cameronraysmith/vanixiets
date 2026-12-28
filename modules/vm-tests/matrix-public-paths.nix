@@ -4,7 +4,7 @@
 # Kanidm's place, at Kanidm's name, so a sign-in through nginx is part of it.
 #
 # It does not establish: Kanidm's own part of a sign-in, Element Call with
-# LiveKit and coturn, which are off here, ACME's certificate, or cinnabar's
+# LiveKit, which is off here, ACME's certificate, or cinnabar's
 # homeserver.
 { self, lib, ... }:
 let
@@ -91,7 +91,6 @@ in
               # They need the fleet's secrets and are no part of these paths.
               livekit.enable = lib.mkForce false;
               lk-jwt-service.enable = lib.mkForce false;
-              coturn.enable = lib.mkForce false;
               nginx = {
                 enable = true;
                 recommendedProxySettings = true;

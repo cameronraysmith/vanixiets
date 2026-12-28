@@ -52,28 +52,8 @@
         # modules/nixos/kanidm.nix
         (https "kanidm" [ "accounts.scientistexperience.net" ])
         # modules/nixos/matrix.nix: the homeserver behind nginx, and its
-        # TURN relay and LiveKit SFU, which are opened by port. The relay has
-        # its two ports on TCP and UDP and its UDP relay range open, the SFU
-        # its signalling port and UDP media range.
+        # LiveKit SFU, whose signalling port and UDP media range are open.
         (https "matrix" [ "matrix.scientistexperience.net" ])
-        {
-          name = "coturn";
-          hostnames = [ ];
-          ports = [
-            3478
-            5349
-          ];
-          udpPorts = [
-            3478
-            5349
-          ];
-          udpPortRanges = [
-            {
-              from = 49152;
-              to = 49999;
-            }
-          ];
-        }
         {
           name = "livekit";
           hostnames = [ ];

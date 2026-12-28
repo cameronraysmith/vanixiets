@@ -7,7 +7,6 @@
 #     OIDC-only authentication via kanidm
 #   - livekit + lk-jwt-service: MatrixRTC backend for Element Call,
 #     sharing a single keyfile
-#   - coturn: TURN/STUN relay for NAT-traversal fallback
 #   - element-call SPA: Element Call web client served as static assets
 #     with a runtime-substituted config.json
 #   - nginx vhost: single-vhost composition serving SPA at /, the Synapse
@@ -30,8 +29,7 @@
 # password_config.enabled is false, so it is no way in when SSO is broken.
 #
 # `vanixiets.secrets` entries are declared inline within this module per the
-# gitea.nix four-part dendritic pattern. The coturn
-# generator binds owner to the static service user; the LiveKit
+# gitea.nix four-part dendritic pattern. The LiveKit
 # keyfile generator omits owner because both LiveKit and lk-jwt-service
 # run with DynamicUser=true and the upstream modules materialize the
 # secret via LoadCredential internally.
@@ -39,10 +37,6 @@
 # Sharp edges honored:
 #   - allow_unsafe_locale at settings.database level (not args)
 #     per cinnabar c62e9690f.
-#   - coturn relay range 49152-49999 to avoid LiveKit's default
-#     50000-51000 RTC range.
-#   - ACME group=turnserver + reloadServices=[coturn.service] so coturn
-#     can read the renewed key.
 #   - LiveKit and lk-jwt-service share the SAME keyfile path.
 #   - .well-known/matrix/client served by nginx (not Synapse) with
 #     org.matrix.msc4143.rtc_foci pointing at the LiveKit SFU URL.
@@ -143,22 +137,6 @@
           KEY=$(openssl rand -hex 8)
           SECRET=$(openssl rand -hex 32)
           echo "$KEY: $SECRET" > $out/keyfile
-        '';
-      };
-
-      # coturn static-auth-secret (TURN REST auth model). coturn runs as
-      # the static `turnserver` user so the generator binds owner=turnserver.
-      vanixiets.secrets.coturn-static-auth-secret = {
-        files."secret" = {
-          neededFor = "services";
-          owner = "turnserver";
-        };
-        runtimeInputs = [
-          pkgs.coreutils
-          pkgs.openssl
-        ];
-        script = ''
-          openssl rand -hex 32 > $out/secret
         '';
       };
 
@@ -404,75 +382,7 @@
         config.services.matrix-synapse.settings.server_name;
 
       ############################################################
-      # Part 5: coturn TURN/STUN relay
-      ############################################################
-
-      services.coturn = {
-        enable = true;
-        use-auth-secret = true;
-        static-auth-secret-file = config.vanixiets.secrets.coturn-static-auth-secret.files."secret".path;
-        realm = domain;
-
-        # Relay UDP range 49152-49999 to avoid colliding with LiveKit's
-        # default RTC range 50000-51000. coturn default min-port is
-        # already 49152; explicit max-port keeps the upper bound below
-        # the LiveKit range.
-        min-port = 49152;
-        max-port = 49999;
-
-        # TLS material from ACME for the homeserver vhost (coturn
-        # advertises turns: over 5349).
-        cert = "${config.security.acme.certs.${domain}.directory}/fullchain.pem";
-        pkey = "${config.security.acme.certs.${domain}.directory}/key.pem";
-      };
-
-      ############################################################
-      # Part 6: ACME wiring for coturn + nginx key access
-      ############################################################
-
-      # ACME-issued key material defaults to mode 0640 owned by acme:acme.
-      # Granting group=turnserver lets the static coturn user read the
-      # private key. nginx also terminates TLS for the matrix vhost and
-      # must read the same cert; adding nginx to the turnserver group
-      # satisfies the mk-cert-ownership-assertion check (nixpkgs requires
-      # every consuming service's user to be a member of cert.group).
-      # reloadServices wires coturn explicitly; nginx.service is
-      # auto-appended by services.nginx for any ACME-managed vhost
-      # (nixpkgs nginx/default.nix acmePairs), so do not re-add it here.
-      security.acme.certs.${domain} = {
-        group = "turnserver";
-        reloadServices = [ "coturn.service" ];
-      };
-
-      users.users.nginx.extraGroups = [ "turnserver" ];
-
-      ############################################################
-      # Part 7: Firewall
-      ############################################################
-
-      # coturn UDP+TCP on 3478 (STUN/TURN) and 5349 (TURNS/STUN-TLS);
-      # relay UDP range 49152-49999. nginx 80/443 are opened by
-      # magnetite's host-level firewall block. LiveKit firewall is opened
-      # by services.livekit.openFirewall above.
-      networking.firewall = {
-        allowedTCPPorts = [
-          3478
-          5349
-        ];
-        allowedUDPPorts = [
-          3478
-          5349
-        ];
-        allowedUDPPortRanges = [
-          {
-            from = 49152;
-            to = 49999;
-          }
-        ];
-      };
-
-      ############################################################
-      # Part 8: nginx vhost (single-vhost composition)
+      # Part 5: nginx vhost (single-vhost composition)
       ############################################################
 
       services.nginx.virtualHosts.${domain} = {
@@ -568,16 +478,9 @@
 
     };
 
-  # Whether a holder outside the fleet can use either value has not been
-  # established either way, so their risk takes the higher reading.
+  # Whether a holder outside the fleet can use the value has not been
+  # established either way, so its risk takes the higher reading.
   flake.secretRotation.secrets = {
-    "vars:coturn-static-auth-secret" = {
-      origin = "generated";
-      place = "clan";
-      procedure = "regenerate";
-      class = "service-shared";
-      risk = "outside";
-    };
     "vars:livekit-keyfile" = {
       origin = "generated";
       place = "clan";
