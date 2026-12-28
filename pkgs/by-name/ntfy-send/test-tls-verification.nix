@@ -1,7 +1,7 @@
 # passthru.tests.tls-verification (CAM-87): ntfy-send verifies ntfy against
 # the CA file in NTFY_CACERT. The real curl and the script meet a loopback TLS
-# server for the host in the wrapper's NTFY_URL (ntfy.vanixiets.internal on
-# darwin, ntfy.zt on Linux), reached through ntfy-send's pass-through
+# server for the host in the wrapper's NTFY_URL
+# (ntfy.vanixiets.internal), reached through ntfy-send's pass-through
 # `--connect-to <host>:443:127.0.0.1:<port>`, whose leaf a CA made here
 # ("other") signed. Under caddy's root the source script and the built wrapper
 # are refused (curl exit 60) and the server records nothing; under "other",

@@ -1065,8 +1065,8 @@ in
           systemd.services.fleet-deadman = {
             description = "Fleet alert dead-man: R9.4 anonymous-publish probe and heartbeat poll";
             # Ordered, never pulled in: a boot does not probe ntfy or post
-            # through caddy and ZeroTier before they are up (every post goes
-            # to https://ntfy.zt), and the dead-man never starts a unit the
+            # through caddy before they are up (every post goes to
+            # https://ntfy.vanixiets.internal), and it never starts a unit the
             # operator stopped; ntfy's outage is CAM-76's (design D12).
             after = [
               "ntfy-sh.service"

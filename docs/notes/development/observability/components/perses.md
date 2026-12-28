@@ -20,7 +20,7 @@ The design is `openspec/changes/serve-the-fleet-dashboard/design.md` (CAM-73), l
 - ADR-002 Decision, Q3 and Q10: the store is read only through the global datasources `greptimedb-promql` and `greptimedb-sql`, which send `perses:ro` from the GlobalSecret `greptimedb-perses`, fix `x-greptime-db-name: fleet`, forward a fixed header list and admit only anchored read-only paths (design D5).
 - ADR-002 Decision and Q8, Q9: the committed files under `modules/nixos/perses/resources/` are the only resources, because each start removes the file database before provisioning; no reconcile oneshot and no store write credential exist (design D7).
 - ADR-002 Q7: seven curated plugin archives unpack to disk, not tmpfs (design D6).
-- ADR-002 Decision: the store's embedded dashboard stays on loopback as the operator's fallback through `ssh -L 4000:127.0.0.1:4000 magnetite.zt`.
+- ADR-002 Decision: the store's embedded dashboard stays on loopback as the operator's fallback through `ssh -L 4000:127.0.0.1:4000 magnetite.vanixiets.internal`.
 - ADR-008 Q1 and Readers and admission item 3: every admitted person reads every stored signal, because the store holds no content and no person identifier.
 - ADR-008 Readers and admission item 2: readers hold only `read` and never the store credential.
 - ADR-008 Q2: the operator's account `cameron` joined `perses_users` first, on 2026-11-05, and Janette joins when she chooses.
@@ -48,7 +48,7 @@ The human gate of 2026-10-15 accepted the recommended answer of every ADR-002 an
 - Both datasources: secret `greptimedb-perses`, header `x-greptime-db-name: fleet`, `allowHeaders` exactly `Accept`, `Accept-Encoding`, `Content-Type`, `Content-Length`, `User-Agent` and `x-greptime-db-name`; `datasource.proxy.allowed_networks = [ "127.0.0.0/8" ]` (design D5).
 - Database selection: a PromQL panel reading another database adds `{__database__="<db>"}`; an SQL panel qualifies each table, as `"devloop"."ci_build"`, and uses no CTE (ADR-002 Q10).
 - Views: `fleet-hosts`, selected by the variable `host_name`, over memory and ARC pressure, swap, top processes, OOM kills, ZFS file systems, pools, ARC, failed and restarting units, exporters and NVMe; `devloop`, in SQL, over queue wait, formation to landing, build outcomes and deploys; both in the project `fleet` (design D9).
-- Operator fallback: `ssh -L 4000:127.0.0.1:4000 magnetite.zt`, then `/dashboard/` on the forwarded port, signed in as `perses` (ADR-002 Decision).
+- Operator fallback: `ssh -L 4000:127.0.0.1:4000 magnetite.vanixiets.internal`, then `/dashboard/` on the forwarded port, signed in as `perses` (ADR-002 Decision).
 - Store upstream of the dashboard: `components/greptimedb.md`.
 - Credentials consumed, each through `LoadCredential` under `/run/credentials/perses.service/`, the sole entry of `security.secret_file_allowed_directories`:
   - `kanidm-client-secret`, from the generator `kanidm-oauth2-perses`, as `client_secret_file`.

@@ -22,7 +22,7 @@
 # minIntervalSec of the last FAILED. ntfy-send reads the token through
 # NTFY_TOKEN_FILE, set only for its calls; on darwin, as on NixOS, it posts
 # with the store curl and verifies ntfy against caddy's root, at
-# ntfy.vanixiets.internal on darwin and ntfy.zt on NixOS.
+# ntfy.vanixiets.internal.
 # checks.x86_64-linux.otel-collector-darwin runs it over a
 # recording ntfy-send.
 { lib, ... }:

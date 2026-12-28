@@ -69,7 +69,7 @@ A session's refresh token lives 45 min and an access token 15 min, so a person r
 The store is read only through two global datasources, `greptimedb-promql` at `http://127.0.0.1:4000/v1/prometheus` and `greptimedb-sql` at `http://127.0.0.1:4000`, which inject the `perses:ro` credential from the GlobalSecret `greptimedb-perses`, set `x-greptime-db-name: fleet`, forward only a fixed list of caller headers, and admit only anchored read-only query paths.
 The dashboards-as-code format is Perses resource JSON committed under `modules/nixos/perses/resources/`, provisioned at each start after the file database and the plugin directory are removed, so the committed files are the only resources the server holds.
 The first two views are `fleet-hosts`, selected by `host_name`, and `devloop`, in the project `fleet`.
-The Perses dashboard GreptimeDB embeds stays served at `/dashboard/` on the store's loopback listener `127.0.0.1:4000`, on no public vhost, as the operator's fallback through `ssh -L 4000:127.0.0.1:4000 magnetite.zt`.
+The Perses dashboard GreptimeDB embeds stays served at `/dashboard/` on the store's loopback listener `127.0.0.1:4000`, on no public vhost, as the operator's fallback through `ssh -L 4000:127.0.0.1:4000 magnetite.vanixiets.internal`.
 `sso-gateway` stays disabled, and `openspec/changes/sso-gateway/` stays open.
 
 ## Rationale
