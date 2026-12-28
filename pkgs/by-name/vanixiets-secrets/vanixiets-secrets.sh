@@ -48,9 +48,8 @@ ghsecrets() {
   local repo="$1" name
   export PAGER=cat
   gh secret list --repo "$repo"
-  for name in CACHIX_AUTH_TOKEN FAST_FORWARD_PAT; do
-    GH_REPO="$repo" sops exec-env secrets/shared.yaml "unset GITHUB_TOKEN; printf %s \"\$$name\" | gh secret set $name"
-  done
+  name=CACHIX_AUTH_TOKEN
+  GH_REPO="$repo" sops exec-env secrets/shared.yaml "unset GITHUB_TOKEN; printf %s \"\$$name\" | gh secret set $name"
   gh secret list --repo "$repo"
 }
 
