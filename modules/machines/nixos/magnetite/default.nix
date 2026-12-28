@@ -62,6 +62,7 @@ in
         agent-session-store
         fleet-alert
         host-sampler-sender
+        reclaim-recorder
         ntfy-alerter
         effects-vanixiets-secrets
         effects-ironstar-secrets

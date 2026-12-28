@@ -238,6 +238,7 @@
               measured = false;
             };
             package-realize-pin.class = "small";
+            package-reclaim-recorder.class = "small";
             package-record-kernel-module-sources.class = "small";
             package-regenerate-nixkube.class = "small";
             package-release-deploy = {
