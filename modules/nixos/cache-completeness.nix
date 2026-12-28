@@ -122,6 +122,10 @@ let
             "network-online.target"
           ];
           wants = [ "network-online.target" ];
+          # A switch would otherwise stop the run in progress, start another
+          # and wait minutes for its end, past the time in which a release is
+          # confirmed. The timer's next run has the new unit.
+          restartIfChanged = false;
           environment = {
             PGHOST = "/run/postgresql";
             PGDATABASE = "nixbot";

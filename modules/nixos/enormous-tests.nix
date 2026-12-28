@@ -85,6 +85,9 @@ in
         description = "Weekly build of every runtime test of main, one result record per test";
         wants = [ "network-online.target" ];
         after = [ "network-online.target" ];
+        # A switch would otherwise end the run in progress and wait hours for
+        # another. The timer's next run has the new unit.
+        restartIfChanged = false;
         path = [
           config.nix.package
           config.services.nixEvalLock.package
