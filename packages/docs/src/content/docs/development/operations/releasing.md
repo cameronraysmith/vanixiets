@@ -307,6 +307,9 @@ A server rejects a release that changes one. The post says `switch inhibitor`, a
 
 The fleet deployer cannot do this either: the server has to restart.
 
+Set a hold first when you prepare a system for the next start and restart later, a new kernel for example.
+Without a hold, `RestartChangesSystem` is posted after 20 minutes, and its advice not to restart is wrong for a restart you want.
+
 ## Deploy by hand
 
 Use this when the fleet deployer cannot do it: to install a machine key, or when cinnabar is down.

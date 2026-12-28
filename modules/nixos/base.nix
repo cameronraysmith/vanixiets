@@ -16,6 +16,7 @@
     "postgresql-collation"
     "zpool-probe"
     "nix-daemon-probe"
+    "start-up-probe"
     "base-nixpkgs"
     "base-admins"
     "base-caches"
