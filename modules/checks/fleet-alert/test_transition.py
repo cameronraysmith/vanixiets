@@ -565,7 +565,26 @@ def test_burst():
     assert 3700 < len(cut.encode()) <= 4096 and more == f'and {400 - shown} more, on the dashboard "Alerts"', (len(cut.encode()), more)
 
 
+def test_whole_numbers():
+    """A whole number is posted without its decimal, whichever store version answers, and nothing else is changed."""
+    given = {
+        "1.0": "1", "15000.0": "15000", "-3.0": "-3", "0.0": "0", "15000": "15000", "0.95": "0.95", "10.05": "10.05",
+        "1.20": "1.20", "1e16": "1e16", "10000000000000000000.0": "10000000000000000000.0",
+        "median 420.0 s": "median 420.0 s", "7.0\n8.0": "7.0\n8.0",
+    }
+    for value, want in given.items():
+        observations = {"results": {"Burst": [{"labels": {"unit": "u"}, "value": value}]}, "reporting": []}
+        program = 'include "transition"; . as $i | null | transition($i.o; $i.now; $i.rules) | .posts[0].message'
+        done = subprocess.run(
+            ["jq", "-r", "-L", JQ_LIB, program],
+            input=json.dumps({"o": observations, "now": T0, "rules": RULES}), capture_output=True, text=True, check=True,
+        )
+        assert done.stdout == f"Burst\nunit=u\nvalue {want}\n", (value, done.stdout)
+
+
 if __name__ == "__main__":
+    test_whole_numbers()
+    print("ok: a whole number is posted without a decimal")
     test_burst()
     print("ok: a burst of one rule is one post that names the first five and how many more, behind the critical one")
     test_transition_matches_model()

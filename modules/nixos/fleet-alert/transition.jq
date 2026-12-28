@@ -89,6 +89,9 @@ def in_window($window; $now):
     and $minute >= minutes_of($window.start)
     and $minute < minutes_of($window.end);
 
+# GreptimeDB 1.3 answers a PromQL value of 7 as "7.0", and 1.2 as "7".
+def whole: sub("^(?<n>-?[0-9]{1,16})[.]0$"; .n);
+
 def rule_named($rules; $name): [ $rules[] | select(.alert == $name) ] | .[0];
 
 # A rule is evaluated from $observations.results when it has an `expr` (the
@@ -112,7 +115,7 @@ def conditions($observations; $rules; $hosts; $now):
                or ((internal_rule($r.alert) | not) and (($observations.results // {}) | has($r.alert))))
       | select(($r.window == null) or ($observations.windows[$r.alert] == true))
       | ($observations.results[$r.alert] // [])[]
-      | {rule: $r, labels: (.labels | del(.__name__)), value: (.value | tostring)} ]
+      | {rule: $r, labels: (.labels | del(.__name__)), value: (.value | tostring | whole)} ]
   + ( rule_named($rules; "RuleSignalMissing") as $missing
       | if $missing == null then [] else
           [ $rules[] | . as $r

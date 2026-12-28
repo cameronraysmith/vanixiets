@@ -6325,6 +6325,8 @@
       noRepostTransition =
         mutantTransition "noRepost" ''>= repost_every then "repost"''
           ''>= repost_every and false then "repost"'';
+      # A whole number is then posted as the store writes it.
+      decimalKeptTransition = mutantTransition "decimalKept" "| tostring | whole)" "| tostring)";
       # An info rule's text for its end is then never posted.
       infoEndsSilentTransition =
         mutantTransition "infoEndsSilent" ''$inst.severity == "info" and $inst.resolvedSummary == null''
@@ -6366,6 +6368,12 @@
             fi
             grep -Eq 'Falsifying example|Failing test case' info-ends-silent.log
             echo "mutant infoEndsSilent rejected"
+            if FLEET_ALERT_JQ_LIB=${jqLibOf "decimalKept" decimalKeptTransition} python3 ${./fleet-alert}/test_transition.py > decimal-kept.log 2>&1; then
+              echo "FAIL: the property test accepted a whole number posted with its decimal" >&2
+              exit 1
+            fi
+            grep -q "value 1.0" decimal-kept.log
+            echo "mutant decimalKept rejected"
             touch "$out"
           '';
     in
