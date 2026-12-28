@@ -177,6 +177,9 @@ let
         : > "$work/results.jsonl"
         : > "$work/tell-now.jsonl"
         : > "$work/told.jsonl"
+        : > "$work/goes-on.jsonl"
+        : > "$work/fire-now.jsonl"
+        : > "$work/said.jsonl"
         echo '[]' > "$work/recorded.json"
         : > "$work/windows.jsonl"
         : > "$work/attribution.jsonl"
@@ -272,12 +275,51 @@ let
           fi
         }
 
+        # describe RULE: ask the `fireNow` and `facts` queries of a rule with
+        # `goesOn`, and make its alert's text with `say`. $work/met holds the
+        # answer of the rule's condition.
+        describe() {
+          local rule=$1 alert database language fact
+          alert=$(jq -r .alert <<< "$rule")
+          database=$(jq -r .database <<< "$rule")
+          language=$(jq -r .language <<< "$rule")
+          if ask_store "$language" "$database" "$(jq -r .fireNow <<< "$rule")" "$alert"; then
+            jq -c --arg alert "$alert" '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
+              "$work/body" >> "$work/fire-now.jsonl"
+          fi
+          : > "$work/facts.jsonl"
+          while IFS= read -r fact; do
+            if ask_store "$language" "$database" "$(jq -r .value <<< "$fact")" "$alert"; then
+              jq -c --argjson fact "$fact" '{key: $fact.key, value: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
+                "$work/body" >> "$work/facts.jsonl"
+            else
+              return 0
+            fi
+          done < <(jq -c '.facts | to_entries[]' <<< "$rule")
+          if [ -s "$state_file" ]; then
+            jq --arg alert "$alert" '[.instances[] | select(.alert == $alert)]' "$state_file" > "$work/known.json"
+          else
+            echo '[]' > "$work/known.json"
+          fi
+          jq -r .say <<< "$rule" > "$work/say.jq"
+          jq -c --argjson now "$now" --slurpfile facts "$work/facts.jsonl" --slurpfile known "$work/known.json" '
+            .result[] | (.labels.host_name // "") as $host
+            | {host: $host, value, now: $now, facts: ($facts | from_entries),
+               since: ([$known[0][] | select(.labels.host_name == $host) | .activeSince] | min // $now)}' "$work/met" \
+            | while IFS= read -r fact; do
+                jq -c --arg alert "$alert" --arg host "$(jq -r .host <<< "$fact")" --arg text "$(jq -r -f "$work/say.jq" <<< "$fact")" -n \
+                  '{alert: $alert, host: $host, text: $text}'
+              done >> "$work/said.jsonl"
+        }
+
         # Queries, in this order:
         # - presence selectors, each in the database of the rule naming it, and
         #   system_memory_usage_bytes, what `reporting` reads, in RuleSignalMissing's;
         # - rule expressions, each in its rule's database and language;
         # - where a rule with `tellNow` answered a series, that query, in the
         #   rule's language and database;
+        # - a rule's `goesOn`, and its `fireNow` and `facts` where one of the two
+        #   conditions answered; `say` makes its text of the facts;
         # - which alerts have a row in alert_event, while an open alert for
         #   agents was not yet found there; without an answer none counts as
         #   found;
@@ -285,7 +327,7 @@ let
         #   the results of rules that name attribution queries.
         # A query whose database has failed is skipped and records nothing.
         collect() {
-          local tell_now presence selector database language rule alert expr window inside host attr name label attr_query
+          local more tell_now presence selector database language rule alert expr window inside host attr name label attr_query
           while IFS= read -r presence; do
             selector=$(jq -r .selector <<< "$presence")
             database=$(jq -r .database <<< "$presence")
@@ -319,6 +361,17 @@ let
               jq -c --arg alert "$alert" \
                 '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
                 "$work/body" >> "$work/results.jsonl"
+              if jq -e 'has("goesOn")' <<< "$rule" > /dev/null; then
+                more=$(jq '.data.result | length' "$work/body")
+                if ask_store "$language" "$database" "$(jq -r .goesOn <<< "$rule")" "$alert"; then
+                  jq -c --arg alert "$alert" '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
+                    "$work/body" | tee -a "$work/goes-on.jsonl" > "$work/met"
+                  if [ "$((more + $(jq '.result | length' "$work/met")))" -gt 0 ]; then
+                    describe "$rule"
+                  fi
+                fi
+                continue
+              fi
               tell_now=$(jq -r '.tellNow // empty' <<< "$rule")
               if [ -n "$tell_now" ] && jq -e '.data.result != []' "$work/body" > /dev/null \
                 && ask_store "$language" "$database" "$tell_now" "$alert"; then
@@ -380,6 +433,9 @@ let
           --slurpfile windows "$work/windows.jsonl" \
           --slurpfile tellNow "$work/tell-now.jsonl" \
           --slurpfile recorded "$work/recorded.json" \
+          --slurpfile goesOn "$work/goes-on.jsonl" \
+          --slurpfile fireNow "$work/fire-now.jsonl" \
+          --slurpfile said "$work/said.jsonl" \
           --slurpfile attribution "$work/attribution.jsonl" \
           --slurpfile failed "$work/failed.json" '
           def mb: (tonumber / 1000000 | floor | tostring) + " MB";
@@ -390,6 +446,9 @@ let
             results: ($results | map({key: .alert, value: .result}) | from_entries),
             tellNow: ($tellNow | map({key: .alert, value: .labels}) | from_entries),
             recorded: $recorded[0],
+            goesOn: ($goesOn | map({key: .alert, value: .result}) | from_entries),
+            fireNow: ($fireNow | map({key: .alert, value: .result}) | from_entries),
+            said: ($said | group_by(.alert) | map({key: .[0].alert, value: (map({key: .host, value: .text}) | from_entries)}) | from_entries),
             windows: ($windows | map({key: .alert, value: .inside}) | from_entries),
             attribution: ($attribution | group_by(.host) | map({
               key: .[0].host,

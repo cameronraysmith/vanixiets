@@ -56,7 +56,15 @@
 # missing from that table recorded_within seconds after it began. The end of
 # an alert for agents is posted only after such a post, and once episode_gap
 # has passed without a return.
+#
+# A rule's `goesOn` query is its lower threshold (hysteresis): a pending or
+# firing instance lasts while it returns the instance, and none begins on it.
+# Its `fireNow` query returns a time per host. A pending instance of that host
+# fires before its `for` is over unless the time is more than fire_now_slack
+# before the instance began. An alert of a rule with `once` is not re-posted.
+# $observations.said holds the text of a rule with `say`, by host.
 def episode_gap: 1800;
+def fire_now_slack: 300;
 def recorded_within: 900;
 def resolve_after: 300;
 def repost_every: 86400;
@@ -122,7 +130,7 @@ def database_of($x): $x.database // "fleet";
 def store_failed($observations; $database): any(store_errors($observations) | .[]; . == $database);
 def reporting_database($rules): database_of(rule_named($rules; "RuleSignalMissing") // {});
 
-def conditions($observations; $rules; $hosts; $now):
+def conditions($observations; $rules; $hosts; $instances; $now):
   ( rule_named($rules; "StoreQueryFailing") as $failing
     | if $failing == null then []
       else [ store_errors($observations) | .[] | {rule: $failing, labels: {database: .}, value: "1"} ] end )
@@ -131,10 +139,16 @@ def conditions($observations; $rules; $hosts; $now):
       | select(has("expr")
                or ((internal_rule($r.alert) | not) and (($observations.results // {}) | has($r.alert))))
       | select(($r.window == null) or ($observations.windows[$r.alert] == true))
-      | ($observations.results[$r.alert] // [])[]
+      | ( ($observations.results[$r.alert] // [])
+          + [ ($observations.goesOn[$r.alert] // [])[]
+              | select($instances[instance_id($r.alert; .labels | del(.__name__))].phase | IN("pending", "firing")) ]
+          | unique_by(.labels | del(.__name__)) )[]
       | (.labels | del(.__name__)) as $labels
       | {rule: $r, labels: $labels, value: (.value | tostring | whole),
-         tellNow: any(($observations.tellNow[$r.alert] // [])[]; del(.__name__) == $labels)} ]
+         tellNow: any(($observations.tellNow[$r.alert] // [])[]; del(.__name__) == $labels),
+         fireNow: ([ ($observations.fireNow[$r.alert] // [])[]
+                     | select(.labels.host_name == $labels.host_name) | .value | tonumber ] | max),
+         said: $observations.said[$r.alert][$labels.host_name // ""]} ]
   + ( rule_named($rules; "RuleSignalMissing") as $missing
       | if $missing == null then [] else
           [ $rules[] | . as $r
@@ -175,10 +189,11 @@ def advance($inst; $cond; $now; $earlier):
             attributed: ((($cond.rule.attribution // []) | length) > 0),
             value: $cond.value, database: $cond.rule.database, lastSeen: $now, absenceFrom: $now,
             audience: ($cond.rule.audience // "person"), tellPersonAfter: $cond.rule.tellPersonAfter,
-            tellNow: ($cond.tellNow == true) }
+            tellNow: ($cond.tellNow == true), once: ($cond.rule.once == true), said: $cond.said }
       + (($cond.rule.annotations // {}) | if has("resolved") then { resolvedSummary: .resolved } else {} end)
     | if .phase == "resolved" then .phase = "firing" else . end
-    | if .phase == "pending" and ($now - .activeSince) >= .for then .phase = "firing" else . end
+    | if .phase == "pending" and (($now - .activeSince) >= .for
+        or ($cond.fireNow != null and $cond.fireNow >= .activeSince - fire_now_slack)) then .phase = "firing" else . end
     | if .phase == "firing" and $was != "firing" then
         .firedAt = (if $was == "resolved" and $now - (.resolvedAt // 0) > episode_gap then $now else .firedAt // $now end)
         | del(.resolvedAt)
@@ -203,7 +218,7 @@ def for_person($inst; $now):
 def due_kind($inst; $now):
   if $inst.phase == "firing" and $inst.firingPostedAt == null then
     if for_person($inst; $now) then "firing" else empty end
-  elif $inst.phase == "firing" and $inst.severity == "critical" and ($now - $inst.lastPostedAt) >= repost_every then "repost"
+  elif $inst.phase == "firing" and $inst.severity == "critical" and $inst.once != true and ($now - $inst.lastPostedAt) >= repost_every then "repost"
   elif $inst.phase == "resolved" and ($inst.audience != "agents" or $now - $inst.resolvedAt >= episode_gap) then "resolved"
   else empty end;
 
@@ -227,8 +242,8 @@ def post_for($id; $inst; $kind; $observations; $now):
       message: ( [ (if $kind == "resolved" then $inst.resolvedSummary // $inst.summary else $inst.summary end),
                    late_text([{inst: $inst, kind: $kind}]; $now),
                    (if $inst.alert == "StoreQueryFailing" then "the store did not answer queries on \($inst.labels.database // "?")" else empty end),
-                   ($inst | label_text),
-                   (if $kind != "resolved" then "value \($inst.value)" else empty end),
+                   (if $kind != "resolved" and $inst.said != null then $inst.said
+                    else ($inst | label_text), (if $kind != "resolved" then "value \($inst.value)" else empty end) end),
                    (if $kind != "resolved" and $inst.attributed and $host != ""
                     then ($observations.attribution[$host] // "attribution unavailable") else empty end) ]
                  | map(select(. != "")) | join("\n") ),
@@ -315,7 +330,7 @@ def transition($observations; $now; $rules):
   | .firings |= map(select(.at > $now - budget_window))
   | .ended |= with_entries(select(.value.at >= $now - episode_gap))
   | . as $state
-  | ( conditions($observations; $rules; $state.hosts; $now)
+  | ( conditions($observations; $rules; $state.hosts; $state.instances; $now)
       | map({key: instance_id(.rule.alert; .labels), value: .}) | from_entries ) as $conds
   | ( [ ($state.instances | keys[]), ($conds | keys[]) ] | unique ) as $ids
   | ( reduce $ids[] as $id ({};

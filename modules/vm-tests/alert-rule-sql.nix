@@ -1325,6 +1325,47 @@ in
                     )
                 assert failed_jobs(JOB_FAILED) == ["fx-down"], failed_jobs(JOB_FAILED)
 
+            with subtest("NixStoreStillFull is answered with and without the clean-up's series, and has its disk to itself"):
+                DISK = json.loads(${
+                  builtins.toJSON (
+                    builtins.toJSON (
+                      let
+                        inherit (self.lib.fleetAlertRules { inherit lib; }) rules;
+                      in
+                      {
+                        store = removeAttrs (ruleIn "NixStoreStillFull" rules) [ "say" ];
+                        filling = (ruleIn "FilesystemFillingWarn" rules).expr;
+                      }
+                    )
+                  )
+                })
+                fleet_sql(
+                    "CREATE TABLE system_filesystem_usage_bytes (host_name STRING, mountpoint STRING, state STRING, greptime_value DOUBLE, "
+                    "greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY (host_name, mountpoint, state))"
+                )
+                for host in ("magnetite", "pyrite"):
+                    for state, bytes_ in (("used", 86), ("free", 14)):
+                        fleet_sql(f"INSERT INTO system_filesystem_usage_bytes VALUES ('{host}', '/nix', '{state}', {bytes_}, now())")
+
+                def hosts_and_values(query):
+                    return [(r["metric"].get("host_name"), float(r["value"][1])) for r in ask(query)]
+
+                assert hosts_and_values(DISK["filling"]) == [("pyrite", 0.86)], ask(DISK["filling"])
+                assert hosts_and_values(DISK["store"]["expr"]) == [("magnetite", 0.86)]
+                assert hosts_and_values(DISK["store"]["goesOn"]) == [("magnetite", 0.86)]
+                assert hosts_and_values(DISK["store"]["fireNow"]) == [("magnetite", 0.0)]
+                assert {name for name, query in DISK["store"]["facts"].items() if ask(query)} == {"disk_free"}
+                for name, label in (("result", "result"), ("last_end_timestamp_seconds", None)):
+                    more = f', "{label}" STRING' if label else ""
+                    keys = f'host_name, "{label}"' if label else "host_name"
+                    fleet_sql(
+                        f"CREATE TABLE vanixiets_nix_store_relief_{name} (host_name STRING{more}, greptime_value DOUBLE, "
+                        f"greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY ({keys}))"
+                    )
+                fleet_sql("INSERT INTO vanixiets_nix_store_relief_last_end_timestamp_seconds VALUES ('magnetite', 1798000000, now())")
+                fleet_sql("INSERT INTO vanixiets_nix_store_relief_result VALUES ('magnetite', 'failed', 1, now()), ('magnetite', 'helped', 0, now())")
+                assert hosts_and_values(DISK["store"]["fireNow"]) == [("magnetite", 1798000000.0)]
+
             SQL_RULES = json.loads(${builtins.toJSON (builtins.toJSON sqlRules)})
             PER_SERIES = '"distribution":"PerSeries"'
 

@@ -349,6 +349,13 @@ It is posted to a person once, when it has been open for the rule's `tellPersonA
 It is also posted when its row is still missing from the table 15 minutes after it began, because then no agent can see it.
 The end of such an alert is posted only if the alert itself was, and 30 minutes late, so that no end is posted for a condition that comes back within that time.
 
+`NixStoreStillFull` is the one message about the disk of `/nix` on magnetite below 95 %.
+Above 85 % that server cleans its store by itself (`modules/nixos/README.md`, "When the store's disk fills").
+The alert fires when that has not brought the disk to 80 % within 20 minutes, or at once when the clean-up ends and did not help.
+It says which limit is closer, the dataset's own quota or the size of the pool, how much is left and what the clean-up did.
+It is sent once and stays open until the disk is at 80 % or less.
+When more than three clean-ups helped within a day, `NixStoreReliefOften` fires, which is an alert for agents.
+
 When more than 3 instances of one rule fire or end at once, they share one post.
 Its title ends with their number, as in `[FIRING] SystemdUnitFailed magnetite (7)`, and its text has the first 5, or for a `critical` rule all names that fit.
 When ntfy refuses the text of an alert 3 times, a post that names only the rule takes its place.

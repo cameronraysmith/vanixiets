@@ -138,6 +138,9 @@
 #   presence selectors or in the rules' `mayBeAbsent` with a reason, which
 #   names no other series; the mutants signalUnnamed, signalUnwatched,
 #   signalWithoutReason, signalStale and signalWatchedToo must each fail.
+# - storeTextClause: what NixStoreStillFull says for each state of the clean-up.
+# - storeDiskClause: where it begins and ends, by promtool, and that the two
+#   rules that warn at 85 % leave its disk to it.
 # - audienceClause: a rule for agents is not critical, has no window and sets
 #   a time after which its alert is posted to a person; no other rule sets one.
 # - factsClause: every rule states `subjectPrivate` and `endsByClock` in the
@@ -3675,10 +3678,22 @@
               query = r.expr;
               inherit (r) database;
             }
-            ++ lib.optional (r ? tellNow) {
-              query = r.tellNow;
-              inherit (r) database;
-            }
+            ++
+              map
+                (query: {
+                  inherit query;
+                  inherit (r) database;
+                })
+                (
+                  lib.optional (r ? tellNow) r.tellNow
+                  ++ lib.optionals (r ? goesOn) (
+                    [
+                      r.goesOn
+                      r.fireNow
+                    ]
+                    ++ lib.attrValues r.facts
+                  )
+                )
             ++ map (p: {
               query = "count by (host_name) (${p.selector})";
               inherit (r) database;
@@ -3843,6 +3858,10 @@
             // {
               ${rules.recordedQuery} = sqlAnswer (step.recorded or [ ]);
             }
+            // lib.listToAttrs (
+              map (r: lib.nameValuePair r.goesOn (vector step.at [ ])) (builtins.filter (r: r ? goesOn) rulesList)
+            )
+            // lib.optionalAttrs (step ? disk) (diskAnswers step)
             // lib.foldl' (acc: host: acc // attributionAnswers step.at host) { } attributedHosts;
         in
         if step ? error then lib.mapAttrs (_: _: { status = step.error; }) answers else answers;
@@ -5005,6 +5024,441 @@
         expect = [ "2 [FIRING] HostOOMKill magnetite high" ];
       };
 
+      # NixStoreStillFull's answers for a disk with the share `disk` in use and
+      # a clean-up that says `relief`, {result, ended}, or nothing at all.
+      storeRule = ruleNamed "NixStoreStillFull";
+      diskAnswers =
+        step:
+        let
+          disk = {
+            host_name = "magnetite";
+            mountpoint = "/nix";
+          };
+          answer =
+            metric: value:
+            vector step.at [
+              {
+                inherit metric;
+                value = toString value;
+              }
+            ];
+          none = vector step.at [ ];
+          said = metric: value: if step ? relief then answer metric value else none;
+          host = {
+            host_name = "magnetite";
+          };
+          share = "0.${toString step.disk}";
+        in
+        {
+          ${storeRule.expr} = if step.disk > 85 then answer disk share else none;
+          ${storeRule.goesOn} = if step.disk > 80 then answer disk share else none;
+          ${storeRule.fireNow} = answer host (
+            if
+              step ? relief
+              && lib.elem step.relief.result [
+                "failed"
+                "not-enough"
+              ]
+            then
+              step.relief.ended
+            else
+              0
+          );
+          ${storeRule.facts.free} = said (host // { limit = "quota"; }) 41000000000;
+          ${storeRule.facts.result} = said (host // { inherit (step.relief) result; }) 1;
+          ${storeRule.facts.ended} = said host step.relief.ended;
+          ${storeRule.facts.held_until} = said host 0;
+          ${storeRule.facts.full_in} = said host 2592000;
+          ${storeRule.facts.written} = said host step.at;
+          ${storeRule.facts.disk_free} = answer host 41000000000;
+        };
+      storeRules = [ storeRule ] ++ lib.filter (r: r.alert == "RuleSignalMissing") evaluatorRules;
+      storeLeg =
+        let
+          run = n: disk: result: ended: {
+            at = minute n;
+            inherit disk;
+            relief = {
+              inherit result;
+              ended = minute ended;
+            };
+          };
+        in
+        {
+          name = "a clean-up that failed is told at once, in one message until the disk is at 80 %, whatever the next ones do";
+          rules = storeRules;
+          steps = [
+            (run 0 86 "none" 0)
+            (run 3 83 "failed" 2)
+            (run 13 83 "running" 0)
+            (run 16 84 "failed" 15)
+            (run 1500 82 "failed" 1495)
+            (run 1501 79 "helped" 1501)
+            (run 1507 79 "helped" 1501)
+          ];
+          expect = [
+            "1 [FIRING] NixStoreStillFull magnetite high"
+            "6 [RESOLVED] NixStoreStillFull magnetite high"
+          ];
+          messages = [
+            "/nix is 83 % full. Its own quota is what fills."
+            "41 GB are left."
+            "The clean-up failed."
+            "The Nix store's disk is back at 80 % or less"
+          ];
+        };
+      storeSilentLeg = {
+        name = "a full disk whose clean-up says nothing is told after 20 min";
+        rules = storeRules;
+        steps =
+          map
+            (n: {
+              at = minute n;
+              disk = 87;
+            })
+            [
+              0
+              20
+            ];
+        expect = [ "1 [FIRING] NixStoreStillFull magnetite high" ];
+        messages = [ "The clean-up's state is not known." ];
+      };
+
+      # The text alone, over what the rule's facts can answer.
+      storeTextCases =
+        let
+          at = 1798380000; # 14:00 UTC
+          one = labels: value: [
+            {
+              inherit labels;
+              value = toString value;
+            }
+          ];
+          case = share: facts: {
+            value = "0.${toString share}";
+            now = at;
+            since = at - 1200;
+            facts = {
+              free = one { limit = "quota"; } 41900000000 ++ one { limit = "pool"; } 60000000000;
+              ended = one { } (at - 600);
+              held_until = one { } 0;
+              full_in = one { } 2592000;
+              written = one { } (at - 60);
+              disk_free = one { } 40000000000;
+              result = one { result = "not-enough"; } 1;
+            }
+            // facts;
+          };
+          result = r: one { result = r; } 1;
+          quota = share: "/nix is ${toString share} % full. Its own quota is what fills.\n41 GB are left.\n";
+        in
+        {
+          cleaned = {
+            given = case 83 { };
+            says = quota 83 + "It was cleaned, and 83 % is still in use.";
+          };
+          failed = {
+            given = case 86 { result = result "failed"; };
+            says = quota 86 + "The clean-up failed.";
+          };
+          held = {
+            given = case 86 {
+              result = result "held";
+              held_until = one { } (at + 5400);
+            };
+            says = quota 86 + "The clean-up is held back until 15:30 UTC.";
+          };
+          notStarted = {
+            given = case 86 {
+              result = result "failed";
+              ended = one { } (at - 86400);
+            };
+            says = quota 86 + "No clean-up has started.";
+          };
+          never = {
+            given = case 86 { result = result "none"; };
+            says = quota 86 + "No clean-up has started.";
+          };
+          waiting = {
+            given = case 86 { result = result "waiting"; };
+            says = quota 86 + "The clean-up waits for another collection to end.";
+          };
+          running = {
+            given = case 86 {
+              result = result "running";
+              ended = one { } 0;
+            };
+            says = quota 86 + "The clean-up is running.";
+          };
+          pool = {
+            given = case 86 {
+              free = one { limit = "quota"; } 60000000000 ++ one { limit = "pool"; } 9000000000;
+            };
+            says = "/nix is 86 % full. The pool it shares with everything else on this server is what fills.\n9 GB are left.\nIt was cleaned, and 86 % is still in use.";
+          };
+          soon = {
+            given = case 86 { full_in = one { } 21599; };
+            says = "/nix is 86 % full. Its own quota is what fills.\n41 GB are left, enough for about 5 hours at this rate.\nIt was cleaned, and 86 % is still in use.";
+          };
+          sooner = {
+            given = case 86 { full_in = one { } 1500; };
+            says = "/nix is 86 % full. Its own quota is what fills.\n41 GB are left, enough for about 25 minutes at this rate.\nIt was cleaned, and 86 % is still in use.";
+          };
+          later = {
+            given = case 86 { full_in = one { } 21600; };
+            says = quota 86 + "It was cleaned, and 86 % is still in use.";
+          };
+          old = {
+            given = case 86 {
+              written = one { } (at - 301);
+              full_in = one { } 1500;
+            };
+            says = "/nix is 86 % full.\n40 GB are left.\nThe clean-up's state is not known.";
+          };
+          missing = {
+            given = case 86 (
+              lib.genAttrs [ "free" "ended" "held_until" "full_in" "written" "result" ] (_: [ ])
+            );
+            says = "/nix is 86 % full.\n40 GB are left.\nThe clean-up's state is not known.";
+          };
+        };
+      # Each with a case that must refuse it.
+      storeTextMutants = {
+        oldBelieved = {
+          from = ".now - $at > 300";
+          to = "false";
+          fails = "old";
+        };
+        largerLimit = {
+          from = "min_by";
+          to = "max_by";
+          fails = "cleaned";
+        };
+        alwaysHowLong = {
+          from = "$s >= 21600";
+          to = "false";
+          fails = "later";
+        };
+        neverHowLong = {
+          from = "$s >= 21600";
+          to = "true";
+          fails = "soon";
+        };
+        oldResult = {
+          from = " or $ended < .since - 300";
+          to = "";
+          fails = "notStarted";
+        };
+        failureUnnamed = {
+          from = "$result == \"failed\"";
+          to = "false";
+          fails = "failed";
+        };
+        holdUnnamed = {
+          from = "$result == \"held\"";
+          to = "false";
+          fails = "held";
+        };
+      };
+      storeTextClause =
+        let
+          say = builtins.readFile (self + "/modules/nixos/fleet-alert/nix-store-full.jq");
+          run = text: name: ''
+            jq -r -f ${pkgs.writeText "nix-store-full.jq" text} ${
+              pkgs.writeText "given.json" (builtins.toJSON storeTextCases.${name}.given)
+            } > got
+            if ! diff -u ${pkgs.writeText "says" (storeTextCases.${name}.says + "\n")} got; then exit 1; fi
+          '';
+        in
+        pkgs.runCommand "fleet-alert-store-text" { nativeBuildInputs = [ pkgs.jq ]; } ''
+          ${lib.concatMapStrings (name: ''
+            (${run say name})
+            echo "ok: ${name}"
+          '') (builtins.attrNames storeTextCases)}
+          ${lib.concatMapAttrsStringSep "" (name: m: ''
+            if (${run (mutateText name m.from m.to say) m.fails}) > mutant.log 2>&1; then
+              echo "FAIL: the case ${m.fails} accepted the mutant ${name}" >&2
+              exit 1
+            fi
+            echo "mutant ${name} rejected: ${m.fails}"
+          '') storeTextMutants}
+          touch "$out"
+        '';
+
+      # The thresholds and the end of NixStoreStillFull, and that the two rules
+      # that warn at 85 % leave its disk to it, by promtool.
+      storeDiskTest =
+        change:
+        let
+          asAlert = alert: expr: { inherit alert expr; };
+          ruleFile = pkgs.writeText "fleet-alert-store-rules.yaml" (
+            change (
+              builtins.toJSON {
+                groups = [
+                  {
+                    name = "store";
+                    rules = [
+                      (asAlert "Begins" storeRule.expr)
+                      (asAlert "GoesOn" storeRule.goesOn)
+                      (asAlert "FireNow" "${storeRule.fireNow} > 0")
+                      (asAlert "Filling" (ruleNamed "FilesystemFillingWarn").expr)
+                      (asAlert "Quota" (ruleNamed "ZfsDatasetQuotaFilling").expr)
+                    ];
+                  }
+                ];
+              }
+            )
+          );
+          series = name: labels: values: {
+            series = "${name}{${lib.concatStringsSep "," (lib.mapAttrsToList (k: v: "${k}=\"${v}\"") labels)}}";
+            inherit values;
+          };
+          disk =
+            host_name: mountpoint: used: free:
+            map
+              (
+                s:
+                series "system_filesystem_usage_bytes" {
+                  inherit host_name mountpoint;
+                  inherit (s) state;
+                } s.values
+              )
+              [
+                {
+                  state = "used";
+                  values = used;
+                }
+                {
+                  state = "free";
+                  values = free;
+                }
+              ];
+          dataset = host_name: dataset: [
+            (series "vanixiets_zfs_dataset_used_bytes" { inherit host_name dataset; } "90x5")
+            (series "vanixiets_zfs_dataset_quota_bytes" { inherit host_name dataset; } "100x5")
+          ];
+          relief =
+            name: labels: series "vanixiets_nix_store_relief_${name}" ({ host_name = "magnetite"; } // labels);
+          at = minutes: alertname: labels: {
+            eval_time = "${toString minutes}m";
+            inherit alertname;
+            exp_alerts = map (l: { exp_labels = l; }) labels;
+          };
+          store = [
+            {
+              host_name = "magnetite";
+              mountpoint = "/nix";
+            }
+          ];
+          host = [ { host_name = "magnetite"; } ];
+        in
+        pkgs.writeText "fleet-alert-store-test.yaml" (
+          builtins.toJSON {
+            rule_files = [ "${ruleFile}" ];
+            evaluation_interval = "1m";
+            tests = [
+              {
+                interval = "1m";
+                input_series =
+                  disk "magnetite" "/nix" "85 86 81 80 86" "15 14 19 20 14"
+                  ++ disk "magnetite" "/home" "90x5" "10x5"
+                  ++ disk "pyrite" "/nix" "90x5" "10x5"
+                  ++ dataset "magnetite" "zroot/root/nix"
+                  ++ dataset "magnetite" "zroot/root/docker"
+                  ++ dataset "pyrite" "zroot/root/nix"
+                  ++ [
+                    (relief "last_end_timestamp_seconds" { } "_ 60 60 60 60")
+                    (relief "result" { result = "failed"; } "_ 0 1 0 0")
+                    (relief "result" { result = "not-enough"; } "_ 0 0 1 0")
+                    (relief "result" { result = "helped"; } "_ 1 0 0 1")
+                  ];
+                alert_rule_test = [
+                  (at 0 "Begins" [ ])
+                  (at 1 "Begins" store)
+                  (at 2 "Begins" [ ])
+                  (at 2 "GoesOn" store)
+                  (at 3 "GoesOn" [ ])
+                  (at 0 "FireNow" [ ])
+                  (at 1 "FireNow" [ ])
+                  (at 2 "FireNow" host)
+                  (at 3 "FireNow" host)
+                  (at 4 "FireNow" [ ])
+                  (at 4 "Filling" [
+                    {
+                      host_name = "magnetite";
+                      mountpoint = "/home";
+                    }
+                    {
+                      host_name = "pyrite";
+                      mountpoint = "/nix";
+                    }
+                  ])
+                  (at 4 "Quota" [
+                    {
+                      host_name = "magnetite";
+                      dataset = "zroot/root/docker";
+                    }
+                    {
+                      host_name = "pyrite";
+                      dataset = "zroot/root/nix";
+                    }
+                  ])
+                ];
+              }
+            ];
+          }
+        );
+      storeDiskMutants = {
+        beginsLower = [
+          "> 0.85\""
+          "> 0.8\""
+        ];
+        endsHigher = [
+          "> 0.80\""
+          "> 0.85\""
+        ];
+        endsLower = [
+          "> 0.80\""
+          "> 0.79\""
+        ];
+        failureUnheard = [
+          "not-enough|failed"
+          "not-enough"
+        ];
+        shortfallUnheard = [
+          "not-enough|failed"
+          "failed"
+        ];
+        helpHeard = [
+          "not-enough|failed"
+          "not-enough|failed|helped"
+        ];
+        fillingTwice = [
+          " unless on (host_name, mountpoint) "
+          " or on (host_name, mountpoint) 0 * "
+        ];
+        quotaTwice = [
+          " unless on (host_name, dataset) "
+          " or on (host_name, dataset) 0 * "
+        ];
+      };
+      storeDiskClause =
+        pkgs.runCommand "fleet-alert-store-disk" { nativeBuildInputs = [ pkgs.prometheus.cli ]; }
+          ''
+            promtool test rules ${storeDiskTest lib.id}
+            ${lib.concatMapAttrsStringSep "" (name: pair: ''
+              if promtool test rules ${
+                storeDiskTest (mutateText name (builtins.elemAt pair 0) (builtins.elemAt pair 1))
+              } > mutant.log 2>&1; then
+                echo "FAIL: the disk's test accepted the mutant ${name}" >&2
+                exit 1
+              fi
+              grep -q "exp:" mutant.log || { cat mutant.log >&2; exit 1; }
+              echo "mutant ${name} rejected"
+            '') storeDiskMutants}
+            touch "$out"
+          '';
+
       # One rule for agents, whose alert is posted to a person after an hour.
       agentsRules = [
         (
@@ -6047,6 +6501,24 @@
           legs = [ queryUnprintedLeg ];
           fails = m: [ (m.printed 0 "SELECT") ];
         };
+        # Neither the clean-up's end nor its state is asked for.
+        storeUndescribed = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "storeUndescribed" "  describe \"$rule\"" "  :" old.text;
+          });
+          config = checkConfig storeRules;
+          legs = [
+            (
+              storeLeg
+              // {
+                steps = lib.take 2 storeLeg.steps;
+                expect = lib.take 1 storeLeg.expect;
+                messages = [ ];
+              }
+            )
+          ];
+          fails = m: [ (m.posts [ ]) ];
+        };
         tellNowUnasked = {
           evaluator = realEvaluator.overrideAttrs (old: {
             text = mutateText "tellNowUnasked" ''[ -n "$tell_now" ]'' "false" old.text;
@@ -6763,6 +7235,8 @@
           (legCheck (checkConfig separateRules) separateLeg)
           (legCheck (checkConfig agentsRules) agentsLeg)
           (legCheck (checkConfig agentsRules) agentsNowLeg)
+          (legCheck (checkConfig storeRules) storeLeg)
+          (legCheck (checkConfig storeRules) storeSilentLeg)
         ]
         ++ map (legCheck pyriteConfig) [
           laptopSilentLeg
@@ -6791,7 +7265,7 @@
       # are added for them rather than freed elsewhere, as they are for the
       # heartbeat's grace and its two mutants.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1124;
+      fixtureRunBudget = 1135;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;
@@ -6898,6 +7372,31 @@
           to = "select(true)";
           fails = "return too late";
         };
+        endsWhereItBegins = {
+          from = "| IN(\"pending\", \"firing\")";
+          to = "| IN(\"none\")";
+          fails = "disk filling";
+        };
+        beginsWhereItEnds = {
+          from = "| IN(\"pending\", \"firing\")";
+          to = "| true";
+          fails = "disk never above";
+        };
+        toldAgainNextDay = {
+          from = "$inst.once != true and ";
+          to = "";
+          fails = "disk filling";
+        };
+        failureWaits = {
+          from = "or ($cond.fireNow != null and";
+          to = "or (false and";
+          fails = "disk clean-up failed";
+        };
+        oldFailureFires = {
+          from = "$cond.fireNow >= .activeSince - fire_now_slack";
+          to = "true";
+          fails = "disk clean-up failed long ago";
+        };
         storeNotAsked = {
           from = "$inst.recorded != true and";
           to = "false and";
@@ -6988,6 +7487,8 @@
                   mainRulesClause
                   signalsClause
                   audienceClause
+                  storeTextClause
+                  storeDiskClause
                   factsClause
                   ;
               };
@@ -7014,6 +7515,8 @@
               test -e ${mainRulesClause}
               test -e ${signalsClause}
               test -e ${audienceClause}
+              test -e ${storeTextClause}
+              test -e ${storeDiskClause}
               test -e ${factsClause}
               touch "$out"
             '';

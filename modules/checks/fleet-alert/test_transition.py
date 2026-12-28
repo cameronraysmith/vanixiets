@@ -53,7 +53,8 @@ def rule(alert, seconds, severity, database="fleet"):
 
 # Crit, Warn, Info and Told on fleet, Told an info rule with a text for its
 # end, Dev on devloop; StoreQueryFailing has no
-# database of its own, as in rules.nix. Quiet is for agents. Burst's instances name a unit, and one
+# database of its own, as in rules.nix. Quiet is for agents. Disk may
+# go on with another condition than it begins with, and fire early. Burst's instances name a unit, and one
 # or two hosts.
 RULES = [
     rule("Crit", 0, "critical"),
@@ -63,6 +64,7 @@ RULES = [
     rule("Dev", 60, "critical", "devloop"),
     rule("Burst", 0, "warning"),
     {**rule("Quiet", 60, "warning"), "audience": "agents", "tellPersonAfter": 7200},
+    {**rule("Disk", 1200, "critical"), "once": True},
     {
         "alert": "StoreQueryFailing",
         "for": 180,
@@ -72,8 +74,8 @@ RULES = [
         "attribution": [],
     },
 ]
-RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Dev", "Quiet"]
-FLEET_RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Quiet"]
+RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Dev", "Quiet", "Disk"]
+FLEET_RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Quiet", "Disk"]
 RULE_DATABASE = {r["alert"]: r["database"] for r in RULES if "database" in r}
 
 DRIVER = r"""
@@ -109,6 +111,7 @@ INSTANCE_FIELDS = (
     "audience",
     "tellPersonAfter",
     "tellNow",
+    "once",
     "refused",
 )
 
@@ -157,6 +160,8 @@ def build(steps):
                         ]
                     },
                     "tellNow": {"Quiet": [{"__name__": "x", "host_name": host} for host in step["tellNow"]]},
+                    "goesOn": {"Disk": [{"labels": {"host_name": host}, "value": "2"} for host in step["goesOn"]]},
+                    "fireNow": {"Disk": [{"labels": {"host_name": host}, "value": str(now - step["ago"])} for host in step["fireNow"]]},
                     "recorded": shown if step["recorded"] else None,
                     "failedLog": [],
                 },
@@ -211,6 +216,9 @@ step_strategy = st.fixed_dictionaries(
         "spread": st.sampled_from([1, 1, 2]),
         "tellNow": st.sampled_from([[], [], [], ["magnetite"], HOSTS]),
         "recorded": st.sampled_from([True, True, False]),
+        "goesOn": st.sampled_from([HOSTS, HOSTS, [], ["stibnite"]]),
+        "fireNow": st.sampled_from([[], [], [], HOSTS]),
+        "ago": st.sampled_from([0, 300, 360, 7200]),
         "failAt": st.one_of(st.none(), st.integers(min_value=0, max_value=3)),
         "refuses": st.booleans(),
     }
@@ -526,6 +534,9 @@ def test_episodes():
     def every_ten(first, last, holds=True):
         return [(minute, holds, False) for minute in range(first, last + 1, 10)]
 
+    disk = {**rule("Disk", 1200, "critical"), "once": True}
+    low = {"Disk": [{"labels": {"host_name": "magnetite"}, "value": "0.83"}]}
+
     def told_after(text):
         return f"Quiet|{text}|host_name=magnetite|value 1"
 
@@ -574,6 +585,21 @@ def test_episodes():
             [(15, "firing", told_after("It has stood open for 15 min. The agents could not be told of it."))],
             [(0, "fired", 0, None), (15, "told", 0, 15)],
         ),
+        "disk filling": (
+            disk,
+            [(0, True, False), (10, "low", False), (20, "low", False), (1500, "low", False), (1510, False, False)],
+            [(20, "firing", "Disk|host_name=magnetite|value 0.83"), (1510, "resolved", "Disk|host_name=magnetite")],
+            None,
+        ),
+        "disk never above": (disk, [(0, "low", False), (30, "low", False)], [], []),
+        "disk back in time": (disk, [(0, True, False), (10, False, False), (11, "low", False), (40, "low", False)], [], []),
+        "disk clean-up failed": (
+            disk,
+            [(0, True, False), (3, "low", 2), (4, "low", False), (14, "low", 13)],
+            [(3, "firing", "Disk|host_name=magnetite|value 0.83")],
+            None,
+        ),
+        "disk clean-up failed long ago": (disk, [(0, True, -60), (3, "low", -60)], [], []),
         "for a person": (
             plain,
             [(0, True, False), (10, False, False), (40, True, False)],
@@ -598,8 +624,10 @@ include "transition";
                 "now": T0 + 60 * minute,
                 "observations": {
                     "reporting": HOSTS,
-                    "results": {rule_def["alert"]: series if holds else []},
-                    "tellNow": {rule_def["alert"]: [series[0]["labels"]] if now_too else []},
+                    "results": {rule_def["alert"]: series if holds is True else []},
+                    "goesOn": low if holds == "low" else {},
+                    "fireNow": {} if rule_def is not disk or now_too is False else {"Disk": [{"labels": {"host_name": "magnetite"}, "value": str(T0 + 60 * now_too)}]},
+                    "tellNow": {rule_def["alert"]: [series[0]["labels"]] if now_too is True else []},
                     "recorded": [] if name == "not in the store" else [
                         {"rule": rule_def["alert"], "instance": "host_name=magnetite", "ts": T0 + 60 * at} for at, held, _ in runs if held and at < minute
                     ],
@@ -612,6 +640,8 @@ include "transition";
         )
         got = json.loads(done.stdout)
         assert [((now - T0) // 60, kind, text) for now, kind, text in got["posts"]] == posts, f"{name}: posts {got['posts']}"
+        if events is None:
+            continue
         want = [
             {
                 "rule": rule_def["alert"], "instance": "host_name=magnetite", "host": "magnetite", "severity": "warning",

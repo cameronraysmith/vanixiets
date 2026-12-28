@@ -254,7 +254,33 @@ in
         ${tagPushProbe.seriesName} =
           "tag-push-probe writes one sample for each tag of the last two days, and there is mostly none; its ${tagPushProbe.unreadSeriesName} is always written";
       };
-      fsRatio = ''sum by (host_name, mountpoint) (system_filesystem_usage_bytes{state="used"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes)'';
+      fsRatioOf =
+        matchers:
+        "sum by (host_name, mountpoint) (system_filesystem_usage_bytes{${
+          lib.concatStringsSep ", " ([ ''state="used"'' ] ++ matchers)
+        }}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes${
+          lib.optionalString (matchers != [ ]) "{${lib.concatStringsSep ", " matchers}}"
+        })";
+      fsRatio = fsRatioOf [ ];
+      # The Nix store's disk where a clean-up starts by itself
+      # (flake.modules.nixos.nix-store-relief). NixStoreStillFull has it to
+      # itself below FilesystemFull's 95 %, so one full disk is one message.
+      storeDisk = {
+        host = "magnetite";
+        mountpoint = "/nix";
+        dataset = "zroot/root/nix";
+      };
+      storeRatio = fsRatioOf [
+        ''host_name="${storeDisk.host}"''
+        ''mountpoint="${storeDisk.mountpoint}"''
+      ];
+      onStoreHost = series: "max by (host_name) (${series})";
+      relief =
+        name: matchers: ''vanixiets_nix_store_relief_${name}{host_name="${storeDisk.host}"${matchers}}'';
+      # A series of the clean-up, or 0 where it has never sent one: GreptimeDB
+      # refuses a join with a series it has never held.
+      reliefOrZero =
+        name: matchers: "(${onStoreHost (relief name matchers)} or ${onStoreHost storeRatio} * 0)";
       poolRatio = "max by (host_name, zpool) (vanixiets_zpool_capacity_ratio)";
       poolAdvice = "zfs list -o space on the host shows which datasets hold the pool, with their snapshots, reservations and children, and the Fleet hosts view's pool capacity panel shows its history";
       # Each dot written [.], which needs no escape in a PromQL string.
@@ -553,6 +579,13 @@ in
       # "12h" as an SQL interval holds it.
       sqlSpan = span: "${toString (seconds span / 3600)} hours";
 
+      # `goesOn` gives a rule hysteresis: once `expr` has made an alert pending
+      # or firing, it lasts until `goesOn` returns nothing. `fireNow` makes a
+      # pending alert fire before its `for` is over, and `once` turns the daily
+      # re-post off. fleet-alert/transition.jq applies these three. `say`,
+      # a jq program over the answers of the queries in `facts`, writes the
+      # alert's text.
+      #
       # Every rule states two facts for whoever shows its alerts elsewhere.
       # `subjectPrivate`: its labels name a person, a login or a key.
       # `endsByClock`: the span it looks back over, or its window's length,
@@ -713,7 +746,7 @@ in
           alert = "ZfsDatasetQuotaFilling";
           subjectPrivate = false;
           endsByClock = null;
-          expr = "max by (host_name, dataset) (vanixiets_zfs_dataset_used_bytes) / max by (host_name, dataset) (vanixiets_zfs_dataset_quota_bytes) > 0.85";
+          expr = "max by (host_name, dataset) (vanixiets_zfs_dataset_used_bytes) / max by (host_name, dataset) (vanixiets_zfs_dataset_quota_bytes) > 0.85 unless on (host_name, dataset) vanixiets_zfs_dataset_quota_bytes{host_name=\"${storeDisk.host}\", dataset=\"${storeDisk.dataset}\"}";
           for = "15m";
           severity = "warning";
           annotations.summary = "A ZFS dataset's USED, its children and snapshots included, is above 85 % of its quota, the message's dataset naming it; statfs on its mount counts neither, so the file-system rules see it late. zfs list -o space -r <dataset> on the host shows what holds it, and the Fleet hosts view's dataset quota panel shows its history";
@@ -722,7 +755,7 @@ in
           alert = "FilesystemFillingWarn";
           subjectPrivate = false;
           endsByClock = null;
-          expr = fsRatio + " > 0.85";
+          expr = ''${fsRatio} > 0.85 unless on (host_name, mountpoint) system_filesystem_usage_bytes{host_name="${storeDisk.host}", mountpoint="${storeDisk.mountpoint}"}'';
           for = "15m";
           severity = "warning";
           annotations.summary = "A file system is more than 85 % full";
@@ -737,6 +770,48 @@ in
           severity = "critical";
           annotations.summary = "A file system is more than 95 % full";
           presence = [ (presence agentHosts "system_filesystem_usage_bytes") ];
+        }
+        # Judged by the disk's own series, so that it works without the
+        # clean-up's metrics: above 85 % once, and not back at 80 % within
+        # 20 min. A clean-up that ended meanwhile and did not help fires it at
+        # once. One that fails is tried again every ten minutes; that changes
+        # the text, not the alert, which lasts until 80 % or less.
+        {
+          alert = "NixStoreStillFull";
+          subjectPrivate = false;
+          endsByClock = null;
+          expr = "${storeRatio} > 0.85";
+          goesOn = "${storeRatio} > 0.80";
+          fireNow = "${reliefOrZero "last_end_timestamp_seconds" ""} * on (host_name) ${reliefOrZero "result" '', result=~"not-enough|failed"''}";
+          facts = {
+            free = relief "free_bytes" '', at="now"'';
+            result = "${relief "result" ""} == 1";
+            ended = relief "last_end_timestamp_seconds" "";
+            held_until = relief "hold_until_timestamp_seconds" "";
+            full_in = relief "full_in_seconds" "";
+            written = ''node_textfile_mtime_seconds{host_name="${storeDisk.host}", file=~".*/nix-store-relief[.]prom"}'';
+            disk_free = ''sum by (host_name) (system_filesystem_usage_bytes{host_name="${storeDisk.host}", mountpoint="${storeDisk.mountpoint}", state="free"})'';
+          };
+          say = builtins.readFile ./nix-store-full.jq;
+          once = true;
+          for = "20m";
+          severity = "critical";
+          annotations = {
+            summary = "The Nix store's disk filled and is not back at 80 %. When it is full, every build on this server stops. Look with: sudo systemctl status nix-store-relief";
+            resolved = "The Nix store's disk is back at 80 % or less";
+          };
+          presence = [ (presence [ storeDisk.host ] "system_filesystem_usage_bytes") ];
+        }
+        {
+          alert = "NixStoreReliefOften";
+          subjectPrivate = false;
+          endsByClock = null;
+          audience = "agents";
+          expr = "vanixiets_nix_store_relief_helped_runs_last_day > 3";
+          for = "0s";
+          severity = "warning";
+          annotations.summary = "The Nix store's disk had to be cleaned more than three times in a day. Each time it helped, so nothing stands still, but something fills the disk faster than the hourly collection empties it: see what the builds leave behind, or give the store more room";
+          presence = [ (presence [ storeDisk.host ] "vanixiets_nix_store_relief_helped_runs_last_day") ];
         }
         # smartctl_exporter declares these fields counters, and the store
         # names an OTLP Sum with `_total`.

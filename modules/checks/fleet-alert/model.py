@@ -43,6 +43,10 @@ It is posted to a person once it has been open for the rule's time, or the
 rule's second query returns a result, or its row is still missing from the
 store 15 min after it began. A RESOLVED follows only that post,
 and only 30 min after the end.
+
+A `goesOn` answer stands for the condition of an instance that is waiting or
+firing, and of no other. A `fireNow` time no more than 5 min before a waiting
+instance's beginning, or after it, ends its wait. `once` allows no re-post.
 Messages are not modelled.
 """
 
@@ -53,6 +57,8 @@ import json
 RESOLVE_AFTER = 300
 EPISODE_GAP = 1800
 RECORDED_WITHIN = 900
+OFTEN_ABOVE = 6
+FIRE_NOW_SLACK = 300
 REPOST_EVERY = 86400
 ABSENT_AFTER = 600
 GROUP_ABOVE = 3
@@ -97,7 +103,7 @@ def reporting_database(rules):
     return database_of(rule_named(rules, "RuleSignalMissing") or {})
 
 
-def conditions(observations, rules, hosts, now):
+def conditions(observations, rules, hosts, instances, now):
     errors = store_errors(observations)
     found = []
     failing = rule_named(rules, "StoreQueryFailing")
@@ -117,6 +123,12 @@ def conditions(observations, rules, hosts, now):
         for series in results.get(rule["alert"]) or []:
             labels = {k: v for k, v in series["labels"].items() if k != "__name__"}
             found.append((rule, labels, str(series["value"])))
+        begun = [labels for other, labels, _ in found if other is rule]
+        for series in (observations.get("goesOn") or {}).get(rule["alert"]) or []:
+            labels = {k: v for k, v in series["labels"].items() if k != "__name__"}
+            known = instances.get(instance_id(rule["alert"], labels))
+            if known is not None and known["phase"] != "resolved" and labels not in begun:
+                found.append((rule, labels, str(series["value"])))
     missing = rule_named(rules, "RuleSignalMissing")
     if missing is not None:
         reporting = observations.get("reporting") or []
@@ -192,7 +204,7 @@ def first_told(instance):
     return instance.get("toldPersonAt") or instance.get("firingPostedAt")
 
 
-def advance(instance, condition, now):
+def advance(instance, condition, fire_now, now):
     if condition is not None:
         rule, labels, _value = condition
         if instance is None:
@@ -221,7 +233,9 @@ def advance(instance, condition, now):
             nxt["tellsItsEnd"] = True
         if nxt["phase"] == "resolved":
             nxt["phase"] = "firing"
-        if nxt["phase"] == "pending" and now - nxt["activeSince"] >= nxt["for"]:
+        nxt["once"] = rule.get("once") is True
+        early = [at for at in fire_now if at >= nxt["activeSince"] - FIRE_NOW_SLACK]
+        if nxt["phase"] == "pending" and (early or now - nxt["activeSince"] >= nxt["for"]):
             nxt["phase"] = "firing"
         return nxt
     if instance is None or instance["phase"] == "pending":
@@ -247,6 +261,7 @@ def post_kind(instance, now):
     if (
         instance["phase"] == "firing"
         and instance["severity"] == "critical"
+        and not instance.get("once")
         and now - instance["lastPostedAt"] >= REPOST_EVERY
     ):
         return "repost"
@@ -318,7 +333,7 @@ def transition(state, observations, now, rules):
     state["ended"] = {iid: e for iid, e in state["ended"].items() if now - e["at"] <= EPISODE_GAP}
     state_before = state["instances"]
     conds = {}
-    for rule, labels, value in conditions(observations, rules, state["hosts"], now):
+    for rule, labels, value in conditions(observations, rules, state["hosts"], state["instances"], now):
         conds[instance_id(rule["alert"], labels)] = (rule, labels, value)
     ids = sorted(set(state["instances"]) | set(conds))
     instances = {}
@@ -336,7 +351,12 @@ def transition(state, observations, now, rules):
         # design D10: a pending instance frozen on the previous run restarts its `for`.
         if instance is not None and instance["phase"] == "pending" and "absenceFrom" in instance and instance["absenceFrom"] is None:
             instance = dict(instance, activeSince=now)
-        nxt = advance(instance, condition, now)
+        fire_now = [
+            int(answer["value"])
+            for answer in (observations.get("fireNow") or {}).get(alert) or []
+            if answer["labels"]["host_name"] == labels.get("host_name")
+        ]
+        nxt = advance(instance, condition, fire_now, now)
         if nxt is not None:
             tell_now = None
             if condition is not None:
