@@ -9,7 +9,7 @@ This reference lists what CI runs for vanixiets and how to run the equivalent lo
 [nixbot](https://github.com/Mic92/nixbot) on magnetite builds vanixiets's checks in `sciexp/orbifold`, under names that begin with `vanixiets-`.
 The public repository is written from there.
 nixbot builds nothing in the public repository and runs none of its effects, because its project for it is disabled (`flake.lib.nixbotProjects`).
-Of the effects, `advance-deploy` alone is enabled in `modules/effects/vanixiets/effects.nix`, for the push of the release that switches the project off.
+None of the effects is enabled in `modules/effects/vanixiets/effects.nix` either.
 The contexts and effects below are described as they are while the project and the effects are enabled.
 A few GitHub Actions workflows remain for checks nixbot does not cover.
 See [CI/CD Setup](/about/contributing/ci-cd-setup/) for the gating and secrets model.
