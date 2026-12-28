@@ -78,7 +78,8 @@ galena.enabled = false;    # Enable when needed
 scheelite.enabled = false; # Enable when GPU needed
 ```
 
-When `enabled = false`, terraform destroys the resource but preserves the configuration.
+When `enabled = false`, terraform destroys the cloud resources.
+The machine's NixOS configuration, its entry in the clan inventory and its disk layout stay in the repository.
 Enable it again, run terraform, and the machine recreates with the same configuration.
 
 ## Step 1: Understand terranix
@@ -478,6 +479,9 @@ just terraform apply
 
 # Resources are destroyed but configuration preserved
 ```
+
+`just terraform run` does the same in one step: it runs `nix run .#terraform`, which plans, asks once, and then applies.
+Both ways apply the configuration that your working tree gives, removals included, so read the plan before you confirm.
 
 To re-enable:
 

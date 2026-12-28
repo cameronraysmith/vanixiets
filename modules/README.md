@@ -154,6 +154,10 @@ Every NixOS and darwin host has a machine check, `checks.<system>.nixos-<host>` 
 `machineCheck` says what it does with the toplevel: `"build"` (the default) builds it, and `"evaluate"` builds only a text file of its drvPath, as `checks/vm-test-evaluates.nix` does for a runtime test.
 `"evaluate"` fails evaluation, naming the host, on a host with no cloud server or whose `cloud.enabled` is true, because a deploy target's toplevel must have been built in CI; scheelite is the one host it is set on.
 
+A record, or a directory under `machines/`, does not mean that the machine is there.
+A cloud host exists only while its `cloud.enabled` is true, `blackphos` is a reserved name, and a Mac may be asleep.
+Find out before you count on reaching a host or run something on it.
+
 Generated from the registry:
 - `flake.lib.machineSystems`;
 - the inventory's machines with their tags, description, `machineClass` and NixOS `deploy.targetHost`;
@@ -162,6 +166,8 @@ Generated from the registry:
 - the NixOS names of `flake.lib.hostKeys`;
 - the ZeroTier controller's external members.
 
+A service takes its hosts from the registry, from the relations in `lib/host-users.nix`, or from the member list of its clan service role.
+Do not write a second list of machines for a new service.
 Every other host list is derived from the registry, written by hand and checked against it, or left as written; the host-onboarding guide lists them by treatment.
 `checks.x86_64-linux.host-list-keys` checks the hand-written cloud table, observability table and ssh logins (`flake.lib.sshLogins`) against the registry.
 A cloud row's `serverType` (Hetzner) or `machineType` (GCP) and a record's `stateVersion` have no default.

@@ -54,6 +54,15 @@ The darwin module has no firewall, DNS or socket-activation options, so what rea
 Its daemon writes its pidfile to `/var/run/tincr-<instance>.pid`, where the `tinc` CLI does not look, so the service installs a `tinc` wrapper passing `--pidfile`, and `tinc -n <instance> info` works on a Mac.
 Its log, `/var/log/tincr-<instance>.log`, grows without rotation: launchd holds the file open and macOS `newsyslog` has no copy-and-truncate mode, so rotation would need a daemon restart; tincd runs at its default debug level 0, and this is accepted.
 
+## Reaching a service from a Mac
+
+On a Mac, reach the fleet's services by their `*.vanixiets.internal` names, which go through tincr, and not by `*.zt`.
+macOS has a privacy setting, Local Network, that refuses ZeroTier's Ethernet-like `feth` interface to some programs.
+It refuses a program from the Nix store, such as the store's curl or python, when the program responsible for it has no Local Network grant.
+For a shell or an agent session inside herdr, for instance, that program is herdr.
+The sign is the error "No route to host" after a few milliseconds.
+The setting does not cover tincr's tunnel interface.
+
 ## Exports
 
 Each instance exports `networking.priority = 1100`, above wireguard (1000) and ZeroTier (900), and each peer exports its `flake.lib.hosts.<name>.fqdn` under `peer.hosts` and its `flake.lib.hosts.<name>.deployUser` under `peer.user`.
