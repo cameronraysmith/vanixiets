@@ -533,7 +533,7 @@ Four runtime tests live in the on-demand `vmTests` lane, outside the pull-reques
 - `vmTests.x86_64-linux.greptimedb-oom-order` (`modules/vm-tests/greptimedb-oom-order.nix`) is a QEMU test needing `kvm`, so it builds only on pyrite.
   It covers the kill order 900, 500, 300.
 
-Run a container test from a checkout of the revision under test on pyrite with `--builders ''`, which keeps it off the store host, or on magnetite, or from a workstation with `--max-jobs 0` so it routes to a builder advertising `uid-range` (`modules/README.md`):
+Run a container test from a checkout of the revision under test on pyrite with `--builders ''`, which keeps it off the store host, or on magnetite, or from a workstation with `--max-jobs 0` so it routes to a builder advertising `uid-range` (`modules/vm-tests/README.md`):
 
 ```sh
 nix build -L --no-link .#vmTests.x86_64-linux.greptimedb-pipeline

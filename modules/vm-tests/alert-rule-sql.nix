@@ -1207,7 +1207,7 @@ in
                     "the store returned whole groups for the control query, so this guard no longer shows anything. If the store was "
                     "upgraded to a version that answers this query rightly (GreptimeDB 1.3.0 carries the upstream fix), remove the guard, "
                     "its control and its mutant, and the ORDER BY constraint in modules/nixos/fleet-alert/rules.nix's header, in "
-                    "modules/README.md's section on this test and in fleet-observability.md; otherwise re-derive the guard: find a "
+                    "modules/vm-tests/README.md's section on this test and in fleet-observability.md; otherwise re-derive the guard: find a "
                     "query this version splits and what its plan shows. "
                     f"Answer: {got}"
                 )
