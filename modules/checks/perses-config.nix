@@ -437,6 +437,48 @@ let
     builtins.readDir ../nixos/perses/resources
   );
   deliveryText = viewTexts."dashboard-delivery.json";
+  # Two repositories share pull request numbers. So each join by number in the
+  # delivery view also compares the project. So does the join of a merge to
+  # the later merges, which lets its own batch in besides. Judged on the served
+  # text, since the replacement of the condition above could alter it.
+  joinsOf =
+    text: pattern:
+    lib.concatMap (
+      panel:
+      lib.concatMap (
+        query: lib.filter lib.isList (builtins.split pattern query.spec.plugin.spec.query)
+      ) panel.spec.queries
+    ) (lib.attrValues (builtins.fromJSON text).spec.panels);
+  joinsWithoutProject =
+    text:
+    let
+      served = config.flake.lib.persesViewText switchedPlan text;
+      byNumber = joinsOf served ''([a-z]+)[.]"pr" = ([a-z]+)[.]"pr"( AND ([a-z]+)[.]"project" = ([a-z]+)[.]"project")?'';
+      byMerge = joinsOf served ''([(]l[.]"project" = p[.]"project" OR l[.]"batch" = p[.]"batch"[)] AND )?l[.]"ts" >= p[.]"landed_at"'';
+    in
+    assert byNumber != [ ] && byMerge != [ ];
+    lib.length (
+      lib.filter (m: lib.elemAt m 3 != lib.head m || lib.elemAt m 4 != lib.elemAt m 1) byNumber
+    )
+    + lib.length (lib.filter (m: lib.head m == null) byMerge);
+  inJSON = fragment: lib.removeSuffix "\"" (lib.removePrefix "\"" (builtins.toJSON fragment));
+  joinMutants =
+    lib.mapAttrs (_: r: lib.replaceStrings [ (inJSON r.from) ] [ (inJSON r.to) ] deliveryText)
+      {
+        numberAlone = {
+          from = " AND b.\"project\" = p.\"project\"";
+          to = "";
+        };
+        anyMerge = {
+          from = "(l.\"project\" = p.\"project\" OR l.\"batch\" = p.\"batch\") AND ";
+          to = "";
+        };
+        # Served, this admits every repository the view counts.
+        namedRepository = {
+          from = "e.\"project\" = p.\"project\"";
+          to = "e.\"project\" = '${committedSlug}'";
+        };
+      };
   otherSpelling = lib.replaceStrings [ "\"project\\\" = '" ] [ "\"project\\\"='" ] deliveryText;
   clausesCovered = lib.unique (map clauseOf (lib.attrNames mutants));
 in
@@ -478,6 +520,11 @@ in
           assert lib.assertMsg (
             otherSpelling != deliveryText && committedOnly otherSpelling
           ) "perses-config: a delivery view that a switch would leave behind is accepted";
+          assert lib.assertMsg (joinsWithoutProject deliveryText == 0)
+            "perses-config: ${toString (joinsWithoutProject deliveryText)} joins of the delivery view, as served for several repositories, do not compare the project";
+          assert lib.assertMsg (lib.all (text: text != deliveryText && joinsWithoutProject text > 0) (
+            lib.attrValues joinMutants
+          )) "perses-config: a delivery view with a join that mixes repositories is accepted";
           pkgs.runCommand "perses-config" { passthru = { inherit failures valid mutants; }; } ''
             ${lib.concatStrings (
               lib.mapAttrsToList (

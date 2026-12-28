@@ -51,7 +51,8 @@ def delivery_fixture(base):
     checks.c ran in neither.
 
     No build carries the queued head of 5002 or 5003, so their repository is
-    not known; the view then writes their number alone.
+    that of their batch. The commit built for 701 tells it, and for 702 the
+    head of 5004.
     """
 
     def t(h):
@@ -269,7 +270,7 @@ def delivery_without_rows(range_end, unknown, merged, failed, check):
     """The rows of the tables and tiles when they have nothing to show."""
     return {
         "recent-changes/0": [[range_end * 1000, 0, merged, "", "", "", "", "", "", 0, range_end]],
-        "failing-checks/0": [[0, check, "", 0, "", "", range_end]],
+        "failing-checks/0": [[0, check, "", "", 0, "", "", range_end]],
         "tile-build/0": [[range_end, unknown]],
         "tile-deploy/0": [[range_end, unknown]],
         "tile-failed/0": [[range_end, failed]],
@@ -317,7 +318,6 @@ def attribute_bound_broken(queries):
 # replaces and the replacement. Each must change that query's rows.
 DELIVERY_MUTANTS = {
     "oldestLanding": ("lead-build-to-land/1", 'ORDER BY l."ts" DESC', 'ORDER BY l."ts" ASC'),
-    "firstBuildAnyProject": ("lead-build-to-land/0", '\n         WHERE b."project" = \'cameronraysmith/vanixiets\') AS k', ') AS k'),
     "queueWaitAnyProject": ("queue-wait/1", '\n  AND c."project" = \'cameronraysmith/vanixiets\'', ''),
     "queueWaitOldPredicate": ("queue-wait/1", 'b."pr_number" IS NOT NULL OR b."merged_pr_number" IS NOT NULL OR e."head" IS NOT NULL', 'b."pr_number" IS NOT NULL'),
     "queueWaitBatchBuild": ("queue-wait/1", '\n  AND coalesce(c."branch", \'\') NOT LIKE \'gitea-mq/batch/%\'', ''),
