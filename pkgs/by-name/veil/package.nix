@@ -67,6 +67,23 @@ else
 
     # The libraries that Veil's own lake-manifest.json pins, at those commits.
     lakeHash = pin.artifacts.lakeDeps.sourceBuild.hash;
+    # A clone starts `git maintenance` in the background, which can write into
+    # .git while nixpkgs' fetcher deletes it. What stays then holds the whole
+    # history of that library's repository, so the hash changes with each commit
+    # there.
+    overrideLakeDepsAttrs = _: old: {
+      env = (old.env or { }) // {
+        GIT_CONFIG_COUNT = "1";
+        GIT_CONFIG_KEY_0 = "maintenance.auto";
+        GIT_CONFIG_VALUE_0 = "false";
+      };
+      postBuild = ''
+        if find "$TMPDIR/packages" -name .git | grep .; then
+          echo "veil: the clones above left a .git behind" >&2
+          exit 1
+        fi
+      '';
+    };
 
     nativeBuildInputs = [
       curl
