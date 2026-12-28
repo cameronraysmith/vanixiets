@@ -47,6 +47,7 @@
           genericAdr = "packages/docs/src/content/docs/development/architecture/adrs/0002-use-generic-just-recipes.md";
           fleetSkill = "2026-11-28: generic example in a fleet-wide skill that serves other repositories";
           decisionRecord = "2026-11-28: decision record; hypothetical recipe names illustrating the pattern";
+          orbifoldRecipe = "recipe of sciexp/orbifold, where changes to vanixiets are made";
           allowances =
             map
               (name: {
@@ -69,6 +70,19 @@
                   "build-multiarch"
                   "cache-linux-package"
                   "wrapper-name"
+                ]
+            ++
+              map
+                (file: {
+                  inherit file;
+                  name = "commits";
+                  reason = orbifoldRecipe;
+                })
+                [
+                  "modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-before-you-start.instructions.md"
+                  "packages/docs/src/content/docs/about/contributing/ci-cd-setup.md"
+                  "pkgs/by-name/vanixiets-publish/README.md"
+                  "pkgs/by-name/vanixiets-publish/publish.py"
                 ]
             ++ [
               {

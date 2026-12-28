@@ -9,6 +9,6 @@ Read the named section before you do one of these:
 - a build that you start in a shell on a server: "The build lock" in `modules/nixos/README.md`
 - a test in a virtual machine or a container: "Where a runtime test runs" in `modules/vm-tests/README.md`
 
-Publish a change with `just publish`, as `pkgs/by-name/vanixiets-publish/README.md` says.
-In a checkout that other sessions use too, check only your own files, with `prek run --files <paths>`. `just lint` rewrites the unfinished files of the others.
+A change lands in `sciexp/orbifold`, below `platform/vanixiets`, with `just commits propose` there: no `just publish` or `gh pr merge` here.
+In a shared checkout, run `prek run --files <paths>` on your own files: `just lint` rewrites those of others.
 Before you change a check, read the skill `preferences-nix-checks-architecture`; before you change Nix code, `preferences-nix-development`.

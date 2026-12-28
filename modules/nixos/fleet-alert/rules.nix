@@ -185,6 +185,9 @@ in
       # The steps ScheduledStepSilent waits for; with none there is no such
       # rule. A parameter so alert-rule-sql can list fixture steps.
       scheduledSteps ? config.flake.lib.scheduledSteps,
+      # The repositories the merge queue serves. A parameter so alert-rule-sql
+      # can judge two.
+      queueRepositories ? config.flake.lib.queueDeliveryProbe.repositories,
       # The mesh-only web services; with none there is no probe, and so no
       # rule about one. A parameter so checks.x86_64-linux.web-reach-rules
       # can render the rules with a fixture service.
@@ -480,7 +483,7 @@ in
           "quiet AS (SELECT k.project, k.step FROM known AS k JOIN judged AS j ON j.project = k.project WHERE k.place = 1 AND k.status = 'failed' AND j.place = 1 AND j.status = 'failed')"
         ];
       # The repositories whose main the merge queue reads from the forge.
-      mainRead = queueDeliveryProbe.repositories;
+      mainRead = queueRepositories;
       mainReadings = "SELECT CAST(project AS STRING) AS project, CAST(commit_sha AS STRING) AS commit_sha, coalesce(skip_ci, false) AS skip_ci, ts FROM main_head WHERE ts >= now() - INTERVAL '7 days' AND project IN (${
         lib.concatMapStringsSep ", " (slug: "'${slug}'") mainRead
       })";
@@ -2001,7 +2004,7 @@ in
             }' AS host_name, concat(CAST(count(*) AS STRING), ' builds finished since the last accepted delivery') AS value"
             "FROM ci_build"
             "WHERE project IN (${
-              lib.concatMapStringsSep ", " (r: "'${r}'") queueDeliveryProbe.repositories
+              lib.concatMapStringsSep ", " (r: "'${r}'") queueRepositories
             }) AND finished_at >= now() - INTERVAL '7 days'"
             "AND date_part('epoch', finished_at) > (SELECT max(greptime_value) FROM fleet.${queueDeliveryProbe.seriesName} WHERE greptime_timestamp >= now() - INTERVAL '15 minutes')"
             "HAVING date_part('epoch', max(finished_at)) - date_part('epoch', min(finished_at)) >= 600"

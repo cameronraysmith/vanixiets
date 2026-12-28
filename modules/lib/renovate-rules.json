@@ -1,0 +1,348 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "rangeStrategy": "bump",
+  "nix": {
+    "enabled": false
+  },
+  "labels": ["dependencies"],
+  "automerge": true,
+  "automergeStrategy": "rebase",
+  "rebaseWhen": "conflicted",
+  "customManagers": [
+    {
+      "description": "Track the tag/ref of every version-pinned github flake input. The nix manager only advances flake.lock along the ref an input already tracks; it never rewrites the ref string in flake.nix, so a tag-pinned input reports nothing at all. Before this manager existed only playwright-web-flake was matched, and cilium-src, argocd-src, argocd-helm-src, gateway-api-src and sops-secrets-operator-src had never once been bumped since the commits that introduced them. The first pattern requires the ref to be an optional v followed by a dotted numeric version, which is what keeps this honest: it declines to match refs with no version (github:owner/repo, deliberate trunk tracking), branch refs (main, master, dev, writeShellApplication, future-26.11) and 40-hex revision pins (zen-browser, niri-flake), whose exactness modules/checks/pyrite-desktop.nix asserts on. dms-src is deliberately a release-tag pin and is matched here: pyrite-desktop.nix asserts that its tag equals the packaged dms-shell version, so a tag PR passes exactly when nixpkgs ships that release. The nix manager opens no digest PRs for it, because a ref-only input carries no original.rev and is left to lock-file maintenance, which is not enabled. Anchoring on .url also keeps .inputs.<x>.follows lines out. The second pattern is narrow on purpose: argo-helm publishes one tag series per chart, so its ref carries an argo-cd- prefix that no general version pattern can accept without also accepting branch names, and the packageRule below gives that one dependency a matching versioning scheme.",
+      "customType": "regex",
+      "managerFilePatterns": ["flake.nix"],
+      "matchStrings": [
+        "\\.url\\s*=\\s*\"github:(?<depName>[^\"/]+/[^\"/]+)/(?<currentValue>v?[0-9]+\\.[0-9]+[^\"]*)\"",
+        "\\.url\\s*=\\s*\"github:(?<depName>argoproj/argo-helm)/(?<currentValue>argo-cd-[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "description": "A version, tag, commit or digest written in a Nix file, which no manager reads by itself: the comment `# renovate: datasource=... depName=...` on the line above names where its releases are. A commit or digest also names the branch or tag it follows, as `currentValue=`. checks.x86_64-linux.versions-tracked fails on one without the comment.",
+      "customType": "regex",
+      "managerFilePatterns": ["flake.nix", "modules/**/*.nix", "pkgs/**/*.nix"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\n[^\\n\"]*\"(?<currentValue>[^\"]+)\"",
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))? currentValue=(?<currentValue>\\S+)\\n[^\\n\"]*\"(?:github:[^\"/]+/[^\"/]+/)?(?<currentDigest>[0-9a-f]{40}|sha256:[0-9a-f]{64})\""
+      ]
+    },
+    {
+      "description": "The skills the plugin manifests take from other repositories, each at a commit of its main branch.",
+      "customType": "regex",
+      "managerFilePatterns": ["modules/home/ai/plugins/*/apm.yml"],
+      "matchStrings": [
+        "- (?<depName>[\\w.-]+/[\\w.-]+)/[^\\s#]+#(?<currentDigest>[0-9a-f]{40})",
+        "git: (?<depName>\\S+)\\n\\s+ref: (?<currentDigest>[0-9a-f]{40})"
+      ],
+      "datasourceTemplate": "git-refs",
+      "packageNameTemplate": "https://github.com/{{{depName}}}",
+      "currentValueTemplate": "{{#if (equals depName 'srid/agency')}}master{{else}}main{{/if}}"
+    },
+    {
+      "description": "The Nix installer the bootstrap scripts use.",
+      "customType": "regex",
+      "managerFilePatterns": ["scripts/bootstrap/nix-installer-version"],
+      "matchStrings": ["(?<currentValue>[0-9.]+)"],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "NixOS/nix-installer"
+    },
+    {
+      "description": "Radicle Desktop on macOS comes from a mirror without a release per version, so its newest version is the one nixpkgs has.",
+      "customType": "regex",
+      "managerFilePatterns": ["pkgs/by-name/radicle-desktop/srcs.json"],
+      "matchStrings": ["\"version\": \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "repology",
+      "depNameTemplate": "radicle-desktop",
+      "packageNameTemplate": "nix_unstable/radicle-desktop"
+    },
+    {
+      "description": "One dependency per package pin (openspec automate-package-version-bumps design D6): depName is the pin's name and its source tag selects the datasource. githubRelease reads github-releases for owner/repo with an extractVersion built from tagTemplate, its literal text regex-escaped and {version} as the version group; npm and pypi read their registries; vendorJson and vendorText read the custom datasource named custom.<name>, and a vendorText pin's regex is its extractVersion; gitCommit reads git-refs on its branch with the pin's version, which is the commit, as currentDigest, so a digest update rewrites the field realizedVersion is checked against. currentValue is the pin's version, or a gitCommit pin's branch. Only a file directly in a package's directory is a pin: the realizer's test fixtures and the prose gate's shared copy, which has a pin.json of another form, lie deeper.",
+      "customType": "jsonata",
+      "fileFormat": "json",
+      "managerFilePatterns": ["pkgs/by-name/*/pin.json"],
+      "matchStrings": [
+        "{\"depName\": name, \"currentValue\": $exists(source.gitCommit) ? source.gitCommit.branch : version, \"currentDigest\": $exists(source.gitCommit) ? version, \"datasource\": $exists(source.githubRelease) ? \"github-releases\" : $exists(source.npm) ? \"npm\" : $exists(source.pypi) ? \"pypi\" : ($exists(source.vendorJson) or $exists(source.vendorText)) ? \"custom.\" & name : $exists(source.gitCommit) ? \"git-refs\", \"packageName\": $exists(source.githubRelease) ? source.githubRelease.owner & \"/\" & source.githubRelease.repo : $exists(source.npm) ? source.npm.package : $exists(source.pypi) ? source.pypi.package : $exists(source.gitCommit) ? \"https://github.com/\" & source.gitCommit.owner & \"/\" & source.gitCommit.repo, \"extractVersion\": $exists(source.githubRelease) ? \"^\" & $join($map($split(source.githubRelease.tagTemplate, \"{version}\"), function($s) { $replace($s, /[\\\\.*+?^${}()|\\[\\]]/, function($m) { \"\\\\\" & $m.match }) }), \"(?<version>.+)\") & \"$\" : $exists(source.vendorText) ? source.vendorText.regex}"
+      ]
+    }
+  ],
+  "customDatasources": {
+    "moshi-hook": {
+      "description": "moshi-hook's vendorText source: the url of pkgs/by-name/moshi-hook/pin.json, one line such as v0.4.64; the pin's regex is applied as extractVersion by the jsonata manager.",
+      "defaultRegistryUrlTemplate": "https://cdn.getmoshi.app/hook/latest/version.txt",
+      "format": "plain"
+    },
+    "claude-code": {
+      "description": "claude-code's vendorText source: the url of pkgs/by-name/claude-code/pin.json, the bare version its latest pointer names; the pin's regex is applied as extractVersion by the jsonata manager.",
+      "defaultRegistryUrlTemplate": "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest",
+      "format": "plain"
+    },
+    "dbt-fusion": {
+      "description": "dbt-fusion's vendorJson source: the url of pkgs/by-name/dbt-fusion/pin.json, whose pointer /latest/tag names the latest channel's tag, such as v2.0.13; the transform reads that tag and drops its leading v, so the single release is the bare version the pin holds.",
+      "defaultRegistryUrlTemplate": "https://public.cdn.getdbt.com/fs/versions.json",
+      "format": "json",
+      "transformTemplates": ["{\"releases\": [{\"version\": $replace(latest.tag, /^v/, \"\")}]}"]
+    },
+    "impressive": {
+      "description": "impressive's vendorText source: the url of pkgs/by-name/impressive/pin.json, SourceForge's RSS listing of /Impressive, one <link> per line; the pin's regex is applied as extractVersion by the jsonata manager.",
+      "defaultRegistryUrlTemplate": "https://sourceforge.net/projects/impressive/rss?path=/Impressive",
+      "format": "plain"
+    },
+    "stencil-tern": {
+      "description": "stencil-tern's vendorJson source: the url of pkgs/by-name/stencil-tern/pin.json, Stencil's record of Tern's newest Linux build, whose pointer /build/version is the bare version the pin holds.",
+      "defaultRegistryUrlTemplate": "https://build.stencil.so/api/products/tern/latest/linux-x86_64",
+      "format": "json",
+      "transformTemplates": ["{\"releases\": [{\"version\": build.version}]}"]
+    }
+  },
+  "packageRules": [
+    {
+      "description": "Disable nix manager for playwright-web-flake to avoid conflict with custom regex manager",
+      "matchManagers": ["nix"],
+      "matchPackageNames": ["playwright-web-flake"],
+      "enabled": false
+    },
+    {
+      "description": "argo-helm tags every chart in one repository, so the argo-cd chart's tags read argo-cd-9.3.4 rather than 9.3.4. Under the default semver versioning that string is not a version at all, so the dependency would be extracted and then silently skipped. This regex versioning makes the whole tag the version: non-argo-cd tags in the same repository fail to parse and are discarded, and getNewValue returns the datasource's tag verbatim (lib/modules/versioning/generic.ts), so the prefix is preserved when the ref is rewritten.",
+      "matchPackageNames": ["argoproj/argo-helm"],
+      "versioning": "regex:^argo-cd-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "description": "One non-major PR for the JavaScript dependencies of the bun-managed workspace; bun itself is excluded, because its packageManager entry is disabled and follows nixpkgs (see the packageManager rule below). Every update of a dependency declared in package.json or packages/*/package.json regenerates the shared bun.lock (and, through the bun post-upgrade task below, bun.nix), so separate PRs conflict pairwise and land one per CI cycle. Matching the lock file rather than package names tracks the unit of conflict as dependencies come and go: the bun manager attaches the root bun.lock to every workspace member (lib/modules/manager/bun/extract.ts), and matchFileNames tests lock files as well as package files (lib/util/package-rules/files.ts). The astro group below overrides this one because later packageRules win, so an astro, Cloudflare adapter, plugin or cf update that breaks does not hold back routine ones; majors stay separate everywhere but in that group. npm playwright is not updated by the bun manager at all (see the playwright rules at the end).",
+      "matchFileNames": ["bun.lock"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "javascript workspace non-major",
+      "groupSlug": "javascript-workspace-non-major"
+    },
+    {
+      "description": "The rust nightly channel is a derived constraint (aeneas -> charon pin -> required nightly), not a free-floating dependency; surface drift on the dependency dashboard but never open a PR automatically",
+      "matchManagers": ["rust-toolchain"],
+      "matchFileNames": ["modules/nixpkgs/overlays/rust-toolchain"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "The docs build and deploy toolchain is pinned exactly, the root override of @cloudflare/vite-plugin included: under a range, regenerating bun.lock for any other update re-resolves them, and an unrelated PR inherits a new plugin's or CLI's behaviour. wrangler stays pinned for packages/evidence-worker, which deploys with it. The astro rule below groups the plugin and cf with @astrojs/cloudflare.",
+      "matchPackageNames": ["wrangler", "@cloudflare/vite-plugin", "cf"],
+      "rangeStrategy": "pin"
+    },
+    {
+      "description": "Move astro, its integrations and starlight in one PR. Renovate's built-in monorepo preset already groups astro with @astrojs/* because they share the withastro/astro repository, but @astrojs/starlight lives in withastro/starlight, so it arrives in a PR of its own. That is not a merge-order inconvenience, it is a broken tree: @astrojs/starlight 0.42.2 declares peerDependencies astro ^7.2.10 and @astrojs/markdown-remark ^7.3.0, while this repo pins astro 7.2.9 and @astrojs/markdown-remark ^7.2.4, and the resulting build fails with \"@astrojs/markdown-remark is too old to render .mdx files\". The grouping criterion here is a shared peer-dependency floor, not a shared upstream repository. @astrojs/cloudflare also depends on one major of @cloudflare/vite-plugin, which the root override pins, and cf deploys the Build Output that plugin writes, so both move in this group: @astrojs/cloudflare 15 requires plugin 2, and as separate PRs neither could build. separateMajorMinor is off because, as Renovate's documentation of that option states, it otherwise proposes a group's major updates in a PR apart from its minor and patch ones even when the packages are grouped, which would split a major of one of these packages from the others' updates it needs; the cost is that these packages are only ever updated to their latest release.",
+      "matchPackageNames": ["astro", "@astrojs/**", "@cloudflare/vite-plugin", "cf"],
+      "groupName": "astro",
+      "separateMajorMinor": false
+    },
+    {
+      "description": "conventional-changelog-conventionalcommits@10 requires conventional-changelog-writer@9, which semantic-release@25's bundled @semantic-release/release-notes-generator@14 does not resolve; hold on 9.x until semantic-release ships a compatible generator",
+      "matchPackageNames": ["conventional-changelog-conventionalcommits"],
+      "allowedVersions": "<10"
+    },
+    {
+      "description": "semantic-release 26 requires Node >=26.13, while the release app runs nixpkgs' default Node 24, and 26.0.1 depends on beta plugins (@semantic-release/core, commit-analyzer, npm and release-notes-generator prereleases). Hold on 25.x; revisit when its plugins are stable.",
+      "matchPackageNames": ["semantic-release"],
+      "allowedVersions": "<26"
+    },
+    {
+      "description": "lazyvim-nix v16.0.2 links each Nix-managed plugin into the dev path as <owner>--<repo> (pfassina/lazyvim-nix#115); lazy.nvim derives a plugin's name from that directory, so require() of a lazy plugin returns its module without loading it and lualine's config fails at every Neovim start. flake.nix holds v16.0.1; skip only the broken tag, so a later tag that fixes it (pfassina/lazyvim-nix#117, #119) is still proposed.",
+      "matchPackageNames": ["pfassina/lazyvim-nix"],
+      "allowedVersions": "!/^v16\\.0\\.2$/"
+    },
+    {
+      "description": "bun is derived, not tracked: the packageManager field must equal the nixpkgs bun that renovate's bun post-upgrade task runs, or a different bun can rewrite bun.lock. The renovate aspect (modules/nixos/renovate.nix) asserts the pairing, so a flake.lock bump that moves nixpkgs bun must carry the packageManager edit. Renovate never proposes it on its own.",
+      "matchManagers": ["bun"],
+      "matchDepTypes": ["packageManager"],
+      "matchPackageNames": ["bun"],
+      "enabled": false
+    },
+    {
+      "description": "Typst @preview package versions follow nixpkgs typstPackages: the docs build compiles diagrams offline with typst.withPackages (modules/nixpkgs/overlays/typst.nix), so an import of a version nixpkgs does not ship fails in the sandbox. Bump the imports alongside a flake.lock update that brings the package. Renovate never proposes them on its own.",
+      "matchManagers": ["typst"],
+      "enabled": false
+    },
+    {
+      "description": "Regex-manager flake.nix ref bumps never touch flake.lock; re-lock in the same commit so nixbot evaluates a complete tree.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["flake.nix"],
+      "postUpgradeTasks": {
+        "commands": ["nix flake lock"],
+        "fileFilters": ["flake.lock"],
+        "executionMode": "branch"
+      }
+    },
+    {
+      "description": "A version written by hand has a hash, a second place or a runtime test beside it that Renovate does not move, so its pull request is opened only when a person asks for it on the dashboard, and never merges by itself.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["modules/**", "pkgs/**", "scripts/**"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "comin evaluates and activates every converging host, so a person reads its changes first.",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["nlewo/comin"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Every release of aeneas is marked a prerelease.",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["AeneasVerif/aeneas"],
+      "ignoreUnstable": false
+    },
+    {
+      "description": "catppuccin/nix names the commit of each theme, so these two move with it: checks.x86_64-linux.versions-tracked holds them equal.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["catppuccin/bottom", "catppuccin/starship"],
+      "enabled": false
+    },
+    {
+      "description": "One pull request for the skills of other repositories, since they share one download hash and one index: after it, put the new hash in pkgs/by-name/apm-skills-compose/hashes.json and run `just agents skills-index`.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["modules/home/ai/plugins/*/apm.yml"],
+      "groupName": "agent skills"
+    },
+    {
+      "description": "A skill that comes with a program we package moves with that program, not by itself.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["modules/home/ai/plugins/*/apm.yml"],
+      "matchPackageNames": [
+        "https://github.com/{github/gh-stack,max-sixty/worktrunk,Mergifyio/mergify-cli,microsoft/playwright-cli,polylint/uncomment,schpet/linear-cli}"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "bun manager updates bun.lock; regenerate bun.nix from it in the same commit.",
+      "matchManagers": ["bun"],
+      "postUpgradeTasks": {
+        "commands": ["nix run .#regenerate-bun-nix"],
+        "fileFilters": ["bun.nix"],
+        "executionMode": "branch"
+      }
+    },
+    {
+      "description": "npm playwright is derived, not tracked: its version must equal the playwright-web-flake driver (pkgs/by-name/vanixiets-docs/package.nix guards the browsers.json revision match). Renovate never proposes it on its own.",
+      "matchManagers": ["bun"],
+      "matchPackageNames": ["playwright", "@playwright/test"],
+      "enabled": false
+    },
+    {
+      "description": "The omp fastembed runtime's dependencies are derived, not tracked: omp chooses fastembed and the tokenizers override, and checks.x86_64-linux.omp-fastembed-runtime holds package.json to the manifest omp writes. Renovate never proposes them on its own; pkgs/by-name/omp-fastembed-runtime/README.md says how to follow omp.",
+      "matchFileNames": ["pkgs/by-name/omp-fastembed-runtime/package.json"],
+      "enabled": false
+    },
+    {
+      "description": "A playwright-web-flake ref bump re-locks the flake, re-pins npm playwright to the new driver version, reconciles bun.lock and regenerates bun.nix in one commit. Both coordinates are listed so a fork-drop keeps the rule. Must stay after the custom.regex rule: postUpgradeTasks is not mergeable, so this object replaces that one.",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["cameronraysmith/playwright-web-flake", "pietdevries94/playwright-web-flake"],
+      "groupName": "playwright",
+      "automerge": false,
+      "postUpgradeTasks": {
+        "commands": [
+          "nix flake lock",
+          "nix run .#bun-deps -- repin-playwright",
+          "bun install --ignore-scripts",
+          "nix run .#regenerate-bun-nix"
+        ],
+        "fileFilters": ["flake.lock", "packages/docs/package.json", "bun.lock", "bun.nix"],
+        "executionMode": "branch"
+      }
+    },
+    {
+      "description": "The pin rule (openspec automate-package-version-bumps design D7): one branch renovate/<p> per package, whose single task runs the realizer for the proposed version. Renovate commits only the task's writes that match fileFilters and drops the rest silently, so the globs cover every path the realizer's write confinement (design D5) can admit for any pin: its pin.json, an apmRef companion's apm.yml under modules/home/ai/plugins, a fixedOutputHash companion's pkgs/by-name/<package>/hashes.json, and a remoteSkillHashes companion's pkgs/by-name/apm-skills-compose/skills.json; checks.renovate-allowed-commands fails when a pin or companion path falls outside them. separateMajorMinor false gives each package one PR straight to its newest version: with separate buckets, the major and non-major updates of one package share the branch renovate/<p> that branchTopic names, and Renovate kept one of them. allowedVersions admits only versions with a dot, since a floating release such as uncomment's v3 names no fixed artifact and semver-coerced versioning reads it as 3.0.0. The pin rule has no schedule: the instance runs hourly (modules/nixos/renovate.nix), at most 4 pin PRs are created in a clock hour, and the number open at once is unbounded, so the bound on magnetite's load is the rate, prHourlyLimit here and the instance's global prCommitsPerRunLimit of 4. Merge authorization stays with the operator: no automerge, and ignoreUnstable is left at its default.",
+      "matchManagers": ["custom.jsonata"],
+      "branchTopic": "{{{depName}}}",
+      "commitMessageTopic": "{{{depName}}}",
+      "separateMajorMinor": false,
+      "allowedVersions": "/\\./",
+      "prHourlyLimit": 4,
+      "prConcurrentLimit": 0,
+      "branchConcurrentLimit": 0,
+      "postUpgradeTasks": {
+        "commands": ["nix run .#realize-pin -- {{{depName}}} {{{newVersion}}}"],
+        "fileFilters": [
+          "pkgs/by-name/*/pin.json",
+          "pkgs/by-name/*/hashes.json",
+          "pkgs/by-name/*/skills.json",
+          "modules/home/ai/plugins/*/apm.yml"
+        ],
+        "executionMode": "update"
+      }
+    },
+    {
+      "description": "Commit pins (openspec automate-package-version-bumps design D7, stage 2 wave 5): a gitCommit pin's update is a git-refs digest update to the head of its branch, for which newVersion is empty, so the task passes newDigest, the commit the realizer writes as the pin's version. postUpgradeTasks are not merged across rules, so this task replaces the pin rule's, with the same fileFilters and executionMode; checks.renovate-allowed-commands renders it with each gitCommit pin. The window, Monday 14:00 to 15:59 UTC with updateNotScheduled false, confines a commit pin's branch creation and rebases to the two hourly runs that fall in it each week: the skill repositories commit most days, every update rebuilds the home closures, and minimumReleaseAge cannot space them because git-refs releases carry no timestamp.",
+      "matchManagers": ["custom.jsonata"],
+      "matchDatasources": ["git-refs"],
+      "schedule": ["* 14-15 * * 1"],
+      "updateNotScheduled": false,
+      "postUpgradeTasks": {
+        "commands": ["nix run .#realize-pin -- {{{depName}}} {{{newDigest}}}"],
+        "fileFilters": [
+          "pkgs/by-name/*/pin.json",
+          "pkgs/by-name/*/hashes.json",
+          "pkgs/by-name/*/skills.json",
+          "modules/home/ai/plugins/*/apm.yml"
+        ],
+        "executionMode": "update"
+      }
+    },
+    {
+      "description": "Label a pin's major update for review (openspec automate-package-version-bumps design D7). With separateMajorMinor false the pin rule raises one PR per package to its newest version, which may cross a major; Renovate still classifies the update as major (lib/workers/repository/process/lookup/generate.ts), so this rule can mark it.",
+      "matchManagers": ["custom.jsonata"],
+      "matchUpdateTypes": ["major"],
+      "addLabels": ["major"]
+    },
+    {
+      "description": "Pins that run as stateful services on fleet hosts are upgraded only after operator approval (openspec automate-package-version-bumps design D7, permanent): greptimedb-bin is services.greptimedb.package on magnetite, and a new version may change its storage format, so data it writes may not be readable after a downgrade. Before approving, read the upstream release notes for storage-format and compatibility changes, run the VM tests that exercise the store (greptimedb-pipeline, fleet-ingress, devloop-ingest), and plan magnetite's deploy with a rollback that accounts for that downgrade incompatibility. perses-bin is services.perses.package on magnetite, whose database holds the dashboards; before approving, read its release notes for database and plugin compatibility changes and run the perses-greptimedb VM test. omnigraph is services.omnigraph.package on magnetite, a graph database whose releases can change the storage format new graphs are created in (0.16 creates graphs that 0.15 cannot open), so before approving, read its release notes for storage-format and cluster changes and plan magnetite's deploy with a rollback that accounts for them.",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["greptimedb-bin", "perses-bin", "omnigraph"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "tlx is held for operator approval: it releases every few days, each release costs about 7.5 minutes of build on each gated system, and its source diff is read before its verdicts are relied on (pkgs/by-name/tlx/README.md).",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["tlx"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "veil is held for operator approval: each release brings another release of Lean, an archive of about 600 MB, and a build of the package and its libraries, and every model in the repository is checked again with it (pkgs/by-name/veil/README.md).",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["veil"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "rauthy is held for operator approval: it releases about 21 times a year, and each release costs a build of about half an hour with 4 cores and 6 GB of memory. A person approves one at once when it closes a security fault or repairs something we need, otherwise once a month, and runs vmTests.x86_64-linux.rauthy before the deploy. The rule goes with the pin once nixpkgs has 0.38.5 or later (modules/vm-tests/README.md, section rauthy).",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["rauthy"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "atomic is held for operator approval (openspec automate-package-version-bumps design D10): since 0.10.4 the @bastani/atomic npm tarball ships no npm-shrinkwrap.json, so realize-pin cannot pin its dependency tree and a realization fails at npm ci. The hold stays until upstream ships a lockfile again or atomic is built from the upstream monorepo at its release tag.",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["atomic"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Green updates merge by themselves (automerge above), but a person enqueues every update that writes bun.lock: the site's deploy and the package releases run from it on each push to main, with the Cloudflare and GitHub tokens. The playwright rule above holds its own.",
+      "matchFileNames": ["bun.lock"],
+      "automerge": false
+    },
+    {
+      "description": "A person enqueues every pinned action: the test-cluster workflow runs them with the key that opens the repository's secrets.",
+      "matchManagers": ["github-actions"],
+      "automerge": false
+    },
+    {
+      "description": "The pinned packages of the developer shell run from a checkout of main as soon as it is entered, before any activation, so an update waits until its release is three days old: until then Renovate opens no pull request, and leaves an open one before the step that switches merging on. checks.<system>.renovate-config holds this list equal to the pins in the shell.",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["d2", "likec4", "linear-cli", "mergify-cli-bin", "nix-fast-build", "uncomment-bin"],
+      "minimumReleaseAge": "3 days"
+    }
+  ]
+}

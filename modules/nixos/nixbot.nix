@@ -119,14 +119,14 @@ in
   # its row in `projects` is enabled. Taking its name off repoAllowlist does
   # not stop that: it only ends the row's updates (nixbot/repos.py), and events
   # are matched by GitHub's repository id, which a rename and a transfer keep,
-  # so the rows are named by it. sciexp/ironstar is written from
-  # sciexp/orbifold, whose builds cover its content, and its own effects would
-  # deploy sites and release packages from what is written there.
+  # so the rows are named by it. Both repositories below are written from
+  # sciexp/orbifold, whose builds cover their content, and their own effects
+  # would act on what is written there.
   flake.lib.nixbotProjects = [
     {
       id = "807284872";
       names = [ "cameronraysmith/vanixiets" ];
-      enabled = true;
+      enabled = false;
     }
     {
       id = "1118588280";

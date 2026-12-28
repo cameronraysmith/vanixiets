@@ -19,6 +19,7 @@ import time
 import secret_scan
 
 OWN_REPOSITORY = "cameronraysmith/vanixiets"
+OWN_REMOTE = re.compile(rf"github\.com[:/]{OWN_REPOSITORY}(?:\.git)?/?\Z", re.I)
 MAIN = "main@origin"
 CONFIG_NOTE = f"This pull request changes `{secret_scan.CONFIG}`, which decides what the secret scan lets through."
 WAIT_SECONDS = 60
@@ -390,6 +391,12 @@ def judge_commits(commits):
         raise Stop("\n".join(stops))
 
 
+def refuse_own_repository(checkout):
+    remote = checkout.git("remote", "get-url", "origin").stdout.strip()
+    if OWN_REMOTE.search(remote):
+        raise Stop("LANDS_IN_ORBIFOLD: vanixiets is written from sciexp/orbifold, so make the change below platform/vanixiets there and propose it with `just commits propose`; nothing pushed")
+
+
 def publish(checkout, args):
     lead = ""
     if args.lead_file:
@@ -565,6 +572,8 @@ def main(argv=None):
         else:
             if subprocess.run(["vanixiets-root", "--own", args.command]).returncode != 0:
                 return 1
+            if args.command == "publish":
+                refuse_own_repository(checkout)
             with PublishingLock(args.publish_lock):
                 enqueued = (publish if args.command == "publish" else rebuild_join)(checkout, args)
             if args.command == "publish" and args.wait and enqueued is not None:

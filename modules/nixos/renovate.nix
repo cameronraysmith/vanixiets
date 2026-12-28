@@ -1,6 +1,9 @@
 # Self-hosted Renovate for cameronraysmith/vanixiets on magnetite
 # (openspec change stand-up-renovate-on-magnetite).
 #
+# Off: this repository's Git history is written from another one, so a branch
+# or a merge of Renovate's here would part the two.
+#
 # Credential generator catalog:
 #   - renovate-github-app-secret-key/key.pem: manual `clan vars set` (GitHub App PEM)
 #
@@ -26,12 +29,12 @@
 # stops at 55 minutes, so a run never outlives its token. While a run is still
 # active, systemd does not start the unit. prCommitsPerRunLimit 4 caps the
 # commits a run pushes, which with hourly runs matches the pin rule's
-# prHourlyLimit of 4 in .github/renovate.json.
+# prHourlyLimit of 4 in modules/lib/renovate-rules.json.
 #
 # Allowlist coupling: allowedCommands below is the only set of commands
 # Renovate may run as post-upgrade tasks. A refused command still produces a
 # pushed, incomplete commit, so the flake check renovate-allowed-commands
-# requires every postUpgradeTasks command in .github/renovate.json to match
+# requires every postUpgradeTasks command in modules/lib/renovate-rules.json to match
 # one of these patterns.
 #
 # Tool coupling: tasks see only PATH and HOME, so every tool they need comes
@@ -93,7 +96,7 @@ in
     in
     {
       vanixiets.secrets.renovate-github-app-secret-key = {
-        files."key.pem" = { };
+        files."key.pem".deploy = cfg.enable;
         script = ''
           echo "renovate GitHub App private key: populate via clan vars set" >&2
           exit 1
@@ -101,7 +104,7 @@ in
       };
 
       services.renovate = {
-        enable = true;
+        enable = false;
         package = serviceRenovate;
         schedule = "*-*-* *:17:00";
         runtimePackages = [

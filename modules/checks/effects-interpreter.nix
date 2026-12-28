@@ -31,8 +31,8 @@
 # nix-unit calls the registry's guard directly over a fixture table: it fails
 # for every effect but the holder and for another trigger of the holder.
 #
-# The live browser-evidence and flake-update registrations, read from the
-# flake's herculesCI output, are pinned too:
+# The browser-evidence and flake-update registrations are pinned too, as they
+# are when every effect of the registry is enabled:
 # - browser-evidence is an onEvent pull_request and build_finished effect. Its
 #   build_finished `when` selects failed builds only, and neither its
 #   pull_request nor its build_finished registration carries `when.permission`
@@ -44,10 +44,12 @@
 #   and flake-update every other input but playwright-web-flake. No onPush or
 #   onEvent kind has either effect.
 #
-# The live onPush listing is pinned for a push to main and is empty for a tag
-# push, which nixbot would otherwise run every onPush effect for. Rows passing
-# nixbot's NIXBOT_API_URL/NIXBOT_API_TOKEN show the rendered script leaves them
-# in the program's environment.
+# What nixbot is given is read from the flake's herculesCI output: on a push to
+# main advance-deploy alone, and nothing on an event or a schedule. A tag push
+# gives nothing either, since nixbot would run every onPush effect for it.
+#
+# Rows passing nixbot's NIXBOT_API_URL/NIXBOT_API_TOKEN show the rendered script
+# leaves them in the program's environment.
 #
 # The main-only guard (modules/lib/effect-run-context.nix) is exercised on
 # each token nixbot might mint and each way the fetch can fail. A push to
@@ -101,88 +103,92 @@ in
         '') recordedVars}
       '';
 
-      # Evaluate the production registry in isolation: these entries never
-      # register live effects, but exercise its option defaults and onEvent map.
-      fixture = lib.evalModules {
-        specialArgs = { inherit inputs withSystem; };
-        modules = [
-          ../effects/vanixiets/registry.nix
-          {
-            options.flake.lib = lib.mkOption { type = lib.types.attrs; };
-            options.herculesCI = lib.mkOption { type = lib.types.raw; };
-            config = {
-              flake.lib = {
-                inherit (self.lib) effectRunContext vanixietsEffectSecrets;
+      # Evaluate the production registry in isolation.
+      evaluated =
+        effects:
+        lib.evalModules {
+          specialArgs = { inherit inputs withSystem; };
+          modules = [
+            ../effects/vanixiets/registry.nix
+            {
+              options.flake.lib = lib.mkOption { type = lib.types.attrs; };
+              options.herculesCI = lib.mkOption { type = lib.types.raw; };
+              config = {
+                flake.lib = {
+                  inherit (self.lib) effectRunContext vanixietsEffectSecrets;
+                };
+                vanixiets = { inherit effects; };
               };
-              vanixiets.effects = {
-                finished = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.buildFinished = {
-                    lock = "finished";
-                    args = [
-                      "two words"
-                      "$HOME"
-                      "it's literal"
-                      ""
-                    ];
-                    secrets = [ "CLOUDFLARE_API_TOKEN" ];
-                    forgeToken = true;
-                    when = {
-                      permission = "write";
-                      branches = [
-                        "main"
-                        "release/*"
-                      ];
-                      status = [ "succeeded" ];
-                      transition = "fixed";
-                    };
-                  };
-                  triggers.main = {
-                    lock = "main";
-                    secrets = [ "GITHUB_TOKEN" ];
-                  };
-                };
-                defaults = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.buildFinished.lock = "defaults";
-                };
-                omitted = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.pullRequest.lock = "omitted";
-                };
-                scheduled = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.schedule = {
-                    lock = "scheduled";
-                    args = [
-                      "two words"
-                      "$HOME"
-                    ];
-                    secrets = [ "CLOUDFLARE_API_TOKEN" ];
-                    checkout = true;
-                    when = {
-                      minute = 5;
-                      hour = [
-                        1
-                        13
-                      ];
-                      dayOfWeek = [ "Mon" ];
-                    };
-                  };
-                };
-                scheduleDefaults = {
-                  program = stubProgram;
-                  rehearsals = [ pkgs.emptyFile ];
-                  triggers.schedule.lock = "scheduleDefaults";
-                };
-              };
+            }
+          ];
+        };
+      # These entries never register live effects, but exercise the registry's
+      # option defaults and onEvent map.
+      fixture = evaluated {
+        finished = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.buildFinished = {
+            lock = "finished";
+            args = [
+              "two words"
+              "$HOME"
+              "it's literal"
+              ""
+            ];
+            secrets = [ "CLOUDFLARE_API_TOKEN" ];
+            forgeToken = true;
+            when = {
+              permission = "write";
+              branches = [
+                "main"
+                "release/*"
+              ];
+              status = [ "succeeded" ];
+              transition = "fixed";
             };
-          }
-        ];
+          };
+          triggers.main = {
+            lock = "main";
+            secrets = [ "GITHUB_TOKEN" ];
+          };
+        };
+        defaults = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.buildFinished.lock = "defaults";
+        };
+        omitted = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.pullRequest.lock = "omitted";
+        };
+        scheduled = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.schedule = {
+            lock = "scheduled";
+            args = [
+              "two words"
+              "$HOME"
+            ];
+            secrets = [ "CLOUDFLARE_API_TOKEN" ];
+            checkout = true;
+            when = {
+              minute = 5;
+              hour = [
+                1
+                13
+              ];
+              dayOfWeek = [ "Mon" ];
+            };
+          };
+        };
+        scheduleDefaults = {
+          program = stubProgram;
+          rehearsals = [ pkgs.emptyFile ];
+          triggers.schedule.lock = "scheduleDefaults";
+        };
       };
       fixtureOutputs = fixture.config.herculesCI {
         config.repo = {
@@ -190,6 +196,15 @@ in
           tag = null;
         };
       };
+      # What nixbot would be given if every effect of the registry were enabled.
+      everyOutput =
+        (evaluated (lib.mapAttrs (_: entry: entry // { enable = true; }) registry)).config.herculesCI
+          {
+            config.repo = {
+              inherit rev;
+              tag = null;
+            };
+          };
       livePrimaryRepo = {
         inherit rev;
         ref = "refs/heads/main";
@@ -234,15 +249,14 @@ in
         liveFinished = builtins.attrNames (
           lib.filterAttrs (_: entry: entry.triggers.buildFinished != null) registry
         );
-        # The live browser-evidence registration nixbot receives, read from
-        # the flake's herculesCI output rather than the registry.
-        livePullRequest = builtins.attrNames liveOutputs.onEvent.pull_request;
-        liveFinishedWhen = lib.mapAttrs (_: effect: effect.when) liveOutputs.onEvent.build_finished;
-        livePullRequestHasWhen = liveOutputs.onEvent.pull_request.browser-evidence ? when;
-        liveEvidenceLocks = {
-          pullRequest = liveOutputs.onEvent.pull_request.browser-evidence.lock;
-          buildFinished = liveOutputs.onEvent.build_finished.browser-evidence.lock;
-          main = liveOutputs.onPush.default.outputs.effects.browser-evidence.lock;
+        # browser-evidence's registration, enabled.
+        everyPullRequest = builtins.attrNames everyOutput.onEvent.pull_request;
+        everyFinishedWhen = lib.mapAttrs (_: effect: effect.when) everyOutput.onEvent.build_finished;
+        evidencePullRequestHasWhen = everyOutput.onEvent.pull_request.browser-evidence ? when;
+        evidenceLocks = {
+          pullRequest = everyOutput.onEvent.pull_request.browser-evidence.lock;
+          buildFinished = everyOutput.onEvent.build_finished.browser-evidence.lock;
+          main = everyOutput.onPush.default.outputs.effects.browser-evidence.lock;
         };
         scheduleNames = builtins.attrNames schedules;
         scheduleEffectNames = lib.mapAttrs (
@@ -255,13 +269,13 @@ in
         scheduleHasAudience = lib.mapAttrs (name: _: scheduledEffect name ? idTokenAudiences) schedules;
         scheduleLock = (scheduledEffect "scheduled").lock;
         scheduleSecretsMap = builtins.fromJSON (scheduledEffect "scheduled").secretsMap;
-        # The live flake-update registrations nixbot receives, read from the
-        # flake's herculesCI output, and the inputs each program takes.
-        liveSchedules = builtins.attrNames liveOutputs.onSchedule;
-        liveFlakeUpdates = lib.genAttrs flakeUpdateNames (
+        # The flake-update registrations, enabled, and the inputs each program
+        # takes.
+        everySchedule = builtins.attrNames everyOutput.onSchedule;
+        flakeUpdates = lib.genAttrs flakeUpdateNames (
           name:
           let
-            schedule = liveOutputs.onSchedule.${name};
+            schedule = everyOutput.onSchedule.${name};
             effect = schedule.outputs.effects.${name};
           in
           {
@@ -275,9 +289,12 @@ in
         flakeUpdateSelections = self.lib.flakeUpdateSelections;
         flakeUpdateOutsideSchedule = lib.any (
           name:
-          liveOutputs.onPush.default.outputs.effects ? ${name}
-          || lib.any (effects: effects ? ${name}) (builtins.attrValues liveOutputs.onEvent)
+          everyOutput.onPush.default.outputs.effects ? ${name}
+          || lib.any (effects: effects ? ${name}) (builtins.attrValues everyOutput.onEvent)
         ) flakeUpdateNames;
+        # What nixbot is given, read from the flake's herculesCI output.
+        liveEventNames = lib.mapAttrs (_: builtins.attrNames) liveOutputs.onEvent;
+        liveSchedules = builtins.attrNames liveOutputs.onSchedule;
         liveMainNames = builtins.attrNames liveOutputs.onPush.default.outputs.effects;
         liveTagMainNames = builtins.attrNames liveTagOutputs.onPush.default.outputs.effects;
       };
@@ -328,16 +345,16 @@ in
         liveFinished = [
           "browser-evidence"
         ];
-        livePullRequest = [
+        everyPullRequest = [
           "browser-evidence"
           "docs"
           "release-packages"
         ];
-        liveFinishedWhen = {
+        everyFinishedWhen = {
           browser-evidence.status = [ "failed" ];
         };
-        livePullRequestHasWhen = false;
-        liveEvidenceLocks = {
+        evidencePullRequestHasWhen = false;
+        evidenceLocks = {
           pullRequest = "browser-evidence";
           buildFinished = "browser-evidence";
           main = "browser-evidence";
@@ -371,17 +388,12 @@ in
         };
         scheduleLock = "scheduled";
         scheduleSecretsMap.CLOUDFLARE_API_TOKEN = "CLOUDFLARE_API_TOKEN";
-        liveSchedules = flakeUpdateNames;
-        # hercules-ci-effects' typed `when` option normalises the declared
-        # schedules: hour becomes a list and an unset day field null. These
-        # are the values nixbot reads, and it reads a null day field as every
-        # day.
-        liveFlakeUpdates = {
+        everySchedule = flakeUpdateNames;
+        flakeUpdates = {
           flake-update = {
             when = {
-              dayOfMonth = null;
               dayOfWeek = [ "Sat" ];
-              hour = [ 8 ];
+              hour = 8;
               minute = 0;
             };
             effects = [ "flake-update" ];
@@ -391,9 +403,8 @@ in
           };
           flake-update-nixpkgs = {
             when = {
-              dayOfMonth = null;
               dayOfWeek = [ "Sat" ];
-              hour = [ 9 ];
+              hour = 9;
               minute = 0;
             };
             effects = [ "flake-update-nixpkgs" ];
@@ -410,13 +421,13 @@ in
           flake-update-nixpkgs.inputs = [ "nixpkgs" ];
         };
         flakeUpdateOutsideSchedule = false;
-        liveMainNames = [
-          "advance-deploy"
-          "browser-evidence"
-          "docs"
-          "pull-request-notes"
-          "release-packages"
-        ];
+        liveEventNames = {
+          build_finished = [ ];
+          pull_request = [ ];
+          pull_request_closed = [ ];
+        };
+        liveSchedules = [ ];
+        liveMainNames = [ "advance-deploy" ];
         liveTagMainNames = [ ];
       };
 

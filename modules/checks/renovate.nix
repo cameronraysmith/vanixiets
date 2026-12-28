@@ -1,4 +1,9 @@
-# Schema validation for .github/renovate.json.
+# Schema validation for modules/lib/renovate-rules.json, and .github/renovate.json
+# switches Renovate off.
+#
+# The rules stand apart from the place where Renovate looks for them, because
+# this repository's dependencies are updated in sciexp/orbifold, and any
+# Renovate that reads this repository must leave it alone.
 #
 # Renovate config errors are otherwise only discovered by the hosted bot, which
 # reports them as a "Config Warning" issue on the repository after a push has
@@ -49,9 +54,9 @@
         && lib.elem (self'.packages.${name}.outPath or "") shell
       ) (lib.attrNames (builtins.readDir byName));
       aged = lib.concatMap (rule: rule.matchDepNames) (
-        lib.filter (rule: rule ? minimumReleaseAge)
-          (lib.importJSON ../../.github/renovate.json).packageRules
+        lib.filter (rule: rule ? minimumReleaseAge) (lib.importJSON ../lib/renovate-rules.json).packageRules
       );
+      public = lib.importJSON ../../.github/renovate.json;
     in
     {
       testSizes.checks =
@@ -66,21 +71,31 @@
         .${system} or { };
       checks.renovate-config =
         assert lib.assertMsg (lib.sort lib.lessThan aged == shellPins)
-          "renovate-config: .github/renovate.json ages ${toString aged}, but the dev shell's pinned packages are ${toString shellPins}";
+          "renovate-config: modules/lib/renovate-rules.json ages ${toString aged}, but the dev shell's pinned packages are ${toString shellPins}";
+        assert lib.assertMsg
+          (
+            removeAttrs public [
+              "$schema"
+              "description"
+            ] == {
+              enabled = false;
+            }
+          )
+          "renovate-config: .github/renovate.json must hold enabled = false, a description and the schema, and nothing else";
         pkgs.runCommand "renovate-config"
           {
             nativeBuildInputs = [ pkgs.renovate ];
-            passthru.meta.description = "Validate .github/renovate.json against the renovate config schema";
+            passthru.meta.description = "Validate modules/lib/renovate-rules.json against the renovate config schema";
           }
           ''
             mkdir -p .github
-            cp ${../../.github/renovate.json} .github/renovate.json
+            cp ${../lib/renovate-rules.json} .github/renovate.json
 
             # The validator writes nothing, but node tooling resolves $HOME.
             export HOME="$PWD/home"
             mkdir -p "$HOME"
 
-            echo "Validating .github/renovate.json with renovate ${pkgs.renovate.version}..."
+            echo "Validating modules/lib/renovate-rules.json with renovate ${pkgs.renovate.version}..."
             renovate-config-validator --strict
 
             echo "OK: renovate config is schema-valid (semantics are not checked)"

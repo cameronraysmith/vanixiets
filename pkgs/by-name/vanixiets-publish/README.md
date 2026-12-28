@@ -11,7 +11,10 @@ just rebuild-join [--no-restack] <join>
 The recipes run the apps as of `origin/main`, `nix run ".?rev=$(git rev-parse origin/main)#publish" -- …` (and `#rebuild-join`), because `nix run .#publish` evaluates the flake from the shared working tree, where another session's half-written uncommitted file can break evaluation.
 Run `jj git fetch` first when `origin/main` may be stale.
 
-`publish` runs in the checkout, in this order:
+`publish` refuses with `LANDS_IN_ORBIFOLD` where `origin` is `cameronraysmith/vanixiets`: that repository is written from `sciexp/orbifold`, so a change is made below `platform/vanixiets` there and proposed with `just commits propose`.
+`--print-body` and `rebuild-join` work as before.
+
+With another `origin`, `publish` runs in the checkout, in this order:
 
 1. It fetches, and when the change's parent is on `main` and `main@origin` has moved, it rebases the change onto `main@origin`; a branch already on the remote is never rebased.
 2. It stops when a commit of the change beyond `main@origin` has a conflict.
@@ -45,7 +48,7 @@ Run `jj git fetch` first when `origin/main` may be stale.
    In that last case it prints `CHECK_FAILED <name> <url>` for each such check, disables auto-merge with `gh pr merge --disable-auto` so the queue does not take the pull request later, and exits 1.
    Skipped and neutral checks are not failures, and `--wait` gives up after three hours.
 
-A stop prints its reason (`CHANGE_UNRESOLVED`, `CONFLICT`, `SIGN_FAILED`, `SECRET_FOUND`, `SECRET_SCAN_FAILED`, `FOREIGN_REFERENCE`, `COMMENT_GATE_BLOCKED`, `COMMENT_GATE_FAILED`, `PROSE_GATE_BLOCKED`, `PROSE_GATE_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `PUSH_MISMATCH`, and with `--wait` `CLOSED`, `CHECK_FAILED`, `NOT_MERGED`) on standard error and exits 1.
+A stop prints its reason (`LANDS_IN_ORBIFOLD`, `CHANGE_UNRESOLVED`, `CONFLICT`, `SIGN_FAILED`, `SECRET_FOUND`, `SECRET_SCAN_FAILED`, `FOREIGN_REFERENCE`, `COMMENT_GATE_BLOCKED`, `COMMENT_GATE_FAILED`, `PROSE_GATE_BLOCKED`, `PROSE_GATE_FAILED`, `CHANGED`, `NOT_FAST_FORWARD`, `PUSH_MISMATCH`, and with `--wait` `CLOSED`, `CHECK_FAILED`, `NOT_MERGED`) on standard error and exits 1.
 
 `rebuild-join <join>` takes the join's change id and, under the lock, fetches and then:
 
