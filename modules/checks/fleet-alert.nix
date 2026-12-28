@@ -26,6 +26,9 @@
 #   of the quota, and must fail on the mutant datasetQuotaThreshold; over
 #   the probes' worker age for NixDaemonWorkerStuck, which must fire
 #   once it passes 4 h, and must fail on the mutant workerStuckThreshold;
+#   over start-up-probe's series for RestartChangesSystem, which must fire
+#   after 20 min of 1 and not after 19, and must fail on the mutant
+#   startUpSoon;
 #   over one failed unit on hosts that notify it and hosts that do not for
 #   SystemdUnitFailed, which must fire on the second only, and must fail on
 #   the mutants notifiedAnywhere and unlistedHostIgnored; over one failed
@@ -1240,6 +1243,65 @@
           .expr) (builtins.toJSON "nix_daemon_busy_worker_age_seconds > 14460") rules.yaml
       );
 
+      # The series is 1 for 19 minutes on one host, all the time on another,
+      # and never on a third.
+      startUpTest =
+        rulesFile:
+        let
+          at = minutes: hosts: {
+            eval_time = "${toString minutes}m";
+            alertname = "RestartChangesSystem";
+            exp_alerts = map (host: {
+              exp_labels = {
+                host_name = host;
+                job = "node";
+                severity = "warning";
+              };
+              exp_annotations = (ruleNamed "RestartChangesSystem").annotations;
+            }) hosts;
+          };
+        in
+        pkgs.writeText "fleet-alert-start-up-test.yaml" (
+          builtins.toJSON {
+            rule_files = [ "${rulesFile}" ];
+            evaluation_interval = "1m";
+            tests = [
+              {
+                interval = "1m";
+                input_series =
+                  lib.mapAttrsToList
+                    (host: values: {
+                      series = ''vanixiets_restart_changes_system{host_name="${host}",job="node"}'';
+                      inherit values;
+                    })
+                    {
+                      cinnabar = "1x18 0x20";
+                      magnetite = "1x40";
+                      pyrite = "0x40";
+                    };
+                alert_rule_test = [
+                  (at 19 [ ])
+                  (at 20 [ "magnetite" ])
+                  (at 40 [ "magnetite" ])
+                ];
+              }
+            ];
+          }
+        );
+      startUpSoonYaml = pkgs.writeText "fleet-alert-rules-start-up-soon.yaml" (
+        builtins.toJSON {
+          groups = map (
+            g:
+            g
+            // {
+              rules = map (
+                r: r // lib.optionalAttrs (r.alert == "RestartChangesSystem") { for = "10m"; }
+              ) g.rules;
+            }
+          ) (builtins.fromJSON (tableOf { }).yaml).groups;
+        }
+      );
+
       # The rules hold their dates as constants, so the test reads no series
       # and moves the clock instead: day n is n days after 1970-01-01.
       secretEndsRulesYaml = pkgs.writeText "fleet-alert-secret-ends-rules.yaml" secretEndsYaml;
@@ -1826,6 +1888,12 @@
                   test = workerStuckTest;
                   name = "workerStuckThreshold";
                   mutant = workerStuckThresholdYaml;
+                }
+                {
+                  alert = "RestartChangesSystem";
+                  test = startUpTest;
+                  name = "startUpSoon";
+                  mutant = startUpSoonYaml;
                 }
               ]
             }

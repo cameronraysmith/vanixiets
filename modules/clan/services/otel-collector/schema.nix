@@ -141,6 +141,10 @@
       # flake.modules.nixos.nix-daemon-probe on every host running the
       # daemon (flake.lib.nixDaemonWorkers).
       "nix_daemon_busy_worker_age_seconds"
+      # Whether a restart would change the running system, which
+      # RestartChangesSystem reads: written to the textfile collector by
+      # flake.modules.nixos.start-up-probe on every NixOS host.
+      config.flake.lib.startUpProbe.seriesName
       # GitHub's last accepted delivery to the merge queue, which
       # MergeQueueDeaf reads: written to the textfile collector by
       # flake.modules.nixos.queue-delivery-probe on magnetite.
