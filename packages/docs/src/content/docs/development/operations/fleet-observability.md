@@ -910,7 +910,11 @@ A stopped or unloaded envelope posts nothing itself; `LaunchdJobNotRunning` repo
 launchd restarts a kept-alive job about 10 s after it exits and keeps the abnormal exit as the job's last one while it runs, so `LaunchdJobFailed` counts that exit only while the job's launch count rose in the last 30 minutes.
 A crash therefore fires 5 minutes after the relaunch and resolves about 35 minutes after it, with no action needed; a job that stays down is reported by `LaunchdJobNotRunning`, and one that relaunches more than 5 times in 15 minutes by `LaunchdJobRestartLoop`.
 Read the cause, `sudo launchctl print system/org.nixos.<label>` for `last exit code`, `last exit reason` and `last terminating signal`, and the job's log, and fix it if it will recur.
-On stibnite on 2026-11-08 at 03:13:49Z, an activation that changed only `/etc/nix/nix.conf` sent `SIGHUP` to `org.nixos.nix-daemon`, and nix 2.35.3 aborted on its way out (NixOS/nix#16517), leaving `last terminating signal = Abort trap: 6`; until a nix release with that fix reaches nixpkgs, any activation that changes `nix.conf` can raise this alert once for the daemon.
+On stibnite on 2026-11-08 at 03:13:49Z, an activation that changed only `/etc/nix/nix.conf` sent `SIGHUP` to `org.nixos.nix-daemon`, and nix 2.35.3 aborted on its way out (NixOS/nix#16517), leaving `last terminating signal = Abort trap: 6`.
+Until a nix release with that fix reaches nixpkgs, any activation that changes `nix.conf` can do this to the daemon.
+
+A job that the activation of a new system restarted raises no alert: for 35 minutes after the activation, `LaunchdJobFailed` leaves out a kept-alive job that was launched once and runs.
+A job that stays down or is launched again raises the alert without that delay, and one that crashes later than 10 minutes after the activation raises it when the 35 minutes are over.
 
 To clear the alert sooner, restart the job so that its last exit is a clean one:
 

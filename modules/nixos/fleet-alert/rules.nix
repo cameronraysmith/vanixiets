@@ -245,6 +245,7 @@ in
       mayBeAbsent = {
         vanixiets_zfs_dataset_used_bytes = "zpool-probe writes it only for a dataset with a quota of its own, and the host table does not say which hosts set one";
         vanixiets_zfs_dataset_quota_bytes = "as vanixiets_zfs_dataset_used_bytes";
+        vanixiets_activation_timestamp_seconds = "without it LaunchdJobFailed also tells of the restarts an activation makes, and misses nothing";
         vanixiets_postgresql_collation_drift = "the host table does not say which hosts run PostgreSQL";
         vanixiets_postgresql_backup_last_success_timestamp_seconds = "the host table does not say which hosts back up PostgreSQL";
         vanixiets_omnigraph_graphs = "omnigraph-probe leaves it out while omnigraph-server does not answer, which vanixiets_omnigraph_ready reports as 0";
@@ -502,7 +503,15 @@ in
         }} == 1''
       );
       # The first arms judge a job by its last exit alone; the second, over
-      # the kept-alive jobs, only while the job's launch count rose.
+      # the kept-alive jobs, only while the job's launch count rose. An
+      # activation restarts such jobs, some of which leave a bad exit, so for
+      # 35 min after it a job that was launched once and runs is left out.
+      # That is 5 min longer than a launch counts, so a restart up to 10 min
+      # after the activation has no 5 min left in which to fire; a crash later
+      # than that does, once the 35 min are over. The `or` gives a Mac that
+      # has not reported an activation the time 0: GreptimeDB refuses to join
+      # on a series no host has ever sent, and one refused query freezes
+      # every rule on the database.
       jobFailedExpr =
         let
           labelsOf = map (unit: "org.nixos.${unit}");
@@ -519,6 +528,7 @@ in
               )
             }"''
           );
+          restartedOnce = ''launchd_job_state{launchd_state="running"} == 1 and on (host_name, launchd_label) (launchd_job_runs_total - min_over_time(launchd_job_runs_total[30m]) < 2) and on (host_name) (time() - (max by (host_name) (vanixiets_activation_timestamp_seconds) or max by (host_name) (launchd_job_state) * 0) < 2100)'';
           relaunched = exits (
             units:
             ''launchd_label=~"${keptAlive}"${
@@ -526,7 +536,7 @@ in
             }''
           );
         in
-        "${byExit} or ((${relaunched}) and on (host_name, launchd_label) increase(launchd_job_runs_total[30m]) > 0)";
+        "${byExit} or ((${relaunched}) and on (host_name, launchd_label) increase(launchd_job_runs_total[30m]) > 0 unless on (host_name, launchd_label) (${restartedOnce}))";
 
       # A window opens on one ISO weekday, or on every day with `daily`.
       rule =
@@ -681,6 +691,7 @@ in
           presence = map (presence darwinHosts) [
             "launchd_job_last_exit_code"
             "launchd_job_runs_total"
+            "launchd_job_state"
           ];
         }
         {

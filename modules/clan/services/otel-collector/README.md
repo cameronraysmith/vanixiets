@@ -471,6 +471,9 @@ A label answered `Could not find service` is written in state `unloaded` with no
 From the second it writes smartctl_exporter's eight names under that exporter's `# TYPE`s into `smartctl.prom`, so the store gives stibnite's SMART series the `_total` names pyrite's carry.
 From the memory reads it writes into `memory.prom`, kept by `schema.darwinNodeExporterKeep`, the series the darwin memory scraper does not report: `vanixiets_memory_pressure_level`, the kernel's level as sysctl gives it (1 normal, 2 warning, 4 critical); `vanixiets_swapouts_total`, vm_stat's `Swapouts`; `vanixiets_compressor_bytes`, vm_stat's `Pages occupied by compressor` times the page size its header names; and `vanixiets_swap_used_bytes`, the `used` of `vm.swapusage`, which sysctl prints in MiB to two decimals.
 From the daemon's `pid` in launchctl's reply and the ps listing it writes `nix_daemon_busy_worker_age_seconds` into `nix-daemon.prom`, kept by `schema.darwinNodeExporterKeep`, with the NixOS probe's parser (`flake.lib.nixDaemonWorkers`); it reads the pid but does not write it.
+
+From the time of the link `/run/current-system` the probe writes `vanixiets_activation_timestamp_seconds`, when the Mac last activated a system, into `activation.prom`.
+
 A reply it cannot parse writes no series of its own.
 Each file is written to a temporary name in the textfile directory and renamed.
 The parser's fixtures under `modules/checks/otel-collector-darwin/launchctl/` are `launchctl print` replies recorded on stibnite at macOS 26.7.1 with their `environment` blocks removed, beside `smartctl-disk0.json` and the expected `.prom` files under `expected/`.

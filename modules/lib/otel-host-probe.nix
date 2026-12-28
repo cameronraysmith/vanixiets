@@ -1,6 +1,7 @@
 # flake.lib.otelHostProbe pkgs { labels; devices; ownerAliases; textfileDir;
 # launchctl ? "/bin/launchctl"; sysctl ? "/usr/sbin/sysctl";
-# vmStat ? "/usr/bin/vm_stat"; ps ? "/bin/ps"; }: the darwin probe (ADR-003 items 23, 24;
+# vmStat ? "/usr/bin/vm_stat"; ps ? "/bin/ps";
+# currentSystem ? "/run/current-system"; }: the darwin probe (ADR-003 items 23, 24;
 # design D4), run every 60 s as _prometheus-node-exporter. For each label it
 # runs exactly `launchctl print system/<label>` and writes launchd_job_state,
 # launchd_job_last_exit_code and launchd_job_runs_total (ADR-004:95); for each
@@ -23,6 +24,9 @@
 # nix_daemon_busy_worker_age_seconds into nix-daemon.prom
 # (flake.lib.nixDaemonWorkers), reading the daemon's pid but never writing it.
 #
+# When the host last activated a system, the time of the link currentSystem,
+# goes into activation.prom, for LaunchdJobFailed.
+#
 # Each file is written to a temporary name in the textfile directory and
 # renamed, so node_exporter never reads half a file.
 # checks.x86_64-linux.otel-collector-darwin replaces
@@ -40,6 +44,7 @@
       sysctl ? "/usr/sbin/sysctl",
       vmStat ? "/usr/bin/vm_stat",
       ps ? "/bin/ps",
+      currentSystem ? "/run/current-system",
     }:
     pkgs.writeShellApplication {
       name = "otel-host-probe";
@@ -151,6 +156,10 @@
           emit vanixiets_swap_used_bytes gauge "Swap in use, to the 0.01 MiB sysctl prints." "$swap"
         } > "$dir/.memory.prom.$$"
         mv -f "$dir/.memory.prom.$$" "$dir/memory.prom"
+        # mutant: activationOfTarget
+        activated=$(stat -c %Y ${currentSystem} 2>&1 || true)
+        emit vanixiets_activation_timestamp_seconds gauge "When the host last activated a system." "$activated" > "$dir/.activation.prom.$$"
+        mv -f "$dir/.activation.prom.$$" "$dir/activation.prom"
         ${launchctl} print system/org.nixos.nix-daemon > "$tmp/out" 2>&1 || true
         daemon=$(field pid)
         if ! ${ps} ${config.flake.lib.nixDaemonWorkers.psArgs} | awk -v daemon="$daemon" ${lib.escapeShellArg config.flake.lib.nixDaemonWorkers.awk} > "$dir/.nix-daemon.prom.$$"; then

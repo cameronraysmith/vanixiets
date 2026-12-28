@@ -1,0 +1,3 @@
+# HELP vanixiets_activation_timestamp_seconds When the host last activated a system.
+# TYPE vanixiets_activation_timestamp_seconds gauge
+vanixiets_activation_timestamp_seconds 1797099960

@@ -68,6 +68,10 @@
 # days, with their labels, and those whose date has come, and with no date
 # registered it answers both with no series.
 #
+# LaunchdJobFailed, in PromQL: a job that an activation restarted raises no
+# alert, and the store answers the rule also before any Mac has sent the
+# time of an activation; without the rule's fallback it refuses the query.
+#
 # Every SQL rule of the table, over the fixtures' names and thresholds: the
 # store's plan for it reads no table in PerSeries partitions, which this
 # store version takes for whole groups where they are parts. A control query
@@ -1205,16 +1209,23 @@ in
             NO_SECRET_RULES = json.loads(${builtins.toJSON (builtins.toJSON (secretRulesOver { }))})
 
 
-            def prom(query):
-                """The series of an instant query, as the evaluator asks it."""
+            def ask(query, fail="--fail-with-body"):
+                """The series of an instant query, as the evaluator asks it; with fail empty the store's answer as text."""
                 cmd = [
-                    "curl", "-sS", "--fail-with-body", "-u", f"regulator:{PASSWORDS['regulator']}",
+                    "curl", "-sS", *([fail] if fail else []), "-u", f"regulator:{PASSWORDS['regulator']}",
                     "--header", "x-greptime-db-name: fleet", "--get", "--data-urlencode", f"query={query}",
                     "http://127.0.0.1:4000/v1/prometheus/api/v1/query",
                 ]
-                answer = json.loads(store.succeed(shlex.join(cmd)))
+                text = store.succeed(shlex.join(cmd))
+                if not fail:
+                    return text
+                answer = json.loads(text)
                 assert answer["status"] == "success" and answer["data"]["resultType"] == "vector", answer
-                return sorted((r["metric"]["secret"], r["metric"]["ends"], float(r["value"][1])) for r in answer["data"]["result"])
+                return answer["data"]["result"]
+
+
+            def prom(query):
+                return sorted((r["metric"]["secret"], r["metric"]["ends"], float(r["value"][1])) for r in ask(query))
 
 
             with subtest("the secret end date rules return the secrets whose dates are within 14 days or have come"):
@@ -1236,6 +1247,56 @@ in
                 assert ended == [("vars:fx-passed", "2030-01-01", 2.0)], ended
                 for alert, query in NO_SECRET_RULES.items():
                     assert prom(query) == [], f"{alert} returns a series with no date registered"
+
+            with subtest("LaunchdJobFailed is answered before any Mac has told when it was activated"):
+                JOB_FAILED = json.loads(${
+                  builtins.toJSON (
+                    builtins.toJSON (ruleIn "LaunchdJobFailed" (self.lib.fleetAlertRules { inherit lib; }).rules).expr
+                  )
+                })
+                JOB = "org.nixos.nix-daemon"
+                for table, more in (("last_exit_code", ""), ("runs_total", ""), ("state", ", launchd_state")):
+                    columns = "host_name, launchd_label" + more
+                    fields = ", ".join(f"{name} STRING" for name in columns.split(", "))
+                    sql(
+                        "admin",
+                        f"CREATE TABLE launchd_job_{table} ({fields}, greptime_value DOUBLE, "
+                        f"greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY ({columns}))",
+                        "fleet",
+                    )
+                # Launched again 10 min ago after an abnormal exit; one runs since.
+                for host, runs_now in (("fx-restarted", 1), ("fx-down", 0)):
+                    for minutes in range(20, -1, -1):
+                        after = minutes <= 10
+                        for table, labels, value in (
+                            ("last_exit_code", f"'{host}', '{JOB}'", -1 if after else 0),
+                            ("runs_total", f"'{host}', '{JOB}'", 2 if after else 1),
+                            ("state", f"'{host}', '{JOB}', 'running'", runs_now if after else 1),
+                        ):
+                            sql("admin", f"INSERT INTO launchd_job_{table} VALUES ({labels}, {value}, '{at(minutes * 60)}')", "fleet")
+
+                def failed_jobs(query):
+                    return [r["metric"]["host_name"] for r in ask(query)]
+
+                assert sorted(failed_jobs(JOB_FAILED)) == ["fx-down", "fx-restarted"], failed_jobs(JOB_FAILED)
+                fallback = " or max by (host_name) (launchd_job_state) * 0"
+                assert fallback in JOB_FAILED, "mutant noFallback found nothing to replace"
+                refused = ask(JOB_FAILED.replace(fallback, ""), "")
+                assert "different column sets" in refused, refused
+                print(f"mutant noFallback rejected: {refused}", flush=True)
+                sql(
+                    "admin",
+                    "CREATE TABLE vanixiets_activation_timestamp_seconds (host_name STRING, greptime_value DOUBLE, "
+                    "greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY (host_name))",
+                    "fleet",
+                )
+                for host in ("fx-restarted", "fx-down"):
+                    sql(
+                        "admin",
+                        f"INSERT INTO vanixiets_activation_timestamp_seconds SELECT '{host}', date_part('epoch', now()) - 660, now()",
+                        "fleet",
+                    )
+                assert failed_jobs(JOB_FAILED) == ["fx-down"], failed_jobs(JOB_FAILED)
 
             SQL_RULES = json.loads(${builtins.toJSON (builtins.toJSON sqlRules)})
             PER_SERIES = '"distribution":"PerSeries"'

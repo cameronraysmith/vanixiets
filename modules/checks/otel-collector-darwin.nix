@@ -332,6 +332,15 @@
           lib.any (
             c: c.action == "keep" && builtins.match c.regex "nix_daemon_busy_worker_age_seconds" != null
           ) node.metric_relabel_configs;
+        darwinActivationKept =
+          let
+            node = lib.findFirst (
+              j: j.job_name == "node"
+            ) null i.r.agent.receivers.prometheus.config.scrape_configs;
+          in
+          lib.any (
+            c: c.action == "keep" && builtins.match c.regex "vanixiets_activation_timestamp_seconds" != null
+          ) node.metric_relabel_configs;
         limitersAsDeclared =
           let
             limiter = mibs: {
@@ -925,6 +934,7 @@
             sysctl = "${sysctlStub (c.memory or "normal")}";
             vmStat = "${vmStatStub}";
             ps = "${psStub (c.ps or "darwin-idle")}";
+            currentSystem = "@TEXTFILE@.system";
           };
       memoryCase = level: {
         labels = [ ];
@@ -969,6 +979,12 @@
           devices = [ "disk0" ];
           file = "smartctl.prom";
           expected = "smartctl.prom";
+        };
+        activation = {
+          labels = [ ];
+          devices = [ ];
+          file = "activation.prom";
+          expected = "activation.prom";
         };
         memoryNormal = memoryCase "normal";
         memoryWarning = memoryCase "warning";
@@ -1019,6 +1035,10 @@
           case = "memoryNormal";
           to = "[[ $pages =~ ^[0-9]+$ ]] && compressor=$pages";
         };
+        activationOfTarget = {
+          case = "activation";
+          to = ''activated=$(stat -L -c %Y "$dir.system" 2>&1 || true)'';
+        };
         swapInMiB = {
           case = "memoryNormal";
           to = ''swap=$(awk -v v="$used" 'BEGIN { if (v ~ /^[0-9]+([.][0-9]+)?M$/) printf "%.0f", substr(v, 1, length(v) - 1) }')'';
@@ -1067,10 +1087,12 @@
       probeCaseScript = name: c: script: ''
         d=$(mktemp -d)
         sed "s|@TEXTFILE@|$d|g" ${script} > "$d.sh"
+        ln -s "$d.sh" "$d.system"
+        touch -h -d @1797099960 "$d.system"
         if ! bash "$d.sh" > "$d.out" 2>&1; then cat "$d.out" >&2; echo "probe case ${name}: the probe exited non-zero" >&2; return 2; fi
         ${
           if c.file == null then
-            ''[ "$(ls -A "$d" | sort | tr '\n' ' ')" = "launchd.prom memory.prom nix-daemon.prom smartctl.prom " ] || { ls -la "$d" >&2; return 1; }''
+            ''[ "$(ls -A "$d" | sort | tr '\n' ' ')" = "activation.prom launchd.prom memory.prom nix-daemon.prom smartctl.prom " ] || { ls -la "$d" >&2; return 1; }''
           else
             ''
               diff -u ${fixtures}/expected/${c.expected} "$d/${c.file}" >&2 || return 1

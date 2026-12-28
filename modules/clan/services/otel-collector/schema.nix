@@ -254,6 +254,7 @@
       "vanixiets_compressor_bytes"
       "vanixiets_swap_used_bytes"
       "nix_daemon_busy_worker_age_seconds"
+      "vanixiets_activation_timestamp_seconds"
     ];
 
     # ADR-004:121's launchd allow-list, by label, as glob patterns; each

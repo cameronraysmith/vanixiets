@@ -835,6 +835,139 @@
           }
         );
 
+      # LaunchdJobFailed around an activation at minute 10, over nix-daemon on
+      # one host per case, its last exit -1 since its first relaunch.
+      activationTest =
+        rulesFile:
+        let
+          series = name: extra: host: values: {
+            series = "${name}{host_name=\"${host}\"${extra}}";
+            inherit values;
+          };
+          job = '',launchd_label="org.nixos.nix-daemon"'';
+          host =
+            name:
+            {
+              activated ? "-100000x9 600x80",
+              exit ? "0x9 -1x80",
+              runs,
+              running ? "1x90",
+            }:
+            [
+              (series "launchd_job_last_exit_code" job name exit)
+              (series "launchd_job_runs_total" job name runs)
+              (series "launchd_job_state" ''${job},launchd_state="running"'' name running)
+            ]
+            ++ lib.optional (activated != null) (
+              series "vanixiets_activation_timestamp_seconds" "" name activated
+            );
+          at = minutes: hosts: {
+            eval_time = "${toString minutes}m";
+            alertname = "LaunchdJobFailed";
+            exp_alerts = map (name: {
+              exp_labels = {
+                host_name = name;
+                launchd_label = "org.nixos.nix-daemon";
+                severity = "warning";
+              };
+              exp_annotations = (ruleNamed "LaunchdJobFailed").annotations;
+            }) hosts;
+          };
+        in
+        pkgs.writeText "fleet-alert-activation-test.yaml" (
+          builtins.toJSON {
+            rule_files = [ "${rulesFile}" ];
+            evaluation_interval = "1m";
+            tests = [
+              {
+                interval = "1m";
+                input_series = lib.concatLists (
+                  lib.mapAttrsToList host {
+                    restarted.runs = "1x9 2x80";
+                    # Seen by the probe 9 min after the activation.
+                    restarted-late = {
+                      runs = "1x18 2x71";
+                      exit = "0x18 -1x71";
+                    };
+                    reloaded.runs = "40x9 1x80";
+                    down = {
+                      runs = "1x9 2x80";
+                      running = "1x9 0x80";
+                    };
+                    failing.runs = "1x9 2+1x80";
+                    crashed-later = {
+                      runs = "1x23 2x66";
+                      exit = "0x23 -1x66";
+                    };
+                    not-activated = {
+                      activated = "-100000x90";
+                      runs = "1x9 2x80";
+                    };
+                    # Past minute 35, since the test's clock begins at 0,
+                    # the time that stands for no activation.
+                    no-time = {
+                      activated = null;
+                      runs = "1x39 2x50";
+                      exit = "0x39 -1x50";
+                    };
+                  }
+                );
+                alert_rule_test = [
+                  (at 14 [ ])
+                  (at 16 [
+                    "down"
+                    "failing"
+                    "not-activated"
+                  ])
+                  (at 30 [
+                    "down"
+                    "failing"
+                    "not-activated"
+                  ])
+                  (at 48 [
+                    "failing"
+                    "no-time"
+                  ])
+                  (at 51 [
+                    "crashed-later"
+                    "failing"
+                    "no-time"
+                  ])
+                ];
+              }
+            ];
+          }
+        );
+      activationMutants =
+        lib.mapAttrs
+          (
+            name:
+            { from, to }:
+            pkgs.writeText "fleet-alert-rules-${name}.yaml" (mutateText name from to rules.yaml)
+          )
+          {
+            activationTold = {
+              from = " < 2100";
+              to = " < 0";
+            };
+            activationForgetsLateRestart = {
+              from = " < 2100";
+              to = " < 1500";
+            };
+            activationHidesStopped = {
+              from = lib.escape [ "\"" ] ''launchd_job_state{launchd_state="running"} == 1 and on'';
+              to = lib.escape [ "\"" ] ''launchd_job_state{launchd_state="running"} >= 0 and on'';
+            };
+            activationHidesFailing = {
+              from = "[30m]) < 2)";
+              to = "[30m]) < 2000)";
+            };
+            activationNotAsked = {
+              from = " * 0) < 2100";
+              to = " * 0) < 1e12";
+            };
+          };
+
       # PromQL's own semantics for the pool capacity rules over minute
       # samples of zpool-probe's series, which carry the scrape's job label
       # the rules' `max by` drops. magnetite's zroot is 0.70 allocated to
@@ -1571,6 +1704,17 @@
             echo "mutant windowOnly rejected"
             promtool test rules ${unitFailedTest unitFailedYaml}
             promtool test rules ${jobFailedTest jobFailedYaml}
+            promtool test rules ${activationTest rulesYaml}
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: mutant: ''
+                if promtool test rules ${activationTest mutant} > ${name}.log 2>&1; then
+                  cat ${name}.log
+                  echo "FAIL: the activation test accepted the ${name} mutant" >&2
+                  exit 1
+                fi
+                echo "mutant ${name} rejected"
+              '') activationMutants
+            )}
             ${lib.concatMapStrings
               (c: ''
                 if promtool test rules ${c.test c.mutant} > ${c.name}.log 2>&1; then
@@ -4932,7 +5076,7 @@
           exits = matchers: ''launchd_job_last_exit_code[{]host_name[=!]~"[^"]*", ${matchers}[}] != 0'';
           byExit = joined (exits ''launchd_label!~"[^"]*"'');
           keptAlive = joined (exits ''launchd_label=~"[^"]*"(, launchd_label!~"[^"]*")?'');
-          m = builtins.match "${byExit}( or [(][(]${keptAlive}[)] and on [(]host_name, launchd_label[)] increase[(]launchd_job_runs_total[[]([0-9]+)m[]][)] > 0[)])?" expr;
+          m = builtins.match "${byExit}( or [(][(]${keptAlive}[)] and on [(]host_name, launchd_label[)] increase[(]launchd_job_runs_total[[]([0-9]+)m[]][)] > 0( unless .*)?[)])?" expr;
           onStibnite =
             matchers:
             let
@@ -4955,7 +5099,7 @@
                 {
                   kept = builtins.elemAt kept 0;
                   notified = builtins.elemAt kept 1;
-                  window = lib.toInt (lib.last m);
+                  window = lib.toInt (lib.elemAt m (lib.length m - 2));
                 };
           };
       # The store's answer to that expression at minute n over the probe's
@@ -4997,7 +5141,7 @@
         ];
 
       darwinSignalMissing = {
-        name = "darwinSignalMissing: stibnite reporting host memory with no launchd_job_state and no nix_daemon_busy_worker_age_seconds for 30 min, the other launchd selectors present, raises one RuleSignalMissing each for LaunchdJobNotRunning, GarbageCollectionOverrun and NixDaemonWorkerStuck";
+        name = "darwinSignalMissing: stibnite reporting host memory with no launchd_job_state and no nix_daemon_busy_worker_age_seconds for 30 min, the other launchd selectors present, raises RuleSignalMissing for the four rules that read them, in one post";
         steps = map (
           n:
           onStibnite {
@@ -5008,17 +5152,12 @@
             ];
           }
         ) (lib.range 0 7);
-        expect = [
-          "6 [FIRING] RuleSignalMissing default"
-          "6 [FIRING] RuleSignalMissing default"
-          "6 [FIRING] RuleSignalMissing default"
-        ];
+        expect = [ "6 [FIRING] RuleSignalMissing (4) default" ];
         messages = [
-          "rule=LaunchdJobNotRunning"
-          "rule=GarbageCollectionOverrun"
-          "rule=NixDaemonWorkerStuck"
-          "selector=${fixtures.selectors.LaunchdJobNotRunning}"
-          "selector=nix_daemon_busy_worker_age_seconds"
+          "LaunchdJobNotRunning ${fixtures.selectors.LaunchdJobNotRunning}: 0"
+          "LaunchdJobFailed ${fixtures.selectors.LaunchdJobNotRunning}: 0"
+          "GarbageCollectionOverrun ${fixtures.selectors.LaunchdJobNotRunning}: 0"
+          "NixDaemonWorkerStuck nix_daemon_busy_worker_age_seconds: 0"
         ];
       };
       # The probe's four launchd_job_state series for one label in one state
