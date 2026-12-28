@@ -594,10 +594,11 @@ From a build's attribute rows it writes the repository and the commit onto `ci_b
 
 ### Releases
 
-`checks.x86_64-linux.release-record-rehearsal` runs `release-record`, the program that records the releases on `deploy` and the branch's head for the telemetry store, against a local repository: no `deploy` branch, two releases under an unsigned head, a head signed by a key that is not a steering key, a signed commit that names no `main` commit, a branch on which nothing verifies, a head that holds all of `main`, and an outage shorter and longer than an hour.
+`checks.x86_64-linux.release-record-rehearsal` runs `release-record` against a local repository. That program records the releases on `deploy` and the branch's head for the telemetry store. The first cases are no `deploy` branch, and two releases under an unsigned head. Three more are a head signed by a key that is not a steering key, a signed commit that names no `main` commit, and a branch on which nothing verifies. The last are a head that holds all of `main`, and an outage shorter and longer than an hour.
 Each mutant must fail exactly the cases listed for it.
 Its output, that repository with throwaway keys, is what `devloop-ingest`'s `releaseRecord` case collects.
-The rules that read the two tables are bounded for the store's 512 MiB per query: `release` gains one row per release and is read whole, `deploy_head` gains 96 rows a day and is read for 30 days by `DeployHeadUnverified` and for one day by `ReleaseAwaited`.
+
+The rules that read the two tables are bounded for the store's 512 MiB per query. `release` gains one row per release and is read whole. `deploy_head` gains 96 rows a day and is read for 30 days by `DeployHeadUnverified` and for one day by `ReleaseAwaited`.
 
 ### Login record
 
@@ -663,7 +664,12 @@ The judge also requires the activation to read the previous system before anythi
 On darwin `preActivation` reads it before launchd reloads nix-darwin's `activate-system`, which links `/run/current-system` to the already updated profile, so a later read would record the new closure as the previous one.
 On darwin the record must also be the last `postActivation` snippet, with only blank or comment lines between it and the relink.
 `checks.x86_64-linux.deploy-record-order` runs that judge over fixtures and its mutants, and runs the record script with and without the earlier read and with a system profile link that does or does not resolve to the activated system (the line's `generation`).
-Every line reaches the file through `deploy-record-append` (`pkgs/by-name/deploy-record-append`, installed on every host), which holds `/var/log/deploy-record.jsonl.lock`, takes a `kind` and stamps `ts` at millisecond precision, 1 ms after the last line's when the clock is not later, because `devloop.deploy_record` keeps one row per host and timestamp; the same check runs it under a frozen clock, and while another process holds the lock, which it waits for, saying so once on stderr.
+
+Every line reaches the file through `deploy-record-append` (`pkgs/by-name/deploy-record-append`), which is installed on every host.
+It holds `/var/log/deploy-record.jsonl.lock`, takes a `kind` and stamps `ts` at millisecond precision.
+When the clock is not later than the last line's `ts`, it stamps 1 ms after that, because `devloop.deploy_record` keeps one row per host and timestamp.
+The same check runs it under a frozen clock, and while another process holds the lock, which it waits for, saying so once on stderr.
+
 A line written before `kind` existed is an activation. Readers take the newest line carrying a `closure` (`flake.lib.deployRecordNewestClosure`), not the last line.
 
 ### Who may reach a web service
@@ -973,7 +979,8 @@ It posts a test when one of these is true:
 It also posts any other test that the run recorded within 8 days but that has no such record in 15, once its first record is 7 days old.
 A darwin clone test's run would be recorded from stibnite (none has run).
 Neither rule sees an on-demand `vmTests` run, and a lost record of a non-enormous test goes undetected.
-So a week in which the weekly run does not happen or its records do not reach the store, as when Pyrite is off or off the mesh, shows only as `EnormousTestStale`, and only for the enormous tests, never for all the others at once.
+So in a week in which the weekly run does not happen or its records do not reach the store, as when Pyrite is off or off the mesh, only `EnormousTestStale` shows it.
+It does so only for the enormous tests, never for all the others at once.
 
 ### Mutants
 
