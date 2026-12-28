@@ -51,5 +51,5 @@ dependencies:
     # The commit is pinned here only; Nix downloads it in apm-deps. It must equal
     # pkgs.playwright-cli.src.rev (structure-release-alignment-playwright-cli).
     - git: microsoft/playwright-cli
-      ref: 74354ecc7a43da16d91a9bc54fa8db8283a3fcf5
+      ref: 0a808078d96496cf2a8fa725143c870354f63cda
       skills: [playwright-cli]
