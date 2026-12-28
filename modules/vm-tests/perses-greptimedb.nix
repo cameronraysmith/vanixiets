@@ -142,6 +142,7 @@
                   "never"
                   "new"
                   "other"
+                  "same"
                   "silent"
                   "turn"
                 ];

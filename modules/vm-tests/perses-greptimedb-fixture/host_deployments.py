@@ -21,10 +21,21 @@ HD_DEPLOYS = (
     ("hd-late", "by_hand", HD_COMMITS[1], "s1", "yes", 49, None, "not_known", 49.1),
     ("hd-new", "release", HD_COMMITS[3], "s3", "yes", 0.75, 0.7, "healthy", 0.8),
     ("hd-other", "by_hand", HD_OTHER_COMMIT, "s9", "yes", 5, 4.9, "unhealthy", 5.1),
+    ("hd-same", "release", HD_COMMITS[1], "s1", "yes", 47.4, 47.3, "healthy", 47.5),
     ("hd-silent", "release", HD_COMMITS[1], "s1", "yes", 30, 29.9, "healthy", 30.1),
     ("hd-silent", "way_back", HD_COMMITS[1], "s1", "yes", 28, 27.9, "healthy", 28.1),
     ("hd-turn", "request", HD_COMMITS[2], "s2", "yes", 8, 7.9, "healthy", 8.1),
     ("hd-turn", "by_hand", HD_COMMITS[3], "s3", "no", None, 3, "refused", 3.1),
+)
+# host, kind, commit, closure, reason, at. Release 3 builds the system that
+# hd-same runs already, so its host agent activates nothing and records only
+# that it converged. The hold on hd-late names release 3 too, but nothing was
+# activated or converged under it.
+HD_RECORDS = (
+    ("hd-back", "rejected", HD_COMMITS[3], None, "unit demo failed", 0.4),
+    ("hd-late", "hold", HD_COMMITS[3], "s1", None, 0.6),
+    ("hd-same", "converged", HD_COMMITS[1], "s1", None, 47.3),
+    ("hd-same", "converged", HD_COMMITS[3], "s1", None, 0.7),
 )
 # host, rule, severity, fired at
 HD_EPISODES = (
@@ -48,7 +59,6 @@ HD_LOOKS = (
     ("deploy_record", "fleet-records", 0.5, 0.1, "complete"),
     ("deploy_record", "fleet-records", 0.05, 0.02, "failed"),
 )
-HD_REASON = "unit demo failed"
 HD_DAYS = 7
 
 
@@ -75,7 +85,11 @@ def deployments_fixture(now):
                 for i, (host, way, commit, closure, changed, activated, ended_at, ended, began) in enumerate(HD_DEPLOYS)
             ],
         ),
-        insert("deploy_record", "host kind commit reason ts", [(text("hd-back"), text("rejected"), text(HD_COMMITS[3]), text(HD_REASON), t(0.4))]),
+        insert(
+            "deploy_record",
+            "host kind commit closure reason ts",
+            [tuple(map(text, (host, kind, commit, closure, reason))) + (t(at),) for host, kind, commit, closure, reason, at in HD_RECORDS],
+        ),
         insert(
             "episode",
             "episode host rule severity fired_at",
@@ -153,7 +167,7 @@ def deployments_expected(now):
     def days(*counts):
         return [[end - (HD_DAYS - i) * DAY * 1000, count] for i, count in enumerate(counts)]
 
-    rolled_back = deploy(0.6, "hd-back", "automatic", "release 3", "yes", "rolled back", "12.0", HD_REASON)
+    rolled_back = deploy(0.6, "hd-back", "automatic", "release 3", "yes", "rolled back", "12.0", "unit demo failed")
     refused = deploy(3.1, "hd-turn", "manual", "release 3", "no", "refused", "6.0")
     unhealthy = deploy(5.1, "hd-other", "manual", f"main {HD_OTHER_COMMIT[:12]}", "yes", "unhealthy", "12.0")
     return {
@@ -173,22 +187,24 @@ def deployments_expected(now):
             [end, 0, "hd-never", *["unknown"] * 6, "over 30 days ago"],
             [end, 0, "hd-new", "yes", "no", "release 3", ny(0.8), "automatic", "healthy", ny(0.01)],
             [end, 0, "hd-other", "unknown", "unknown", "unknown", ny(5.1), "manual", "unhealthy", ny(0.01)],
+            [end, 0, "hd-same", "yes", "no", "release 3", ny(47.5), "automatic", "healthy", ny(0.01)],
             [end, 0, "hd-silent", "no", "unknown", "release 1", ny(28.1), "rollback", "not a deployment", ny(26)],
             [end, 0, "hd-turn", "no", "no", "release 2", ny(8.1), "requested by an agent", "healthy", ny(0.01)],
         ],
         "release/0": [[f"release 3, main {HD_COMMITS[3][:12]}", ny(1), f"2, oldest merged {ny(24)}", "a signed release", ny(0.1), 0, end]],
         "deploys_bad/0": [rolled_back, refused, unhealthy],
         # Days end at the hour of `now`: the last holds what began less than
-        # 24 hours ago, the one before 30.1 and 47.1, and the one before that
-        # 49.1 and 49.6.
-        "per_day/0": days(0, 0, 0, 0, 1, 2, 3),
+        # 24 hours ago, the one before 30.1, 47.1 and 47.5, and the one before
+        # that 49.1 and 49.6.
+        "per_day/0": days(0, 0, 0, 0, 1, 3, 3),
         "per_day/1": days(0, 0, 0, 0, 1, 0, 1),
         "per_day/2": days(0, 0, 0, 0, 0, 0, 1),
         # deployments, failed, alert, no alert, no data, blocked. Rules were
         # evaluated for 108 of the 120 minutes after hd-boot's and hd-turn's
         # deployment, for 102 after hd-late's and 90 after hd-back's first,
-        # and only partly after hd-silent's. After hd-laptop's, fleet-records
-        # read alert_event, but no evaluation is recorded.
+        # for 6 after hd-same's and only partly after hd-silent's. After
+        # hd-laptop's, the table `look` records only that fleet-records read
+        # alert_event.
         "after/0": [
             [end, 0, "hd-back", 2, 1, 0, 0, 1, 0],
             [end, 0, "hd-boot", 1, 0, 0, 1, 0, 0],
@@ -196,6 +212,7 @@ def deployments_expected(now):
             [end, 0, "hd-late", 1, 0, 0, 0, 1, 0],
             [end, 0, "hd-new", 1, 0, 1, 0, 0, 0],
             [end, 0, "hd-other", 1, 1, 0, 0, 0, 0],
+            [end, 0, "hd-same", 1, 0, 0, 0, 1, 0],
             [end, 0, "hd-silent", 1, 0, 0, 0, 1, 0],
             [end, 0, "hd-turn", 2, 0, 0, 1, 0, 1],
         ],
@@ -209,6 +226,7 @@ def deployments_expected(now):
             deploy(8.1, "hd-turn", "requested by an agent", "release 2", "yes", "healthy", "12.0"),
             deploy(30.1, "hd-silent", "automatic", "release 1", "yes", "healthy", "12.0"),
             deploy(47.1, "hd-laptop", "automatic", "release 1", "yes", "healthy", "12.0"),
+            deploy(47.5, "hd-same", "automatic", "release 1", "yes", "healthy", "12.0"),
             deploy(49.1, "hd-late", "manual", "release 1", "yes", "not recorded", ""),
             deploy(49.6, "hd-back", "automatic", "release 1", "yes", "healthy", "12.0"),
         ],
@@ -223,6 +241,9 @@ DEPLOYMENT_MUTANTS = {
     "silentTrusted": ("servers/0", """ OR s."heard" < now() - INTERVAL '1 day'""", ""),
     "laptopLikeServer": ("servers/0", """WHEN h."laptop" THEN 'unknown' """, ""),
     "rolledBackRuns": ("servers/0", """ AND x."ended" <> 'rolled_back'""", ""),
+    "convergedLeftOut": ("servers/0", """WHERE "kind" = 'converged'""", "WHERE false"),
+    "convergedOverdue": ("late/0", """WHERE "kind" = 'converged'""", "WHERE false"),
+    "holdCounted": ("servers/0", """WHERE "kind" = 'converged'""", ""),
     "silentNotUnknown": ("unknown/0", """ OR s."heard" < now() - INTERVAL '1 day'""", ""),
     "lateAtOnce": ("late/0", """p."position" < l."due" THEN""", """p."position" < n."newest" THEN"""),
     "badBeforeRange": ("bad/0", "to_timestamp_millis($__from)", "to_timestamp_millis(0)"),

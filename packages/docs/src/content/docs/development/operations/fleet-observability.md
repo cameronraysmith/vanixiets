@@ -104,6 +104,10 @@ The views are in the project `fleet`:
   - "comin status" shows the last steps of comin, the program that takes releases on each server.
     A fetch reads as succeeded even when the branch comin follows no longer exists; only `ConvergenceBehind` shows that.
 
+  A release can leave a server's system unchanged.
+  The server then activates nothing and records only that it converged on the release.
+  It counts as running that release, and "Since" is earlier than the release.
+
   Before anything was recorded, the numbers and tables say `unknown`, or "No data" where they list deployments.
   The view is static, so the servers are written in its queries, and the description of "Servers" names the hosts of the plan that take no releases yet.
   `checks.x86_64-linux.perses-config` fails when either differs from `flake.lib.fleetConvergence` and prints the text to put there.
