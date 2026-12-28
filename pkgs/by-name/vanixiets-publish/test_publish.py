@@ -248,6 +248,17 @@ class Publish(Scratch):
         self.assertIsNone(self.remote_branch("feature"))
         self.assertEqual(self.gh_calls(), [])
 
+    def test_own_repository_is_refused_whatever_form_its_address_has(self):
+        for address in ("git@github.com:cameronraysmith/vanixiets.git", "https://github.com/CameronRaySmith/vanixiets"):
+            with self.subTest(address):
+                self.run_(["git", "remote", "set-url", "origin", address], cwd=self.work)
+                result = self.publish("--hold", self.change, "feature", "feat(x): add x")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("sciexp/orbifold", result.stderr)
+                self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+                self.assertIsNone(self.remote_branch("feature"))
+                self.assertEqual(self.gh_calls(), [])
+
     def test_foreign_reference_stops_before_pushing(self):
         change = self.new_change("main@origin", "fix(y): work around numtide/iets#359\n", "y.txt", "y\n")
         result = self.publish(change, "feature", "fix(y): work around it")

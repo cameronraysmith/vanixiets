@@ -143,7 +143,10 @@ A held pull request is approved with its check run's button.
 
 ## Landing
 
-`main` is the default branch, and a change reaches it through a pull request and a merge queue, gitea-mq:
+A change to vanixiets is made in `sciexp/orbifold`, below `platform/vanixiets`, and proposed there with `just commits propose`.
+The public repository is written from there, and the queue lands no pull request opened in it.
+
+In a repository that the queue serves, a change reaches `main` through a pull request and the merge queue, gitea-mq:
 
 1. nixbot builds the checks of the pull request.
 2. Once they are green and the pull request is enqueued, gitea-mq tests it in a batch with others.
@@ -154,7 +157,8 @@ To land a pull request, enqueue it once; its checks may still be running.
 
 - **A pull request on its own:** `gh pr merge <PR> --auto --rebase`.
 - **A stack registered with GitHub:** put the label `merge-queue` on the topmost pull request that should land. Never switch auto-merge on for a member of a stack, because it could then be queued against its parent branch instead of `main`.
-- **A jj change:** `just publish` opens the pull request and enqueues it (`pkgs/by-name/vanixiets-publish/README.md`).
+
+`just publish` refuses in a checkout of the public repository (`pkgs/by-name/vanixiets-publish/README.md`).
 
 Enqueuing is the permission to merge.
 An approval on GitHub does not land anything.
@@ -162,7 +166,6 @@ Mergify lands nothing either: `.github/mergify.yml` only assigns each pull reque
 
 gitea-mq tests batches of queued pull requests and lands a batch by fast-forwarding `main` to the exact tested commit.
 Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, which serves `sciexp/orbifold` alone, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
-vanixiets is changed there and written to its public repository from there, so a pull request opened in the public repository is not landed by the queue.
 That page answers only devices in the fleet's private tincr network, so the link of the `gitea-mq` check on a pull request shows everybody else a refusal; the check's own text on GitHub gives the state of the queue entry.
 A Mac or NixOS host gets the refusal too until its next activation after the page became private, which gives it the page's private address, and a phone gets it whenever it is not connected to that network.
 From outside, the server accepts only GitHub's deliveries, `POST /webhook/github`, whose signature gitea-mq checks (`modules/lib/web-services.nix`).

@@ -25,8 +25,7 @@ Git then shows a detached `HEAD`.
 That is normal there: do not attach it to a branch again.
 
 jj commits run no git hooks, and their `Change-Id` comes from jj's own setting `templates.commit_trailers`.
-`just publish` runs both gates and the secret scan for you.
-Before you push a jj commit in any other way, run the hooks yourself:
+Before you propose a jj commit in `sciexp/orbifold`, run the hooks yourself:
 
 ```bash
 prek run --files <paths>       # the files you changed
