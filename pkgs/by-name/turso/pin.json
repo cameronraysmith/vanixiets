@@ -1,0 +1,38 @@
+{
+  "name": "turso",
+  "version": "c1021adcf0f994a54d8a28208d6c329d5a92a230",
+  "realizedVersion": "c1021adcf0f994a54d8a28208d6c329d5a92a230",
+  "source": {
+    "gitCommit": {
+      "owner": "tursodatabase",
+      "repo": "turso",
+      "branch": "main"
+    }
+  },
+  "artifacts": {
+    "src": {
+      "sourceBuild": {
+        "fetcher": {
+          "fetchFromGitHub": {
+            "owner": "tursodatabase",
+            "repo": "turso"
+          }
+        },
+        "hash": "sha256-ELTqYt9N4vvieHLF+Yw0/pkanD3MeCJZJT7L2vGW4vg=",
+        "depsHash": {
+          "cargo": {
+            "hash": "sha256-wptJ3Mce3Vy8QwuwMiym5/dxiLRezCPacz7OV6OKgjU="
+          }
+        }
+      }
+    },
+    "cargoVersion": {
+      "fileValue": {
+        "urlTemplate": "https://raw.githubusercontent.com/tursodatabase/turso/{version}/Cargo.toml",
+        "regex": "[\\s\\S]*\\[workspace\\.package\\]\\nversion = \"(0\\.9\\.0-[^\"]+)\"[\\s\\S]*",
+        "value": "0.9.0-pre.10"
+      }
+    }
+  },
+  "companions": []
+}
