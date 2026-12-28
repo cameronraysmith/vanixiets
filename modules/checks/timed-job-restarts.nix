@@ -17,6 +17,12 @@ let
     services = {
       over = service "6min" { };
       overInSeconds = service 301 { };
+      byTimeoutSec = service null {
+        serviceConfig = {
+          Type = "oneshot";
+          TimeoutSec = "6min";
+        };
+      };
       hours = service "8h" { };
       endless = service "infinity" { };
       startedByAnotherName = service "6min" { };
@@ -36,6 +42,7 @@ let
         [
           "over"
           "overInSeconds"
+          "byTimeoutSec"
           "hours"
           "endless"
           "atTheLimit"
@@ -60,6 +67,7 @@ in
         name = "timed-job-restarts";
         actual.refused = names;
         expected.refused = [
+          "byTimeoutSec"
           "endless"
           "hours"
           "over"

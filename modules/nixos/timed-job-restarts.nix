@@ -1,8 +1,8 @@
 # base-timed-job-restarts: refuses a host on which a switch would stop and
 # repeat a long job. Such a job is a oneshot started by a timer, with
-# restartIfChanged and a TimeoutStartSec above 5 minutes. With
+# restartIfChanged and a TimeoutStartSec, or TimeoutSec, above 5 minutes. With
 # `restartIfChanged = false` a run goes on through the switch, and the
-# timer's next one has the new unit. A job without a TimeoutStartSec is not
+# timer's next one has the new unit. A job without either is not
 # seen, since nothing in its configuration says how long it runs.
 # checks.x86_64-linux.timed-job-restarts runs the rule on fixtures.
 { lib, ... }:
@@ -38,8 +38,14 @@ let
         name: service:
         service.restartIfChanged
         && (service.serviceConfig.Type or "") == "oneshot"
-        && service.serviceConfig ? TimeoutStartSec
-        && overLimit service.serviceConfig.TimeoutStartSec
+        && lib.any overLimit (
+          lib.attrValues (
+            lib.intersectAttrs {
+              TimeoutStartSec = null;
+              TimeoutSec = null;
+            } service.serviceConfig
+          )
+        )
         && lib.elem "${name}.service" started
       ) services
     );
