@@ -165,6 +165,10 @@
               class = "medium";
               measured = false;
             };
+            package-nix-store-relief = {
+              class = "medium";
+              measured = false;
+            };
             package-nixidy.class = "small";
             package-ntfy-send.class = "small";
             package-omnigent.class = "medium";

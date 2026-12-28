@@ -41,6 +41,7 @@ in
         deploy-record
         kvm-declaration
         magnetite-user-slice-guard
+        nix-store-relief
         niks3
         ssh-known-hosts
         zt-dns

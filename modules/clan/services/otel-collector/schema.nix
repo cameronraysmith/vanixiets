@@ -150,6 +150,10 @@
       config.flake.lib.tagPushProbe.seriesName
       config.flake.lib.tagPushProbe.unreadSeriesName
     ]
+    # What became of the collections a filling Nix store starts, which the
+    # alert on that disk reads: written to the textfile collector by
+    # flake.modules.nixos.nix-store-relief on magnetite.
+    ++ config.flake.lib.nixStoreRelief.seriesNames
     ++ lib.optionals (
       config.flake.lib.meshWebServices != { }
     ) config.flake.lib.webReachProbe.seriesNames;

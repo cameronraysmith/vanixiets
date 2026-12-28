@@ -1,7 +1,7 @@
 # NixOS aspects
 
 This folder has the modules that only NixOS hosts take.
-Two of them change how people work on a server, and are explained here.
+Three of them change how people work on a server, and are explained here.
 Paths in this file are relative to `modules/`.
 
 ## Rented servers
@@ -50,4 +50,28 @@ Only builds started through the command take the lock; nixbot's builds, builds d
 So does `just host repair`, on purpose: a repair of magnetite or pyrite does not wait for the build lock, and may run beside a build that holds it.
 `checks.x86_64-linux.nix-build-lock-rehearsal` (`checks/nix-build-lock-rehearsal.nix`) runs the wrapper against a stub build and a pressure fixture.
 
-While a round of builds runs, nothing large is copied to a builder's store or deleted from it, because that holds up the store and the disk for all its builds.
+While a round of builds runs, nobody copies anything large to a builder's store or deletes it from there by hand, because that holds up the store and the disk for all its builds.
+The automatic collections are outside this rule and take no build lock, since a disk that fills during a round stops every build on it.
+They run at the lowest disk and processor priority, on magnetite for one minute as a rule and six at most.
+
+## When the store's disk fills
+
+`nixos/nix-store-relief.nix`, on magnetite, looks at the disk of `/nix` every minute.
+Above 85 % it starts a collection at once, the hourly one of `system/harmonia-gc.nix` with one difference: it keeps unused results of the last 6 hours instead of 12.
+What is in use or rooted stays, as in every collection.
+At 80 % or less afterwards the run helped, and only its metrics tell of it.
+
+- After a run that did not help the next one waits three hours, after one that helped an hour, after one that failed ten minutes, and between 80 and 85 % none starts.
+- None starts while another collection has Nix's `gc.lock`.
+- To keep it from starting while you publish or sign: `sudo nix-store-relief hold 3 "signing a release"`, for at most 12 hours.
+  The hold lapses by itself, at a restart too; `sudo nix-store-relief release` ends it early, and `/run/nix-store-relief/hold.json` says who set it and until when.
+  It stops neither a run that has begun nor the hourly collection, which deletes unused results older than 12 hours.
+  `systemctl mask --runtime nix-store-relief.timer` would lapse only at a restart, and stops the metrics too.
+- The numbers are those of the dataset `zroot/root/nix`.
+  It can be stopped by its own quota or by the pool it shares with everything else on the host, whichever has less left, so the metrics carry both (`limit="quota"`, `limit="pool"`).
+
+The program sends no message.
+`vanixiets_nix_store_relief_*` in the telemetry store says what the last run did (`result`: helped, not-enough, failed, held, waiting) and the bytes before and after.
+It also says how long the disk lasts at the rate of the last three hours.
+An alert rule reads these series beside the disk's own.
+`checks.x86_64-linux.nix-store-relief` runs the program against a stand-in disk, with a mutant for each rule.
