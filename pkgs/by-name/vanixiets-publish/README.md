@@ -49,7 +49,7 @@ A stop prints its reason (`CHANGE_UNRESOLVED`, `CONFLICT`, `SIGN_FAILED`, `SECRE
 
 `rebuild-join <join>` takes the join's change id and, under the lock, fetches and then:
 
-1. It stops with `DIVERGENT <change id> <subject>`, rebasing nothing, when a change in `::<join> ~ ::main@origin` is divergent (the parked `mxptywwq` excepted).
+1. It stops with `DIVERGENT <change id> <subject>`, rebasing nothing, when a change in `::<join> ~ ::main@origin` is divergent (`mxptywwq` excepted, see below).
 2. It restacks every chain in the join onto the current main, `jj rebase -s 'roots((::<join> ~ ::main@origin) ~ <join>::) & mutable()' -d main@origin`, keeping change ids; a chain whose root is immutable, pushed to a remote branch but not yet on main, stays where it is and is printed as `skipped <change id> <subject>`.
    A chain whose parent is the current main publishes as main plus the change, so gitea-mq fast-forwards it without a batch build (`skipQueueIfUpToDate` in `modules/nixos/gitea-mq.nix`) and nixbot reuses main's evaluation.
    `publish` alone rebases only a change whose own parent is on main, so without this restack a multi-commit chain would keep its old base.
@@ -59,6 +59,10 @@ A stop prints its reason (`CHANGE_UNRESOLVED`, `CONFLICT`, `SIGN_FAILED`, `SECRE
 
 `--no-restack` skips steps 1 and 2, leaving each chain on its base.
 The restack rewrites other sessions' chains in a shared checkout, so announce it to them, and run it after each landing and before starting a new chain.
+
+The change id `mxptywwq` is divergent, and is left so.
+"chore: ignore python bytecode", which is on `main`, shares it with "feat(skills): repair harborize contracts and encode evaluation decisions" on the branch `fm/vx-harborize-rung0`.
+That branch is parked, not abandoned (§Parked in `openspec/changes/validate-harborize-instrument/proposal.md`), so neither report the divergence nor repair it.
 
 Both commands take the checkout's jj lock (flock(2) on `$VANIXIETS_JJ_LOCK`, `/tmp/vanixiets-jj.lock` by default, or `--lock <path>`) around their jj commands, so run them bare: wrapping them in `flock` on the same file deadlocks.
 `publish` and `rebuild-join` also hold an exclusive publishing lock (`$VANIXIETS_PUBLISH_LOCK`, `/tmp/vanixiets-publish.lock` by default, or `--publish-lock <path>`), so two sessions' publishes and restacks run one after the other, the waiting one naming the holder's pid every 30 s; `--print-body` does not take it.

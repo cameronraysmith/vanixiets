@@ -4,20 +4,8 @@ description: vanixiets shared state, covering landing and publishing, the shared
 
 ## Version control
 
-The default branch is `main`.
-Landing runs through gitea-mq at https://mq.scientistexperience.net, which answers only the tincr mesh.
-`.github/mergify.yml` has pull-request rules only (self-assign, label-triggered approval); Mergify lands nothing.
-Approving a PR does not land it: no ruleset requires review, and the enqueue signal is the merge authorization.
-For an ordinary trunk-based PR, enqueue with `gh pr merge <PR> --auto --rebase`; for a registered stack, label the topmost intended PR `merge-queue` and never enable auto-merge on any member.
-Agents publish a jj change as a trunk-based PR with `just publish <change> <bookmark> <title> [lead-file]`, which runs the publish app as of `origin/main`.
-It runs the comment and prose gates on each commit the PR carries, refuses with nothing pushed when one blocks, then pushes the change, opens the PR with a body generated from its commits and enqueues it (`pkgs/by-name/vanixiets-publish/README.md`).
-External handoff follows `git-stacked-pr-integration` §Queue authorization in every local VCS mode.
-
-The aarch64-darwin checks are required like every other check, so a green `nixbot/nix-build` means every check passed, the Mac ones included.
-They build only on Stibnite: with no Mac builder reachable they fail, and nothing lands.
-
-The jj change id `mxptywwq` is divergent in this repository: the commit "feat(skills): repair harborize contracts and encode evaluation decisions" on the parked branch `fm/vx-harborize-rung0` shares it with "chore: ignore python bytecode", a commit already in `main`.
-The branch and the divergence are left as they are (§Parked in `openspec/changes/validate-harborize-instrument/proposal.md`), so a session that sees this divergence should neither report it nor try to repair it.
+Publish a change with `just publish`, as `pkgs/by-name/vanixiets-publish/README.md` says.
+How a change lands is in `packages/docs/src/content/docs/about/contributing/ci-cd-setup.md` §Landing.
 
 Checkouts of this repository are commonly colocated with [jujutsu](https://jj-vcs.github.io/jj/), in which case a detached git `HEAD` is normal and must not be reattached.
 In a clone that also has an `upstream` or `rad` remote, `trunk()` can resolve to that remote's `main`; pin it there with `jj config set --repo 'revset-aliases."trunk()"' main@origin`.
