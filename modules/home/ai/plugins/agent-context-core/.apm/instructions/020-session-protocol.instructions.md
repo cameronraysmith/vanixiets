@@ -1,5 +1,7 @@
 ---
 description: Pre-action assessment checklist for non-trivial requests covering workflow-DAG readiness, ambiguity, local source resolution, and decomposition approval.
+ompSubagentRules:
+  - "Before working in a directory, or before asserting"
 ---
 
 ## Session protocol

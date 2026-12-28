@@ -50,7 +50,7 @@ in
               "rulesMd"
             ];
             # Every request of every subagent carries the file.
-            budget = 8192;
+            budget = 8448;
             meta.description = "omp's subagent RULES.md holds every marked rule once, within its budget, and stays out of top-level sessions";
           }
           ''

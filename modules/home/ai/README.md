@@ -28,6 +28,7 @@ That list is a few bytes under its budget, so `agent-context-budgets` also stops
 
 omp gives its subagents no `AGENTS.md`, only `~/.omp/agent/RULES.md` and a project's `CLAUDE.md`.
 The same generator writes that `RULES.md` from the fragment lines whose beginnings a fragment's frontmatter lists under `ompSubagentRules`; mark a rule there when a subagent breaking it would harm work others share, destroy something or reach outside the machine.
+The sentence on reading the nearest `README.md` is marked too, because a repository's own rules of that kind stand in its READMEs.
 The `omp-subagent-rules` check bounds the file's size and fails when a marked rule is missing or the file would also reach top-level sessions, which hold the text already.
 
 omp's top-level sessions get a paragraph on tone, its own preset unless `~/.omp/agent/PERSONALITY.md` exists; subagents and `omp -p` get none.
