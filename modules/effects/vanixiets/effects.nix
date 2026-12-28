@@ -1,9 +1,8 @@
 # The vanixiets effects, interpreted by ./registry.nix.
 #
-# advance-deploy alone is enabled. This repository is written from
-# sciexp/orbifold, and nixbot runs what the pushed commit declares, so each of
-# the others would act a second time on what comes from there. What follows
-# describes them as they run when enabled.
+# advance-deploy alone is enabled. The commits here come from sciexp/orbifold,
+# where the steps that follow a landing belong, and nixbot runs what the pushed
+# commit declares. What follows describes the others as they run when enabled.
 #
 # docs is one program in three runs. Its event runs are onEvent effects,
 # which nixbot evaluates from the default branch, so the program comes from
