@@ -2,9 +2,9 @@
 # evaluations for magnetite's memory, recorded every minute beside the
 # evaluation records. ZFS ARC, swap use, available memory and OOM kills are
 # already stored by the otel-collector agent (node_exporter keep-list, the
-# paging scraper). The collector's systemd receiver reports no unit memory at
-# contrib 0.155.0, and nothing reports the RAM zram itself holds. This module
-# adds those. Every 60 s magnetite-memory-budget.service writes systemd's
+# paging scraper). The collector's systemd receiver runs with its unit memory
+# off, and nothing reports the RAM zram itself holds. This module adds
+# those. Every 60 s magnetite-memory-budget.service writes systemd's
 # MemoryCurrent and MemoryPeak for flake.lib.otelCollectorSchema's
 # memoryBudgetUnits, system.slice and user.slice, zram0's mm_stat sizes, and
 # user.slice's memory.events `high` count (design D14), to node_exporter's

@@ -1,9 +1,8 @@
 # checks.x86_64-linux.otel-collector-darwin: the darwin agent's and
 # otelcol-process's configurations, rendered by flake.lib.otelCollectorDarwin
 # from flake.lib data only. They are judged by R3.1's darwin clauses
-# (ADR-003:240) and validated by the root pin's otelcol-contrib 0.155.0, the
-# version stibnite runs: validation reads component configuration, not the
-# platform.
+# (ADR-003:240) and validated by the root pin's otelcol-contrib, the package
+# stibnite runs: validation reads component configuration, not the platform.
 #
 # Later cases run:
 #   - the probe's parser over launchctl, smartctl, sysctl and vm_stat output

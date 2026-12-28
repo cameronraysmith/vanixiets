@@ -5,7 +5,7 @@ title: "otel-collector"
 ## Purpose
 
 The otel-collector component moves telemetry from every in-scope host to the store on magnetite.
-It runs one `opentelemetry-collector-contrib` 0.155.0 agent per in-scope host, gives magnetite's agent the ingress role, and runs a separate root process collector on darwin hosts (ADR-003).
+It runs one `opentelemetry-collector-contrib` 0.166.0 agent per in-scope host, gives magnetite's agent the ingress role, and runs a separate root process collector on darwin hosts (ADR-003).
 It is the only content boundary and the only path into the store (ADR-008).
 It also runs the runtime regulator `otel-envelope` on every agent host and hosts the shared failure notifier template `observability-notify@` (ADR-003, ADR-009).
 
@@ -22,7 +22,7 @@ It also runs the runtime regulator `otel-envelope` on every agent host and hosts
 - ADR-003 items 16 to 18, 20 to 22 and 26: the collector-side host signals, namely per-process memory, systemd unit state and restarts, available memory and paging, the `prometheus` receiver scrapes of the loopback exporters, the `zt_peer_.*` drop, darwin `disk` and `filesystem` bounds, the darwin root `otelcol-process` collector, and on NixOS the ZFS filesystem usage and the collector's own telemetry scraped as history (charter v23); the exporters and the darwin probe are `components/host-probes.md`.
 - ADR-003 R3.1, R3.2 and the failure notifier (ADR-003 Q9), as corrected by the 2026-10-15 conflict resolution: the `observability-notify@` template belongs to the `agent` role on every in-scope NixOS host, cinnabar included, and its delivery discipline is ADR-009 item 11.
 - ADR-004: the attribute, metric-name, journald-field and `devloop` column allow-lists and label bans applied in the collector from one `schema.nix`, the per-host value caps `schema.nix` declares, and regulators R4.1 and R4.2.
-  No collector stage at contrib 0.155.0 caps the number of distinct process names, so R4.2 regulates ADR-004's two per-host bounds on them at runtime.
+  No collector stage caps the number of distinct process names (at contrib 0.166.0 `cardinality_guardian`, alpha, strips an exploding label instead), so R4.2 regulates ADR-004's two per-host bounds on them at runtime.
 - ADR-008 Decision items 3 to 5: the mesh-facing ingress as the only telemetry listener beyond loopback, collectors under accounts outside every worker UID, and the six collector content stages.
 - ADR-008 R8.1, R8.2 and R8.3.
 
@@ -65,7 +65,7 @@ Credentials consumed:
 - `otel-ca` clan vars generator: `ca.crt` on every agent and as the ingress `tls.client_ca_file` (ADR-003 item 12).
 - `otel-cert` clan vars generator: per-machine client certificate and key, owned by `_otelcol` on darwin and delivered by `LoadCredential` on NixOS (ADR-003 Implementation surface).
 - `collector-password` of ADR-007's `greptimedb-users` generator, read by the ingress's `basicauth` extension through `client_auth.password_file` at `/run/credentials/opentelemetry-collector.service/collector-password`, delivered by `LoadCredential` (ADR-003 item 10, Implementation surface; ADR-007).
-  Build-time validation does not open `password_file` (`open-telemetry/opentelemetry-collector-contrib@v0.155.0:extension/basicauthextension/config.go:50-60`), so it needs no placeholder credential; the one `validateConfigOverrides` entry removes the zerotierone scrape job's `authorization`, because the prometheus receiver's validation stats its `credentials_file` (`open-telemetry/opentelemetry-collector-contrib@v0.155.0:receiver/prometheusreceiver/config.go:211-231`).
+  Build-time validation does not open `password_file` (`open-telemetry/opentelemetry-collector-contrib@v0.166.0:extension/basicauthextension/config.go:70-90`), so it needs no placeholder credential; the one `validateConfigOverrides` entry removes the zerotierone scrape job's `authorization`, because the prometheus receiver's validation stats its `credentials_file` (`open-telemetry/opentelemetry-collector-contrib@v0.166.0:receiver/prometheusreceiver/config.go:225`).
   Its `restartUnits` names the ingress collector unit, and rotation restarts that unit at every store version, including after GreptimeDB 1.3, because `LoadCredential` snapshots the file at unit start (ADR-007 Q6; ADR-008).
 - `regulator-password` of the same generator, read by the ingress host's `otel-envelope` through `LoadCredential` (ADR-003 Implementation surface; ADR-007).
 - zerotierone's `metricstoken.secret`, through `LoadCredential` (ADR-003 item 5).

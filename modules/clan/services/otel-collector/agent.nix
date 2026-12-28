@@ -405,6 +405,10 @@ in
                   metrics = {
                     "systemd.service.restarts".enabled = true;
                     "systemd.service.cpu.time".enabled = false;
+                    # On by default. The memory-budget probe reports what they
+                    # would and also the slices, which the receiver leaves out.
+                    "systemd.service.memory.usage".enabled = false;
+                    "systemd.service.memory.usage.max".enabled = false;
                   };
                 };
                 # A service's scrape only where it runs: a target that is
@@ -634,8 +638,8 @@ in
 
         # Every login the host's sshd accepts into devloop.login_event,
         # under the same route condition as the record files. The receiver
-        # stores its cursor before it hands a line on, so retry without an
-        # elapsed limit holds it while the pipeline refuses.
+        # stores its cursor even when a line could not be handed on, so retry
+        # without an elapsed limit holds it while the pipeline refuses.
         (lib.mkIf
           (
             config.services.openssh.enable

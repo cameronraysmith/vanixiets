@@ -1078,9 +1078,7 @@
               && (ap."transform/agent-session-prompt".trace_statements or null) == expectedPromptStatements
               &&
                 (ap."transform/agent-session-tool-output".trace_statements or null) == expectedToolOutputStatements
-              &&
-                (ap."transform/agent-session-span-links".trace_statements or null)
-                == [ "set(span.links, span.links)" ]
+              && (ap."transform/agent-session-span-links".trace_statements or null) == [ "set(span.links, nil)" ]
               && builtins.removeAttrs (ap."transform/agent-session-mask" or { }) [ "error_mode" ] == expectedMask
               && sorted (builtins.attrNames session.credentialPatterns) == credentialPatternNames
               &&
@@ -1223,8 +1221,8 @@
           # links setter, the tool-result strip and the masks on its OTTL,
           # the hand-off cap on its batcher.
           (check
-            "R3.1: the collector is not otelcol-contrib 0.155.0; before changing it, rerun fleet-ingress's agentSpans and handoffCap cases, which prove the link clearing, the tool-result strip, the masks and the hand-off cap at a release"
-            (i.collectorVersion == "0.155.0")
+            "R3.1: the collector is not otelcol-contrib 0.166.0; before changing it, rerun fleet-ingress's agentSpans and handoffCap cases, which prove the link clearing, the tool-result strip, the masks and the hand-off cap at a release"
+            (i.collectorVersion == "0.166.0")
           )
           # The hand-off (design D15): the ingress queues a span request
           # whole, so one larger than its agent_span queue never fits.
@@ -1603,7 +1601,7 @@
         langfusePath = "R3.1: traces/langfuse exists where observabilityHosts does not set langfuse or is missing where it does, or is not fed by forward/langfuse from traces/agent-session alone, after all its stages, through stages that cannot refuse, or sends the fleet's routing attributes, host.name, service.version, tool_use_id, duration_ms, a copied full_command or file_path, omp's helper requests (startup, job caption and widget) or the oneshot kind";
         langfuseScrape = "R3.1: the otelcol-agent-session scrape job is missing where langfuse is set or present where it is not, or keeps more than the Langfuse exporter's sent and failed span counters";
         langfuseExporter = "R3.1: Langfuse's exporter does not send to schema.nix's endpoint, https://cloud.langfuse.com/api/public/otel, with verified TLS, no proxy and a 30 s timeout, with the unit's Langfuse credentials and ingestion version, retry for retryMinutes and no longer, drain faster than spans arrive into a queue of twice a retry window, in batches under the request limit, or a store exporter of the agent-session collector does not retry forever, or its queues reach 512 MiB";
-        collectorVersion = "R3.1: the collector is not otelcol-contrib 0.155.0; before changing it, rerun fleet-ingress's agentSpans and handoffCap cases, which prove the link clearing, the tool-result strip, the masks and the hand-off cap at a release";
+        collectorVersion = "R3.1: the collector is not otelcol-contrib 0.166.0; before changing it, rerun fleet-ingress's agentSpans and handoffCap cases, which prove the link clearing, the tool-result strip, the masks and the hand-off cap at a release";
         handoffCap = "R3.1: the agent-session collector's span exporter does not send one request at a time, batched by bytes to at most a quarter of the ingress's agent_span queue";
       };
       onAgent = update: i: i // { agentSettings = lib.recursiveUpdate i.agentSettings update; };
@@ -2458,7 +2456,7 @@
         # A collector release other than the one the path was proven at.
         collectorUpgraded = {
           clauses = [ clause.collectorVersion ];
-          mutate = i: i // { collectorVersion = "0.156.0"; };
+          mutate = i: i // { collectorVersion = "0.167.0"; };
         };
         # A string-typed key holding an array or a map kept whole, uncut
         # and unmasked (review follow-up 2).

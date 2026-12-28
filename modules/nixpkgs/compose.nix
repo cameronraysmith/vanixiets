@@ -19,7 +19,6 @@ let
     "texlive"
     "stable-fallbacks"
     "shot-scraper"
-    "opentelemetry-collector"
     "nuenv"
     "nixos-facter"
     "mactop"

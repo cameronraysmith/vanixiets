@@ -428,15 +428,13 @@ in
           };
           # Links are never stored (design D14, D15), but the span is:
           # Claude's `llm_request` carries one on a direct Anthropic
-          # connection. OTTL 0.155.0 has no value to clear them with.
-          # Assigning the links to themselves clears them, because its
-          # setter empties the span's slice, which is the value it then
-          # copies (pkg/ottl contexts/internal/ctxspan/span.go:524-540;
-          # pdata 1.61.0 SpanLinkSlice.CopyTo returns on the same
-          # slice).
+          # connection. `nil` empties the slice. Assigning the links to
+          # themselves does nothing, and `clear(span.links)` panics at
+          # 0.166.0 (pkg/ottl contexts/internal/ctxutil/slice.go:173-184;
+          # ottlfuncs/func_clear.go:38-70).
           "transform/agent-session-span-links" = {
             error_mode = "propagate";
-            trace_statements = [ "set(span.links, span.links)" ];
+            trace_statements = [ "set(span.links, nil)" ];
           };
           # Fail-closed behind it: a span still carrying links is
           # dropped whole, since the store would write their attributes.
