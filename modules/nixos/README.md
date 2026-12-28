@@ -1,0 +1,44 @@
+# NixOS aspects
+
+## Rented servers
+
+Both provider aspects import `nixos/rented-server.nix`, so every rented server takes it with its provider and no host is named.
+clan-core's recommended defaults (`nixosModules/clanCore/networking.nix`) open UDP 5353, multicast DNS, on every interface of every NixOS host, which suits a machine on a home or office network, where neighbours find it by its `.local` name; pyrite keeps it.
+A rented server has no such neighbours on its uplink, so the aspect leaves 5353 out of the ports its firewall opens on every interface.
+
+A list definition cannot take an element out of `networking.firewall.allowedUDPPorts`, and replacing the list would drop every port a later module adds.
+The firewall builds its rules from `networking.firewall.allInterfaces`, so the aspect instead restates that option from its own default with the one list filtered.
+`allowedUDPPorts` itself therefore still reads 5353 on these hosts, and the ports a server opens are read from `allInterfaces.default`.
+An assertion fails the host when `allowedUDPPorts` holds no 5353, and evaluation fails if nixpkgs renames `allInterfaces`, so the removal cannot stay behind unnoticed.
+With it a server neither answers multicast DNS queries nor receives answers to its own, on any interface: its `<host>.local` name does not resolve for ZeroTier members, the one link on which clan's ZeroTier service turns multicast DNS on.
+Fleet names come from the hosts files and the mesh resolvers and do not use it.
+
+## The build lock
+
+Builds have a lock of their own.
+On every NixOS host with the evaluation lock (magnetite, pyrite, cinnabar and electrum as of 2026-11-27; galena and scheelite once provisioned), `nixos/nix-build-lock.nix` installs `nix-build-locked`.
+A build started in a shell on such a host, by root or an ordinary user, runs through it: `nix-build-locked nix build -L --no-link .#checks.x86_64-linux.<name>`, `nix-build-locked nix-fast-build …`.
+
+It enforces the host's two build rules, and this is where they are stated:
+- one build at a time, under an exclusive flock on `/etc/nix/build.lock`;
+- no build started while `some avg60` in `/proc/pressure/memory` is 20 or more.
+
+It checks pressure, takes the lock, checks again and releases the lock if pressure rose, so a build waiting on pressure does not hold up the queue.
+While waiting it prints one of these every 30 seconds:
+- `nix-build-locked: waiting for the host build lock held by <user> pid <pid> since <time> (<command>)`
+- `nix-build-locked: waiting for memory pressure to fall: some avg60 … is <value>, at or above 20`
+
+After an hour of waiting it exits 75 without building; otherwise it execs the build, whose exit status is its own, and the lock is released when the build and everything it forked exit.
+`services.nixBuildLock` holds the lock path, the threshold (`pressureThreshold`) and the bound (`maxWait`, seconds).
+The lock files are tmpfiles `f` lines at 0444 root, like the evaluation lock's.
+Every user can take the lock on a read-only descriptor, none can truncate, replace or remove it, and the wrapper never creates or deletes them.
+
+On magnetite `/tmp/cam124-build.lock`, which sessions took with `flock` before the command existed, is a root-owned symlink to `/etc/nix/build.lock` (`services.nixBuildLock.legacyLockFile`, excluded from the /tmp age cleanup).
+A session still doing `exec 9</tmp/cam124-build.lock; flock 9` and `nix-build-locked` therefore wait for each other.
+Such a session appears in the waiting line only as a build whose process is not visible, and it checks no pressure, so new sessions use the command.
+
+Only builds started through the command take the lock; nixbot's builds, builds dispatched to the host as a remote builder and `nix build --store ssh-ng://…` from another host go to its daemon directly.
+So does `just host repair`, on purpose: a repair of magnetite or pyrite does not wait for the build lock, and may run beside a build that holds it.
+`checks.x86_64-linux.nix-build-lock-rehearsal` (`checks/nix-build-lock-rehearsal.nix`) runs the wrapper against a stub build and a pressure fixture.
+
+While a round of builds runs, nothing large is copied to a builder's store or deleted from it, because that holds up the store and the disk for all its builds.
