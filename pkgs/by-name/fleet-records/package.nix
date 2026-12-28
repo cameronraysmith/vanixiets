@@ -78,6 +78,26 @@ let
       to = ''r["kind"] == "rejected"'';
       test = "Deploys.test_a_rejection_without_a_switch_is_a_row_of_its_own";
     };
+    old-open-alert-never-ends = {
+      from = " or r.get(\"episode\") in unfinished";
+      to = "";
+      test = "Runs.test_an_open_alert_of_any_age_stays_listed_and_gets_its_end";
+    };
+    old-alert-does-not-open-again = {
+      from = " or (e[\"ended_at\"] or 0) >= begin";
+      to = "";
+      test = "Runs.test_an_open_alert_of_any_age_stays_listed_and_gets_its_end";
+    };
+    missed-hours-stay-missed = {
+      from = "range(max(since // HOUR,";
+      to = "range(max(now // HOUR - 1,";
+      test = "Runs.test_hours_that_this_program_missed_are_filled_in_later";
+    };
+    silent-evaluator-is-not-told = {
+      from = "now if now - until > PAUSE else until";
+      to = "until";
+      test = "Runs.test_a_silent_evaluator_is_a_gap_that_grows_and_ends";
+    };
     unread-requests-are-none = {
       from = "records is not None and requests is not None";
       to = "records is not None and (requests := requests or []) is not None";
