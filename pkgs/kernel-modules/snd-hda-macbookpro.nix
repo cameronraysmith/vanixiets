@@ -76,6 +76,7 @@ let
     src = fetchFromGitHub {
       owner = "davidjo";
       repo = "snd_hda_macbookpro";
+      # renovate: datasource=git-refs depName=davidjo/snd_hda_macbookpro packageName=https://github.com/davidjo/snd_hda_macbookpro currentValue=master
       rev = "89b22ff90b86468b186706861dd18663562defa7";
       hash = "sha256-5iDybAlRG5HldUA24L9+rSlgEiUPZg50K8IYC+Lie4U=";
     };

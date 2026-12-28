@@ -6,6 +6,7 @@
   runCommand,
 }:
 let
+  # renovate: datasource=pypi depName=omnigent
   version = "0.24.0";
   # omnigent 0.24.0 still caps mcp<2 and imports
   # mcp.client.streamable_http.streamablehttp_client and

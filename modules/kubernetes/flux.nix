@@ -21,6 +21,7 @@ _: {
       operatorProgram = pkgs.flux-web-ui;
       # One that flux-operator's image holds. How to move it: modules/clusters/README.md,
       # the paragraph that begins "To move Flux".
+      # renovate: datasource=github-releases depName=fluxcd/flux2
       version = "2.10.2";
       components = [
         "source-controller"

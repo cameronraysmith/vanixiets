@@ -8,6 +8,7 @@
     (
       _final: prev:
       let
+        # renovate: datasource=github-releases depName=binwiederhier/ntfy
         version = "2.39.0";
         nixpkgsVersion = prev.ntfy-sh.version;
       in

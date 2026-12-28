@@ -15,6 +15,7 @@
   ...
 }:
 let
+  # renovate: datasource=npm depName=@playwright/cli
   version = "0.1.23";
   pin = lib.importJSON "${inputs.playwright-cli}/pins/cli/${version}.json";
   browsers = (callPackage "${inputs.playwright-cli}/lib/mkBrowsers.nix" { }) (

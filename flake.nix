@@ -110,6 +110,7 @@
     # package is built with our nixpkgs (pkgs/by-name/comin), so its own
     # nixpkgs stays unredirected and unused; the inputs nothing here uses
     # follow ours or are dropped.
+    # renovate: datasource=github-tags depName=nlewo/comin currentValue=v0.15.0
     comin.url = "github:nlewo/comin/fdc631cb98a9416440f9571205e1a3ce70178c4b";
     comin.inputs.treefmt-nix.follows = "treefmt-nix";
     comin.inputs.flake-compat.follows = "";
@@ -194,8 +195,10 @@
     catppuccin.url = "github:catppuccin/nix";
 
     # Pinned to the revs in catppuccin/nix pkgs/sources.json; bump with catppuccin.
+    # renovate: datasource=git-refs depName=catppuccin/bottom packageName=https://github.com/catppuccin/bottom currentValue=main
     catppuccin-bottom.url = "github:catppuccin/bottom/eadd75acd0ecad4a58ade9a1d6daa3b97ccec07c";
     catppuccin-bottom.flake = false;
+    # renovate: datasource=git-refs depName=catppuccin/starship packageName=https://github.com/catppuccin/starship currentValue=main
     catppuccin-starship.url = "github:catppuccin/starship/5906cc369dd8207e063c0e6e2d27bd0c0b567cb8";
     catppuccin-starship.flake = false;
 

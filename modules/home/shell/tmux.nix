@@ -21,6 +21,7 @@ in
           src = pkgs.fetchFromGitHub {
             owner = "tony-sol";
             repo = "tmux-kubectx";
+            # renovate: datasource=git-refs depName=tony-sol/tmux-kubectx packageName=https://github.com/tony-sol/tmux-kubectx currentValue=master
             rev = "b1305022d8260995372c4a8dbfa8bf6ca48e496f";
             sha256 = "1p0gllk0d5w55ilpr97nsrpqfmn50lclrc7f07cyxhvg30k0wvnr";
           };
