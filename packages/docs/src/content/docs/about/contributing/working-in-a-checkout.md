@@ -18,6 +18,9 @@ Entering the dev shell sets the tree up:
 
 From then on treefmt formats each git commit, gitleaks scans it for secrets, and the comment gate and the prose gate judge its text.
 
+Where this repository is a folder of a larger git repository, the shell installs no hooks and changes no git or jj setting there.
+The larger repository judges its commits its own way.
+
 ## jj and git side by side
 
 Many checkouts of this repository are used with [Jujutsu](https://jj-vcs.github.io/jj/) (jj) and git at once.

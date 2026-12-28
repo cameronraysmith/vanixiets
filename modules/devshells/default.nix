@@ -29,9 +29,9 @@ in
     in
     {
       devShells.default = pkgs.mkShell {
-        inputsFrom = [
-          config.pre-commit.devShell
-        ];
+        # The commit hooks' tools; the shellHook below runs the installation
+        # itself, which this shell must not do in every repository.
+        nativeBuildInputs = config.pre-commit.settings.enabledPackages;
 
         # Regenerates the repo-root AGENTS.md/CLAUDE.md from the
         # agent-context-* apm fragments whenever their inputs changed, so a
@@ -61,7 +61,23 @@ in
         # holds vanixiets below its top. The `if !` guard means a compile
         # failure only warns, since a missing or stale AGENTS.md degrades an
         # agent session but must not block a human terminal or direnv.
+        #
+        # Hooks and git and jj settings belong to a whole repository, which may
+        # be another one with this flake in a folder. Its top then lacks that
+        # same file, and the shell installs and sets none of them. That
+        # repository judges its commits its own way, and these hooks refuse
+        # every commit where this flake's files are not at the top.
         shellHook = ''
+          _vanixiets_inside_another=
+          if _vanixiets_top=$(git rev-parse --show-toplevel 2>/dev/null) &&
+            [[ ! -e $_vanixiets_top/modules/lib/_fleet-source.nix ]]; then
+            _vanixiets_inside_another=1
+          fi
+          if [[ -z $_vanixiets_inside_another ]]; then
+            ${config.pre-commit.settings.installationScript}
+          fi
+          export PATH=${config.pre-commit.settings.package}/bin:$PATH
+
           _vanixiets_agents_context() {
             local root=$PWD tool=${lib.getExe config.packages.apm-context-compile}
             while [[ ! ( -f $root/apm.yml && -e $root/modules/lib/_fleet-source.nix ) ]]; do
@@ -104,7 +120,7 @@ in
             export CLAN_NO_COMMIT=1
           fi
 
-          # git-hooks.nix (via inputsFrom, whose shellHook runs first) writes
+          # git-hooks.nix (the installation above) writes
           # core.hooksPath relative to the checkout it installs from. A value
           # written from the primary checkout therefore resolves to nothing in a
           # linked worktree or colocated jj workspace, whose `.git` is a file, and
@@ -114,7 +130,8 @@ in
           # templates.commit_trailers and run no git hooks. stack setup asks a
           # question when its input is a terminal (mergify-cli 2026.11.19 offers
           # to enable git rerere), and a shell hook must not wait for an answer.
-          if git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+          if [[ -z $_vanixiets_inside_another ]] &&
+            git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
             git config --local core.hooksPath "$git_common_dir/hooks"
             if ! ${lib.getExe self'.packages.mergify-cli-bin} stack setup </dev/null >/dev/null; then
               echo "mergify stack setup: failed; git commits will lack a Change-Id trailer" >&2
@@ -140,6 +157,7 @@ in
               jj --ignore-working-copy config set --repo remotes.origin.fetch-bookmarks '*'
             fi
           fi
+          unset _vanixiets_inside_another _vanixiets_top
         ''
         + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
           # WPE WebKit aborts with "Could not create EGL display: no supported
