@@ -1,3 +1,3 @@
 name: agent-context-vanixiets
 version: 0.0.0
-description: Repository-specific agent context for vanixiets — architecture, file provenance, reference repositories, fleet and skills conventions, and the composition recipe for the generated AGENTS.md.
+description: Repository-specific agent context for vanixiets — the README sections to read before four kinds of step, how a change is published, and the skills to read before changing a check or Nix code.

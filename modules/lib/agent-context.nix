@@ -101,7 +101,7 @@ let
   # fragments of the `repository` package alone.
   repository = {
     # An addition needs a removal, not a larger budget.
-    budget = 20000;
+    budget = 1400;
   };
 
   withDeclaration =
