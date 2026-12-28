@@ -16,7 +16,6 @@
   perSystem =
     {
       pkgs,
-      self',
       system,
       ...
     }:
@@ -47,7 +46,7 @@
             "fleet-topology: flake.lib.topologyFacts declares ${toString unpublished} on cinnabar, which flake.lib.publishedServices does not publish there";
           pkgs.runCommand "fleet-topology-fresh"
             {
-              nativeBuildInputs = [ self'.packages.d2 ];
+              nativeBuildInputs = [ pkgs.d2 ];
               names = lib.attrNames files;
             }
             ''

@@ -334,7 +334,7 @@
     {
       "description": "The pinned packages of the developer shell run from a checkout of main as soon as it is entered, before any activation, so an update waits until its release is three days old: until then Renovate opens no pull request, and leaves an open one before the step that switches merging on. checks.<system>.renovate-config holds this list equal to the pins in the shell.",
       "matchManagers": ["custom.jsonata"],
-      "matchDepNames": ["d2", "likec4", "linear-cli", "mergify-cli-bin", "nix-fast-build", "uncomment-bin"],
+      "matchDepNames": ["likec4", "linear-cli", "mergify-cli-bin", "nix-fast-build", "uncomment-bin"],
       "minimumReleaseAge": "3 days"
     }
   ]
