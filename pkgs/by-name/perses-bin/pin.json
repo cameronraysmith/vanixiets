@@ -1,7 +1,7 @@
 {
   "name": "perses-bin",
-  "version": "0.55.1",
-  "realizedVersion": "0.55.1",
+  "version": "0.55.2",
+  "realizedVersion": "0.55.2",
   "source": {
     "githubRelease": {
       "owner": "perses",
@@ -26,8 +26,8 @@
           }
         },
         "hashes": {
-          "x86_64-linux": "sha256-fDis5c5mXiLX1PgjuLwMjpH5vO84HyGNjFZOD+Yrp1A=",
-          "aarch64-darwin": "sha256-+oQkxosNGszgeGneyJZ9EC3Z2Sb2p+jrrr1bopKpfc8="
+          "x86_64-linux": "sha256-iRUsZqkWe8FNUAHk0uQG89OpMnTFPzY2xhnGBfW6YVU=",
+          "aarch64-darwin": "sha256-hs8UAAfSpf7ECxUZD9zx+lWpn/f1RmE/XEiqRTJe+4s="
         }
       }
     }
