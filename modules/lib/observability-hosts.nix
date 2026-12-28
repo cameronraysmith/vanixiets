@@ -83,6 +83,7 @@
               "devloop-pg-grants"
               "devloop-reconcile"
               "fleet-alert"
+              "fleet-records"
               "greptimedb"
               "greptimedb-envelope"
               "greptimedb-schema"

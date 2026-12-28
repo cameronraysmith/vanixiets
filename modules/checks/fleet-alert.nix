@@ -1585,6 +1585,25 @@
           "time() - vanixiets_r2_last_success_timestamp_seconds > 72000"
           rules.yaml;
 
+      # The last success of fleet-records stops at 2 h, is an hour old at 3 h
+      # and fires at 3 h 11 min.
+      fleetRecordsStaleTest =
+        r2Test "fleet-records-stale" "1m"
+          [
+            {
+              series = r2Series self.lib.fleetRecords.seriesName { };
+              values = "0+60x120 7200x90";
+            }
+          ]
+          [
+            (r2Alerts "FleetRecordsStale" 190 [ ])
+            (r2Alerts "FleetRecordsStale" 191 [ { host_name = "magnetite"; } ])
+          ];
+      fleetRecordsThresholdYaml =
+        r2Mutant "fleetRecordsThreshold" "FleetRecordsStale"
+          "time() - ${self.lib.fleetRecords.seriesName} > 36000"
+          rules.yaml;
+
       # Each regulator passes on the rendered rules, and fails on each of its
       # mutants.
       r2Cases = [
@@ -1619,6 +1638,11 @@
           test = r2StaleTest;
           rulesFile = rulesYaml;
           mutants.r2StaleThreshold = r2StaleThresholdYaml;
+        }
+        {
+          test = fleetRecordsStaleTest;
+          rulesFile = rulesYaml;
+          mutants.fleetRecordsThreshold = fleetRecordsThresholdYaml;
         }
       ];
       r2PromtoolRehearsal =

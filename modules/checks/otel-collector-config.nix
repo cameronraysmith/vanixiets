@@ -873,6 +873,13 @@
           (check "R3.1: a logs pipeline exporting outside devloop and agent.session_event" (
             lib.all (name: lib.all exportsToDevloop pipelines.${name}.exporters) logsPipelineNames
           ))
+          # In a `rewritten` table the row that arrives last stays, so its
+          # exporter must send in the order of its queue.
+          (check "R3.1: the exporter of a rewritten devloop table sends more than one request at a time" (
+            lib.all (table: (e."otlp_http/devloop_${table}".sending_queue.num_consumers or 10) == 1) (
+              builtins.filter (table: i.schema.devloop.tables.${table}.rewritten or false) devloopTables
+            )
+          ))
           # Content: exactly two traces pipelines (agent-session-telemetry
           # design D13, D14), the agent-session collector's on otlp/local
           # into its traces exporter and the ingress's into
@@ -1727,6 +1734,7 @@
       # telemetry design D7, D35), each with the clause it must fail; the
       # build log lists each with its failures.
       clause = {
+        rewrittenOrder = "R3.1: the exporter of a rewritten devloop table sends more than one request at a time";
         fleetQueue = "R3.1: fleet queue below 24 h";
         queueBudget = "R3.1: queues at or above 640 MiB";
         loopback = "R3.1: an endpoint off loopback other than the ingress receivers, or an ingress receiver not on magnetite's address or without otlp/mesh's TLS";
@@ -1814,6 +1822,10 @@
             exporters."otlp_http/agent_session_event".sending_queue.queue_size = mib 32;
             exporters."otlp_http/agent_span".sending_queue.queue_size = mib 8;
           };
+        };
+        rewrittenSentAtOnce = {
+          clauses = [ clause.rewrittenOrder ];
+          mutate = onSettings { exporters."otlp_http/devloop_episode".sending_queue.num_consumers = 2; };
         };
         # A third series of the agent-session collector reaches fleet
         # (darwin-agent-session-telemetry design D9).

@@ -134,6 +134,8 @@
       "vanixiets_zpool_device_errors"
       "vanixiets_zpool_scrub_end_timestamp_seconds"
       "vanixiets_zpool_scrub_errors"
+      # The last success of fleet-records, which FleetRecordsStale reads.
+      config.flake.lib.fleetRecords.seriesName
       # The age of the oldest nix-daemon worker with a child process, which
       # NixDaemonWorkerStuck reads: written to the textfile collector by
       # flake.modules.nixos.nix-daemon-probe on every host running the
@@ -651,6 +653,97 @@
           ];
           primaryKey = [ "head" ];
           timeIndex = "ts";
+        };
+        # The next four tables are made of the ones here by fleet-records
+        # (pkgs/by-name/fleet-records). A null says that a thing is not known,
+        # never no or yes. `rewritten`: a row is written again with the same key
+        # and time when it changes, so the table's exporter sends one request
+        # at a time, and the last row written is the one that stays.
+        #
+        # One row per episode of an alert. ended_at is null while it is open,
+        # and again after one that ended returns within 30 minutes.
+        episode = {
+          columns = [
+            (column "episode" "string")
+            (column "watcher" "string")
+            (column "rule" "string")
+            (column "rule_version" "string")
+            (column "host" "string")
+            (column "subject" "string")
+            (column "severity" "string")
+            (column "since" "timestamp")
+            (column "last_seen" "timestamp")
+            (column "told_at" "timestamp")
+            (column "audience" "string")
+            (column "told_person_at" "timestamp")
+            (column "ended_at" "timestamp")
+            (column "ended_why" "string")
+            (timeIndex "fired_at")
+          ];
+          primaryKey = [
+            "episode"
+          ];
+          timeIndex = "fired_at";
+          rewritten = true;
+        };
+        # One row per attempt to bring a host to a system, whichever way.
+        deploy = {
+          columns = [
+            (column "deploy" "string")
+            (column "host" "string")
+            (column "way" "string")
+            (column "request" "string")
+            (column "commit" "string")
+            (column "release" "string")
+            (column "closure_before" "string")
+            (column "closure" "string")
+            (column "changed" "string")
+            (column "activated_at" "timestamp")
+            (column "ended_at" "timestamp")
+            (column "ended" "string")
+            (timeIndex "began")
+          ];
+          primaryKey = [
+            "deploy"
+          ];
+          timeIndex = "began";
+          rewritten = true;
+        };
+        # One row per change of an alert rule; rule_version is its hash without
+        # its texts.
+        rule_change = {
+          columns = [
+            (column "rule" "string")
+            (column "rule_version" "string")
+            (column "change" "string")
+            (column "link" "string")
+            (timeIndex "changed_at")
+          ];
+          primaryKey = [
+            "rule"
+            "rule_version"
+          ];
+          timeIndex = "changed_at";
+          rewritten = true;
+        };
+        # One row per source and hour: the time for which fleet-records read
+        # that source, and what was missing.
+        look = {
+          columns = [
+            (column "source" "string")
+            (column "subject" "string")
+            (column "covers_from" "timestamp")
+            (column "covers_to" "timestamp")
+            (column "ended" "string")
+            (column "missing" "string")
+            (timeIndex "ran_at")
+          ];
+          primaryKey = [
+            "source"
+            "subject"
+          ];
+          timeIndex = "ran_at";
+          rewritten = true;
         };
         # main's head at the forge, for each repository the merge queue
         # serves, from the queue's `main read` journal lines

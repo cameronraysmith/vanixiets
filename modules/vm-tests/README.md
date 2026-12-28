@@ -275,15 +275,19 @@ Name each log in the pull request.
 
 ### `record-files`
 
-`record-files`, a medium test on Pyrite or Magnetite (`uid-range`), runs `deploy-request-record`, whose file the collector ships into `devloop`, in one systemd-nspawn container.
-Run it before merging a change to that program, to how the collector reads or sends record files, or to the columns of its table.
+`record-files`, a medium test on Pyrite or Magnetite (`uid-range`), runs the programs whose files the collector ships into `devloop` in one systemd-nspawn container: `deploy-request-record` and `fleet-records`.
+Run it before merging a change to either program, to how the collector reads or sends record files, or to the columns of their tables.
 
 What it establishes:
 - an ended request for a deploy reaches `deploy_request` without its reason, command, requester and session, and these stand neither in the shipped file nor in the collector's queue;
 - a line without the expected form fails the unit, and the next request passes;
-- another account does not read the folder.
+- a second run of `fleet-records`, once the rows of the first have arrived, writes nothing but its `look`, so each time, text and null comes back from the store as it was written;
+- an episode that ended and returns has an empty `ended_at` again;
+- both hold across a file that was moved because it was full, and the receiver read each line of every file once;
+- another account reads neither folder.
 
-The rules of the program are held by its unit test.
+The rules of the programs are held by their unit tests.
+It does not show the order of two versions of a row that wait while the store is down.
 It has no measured run yet.
 
 ### `fleet-ingress`

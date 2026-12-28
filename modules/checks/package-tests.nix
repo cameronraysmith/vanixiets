@@ -30,6 +30,8 @@
           "matching"
           "skill"
         ];
+        fleet-records = [ "unit" ];
+        fleet-records-run = [ "unit" ];
         ghq-shared = [
           "acl"
           "handler"
@@ -93,6 +95,8 @@
       linuxOnly = {
         vanixiets-docs = [ "typecheck" ];
         deploy-request-record = [ "unit" ];
+        fleet-records = [ "unit" ];
+        fleet-records-run = [ "unit" ];
       };
       gated =
         if system == "x86_64-linux" then
@@ -148,6 +152,14 @@
             };
             package-find-reference-pdf-test-matching.class = "small";
             package-find-reference-pdf-test-skill.class = "small";
+            package-fleet-records-run-test-unit = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-records-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-ghq-shared-test-acl.class = "small";
             package-ghq-shared-test-handler.class = "small";
             # The cases of an update a shallow boundary blocks.

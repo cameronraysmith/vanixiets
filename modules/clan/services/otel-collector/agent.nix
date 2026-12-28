@@ -599,7 +599,7 @@ in
               inherit (flakeLib.devloopCollection) keepAttributes dropBody;
               recordFile = name: entry: {
                 receivers."file_log/${name}" = {
-                  include = [ entry.file ];
+                  include = [ entry.file ] ++ lib.optional entry.rotated "${entry.file}.1";
                   start_at = "beginning";
                   storage = "file_storage";
                   operators = [

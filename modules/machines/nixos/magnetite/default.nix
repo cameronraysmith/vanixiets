@@ -72,6 +72,7 @@ in
         rauthy-main
         perses-server
         fleet-alert-server
+        fleet-records
         omnigraph-server
         greptimedb-server
         unclean-boot-hold
@@ -304,10 +305,11 @@ in
             perses-password = [ "perses" ];
             # Sorted, because `actual` is naturalSorted: the regulators that
             # read the store, devloop-reconcile, fleet-alert,
-            # greptimedb-envelope and otel-envelope's hourly budget.
+            # fleet-records, greptimedb-envelope and otel-envelope's hourly budget.
             regulator-password = [
               "devloop-reconcile"
               "fleet-alert"
+              "fleet-records"
               "greptimedb-envelope"
               "otel-envelope"
             ];

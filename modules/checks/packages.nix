@@ -122,6 +122,14 @@
               class = "medium";
               measured = false;
             };
+            package-fleet-records-run = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-records = {
+              class = "medium";
+              measured = false;
+            };
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-fleet-repair.class = "small";
@@ -372,6 +380,14 @@
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "medium";
             package-deploy-request-record = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-records-run = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-records = {
               class = "medium";
               measured = false;
             };

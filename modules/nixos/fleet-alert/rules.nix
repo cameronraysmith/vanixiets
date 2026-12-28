@@ -294,6 +294,7 @@ in
         )
       );
       r2 = config.flake.lib.r2Usage;
+      inherit (config.flake.lib) fleetRecords;
       # Billing-period projection (track-r2-usage design D4): the operations
       # so far times the period's length over the time elapsed, the elapsed
       # time at least a day, so the first hours of a period do not multiply
@@ -1197,6 +1198,18 @@ in
           severity = "warning";
           annotations.summary = "No R2 usage poll has succeeded for over 2 h; check r2-usage.service's journal on the host, and that its cloudflare-analytics token still has Account Analytics Read";
           presence = [ (presence r2Hosts "vanixiets_r2_last_success_timestamp_seconds") ];
+        }
+        # Twelve runs missed. A run fails while the store restarts, so one says
+        # nothing.
+        {
+          alert = "FleetRecordsStale";
+          subjectPrivate = false;
+          endsByClock = null;
+          expr = "time() - ${fleetRecords.seriesName} > 3600";
+          for = "10m";
+          severity = "warning";
+          annotations.summary = "The pages that show alerts and deploys have not been brought up to date for over 1 h. The journal of fleet-records.service on the host names what could not be read; if it has no lines, look at fleet-records.timer";
+          presence = [ (presence (notifying fleetRecords.unit) fleetRecords.seriesName) ];
         }
         # Holds past the end, so that no RESOLVED reads as a replacement when
         # the date comes; a later date in the registry resolves both.

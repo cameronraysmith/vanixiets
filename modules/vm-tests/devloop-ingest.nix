@@ -296,7 +296,11 @@
               reason = "the fleet deployer's host sends its rows";
               provenBy = "vmTests.x86_64-linux.record-files";
             };
-          };
+          }
+          // lib.genAttrs self.lib.fleetRecords.tables (_: {
+            reason = "fleet-records makes its rows from other tables, and this container does not run it";
+            provenBy = "vmTests.x86_64-linux.record-files";
+          });
           fedTables = tables: lib.attrNames (removeAttrs tables (lib.attrNames unfedTables));
           # The tables whose place contradicts the collector's configuration:
           # awaited without a receiver, or listed as unfed with one. The
