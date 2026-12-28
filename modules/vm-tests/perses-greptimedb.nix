@@ -42,8 +42,9 @@
 #     the written series say, and not that nothing is known;
 #   - the object-storage view's costs and growth are those worked out from the
 #     written usage, and a poll that found nothing does not empty a bucket;
-#   - the fleet-convergence view's servers table reads as expected for a host
-#     per case, before the first release too;
+#   - over the host-deployments view's empty tables its panels say unknown or
+#     nothing, and never a 0; each query returns the rows worked out for a
+#     server of each kind, and each mutant changes them;
 #   - the old address of each renamed view redirects to its new one with its
 #     query string.
 #
@@ -97,7 +98,7 @@
             # test writes.
             queryChecked = [
               "delivery"
-              "fleet-convergence"
+              "host-deployments"
               "host-health"
               "object-storage"
               "omnigraph"
@@ -126,56 +127,28 @@
             );
             unexpected = lib.subtractLists (lib.attrNames deliveryExpected) deliveryQueries;
             unqueried = lib.subtractLists deliveryQueries (lib.attrNames deliveryExpected);
-            # The servers table's hosts, as committed and over a plan whose
-            # hosts each show one case of the fixture.
-            convergencePlan =
-              self.lib.nixbotBuilds.onlyIn "cameronraysmith/vanixiets" self.lib.fleetConvergence
-              // {
-                inherit (self.lib) machineSystems;
+            # The host-deployments view's list of servers, as committed and
+            # with the fixture's in its place. hd-watch takes no releases, so
+            # no panel may name it.
+            deploymentServers = lib.mapAttrs (_: self.lib.persesConvergenceHosts) {
+              committed = self.lib.fleetConvergence;
+              fixture = {
+                enrolled = map (name: "hd-${name}") [
+                  "watch"
+                  "back"
+                  "boot"
+                  "laptop"
+                  "late"
+                  "never"
+                  "new"
+                  "other"
+                  "silent"
+                  "turn"
+                ];
+                observeOnly = [ "hd-watch" ];
+                laptops = [ "hd-laptop" ];
               };
-            convergenceFixture = convergencePlan // rec {
-              hosts = [
-                "cv-laptop"
-                "cv-tip"
-                "cv-now"
-                "cv-same"
-                "cv-line"
-                "cv-late"
-                "cv-stray"
-                "cv-held"
-                "cv-push"
-                "cv-key"
-                "cv-rejected"
-                "cv-apart"
-                "cv-watch"
-                "cv-turn"
-              ];
-              enrolled = lib.remove "cv-apart" hosts;
-              observeOnly = [ "cv-watch" ];
-              laptops = [ "cv-laptop" ];
-              machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
             };
-            convergenceHosts = {
-              committed = self.lib.persesConvergenceHosts convergencePlan;
-              fixture = self.lib.persesConvergenceHosts convergenceFixture;
-              switched = self.lib.persesConvergenceHosts (convergenceFixture // moved);
-              switchedPlan = self.lib.persesConvergenceHosts (convergencePlan // moved);
-            };
-            # The servers follow another address and nixbot builds another
-            # repository than the one the older builds are stored under.
-            moved = {
-              sourceSlug = "example/followed";
-              built = {
-                slug = "example/builder";
-                attrPrefix = "member-";
-              };
-              builtBefore = [ convergencePlan.built ];
-            };
-            switchedView = builtins.fromJSON (
-              self.lib.persesViewText (convergencePlan // moved) (
-                builtins.readFile (resourcesDir + "/dashboard-fleet-convergence.json")
-              )
-            );
             committedSql = readJSON resourcesDir "globaldatasource-sql.json";
             openSql = readJSON ./perses-greptimedb "globaldatasource-sql-open.json";
             # Kanidm is absent, so its client is copied from magnetite for the
@@ -324,7 +297,7 @@
                 };
 
                 # The cases expect the committed views.
-                vanixiets.perses.convergence = convergencePlan;
+                vanixiets.perses.convergence = self.lib.nixbotBuilds.onlyIn "cameronraysmith/vanixiets" self.lib.fleetConvergence;
                 vanixiets.perses.acceptedServingFailures = [
                   "2: native login must be disabled"
                   "3: exactly one OIDC provider must be configured"
@@ -342,8 +315,7 @@
               DOMAIN = "${domain}"
               PROMOTE = "${lib.concatStringsSep ";" schema.promotedResourceAttributes}"
               DASHBOARDS = json.loads(${builtins.toJSON (builtins.toJSON dashboards)})
-              CV_FRAGMENTS = json.loads(${builtins.toJSON (builtins.toJSON convergenceHosts)})
-              CV_HOSTS = json.loads(${builtins.toJSON (builtins.toJSON convergenceFixture.hosts)})
+              DEPLOYMENT_SERVERS = json.loads(${builtins.toJSON (builtins.toJSON deploymentServers)})
               DELIVERY_EXPECTED = json.loads(${builtins.toJSON (builtins.toJSON deliveryExpected)})
               # Every fleet dashboard the module provisions, from its resource files.
               PROVISIONED = json.loads(${builtins.toJSON (builtins.toJSON fleetNames)})
@@ -709,7 +681,7 @@
               ${builtins.readFile ./perses-greptimedb-fixture/delivery.py}
 
 
-              ${builtins.readFile ./perses-greptimedb-fixture/fleet_convergence.py}
+              ${builtins.readFile ./perses-greptimedb-fixture/host_deployments.py}
 
 
               def emit_devloop():
@@ -758,7 +730,7 @@
               BASE = (int(machine.succeed("date +%s").strip()) // DAY - 3) * DAY
               emit_fleet(host)
 
-              with subtest("0: over empty tables the delivery view says that nothing is known"):
+              with subtest("0: over empty tables the delivery and host-deployments views say that nothing is known"):
                   end_ms = (BASE + 3 * DAY) * 1000
                   want = {key: [] for key in queries_of("delivery")}
                   want |= delivery_without_rows(end_ms, -1.0, "unknown", -1.0, "unknown")
@@ -766,9 +738,16 @@
                   for key, text in queries_of("delivery").items():
                       got = store_sql(over(text, 0, 72), "devloop", netrc="perses")["records"]["rows"]
                       assert rows_equal(got, want[key]), (key, got, want[key])
-                  ok("no chart has a day, and each table and tile says unknown")
+                  want = deployments_without_rows(end_ms)
+                  for key, text in deployment_queries().items():
+                      got = store_sql(over(text, 0, 72), "devloop", netrc="perses")["records"]["rows"]
+                      assert rows_equal(got, want[key]), (key, got, want[key])
+                  ok("no chart has a day, and each table and tile says unknown or has no row")
 
               emit_devloop()
+              NOW = int(machine.succeed("date +%s").strip())
+              for statement in deployments_fixture(NOW):
+                  store_sql(statement, "devloop", netrc="collector")
               machine.wait_until_succeeds(
                   f"curl -sf --netrc-file {VARS}/perses.netrc -H 'x-greptime-db-name: fleet' "
                   "--data-urlencode 'query=system_memory_usage_bytes' "
@@ -977,124 +956,7 @@
                       assert rows_equal(got, want), (key, got, want)
                   ok("over hours without a merge or a build of this repository the tables and tiles say so")
 
-              with subtest("17: the fleet-convergence view says which release each server runs, which it should, and why"):
-                  now = int(machine.succeed("date +%s"))
-                  view = {
-                      name: panel["spec"]["queries"][0]["spec"]["plugin"]["spec"]["query"]
-                      for name, panel in DASHBOARDS["fleet-convergence"]["spec"]["panels"].items()
-                  }
-                  servers = view["servers"]
-                  # One host of the fixture is not due yet.
-                  due = CV_FRAGMENTS["fixture"]
-                  assert "('cv-turn', 4, " in due["values"], due
-                  due["values"] = due["values"].replace("('cv-turn', 4, ", "('cv-turn', 8, ")
-                  for part in ("values", "attrs"):
-                      assert CV_FRAGMENTS["committed"][part] in servers, part
-                      servers = servers.replace(CV_FRAGMENTS["committed"][part], CV_FRAGMENTS["fixture"][part])
-
-                  def view_rows(text):
-                      """The answer's rows by column, as the table can draw them.
-
-                      The panel takes the first timestamp column as the time
-                      and drops a row whose value is no number; every other
-                      column is shown as the store wrote it.
-                      """
-                      text = text.replace("$__from", str((now - 30 * DAY) * 1000)).replace("$__to", str(now * 1000))
-                      status, body = sql(text)
-                      assert status == 200, (status, body[:600])
-                      records = json.loads(body)["output"][0]["records"]
-                      columns = records["schema"]["column_schemas"]
-                      assert [c["name"] for c in columns if c["data_type"].startswith("Timestamp")] == ["ts"], columns
-                      assert [c["name"] for c in columns if c["data_type"] not in ("String",) and c["name"] != "ts"] == ["value"], columns
-                      return [dict(zip([c["name"] for c in columns], row)) for row in records["rows"]]
-
-                  def by_host(text):
-                      rows = {row["server"]: row for row in view_rows(text)}
-                      return {host: tuple(row[c] for c in ("on_newest", "runs", "why", "main_commit", "builds_behind")) for host, row in rows.items()}
-
-                  unreleased = view_rows(view["release"])
-                  assert len(unreleased) == 1 and unreleased[0]["newest_release"] == "none yet", unreleased
-                  assert {row["should_run"] for row in view_rows(view["servers"])} == {"none yet"}
-                  ok("before the first release both tables answer, and no server has a release to run")
-                  for statement in fleet_convergence_fixture(now):
-                      store_sql(statement, "devloop", netrc="collector")
-                  # The first release is signed by a clock two hours ahead of the second's.
-                  store_sql(cv_release(now, 1, 1, 3), "devloop", netrc="collector")
-                  store_sql(cv_release(now, 2, 3, 5), "devloop", netrc="collector")
-                  expected_hosts = fleet_convergence_expected(now)
-                  got_hosts = by_host(servers)
-                  differing_hosts = {h: (got_hosts.get(h), want) for h, want in expected_hosts.items() if got_hosts.get(h) != want}
-                  assert differing_hosts == {} and got_hosts.keys() == expected_hosts.keys(), json.dumps(differing_hosts, indent=1)
-                  cv_rows = {row["server"]: row for row in view_rows(servers)}
-                  assert {row["should_run"] for row in cv_rows.values()} == {f"release 2, main {CV_COMMITS[3][:12]}"}, cv_rows
-                  seen_now = tuple(cv_rows["cv-now"][c] for c in ("since", "generation", "system"))
-                  assert seen_now == (cv_minute(now, 3), "43", cv_store("cv-now", "s3")), seen_now
-                  for row in cv_rows.values():
-                      print(f"{row['server']}: {row['on_newest']}; runs {row['runs']}; {row['why']}; behind {row['builds_behind']}")
-                  for name, (old, new, host_changed) in FLEET_CONVERGENCE_MUTANTS.items():
-                      assert old in servers, f"mutant {name} finds nothing to replace"
-                      changed = by_host(servers.replace(old, new)).get(host_changed)
-                      assert changed != expected_hosts[host_changed], f"mutant {name} accepted: {changed}"
-                      print(f"mutant {name} rejected: {host_changed} reads {changed}")
-                  # nixbot builds another repository: the stored builds still
-                  # count, and its own under the names its flake gives them.
-                  switched = json.loads(${builtins.toJSON (builtins.toJSON (lib.head switchedView.spec.panels.servers.spec.queries).spec.plugin.spec.query)})
-                  for part in ("values", "attrs"):
-                      assert CV_FRAGMENTS["switchedPlan"][part] in switched, part
-                      switched = switched.replace(CV_FRAGMENTS["switchedPlan"][part], CV_FRAGMENTS["switched"][part])
-                  switched = switched.replace("('cv-turn', 4, ", "('cv-turn', 8, ")
-                  got_hosts = by_host(switched)
-                  assert got_hosts == expected_hosts, got_hosts
-                  for statement in fleet_convergence_switched_build(now):
-                      store_sql(statement, "devloop", netrc="collector")
-                  held = expected_hosts["cv-held"]
-                  after_switch = {
-                      **expected_hosts,
-                      "cv-stray": ("newer", f"no release, main {'e5' * 6}", "", "e5" * 6, "0"),
-                      "cv-held": (*held[:4], str(int(held[4]) + 1)),
-                  }
-                  got_hosts = by_host(switched)
-                  assert got_hosts == after_switch, json.dumps({h: (r, after_switch.get(h)) for h, r in got_hosts.items() if r != after_switch.get(h)}, indent=1)
-                  assert by_host(servers) == expected_hosts, "the followed repository's builds alone know the new system"
-                  for name, old, new in (
-                      ("builderNameShown", "(member-)?", ""),
-                      ("builderUnread", "IN ('example/followed', 'example/builder', 'cameronraysmith/vanixiets')", "IN ('example/followed', 'cameronraysmith/vanixiets')"),
-                      ("formerUnread", "IN ('example/followed', 'example/builder', 'cameronraysmith/vanixiets')", "IN ('example/followed', 'example/builder')"),
-                      ("anyRepositoryName", """a."project" = 'example/builder' AND a."attr" IN""", """a."project" = 'example/other' AND a."attr" IN"""),
-                  ):
-                      assert old in switched, f"mutant {name} finds nothing to replace"
-                      assert by_host(switched.replace(old, new)) != after_switch, f"mutant {name} accepted"
-                      print(f"mutant {name} rejected")
-                  by_clock = view_rows(view["release"].replace('ORDER BY "position" DESC', 'ORDER BY "ts" DESC'))
-                  for head, minutes, count, shown in (("r2", 20, 3, "a release you signed"), ("ee" * 20, 5, 0, f"NOT a release you signed: {'ee' * 6}")):
-                      store_sql(
-                          'INSERT INTO "deploy_head" ("head", "unreleased", "unreleased_since", "ts") VALUES '
-                          f"('{head}', {count}, {'to_timestamp(' + str(now - DAY) + ')' if count else 'NULL'}, to_timestamp({now - 60 * minutes}))",
-                          "devloop",
-                          netrc="collector",
-                      )
-                      (state,) = view_rows(view["release"])
-                      waiting = f"{count}, the oldest merged {cv_minute(now, 24)}" if count else "none"
-                      assert state["newest_release"] == f"release 2, main {CV_COMMITS[3][:12]}", state
-                      assert (state["signed"], state["merges_waiting"], state["deploy_head"]) == (cv_minute(now, 5), waiting, shown), state
-                      print(f"release: {state}")
-                  assert by_clock[0]["newest_release"] != state["newest_release"], "mutant newestByClock accepted"
-                  print("mutant newestByClock rejected")
-                  rejected = [row for row in view_rows(view["rejections"]) if row["server"].startswith("cv-")]
-                  assert [(r["server"], r["release"], r["reason"]) for r in rejected] == [
-                      ("cv-rejected", "release 2", "unit demo failed"),
-                      ("cv-late", "release 1", "an older one"),
-                  ], rejected
-                  # A release whose commit no stored build carries.
-                  store_sql(cv_release(now, 3, 5, 1), "devloop", netrc="collector")
-                  unknown = by_host(servers)["cv-now"]
-                  assert unknown[:3] == (
-                      "unknown", f"release 2, main {CV_COMMITS[3][:12]}",
-                      "no build of that release for this server is on record, so it may run it already",
-                  ), unknown
-                  ok(f"{len(expected_hosts)} servers read as expected")
-
-              with subtest("18: the old address of each renamed view redirects to its new one"):
+              with subtest("17: the old address of each renamed view redirects to its new one"):
                   for old, new in MOVED_VIEWS.items():
                       answer = machine.succeed(
                           f"curl -sS -o /dev/null -w '%{{http_code}} %{{redirect_url}}' -H 'Host: {DOMAIN}' "
@@ -1103,7 +965,7 @@
                       assert answer == f"301 http://{DOMAIN}/projects/fleet/dashboards/{new}?start=7d", answer
                       ok(f"/projects/fleet/dashboards/{old} answers {answer}")
 
-              with subtest("19: the host-health view counts what the series say"):
+              with subtest("18: the host-health view counts what the series say"):
                   panels = DASHBOARDS["host-health"]["spec"]["panels"]
 
                   def number(text):
@@ -1133,7 +995,7 @@
                   assert shown == [["demo-failed.service", host]], shown
                   ok(f"the tiles read {got_tiles}, and the failed service is named")
 
-              with subtest("20: the object-storage view's costs are those worked out from the usage"):
+              with subtest("19: the object-storage view's costs are those worked out from the usage"):
                   panels = DASHBOARDS["object-storage"]["spec"]["panels"]
                   texts = {
                       name: [q["spec"]["plugin"]["spec"]["query"] for q in panels[name]["spec"]["queries"]]
@@ -1163,6 +1025,45 @@
                   assert "[3h:5m]" in total, total
                   assert round(number(total.replace("[3h:5m]", "[5m:5m]")), 3) == 9.0, "mutant of total accepted"
                   ok(f"the costs are {got_costs}")
+
+              with subtest("20: every host-deployments query returns its expected rows, and each mutant changes them"):
+                  store_sql(deployments_heard(NOW), "fleet", netrc="collector")
+                  queries = deployment_queries()
+                  expected = deployments_expected(NOW)
+                  assert queries.keys() == expected.keys(), queries.keys() ^ expected.keys()
+
+                  def deployment_rows(text, first=HD_DAYS * 24, last=0):
+                      """The rows over the range from `first` to `last`, in hours before NOW."""
+                      ends = {"$__from": first, "$__to": last}
+                      for name, ago in ends.items():
+                          text = text.replace(name, str((NOW - round(ago * 3600)) * 1000))
+                      status, body = sql(text)
+                      assert status == 200, (status, body[:600])
+                      return json.loads(body)["output"][0]["records"]["rows"]
+
+                  got = {key: deployment_rows(text) for key, text in queries.items()}
+                  differing = {key: (got[key], want) for key, want in expected.items() if not rows_equal(got[key], want)}
+                  assert differing == {}, json.dumps(differing, indent=1)
+                  ok(f"all {len(queries)} SQL queries return their expected rows")
+                  for name, (key, old, new) in DEPLOYMENT_MUTANTS.items():
+                      assert old in queries[key], f"mutant {name} finds nothing to replace"
+                      assert not rows_equal(deployment_rows(queries[key].replace(old, new)), expected[key]), f"mutant {name} accepted"
+                      print(f"mutant {name} rejected")
+                  # Hours in which nothing failed, beside hours before.
+                  assert deployment_rows(queries["bad/0"], 29, 9)[0][1] == 0
+                  assert deployment_rows(queries["deploys_bad/0"], 29, 9)[0][2] == "none"
+                  # The first day with a row is that of the first deployment.
+                  assert len(deployment_rows(queries["per_day/0"], 14 * 24)) == 10
+                  store_sql(
+                      'INSERT INTO "deploy_head" ("head", "unreleased", "ts") VALUES '
+                      f"('{'ee' * 20}', 0, to_timestamp({NOW - 60}))",
+                      "devloop",
+                      netrc="collector",
+                  )
+                  (state,) = deployment_rows(queries["release/0"])
+                  assert state[2:4] == ["none", f"not a signed release: {'ee' * 6}"], state
+                  assert deployment_rows(queries["merges/0"])[0][1] == 0
+                  ok("hours without a failure read 0 and none, and a head of deploy that no release names is called so")
             '';
           };
       };

@@ -10,9 +10,11 @@
 # reports to be that clause's, so a mutant rejected for another reason does
 # not count for its clause.
 #
-# It also holds the fleet-convergence view's servers query, a committed text,
-# to flake.lib.fleetConvergence: the hosts and which of them
-# follow releases. Each mutant plan must be refused.
+# It also holds the host-deployments view, a committed text, to
+# flake.lib.fleetConvergence. Each VALUES list in a query names the servers
+# that take releases and says which are laptops. The description of the panel
+# "Servers" names the other hosts. Each mutant plan must be refused, and so
+# must the view with another list in one panel or in a panel added to it.
 { config, lib, ... }:
 let
   credsDir = "/run/credentials/perses.service";
@@ -348,22 +350,56 @@ let
     in
     fs == [ ] || !(lib.any (f: lib.hasPrefix "${clauseOf n}: " f) fs)
   ) mutants;
-  convergencePlan = config.flake.lib.fleetConvergence // {
-    inherit (config.flake.lib) machineSystems;
-  };
-  convergenceView = lib.importJSON ../nixos/perses/resources/dashboard-fleet-convergence.json;
+  convergencePlan = config.flake.lib.fleetConvergence;
+  deploymentsView = lib.importJSON ../nixos/perses/resources/dashboard-host-deployments.json;
   convergenceFailures =
-    plan: config.flake.lib.persesConvergenceFailures (convergencePlan // plan) convergenceView;
+    plan: config.flake.lib.persesConvergenceFailures (convergencePlan // plan) deploymentsView;
   convergenceAccepted = lib.filterAttrs (_: plan: convergenceFailures plan == [ ]) {
-    enrolledChanged.enrolled = if convergencePlan.enrolled == [ ] then [ "pyrite" ] else [ ];
-    observeOnlyChanged = {
-      enrolled = [ "pyrite" ];
-      observeOnly = [ "pyrite" ];
+    hostDropped.enrolled = lib.tail convergencePlan.enrolled;
+    observeOnlyChanged.observeOnly = [ (lib.head convergencePlan.enrolled) ];
+    macEnrolled = {
+      enrolled = convergencePlan.enrolled ++ [ "argentum" ];
+      observeOnly = lib.remove "argentum" convergencePlan.observeOnly;
     };
-    hostDropped.hosts = lib.remove "magnetite" convergencePlan.hosts;
-    macEnrolled.enrolled = convergencePlan.enrolled ++ [ "argentum" ];
-    laptopChanged.laptops = [ ];
+    laptopChanged.laptops = lib.subtractLists convergencePlan.enrolled convergencePlan.laptops;
+    # Only the sentence on the hosts that take no releases differs.
+    hostAdded.hosts = convergencePlan.hosts ++ [ "other" ];
   };
+  # The panels with a list of servers, and one more, in which another list is
+  # accepted.
+  listsAccepted =
+    let
+      inherit (deploymentsView.spec) panels;
+      queryPath = [
+        "spec"
+        "plugin"
+        "spec"
+        "query"
+      ];
+      hasList =
+        panel: lib.any (q: lib.hasInfix "VALUES" (lib.getAttrFromPath queryPath q)) panel.spec.queries;
+      changed =
+        panel:
+        lib.recursiveUpdate panel {
+          spec.queries = map (lib.updateManyAttrsByPath [
+            {
+              path = queryPath;
+              update = lib.replaceStrings [ ") AS v" ] [ ", ('other', 4)) AS v" ];
+            }
+          ]) panel.spec.queries;
+        };
+      mutated = lib.mapAttrs (_: changed) (lib.filterAttrs (_: hasList) panels) // {
+        added = changed panels.late;
+      };
+    in
+    lib.attrNames (
+      lib.filterAttrs (
+        name: panel:
+        config.flake.lib.persesConvergenceFailures convergencePlan (
+          lib.recursiveUpdate deploymentsView { spec.panels.${name} = panel; }
+        ) == [ ]
+      ) mutated
+    );
   # The views' texts for other repositories name the one they are committed with
   # only beside the others, so a query that counts builds and spells its
   # condition another way is found before a switch leaves it behind.
@@ -389,12 +425,8 @@ let
           [
             "'example/followed', 'example/builder', '${committedSlug}'"
             "builds of example/followed and example/builder and ${committedSlug}"
-            (lib.replaceStrings [ "\"" ] [ "\\\"" ]
-              (config.flake.lib.persesConvergenceHosts switchedPlan).attrs
-            )
           ]
           [
-            ""
             ""
             ""
           ]
@@ -404,21 +436,8 @@ let
   viewTexts = lib.mapAttrs (file: _: builtins.readFile (../nixos/perses/resources + "/${file}")) (
     builtins.readDir ../nixos/perses/resources
   );
-  serversText = viewTexts."dashboard-fleet-convergence.json";
-  viewMutants = lib.mapAttrs (_: change: change serversText) {
-    otherSpelling = lib.replaceStrings [ "\"project\\\" = '" ] [ "\"project\\\"='" ];
-    checkMissing = lib.replaceStrings [ ".nixos-magnetite'," ] [ ".nixos-magnetite2'," ];
-  };
-  viewAccepted = lib.filterAttrs (_: text: text != serversText && !switchedServers text) viewMutants;
-  # Whether a switch leaves the servers query without its checks' condition for
-  # each repository, or with a condition on the committed one alone.
-  switchedServers =
-    text:
-    committedOnly text
-    || !lib.hasInfix (config.flake.lib.persesConvergenceHosts switchedPlan).attrs (
-      (lib.head (builtins.fromJSON (config.flake.lib.persesViewText switchedPlan text))
-        .spec.panels.servers.spec.queries).spec.plugin.spec.query
-    );
+  deliveryText = viewTexts."dashboard-delivery.json";
+  otherSpelling = lib.replaceStrings [ "\"project\\\" = '" ] [ "\"project\\\"='" ] deliveryText;
   clausesCovered = lib.unique (map clauseOf (lib.attrNames mutants));
 in
 {
@@ -445,20 +464,20 @@ in
               builtins.toJSON (lib.mapAttrs (_: failures) misjudged)
             }";
           assert lib.assertMsg (convergenceFailures { } == [ ])
-            "perses-config: the servers query of dashboard-fleet-convergence.json does not hold flake.lib.fleetConvergence's hosts; put these in place of its VALUES list and its list of checks: ${
-              lib.concatStringsSep " and " (convergenceFailures { })
+            "perses-config: dashboard-host-deployments.json differs from flake.lib.fleetConvergence; change it so that ${
+              lib.concatStringsSep "; " (convergenceFailures { })
             }";
           assert lib.assertMsg (convergenceAccepted == { })
-            "perses-config: the servers query is accepted for another convergence plan: ${builtins.toJSON (lib.attrNames convergenceAccepted)}";
+            "perses-config: the host-deployments view is accepted for another convergence plan: ${builtins.toJSON (lib.attrNames convergenceAccepted)}";
+          assert lib.assertMsg (listsAccepted == [ ])
+            "perses-config: the host-deployments view is accepted with another list of servers in the panels ${builtins.toJSON listsAccepted}";
           assert lib.assertMsg (lib.filterAttrs (_: committedOnly) viewTexts == { })
             "perses-config: with another repository built, these views would still read the committed repository's builds alone; write the condition as \"project\" = '<slug>': ${
               builtins.toJSON (lib.attrNames (lib.filterAttrs (_: committedOnly) viewTexts))
             }";
-          assert lib.assertMsg (!switchedServers serversText)
-            "perses-config: the servers query does not read each repository's machine checks when nixbot builds another";
-          assert lib.assertMsg
-            (viewAccepted == { } && lib.all (t: t != serversText) (lib.attrValues viewMutants))
-            "perses-config: a servers query a switch would leave behind is accepted: ${builtins.toJSON (lib.attrNames viewAccepted)}";
+          assert lib.assertMsg (
+            otherSpelling != deliveryText && committedOnly otherSpelling
+          ) "perses-config: a delivery view that a switch would leave behind is accepted";
           pkgs.runCommand "perses-config" { passthru = { inherit failures valid mutants; }; } ''
             ${lib.concatStrings (
               lib.mapAttrsToList (

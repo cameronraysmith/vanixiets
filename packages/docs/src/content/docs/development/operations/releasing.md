@@ -26,7 +26,7 @@ They get no security updates by this way meanwhile, and the next release grows.
 2. Plug in one security key and run `just release`.
 3. Read the list. Pressing Enter stops here with nothing signed, so this is also how to look at what waits.
 4. Type `yes`, enter the key's FIDO2 PIN and touch the key.
-5. Nothing more. Each server takes it within minutes, once its own rules allow; the page `fleet-convergence` in Perses shows how far they are, and a server that refuses it posts why.
+5. Nothing more. Each server takes it within minutes, once its own rules allow. The page "Host deployments" in Perses shows which server runs it, and a server that refuses it posts why.
 
 | You want to | Go to |
 |---|---|
@@ -365,7 +365,7 @@ pyrite, cinnabar and magnetite follow releases.
 These steps bring back a server that was taken out.
 
 1. **Add it.** Put the server in `enrolled` in `modules/lib/fleet-convergence.nix`.
-   The same change edits the servers' list in `modules/nixos/perses/resources/dashboard-fleet-convergence.json`; the check `perses-config` prints what to put there.
+   The same change edits the lists of servers and the description of "Servers" in `modules/nixos/perses/resources/dashboard-host-deployments.json`; the check `perses-config` prints what to put there.
    For magnetite, it also adds `comin.service` to `memoryBudgetUnits` in `modules/clan/services/otel-collector/schema.nix`.
 2. **Deploy it.** Merge, release, and deploy the release to the server with the fleet deployer. End the hold of that deploy.
 3. **Check.** The server takes the newest release by itself, also when it runs it already. `/var/log/deploy-record.jsonl` on the server then gets a line with `"kind":"converged"`.

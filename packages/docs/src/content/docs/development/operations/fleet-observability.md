@@ -91,11 +91,23 @@ The views are in the project `fleet`:
     The tiles then take the bucket's largest value of the last three hours, and the chart "Bucket size (GiB)" shows a gap.
   - Prices and free amounts are written in the view's queries and descriptions.
     `checks.x86_64-linux.r2-usage` fails when they differ from `flake.lib.r2Usage` (`modules/nixos/r2-usage.nix`).
-- `fleet-convergence`: which release each server runs, which it should run, and if they differ, why.
-  `servers` gives one row per server: whether it is on the newest release (`newer` is a later build of `main` deployed by hand, `unknown` a release with no build on record for that server), its active hold, its wait or its rejection of that release, or when it is due; then the first commit of `main` built to that system, the built commits of `main` after it, and since when and as which generation it runs.
-  `release` gives the newest release, the merges it does not contain and whether the head of `deploy` is a signed release; `comin` the result of comin's last steps, with no data until a server follows releases, and with fetches that read as succeeded even when the branch comin follows no longer exists, which only `ConvergenceBehind` shows; `rejections` the releases a server went back from in the range.
-  The servers and which of them follow releases are written in the query of `servers`; `checks.x86_64-linux.perses-config` fails when they differ from `flake.lib.fleetConvergence` and prints the text to put there, so a change to `enrolled`, `observeOnly` or `hosts` edits `dashboard-fleet-convergence.json` too.
-  A Mac has a row once it is enrolled.
+- `host-deployments` ("Host deployments"): which release each server runs, whether it is late, and how the latest deployments ended.
+  - "Servers" gives one row per server that takes releases: whether it runs the newest release, whether it is overdue, which release it runs, and since when and by which way.
+    An always-on server is overdue when it runs an older release than one signed more than 4 hours ago, which is also the rule of the alert `ConvergenceBehind`.
+    For a laptop that is behind, "Overdue" is `unknown`, since the view does not know how long it was switched on.
+  - "Latest release" also gives the commits on `main` that are in no release, and whether the head of the branch `deploy` is a signed release.
+  - "Failed or blocked deployments" gives the reason where a server recorded one.
+    The view does not show why a server waits or who holds it; the daily message of `ConvergenceHeldOrWaiting` says so.
+  - "Alerts within 2 hours of a deployment" counts a deployment under "No alerts" only when alert rules were evaluated for at least 105 of those 120 minutes.
+    It reads that from the rows of `devloop.look` with the source `alerts` and the subject `evaluator`.
+    No program writes such rows yet, so a deployment without an alert counts under "No data".
+  - "comin status" shows the last steps of comin, the program that takes releases on each server.
+    A fetch reads as succeeded even when the branch comin follows no longer exists; only `ConvergenceBehind` shows that.
+
+  Before anything was recorded, the numbers and tables say `unknown`, or "No data" where they list deployments.
+  The view is static, so the servers are written in its queries, and the description of "Servers" names the hosts of the plan that take no releases yet.
+  `checks.x86_64-linux.perses-config` fails when either differs from `flake.lib.fleetConvergence` and prints the text to put there.
+  So a change to `hosts`, `enrolled` or `observeOnly` edits `dashboard-host-deployments.json` too.
 
 The address of a view that was renamed redirects to its new one; `flake.lib.persesMovedViews` (`modules/nixos/perses.nix`) lists them.
 
@@ -160,7 +172,9 @@ Two queries confirm data is arriving:
 The committed files under `modules/nixos/perses/resources/` are the only source of the views, the two datasources, the store credential's reference and the project.
 Each start of `perses.service` removes everything under `/var/lib/perses/db` except `users/` and provisions exactly those files, and a deploy that changes a file restarts the service, so a view created by any other route is gone at the next start, and deleting a file deletes its view.
 `users/` holds one record per person who has signed in, written by Perses at sign-in with the name and Kanidm identity only; a session whose record is missing is answered as signed out, and a record grants nothing beyond the read-only guest permissions, since the role bindings that could grant more are removed with the rest.
-To change a view, edit its `dashboard-*.json` in a pull request.
+To change a view, edit its `dashboard-*.json` in a pull request; no program generates these files.
+Edit it by hand, or in the editor of a Perses that is not read-only, such as one run locally from `pkgs.perses-bin`, and export the view as JSON into the file.
+Keep only `name` and `project` under `metadata`, as in the other files.
 A view reads the store only through the datasources `greptimedb-promql` and `greptimedb-sql`, both on the database `fleet`; an SQL query names each table with its database, as `"devloop"."ci_build"`, uses no `SELECT *` and no `WITH`, and a PromQL query for another database adds `{__database__="<db>"}`.
 Before merging, build the lint check, which runs `percli lint` at the shipped plugins with these rules:
 

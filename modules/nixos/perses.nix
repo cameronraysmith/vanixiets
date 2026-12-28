@@ -40,6 +40,7 @@ let
   persesMovedViews = {
     change-flow = "delivery";
     devloop = "delivery";
+    fleet-convergence = "host-deployments";
     fleet-hosts = "host-health";
     r2-usage = "object-storage";
   };
@@ -50,10 +51,7 @@ let
   ) persesMovedViews;
 
   inherit (flakeLib.nixbotBuilds)
-    nameIn
-    onlyIn
     projectIn
-    repositoriesOf
     slugsOf
     ;
 
@@ -262,71 +260,79 @@ let
       ) "MemoryMax must be at most 256M and MemoryHigh below it")
     ];
 
-  # The hosts of the fleet-convergence view's servers table, as the two
-  # fragments its query must hold:
-  # - a VALUES row per host with the hours within which it takes a release
-  #   (ConvergenceBehind's holding time), whether it is a laptop and what keeps
-  #   it from following releases;
-  # - the condition on the machine checks the builds are read for.
-  #
-  # A Mac is shown once it is enrolled.
+  # The servers that take releases, as the two VALUES lists in the queries of
+  # the host-deployments view. Each row names a server and the hours it has to
+  # take a release, the same as in the alert rule ConvergenceBehind. The first
+  # list also says whether it is a laptop.
   persesConvergenceHosts =
     {
-      hosts,
       enrolled,
       observeOnly,
       laptops,
-      machineSystems,
       ...
-    }@plan:
+    }:
     let
-      shown = name: !(lib.hasSuffix "-darwin" machineSystems.${name}) || lib.elem name enrolled;
-      state =
-        name:
-        if !(lib.elem name enrolled) then
-          "does not follow releases yet"
-        else if lib.elem name observeOnly then
-          "watches releases and takes none"
-        else
-          "";
-      rows = map (name: {
-        values = "('${name}', ${
-          toString (if lib.elem name laptops then 24 else 4)
-        }, ${lib.boolToString (lib.elem name laptops)}, '${state name}')";
-        attr =
-          let
-            class = if lib.hasSuffix "-darwin" machineSystems.${name} then "darwin" else "nixos";
-          in
-          "checks.${machineSystems.${name}}.${class}-${name}";
-      }) (lib.filter shown hosts);
+      hosts = lib.sort lib.lessThan (lib.subtractLists observeOnly enrolled);
+      isLaptop = name: lib.elem name laptops;
+      hours = name: if isLaptop name then "24" else "4";
+      rows = row: lib.concatMapStringsSep ", " (name: "(${row name})") hosts;
     in
     {
-      values = "(VALUES ${lib.concatMapStringsSep ", " (r: r.values) rows}) AS h";
-      attrs =
-        let
-          repositories = repositoriesOf plan;
-          of =
-            repository:
-            ''a."attr" IN (${lib.concatMapStringsSep ", " (r: "'${nameIn repository r.attr}'") rows})'';
-        in
-        if lib.length repositories == 1 then
-          of (lib.head repositories)
-        else
-          "(${lib.concatMapStringsSep " OR " (r: ''(a."project" = '${r.slug}' AND ${of r})'') repositories})";
+      servers = "(VALUES ${
+        rows (name: "'${name}', ${hours name}, ${lib.boolToString (isLaptop name)}")
+      })";
+      due = "(VALUES ${rows (name: "'${name}', ${hours name}")})";
     };
-  # The fragments above the view's servers query does not hold.
+  # Where the host-deployments view differs from the plan. Each VALUES list in
+  # its queries must be one of the two above, and the panel "Servers" must hold
+  # the first. The description of that panel must name the hosts of the plan
+  # that take no releases.
   persesConvergenceFailures =
     plan: dashboard:
     let
-      query = (lib.head dashboard.spec.panels.servers.spec.queries).spec.plugin.spec.query;
+      inherit (dashboard.spec) panels;
+      lists = persesConvergenceHosts plan;
+      queriesOf = panel: map (q: q.spec.plugin.spec.query) panels.${panel}.spec.queries;
+      left = lib.replaceStrings (lib.attrValues lists) (map (_: "") (lib.attrValues lists));
+      absent = lib.sort lib.lessThan (
+        lib.subtractLists (lib.subtractLists plan.observeOnly plan.enrolled) plan.hosts
+      );
+      sentence = "Not shown, because ${
+        if lib.length absent == 1 then "it takes" else "they take"
+      } no releases yet: ${
+        lib.concatStringsSep " and " (
+          lib.optional (lib.length absent > 1) (lib.concatStringsSep ", " (lib.init absent))
+          ++ [ (lib.last absent) ]
+        )
+      }.";
+      inherit (panels.servers.spec.display) description;
     in
-    lib.filter (fragment: !(lib.hasInfix fragment query)) (
-      lib.attrValues (persesConvergenceHosts (asCommitted plan))
-    );
+    map
+      (
+        panel: "in the queries of the panel ${panel}, each VALUES list is ${lists.servers} or ${lists.due}"
+      )
+      (
+        lib.filter (panel: lib.any (query: lib.hasInfix "VALUES" (left query)) (queriesOf panel)) (
+          lib.attrNames panels
+        )
+      )
+    ++ lib.optional (
+      !(lib.any (lib.hasInfix lists.servers) (queriesOf "servers"))
+    ) "the query of the panel servers holds ${lists.servers}"
+    ++
+      lib.optional
+        (
+          if absent == [ ] then
+            lib.hasInfix "Not shown" description
+          else
+            !(lib.hasSuffix sentence description)
+        )
+        "the description of the panel servers ends with ${
+          if absent == [ ] then "no sentence on hosts that are not shown" else "\"${sentence}\""
+        }";
   # The one repository whose builds the committed views read, whatever the
   # plan names.
   committedSlug = "cameronraysmith/vanixiets";
-  asCommitted = onlyIn committedSlug;
   # A committed view's text with the builds of the plan's repositories in place
   # of those of the one it is committed with: in its queries and in the names it
   # says it counts.
@@ -335,25 +341,10 @@ let
     let
       # A fragment of a query as the view's JSON holds it.
       inJSON = fragment: lib.removeSuffix "\"" (lib.removePrefix "\"" (builtins.toJSON fragment));
-      prefixes = lib.remove "" (map (r: r.attrPrefix) (repositoriesOf plan));
-      views = map persesConvergenceHosts [
-        (asCommitted plan)
-        plan
-      ];
       replaced = [
         {
           from = "\"project\" = '${committedSlug}'";
           to = projectIn plan "\"project\"";
-        }
-        {
-          from = (lib.head views).attrs;
-          to = (lib.last views).attrs;
-        }
-        {
-          from = "[.](nixos|darwin)-";
-          to = "[.]${
-            lib.optionalString (prefixes != [ ]) "(${lib.concatStringsSep "|" prefixes})?"
-          }(nixos|darwin)-";
         }
         {
           from = "builds of ${committedSlug}";
