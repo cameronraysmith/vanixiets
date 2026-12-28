@@ -80,6 +80,8 @@ let
     "modules/vm-tests/greptimedb-pipeline.nix"
     # runs greptimedb-users' recipe (finalScript)
     "modules/vm-tests/perses-greptimedb.nix"
+    # runs greptimedb-users' recipe (finalScript)
+    "modules/vm-tests/record-files.nix"
   ];
 in
 {
