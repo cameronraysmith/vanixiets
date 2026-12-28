@@ -415,8 +415,9 @@ in
     {
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         alert-rule-sql = {
-          class = "small";
-          reason = "one container starts the store once and runs each query once";
+          class = "medium";
+          measured = false;
+          reason = "one container starts the store once and asks it several hundred queries, one after the other";
         };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
@@ -1345,6 +1346,7 @@ in
                         "fleet",
                     )
                 # Launched again 10 min ago after an abnormal exit; one runs since.
+                samples = {"last_exit_code": [], "runs_total": [], "state": []}
                 for host, runs_now in (("fx-restarted", 1), ("fx-down", 0)):
                     for minutes in range(20, -1, -1):
                         after = minutes <= 10
@@ -1353,7 +1355,9 @@ in
                             ("runs_total", f"'{host}', '{JOB}'", 2 if after else 1),
                             ("state", f"'{host}', '{JOB}', 'running'", runs_now if after else 1),
                         ):
-                            sql("admin", f"INSERT INTO launchd_job_{table} VALUES ({labels}, {value}, '{at(minutes * 60)}')", "fleet")
+                            samples[table].append(f"({labels}, {value}, '{at(minutes * 60)}')")
+                for table, rows_ in samples.items():
+                    sql("admin", f"INSERT INTO launchd_job_{table} VALUES " + ", ".join(rows_), "fleet")
 
                 def failed_jobs(query):
                     return [r["metric"]["host_name"] for r in ask(query)]
