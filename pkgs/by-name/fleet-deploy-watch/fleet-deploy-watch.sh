@@ -22,14 +22,21 @@
 # start.
 #
 # The watcher waits up to <activation-wait> seconds for /run/current-system
-# to differ from the running system it was given, then up to <confirm-window>
-# seconds for <dir>/<id>.confirmed, which the deployer writes as soon as it
-# reaches the host again. Without it, the host returns: the system it starts
+# to differ from the running system it was given, then until the switch that
+# changed it has ended, at most <switchWait> seconds, and then up to
+# <confirm-window> seconds for <dir>/<id>.confirmed, which the deployer writes
+# as soon as it reaches the host again. The window begins after the switch
+# because whoever confirms starts to look at the host only then. So a host
+# that lost its network in the switch stays unreachable for as long as the
+# switch goes on, and for the window after it; a rejection is acted on at once.
+# On darwin no lock shows a running activation, and the window begins when the
+# running system changes.
+# Without a confirmation, the host returns: the system it starts
 # from is put back where it was, if it moved, and the system it ran is
 # activated, which also writes a deploy record, without becoming the system
 # it starts from; the two differ after a push that was confirmed, found
 # unhealthy and left running. The new system's own switch can still run then,
-# since it goes on after it relinked the running system, and a second one dies
+# after a rejection or when it hangs, and a second one dies
 # at once: each step waits for it, up to <returnWait> seconds for the whole
 # return. The host counts as returned when it runs and starts from what it did
 # before and that switch did not end badly; a unit that failed in it does not
@@ -54,7 +61,8 @@
 # checks.x86_64-linux.fleet-deploy-watch only. sudo, launchd and systemd-run
 # start the watcher with neither set.
 # FLEET_DEPLOY_WATCH_UID (in place of `id -u`) and
-# FLEET_DEPLOY_WATCH_RETURN_WAIT (in place of returnWait) are for the checks too.
+# FLEET_DEPLOY_WATCH_RETURN_WAIT (in place of returnWait and switchWait) are
+# for the checks too.
 set -u
 
 running=${FLEET_DEPLOY_WATCH_RUNNING:-} startup=${FLEET_DEPLOY_WATCH_STARTUP:-}
@@ -65,6 +73,7 @@ domain='' label=''
 # take, so an ordinary slow switch ends first; one that hangs does not hold
 # the return for ever.
 returnWait=${FLEET_DEPLOY_WATCH_RETURN_WAIT:-1200}
+switchWait=$returnWait
 # What switch-to-configuration ends with when a unit failed in the switch.
 unitsFailed=4
 
@@ -337,8 +346,9 @@ while [ "$(current)" = "$before" ]; do
   waited=$((waited + 5))
 done
 
-echo "fleet-deploy-watch $id: activated $(current); waiting ${window}s for confirmation"
-waited=0
+echo "fleet-deploy-watch $id: activated $(current)"
+waited=0 began=''
+switchBy=$((SECONDS + switchWait))
 while ! confirmed; do
   if given rejected; then
     reason=$(reason)
@@ -348,16 +358,24 @@ while ! confirmed; do
     announce
     finish
   fi
+  if [ -z "$began" ]; then
+    if ! switching; then
+      began="after its switch ended"
+    elif [ "$SECONDS" -ge "$switchBy" ]; then
+      began="after its switch had run for ${switchWait}s without an end"
+    fi
+    [ -z "$began" ] || echo "fleet-deploy-watch $id: waiting ${window}s for confirmation, $began"
+  fi
   # A verdict given meanwhile decides at the next turn.
-  if [ "$waited" -ge "$window" ] && claim "$id" unconfirmed; then
+  if [ -n "$began" ] && [ "$waited" -ge "$window" ] && claim "$id" unconfirmed; then
     echo "fleet-deploy-watch $id: no confirmation; returning to $before"
-    record "not confirmed within ${window}s of activation"
+    record "not confirmed within ${window}s $began"
     back
     announce
     finish
   fi
   sleep 5
-  waited=$((waited + 5))
+  [ -z "$began" ] || waited=$((waited + 5))
 done
 echo "fleet-deploy-watch $id: confirmed"
 finish

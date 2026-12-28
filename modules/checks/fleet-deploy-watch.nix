@@ -23,6 +23,13 @@
 # The mutants selfReads, runningBecomesStartUp, returnsBySwitch,
 # leavesStartUp and acceptsOne each fail their case.
 #
+# The window begins when the new system's switch has ended:
+# - a switch longer than the window is confirmed after it, and not returned;
+# - after such a switch without a confirmation, the host returns once the
+#   window has passed;
+# - a switch that does not end stops holding the window off after switchWait.
+# The mutants windowFromRelink, windowNever and noSwitchLimit each fail one.
+#
 # The new system's switch can still hold the lock that makes a second one die:
 # - the return waits for it, and tries again when another took the lock first;
 # - a switch that brought the old system back and ends as after a failed unit
@@ -110,6 +117,9 @@
           mutant "returnsBySwitch" ''"$before/bin/switch-to-configuration" test''
             ''"$before/bin/switch-to-configuration" switch'';
         leavesStartUp = mutant "leavesStartUp" ''if [ "$(starts)" = "$startup" ]; then'' "if true; then";
+        windowFromRelink = mutant "windowFromRelink" "    if ! switching; then" "    if true; then";
+        windowNever = mutant "windowNever" "    if ! switching; then" "    if false; then";
+        noSwitchLimit = mutant "noSwitchLimit" ''[ "$SECONDS" -ge "$switchBy" ]'' "false";
         noWait = mutant "noWait" "while switching; do" "while false; do";
         noRetry = mutant "noRetry" ''! grep -qxF "Could not acquire lock" "$dir/.switch" ||'' "true ||";
         noBound = mutant "noBound" ''[ "$SECONDS" -lt "$returnBy" ] || {'' "true || {";
@@ -304,14 +314,52 @@
               ! grep -q "return" "$r/var/log/deploy-record.jsonl" || fail "$1" "the record claims a return: $(cat "$r/var/log/deploy-record.jsonl")"
             }
 
+            # longSwitch <case> <id>: a switch three times as long as the
+            # window of 5 s, during which the release is not rejected.
+            longSwitch() {
+              setup "$os"
+              posting
+              arm "$r/sys/old" "$r/sys/old" "$2" 7200 5
+              switching
+              ln -sfn "$r/sys/new" "$r/run/current-system"
+              sleep 16
+              [ "$(rejections)" = 0 ] || fail "$1" "rejected while its switch ran"
+              switchEnds
+            }
+            longConfirmed() {
+              longSwitch "long switch, confirmed" long
+              give 0 --confirm long || fail "long switch, confirmed" "refused: $(cat "$r/verdicts")"
+              ended "long switch, confirmed" 7 || return 0
+              hostIs "long switch, confirmed" new old
+              [ "$(rejections)$(posts)" = 00 ] || fail "long switch, confirmed" "rejected or posted"
+            }
+            longUnconfirmed() {
+              longSwitch "long switch, unconfirmed" long
+              ended "long switch, unconfirmed" 17 || return 0
+              hostIs "long switch, unconfirmed" old old
+              postSays "long switch, unconfirmed" high "returned to its previous system" "not confirmed within 5s after its switch ended"
+            }
+            endlessSwitch() {
+              setup "$os"
+              posting
+              arm "$r/sys/old" "$r/sys/old" endless 7200 5
+              switching
+              ln -sfn "$r/sys/new" "$r/run/current-system"
+              ended "endless switch" 30 || return 0
+              hostIs "endless switch" new old
+              notReturned "endless switch" "did NOT return to its previous system" "after its switch had run for 3s without an end"
+            }
+
             slowSwitch() {
               setup "$os"
               posting
               startsFrom first
-              arm "$r/sys/old" "$r/sys/first" slow 7200 5
+              arm "$r/sys/old" "$r/sys/first" slow 7200 300
               switching
               ln -sfn "$r/sys/new" "$r/run/current-system"
-              sleep 15
+              sleep 6
+              give 0 --reject slow "failed unit x.service" || fail "slow switch" "refused: $(cat "$r/verdicts")"
+              sleep 7
               hostIs "slow switch" new first
               [ "$(rejections)" = 1 ] || fail "slow switch" "$(rejections) rejected lines while the switch runs, not 1"
               [ ! -e "$r/tries" ] || fail "slow switch" "a switch was tried while another ran"
@@ -730,8 +778,12 @@
             grep -qxF "unitsFailed=$unitsFailed" ${watch} \
               || fail "unit fails" "switch-to-configuration ends with '$unitsFailed' when a unit failed, not with what the watcher takes for it"
             apart postFailing
-            for run in slowSwitch lostLock unitFails otherLock switchDies scriptFails tableRead returnFails startUpFails; do apart "$run"; done
+            for run in longConfirmed longUnconfirmed slowSwitch lostLock unitFails otherLock switchDies scriptFails tableRead returnFails startUpFails; do apart "$run"; done
             FLEET_DEPLOY_WATCH_RETURN_WAIT=3 apart hangingSwitch
+            FLEET_DEPLOY_WATCH_RETURN_WAIT=3 apart endlessSwitch
+            apart mutantFails windowFromRelink ${mutants.windowFromRelink} "long switch, confirmed: rejected while its switch ran" longConfirmed
+            apart mutantFails windowNever ${mutants.windowNever} "long switch, unconfirmed: still running after 17 s" longUnconfirmed
+            FLEET_DEPLOY_WATCH_RETURN_WAIT=3 apart mutantFails noSwitchLimit ${mutants.noSwitchLimit} "endless switch: still running after 30 s" endlessSwitch
             apart mutantFails noWait ${mutants.noWait} "slow switch: a switch was tried while another ran" slowSwitch
             apart mutantFails noRetry ${mutants.noRetry} "lost lock: the host runs" lostLock
             FLEET_DEPLOY_WATCH_RETURN_WAIT=3 apart mutantFails noBound ${mutants.noBound} "hanging switch: still running after 15 s" hangingSwitch

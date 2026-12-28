@@ -562,8 +562,8 @@ let
     record = "/var/log/deploy-record.jsonl";
     settle = 60;
     # How long after the settle a unit that failed in the switch has to work
-    # again. confirmWindow counts from the relink of the running system, so
-    # the settle, this and cominTimeout leave room in it for the units' starts.
+    # again. confirmWindow counts from the end of the switch, and the
+    # settle, this and cominTimeout fit into it.
     # Such a unit counts as working once it stayed active for `steady` seconds
     # of these, so one that fails soon after each start does not.
     recover = 90;

@@ -250,7 +250,7 @@ def repair(machine: str, wanted: str, address: str | None, work: str) -> int:
         outcome, reason = o.outcome, o.reason
     say(f"{outcome}: {reason}")
     if outcome not in ("deployed", "rolled-back"):
-        say(f"unless it was confirmed, {machine} returns to its previous system by itself within {config['confirmWindow'] // 60} minutes of a switch; "
+        say(f"unless it was confirmed, {machine} returns to its previous system by itself within {config['confirmWindow'] // 60} minutes after a switch has ended; "
             f"see what it runs: {shlex.join([*server.ssh_argv(target)[:5], target])} readlink -f {SYSTEM}")
     if server.until:
         until = datetime.fromtimestamp(server.until, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")

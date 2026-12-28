@@ -425,7 +425,9 @@ action WatcherLongWaitEnds {
   w := wOff
 }
 
--- The 300 s run out: from here no verdict is accepted.
+-- The watcher's time is over: 300 s after the switch ended, or after 1,200 s of a switch that
+-- goes on. The model lets it be over at any moment, during the switch too, so what holds here
+-- holds for every length of the two. From here no verdict is accepted.
 action WatcherTimeOver {
   require w = wVerdict ∧ v = vNone
   v := vEnd
