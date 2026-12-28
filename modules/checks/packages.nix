@@ -61,6 +61,10 @@
             package-agent-plugins-duckdb-skills.class = "small";
             package-agent-plugins-huggingface-skills.class = "small";
             package-agent-plugins-ouroboros.class = "small";
+            package-alert-judgment = {
+              class = "medium";
+              measured = false;
+            };
             package-apm-context-compile.class = "small";
             package-apm-skills-compose.class = "small";
             package-apm-skills-index.class = "small";
@@ -118,6 +122,18 @@
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "small";
+            package-deploy-request-record = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-records-run = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-records = {
+              class = "medium";
+              measured = false;
+            };
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-fleet-repair.class = "small";
@@ -145,6 +161,7 @@
             package-icp-cli-bin.class = "small";
             package-impressive.class = "small";
             package-justfile-reference.class = "small";
+            package-join-effect-secrets.class = "small";
             package-k3d-cluster-config.class = "small";
             package-key-table.class = "small";
             package-langfuse-cli.class = "small";
@@ -162,6 +179,10 @@
             package-moshi-hook.class = "small";
             package-nix-eval-locked.class = "small";
             package-nix-sandbox-reaper = {
+              class = "medium";
+              measured = false;
+            };
+            package-nix-store-relief = {
               class = "medium";
               measured = false;
             };
@@ -195,7 +216,7 @@
               measured = false;
             };
             package-pull-request-notes.class = "small";
-            package-queue-bypass-probe = {
+            package-tag-push-probe = {
               class = "medium";
               measured = false;
             };
@@ -218,6 +239,7 @@
               measured = false;
             };
             package-realize-pin.class = "small";
+            package-reclaim-recorder.class = "small";
             package-record-kernel-module-sources.class = "small";
             package-regenerate-nixkube.class = "small";
             package-release-deploy = {
@@ -307,6 +329,10 @@
             package-agent-plugins-duckdb-skills.class = "small";
             package-agent-plugins-huggingface-skills.class = "small";
             package-agent-plugins-ouroboros.class = "small";
+            package-alert-judgment = {
+              class = "medium";
+              measured = false;
+            };
             package-apm-context-compile.class = "small";
             package-apm-skills-compose.class = "medium";
             package-apm-skills-index.class = "small";
@@ -363,6 +389,18 @@
             package-find-reference-pdf.class = "small";
             package-fleet-converge-gate.class = "small";
             package-fleet-converge-health.class = "medium";
+            package-deploy-request-record = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-records-run = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-records = {
+              class = "medium";
+              measured = false;
+            };
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-fleet-repair.class = "small";
@@ -380,6 +418,7 @@
             package-icp-cli-bin.class = "small";
             package-impressive.class = "medium";
             package-justfile-reference.class = "small";
+            package-join-effect-secrets.class = "small";
             package-k3d-cluster-config.class = "medium";
             package-key-table.class = "small";
             package-langfuse-cli.class = "small";
@@ -434,7 +473,7 @@
               measured = false;
             };
             package-pull-request-notes.class = "small";
-            package-queue-bypass-probe = {
+            package-tag-push-probe = {
               class = "medium";
               measured = false;
             };

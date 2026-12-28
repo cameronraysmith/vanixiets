@@ -16,3 +16,6 @@ time=2026-10-21T10:03:00.500Z level=INFO msg="enqueued PR from api" pr=4712
 time=2026-10-21T10:03:01.000Z level=INFO msg="pr batched" batch=1019 pr=4712
 time=2026-10-21T10:03:02.000Z level=INFO msg="pr dequeued" pr=4712 reason=merged batch=1019
 time=2026-10-21T10:03:03.000Z level=INFO msg="pr dequeued" pr=4713 reason=closed
+time=2026-10-21T10:04:00.300Z level=INFO msg="main read" project=cameronraysmith/vanixiets commit_sha=b85d0e837ea8b67b41005c637df41d06daba203e skip_ci=false ts=2026-10-21T10:04:00.250000Z
+time=2026-10-21T10:04:01.100Z level=INFO msg="main read" project=sciexp/orbifold commit_sha=c0ffee0000000000000000000000000000000000 skip_ci=true ts=2026-10-21T10:04:01.000000Z
+time=2026-10-21T10:04:02.000Z level=WARN msg="main not read" owner=sciexp repo=orbifold error="forge is down"

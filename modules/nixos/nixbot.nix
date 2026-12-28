@@ -84,7 +84,7 @@ in
   # that declares a secretsMap, so an effect without one could read a secret
   # limited to the default branch: the secret-conditions patch asks it for
   # every effect. Its log line then also names a pushed tag, which
-  # queue-bypass-probe reads.
+  # tag-push-probe reads.
   #
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'

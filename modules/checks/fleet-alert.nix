@@ -134,12 +134,28 @@
 #   dailyListWeekly, dailyListWarning and
 #   dailyListEnrollmentIgnored must each fail. The fixture leg
 #   dailyListLeg posts its list once a day there.
+# - signalsClause: each series a PromQL rule reads stands in that rule's
+#   presence selectors or in the rules' `mayBeAbsent` with a reason, which
+#   names no other series; the mutants signalUnnamed, signalUnwatched,
+#   signalWithoutReason, signalStale and signalWatchedToo must each fail.
+# - storeTextClause: what NixStoreStillFull says for each state of the clean-up.
+# - storeDiskClause: where it begins and ends, by promtool, and that the two
+#   rules that warn at 85 % leave its disk to it.
+# - audienceClause: a rule for agents is not critical, has no window and sets
+#   a time after which its alert is posted to a person; no other rule sets one.
+# - factsClause: every rule states `subjectPrivate` and `endsByClock` in the
+#   rules file; one whose labels name a user, a login or a key says so, and an
+#   expression holds the span its rule states.
+# - mainRulesClause: the rules about main and about scheduled steps are
+#   warnings, but for MainTextFindings, which is quieter, and each has a text
+#   for its end.
 # - releaseRulesClause: ReleaseAwaited posts at
 #   priority low, its window opening every day; ConvergenceWaitingForKey,
-#   which reads only the converging hosts' rows, and DeployHeadUnverified
-#   are warnings on every run; and the mutants
-#   awaitedWarning, awaitedEveryRun, keyInfo, keyEnrollmentIgnored and
-#   headInfo must each fail. The fixture legs releaseAwaitedLeg and
+#   which reads only the converging hosts' rows, DeployHeadUnverified and
+#   HandDeployUnfinished are warnings on every run, the last without a
+#   further wait; and the mutants awaitedWarning, awaitedEveryRun, keyInfo,
+#   keyEnrollmentIgnored, headInfo, handInfo, handMorningOnly,
+#   handLater and handFrozen must each fail. The fixture legs releaseAwaitedLeg and
 #   releaseWarningsLeg post each once.
 #
 # Relations within one host are assertions where the units are declared,
@@ -828,6 +844,139 @@
           }
         );
 
+      # LaunchdJobFailed around an activation at minute 10, over nix-daemon on
+      # one host per case, its last exit -1 since its first relaunch.
+      activationTest =
+        rulesFile:
+        let
+          series = name: extra: host: values: {
+            series = "${name}{host_name=\"${host}\"${extra}}";
+            inherit values;
+          };
+          job = '',launchd_label="org.nixos.nix-daemon"'';
+          host =
+            name:
+            {
+              activated ? "-100000x9 600x80",
+              exit ? "0x9 -1x80",
+              runs,
+              running ? "1x90",
+            }:
+            [
+              (series "launchd_job_last_exit_code" job name exit)
+              (series "launchd_job_runs_total" job name runs)
+              (series "launchd_job_state" ''${job},launchd_state="running"'' name running)
+            ]
+            ++ lib.optional (activated != null) (
+              series "vanixiets_activation_timestamp_seconds" "" name activated
+            );
+          at = minutes: hosts: {
+            eval_time = "${toString minutes}m";
+            alertname = "LaunchdJobFailed";
+            exp_alerts = map (name: {
+              exp_labels = {
+                host_name = name;
+                launchd_label = "org.nixos.nix-daemon";
+                severity = "warning";
+              };
+              exp_annotations = (ruleNamed "LaunchdJobFailed").annotations;
+            }) hosts;
+          };
+        in
+        pkgs.writeText "fleet-alert-activation-test.yaml" (
+          builtins.toJSON {
+            rule_files = [ "${rulesFile}" ];
+            evaluation_interval = "1m";
+            tests = [
+              {
+                interval = "1m";
+                input_series = lib.concatLists (
+                  lib.mapAttrsToList host {
+                    restarted.runs = "1x9 2x80";
+                    # Seen by the probe 9 min after the activation.
+                    restarted-late = {
+                      runs = "1x18 2x71";
+                      exit = "0x18 -1x71";
+                    };
+                    reloaded.runs = "40x9 1x80";
+                    down = {
+                      runs = "1x9 2x80";
+                      running = "1x9 0x80";
+                    };
+                    failing.runs = "1x9 2+1x80";
+                    crashed-later = {
+                      runs = "1x23 2x66";
+                      exit = "0x23 -1x66";
+                    };
+                    not-activated = {
+                      activated = "-100000x90";
+                      runs = "1x9 2x80";
+                    };
+                    # Past minute 35, since the test's clock begins at 0,
+                    # the time that stands for no activation.
+                    no-time = {
+                      activated = null;
+                      runs = "1x39 2x50";
+                      exit = "0x39 -1x50";
+                    };
+                  }
+                );
+                alert_rule_test = [
+                  (at 14 [ ])
+                  (at 16 [
+                    "down"
+                    "failing"
+                    "not-activated"
+                  ])
+                  (at 30 [
+                    "down"
+                    "failing"
+                    "not-activated"
+                  ])
+                  (at 48 [
+                    "failing"
+                    "no-time"
+                  ])
+                  (at 51 [
+                    "crashed-later"
+                    "failing"
+                    "no-time"
+                  ])
+                ];
+              }
+            ];
+          }
+        );
+      activationMutants =
+        lib.mapAttrs
+          (
+            name:
+            { from, to }:
+            pkgs.writeText "fleet-alert-rules-${name}.yaml" (mutateText name from to rules.yaml)
+          )
+          {
+            activationTold = {
+              from = " < 2100";
+              to = " < 0";
+            };
+            activationForgetsLateRestart = {
+              from = " < 2100";
+              to = " < 1500";
+            };
+            activationHidesStopped = {
+              from = lib.escape [ "\"" ] ''launchd_job_state{launchd_state="running"} == 1 and on'';
+              to = lib.escape [ "\"" ] ''launchd_job_state{launchd_state="running"} >= 0 and on'';
+            };
+            activationHidesFailing = {
+              from = "[30m]) < 2)";
+              to = "[30m]) < 2000)";
+            };
+            activationNotAsked = {
+              from = " * 0) < 2100";
+              to = " * 0) < 1e12";
+            };
+          };
+
       # PromQL's own semantics for the pool capacity rules over minute
       # samples of zpool-probe's series, which carry the scrape's job label
       # the rules' `max by` drops. magnetite's zroot is 0.70 allocated to
@@ -1437,6 +1586,25 @@
           "time() - vanixiets_r2_last_success_timestamp_seconds > 72000"
           rules.yaml;
 
+      # The last success of fleet-records stops at 2 h, is an hour old at 3 h
+      # and fires at 3 h 11 min.
+      fleetRecordsStaleTest =
+        r2Test "fleet-records-stale" "1m"
+          [
+            {
+              series = r2Series self.lib.fleetRecords.seriesName { };
+              values = "0+60x120 7200x90";
+            }
+          ]
+          [
+            (r2Alerts "FleetRecordsStale" 190 [ ])
+            (r2Alerts "FleetRecordsStale" 191 [ { host_name = "magnetite"; } ])
+          ];
+      fleetRecordsThresholdYaml =
+        r2Mutant "fleetRecordsThreshold" "FleetRecordsStale"
+          "time() - ${self.lib.fleetRecords.seriesName} > 36000"
+          rules.yaml;
+
       # Each regulator passes on the rendered rules, and fails on each of its
       # mutants.
       r2Cases = [
@@ -1471,6 +1639,11 @@
           test = r2StaleTest;
           rulesFile = rulesYaml;
           mutants.r2StaleThreshold = r2StaleThresholdYaml;
+        }
+        {
+          test = fleetRecordsStaleTest;
+          rulesFile = rulesYaml;
+          mutants.fleetRecordsThreshold = fleetRecordsThresholdYaml;
         }
       ];
       r2PromtoolRehearsal =
@@ -1564,6 +1737,17 @@
             echo "mutant windowOnly rejected"
             promtool test rules ${unitFailedTest unitFailedYaml}
             promtool test rules ${jobFailedTest jobFailedYaml}
+            promtool test rules ${activationTest rulesYaml}
+            ${lib.concatStrings (
+              lib.mapAttrsToList (name: mutant: ''
+                if promtool test rules ${activationTest mutant} > ${name}.log 2>&1; then
+                  cat ${name}.log
+                  echo "FAIL: the activation test accepted the ${name} mutant" >&2
+                  exit 1
+                fi
+                echo "mutant ${name} rejected"
+              '') activationMutants
+            )}
             ${lib.concatMapStrings
               (c: ''
                 if promtool test rules ${c.test c.mutant} > ${c.name}.log 2>&1; then
@@ -1672,7 +1856,11 @@
 
       # Records each call as { topic, message, headers, tokenFile,
       # transitionLines }, the last the transition file's line count when the
-      # call came, and exits with FLEET_ALERT_POST_STATUS.
+      # call came, and exits with FLEET_ALERT_POST_STATUS. An alert post it
+      # refuses goes to FLEET_ALERT_POSTS.refused as its title, answered as
+      # curl does under -f and -w '%{http_code}' with FLEET_ALERT_REFUSE:
+      # each post past the run's first FLEET_ALERT_REFUSE_AFTER, or each whose
+      # title holds FLEET_ALERT_REFUSE_TITLE.
       ntfySendStub = pkgs.writeShellScriptBin "ntfy-send" ''
         set -euo pipefail
         message=$1
@@ -1687,6 +1875,15 @@
             shift
           fi
         done
+        if [ -n "''${FLEET_ALERT_REFUSE:-}" ] && [ "$topic" != fleet-heartbeat ]; then
+          if [ "$(wc -l < "$FLEET_ALERT_POSTS")" -ge "''${FLEET_ALERT_REFUSE_AFTER:-1000}" ] \
+            || [[ "''${headers[0]}" == *"''${FLEET_ALERT_REFUSE_TITLE:-no such title}"* ]]; then
+            printf '%s\n' "''${headers[0]}" >> "$FLEET_ALERT_POSTS.refused"
+            printf '%s' "$FLEET_ALERT_REFUSE"
+            [ "$FLEET_ALERT_REFUSE" != 000 ] || exit 7
+            exit 22
+          fi
+        fi
         lines=0
         if [ -n "''${FLEET_ALERT_TRANSITIONS:-}" ] && [ -e "$FLEET_ALERT_TRANSITIONS" ]; then
           lines=$(wc -l < "$FLEET_ALERT_TRANSITIONS")
@@ -1851,6 +2048,7 @@
         reset
         run 403 200 "$empty" 1000 1
         [ "$code" != 0 ] || fail "a failed post exited 0"
+        [ "$(tail -n 1 "$work/out")" = "fleet-deadman: post failed: ''${firing#Title: }" ] || fail "a failed post is not named by the last line"
         [ -s "$work/state.json" ] || fail "a failed post left no state"
         run 403 200 "$empty" 1300
         [ "$code" = 0 ] || fail "the retry run: exit $code"
@@ -2979,6 +3177,7 @@
         "ReleaseAwaited"
         "ConvergenceWaitingForKey"
         "DeployHeadUnverified"
+        "HandDeployUnfinished"
       ];
       releaseRulesOf =
         convergence:
@@ -3018,7 +3217,14 @@
             [
               key
               head
+              r.HandDeployUnfinished
             ]
+        ++ lib.optional (
+          r.HandDeployUnfinished.for != "0s"
+        ) "HandDeployUnfinished waits longer than the 3 h its query asks for"
+        ++ lib.optional (
+          !(r.HandDeployUnfinished.storedEvents or false)
+        ) "HandDeployUnfinished never posts a line that names no fleet host"
         ++ lib.optional (
           !lib.hasInfix keyClause key.expr
         ) "ConvergenceWaitingForKey has no clause ${builtins.toJSON keyClause}";
@@ -3037,6 +3243,10 @@
             awaitedEveryRun.ReleaseAwaited = r: removeAttrs r [ "window" ];
             keyInfo.ConvergenceWaitingForKey = r: r // { severity = "info"; };
             headInfo.DeployHeadUnverified = r: r // { severity = "info"; };
+            handInfo.HandDeployUnfinished = r: r // { severity = "info"; };
+            handMorningOnly.HandDeployUnfinished = r: r // { inherit (releaseDeployed.ReleaseAwaited) window; };
+            handFrozen.HandDeployUnfinished = r: removeAttrs r [ "storedEvents" ];
+            handLater.HandDeployUnfinished = r: r // { for = "1h"; };
           }
         // {
           keyEnrollmentIgnored = releaseFindings (
@@ -3056,10 +3266,385 @@
             builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) releaseMutants))
           }";
         pkgs.runCommand "fleet-alert-release-rules-clause" { } ''
-          echo "ok: ReleaseAwaited posts daily at priority low; ConvergenceWaitingForKey and DeployHeadUnverified are warnings"
+          echo "ok: ReleaseAwaited posts daily at priority low; ConvergenceWaitingForKey, DeployHeadUnverified and HandDeployUnfinished are warnings"
           ${lib.concatMapStrings (n: ''
             echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head releaseMutants.${n}}"}
           '') (builtins.attrNames releaseMutants)}
+          touch "$out"
+        '';
+
+      # The series an expression reads: its names, less the strings, label
+      # matchers, ranges and label lists, that no parenthesis follows.
+      seriesOf =
+        expr:
+        let
+          without =
+            pattern: text:
+            lib.concatMapStrings (p: if lib.isList p then " " else p) (builtins.split pattern text);
+          bare = lib.pipe expr [
+            (without ''"[^"]*"'')
+            (without "[{][^}]*[}]")
+            (without "[[][^]]*[]]")
+            (without "(by|without|on|ignoring|group_left|group_right) *[(][^)]*[)]")
+          ];
+          words = lib.concatMap (p: lib.optional (lib.isList p) (lib.head p)) (
+            builtins.split "([a-zA-Z0-9_:.]+ *[(]?)" bare
+          );
+          names = lib.filter (w: builtins.match "[a-zA-Z_:][a-zA-Z0-9_:]*" w != null) (map lib.trim words);
+        in
+        lib.unique (
+          lib.subtractLists [
+            "and"
+            "bool"
+            "offset"
+            "or"
+            "unless"
+          ] names
+        );
+      signalFindings =
+        {
+          rules,
+          mayBeAbsent,
+          ...
+        }:
+        let
+          read = lib.concatMap (
+            r:
+            map (series: {
+              inherit (r) alert;
+              inherit series;
+              watched = lib.any (p: seriesOf p.selector == [ series ]) r.presence;
+            }) (seriesOf (r.expr + lib.optionalString (r ? tellNow) " or ${r.tellNow}"))
+          ) (lib.filter (r: r ? expr && r.language == "promql") rules);
+        in
+        map (s: "${s.alert} reads ${s.series}, which is neither in its presence nor in mayBeAbsent") (
+          lib.filter (s: !s.watched && !mayBeAbsent ? ${s.series}) read
+        )
+        ++ lib.concatMap (
+          series:
+          lib.optional (lib.trim mayBeAbsent.${series} == "") "mayBeAbsent gives no reason for ${series}"
+          ++ lib.optional (
+            !lib.any (s: s.series == series) read
+          ) "mayBeAbsent names ${series}, which no rule reads"
+          ++ map (s: "mayBeAbsent names ${series}, which ${s.alert} watches") (
+            lib.filter (s: s.series == series && s.watched) read
+          )
+        ) (builtins.attrNames mayBeAbsent);
+      signalMutants =
+        let
+          planted =
+            change:
+            signalFindings (
+              rules // { rules = map (r: if r.alert == "HostOOMKill" then r // change r else r) rules.rules; }
+            );
+          absent = change: signalFindings (rules // { mayBeAbsent = rules.mayBeAbsent // change; });
+        in
+        {
+          signalUnnamed = planted (r: {
+            expr = "${r.expr} unless on (host_name) planted_series";
+          });
+          signalUnwatched = planted (_: {
+            presence = [ ];
+          });
+          signalWithoutReason = absent { vanixiets_omnigraph_graphs = " "; };
+          signalStale = absent { planted_series = "no rule reads it"; };
+          signalWatchedToo = absent { node_vmstat_oom_kill = "a rule watches it"; };
+        };
+      signalsClause =
+        # The expression is no rule's. It has each form whose words are not series.
+        assert lib.assertMsg (
+          seriesOf ''sum by (a, host_name) (rate(one_total{b="x or y", c!~"z{2}"}[5m] offset 1h)) / on (a) group_left (d) two:ratio > bool 1e3 and (time() - max(three_seconds{e="f"}) > 0.5) unless four or five''
+          == [
+            "one_total"
+            "two:ratio"
+            "three_seconds"
+            "four"
+            "five"
+          ]
+        ) "fleet-alert: seriesOf misreads an expression";
+        assert lib.assertMsg (
+          signalFindings rules == [ ]
+        ) "fleet-alert series: ${builtins.toJSON (signalFindings rules)}";
+        assert lib.assertMsg (lib.all (f: lib.length f == 1) (lib.attrValues signalMutants))
+          "fleet-alert: each mutant of the rules' series must give one finding: ${builtins.toJSON signalMutants}";
+        pkgs.runCommand "fleet-alert-signals-clause" { } ''
+          echo "ok: every series of a PromQL rule is watched or may be absent for a reason"
+          ${lib.concatMapStrings (n: ''
+            echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head signalMutants.${n}}"}
+          '') (builtins.attrNames signalMutants)}
+          touch "$out"
+        '';
+
+      # The labels an expression answers with, as far as its text names them.
+      # Of SQL, the columns of its outermost selects; of PromQL, the labels it
+      # groups by or sets.
+      labelsNamed =
+        r:
+        let
+          text = lib.concatStrings (
+            lib.imap0 (i: part: if lib.mod i 2 == 0 then part else "") (lib.splitString "'" r.expr)
+          );
+          outermost =
+            (lib.foldl'
+              (
+                acc: part:
+                if part == [ "(" ] then
+                  acc // { depth = acc.depth + 1; }
+                else if part == [ ")" ] then
+                  acc // { depth = acc.depth - 1; }
+                else if acc.depth == 0 then
+                  acc // { text = acc.text + part; }
+                else
+                  acc
+              )
+              {
+                depth = 0;
+                text = "";
+              }
+              (builtins.split "([()])" text)
+            ).text;
+          columnsOf = select: lib.splitString "," (builtins.head (lib.splitString " FROM " select));
+          nameOf =
+            column:
+            lib.last (lib.splitString " " (builtins.replaceStrings [ "\"" "." ] [ "" " " ] (lib.trim column)));
+          groups = lib.concatMap lib.flatten (
+            lib.filter builtins.isList (builtins.split "by \\(([^)]*)\\)|label_replace\\(" r.expr)
+          );
+        in
+        if r.language or "promql" == "sql" then
+          map nameOf (lib.concatMap columnsOf (lib.tail (lib.splitString "SELECT " outermost)))
+        else
+          map lib.trim (lib.concatMap (lib.splitString ",") (lib.filter (g: g != null) groups))
+          ++ builtins.attrNames (fixtures.series.${r.alert} or { });
+      namesSomebody =
+        label: builtins.match ".*(user|account|login|fingerprint|key|person|actor).*|by" label != null;
+      privateUnsaid = lib.filter (
+        r: r ? expr && !r.subjectPrivate && lib.any namesSomebody (labelsNamed r)
+      );
+      # Rules whose expression does not hold the span they state.
+      spanAlone = lib.filter (
+        r:
+        r.endsByClock or null != null
+        && !(r ? window)
+        && !lib.any (form: lib.hasInfix form r.expr) (
+          [ "[${r.endsByClock}]" ]
+          ++ lib.optionals (lib.hasSuffix "h" r.endsByClock) (
+            let
+              hours = lib.toInt (lib.removeSuffix "h" r.endsByClock);
+            in
+            [
+              "INTERVAL '${toString hours} hours'"
+              "< ${toString (hours * 3600)}"
+            ]
+          )
+        )
+      );
+      factsClause =
+        let
+          planted = change: [ ((ruleNamed "HostOOMKill") // change) ];
+          names = map (r: r.alert);
+        in
+        assert lib.assertMsg (lib.all (
+          r: r ? subjectPrivate && r ? endsByClock
+        ) deployedRules) "fleet-alert: the rules file leaves out subjectPrivate or endsByClock for a rule";
+        assert lib.assertMsg (privateUnsaid rules.rules == [ ])
+          "fleet-alert: these rules' labels name a user, a login or a key, and they do not say so with subjectPrivate: ${toString (names (privateUnsaid rules.rules))}";
+        assert lib.assertMsg (spanAlone rules.rules == [ ])
+          "fleet-alert: these rules' expressions do not hold their endsByClock: ${toString (names (spanAlone rules.rules))}";
+        assert lib.assertMsg (
+          lib.all (r: privateUnsaid [ (r // { subjectPrivate = false; }) ] != [ ]) (
+            lib.filter (r: r.subjectPrivate) rules.rules
+          )
+          && lib.length (lib.filter (r: r.subjectPrivate) rules.rules) > 0
+        ) "fleet-alert: a rule whose subjectPrivate is taken away is accepted";
+        assert lib.assertMsg (
+          privateUnsaid (planted {
+            expr = "sum by (host_name, user) (planted)";
+          }) != [ ]
+          &&
+            privateUnsaid (planted {
+              language = "sql";
+              expr = "SELECT host, concat(account) AS value FROM (SELECT account FROM t)";
+            }) == [ ]
+        ) "fleet-alert: the labels an expression names are misread";
+        assert lib.assertMsg (
+          spanAlone (planted {
+            endsByClock = "11m";
+          }) != [ ]
+        ) "fleet-alert: an endsByClock changed alone is accepted";
+        pkgs.runCommand "fleet-alert-facts-clause" { } ''
+          echo "ok: every rule says whether its labels name somebody and whether it ends by the clock"
+          touch "$out"
+        '';
+
+      # What a rule may not say of whom it is for.
+      audienceClause =
+        let
+          accepted =
+            change:
+            (builtins.tryEval (
+              rules.rule (
+                {
+                  alert = "Planted";
+                  expr = "planted";
+                  for = "5m";
+                  severity = "warning";
+                  subjectPrivate = false;
+                  endsByClock = null;
+                }
+                // change
+              )
+            )).success;
+          agents = {
+            audience = "agents";
+          };
+          morning = {
+            window = {
+              daily = true;
+              start = "09:00";
+              end = "09:05";
+            };
+            endsByClock = "5m";
+          };
+          refused = {
+            unknownAudience.audience = "nobody";
+            criticalForAgents = agents // {
+              severity = "critical";
+            };
+            neverTold = agents // {
+              tellPersonAfter = null;
+            };
+            toldAfterNothing = agents // {
+              tellPersonAfter = "0m";
+            };
+            windowForAgents = agents // {
+              inherit (morning) window endsByClock;
+            };
+            privateUnsaid.subjectPrivate = null;
+            endUnsaid.endsByClock = "a while";
+            windowOfAnotherLength = morning // {
+              endsByClock = "10m";
+            };
+            waitForPerson.tellPersonAfter = "24h";
+            tellNowForPerson.tellNow = "planted > 1";
+          };
+          wrong = builtins.attrNames (lib.filterAttrs (_: accepted) refused);
+        in
+        assert lib.assertMsg (lib.all accepted [
+          { }
+          morning
+          agents
+          (
+            agents
+            // {
+              tellPersonAfter = "2h";
+              tellNow = "planted > 1";
+            }
+          )
+        ]) "fleet-alert: a rule for a person or for agents is refused";
+        assert lib.assertMsg (wrong == [ ]) "fleet-alert: rules accepted: ${toString wrong}";
+        assert lib.assertMsg (
+          (rules.rule (
+            agents
+            // {
+              alert = "Planted";
+              severity = "info";
+              subjectPrivate = false;
+              endsByClock = null;
+            }
+          )).tellPersonAfter == "24h"
+        ) "fleet-alert: a rule for agents tells a person after 24 h where it names no time";
+        pkgs.runCommand "fleet-alert-audience-clause" { } ''
+          echo "ok: a rule for agents is not critical and has an end of its waiting"
+          touch "$out"
+        '';
+
+      # Each rule about main or a scheduled step ends with a post of its own, for which one of
+      # severity info needs its `resolved` text.
+      mainRules =
+        lib.genAttrs
+          [
+            "MainNotJudged"
+            "MainRed"
+            "MainStepFailed"
+            "MainTextFindings"
+            "ScheduledStepFailed"
+            "ScheduledStepSilent"
+          ]
+          (
+            ruleIn
+              (self.lib.fleetAlertRules {
+                inherit lib hosts;
+                scheduledSteps = [
+                  {
+                    repository = "s/one";
+                    schedule = "hourly";
+                    step = "compare";
+                    longestSilenceHours = 3;
+                  }
+                ];
+                convergence = convergenceDeployed;
+              }).rules
+          );
+      mainFindings =
+        rules:
+        lib.concatMap (
+          rule:
+          let
+            severity = if rule.alert == "MainTextFindings" then "info" else "warning";
+          in
+          lib.optional (
+            rule.severity != severity
+          ) "${rule.alert}'s severity is ${rule.severity}, not ${severity}"
+          ++ lib.optional (!(rule.annotations ? resolved)) "${rule.alert} has no text for its end"
+        ) (lib.attrValues rules);
+      louder = {
+        info = "warning";
+        warning = "critical";
+      };
+      quieter = {
+        info = "none";
+        warning = "info";
+      };
+      mainMutants = lib.concatMapAttrs (n: r: {
+        "${n}Louder" = mainFindings (
+          mainRules
+          // {
+            ${n} = r // {
+              severity = louder.${r.severity};
+            };
+          }
+        );
+        "${n}Quieter" = mainFindings (
+          mainRules
+          // {
+            ${n} = r // {
+              severity = quieter.${r.severity};
+            };
+          }
+        );
+        "${n}NoEnd" = mainFindings (
+          mainRules
+          // {
+            ${n} = r // {
+              annotations = removeAttrs r.annotations [ "resolved" ];
+            };
+          }
+        );
+      }) mainRules;
+      mainRulesClause =
+        assert lib.assertMsg (
+          mainFindings mainRules == [ ]
+        ) "fleet-alert rules about main: ${builtins.toJSON (mainFindings mainRules)}";
+        assert lib.assertMsg (lib.all (f: f != [ ]) (lib.attrValues mainMutants))
+          "fleet-alert accepted a mutant of a rule about main: ${
+            builtins.toJSON (builtins.attrNames (lib.filterAttrs (_: f: f == [ ]) mainMutants))
+          }";
+        pkgs.runCommand "fleet-alert-main-rules-clause" { } ''
+          echo "ok: MainRed, MainNotJudged, MainStepFailed and the rules about scheduled steps are warnings and MainTextFindings is quieter, each with a text for its end"
+          ${lib.concatMapStrings (n: ''
+            echo ${lib.escapeShellArg "mutant ${n} rejected: ${builtins.head mainMutants.${n}}"}
+          '') (builtins.attrNames mainMutants)}
           touch "$out"
         '';
 
@@ -3091,6 +3676,7 @@
             heartbeatGraceSec = 180;
             transitionFile = "/nonexistent/transitions.jsonl";
             failedLog = "/nonexistent/failed.log";
+            inherit (rules) recordedQuery;
             rules = rulesList;
           }
         );
@@ -3116,6 +3702,10 @@
               query = "count by (host_name) (system_memory_usage_bytes)";
               inherit (missing) database;
             }
+            {
+              query = rules.recordedQuery;
+              database = "devloop";
+            }
           ]
           ++ lib.concatMap (
             r:
@@ -3123,6 +3713,22 @@
               query = r.expr;
               inherit (r) database;
             }
+            ++
+              map
+                (query: {
+                  inherit query;
+                  inherit (r) database;
+                })
+                (
+                  lib.optional (r ? tellNow) r.tellNow
+                  ++ lib.optionals (r ? goesOn) (
+                    [
+                      r.goesOn
+                      r.fireNow
+                    ]
+                    ++ lib.attrValues r.facts
+                  )
+                )
             ++ map (p: {
               query = "count by (host_name) (${p.selector})";
               inherit (r) database;
@@ -3271,6 +3877,26 @@
           answers =
             presence
             // ruleAnswers
+            // lib.listToAttrs (
+              map (
+                r:
+                lib.nameValuePair r.tellNow (
+                  vector step.at (
+                    map (metric: {
+                      inherit metric;
+                      value = "1";
+                    }) (step.tellNow or [ ])
+                  )
+                )
+              ) (builtins.filter (r: r ? tellNow) rulesList)
+            )
+            // {
+              ${rules.recordedQuery} = sqlAnswer (step.recorded or [ ]);
+            }
+            // lib.listToAttrs (
+              map (r: lib.nameValuePair r.goesOn (vector step.at [ ])) (builtins.filter (r: r ? goesOn) rulesList)
+            )
+            // lib.optionalAttrs (step ? disk) (diskAnswers step)
             // lib.foldl' (acc: host: acc // attributionAnswers step.at host) { } attributedHosts;
         in
         if step ? error then lib.mapAttrs (_: _: { status = step.error; }) answers else answers;
@@ -3523,7 +4149,8 @@
         # budget: pending, still pending, its `for` reached, still firing,
         # cleared, 5 min after it was last seen, and after. On magnetite,
         # a host the fixture reports (an unreported host's instances are
-        # frozen); an info instance posts no RESOLVED.
+        # frozen); an info instance whose rule has no text for its end posts
+        # no RESOLVED.
         {
           name = "LangfuseSendFailing fires once after its for of ${toString f} min and posts nothing when it clears";
           steps =
@@ -4135,26 +4762,246 @@
         host: unit: (seriesOn host "SystemdUnitRestartLoop") // { systemd_unit_name = unit; };
       budgetUnits = n: map (i: "budget-${toString i}.service") (lib.range 1 n);
       budgetFleetLeg = {
-        name = "11 instances within 24 h post all 11 FIRINGs and exactly one AlertBudgetExceeded";
+        name = "11 posts within 24 h, 3 a minute, are followed by exactly one AlertBudgetExceeded";
         steps = map (n: {
           at = minute n;
-          series.SystemdUnitRestartLoop = map (restartLoopOn "magnetite") (budgetUnits 11);
-        }) (lib.range 0 2);
-        expect = lib.replicate 11 "0 [FIRING] SystemdUnitRestartLoop magnetite default" ++ [
-          "1 [FIRING] AlertBudgetExceeded default"
-        ];
+          series.SystemdUnitRestartLoop = map (restartLoopOn "magnetite") (
+            budgetUnits (lib.min 11 (3 * n + 3))
+          );
+        }) (lib.range 0 5);
+        expect =
+          lib.concatMap (n: lib.replicate 3 "${toString n} [FIRING] SystemdUnitRestartLoop magnetite default")
+            [
+              0
+              1
+              2
+            ]
+          ++ lib.replicate 2 "3 [FIRING] SystemdUnitRestartLoop magnetite default"
+          ++ [ "4 [FIRING] AlertBudgetExceeded default" ];
       };
       budgetLaptopLeg = {
-        name = "4 instances on stibnite within 24 h post exactly one AlertBudgetExceeded";
+        name = "4 posts about stibnite within 24 h are followed by exactly one AlertBudgetExceeded";
         steps = map (n: {
           at = minute n;
           reporting = both;
-          series.SystemdUnitRestartLoop = map (restartLoopOn "stibnite") (budgetUnits 4);
-        }) (lib.range 0 2);
-        expect = lib.replicate 4 "0 [FIRING] SystemdUnitRestartLoop stibnite default" ++ [
-          "1 [FIRING] AlertBudgetExceeded default"
+          series.SystemdUnitRestartLoop = map (restartLoopOn "stibnite") (budgetUnits (lib.min 4 (n + 3)));
+        }) (lib.range 0 3);
+        expect = lib.replicate 3 "0 [FIRING] SystemdUnitRestartLoop stibnite default" ++ [
+          "1 [FIRING] SystemdUnitRestartLoop stibnite default"
+          "2 [FIRING] AlertBudgetExceeded default"
         ];
       };
+
+      # A hundred instances of one rule beside other rules' alerts, in the
+      # window of the rule that has one instance per check.
+      burstLeg = {
+        name = "100 instances of one rule at once are one post, behind the more urgent ones, and post nothing on the next run";
+        steps = map (n: {
+          at = minute n;
+          series = {
+            HostOOMKill = [ (seriesOn "magnetite" "HostOOMKill") ];
+            SystemdUnitRestartLoop = [ (restartLoopOn "magnetite" "one.service") ];
+            CheckOutgrewItsClass = map (i: {
+              attr = "checks.x86_64-linux.burst-${lib.fixedWidthNumber 3 i}";
+              value = "median 420.0 s";
+            }) (lib.range 1 100);
+          };
+        }) (lib.range 30 31);
+        expect = [
+          "0 [FIRING] HostOOMKill magnetite high"
+          "0 [FIRING] SystemdUnitRestartLoop magnetite default"
+          "0 [FIRING] CheckOutgrewItsClass (100) low"
+        ];
+        messages = [
+          "100 at once:"
+          "checks.x86_64-linux.burst-005: median 420.0 s"
+          "and 95 more, on the dashboard \"Alerts\""
+        ];
+      };
+
+      # 84 alerts of as many rules, which no post can join, against ntfy's
+      # allowance: 60 posts at once, the heartbeat among them, then 12 a
+      # minute. The one critical rule is the last by name.
+      separateRules =
+        map (
+          n:
+          (ruleNamed "HostOOMKill")
+          // {
+            alert = "Separate${lib.fixedWidthNumber 2 n}";
+            expr = "separate_${toString n}";
+            severity = if n == 84 then "critical" else "warning";
+            presence = [ ];
+            attribution = [ ];
+          }
+        ) (lib.range 1 84)
+        ++ lib.filter (r: r.alert == "RuleSignalMissing") evaluatorRules;
+      separateLeg = {
+        name = "84 separate alerts past ntfy's rate all arrive once, the critical one first, and no run fails";
+        rules = separateRules;
+        steps =
+          let
+            run = n: after: times: {
+              at = minute n;
+              series = lib.listToAttrs (
+                map (i: lib.nameValuePair "Separate${lib.fixedWidthNumber 2 i}" [ { value = "1"; } ]) (
+                  lib.range 1 84
+                )
+              );
+              refuse = {
+                code = "429";
+                inherit after times;
+              };
+            };
+          in
+          [
+            (run 0 60 1)
+            (run 1 12 1)
+            (run 2 12 1)
+            (run 3 12 0)
+          ];
+        expect =
+          let
+            sent =
+              run:
+              lib.concatMap (n: [
+                "${toString run} [FIRING] Separate${lib.fixedWidthNumber 2 n} default"
+              ]);
+          in
+          [ "0 [FIRING] Separate84 high" ]
+          ++ sent 0 (lib.range 1 58)
+          ++ sent 1 (lib.range 59 69)
+          ++ sent 2 (lib.range 70 80)
+          ++ sent 3 (lib.range 81 83)
+          ++ [ "3 [FIRING] AlertBudgetExceeded default" ];
+      };
+
+      # Two alerts, of which the first is not accepted.
+      twoAlerts = n: exit: {
+        at = minute n;
+        inherit exit;
+        series = {
+          HostOOMKill = [ (seriesOn "magnetite" "HostOOMKill") ];
+          SystemdUnitRestartLoop = [ (restartLoopOn "magnetite" "one.service") ];
+        };
+      };
+      refusedPostLeg =
+        let
+          refusing =
+            n:
+            twoAlerts n 1
+            // {
+              refuse = {
+                code = "400";
+                title = "HostOOMKill magnetite";
+                times = 1;
+              };
+              logged = [ "fleet-alert: the post of HostOOMKill failed (HTTP 400)" ];
+              unlogged = [ "[FIRING]" ];
+            };
+        in
+        {
+          name = "a post that ntfy refuses for itself fails 3 runs, the others being sent, then a post of the rule's name takes its place";
+          steps =
+            map refusing [
+              0
+              1
+              2
+            ]
+            ++ [
+              # ntfy still refuses the full text, which is not tried again.
+              (
+                refusing 3
+                // {
+                  exit = 0;
+                  logged = [ ];
+                  refuse = (refusing 3).refuse // {
+                    times = 0;
+                  };
+                }
+              )
+              (twoAlerts 4 0)
+            ];
+          expect = [
+            "0 [FIRING] SystemdUnitRestartLoop magnetite default"
+            "3 [FIRING] HostOOMKill high"
+          ];
+          messages = [ "The full text of this alert could not be sent." ];
+        };
+      # One alert stays without an answer. While others go out beside it, no
+      # time counts as waiting; once nothing does, it counts from then.
+      oneUnansweredLeg = {
+        name = "an alert without an answer fails the run only after 3 min in which nothing at all went out";
+        steps =
+          let
+            beside =
+              n: units: exit:
+              let
+                step = twoAlerts n exit;
+              in
+              step
+              // {
+                series = step.series // {
+                  SystemdUnitRestartLoop = map (restartLoopOn "magnetite") (budgetUnits units);
+                };
+                refuse = {
+                  code = "000";
+                  title = "HostOOMKill";
+                  times = 1;
+                };
+              };
+          in
+          [
+            (beside 0 1 0)
+            (beside 2 2 0)
+            (beside 4 3 0)
+            (beside 5 3 0)
+            (beside 8 3 1)
+          ];
+        expect = map (n: "${toString n} [FIRING] SystemdUnitRestartLoop magnetite default") [
+          0
+          1
+          2
+        ];
+      };
+      wayLostLeg =
+        let
+          lost =
+            n: exit: times:
+            twoAlerts n exit
+            // {
+              refuse = {
+                code = "000";
+                after = 1;
+                inherit times;
+              };
+            };
+          second =
+            step:
+            step
+            // {
+              series = step.series // {
+                SystemdUnitRestartLoop = step.series.SystemdUnitRestartLoop ++ [
+                  (restartLoopOn "magnetite" "two.service")
+                ];
+              };
+            };
+        in
+        {
+          name = "posts whose way is lost for one run fail nothing, for 3 min fail the run, and each is sent once when it is back";
+          steps = [
+            (lost 0 0 2)
+            (twoAlerts 1 0)
+            (second (lost 2 0 1))
+            (second (lost 4 0 1))
+            (second (lost 5 1 1))
+            (second (twoAlerts 6 0))
+          ];
+          expect = [
+            "1 [FIRING] HostOOMKill magnetite high"
+            "1 [FIRING] SystemdUnitRestartLoop magnetite default"
+            "5 [FIRING] SystemdUnitRestartLoop magnetite default"
+          ];
+        };
       failedLine = at: "${toString at} greptimedb.service magnetite";
       oomRuns = n: {
         at = minute n;
@@ -4213,6 +5060,525 @@
             (refused 7 1)
           ];
         expect = [ "2 [FIRING] HostOOMKill magnetite high" ];
+      };
+
+      # NixStoreStillFull's answers for a disk with the share `disk` in use and
+      # a clean-up that says `relief`, {result, ended}, or nothing at all.
+      storeRule = ruleNamed "NixStoreStillFull";
+      diskAnswers =
+        step:
+        let
+          disk = {
+            host_name = "magnetite";
+            mountpoint = "/nix";
+          };
+          answer =
+            metric: value:
+            vector step.at [
+              {
+                inherit metric;
+                value = toString value;
+              }
+            ];
+          none = vector step.at [ ];
+          said = metric: value: if step ? relief then answer metric value else none;
+          host = {
+            host_name = "magnetite";
+          };
+          share = "0.${toString step.disk}";
+        in
+        {
+          ${storeRule.expr} = if step.disk > 85 then answer disk share else none;
+          ${storeRule.goesOn} = if step.disk > 80 then answer disk share else none;
+          ${storeRule.fireNow} = answer host (
+            if
+              step ? relief
+              && lib.elem step.relief.result [
+                "failed"
+                "not-enough"
+              ]
+            then
+              step.relief.ended
+            else
+              0
+          );
+          ${storeRule.facts.free} = said (host // { limit = "quota"; }) 41000000000;
+          ${storeRule.facts.result} = said (host // { inherit (step.relief) result; }) 1;
+          ${storeRule.facts.ended} = said host step.relief.ended;
+          ${storeRule.facts.held_until} = said host 0;
+          ${storeRule.facts.full_in} = said host 2592000;
+          ${storeRule.facts.written} = said host step.at;
+          ${storeRule.facts.disk_free} = answer host 41000000000;
+        };
+      storeRules = [ storeRule ] ++ lib.filter (r: r.alert == "RuleSignalMissing") evaluatorRules;
+      storeLeg =
+        let
+          run = n: disk: result: ended: {
+            at = minute n;
+            inherit disk;
+            relief = {
+              inherit result;
+              ended = minute ended;
+            };
+          };
+        in
+        {
+          name = "a clean-up that failed is told at once, in one message until the disk is at 80 %, whatever the next ones do";
+          rules = storeRules;
+          steps = [
+            (run 0 86 "none" 0)
+            (run 3 83 "failed" 2)
+            (run 13 83 "running" 0)
+            (run 16 84 "failed" 15)
+            (run 1500 82 "failed" 1495)
+            (run 1501 79 "helped" 1501)
+            (run 1507 79 "helped" 1501)
+          ];
+          expect = [
+            "1 [FIRING] NixStoreStillFull magnetite high"
+            "6 [RESOLVED] NixStoreStillFull magnetite high"
+          ];
+          messages = [
+            "/nix is 83 % full. Its own quota is what fills."
+            "41 GB are left."
+            "The clean-up failed."
+            "The Nix store's disk is back at 80 % or less"
+          ];
+        };
+      storeSilentLeg = {
+        name = "a full disk whose clean-up says nothing is told after 20 min";
+        rules = storeRules;
+        steps =
+          map
+            (n: {
+              at = minute n;
+              disk = 87;
+            })
+            [
+              0
+              20
+            ];
+        expect = [ "1 [FIRING] NixStoreStillFull magnetite high" ];
+        messages = [ "The clean-up's state is not known." ];
+      };
+
+      # The text alone, over what the rule's facts can answer.
+      storeTextCases =
+        let
+          at = 1798380000; # 14:00 UTC
+          one = labels: value: [
+            {
+              inherit labels;
+              value = toString value;
+            }
+          ];
+          case = share: facts: {
+            value = "0.${toString share}";
+            now = at;
+            since = at - 1200;
+            facts = {
+              free = one { limit = "quota"; } 41900000000 ++ one { limit = "pool"; } 60000000000;
+              ended = one { } (at - 600);
+              held_until = one { } 0;
+              full_in = one { } 2592000;
+              written = one { } (at - 60);
+              disk_free = one { } 40000000000;
+              result = one { result = "not-enough"; } 1;
+            }
+            // facts;
+          };
+          result = r: one { result = r; } 1;
+          quota = share: "/nix is ${toString share} % full. Its own quota is what fills.\n41 GB are left.\n";
+        in
+        {
+          cleaned = {
+            given = case 83 { };
+            says = quota 83 + "It was cleaned, and 83 % is still in use.";
+          };
+          failed = {
+            given = case 86 { result = result "failed"; };
+            says = quota 86 + "The clean-up failed.";
+          };
+          held = {
+            given = case 86 {
+              result = result "held";
+              held_until = one { } (at + 5400);
+            };
+            says = quota 86 + "The clean-up is held back until 15:30 UTC.";
+          };
+          notStarted = {
+            given = case 86 {
+              result = result "failed";
+              ended = one { } (at - 86400);
+            };
+            says = quota 86 + "No clean-up has started.";
+          };
+          never = {
+            given = case 86 { result = result "none"; };
+            says = quota 86 + "No clean-up has started.";
+          };
+          waiting = {
+            given = case 86 { result = result "waiting"; };
+            says = quota 86 + "The clean-up waits for another collection to end.";
+          };
+          running = {
+            given = case 86 {
+              result = result "running";
+              ended = one { } 0;
+            };
+            says = quota 86 + "The clean-up is running.";
+          };
+          pool = {
+            given = case 86 {
+              free = one { limit = "quota"; } 60000000000 ++ one { limit = "pool"; } 9000000000;
+            };
+            says = "/nix is 86 % full. The pool it shares with everything else on this server is what fills.\n9 GB are left.\nIt was cleaned, and 86 % is still in use.";
+          };
+          soon = {
+            given = case 86 { full_in = one { } 21599; };
+            says = "/nix is 86 % full. Its own quota is what fills.\n41 GB are left, enough for about 5 hours at this rate.\nIt was cleaned, and 86 % is still in use.";
+          };
+          sooner = {
+            given = case 86 { full_in = one { } 1500; };
+            says = "/nix is 86 % full. Its own quota is what fills.\n41 GB are left, enough for about 25 minutes at this rate.\nIt was cleaned, and 86 % is still in use.";
+          };
+          later = {
+            given = case 86 { full_in = one { } 21600; };
+            says = quota 86 + "It was cleaned, and 86 % is still in use.";
+          };
+          old = {
+            given = case 86 {
+              written = one { } (at - 301);
+              full_in = one { } 1500;
+            };
+            says = "/nix is 86 % full.\n40 GB are left.\nThe clean-up's state is not known.";
+          };
+          missing = {
+            given = case 86 (
+              lib.genAttrs [ "free" "ended" "held_until" "full_in" "written" "result" ] (_: [ ])
+            );
+            says = "/nix is 86 % full.\n40 GB are left.\nThe clean-up's state is not known.";
+          };
+        };
+      # Each with a case that must refuse it.
+      storeTextMutants = {
+        oldBelieved = {
+          from = ".now - $at > 300";
+          to = "false";
+          fails = "old";
+        };
+        largerLimit = {
+          from = "min_by";
+          to = "max_by";
+          fails = "cleaned";
+        };
+        alwaysHowLong = {
+          from = "$s >= 21600";
+          to = "false";
+          fails = "later";
+        };
+        neverHowLong = {
+          from = "$s >= 21600";
+          to = "true";
+          fails = "soon";
+        };
+        oldResult = {
+          from = " or $ended < .since - 300";
+          to = "";
+          fails = "notStarted";
+        };
+        failureUnnamed = {
+          from = "$result == \"failed\"";
+          to = "false";
+          fails = "failed";
+        };
+        holdUnnamed = {
+          from = "$result == \"held\"";
+          to = "false";
+          fails = "held";
+        };
+      };
+      storeTextClause =
+        let
+          say = builtins.readFile (self + "/modules/nixos/fleet-alert/nix-store-full.jq");
+          run = text: name: ''
+            jq -r -f ${pkgs.writeText "nix-store-full.jq" text} ${
+              pkgs.writeText "given.json" (builtins.toJSON storeTextCases.${name}.given)
+            } > got
+            if ! diff -u ${pkgs.writeText "says" (storeTextCases.${name}.says + "\n")} got; then exit 1; fi
+          '';
+        in
+        pkgs.runCommand "fleet-alert-store-text" { nativeBuildInputs = [ pkgs.jq ]; } ''
+          ${lib.concatMapStrings (name: ''
+            (${run say name})
+            echo "ok: ${name}"
+          '') (builtins.attrNames storeTextCases)}
+          ${lib.concatMapAttrsStringSep "" (name: m: ''
+            if (${run (mutateText name m.from m.to say) m.fails}) > mutant.log 2>&1; then
+              echo "FAIL: the case ${m.fails} accepted the mutant ${name}" >&2
+              exit 1
+            fi
+            echo "mutant ${name} rejected: ${m.fails}"
+          '') storeTextMutants}
+          touch "$out"
+        '';
+
+      # The thresholds and the end of NixStoreStillFull, and that the two rules
+      # that warn at 85 % leave its disk to it, by promtool.
+      storeDiskTest =
+        change:
+        let
+          asAlert = alert: expr: { inherit alert expr; };
+          ruleFile = pkgs.writeText "fleet-alert-store-rules.yaml" (
+            change (
+              builtins.toJSON {
+                groups = [
+                  {
+                    name = "store";
+                    rules = [
+                      (asAlert "Begins" storeRule.expr)
+                      (asAlert "GoesOn" storeRule.goesOn)
+                      (asAlert "FireNow" "${storeRule.fireNow} > 0")
+                      (asAlert "Filling" (ruleNamed "FilesystemFillingWarn").expr)
+                      (asAlert "Quota" (ruleNamed "ZfsDatasetQuotaFilling").expr)
+                    ];
+                  }
+                ];
+              }
+            )
+          );
+          series = name: labels: values: {
+            series = "${name}{${lib.concatStringsSep "," (lib.mapAttrsToList (k: v: "${k}=\"${v}\"") labels)}}";
+            inherit values;
+          };
+          disk =
+            host_name: mountpoint: used: free:
+            map
+              (
+                s:
+                series "system_filesystem_usage_bytes" {
+                  inherit host_name mountpoint;
+                  inherit (s) state;
+                } s.values
+              )
+              [
+                {
+                  state = "used";
+                  values = used;
+                }
+                {
+                  state = "free";
+                  values = free;
+                }
+              ];
+          dataset = host_name: dataset: [
+            (series "vanixiets_zfs_dataset_used_bytes" { inherit host_name dataset; } "90x5")
+            (series "vanixiets_zfs_dataset_quota_bytes" { inherit host_name dataset; } "100x5")
+          ];
+          relief =
+            name: labels: series "vanixiets_nix_store_relief_${name}" ({ host_name = "magnetite"; } // labels);
+          at = minutes: alertname: labels: {
+            eval_time = "${toString minutes}m";
+            inherit alertname;
+            exp_alerts = map (l: { exp_labels = l; }) labels;
+          };
+          store = [
+            {
+              host_name = "magnetite";
+              mountpoint = "/nix";
+            }
+          ];
+          host = [ { host_name = "magnetite"; } ];
+        in
+        pkgs.writeText "fleet-alert-store-test.yaml" (
+          builtins.toJSON {
+            rule_files = [ "${ruleFile}" ];
+            evaluation_interval = "1m";
+            tests = [
+              {
+                interval = "1m";
+                input_series =
+                  disk "magnetite" "/nix" "85 86 81 80 86" "15 14 19 20 14"
+                  ++ disk "magnetite" "/home" "90x5" "10x5"
+                  ++ disk "pyrite" "/nix" "90x5" "10x5"
+                  ++ dataset "magnetite" "zroot/root/nix"
+                  ++ dataset "magnetite" "zroot/root/docker"
+                  ++ dataset "pyrite" "zroot/root/nix"
+                  ++ [
+                    (relief "last_end_timestamp_seconds" { } "_ 60 60 60 60")
+                    (relief "result" { result = "failed"; } "_ 0 1 0 0")
+                    (relief "result" { result = "not-enough"; } "_ 0 0 1 0")
+                    (relief "result" { result = "helped"; } "_ 1 0 0 1")
+                  ];
+                alert_rule_test = [
+                  (at 0 "Begins" [ ])
+                  (at 1 "Begins" store)
+                  (at 2 "Begins" [ ])
+                  (at 2 "GoesOn" store)
+                  (at 3 "GoesOn" [ ])
+                  (at 0 "FireNow" [ ])
+                  (at 1 "FireNow" [ ])
+                  (at 2 "FireNow" host)
+                  (at 3 "FireNow" host)
+                  (at 4 "FireNow" [ ])
+                  (at 4 "Filling" [
+                    {
+                      host_name = "magnetite";
+                      mountpoint = "/home";
+                    }
+                    {
+                      host_name = "pyrite";
+                      mountpoint = "/nix";
+                    }
+                  ])
+                  (at 4 "Quota" [
+                    {
+                      host_name = "magnetite";
+                      dataset = "zroot/root/docker";
+                    }
+                    {
+                      host_name = "pyrite";
+                      dataset = "zroot/root/nix";
+                    }
+                  ])
+                ];
+              }
+            ];
+          }
+        );
+      storeDiskMutants = {
+        beginsLower = [
+          "> 0.85\""
+          "> 0.8\""
+        ];
+        endsHigher = [
+          "> 0.80\""
+          "> 0.85\""
+        ];
+        endsLower = [
+          "> 0.80\""
+          "> 0.79\""
+        ];
+        failureUnheard = [
+          "not-enough|failed"
+          "not-enough"
+        ];
+        shortfallUnheard = [
+          "not-enough|failed"
+          "failed"
+        ];
+        helpHeard = [
+          "not-enough|failed"
+          "not-enough|failed|helped"
+        ];
+        fillingTwice = [
+          " unless on (host_name, mountpoint) "
+          " or on (host_name, mountpoint) 0 * "
+        ];
+        quotaTwice = [
+          " unless on (host_name, dataset) "
+          " or on (host_name, dataset) 0 * "
+        ];
+      };
+      storeDiskClause =
+        pkgs.runCommand "fleet-alert-store-disk" { nativeBuildInputs = [ pkgs.prometheus.cli ]; }
+          ''
+            promtool test rules ${storeDiskTest lib.id}
+            ${lib.concatMapAttrsStringSep "" (name: pair: ''
+              if promtool test rules ${
+                storeDiskTest (mutateText name (builtins.elemAt pair 0) (builtins.elemAt pair 1))
+              } > mutant.log 2>&1; then
+                echo "FAIL: the disk's test accepted the mutant ${name}" >&2
+                exit 1
+              fi
+              grep -q "exp:" mutant.log || { cat mutant.log >&2; exit 1; }
+              echo "mutant ${name} rejected"
+            '') storeDiskMutants}
+            touch "$out"
+          '';
+
+      # One rule for agents, whose alert is posted to a person after an hour.
+      agentsRules = [
+        (
+          (ruleNamed "HostOOMKill")
+          // {
+            alert = "ForAgents";
+            audience = "agents";
+            severity = "warning";
+            tellPersonAfter = 3600;
+            tellNow = "node_vmstat_oom_kill > 95";
+            attribution = [ ];
+          }
+        )
+      ]
+      ++ lib.filter (r: r.alert == "RuleSignalMissing") evaluatorRules;
+      agentsRun =
+        n: more:
+        {
+          at = minute n;
+          series.ForAgents = [ { host_name = "magnetite"; } ];
+        }
+        // more;
+      agentsLeg = {
+        name = "an alert for agents, once the store shows it, is posted to a person once, after an hour";
+        rules = agentsRules;
+        steps = [
+          (agentsRun 0 { })
+          (agentsRun 1 {
+            recorded = [
+              {
+                rule = "ForAgents";
+                instance = "host_name=magnetite";
+                value = minute 0;
+              }
+            ];
+          })
+          (agentsRun 20 { })
+          (agentsRun 60 { })
+          (agentsRun 61 { })
+        ];
+        recorded = [ "1 /v1/sql devloop ${rules.recordedQuery}" ];
+        expect = [ "3 [FIRING] ForAgents magnetite default" ];
+        transitions = [ "0 fired ForAgents magnetite" ];
+        told = [ "3 told ForAgents magnetite" ];
+        messages = [ "It has stood open for 60 min." ];
+      };
+      agentsNowLeg = {
+        name = "an alert for agents whose second query holds is posted at once";
+        rules = agentsRules;
+        steps = [ (agentsRun 0 { tellNow = [ { host_name = "magnetite"; } ]; }) ];
+        expect = [ "0 [FIRING] ForAgents magnetite default" ];
+        told = [ "0 told ForAgents magnetite" ];
+      };
+      # The last line of a failed run goes to phones, so no message holds a
+      # query.
+      queryUnprintedLeg = {
+        name = "a query that fails is named by its rule and never printed";
+        steps = [
+          {
+            at = minute 0;
+            sqlError = 500;
+            logged = [ "fleet-alert: HTTP 500 for the query of PullRequestQueueWaitBurn" ];
+            unlogged = [ "SELECT" ];
+          }
+        ];
+        expect = [ ];
+      };
+      unwritableLeg = {
+        name = "a transition file that cannot be written fails the run, after its posts";
+        steps = [
+          (
+            oomRuns 0
+            // {
+              exit = 1;
+              transitionsMode = "0400";
+            }
+          )
+          (oomRuns 1 // { transitionsMode = "0600"; })
+        ];
+        expect = [ "0 [FIRING] HostOOMKill magnetite high" ];
+        transitions = [ ];
+        told = [ ];
       };
 
       # The fleet-alerting-interface scenario `The timeline is replayed`
@@ -4426,9 +5792,11 @@
         "system_linux_memory_available_bytes"
         "system_paging_usage_bytes"
         "node_zfs_arc_size"
+        "node_zfs_arc_c_min"
         "node_zfs_zpool_state"
         "vanixiets_zpool_capacity_ratio"
         "vanixiets_zpool_data_errors"
+        "vanixiets_zpool_device_errors"
         "node_vmstat_oom_kill"
         "systemd_unit_state"
         "systemd_service_restarts_total"
@@ -4499,7 +5867,7 @@
           exits = matchers: ''launchd_job_last_exit_code[{]host_name[=!]~"[^"]*", ${matchers}[}] != 0'';
           byExit = joined (exits ''launchd_label!~"[^"]*"'');
           keptAlive = joined (exits ''launchd_label=~"[^"]*"(, launchd_label!~"[^"]*")?'');
-          m = builtins.match "${byExit}( or [(][(]${keptAlive}[)] and on [(]host_name, launchd_label[)] increase[(]launchd_job_runs_total[[]([0-9]+)m[]][)] > 0[)])?" expr;
+          m = builtins.match "${byExit}( or [(][(]${keptAlive}[)] and on [(]host_name, launchd_label[)] increase[(]launchd_job_runs_total[[]([0-9]+)m[]][)] > 0( unless .*)?[)])?" expr;
           onStibnite =
             matchers:
             let
@@ -4522,7 +5890,7 @@
                 {
                   kept = builtins.elemAt kept 0;
                   notified = builtins.elemAt kept 1;
-                  window = lib.toInt (lib.last m);
+                  window = lib.toInt (lib.elemAt m (lib.length m - 2));
                 };
           };
       # The store's answer to that expression at minute n over the probe's
@@ -4564,7 +5932,7 @@
         ];
 
       darwinSignalMissing = {
-        name = "darwinSignalMissing: stibnite reporting host memory with no launchd_job_state and no nix_daemon_busy_worker_age_seconds for 30 min, the other launchd selectors present, raises one RuleSignalMissing each for LaunchdJobNotRunning, GarbageCollectionOverrun and NixDaemonWorkerStuck";
+        name = "darwinSignalMissing: stibnite reporting host memory with no launchd_job_state and no nix_daemon_busy_worker_age_seconds for 30 min, the other launchd selectors present, raises RuleSignalMissing for the four rules that read them, in one post";
         steps = map (
           n:
           onStibnite {
@@ -4575,17 +5943,12 @@
             ];
           }
         ) (lib.range 0 7);
-        expect = [
-          "6 [FIRING] RuleSignalMissing default"
-          "6 [FIRING] RuleSignalMissing default"
-          "6 [FIRING] RuleSignalMissing default"
-        ];
+        expect = [ "6 [FIRING] RuleSignalMissing (4) default" ];
         messages = [
-          "rule=LaunchdJobNotRunning"
-          "rule=GarbageCollectionOverrun"
-          "rule=NixDaemonWorkerStuck"
-          "selector=${fixtures.selectors.LaunchdJobNotRunning}"
-          "selector=nix_daemon_busy_worker_age_seconds"
+          "LaunchdJobNotRunning ${fixtures.selectors.LaunchdJobNotRunning}: 0"
+          "LaunchdJobFailed ${fixtures.selectors.LaunchdJobNotRunning}: 0"
+          "GarbageCollectionOverrun ${fixtures.selectors.LaunchdJobNotRunning}: 0"
+          "NixDaemonWorkerStuck nix_daemon_busy_worker_age_seconds: 0"
         ];
       };
       # The probe's four launchd_job_state series for one label in one state
@@ -4924,6 +6287,12 @@
           budgetOldLogLeg
           unreadableLogLeg
           retryLeg
+          unwritableLeg
+          queryUnprintedLeg
+          burstLeg
+          refusedPostLeg
+          wayLostLeg
+          oneUnansweredLeg
           burnRuleLeg
           loginUndeclaredLeg
           attachUndeclaredLeg
@@ -4950,6 +6319,9 @@
         posts = lines: postsDiffer + joinedText lines;
         transitionsDiffer = "${leg.name}: the alert transitions differ from the expected list, recording ";
         transitions = lines: transitionsDiffer + joinedText lines;
+        unlogged = i: text: "${leg.name}: run ${toString i} did not print: ${text}";
+        printed = i: text: "${leg.name}: run ${toString i} printed: ${text}";
+        toldDiffer = "${leg.name}: the records of what a person was told differ from the expected list, recording ";
         message = text: "${leg.name}: no posted message carries: ${text}";
       };
 
@@ -4983,17 +6355,35 @@
           echo ${i} > "$leg_dir/step"
           : > "${posts}"
           before=$(wc -l < "$leg_dir/transitions.jsonl")
+          told_before=$(grep -c '"state":"told"' "$leg_dir/transitions.jsonl" || true)
+          ${lib.optionalString (
+            step ? transitionsMode
+          ) ''chmod ${step.transitionsMode} "$leg_dir/transitions.jsonl"''}
           code=0
           FLEET_ALERT_CONFIG="$leg_dir/config.json" FLEET_ALERT_NOW=${toString step.at} \
             FLEET_ALERT_POSTS="${posts}" FLEET_ALERT_POST_STATUS=${toString (step.postStatus or 0)} \
             FLEET_ALERT_TRANSITIONS="$leg_dir/transitions.jsonl" \
+            ${
+              lib.optionalString (step ? refuse) (
+                lib.concatStringsSep " " (
+                  [ "FLEET_ALERT_REFUSE=${step.refuse.code}" ]
+                  ++ lib.optional (step.refuse ? after) "FLEET_ALERT_REFUSE_AFTER=${toString step.refuse.after}"
+                  ++ lib.optional (
+                    step.refuse ? title
+                  ) "FLEET_ALERT_REFUSE_TITLE=${lib.escapeShellArg step.refuse.title}"
+                )
+              )
+            } \
             CREDENTIALS_DIRECTORY=${fixtureCredentials} NTFY_TOKEN_FILE=${fixtureCredentials}/alerter-token \
             "$evaluator" > "$leg_dir/run-${i}.log" 2>&1 || code=$?
-          after=$(wc -l < "$leg_dir/transitions.jsonl")
+          # The records of what a person was told follow the posts.
+          after=$(($(wc -l < "$leg_dir/transitions.jsonl") - $(grep -c '"state":"told"' "$leg_dir/transitions.jsonl" || true) + told_before))
           [ "$(jq -s --argjson n "$after" 'all(.[]; .transitionLines == $n)' "${posts}")" = true ] \
             || miss ${lib.escapeShellArg ((missOf leg).postedEarly i)}
           tail -n +$((before + 1)) "$leg_dir/transitions.jsonl" \
-            | jq -r '"${i} \(.state) \(.rule) \(.host // "-")"' >> "$leg_dir/transitions-actual"
+            | jq -r '"${i} \(.state) \(.rule) \(.host // "-")"' > "$leg_dir/records"
+          grep -v '^[0-9]* told ' "$leg_dir/records" >> "$leg_dir/transitions-actual" || true
+          grep '^[0-9]* told ' "$leg_dir/records" >> "$leg_dir/told-actual" || true
           if [ "$code" != ${exit} ]; then
             miss ${lib.escapeShellArg "${leg.name}: run ${i} exited "}"$code"${lib.escapeShellArg ", expected ${exit}"}
             tail -n 3 "$leg_dir/run-${i}.log" >&2
@@ -5011,6 +6401,21 @@
             jq -r 'select(.topic != "fleet-heartbeat") | "${i} " + (if .topic == "fleet-alerts" then "" else .topic + " " end) + ([.headers[] | select(startswith("Title: ")) | ltrimstr("Title: ")] | first) + " " + ([.headers[] | select(startswith("Priority: ")) | ltrimstr("Priority: ")] | first)' "${posts}" >> "$leg_dir/actual"
             jq -r 'select(.topic != "fleet-heartbeat") | .message' "${posts}" >> "$leg_dir/messages"
           ''}
+          ${lib.optionalString (step ? refuse) ''
+            touch "${posts}.refused"
+            tried=$(wc -l < "${posts}.refused")
+            [ "$((tried))" = ${toString step.refuse.times} ] \
+              || miss ${lib.escapeShellArg "${leg.name}: run ${i} had "}"$((tried))"${lib.escapeShellArg " posts refused, expected ${toString step.refuse.times}"}
+          ''}
+          ${lib.concatMapStrings (text: ''
+            grep -qF -- ${lib.escapeShellArg text} "$leg_dir/run-${i}.log" \
+              || miss ${lib.escapeShellArg ((missOf leg).unlogged i text)}
+          '') (step.logged or [ ])}
+          ${lib.concatMapStrings (text: ''
+            if grep -qF -- ${lib.escapeShellArg text} "$leg_dir/run-${i}.log"; then
+              miss ${lib.escapeShellArg ((missOf leg).printed i text)}
+            fi
+          '') (step.unlogged or [ ])}
           ${lib.optionalString (step ? requests) ''
             [ "$(grep -c '^REQUEST ${i} ' "$leg_dir/server.log")" = ${toString step.requests} ] \
               || miss "${leg.name}: run ${i} did not send exactly ${toString step.requests} queries, the first of each database, which then failed"
@@ -5024,6 +6429,9 @@
           expected = pkgs.writeText "fleet-alert-expected" (
             lib.concatMapStrings (line: line + "\n") leg.expect
           );
+          expectedTold = pkgs.writeText "fleet-alert-expected-told" (
+            lib.concatMapStrings (line: line + "\n") (leg.told or [ ])
+          );
           expectedTransitions = pkgs.writeText "fleet-alert-expected-transitions" (
             lib.concatMapStrings (line: line + "\n") (leg.transitions or [ ])
           );
@@ -5036,6 +6444,7 @@
           : > "$leg_dir/messages"
           : > "$leg_dir/transitions.jsonl"
           : > "$leg_dir/transitions-actual"
+          : > "$leg_dir/told-actual"
           printf '%s' ${
             lib.escapeShellArg (lib.concatMapStrings (line: line + "\n") (leg.failedLog or [ ]))
           } > "$leg_dir/failed.log"
@@ -5079,6 +6488,11 @@
           if ! diff -u ${expected} "$leg_dir/actual" >&2; then
             miss ${lib.escapeShellArg (missOf leg).postsDiffer}"$(joined "$leg_dir/actual")"
           fi
+          ${lib.optionalString (leg ? told) ''
+            if ! diff -u ${expectedTold} "$leg_dir/told-actual" >&2; then
+              miss ${lib.escapeShellArg (missOf leg).toldDiffer}"$(joined "$leg_dir/told-actual")"
+            fi
+          ''}
           ${lib.optionalString (leg ? transitions) ''
             if ! diff -u ${expectedTransitions} "$leg_dir/transitions-actual" >&2; then
               miss ${lib.escapeShellArg (missOf leg).transitionsDiffer}"$(joined "$leg_dir/transitions-actual")"
@@ -5114,6 +6528,72 @@
       # misses by kind, states every miss its mutation causes there, with
       # the posts and transitions it makes instead.
       runtimeMutants = {
+        queryPrinted = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "queryPrinted" "for the query of %s\\n' \"$status\" \"$name\""
+                "for the query of %s\\n' \"$status\" \"$name: $expr\""
+                old.text;
+          });
+          config = realConfig;
+          legs = [ queryUnprintedLeg ];
+          fails = m: [ (m.printed 0 "SELECT") ];
+        };
+        # Neither the clean-up's end nor its state is asked for.
+        storeUndescribed = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "storeUndescribed" "  describe \"$rule\"" "  :" old.text;
+          });
+          config = checkConfig storeRules;
+          legs = [
+            (
+              storeLeg
+              // {
+                steps = lib.take 2 storeLeg.steps;
+                expect = lib.take 1 storeLeg.expect;
+                messages = [ ];
+              }
+            )
+          ];
+          fails = m: [ (m.posts [ ]) ];
+        };
+        tellNowUnasked = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "tellNowUnasked" ''[ -n "$tell_now" ]'' "false" old.text;
+          });
+          config = checkConfig agentsRules;
+          legs = [ agentsNowLeg ];
+          fails = m: [
+            "${m.toldDiffer}nothing"
+            (m.posts [ ])
+          ];
+        };
+        # The store is never asked for the alert's row, so the row counts as
+        # missing.
+        recordedUnasked = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "recordedUnasked" ''any(.instances[]; .audience == "agents"''
+                ''any(.instances[]; .audience == "nobody"''
+                old.text;
+          });
+          config = checkConfig agentsRules;
+          legs = [ agentsLeg ];
+          fails = m: [
+            (m.unrecorded (builtins.head agentsLeg.recorded))
+            (m.posts [ "2 [FIRING] Alerts for agents (1) default" ])
+            "${m.toldDiffer}2 told ForAgents magnetite"
+            (m.message "It has stood open for 60 min.")
+          ];
+        };
+        unwrittenForgiven = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "unwrittenForgiven" ''"$refused$unwritten"'' ''"$refused"'' old.text;
+          });
+          config = realConfig;
+          legs = [ unwritableLeg ];
+          fails = m: [ (m.exited 0 0 1) ];
+        };
         # A heartbeat file that a failure renews: the run never fails.
         heartbeatForgiven = {
           evaluator = realEvaluator.overrideAttrs (old: {
@@ -5138,6 +6618,148 @@
           fails = m: [
             (m.exited 0 1 0)
             (m.exited 3 1 0)
+          ];
+        };
+        # HTTP 429 (rate limit) handled as another refusal: the run tries every post
+        # and fails.
+        rateRefusalFails = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "rateRefusalFails" "429)" "428)" old.text;
+          });
+          config = checkConfig separateRules;
+          legs = [
+            (
+              separateLeg
+              // {
+                steps = lib.take 1 separateLeg.steps;
+                expect = lib.take 59 separateLeg.expect;
+              }
+            )
+          ];
+          fails = m: [
+            "${separateLeg.name}: run 0 had 25 posts refused, expected 1"
+            (m.exited 0 1 0)
+          ];
+        };
+        # An ntfy that cannot be reached fails the run at once.
+        lostWayFails = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "lostWayFails" "*) left=1 ;;" "*) refused=1 ;;" old.text;
+          });
+          config = realConfig;
+          legs = [ wayLostLeg ];
+          fails = m: [
+            (m.exited 0 1 0)
+            (m.exited 2 1 0)
+            (m.exited 3 1 0)
+          ];
+        };
+        # An ntfy that cannot be reached never fails a run.
+        lostWayForgiven = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "lostWayForgiven" "*) left=1 ;;" "*) ;;" old.text;
+          });
+          config = realConfig;
+          legs = [ wayLostLeg ];
+          fails = m: [ (m.exited 4 0 1) ];
+        };
+        # A refused post named by its title, which holds labels.
+        titlePrinted = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "titlePrinted"
+                "[.key.ids[] | . as $id | try fromjson[0] catch $id] | unique | join(\", \")"
+                ".title"
+                old.text;
+          });
+          config = realConfig;
+          legs = [
+            (
+              refusedPostLeg
+              // {
+                steps = lib.take 1 refusedPostLeg.steps;
+                expect = lib.take 1 refusedPostLeg.expect;
+                messages = [ ];
+              }
+            )
+          ];
+          fails = m: [
+            (m.unlogged 0 "fleet-alert: the post of HostOOMKill failed (HTTP 400)")
+            (m.printed 0 "[FIRING]")
+          ];
+        };
+        # A refused post that ends the posting.
+        refusedPostEnds = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "refusedPostEnds" "refused=1\n" "refused=1; break\n" old.text;
+          });
+          config = realConfig;
+          legs = [
+            (
+              refusedPostLeg
+              // {
+                steps = lib.take 1 refusedPostLeg.steps;
+                expect = lib.take 1 refusedPostLeg.expect;
+                messages = [ ];
+              }
+            )
+          ];
+          fails = m: [ (m.posts [ ]) ];
+        };
+        # A refused post that is tried in full for ever.
+        refusedForEver = {
+          evaluator = evaluatorWith (
+            mutantTransition "refusedForEver" "def refused_enough: 3;" "def refused_enough: 1000;"
+          );
+          config = realConfig;
+          legs = [ (refusedPostLeg // { steps = lib.take 4 refusedPostLeg.steps; }) ];
+          fails = m: [
+            (m.exited 3 1 0)
+            "${refusedPostLeg.name}: run 3 had 1 posts refused, expected 0"
+            (m.posts [ "0 [FIRING] SystemdUnitRestartLoop magnetite default" ])
+            (m.message "The full text of this alert could not be sent.")
+          ];
+        };
+        # A post without an answer counted as waiting beside others that went
+        # out.
+        sentStillWaits = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "sentStillWaits" "[ -n \"$left\" ] && [ -z \"$sent\" ]"
+                "[ -n \"$left\" ] && [ -n \"$left$sent\" ]"
+                old.text;
+          });
+          config = realConfig;
+          legs = [ (oneUnansweredLeg // { steps = lib.take 3 oneUnansweredLeg.steps; }) ];
+          fails = m: [ (m.exited 2 1 0) ];
+        };
+        # Every instance posted alone.
+        burstUngrouped = {
+          evaluator = evaluatorWith (
+            mutantTransition "burstUngrouped" "def group_above: 3;" "def group_above: 1000;"
+          );
+          config = realConfig;
+          legs = [ (burstLeg // { steps = lib.take 1 burstLeg.steps; }) ];
+          fails = m: [
+            (m.posts (lib.take 2 burstLeg.expect ++ lib.replicate 100 "0 [FIRING] CheckOutgrewItsClass low"))
+            (m.message "100 at once:")
+            (m.message "checks.x86_64-linux.burst-005: median 420.0 s")
+            (m.message "and 95 more, on the dashboard \"Alerts\"")
+          ];
+        };
+        # The posts in the rules' order.
+        urgentLast = {
+          evaluator = evaluatorWith (
+            mutantTransition "urgentLast" "  | sort_by({ high: 0, default: 1, low: 2 }[.priority]);" ";"
+          );
+          config = realConfig;
+          legs = [ (burstLeg // { steps = lib.take 1 burstLeg.steps; }) ];
+          fails = m: [
+            (m.posts [
+              "0 [FIRING] CheckOutgrewItsClass (100) low"
+              "0 [FIRING] HostOOMKill magnetite high"
+              "0 [FIRING] SystemdUnitRestartLoop magnetite default"
+            ])
           ];
         };
         noStateWrite = {
@@ -5673,6 +7295,11 @@
         ++ [
           (legCheck twoDatabaseConfig twoDatabaseLeg)
           (legCheck (checkConfig deployedRules) sizeWindowLeg)
+          (legCheck (checkConfig separateRules) separateLeg)
+          (legCheck (checkConfig agentsRules) agentsLeg)
+          (legCheck (checkConfig agentsRules) agentsNowLeg)
+          (legCheck (checkConfig storeRules) storeLeg)
+          (legCheck (checkConfig storeRules) storeSilentLeg)
         ]
         ++ map (legCheck pyriteConfig) [
           laptopSilentLeg
@@ -5701,7 +7328,7 @@
       # are added for them rather than freed elsewhere, as they are for the
       # heartbeat's grace and its two mutants.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1057;
+      fixtureRunBudget = 1136;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;
@@ -5753,12 +7380,112 @@
       noRepostTransition =
         mutantTransition "noRepost" ''>= repost_every then "repost"''
           ''>= repost_every and false then "repost"'';
+      # A whole number is then posted as the store writes it.
+      decimalKeptTransition = mutantTransition "decimalKept" "| tostring | whole)" "| tostring)";
+      # An info rule's text for its end is then never posted.
+      infoEndsSilentTransition =
+        mutantTransition "infoEndsSilent" ''$inst.severity == "info" and $inst.resolvedSummary == null''
+          ''$inst.severity == "info"'';
       # Review F7's negative control: any failed database freezes every
       # instance, as before per-database freezing.
       allDatabasesFreezeTransition =
         mutantTransition "allDatabasesFreeze"
           "  elif store_failed($observations; database_of($inst)) then true\n"
           "  elif (store_errors($observations) | length) > 0 then true\n";
+
+      # Each with the first case of test_episodes that must refuse it.
+      episodeMutants = {
+        agentsToldAtOnce = {
+          from = "$inst.audience != \"agents\" or $inst.tellNow";
+          to = "true or $inst.tellNow";
+          fails = "young";
+        };
+        untoldEndPosted = {
+          from = " or $inst.firingPostedAt == null then null";
+          to = " then null";
+          fails = "young";
+        };
+        personNeverTold = {
+          from = ">= $inst.tellPersonAfter or";
+          to = "< 0 or";
+          fails = "two hours";
+        };
+        endPostedAtOnce = {
+          from = "$now - $inst.resolvedAt >= episode_gap) then";
+          to = "true) then";
+          fails = "two hours";
+        };
+        tellNowIgnored = {
+          from = "$inst.tellNow == true\n";
+          to = "false\n";
+          fails = "second query";
+        };
+        toldInTheSameSecond = {
+          from = "\"told\"; $t + 1";
+          to = "\"told\"; $t";
+          fails = "two hours";
+        };
+        returnStartsAnew = {
+          from = "$now; $state.ended[$id])";
+          to = "$now; null)";
+          fails = "return in time";
+        };
+        returnNeverTooLate = {
+          from = "select(.value.at >= $now - episode_gap)";
+          to = "select(true)";
+          fails = "return too late";
+        };
+        oftenIgnored = {
+          from = " or $inst.often != null";
+          to = "";
+          fails = "seven times";
+        };
+        oftenTooSoon = {
+          from = "def often_above: 6;";
+          to = "def often_above: 5;";
+          fails = "six times";
+        };
+        outageUnnamed = {
+          from = "then (if . != null and .to == null then . else {from: $now, to: null} end)";
+          to = "then .";
+          fails = "store out";
+        };
+        outageEndless = {
+          from = "elif . != null and .to == null then .to = $now";
+          to = "elif false then .";
+          fails = "store out and back";
+        };
+        endsWhereItBegins = {
+          from = "| IN(\"pending\", \"firing\")";
+          to = "| IN(\"none\")";
+          fails = "disk filling";
+        };
+        beginsWhereItEnds = {
+          from = "| IN(\"pending\", \"firing\")";
+          to = "| true";
+          fails = "disk never above";
+        };
+        toldAgainNextDay = {
+          from = "$inst.once != true and ";
+          to = "";
+          fails = "disk filling";
+        };
+        failureWaits = {
+          from = "or ($cond.fireNow != null and";
+          to = "or (false and";
+          fails = "disk clean-up failed";
+        };
+        oldFailureFires = {
+          from = "$cond.fireNow >= .activeSince - fire_now_slack";
+          to = "true";
+          fails = "disk clean-up failed long ago";
+        };
+        storeNotAsked = {
+          from = "$inst.recorded != true and";
+          to = "false and";
+          fails = "not in the store";
+        };
+      };
 
       propertyRehearsal =
         pkgs.runCommand "fleet-alert-property"
@@ -5784,6 +7511,28 @@
             # Hypothesis 6.159.0 renamed the banner "Falsifying example" to "Failing test case".
             grep -Eq 'Falsifying example|Failing test case' no-repost.log
             echo "mutant noRepost rejected"
+            if FLEET_ALERT_JQ_LIB=${jqLibOf "infoEndsSilent" infoEndsSilentTransition} python3 ${./fleet-alert}/test_transition.py > info-ends-silent.log 2>&1; then
+              echo "FAIL: the property test accepted an info rule whose end is never told" >&2
+              exit 1
+            fi
+            grep -Eq 'Falsifying example|Failing test case' info-ends-silent.log
+            echo "mutant infoEndsSilent rejected"
+            if FLEET_ALERT_JQ_LIB=${jqLibOf "decimalKept" decimalKeptTransition} python3 ${./fleet-alert}/test_transition.py > decimal-kept.log 2>&1; then
+              echo "FAIL: the property test accepted a whole number posted with its decimal" >&2
+              exit 1
+            fi
+            grep -q "value 1.0" decimal-kept.log
+            echo "mutant decimalKept rejected"
+            ${lib.concatMapAttrsStringSep "\n" (name: change: ''
+              if FLEET_ALERT_JQ_LIB=${
+                jqLibOf name (mutantTransition name change.from change.to)
+              } python3 ${./fleet-alert}/test_transition.py episodes > episode.log 2>&1; then
+                echo "FAIL: the episode cases accepted the mutant ${name}" >&2
+                exit 1
+              fi
+              grep -qF ${lib.escapeShellArg "AssertionError: ${change.fails}: "} episode.log || { cat episode.log >&2; exit 1; }
+              echo "mutant ${name} rejected: ${change.fails}"
+            '') episodeMutants}
             touch "$out"
           '';
     in
@@ -5818,6 +7567,12 @@
                   convergenceRenderClause
                   dailyListRenderClause
                   releaseRulesClause
+                  mainRulesClause
+                  signalsClause
+                  audienceClause
+                  storeTextClause
+                  storeDiskClause
+                  factsClause
                   ;
               };
             }
@@ -5840,6 +7595,12 @@
               test -e ${convergenceRenderClause}
               test -e ${dailyListRenderClause}
               test -e ${releaseRulesClause}
+              test -e ${mainRulesClause}
+              test -e ${signalsClause}
+              test -e ${audienceClause}
+              test -e ${storeTextClause}
+              test -e ${storeDiskClause}
+              test -e ${factsClause}
               touch "$out"
             '';
       };

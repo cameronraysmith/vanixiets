@@ -54,15 +54,27 @@ let
     devloop_deploy_record = mib 4;
     devloop_eval_run = mib 4;
     devloop_runtime_test_result = mib 1;
-    # Five devloop tables beyond those 53 MiB: 1 MiB each holds months of
-    # the merge queue's few dozen lines, the alert evaluator's few
-    # transitions, the 96 heads of `deploy` and the releases a day, and days
-    # of the fleet's accepted logins.
+    # Thirteen devloop tables beyond those 53 MiB, 1 MiB each where no other
+    # number stands. That holds months of main's few dozen pushes, the
+    # scheduled runs and the merge queue's few dozen lines a day. It also holds
+    # the alert evaluator's few transitions, the deployer's few requests, and
+    # the 96 heads of `deploy`, the releases and main's 192 heads a day.
+    # What fleet-records makes of them is about 40 rows an hour. Of the
+    # fleet's accepted logins it holds days.
     devloop_mq_event = mib 1;
+    devloop_main_event = mib 1;
+    devloop_scheduled_run = mib 1;
     devloop_alert_event = mib 1;
     devloop_login_event = mib 1;
+    devloop_deploy_request = mib 1;
+    # Their first run writes 90 days at once.
+    devloop_episode = mib 2;
+    devloop_deploy = mib 2;
+    devloop_rule_change = mib 1;
+    devloop_look = mib 1;
     devloop_release = mib 1;
     devloop_deploy_head = mib 1;
+    devloop_main_head = mib 1;
   };
 
   # Imported by both roles. `package` accepts a single definition, and the
@@ -177,6 +189,16 @@ let
                     table = lib.mkOption {
                       type = lib.types.str;
                       description = "The devloop table, a key of otelCollectorSchema.devloop.tables, whose allow-listed columns each line carries.";
+                    };
+                    group = lib.mkOption {
+                      type = lib.types.nullOr lib.types.str;
+                      default = null;
+                      description = "The group that may read the file, which the collector then joins; null where every user may.";
+                    };
+                    rotated = lib.mkOption {
+                      type = lib.types.bool;
+                      default = false;
+                      description = "Whether the host moves a full file to `<file>.1` and begins a new one; the receiver then reads both.";
                     };
                   };
                 }

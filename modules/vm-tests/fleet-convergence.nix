@@ -206,12 +206,12 @@ in
           '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Large: twenty-four in-guest flake evaluations of a NixOS system, which is
+      # Large: twenty-six in-guest flake evaluations of a NixOS system, which is
       # what comin does on a host; split in two, each half would sit at
       # medium's limit and repeat the boot and the first evaluation.
       testSizes.vmTests.fleet-convergence = {
         class = "large";
-        reason = "twenty-four in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
+        reason = "twenty-six in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
         guestMemoryMiB = 5120;
       };
       vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
@@ -233,6 +233,7 @@ in
             lockedOut = "lockedOut";
             moved = "moved";
             movedNext = "moved";
+            slow = "held";
           };
           variants = lib.mapAttrs (mark: base: variant base mark) marks;
           # What the test script names; the outputs without their context,
@@ -503,7 +504,18 @@ in
                     script = "if [ -e /var/lib/flaky ]; then rm /var/lib/flaky; exit 1; fi";
                   };
                 };
-                held.configuration.environment.etc."deployed".text = "held";
+                held.configuration = {
+                  environment.etc."deployed".text = "held";
+                  # Holds the switch that starts it open when told to.
+                  systemd.services.slow = {
+                    wantedBy = [ "multi-user.target" ];
+                    serviceConfig = {
+                      Type = "oneshot";
+                      RemainAfterExit = true;
+                    };
+                    script = "if [ -e /var/lib/slow ]; then sleep 40; fi";
+                  };
+                };
                 broken.configuration.systemd.services.broken = {
                   wantedBy = [ "multi-user.target" ];
                   serviceConfig.Type = "oneshot";
@@ -1140,6 +1152,41 @@ in
                 assert not any(l["commit"] == mw for l in kind("converged")), kind("converged")
                 rejected = [l for l in kind("rejected") if l["commit"] == mw]
                 assert len(rejected) == 1 and rejected[0]["reason"].startswith("not confirmed within"), rejected
+
+            with subtest("a release that arrives while the watcher is armed for another is judged by itself, and its switch, slower than the confirmation window, is returned from once it has ended"):
+                hold_back("systemd-run", "[[ $* == *fleet-deploy-watch-* ]]")
+                overtaken = main_commit("overtaken", systems["v2"])
+                advance(overtaken)
+                target.wait_until_succeeds("test -e /run/held-back", timeout=150)
+                first = pending_uuid()
+                slow = systems["slow"]
+                ms = main_commit("slow", slow)
+                advance(ms)
+                target.wait_until_succeeds(
+                    f"u=$(comin status --json | jq -r '.deploy_confirmer.submitted // \"\"') && test -n \"$u\" && test \"$u\" != {first}",
+                    timeout=150,
+                )
+                target.succeed("touch /var/lib/slow")
+                let_through("systemd-run")
+                await_current(slow["out"], timeout=60)
+                target.succeed(f"grep -q 'comin did not take generation {first}, since another one is pending by now' /var/log/fleet-converge-gate.log")
+                assert not any(l.get("commit") == overtaken for l in record()), record()
+                # The window ends, and with it the release, while the switch runs.
+                target.wait_until_succeeds(
+                    f"jq -e -s 'any(.[]; .kind == \"rejected\" and .commit == \"{ms}\")' /var/log/deploy-record.jsonl",
+                    timeout=60,
+                )
+                assert target.succeed("systemctl show -P ActiveState slow.service").strip() == "activating"
+                assert current() == slow["out"]
+                await_current(restored["out"], timeout=90)
+                await_watcher_end()
+                target.succeed("rm /var/lib/slow")
+                target.wait_until_succeeds("comin status --json | jq -e '.deployer.is_deploying | not'", timeout=60)
+                assert starts_from() == restored["out"]
+                rejected = [l for l in kind("rejected") if l["commit"] in (overtaken, ms)]
+                assert len(rejected) == 1 and rejected[0]["reason"].startswith("not confirmed within"), rejected
+                assert not any(l["commit"] == ms for l in kind("converged")), kind("converged")
+                assert "returned to its previous system" in target_posts()[-1]["message"], target_posts()
 
             with subtest("a host down across two releases takes the next one signed by a key it already accepts"):
                 default = stop_target()

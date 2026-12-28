@@ -135,6 +135,10 @@ in
         nginx.domain = "niks3.scientistexperience.net";
       };
 
+      # A switch would otherwise stop a collection of the cache, start another
+      # and wait for its end, which has no bound.
+      systemd.services.niks3-gc.restartIfChanged = false;
+
       # Prometheus endpoint: loopback and ZeroTier mesh only
       services.nginx.virtualHosts.${config.services.niks3.nginx.domain}.locations =
         flakeLib.nginxMetricsLocation

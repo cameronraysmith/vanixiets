@@ -49,22 +49,67 @@ A member who has joined also sees an `Observability` tile under `https://account
 
 The views are in the project `fleet`:
 
-- `fleet-hosts`, selected by `host_name`: memory and ARC pressure, swap, the largest processes, OOM kills, ZFS file systems, pool states, pool capacity and fragmentation, pool errors and the time since each pool's last scrub, quota use of each dataset with a quota, and ARC, failed and restarting units, exporter health and NVMe health; beside them, for every host whatever the selection, the memory budget of the host nixbot evaluates on: each listed unit's memory, ZFS ARC and its limit, the RAM zram uses and available memory.
-  Its host list is every host that stores `system_memory_usage_bytes`, stibnite among them since 2026-11-06; stibnite has no ZFS, OOM-kill or unit series, and no panel shows its launchd jobs.
-  Its units panels read the units the collector stores, which do not include `perses` itself.
-- `change-flow`: each change from its first CI build through the merge queue to the hosts running it, in bars per 24 h from the start of the dashboard's range, counting only `cameronraysmith/vanixiets` builds.
-  `recent-changes` gives one row per pull request landed in the range: its first CI build, last queue entry, batch and its formation, landed commit and time, the first attributed deploy on any host of a commit containing it, the time by which every host that took it had done so, and how many hosts did.
-  The throughput panels count pull requests landed, batches done, landed commits and closure-changing deploys per host, with those that carry no attribution entry; the lead-time panels give the 50th and 90th percentile of first build to landing, last queue entry to landing, landing to deploy per host and landing to the last converging host that took the change, beside the count of pull requests not yet on every converging host; the queue-wait panels give the CI queue wait of pull-request-lane builds against its 1 h objective, the merge-queue wait and batch formation to landing; `batch-size` gives the mean and largest batch and the pull requests per landed commit.
-  The failure and retry panels give the CI failure ratio per lane, the failing checks, reruns, requeues, queue exits by reason, bisected and flaky batches, deploy rejections, deploys of commits no landing announced, the change failure rate and the time to restore; `evaluation` keeps the iets evaluator's largest memory peak against nixbot's 20 GiB throttle level beside its 90th-percentile wall time, and `build-repositories` counts builds per repository, `unknown` included.
-  A build's lane is merge queue when its branch starts with `gitea-mq/batch/`, even when it builds one pull request's head; otherwise pull request when the build or one of its attribute rows carries a pull-request number, or one of its attribute rows' commit is a head the merge queue recorded at enqueue; and main otherwise, which also holds pull-request builds with no number whose commit was never queued.
-  Each SQL chart bins its rows per 24 h from the range's start, not per calendar day, and draws bars, because a chart of one row per event draws nothing over a range of days; `checks.x86_64-linux.perses-lint` rejects an SQL chart that does not bin with `date_bin` from `$__from`, or that draws neither bars nor every point.
-  Its deploys panel links to `fleet-convergence`.
-  The dev-loop view's old address, `/projects/fleet/dashboards/devloop`, redirects to `change-flow` for 90 days after the rename.
-- `fleet-convergence`: which release each server runs, which it should run, and if they differ, why.
-  `servers` gives one row per server: whether it is on the newest release (`newer` is a later build of `main` deployed by hand, `unknown` a release with no build on record for that server), its active hold, its wait or its rejection of that release, or when it is due; then the first commit of `main` built to that system, the built commits of `main` after it, and since when and as which generation it runs.
-  `release` gives the newest release, the merges it does not contain and whether the head of `deploy` is a signed release; `comin` the result of comin's last steps, with no data until a server follows releases, and with fetches that read as succeeded even when the branch comin follows no longer exists, which only `ConvergenceBehind` shows; `rejections` the releases a server went back from in the range.
-  The servers and which of them follow releases are written in the query of `servers`; `checks.x86_64-linux.perses-config` fails when they differ from `flake.lib.fleetConvergence` and prints the text to put there, so a change to `enrolled`, `observeOnly` or `hosts` edits `dashboard-fleet-convergence.json` too.
-  A Mac has a row once it is enrolled.
+- `host-health` ("Host health"), selected by `host_name`: memory, disks and services of each host, with the limits at which an alert is raised.
+  - Its first row covers all hosts, whatever the selection.
+    It counts the hosts low on memory, the hosts with a full disk, the failed services and the hosts that reported within a day and do not now, and names the three fullest disks.
+    A count says `unknown` when its series are absent.
+  - Panels on memory, disks, ZFS, NVMe drives, services and remote builds follow.
+  - "Memory by service on the CI host" shows the host nixbot evaluates on, whatever the selection.
+    It gives each listed unit's memory, the ZFS cache and its limit, the RAM that zram uses and the available memory.
+
+  The list of hosts is every host that stores `system_memory_usage_bytes`.
+  stibnite has no ZFS, OOM-kill or unit series, and no panel shows its launchd jobs.
+  The panels on services read the units the collector stores, which do not include `perses` itself.
+- `delivery` ("Delivery"): how long a change takes from its first CI build to the servers, and what slows it down.
+  Unless a panel says otherwise, it counts only `cameronraysmith/vanixiets` builds.
+  - Three tiles give the median time from the first CI build to the merge, the median time from the merge until a server runs the change, and the share of builds that failed.
+  - "Recently merged pull requests" gives one row per pull request, the newest first.
+    It shows when the change was first built, queued and merged, and with which commit.
+    It also shows when a host first deployed a commit containing the change, when the last host did, and how many hosts have it.
+    A deployment counts only through its attribution entry ("Attributing a deploy to its commits").
+  - The charts of times give the median and the 90th percentile, in hours or minutes as the title says.
+    "Time from merge to all servers updated" runs to the last converging host that took the change.
+    The wait for CI has a line at its goal of 1 hour.
+  - "Pull requests removed from the merge queue" counts the reasons `conflict`, `check_failed`, `cancelled`, `pushed` and `blocked`.
+  - "Recently failed checks" names the 50 checks that failed last, and whether each passes in the newest build of a merged pull request.
+    That is `unknown` when no such build in the range ran the check.
+  - "CI evaluation memory and time" shows the iets evaluator, with a line at nixbot's 20 GiB throttle level.
+
+  A day without an event has the value 0 in a chart that counts, and no bar in the others.
+  A table or tile with nothing to show says so, and says `unknown` when its source holds no row in the range.
+
+  A build's lane is merge queue when its branch starts with `gitea-mq/batch/`, even when it builds one pull request's head.
+  Otherwise it is pull request when one of the build's rows carries a pull-request number, or its commit is a head the merge queue recorded at enqueue.
+  All others are in the lane main, also a pull request's build without a number whose commit was never queued.
+  The lanes read `ci_build` and `mq_event`, never `ci_attribute`.
+
+  Each SQL chart bins its rows per 24 h from the start of the dashboard's range, not per calendar day.
+  It draws bars, because a chart of one row per event draws nothing over a range of days.
+  `checks.x86_64-linux.perses-lint` rejects an SQL chart that does not bin with `date_bin` from `$__from`, or that draws neither bars nor every point.
+- `object-storage` ("Object storage"), selected by `bucket`: what R2 costs in this billing period and by its end, how much the buckets hold, and how many requests they had.
+  - A poll that Cloudflare did not answer stores 0 for that hour.
+    The tiles then take the bucket's largest value of the last three hours, and the chart "Bucket size (GiB)" shows a gap.
+  - Prices and free amounts are written in the view's queries and descriptions.
+    `checks.x86_64-linux.r2-usage` fails when they differ from `flake.lib.r2Usage` (`modules/nixos/r2-usage.nix`).
+- `host-deployments` ("Host deployments"): which release each server runs, whether it is late, and how the latest deployments ended.
+  - "Servers" gives one row per server that takes releases: whether it runs the newest release, whether it is overdue, which release it runs, and since when and by which way.
+    An always-on server is overdue when it runs an older release than one signed more than 4 hours ago, which is also the rule of the alert `ConvergenceBehind`.
+    For a laptop that is behind, "Overdue" is `unknown`, since the view does not know how long it was switched on.
+  - "Latest release" also gives the commits on `main` that are in no release, and whether the head of the branch `deploy` is a signed release.
+  - "Failed or blocked deployments" gives the reason where a server recorded one.
+    The view does not show why a server waits or who holds it; the daily message of `ConvergenceHeldOrWaiting` says so.
+  - "Alerts within 2 hours of a deployment" counts a deployment under "No alerts" only when alert rules were evaluated for at least 105 of those 120 minutes.
+    It reads that from the rows of `devloop.look` with the source `alerts` and the subject `evaluator`.
+    No program writes such rows yet, so a deployment without an alert counts under "No data".
+  - "comin status" shows the last steps of comin, the program that takes releases on each server.
+    A fetch reads as succeeded even when the branch comin follows no longer exists; only `ConvergenceBehind` shows that.
+
+  Before anything was recorded, the numbers and tables say `unknown`, or "No data" where they list deployments.
+  The view is static, so the servers are written in its queries, and the description of "Servers" names the hosts of the plan that take no releases yet.
+  `checks.x86_64-linux.perses-config` fails when either differs from `flake.lib.fleetConvergence` and prints the text to put there.
+  So a change to `hosts`, `enrolled` or `observeOnly` edits `dashboard-host-deployments.json` too.
+
+The address of a view that was renamed redirects to its new one; `flake.lib.persesMovedViews` (`modules/nixos/perses.nix`) lists them.
 
 Every reader holds read permission only, and the server runs read-only: saving, editing or deleting a view or datasource is refused.
 The views reach the store only through Perses' proxy, which adds the `perses` read-only credential itself, so no store password reaches a browser.
@@ -127,7 +172,9 @@ Two queries confirm data is arriving:
 The committed files under `modules/nixos/perses/resources/` are the only source of the views, the two datasources, the store credential's reference and the project.
 Each start of `perses.service` removes everything under `/var/lib/perses/db` except `users/` and provisions exactly those files, and a deploy that changes a file restarts the service, so a view created by any other route is gone at the next start, and deleting a file deletes its view.
 `users/` holds one record per person who has signed in, written by Perses at sign-in with the name and Kanidm identity only; a session whose record is missing is answered as signed out, and a record grants nothing beyond the read-only guest permissions, since the role bindings that could grant more are removed with the rest.
-To change a view, edit its `dashboard-*.json` in a pull request.
+To change a view, edit its `dashboard-*.json` in a pull request; no program generates these files.
+Edit it by hand, or in the editor of a Perses that is not read-only, such as one run locally from `pkgs.perses-bin`, and export the view as JSON into the file.
+Keep only `name` and `project` under `metadata`, as in the other files.
 A view reads the store only through the datasources `greptimedb-promql` and `greptimedb-sql`, both on the database `fleet`; an SQL query names each table with its database, as `"devloop"."ci_build"`, uses no `SELECT *` and no `WITH`, and a PromQL query for another database adds `{__database__="<db>"}`.
 Before merging, build the lint check, which runs `percli lint` at the shipped plugins with these rules:
 
@@ -342,9 +389,30 @@ Every step is the operator's, and each merge lands through a pull request; run e
 
 An alert's title is `[FIRING] <alert> <host>` or `[RESOLVED] <alert> <host>`; an alert that carries no host, such as `RuleSignalMissing` for a whole selector, `AlertBudgetExceeded`, `WeeklyPipelineTest` or `PullRequestQueueWaitBurn`, has no host in its title, and `StoreQueryFailing` names the database that stopped answering in the host's place, as in `[FIRING] StoreQueryFailing devloop`.
 Its priority follows the rule's severity: `high` for `critical`, `default` for `warning`, `low` for `info`.
+
+Some alerts are for the agents that work on the fleet and do not go to a person's phone: those of a rule with `audience = "agents"` in `modules/nixos/fleet-alert/rules.nix`.
+When such a rule fires, nothing is posted; the alert is a row in the table `devloop.alert_event`.
+`just obs agent-alerts` lists these alerts (`modules/nixos/README.md`, "Alerts for agents").
+It is posted to a person once, when it has been open for the rule's `tellPersonAfter`, 24 hours unless the rule sets another time, or as soon as the rule's second query, `tellNow`, returns a result.
+It is also posted when it has ended and begun again so often that it began more than six times within `tellPersonAfter`.
+The same holds when its row is still missing from the table 15 minutes after it began, because then no agent can see it.
+All alerts whose rows are missing share one post, which says from when to when the telemetry store did not answer.
+The end of such an alert is posted only if the alert itself was, and 30 minutes late, so that no end is posted for a condition that comes back within that time.
+
+`NixStoreStillFull` is the one message about the disk of `/nix` on magnetite below 95 %.
+Above 85 % that server cleans its store by itself (`modules/nixos/README.md`, "When the store's disk fills").
+The alert fires when that has not brought the disk to 80 % within 20 minutes, or at once when the clean-up ends and did not help.
+It says which limit is closer, the dataset's own quota or the size of the pool, how much is left and what the clean-up did.
+It is sent once and stays open until the disk is at 80 % or less.
+When more than three clean-ups helped within a day, `NixStoreReliefOften` fires, which is an alert for agents.
+
+When more than 3 instances of one rule fire or end at once, they share one post.
+Its title ends with their number, as in `[FIRING] SystemdUnitFailed magnetite (7)`, and its text has the first 5, or for a `critical` rule all names that fit.
+When ntfy refuses the text of an alert 3 times, a post that names only the rule takes its place.
+
 An alert fires after its condition has held on every evaluation for the rule's `for`, and resolves after the condition has been absent for 5 minutes of unfrozen evaluations.
 Time spent frozen does not count as absence: after the store stopped answering on an alert's database, or after a host's silence, an alert resolves only 5 minutes after the first unfrozen evaluation that no longer sees its condition.
-A `critical` alert that stays firing is posted again once every 24 hours; a `warning` alert is never posted again while it fires; an `info` alert posts no `RESOLVED`.
+A `critical` alert that stays firing is posted again once every 24 hours; a `warning` alert is never posted again while it fires; an `info` alert posts a `RESOLVED` only where its rule has a text for it, as `MainTextFindings` does.
 `HostMemoryPressure` and `HostOOMKill` messages end with the host's three largest executables by resident memory, its ZFS ARC size and its swap used; resident memory omits swapped-out pages, so the ranking cannot see what sits in swap.
 
 | Alert | Severity | What it means | What to do |
@@ -352,10 +420,10 @@ A `critical` alert that stays firing is posted again once every 24 hours; a `war
 | `HostMemoryPressure` | warning | for 5 min, available memory plus reclaimable ARC was below 10% of memory, or swap was over 85% used | read the attribution in the message, then `systemctl status` the top executable's unit; on magnetite the nixbot evaluator is usually the cause |
 | `HostOOMKill` | critical | the kernel OOM killer killed a process in the last 10 min | `sudo journalctl -k -g 'Killed process' --since -15min` on the host, then the owning unit's status |
 | `ZfsPoolUnhealthy` | critical | a ZFS pool has been in a state other than `online` for 1 min | `zpool status -x` on the host; replace or reattach the failed device before anything else |
-| `ZfsPoolErrors` | warning | for 10 min, a ZFS pool listed data errors (`vanixiets_zpool_data_errors`, the pool's `error_count` in `zpool status -j`) or its vdevs counted read, write or checksum errors (`vanixiets_zpool_device_errors`, their sum), both written by `zpool-probe` every minute, per `host_name` and `zpool`; the pool's state can stay `online` meanwhile, so `ZfsPoolUnhealthy` does not see it; every collecting NixOS host is expected to report it | on the host `zpool status -v <zpool>`, which lists the files a data error affects and the device that counted an error; restore or delete the listed files, then run `zpool scrub <zpool>`; the "ZFS pool errors" and "Time since each pool's last finished scrub" panels of `fleet-hosts` show when the errors appeared and when the last scrub ended |
-| `ZfsPoolCapacityWarn` | warning | for 30 min, a ZFS pool's allocated bytes were over 75% of its size (`vanixiets_zpool_capacity_ratio`, which `zpool-probe` writes every minute from `zpool list -Hp`, per `host_name` and `zpool`); every collecting NixOS host is expected to report it | on the host `zpool list` and `zfs list -o space -r <zpool>` for the datasets, snapshots and reservations that hold the pool, and the "ZFS pool capacity" panel of `fleet-hosts` for its history; delete snapshots or data, or lower a quota or reservation through a pull request, before it reaches 85% |
+| `ZfsPoolErrors` | warning | for 10 min, a ZFS pool listed data errors (`vanixiets_zpool_data_errors`, the pool's `error_count` in `zpool status -j`) or its vdevs counted read, write or checksum errors (`vanixiets_zpool_device_errors`, their sum). `zpool-probe` writes both every minute, per `host_name` and `zpool`. The pool's state can stay `online` meanwhile, so `ZfsPoolUnhealthy` does not see it. Every collecting NixOS host is expected to report it | on the host `zpool status -v <zpool>`, which lists the files a data error affects and the device that counted an error. Restore or delete the listed files, then run `zpool scrub <zpool>`. The "ZFS pool errors" and "Time since last ZFS scrub" panels of `host-health` show when the errors appeared and when the last scrub ended |
+| `ZfsPoolCapacityWarn` | warning | for 30 min, a ZFS pool's allocated bytes were over 75% of its size (`vanixiets_zpool_capacity_ratio`, which `zpool-probe` writes every minute from `zpool list -Hp`, per `host_name` and `zpool`); every collecting NixOS host is expected to report it | on the host `zpool list` and `zfs list -o space -r <zpool>` for the datasets, snapshots and reservations that hold the pool, and the "ZFS pool usage" panel of `host-health` for its history. Delete snapshots or data, or lower a quota or reservation through a pull request, before it reaches 85% |
 | `ZfsPoolCapacityCritical` | critical | for 10 min, a ZFS pool was over 85% allocated by the same ratio | the same, then free space at once: once the pool is full, every dataset without unwritten reservation left fails writes, the nix store among them |
-| `ZfsDatasetQuotaFilling` | warning | for 15 min, the USED of a dataset whose `quota` is set locally, its children and snapshots included, was over 85% of that quota (`vanixiets_zfs_dataset_used_bytes` over `vanixiets_zfs_dataset_quota_bytes`, written by `zpool-probe`, per `host_name` and `dataset`); no host is expected to report it, since a host without a quota writes none | on the host `zfs list -o space -r <dataset>` for the children and snapshots that hold it, and the "ZFS dataset quota used" panel of `fleet-hosts`; delete snapshots, prune the container engine's images, or raise the quota through a pull request |
+| `ZfsDatasetQuotaFilling` | warning | for 15 min, the USED of a dataset whose `quota` is set locally, its children and snapshots included, was over 85% of that quota. That is `vanixiets_zfs_dataset_used_bytes` over `vanixiets_zfs_dataset_quota_bytes`, written by `zpool-probe`, per `host_name` and `dataset`. No host is expected to report it, since a host without a quota writes none | on the host `zfs list -o space -r <dataset>` for the children and snapshots that hold it, and the "ZFS dataset quota usage" panel of `host-health`; delete snapshots, prune the container engine's images, or raise the quota through a pull request |
 | `FilesystemFillingWarn` | warning | for 15 min, a ZFS mountpoint's used bytes were over 85% of its size (`system_filesystem_usage_bytes{state="used"}` over the sum of its states, per `host_name` and `mountpoint`) | `zfs list -o name,used,avail,quota,reservation` on the host for the dataset behind the message's `mountpoint`; free space or raise the quota through a pull request before it reaches 95% |
 | `FilesystemFull` | critical | for 5 min, a ZFS mountpoint was over 95% full by the same ratio | the same `zfs list` on the host, then free space at once: a full dataset fails writes, and on magnetite `/var/lib/greptimedb` holds the store's WAL |
 | `NvmeCriticalWarning` | critical | an NVMe controller reports a non-zero `smartctl_device_critical_warning_total`, posted at its first evaluation (`for` 0s); only hosts with `smartDevices`, pyrite, are expected to report it | on the host, `sudo smartctl -H -A /dev/nvme0` to read which warning bit is set; back up the host's data before anything else |
@@ -377,18 +445,25 @@ A `critical` alert that stays firing is posted again once every 24 hours; a `war
 | `HostProbeStale` | warning | for 10 min, a textfile of a host's probe was over 300 s old, or node_exporter could not read it, so the values it writes are stale and the rules reading them are blind: on stibnite the launchd and SMART values of the darwin rules, on every NixOS host the pool capacity of `zpool-probe` | on stibnite `sudo launchctl print system/org.nixos.otel-host-probe` and `/var/lib/prometheus-node-exporter/otel-host-probe.log`; its time while stibnite sleeps does not count, because a pending alert restarts its clock when the host reports again; on a NixOS host the message's `file` names the textfile in `/run/node-exporter-textfile`, so for `zpool.prom` read `systemctl status zpool-probe.timer zpool-probe.service` and `sudo journalctl -u zpool-probe -n 20 --no-pager`; a NixOS host's activation removes every `.prom` file there that no writer in `vanixiets.nodeExporter.textfileWriters` writes, so a file a deploy retired does not fire it |
 | `PostgresqlCollationDrift` | warning | for 10 min, a PostgreSQL database's recorded collation version (`datcollversion`, where one is recorded) differed from the one the host's glibc provides, so its text indexes may be stale; the message's `datname` names the database and `collversion_recorded` and `collversion_actual` the versions, one instance per database; a parked service's database (`vanixiets.postgresqlCollation.parkedDatabases`) is not reported | on the host, for each named database, `sudo -u postgres psql -d <db> -c 'REINDEX DATABASE "<db>"' -c 'ALTER DATABASE "<db>" REFRESH COLLATION VERSION'`; reindex first, because the refresh alone only silences the drift |
 | `OmnigraphNotServing` | warning | for 5 min, `omnigraph-probe` found `omnigraph-server` not ready (`vanixiets_omnigraph_ready` 0, whether `/readyz` answered not ready or nothing answered) or serving a blocked graph (`vanixiets_omnigraph_graphs{state="blocked"}` above 0); a start that serves within 5 min is not reported, and a start of magnetite's server over its R2 root takes about 4 min 50 s, so a slow one can fire it | on the host `systemctl status omnigraph-server` and `sudo journalctl -u omnigraph-server -n 100 --no-pager`, then "Answering OmnigraphNotServing" in [the OmniGraph runbook](/development/operations/omnigraph/) |
+| `FleetRecordsStale` | warning | for 10 min, the last successful run of `fleet-records` was more than 1 h old, so the pages that show alerts and deploys stand still. It is also seen when the timer does not run | on magnetite `sudo journalctl -u fleet-records -n 40 --no-pager` names the source or the rule that it could not read; without lines, `systemctl status fleet-records.timer` |
 | `OmnigraphBackupStale` | warning | for 10 min, the last successful nightly backup of a local omnigraph root (`vanixiets_omnigraph_backup_last_success_timestamp_seconds`, stamped by `restic-backups-omnigraph` and republished every minute by `omnigraph-backup-metric`) was more than 36 h old, so one missed night fires it about 12 h later; a host that never completed a backup ages from the publisher's first run; only hosts whose row notifies `restic-backups-omnigraph`, which `vanixiets.omnigraphBackup.enable` requires, are expected to report the stamp, and no host has the backup on yet | on the host `systemctl status restic-backups-omnigraph.timer restic-backups-omnigraph.service` and `sudo journalctl -u restic-backups-omnigraph -n 100 --no-pager`, then "Answering OmnigraphBackupStale" in [the OmniGraph runbook](/development/operations/omnigraph/) |
 | `ConvergenceBehind` | warning | for 10 min, a host that follows releases ran a system older than the newest release it should have by now, with no hold and no wait to explain it; a release counts once it is older than the host's holding time, 4 h, or 24 h of reporting for a laptop, by the release's commit time, so a signing clock that is ahead delays the alert by as much and one that is behind brings it forward; a release whose build is not stored within 30 days stays the target, and the value says that the host may run it already | on the host `sudo comin status` and `/var/log/fleet-converge-gate.log` |
 | `ConvergenceHeldOrWaiting` | info | daily at 09:00 New York time: the hosts that take no release, each held, waiting for a push deploy or waiting for its machine key | a hold ends at the time shown, or [earlier](/development/operations/releasing/#end-a-hold); a push deploy is `just host update-ask <host>`; [Releasing to the servers](/development/operations/releasing/) covers each wait |
+| `HandDeployUnfinished` | warning | the hold of a deploy by hand (`just host update-ask`) stands for over 3 h, neither released nor expired, so the host takes no release and no other deploy. One instance per host and hold, on every host with a deploy record, posted at its first evaluation after the 3 h (`for` 0s). Its labels name host, hold and person, and its value gives the release command and whether a steering key can release the hold. A line whose hold id, host or person has not the form our programs write is posted without a command and without that text. A silent host does not freeze it (`storedEvents`). It resolves when the hold is released or expires, 24 h after it was set | ask that person whether the run still goes on; only once it is known to have ended, [release the hold](/development/operations/releasing/#a-deploy-by-hand-that-never-ended) |
 | `ConvergenceWaitingForKey` | warning | a host refuses a release that names a machine key it does not hold, posted at its first evaluation (`for` 0s); it resolves about 5 min after the host's next convergence line, and no hold or deploy ends it | if the key was replaced on purpose, `just host update-ask <host>` with a root key installs the key `main` names; otherwise find who changed `sops/machines/<host>/key.json` |
 | `ReleaseAwaited` | info | daily at 09:00 New York time: how many merges to `main` no release contains, and the commit time of the oldest, from the newest `deploy_head` row of the last day; nothing before the first release, and nothing when every merge is released | `just release`, or nothing when the wait is intended |
 | `DeployHeadUnverified` | warning | for 10 min, the newest head of the branch `deploy` that magnetite read was no release signed by a steering key; hosts refuse such a commit themselves | nothing at once: the next `just release` goes on top of the commit and ends this; if it is still there or back after that release, the branch's commits on GitHub and your GitHub security log; never move the branch back; after adding a steering key, deploy magnetite |
 | `SshLoginWithUndeclaredKey` | critical | a collecting NixOS host's sshd accepted a login, received by the store in the last 12 h, by a method other than a public key or with a key the declared set does not hold for that host and account; one instance per host, account, key type, fingerprint and method, posted at its first evaluation (`for` 0s), whose labels name them and whose value gives the number of logins, the first and last time and the source addresses; a row whose account or key is null, as an `unparsed` row's are, fires with `null` labels; Gitea's account on magnetite is not judged by a public key; it resolves 12 h after the last such row arrived; it judges rows already stored (`storedEvents`), so unlike other host alerts it is not frozen while the host reports no host memory | see "When SshLoginWithUndeclaredKey fires" under "Accepted SSH logins" |
 | `TernAttachWithUndeclaredKey` | critical | Tern on a collecting NixOS session host opened a session, received by the store in the last 12 h, for a key `flake.lib.tern.attachEnvelope` does not hold for that host and account, or wrote a login line the collector could not take apart; one instance per host, account, fingerprint and method, posted at its first evaluation |
 | `SshLoginRecordSilent` | warning | for 1 h, a collecting NixOS host sent host memory in the last 24 h and the store received no `login_event` row from it in that time, so its logins are not being judged: the receiver stopped, its unit was renamed, or sshd no longer begins the line with `Accepted `; a host that is switched off sends no memory and does not fire. Read the post as: no login was seen from that host in 24 hours, or none was recorded; it does not say an intrusion happened, and in a week when nobody logs in it posts once for each quiet server | on the host `journalctl -u sshd.service -g '^Accepted ' --since -1d \| wc -l`; if it counts none, nobody logged in and nothing needs doing; if it counts logins, read `sudo journalctl -u opentelemetry-collector --since -1d \| grep sshd-login` and compare sshd's line with `flake.lib.sshLoginRecord`'s expression |
-| `MainMovedOutsideQueue` | warning | in the last 24 h, `main` of a repository the merge queue serves moved to a commit the queue did not land; one instance per repository and commit, posted at its first evaluation (`for` 0s), whose labels `repository` and `commit` name them; `queue-bypass-probe` on magnetite compares, every minute, the pushes GitHub reports to nixbot with the landings in gitea-mq's journal; a repository counts from the queue's first landing in it on, and a push while nixbot is down is not seen | if it was your own push, nothing; otherwise see who pushed under `https://github.com/<repository>/activity?ref=main` and whether nixbot's checks of the commit are green |
-| `TagPushed` | warning | in the last 24 h a tag was pushed to `sciexp/orbifold`, and nixbot runs the effects the tagged commit declares, whether or not that commit passed the merge queue; one instance per tag and commit, posted at its first evaluation (`for` 0s), about 5 min after the push; `queue-bypass-probe` on magnetite reads the tags from nixbot's journal, so a tag pushed while nixbot is down is not seen | if it was your own tag, nothing; otherwise see who pushed it under `https://github.com/<repository>/activity` and read in nixbot's build of the commit what its effects did |
-| `QueueJournalUnread` | warning | in the last hour `queue-bypass-probe` could not read some lines of nixbot's or gitea-mq's journal, so `MainMovedOutsideQueue` may miss a push or report one of the queue's own, and `TagPushed` may miss a tag | on magnetite `sudo journalctl -u queue-bypass-probe --since -2h` shows the lines; most likely an update changed the program's log format, and `pkgs/by-name/queue-bypass-probe` must follow |
+| `MainRed` | warning | nixbot's result for the newest judged push to `main` of a repository it builds is a failure, however `main` moved. One instance per repository, posted at its first evaluation (`for` 0s), so a stretch of red is one post however many commits it has, and one more says when `main` is green again. The value names the commit, since when, how many checks fail, the first five, and nixbot's build. A red pull request or batch never fires it. `main_event` below says how a push finds its build | mend `main` with an ordinary push or pull request; until then only a request that mends it passes the merge queue |
+| `MainStepFailed` | warning | an effect that nixbot runs after a green build of `main` failed on the newest push it ran for, publishing for example. One instance per repository and step, posted at its first evaluation (`for` 0s), and resolved when that step runs green for a later push or on a rerun. A push that did not run the step changes nothing, so a step that is removed while it fails stays. A step skipped, cancelled or left out because another failed does not count, nor does the check of an effect on a pull request. A step that begins to fail while `main` is red is reported only once `main` is green. Effects started by an event or a tag are not read. The checks of texts have their own alert, `MainTextFindings` | read the step's log on nixbot's page of the build, then run it again there or mend it on `main` |
+| `ScheduledStepFailed` | warning | the newest ended run of a step that nixbot starts by a repository's own schedule is red, for any repository. One instance per repository, schedule and step, posted at its first evaluation (`for` 0s), and resolved by the next green run. A run that a restart of nixbot cut off is red too. A step removed while it fails stays | read the run's log: the value links the repository's scheduled runs |
+| `ScheduledStepSilent` | warning | for 10 min, a step of `flake.lib.scheduledSteps` (`modules/lib/scheduled-steps.nix`) has ended no run, green or red, for longer than its entry allows, or never. It also fires when the repository is switched off in nixbot, and when the step was renamed or removed. With an empty list the rule does not exist | look at the step's runs, then at the collector on magnetite; after a rename or removal, mend the entry |
+| `MainTextFindings` | info | after a green build of `main`, a step named `check-texts-of-<name>` found prose findings, could not judge the texts, or failed in itself. One instance per repository and step under the same terms as `MainStepFailed`, one post without a sound and one when the step is green again. The value has the number of findings and the commit that brought them, or says that the texts could not be checked or that the check failed, and nixbot's build | read the step's log on the build's page; nothing waits for it |
+| `MainNotJudged` | warning | for 20 min, nixbot has given no result for main's newest commits for over 2 h. One instance per repository, one post however often main moves on without a result, and one more when nothing is overdue any more. Main is taken from the pushes nixbot heard of and, through the merge queue, from GitHub itself (`main_head`). So a nixbot that is off, that GitHub does not reach, or whose results do not reach the store is seen too. The same alert says when the queue has not read main for over 2 h. Unseen stay a push marked `[skip ci]`, which is not awaited, and a step after main that was cancelled or never started | look at the repository's builds in nixbot; if none is running, `sudo systemctl restart nixbot` on magnetite. At its start it builds the head of `main` unless it has built that commit before, as it has every batch the queue lands. In that case the next push to `main` ends the alert and runs the steps after it. If it recurs, look at nixbot's webhook deliveries on GitHub. When the post says that main was not read, `sudo systemctl status gitea-mq` |
+| `TagPushed` | warning | in the last 24 h a tag was pushed to `sciexp/orbifold`, and nixbot runs the effects the tagged commit declares, whether or not that commit passed the merge queue. One instance per tag and commit, posted at its first evaluation (`for` 0s). `tag-push-probe` on magnetite reads the tags from nixbot's journal, so a tag pushed while nixbot is down is not seen | if it was your own tag, nothing; otherwise see who pushed it under `https://github.com/<repository>/activity` and read in nixbot's build of the commit what its effects did |
+| `TagJournalUnread` | warning | in the last hour `tag-push-probe` could not read some lines of nixbot's journal, so `TagPushed` may miss a tag | on magnetite `sudo journalctl -u tag-push-probe --since -2h` shows the lines; most likely an update changed nixbot's log format, and `pkgs/by-name/tag-push-probe` must follow |
 | `MergeQueueDeaf` | warning | for 10 min, at least two builds of the repositories the merge queue serves, finished 10 min or more apart, had no delivery from GitHub accepted by gitea-mq after them; nixbot posts a status for each build and GitHub delivers that to the queue within seconds, so builds without a delivery mean that the queue hears nothing, and a night without builds fires nothing; meanwhile the queue works only by its own polling, up to 15 min late; the time of the last delivery is `vanixiets_queue_delivery_last_timestamp_seconds`, which `queue-delivery-probe` reads from nginx's journal every minute | on magnetite `sudo journalctl -u nginx --since -1d \| grep /webhook/github`: 403 is nginx's refusal (`publicRequests` in `modules/lib/web-services.nix`), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again |
 | `SecretValueEndsSoon` | warning | a secret whose entry in `flake.secretRotation` has a date in `ends` reaches it within 14 days or has reached it; one instance per secret, posted once, whose labels `secret` and `ends` name the entry and the date and whose value is the days left; an entry whose `ends` is `unknown` raises nothing, and `nix run .#secret-rotation-report` lists those | issue a new value at the entry's `place`, store it and deploy the hosts that use it, record its end date as `ends` of the entry, and last deploy magnetite: a date counts only once magnetite is deployed with it, so this alert goes on after the replacement until then |
 | `SecretValueEnded` | warning | the date in `ends` of a secret's entry has come, so the issuer has ended its value or does so that day; the value is the days since | if the value was replaced, record the new date in `ends` and deploy magnetite, until which this alert goes on; otherwise replace it with the steps `nix run .#secret-rotation-report` prints, which end with that deploy |
@@ -408,7 +483,7 @@ The OmniGraph view keeps reading `omnigraph-probe`'s `vanixiets_omnigraph_datase
 A data error is a block ZFS could not read back intact from any copy, recorded in the pool's error log, which `zpool status -v` lists under `errors:` by file.
 An entry with no file listed is one whose block `zpool status -v` cannot name a file for: on 2026-11-27 magnetite was reset without a shutdown, and afterwards `zpool status zroot` reported `errors: 1 data errors` with no file listed, while the pool stayed `ONLINE` and its device counters stayed at zero.
 ZFS keeps two error logs, the current one and the one of the last completed scrub, and lists an entry while either holds it, so an entry stays listed until two scrubs in a row complete without finding it: a first scrub, which found 0 errors on magnetite, leaves it in place, and a second clears it.
-`ZfsPoolErrors` keeps firing until then; the "Time since each pool's last finished scrub" panel tells an entry left from before the last scrub from one recorded after it.
+`ZfsPoolErrors` keeps firing until then; the "Time since last ZFS scrub" panel tells an entry left from before the last scrub from one recorded after it.
 
 While a host reports no `system_memory_usage_bytes`, its alerts are frozen: they neither resolve nor post again, so a sleeping laptop does not churn, and their 5 minutes of absence start only when the host reports again.
 A rule that judges rows the store already holds sets `storedEvents` and is not frozen this way; `SshLoginWithUndeclaredKey` is the one that does.
@@ -452,9 +527,11 @@ nix eval --json .#nixosConfigurations.<host>.config.services.observability-notif
 - `FAILED <unit> on <host>` means the unit entered the failed state and a new failure episode began.
 - `RESOLVED <unit> on <host>` means the same unit has since started again, or exited successfully, and the episode is over.
 
-A `FAILED fleet-alert.service on magnetite` means a run could not post an alert, reached its post deadline, or could not post its heartbeat and none was accepted for 3 min; `sudo journalctl -u fleet-alert -n 50 --no-pager` on magnetite names the post.
-A deploy that restarts the store, the mesh or ntfy fails the evaluator run that falls inside the restart, as on 2026-10-25, when a deploy of magnetite stopped the store and ZeroTier for about 20 s and a deploy of cinnabar stopped ntfy and ZeroTier for about 17 s; one failed run during such a deploy, followed by a passing run a minute later, is the deploy, not a fault, but its `FAILED` notice may never arrive, because the notifier cannot post while the mesh or ntfy is down and the switch clears the failed instance.
-A deploy's switch can also stop a timer's run in flight: on 2026-11-06 magnetite's deploy stopped a `fleet-alert.service` run (`code=killed, status=15/TERM`), which posted `FAILED fleet-alert.service on magnetite`, and the next run 12 s later posted its `RESOLVED`; this happened once in 25 magnetite deploys over 14 days (CAM-85).
+For the few units in `modules/lib/observability-notify-lines.nix`, the last line of the failed run follows on a second line of the notice.
+The list gives a reason for each unit, because the notice goes to phones. For any other unit, or a last line of another form, read the journal.
+
+A `FAILED fleet-alert.service on magnetite` means that ntfy refused the text of an alert, or that for 3 min it accepted no heartbeat or none of the waiting alerts. `sudo journalctl -u fleet-alert -n 50 --no-pager` on magnetite names the rule of the post that failed.
+A deploy does not fail a run: its switch lets a run in progress end, and what a restart of ntfy or the mesh holds back goes out with a later run.
 After a deploy, look for notices that were never posted with `sudo journalctl -u 'observability-notify@*' --since '<deploy start>' --no-pager`; a `Failed with result` line marks one.
 A `FAILED fleet-deadman.service on cinnabar` means ntfy did not refuse the anonymous probe with 403, the heartbeat poll failed, a post failed, or the ping to `hc-ping.com` was not answered `OK`; `sudo journalctl -u fleet-deadman -n 20 --no-pager` on cinnabar shows which.
 A `FAILED devloop-reconcile.service on magnetite` means a day of `devloop` differs from its sources, or a source could not be read; "When devloop-reconcile fails" under "Querying devloop" says what each clause means.
@@ -482,6 +559,8 @@ sudo journalctl -u 'observability-notify@greptimedb-envelope.service.service' --
 The notifier keeps one stamp per open episode in `/var/lib/observability-notify/<unit>`, containing `posted` or `suppressed`.
 A stamp left behind by a failed `RESOLVED` post silences that unit until its next start or successful exit.
 Each posted `FAILED` also appends one line `<epoch> <unit> <host>` to `/var/lib/observability-notify/failed.log`; a suppressed episode appends nothing.
+
+Lines of the deployer's record have not the expected form when `FAILED deploy-request-record.service on cinnabar` is posted, and they are missing from `deploy_request`. The unit's journal gives their number, and the next request starts behind them.
 
 ## The external watch
 
@@ -902,7 +981,11 @@ A stopped or unloaded envelope posts nothing itself; `LaunchdJobNotRunning` repo
 launchd restarts a kept-alive job about 10 s after it exits and keeps the abnormal exit as the job's last one while it runs, so `LaunchdJobFailed` counts that exit only while the job's launch count rose in the last 30 minutes.
 A crash therefore fires 5 minutes after the relaunch and resolves about 35 minutes after it, with no action needed; a job that stays down is reported by `LaunchdJobNotRunning`, and one that relaunches more than 5 times in 15 minutes by `LaunchdJobRestartLoop`.
 Read the cause, `sudo launchctl print system/org.nixos.<label>` for `last exit code`, `last exit reason` and `last terminating signal`, and the job's log, and fix it if it will recur.
-On stibnite on 2026-11-08 at 03:13:49Z, an activation that changed only `/etc/nix/nix.conf` sent `SIGHUP` to `org.nixos.nix-daemon`, and nix 2.35.3 aborted on its way out (NixOS/nix#16517), leaving `last terminating signal = Abort trap: 6`; until a nix release with that fix reaches nixpkgs, any activation that changes `nix.conf` can raise this alert once for the daemon.
+On stibnite on 2026-11-08 at 03:13:49Z, an activation that changed only `/etc/nix/nix.conf` sent `SIGHUP` to `org.nixos.nix-daemon`, and nix 2.35.3 aborted on its way out (NixOS/nix#16517), leaving `last terminating signal = Abort trap: 6`.
+Until a nix release with that fix reaches nixpkgs, any activation that changes `nix.conf` can do this to the daemon.
+
+A job that the activation of a new system restarted raises no alert: for 35 minutes after the activation, `LaunchdJobFailed` leaves out a kept-alive job that was launched once and runs.
+A job that stays down or is launched again raises the alert without that delay, and one that crashes later than 10 minutes after the activation raises it when the 35 minutes are over.
 
 To clear the alert sooner, restart the job so that its last exit is a clean one:
 
@@ -996,7 +1079,9 @@ Every night `devloop-reconcile` compares the previous UTC day with the sources, 
 
 ### Reaching the SQL API
 
-The `devloop` view at `obs.` charts queue wait, formation to landing, deploys and nixbot evaluations; for any other query, both read-only accounts can read `devloop`: `perses` from the workstation through the tunnel of "The operator's fallback: the embedded dashboard", and `regulator` through `obs-query`.
+The `delivery` view at `obs.` charts the way of a change to the servers and nixbot's evaluations.
+For any other query, both read-only accounts can read `devloop`.
+`perses` does so from the workstation through the tunnel of "The operator's fallback: the embedded dashboard", and `regulator` through `obs-query`.
 In the embedded dashboard, set the connection database to `devloop` and use Table Query.
 From a vanixiets checkout on the workstation, `just obs sql <database> '<sql>'` runs one SQL statement as `regulator`, and `just obs promql '<query>'` one PromQL query against `fleet`, a range query with `--start`, `--end` and `--step`; both wrap `nix run .#obs-query`, whose `tql <database> '<tql>'` runs TQL.
 The query travels to magnetite over SSH on standard input, and there `sudo` reads the password and curl receives it through a file descriptor, so neither the query nor the password appears on a command line and the password never leaves magnetite.
@@ -1007,7 +1092,7 @@ just obs sql devloop --table 'SHOW TABLES'
 just obs promql --table 'count(up) by (host_name)'
 ```
 
-The first lists the eleven tables, and the second counts each host's `up` series in `fleet`.
+The first lists the tables, and the second counts each host's `up` series in `fleet`.
 The database is `obs sql`'s first argument, or the embedded dashboard's connection database; a query run against `public` finds no table.
 
 On magnetite itself, which needs no checkout, query with curl in bash; the statement goes on standard input and the password through a file descriptor, as `obs-query` sends them:
@@ -1030,7 +1115,7 @@ Leave the `ORDER BY` out and sort the answer afterwards, or group by a cast of t
 just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS "logins" FROM "login_event" GROUP BY "h" ORDER BY "h"'
 ```
 
-### The eleven tables
+### The tables
 
 `flake.lib.otelCollectorSchema.devloop.tables` in `modules/clan/services/otel-collector/schema.nix` is the one list of tables and columns, and the store keeps nothing outside it.
 
@@ -1038,12 +1123,20 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 |---|---|---|---|---|
 | `ci_attribute` | finished attribute of a nixbot build | `build_id`, `attr`, `system`, `status`, `cached`, `abandoned`, `drv_path`, `outputs_out`, `started_at`, `finished_at`, `eval_wall_ms`, `eval_alloc_bytes`, `commit_sha`, `branch`, `pr_number`, `project`, `built` | `build_id`, `attr` | `finished_at` |
 | `ci_build` | finished nixbot build | `build_id`, `created_at`, `started_at`, `finished_at`, `eval_duration_ms`, `status`, `pr_number`, `branch`, `project`, `commit_sha`, `merged_pr_number` | `build_id` | `finished_at` |
+| `main_event` | push to a repository's default branch (`moved`), verdict on it (`judged`), and result of an effect that ran for it (`stepped`) | `project`, `kind`, `commit_sha`, `step`, `subject`, `actor`, `pushed_at`, `status`, `build_number`, `checks`, `failed`, `failing`, `texts`, `findings`, `brought_by`, `ts` | `project`, `kind`, `commit_sha`, `step` | `ts` |
+| `scheduled_run` | ended run of a step that nixbot started by a repository's schedule | `project`, `schedule`, `step`, `status`, `ts` | `project`, `schedule`, `step` | `ts` |
 | `batch_event` | gitea-mq batch transition | `batch`, `msg`, `build`, `sha`, `failed_check`, `members`, `landed`, `ejected`, `builds`, `flaky`, `ts` | `batch`, `msg` | `ts` |
 | `mq_event` | gitea-mq queue entry, batching or exit | `pr`, `msg`, `position`, `head`, `batch`, `reason`, `ts` | `pr`, `msg` | `ts` |
-| `alert_event` | alert instance's transition, from fleet-alert's transition file | `rule`, `instance`, `host`, `severity`, `state`, `fired_at`, `ts` | `rule`, `instance` | `ts` |
+| `alert_event` | alert instance's transition, from fleet-alert's transition file | `rule`, `instance`, `host`, `severity`, `state`, `fired_at`, `audience`, `told_person_at`, `ts` | `rule`, `instance` | `ts` |
 | `deploy_record` | deploy record line of a host: an activation, or a hold, release, converged, rejected or waiting line, told apart by `kind` | `host`, `kind`, `closure`, `previous_closure`, `generation`, `commit`, `hold`, `release`, `by`, `session`, `until`, `converged`, `rejected`, `reason`, `waiting`, `ts` | `host` | `ts` |
+| `deploy_request` | ended request to the fleet deployer for a deploy of a machine | `id`, `host`, `commit`, `closure`, `outcome`, `finished_at`, `ts` | `id` | `ts` |
 | `release` | release: a commit on the branch `deploy` signed with a steering key | `release`, `commit`, `position`, `ts` | `release` | `ts` |
 | `deploy_head` | reading of the head of `deploy`, every 15 min | `head`, `unreleased`, `unreleased_since`, `ts` | `head` | `ts` |
+| `episode` | episode of an alert, made by `fleet-records` | `episode`, `watcher`, `rule`, `rule_version`, `host`, `subject`, `severity`, `since`, `last_seen`, `told_at`, `audience`, `told_person_at`, `ended_at`, `ended_why`, `fired_at` | `episode` | `fired_at` |
+| `deploy` | attempt to bring a host to a system, made by `fleet-records` | `deploy`, `host`, `way`, `request`, `commit`, `release`, `closure_before`, `closure`, `changed`, `activated_at`, `ended_at`, `ended`, `began` | `deploy` | `began` |
+| `rule_change` | change of an alert rule, made by `fleet-records` | `rule`, `rule_version`, `change`, `link`, `changed_at` | `rule`, `rule_version` | `changed_at` |
+| `look` | source and hour that `fleet-records` read | `source`, `subject`, `covers_from`, `covers_to`, `ended`, `missing`, `ran_at` | `source`, `subject` | `ran_at` |
+| `main_head` | the merge queue's reading of main's head at GitHub, about every 15 min for each repository it serves | `project`, `commit_sha`, `skip_ci`, `ts` | `project`, `commit_sha` | `ts` |
 | `eval_run` | nixbot evaluation, from its `evaluation finished` journal line | `build_id`, `evaluator`, `evaluator_version`, `workers`, `max_memory_mib`, `memory_max_bytes`, `memory_peak_bytes`, `oom_kill`, `wall_ms`, `user_ms`, `system_ms`, `budget_kills`, `worker_kills`, `exit_status`, `ts` | `build_id` | `ts` |
 | `runtime_test_result` | runtime test in a weekly run on pyrite | `host`, `test`, `revision`, `drv_path`, `class`, `limit_s`, `outcome`, `script_ms`, `build_ms`, `available_mib`, `zfs_cache_mib`, `needed_mib`, `reason`, `finished_at` | `host`, `test` | `finished_at` |
 | `login_event` | login a collecting NixOS host's sshd accepted | `host`, `account`, `method`, `key_type`, `fingerprint`, `source_address`, `source_port`, `pid`, `detail`, `boot_id`, `received_at`, `ts` | `host`, `account`, `method`, `key_type`, `fingerprint`, `source_address`, `source_port`, `pid` | `ts` |
@@ -1060,24 +1153,42 @@ just obs sql devloop --table 'SELECT CAST("host" AS STRING) AS "h", count(*) AS 
 - `ci_build.project` is the build's repository as `owner/name`; builds stored before the column existed carry the repository their attribute rows name, written once by `devloop-classify-builds`, or `unknown` when they have none.
 - `ci_build.commit_sha` is the build's commit, and `merged_pr_number` the pull request whose build a push to `main` or a merge-queue batch took over: nixbot reuses a build for an identical tree, clears `pr_number` and keeps the number there.
   `devloop-classify-builds` writes, once after any deploy that changes the build export query, the commit a row's attribute rows name where `commit_sha` is null, and their pull-request number into `merged_pr_number` where the row has neither number; `pr_number` stays nixbot's own.
-  The change-flow view's lanes read these columns and `mq_event`, never `ci_attribute`.
 - `batch_event.msg` is one of `batch formed` (with `members`), `batch built` (with `build` and `sha`), `batch landed` (with `sha`), `batch bisecting` (with `build` and `failed_check`) and `batch done` (with `landed`, `ejected`, `builds` and `flaky`); `ts` is the journal's time of the line.
 - A bisected batch repeats `batch built`, `batch landed` and `batch bisecting`, and each repetition is its own row, because its time differs.
 - `mq_event.msg` is one of `enqueued PR` (with `position` and `head`, the pull request's head commit at enqueue), `pr batched` (with `batch`) and `pr dequeued` (with `reason`, and `batch` when the entry was in one); `reason` is `merged` for a landing and otherwise the exit gitea-mq names, such as `check_failed`, `conflict`, `pushed` or `blocked`.
   A pull request queued twice has two `enqueued PR` rows, told apart by `ts`.
-- `alert_event.state` is `fired` or `resolved`; `instance` is the instance's labels as sorted `k=v` pairs joined by `,`, `host` its `host_name` label, and `fired_at`, on a `resolved` row, when it started firing.
-  An info instance or one never posted is resolved by its deletion from the evaluator's state, so it has a `resolved` row though no RESOLVED was posted.
 - `deploy_record.closure` is the system the host activated and `previous_closure` the one it replaced; a record without `previous_closure` is a boot, not a deploy, and `ts` has whole seconds.
 - `release` and `deploy_head` are written by `release-record.service` on magnetite, which reads the public repository without a credential; until the first release makes the branch `deploy`, both are empty and the unit succeeds.
+- `main_head` is written from the merge queue's `main read` journal lines (`modules/nixos/gitea-mq-main-read.patch`); the queue reads with its own GitHub App, so nixbot has no part in it, and `skip_ci` is whether the commit's message holds one of the marks for which nixbot builds nothing.
   `release.commit` is the `main` commit released, `position` the number of `deploy`'s own commits it holds, a later release always having more, and `ts` its commit time, which the signing workstation's clock set; order releases by `position`, since that clock can be wrong.
   A commit that verifies against no steering key has a row in `deploy_head` when it was the head, and none in `release`.
   `deploy_head.unreleased` is the number of commits on `main`'s first-parent line beyond the newest release's, null while there is no release, and `unreleased_since` the commit time of the oldest of them, null when there is none.
 - `ci_build.branch` is `main` for a pull request's build too, where it is the base branch; a build of a push to `main` has no `pr_number`.
+- `scheduled_run.status` is `succeeded` or `failed`; a run has a row once it ends. The query reads the runs that started in the last 2 days, so an outage of the collector longer than that loses the runs before. A failed run's error text stays in nixbot, because it may hold anything.
+- `main_event` says what state `main` is in, which `ci_build` cannot. A push whose files nixbot has built already gets no build of its own. A second pull request with an older one's content takes over that one's build, which then reads as a build of a push to `main`.
+  nixbot's work queue names each push GitHub reported and the commits each finished build stands for; the query reads the ten newest pushes of each repository that nixbot builds.
+  The collector's role reads the queue only through the view `devloop.work_queue_event` in nixbot's database, which `devloop-pg-grants` makes; it holds no right on `work_queue`, whose `payload` nixbot may change.
+  A step named `check-texts-of-<name>` that fails reports by its log's last line, `texts-of-main: <name> findings=<n> commit=<40 hex digits>` or `texts-of-main: <name> not-judged`.
+  nixbot keeps the end of a failed step's log in `effect_runs.error`, which the collector's role may not read; the view `devloop.text_check` gives it that line's name, kind, number and commit only (`texts`, `findings`, `brought_by`).
+  nixbot keeps the last eight different lines of the last 30. When one of the 30 begins with a word or nothing and then `> `, it keeps only lines of that form, and it puts a line that begins with `Reason:` last. So such a check must print neither near its end. nixbot also reads standard output and standard error side by side, so the check must write both to one of them. Otherwise the alert says that the check failed.
+  The state of `main` is the last `judged` row of the newest `pushed_at` that has one; a build that is running, or running again, has none.
   A push to `main` reuses the build of its merge-queue batch, whose branch stays `gitea-mq/batch/<n>`, so the builds of commits on `main` are the succeeded ones without a `pr_number` on either; the commits inside a batch have a cancelled build or none.
   The push clears `pr_number` in `ci_build` only, so for an attribute's lane join `ci_attribute` to `ci_build` on `build_id`.
 - An empty value is stored as `NULL`.
 
+`alert_event.state` is `fired` when the alert began, `resolved` when it ended, or `told` when it was first posted to a person, each in a row of its own; `instance` is the instance's labels as sorted `k=v` pairs joined by `,` and `host` its `host_name` label.
+An info instance whose rule has no text for its end, or an instance never posted, is resolved by its deletion from the evaluator's state, so it has a `resolved` row though no RESOLVED was posted.
+
+In `alert_event`, `rule`, `instance` and `fired_at` identify an episode, which is one alert from its beginning to its end: `fired_at` is when it first began, and it is the same in every row of the episode.
+A condition that returns within 30 minutes of its end continues the episode, so a further `fired` row has the old `fired_at`.
+`audience` is `agents` or `person`, and `told_person_at` is when the alert was first posted to a person.
+Rows written before these columns existed have neither, and a `fired` row among them has no `fired_at`; an empty field there means not known.
+
 A row that arrives again with the same key and time replaces the stored one, because the tables are created with `append_mode = 'false'`; the collector re-reads every nixbot row about five times while it is younger than five minutes, and the store keeps it once.
+
+`deploy_request` is a copy of the deployer's own record on cinnabar, which `deploy-request-record.service` makes after each request. The reason, the command, the requester and the session stay in `/var/lib/fleet-deployer/requests.jsonl` there. `ts` is when the request began and `finished_at` when it ended. A release of a hold and a request that names no machine have no row. A line without the expected form is counted, and the unit fails once for it.
+
+`episode`, `deploy`, `rule_change` and `look` are made from the other tables by `fleet-records.service` on magnetite, which every 5 min reads the last 90 days and writes the rows that are missing or have changed. A row that is written again keeps its key and time. A null means that something is not known.
 
 ### Accepted SSH logins
 
@@ -1191,7 +1302,7 @@ ORDER BY f."batch"
 ```
 
 Queue wait is the 50th, 90th and 99th percentile of `started_at - created_at` over the first attempt of each pull-request build that started.
-A pull-request build is one the change-flow view puts in its pull-request lane: not on a `gitea-mq/batch/` branch, with `pr_number` or `merged_pr_number` on any of its `ci_build` rows, or building a head the merge queue recorded at enqueue.
+A pull-request build is one the delivery view puts in its pull-request lane: not on a `gitea-mq/batch/` branch, with `pr_number` or `merged_pr_number` on any of its `ci_build` rows, or building a head the merge queue recorded at enqueue.
 A restarted build keeps its `build_id` and `created_at` and gets new start and finish times, so the store holds a second `ci_build` row for it whose wait counts from the original creation; only the row with the smallest `finished_at` per `build_id`, the first attempt, is counted.
 ADR-005 D5-R4's objective is a 90th percentile of at most one hour.
 
@@ -1257,9 +1368,10 @@ The commit a deploy ran is read only from an attribution entry in the host's dep
 - a `converged` line with a `commit` gives that `commit`, at its own `ts`;
 - an activation of the closure of a `hold` line on the same host, after the hold, before its `until` and before a `release` line naming the hold, gives the hold's `commit`, at the activation's `ts`.
 
-A closure-changing activation with neither is unattributed: the change-flow view counts it per host in `deploys` and counts it for no change.
+A closure-changing activation with neither is unattributed: the delivery view counts it among the deployments of its change failure rate and counts it for no change.
 An activation is attributed through a convergence only by a `converged` line with a `commit` naming its closure at or after it and before the host's next activation; after a rollback to an earlier closure, the convergence attributes the rollback's activation, not the earlier one.
-A deploy whose commit is a landed commit (a `batch landed` `sha`) runs every change whose landing is at or before that commit's, because `main` moves only forward; a deploy of any other commit, such as the forge's commit of a stack merge or a direct push to `main`, counts for no change and is counted in `deploys-off-landing`.
+A deploy whose commit is a landed commit (a `batch landed` `sha`) runs every change whose landing is at or before that commit's, because `main` moves only forward.
+A deploy of any other commit, such as the forge's commit of a stack merge or a direct push to `main`, counts for no change.
 A boot record repeats the booted closure with no `previous_closure`, so a deploy is a record whose `closure` differs from its `previous_closure`.
 
 ### When devloop-reconcile fails
@@ -1319,11 +1431,16 @@ Each receiver keeps its position in the collector's storage directory, `/var/lib
 |---|---|---|---|
 | `sqlquery/ci_attribute` | `receiver_sqlquery_ci_attribute` | `ci_attribute` | nixbot's whole retained history, 10,000 rows a minute |
 | `sqlquery/ci_build` | `receiver_sqlquery_ci_build` | `ci_build` | nixbot's whole retained history, 10,000 rows a minute |
+| `sqlquery/main_event` | `receiver_sqlquery_main_event` | `main_event` | the ten newest pushes to each default branch |
+| `sqlquery/scheduled_run` | `receiver_sqlquery_scheduled_run` | `scheduled_run` | the scheduled runs that started in the last 2 days |
 | `journald/gitea-mq` | `receiver_journald_gitea-mq` | `batch_event` | the whole retained journal of `gitea-mq.service`, across every boot, because the receiver runs `journalctl` through a wrapper that adds `--boot=all` |
 | `journald/gitea-mq-queue` | `receiver_journald_gitea-mq-queue` | `mq_event` | the whole retained journal of `gitea-mq.service`, across every boot |
+| `journald/gitea-mq-main` | `receiver_journald_gitea-mq-main` | `main_head` | the whole retained journal of `gitea-mq.service`, across every boot |
 | `file_log/deploy-record` | `receiver_filelog_deploy-record` | `deploy_record` | the whole of `/var/log/deploy-record.jsonl` |
 | `file_log/release` | `receiver_filelog_release` | `release` | the whole of `/var/log/release-record/releases.jsonl` |
 | `file_log/deploy-head` | `receiver_filelog_deploy-head` | `deploy_head` | the whole of `/var/log/release-record/deploy-heads.jsonl` |
+| `file_log/deploy-request` (on cinnabar) | `receiver_filelog_deploy-request` | `deploy_request` | the whole of `/var/log/deploy-request-record/requests.jsonl` |
+| `file_log/fleet-records-<table>` | `receiver_filelog_fleet-records-<table>` | `episode`, `deploy`, `rule_change`, `look` | `<table>.jsonl` and the moved `<table>.jsonl.1` under `/var/log/fleet-records`; the program writes again what the store lacks |
 | `file_log/alert-transition` | `receiver_filelog_alert-transition` | `alert_event` | the whole of `/var/log/fleet-alert/transitions.jsonl` |
 | `journald/sshd-login` | `receiver_journald_sshd-login` | `login_event` | the whole retained journal of `sshd.service`, across every boot, on every collecting NixOS host |
 | `journald/tern-attach` | `receiver_journald_tern-attach` | `login_event` | the whole retained journal of `tern-remote.service`, across every boot, on every collecting NixOS host that serves Tern sessions |

@@ -47,7 +47,7 @@ The human gate of 2026-10-15 accepted the recommended answer of every ADR-002 an
 - Upstream (store), SQL: `greptimedb-sql` at `http://127.0.0.1:4000`, `allowedEndpoints` `POST ^/v1/sql$` (design D5).
 - Both datasources: secret `greptimedb-perses`, header `x-greptime-db-name: fleet`, `allowHeaders` exactly `Accept`, `Accept-Encoding`, `Content-Type`, `Content-Length`, `User-Agent` and `x-greptime-db-name`; `datasource.proxy.allowed_networks = [ "127.0.0.0/8" ]` (design D5).
 - Database selection: a PromQL panel reading another database adds `{__database__="<db>"}`; an SQL panel qualifies each table, as `"devloop"."ci_build"`, and uses no CTE (ADR-002 Q10).
-- Views: `fleet-hosts`, selected by the variable `host_name`, over memory and ARC pressure, swap, top processes, OOM kills, ZFS file systems, pools, ARC, failed and restarting units, exporters and NVMe; `devloop`, in SQL, over queue wait, formation to landing, build outcomes and deploys; both in the project `fleet` (design D9).
+- Views: `host-health`, selected by the variable `host_name`, over memory, disks and services of each host with the limits at which an alert is raised; `delivery`, in SQL, over the time from the first CI build to the servers and what slows it down; both in the project `fleet` (design D9).
 - Operator fallback: `ssh -L 4000:127.0.0.1:4000 magnetite.vanixiets.internal`, then `/dashboard/` on the forwarded port, signed in as `perses` (ADR-002 Decision).
 - Store upstream of the dashboard: `components/greptimedb.md`.
 - Credentials consumed, each through `LoadCredential` under `/run/credentials/perses.service/`, the sole entry of `security.secret_file_allowed_directories`:
@@ -56,7 +56,7 @@ The human gate of 2026-10-15 accepted the recommended answer of every ADR-002 an
   - `perses-password`, from ADR-007's `greptimedb-users`, as the GlobalSecret's `basicAuth.passwordFile`, with `restartUnits = [ "perses.service" ]`.
 - Known interface limit: GreptimeDB serves no Prometheus `/metadata` route at 1.2.1, so the query editor shows no PromQL metric help until the 1.3 line (ADR-002 Consequences).
 - Known interface limit: any admitted reader can send arbitrary PromQL and SQL reads through the two datasources' query paths under `perses:ro`, which ADR-008 accepts because every admitted human is in one read zone and content is excluded at the collector (ADR-002 Consequences).
-- Known interface limit: `perses` is not in the collector's `systemdUnits`, so `SystemdUnitFailed` and the `fleet-hosts` units panels do not show it (design D8).
+- Known interface limit: `perses` is not in the collector's `systemdUnits`, so `SystemdUnitFailed` and the services panels of `host-health` do not show it (design D8).
 
 ## Configuration surface
 
@@ -65,7 +65,7 @@ Files added in S6 (ADR-002 Implementation surface):
 - `pkgs/by-name/perses-bin/package.nix`, `sources.json` and `update.sh`: the release for `x86_64-linux` and `aarch64-darwin`, `null` elsewhere; `passthru.plugins` and `passthru.pluginsArchive`; an install check comparing the installed archives with `passthru.plugins`, and `versionCheckHook` (design D1).
 - `apps.update-perses-bin` in `modules/apps/updates.nix`: runs `update.sh`, which writes the version, both hashes and the plugin pins with one `jq` call and fails on a partial update (design D1).
 - `modules/nixos/perses.nix`: `flake.modules.nixos.perses` with `services.perses`, the vhost, the unit overrides, the curated plugin set `flake.lib.persesCuratedArchives`, and `flake.lib.persesServingFailures` with the assertion that its list is empty (design D2 to D8, D10).
-- `modules/nixos/perses/resources/`: `project.json`, `globalsecret.json`, `globaldatasource-promql.json`, `globaldatasource-sql.json`, `dashboard-fleet-hosts.json` and `dashboard-devloop.json` (design D5, D7, D9).
+- `modules/nixos/perses/resources/`: `project.json`, `globalsecret.json`, `globaldatasource-promql.json`, `globaldatasource-sql.json` and one `dashboard-<name>.json` for each view (design D5, D7, D9).
 - `modules/nixos/perses/lint-rules.yaml` and `modules/nixos/perses/mutants/*.json`: the custom lint rules and the mutants (design D11).
 - `modules/checks/perses-lint.nix` and `modules/checks/perses-config.nix` (design D10, D11).
 - `modules/vm-tests/perses-greptimedb.nix` and its test-only provisioning folder (design D12).
@@ -127,7 +127,7 @@ Observed on 2026-11-05 after magnetite's deploy from `8a00ca70f` (`openspec/chan
 Not yet observed:
 
 - Log and trace rendering, which arrives with S7's views (charter RK7 residual).
-- stibnite's series in `fleet-hosts`, which arrive with S5 (CAM-72).
+- stibnite's series in `host-health`, which arrive with S5 (CAM-72).
 
 ## Deferred
 

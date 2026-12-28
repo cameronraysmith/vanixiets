@@ -186,7 +186,11 @@ in
           sql() {
             printf 'user = "admin:%s"\n' "$password" |
               curl --silent --show-error --fail-with-body --max-time 90 --config - \
-                --data-urlencode "sql=$1" ${httpUrl}/v1/sql
+                --data-urlencode "sql=$1" ${httpUrl}/v1/sql || {
+                echo
+                echo "greptimedb-schema: a statement on the databases failed" >&2
+                exit 1
+              }
             echo
           }
 

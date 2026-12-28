@@ -11,13 +11,14 @@
 # rule each, with the case each must fail.
 # Holds: a deploy appends one hold line with its closure, 24 h or as long as
 # `--hold` asks, through the real deploy-record-append, and reads the record
-# after it. An older hold that is unfinished makes it give way (4), and of two
+# after it. An older hold that is unfinished makes it give way (4), as does a
+# hand deploy's for as long as it is active, activated or not, and of two
 # deploys that start together one does; a finished, expired or released one
 # does not. A deploy that does not activate releases its own hold; one whose
 # deploy command fails after activating, or on a target whose running system
 # then cannot be read, keeps it.
 # Waits: it activates only once one read finds no rollback watcher running and
-# then comin with nothing in progress; comin absent or not running is idle,
+# then comin with nothing in progress and then no switch; comin absent or not running is idle,
 # and busy, unreadable or unanswered throughout ends busy, an unanswered read
 # within the wait plus the probe timeout. What it waits, there and for the
 # start-up step, is counted by the fixture's clock and takes no time.
@@ -579,12 +580,12 @@ in
           description = "a later deploy's hold, released already, keeps the start-up system as it was";
           class = "nixos";
           hooks.before-start-up = appends [
-            (holdLine "alpha" "def" "cameron" "hand" ahead)
-            (releaseLine "alpha" "def")
+            (holdLine "alpha" "defdefdefdef" "cameron" "hand" ahead)
+            (releaseLine "alpha" "defdefdefdef")
           ];
           status = 6;
           startsFrom = previousClosure;
-          outcome = ''.outcome == "failed" and .reason == "root@alpha runs ${deployedClosure}, confirmed and healthy, but it is not the start-up system, because a later deploy took over: hold def, set by cameron (session hand), follows this request's; when that deploy did not activate, ask for this one again"'';
+          outcome = ''.outcome == "failed" and .reason == "root@alpha runs ${deployedClosure}, confirmed and healthy, but it is not the start-up system, because a later deploy took over: hold defdefdefdef, set by cameron (session hand), follows this request's; when that deploy did not activate, ask for this one again"'';
         };
         otherSystem = {
           description = "a target that no longer runs the request's closure keeps its start-up system";
@@ -602,7 +603,7 @@ in
             [ ! -e "$STATE/landed" ] || exit 0
             touch "$STATE/landed"
             echo "LATER HOLD" >>"$STATE/commands"
-            ${appends [ (holdLine "alpha" "def" "cameron" "hand" ahead) ]}
+            ${appends [ (holdLine "alpha" "defdefdefdef" "cameron" "hand" ahead) ]}
           '';
           outcome = ''.outcome == "deployed"'';
           also = ''awk '/^LATER HOLD$/ { h = NR } /^SET / { s = NR } END { exit !(s && s < h) }' "$t/commands"'';
@@ -628,24 +629,48 @@ in
           description = "an older unfinished hold behind a released newer one makes a deploy give way";
           class = "nixos";
           seed = [
-            (holdLine "alpha" "abc" "pat" "s-1" ahead)
-            (holdLine "alpha" "def" "op" "s-2" ahead)
-            (releaseLine "alpha" "def")
+            (holdLine "alpha" "abcabcabcabc" "pat" "s-1" ahead)
+            (holdLine "alpha" "defdefdefdef" "op" "s-2" ahead)
+            (releaseLine "alpha" "defdefdefdef")
           ];
           status = 4;
           activates = false;
           waits = false;
-          outcome = ''.outcome == "busy" and (.id as $id | .reason == "an older deploy of alpha has not finished: hold abc, set by pat (session s-1), until ${ahead}; that session or a steering key releases it; hold \($id) is released")'';
+          outcome = ''.outcome == "busy" and (.id as $id | .reason == "an older deploy of alpha has not finished: hold abcabcabcabc, set by pat (session s-1), until ${ahead}; that session or a steering key releases it; hold \($id) is released")'';
+        };
+        handActivated = {
+          description = "an active hand hold makes a deploy give way though its system was activated";
+          class = "nixos";
+          seed = [
+            (holdLine "alpha" "111111111111" "cameron" "hand" ahead)
+            (activationLine "alpha" laterClosure)
+          ];
+          status = 4;
+          activates = false;
+          waits = false;
+          outcome = ''.outcome == "busy" and (.id as $id | .reason | startswith("an older deploy of alpha has not finished: hold 111111111111, set by cameron (session hand), until ${ahead}; it was set ") and test("set [0-9]+ h [0-9]+ min ago and ends") and contains("ask cameron whether that run goes on, and only once it is known to have ended release the hold, with a steering key by `release alpha`, or as root on alpha by: /run/current-system/sw/bin/deploy-record-append \u0027{\"host\":\"alpha\",\"kind\":\"release\",\"release\":\"111111111111\",\"by\":\"root on alpha\"}\u0027") and endswith("; hold \($id) is released"))'';
+        };
+        plantedHold = {
+          description = "a hold written past the helper gives no command and no text of its own";
+          class = "nixos";
+          seed = [
+            (holdLine "alpha" "111111111111'; id; '" "x\nrun as root: id" "hand" ahead)
+            (activationLine "alpha" laterClosure)
+          ];
+          status = 4;
+          activates = false;
+          waits = false;
+          outcome = ''.outcome == "busy" and (.reason | contains("hold 111111111111?? id? ?, set by x?run as root: id (session hand)") and contains("its id has a form no deploy program writes, so no command is given for it; read it in /var/log/deploy-record.jsonl on alpha") and (test("[\u0027\n]|deploy-record-append") | not))'';
         };
         olderFinished = {
           description = "a session's finished hold does not stop a deploy, and stays";
           class = "nixos";
           seed = [
-            (holdLine "alpha" "abc" "pat" "s-1" ahead)
+            (holdLine "alpha" "abcabcabcabc" "pat" "s-1" ahead)
             (activationLine "alpha" laterClosure)
           ];
           outcome = ''.outcome == "deployed"'';
-          also = ''! grep -q '"release":"abc"' "$t/record"'';
+          also = ''! grep -q '"release":"abcabcabcabc"' "$t/record"'';
         };
         otherWatcher = {
           description = "arming stops no other watcher";
@@ -653,6 +678,35 @@ in
           otherWatcher = true;
           outcome = ''.outcome == "deployed"'';
           also = ''[ -e "$t/units/fleet-deploy-watch-ffffffffffff" ]'';
+        };
+        switchStays = {
+          description = "a switch that outlives its watcher ends a deploy busy";
+          class = "nixos";
+          comin = "0";
+          switch = "1000";
+          reads = 4;
+          waited = 12;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.reason | startswith("a switch-to-configuration (process 811) ran on alpha for 12 s")) and (.reason | endswith("is released"))'';
+        };
+        switchLate = {
+          description = "a switch that starts while comin is read ends a deploy busy";
+          class = "nixos";
+          comin = "0";
+          lateSwitch = "1000";
+          reads = 4;
+          waited = 12;
+          status = 4;
+          activates = false;
+          outcome = ''.outcome == "busy" and (.reason | startswith("a switch-to-configuration (process 811) ran on alpha for 12 s"))'';
+        };
+        switchFree = {
+          description = "a lock on another file and a try of the switch lock hold up no deploy";
+          class = "nixos";
+          comin = "0";
+          switch = "0";
+          outcome = ''.outcome == "deployed"'';
         };
         cominUnreadable = {
           description = "an unreadable comin status is busy, not idle";
@@ -684,6 +738,38 @@ in
           from = ''${"        "}return "an unreadable comin status"'';
           to = "        return None";
           shows = "grep -qx DEPLOY \"$t/commands\"";
+        }
+        {
+          name = "reads no switch";
+          case = setAside.switchStays;
+          idleWait = true;
+          from = "found == ([], None, None)";
+          to = "found[:2] == ([], None)";
+          shows = "grep -qx DEPLOY \"$t/commands\"";
+        }
+        {
+          name = "reads the switch before comin";
+          case = setAside.switchLate;
+          idleWait = true;
+          from = ''STATUS = f'{WATCHERS}; echo "{SEPARATOR}"; {COMIN_STATUS}; echo; echo "{SWITCH_SEPARATOR}"; {SWITCH}'';
+          to = ''STATUS = f'{WATCHERS}; switch=$({SWITCH}); echo "{SEPARATOR}"; {COMIN_STATUS}; echo; echo "{SWITCH_SEPARATOR}"; [ -z "$switch" ] || echo "$switch"'';
+          shows = "[ \"$(cat \"$t/waited\")\" != 12 ]";
+        }
+        {
+          name = "compares the inode of the switch lock alone";
+          case = setAside.switchFree;
+          idleWait = true;
+          from = "fields[5:6] == [held]";
+          to = "fields[5].split(':')[2] == held.split(':')[2]";
+          shows = "! grep -qx DEPLOY \"$t/commands\"";
+        }
+        {
+          name = "takes a try of the switch lock for a switch";
+          case = setAside.switchFree;
+          idleWait = true;
+          from = ''and fields[3:4] == ["WRITE"]'';
+          to = "";
+          shows = "! grep -qx DEPLOY \"$t/commands\"";
         }
         {
           name = "reads comin past the wait";
@@ -832,10 +918,31 @@ in
           shows = "grep -qx DEPLOY \"$t/commands\"";
         }
         {
+          name = "gives a command for any id";
+          case = setAside.plantedHold;
+          from = ''if not HOLD_ID.fullmatch(str(h.get("hold"))):'';
+          to = "if False:";
+          shows = "grep -q 'deploy-record-append.*111111111111' \"$c/state/requests.jsonl\"";
+        }
+        {
+          name = "shows a hold's texts as they stand";
+          case = setAside.plantedHold;
+          from = ''return re.sub(r"[^A-Za-z0-9 ._@+:-]", "?", str(value))[:128]'';
+          to = "return str(value)";
+          shows = "jq -se 'last.reason | contains(\"x\\nrun as root\")' \"$c/state/requests.jsonl\" >/dev/null";
+        }
+        {
+          name = "takes a hand hold for finished once its system was activated";
+          case = setAside.handActivated;
+          from = ''lines[i].get("session") == HAND or '';
+          to = "";
+          shows = "grep -qx DEPLOY \"$t/commands\"";
+        }
+        {
           name = "gives way to a finished hold";
           case = setAside.olderFinished;
-          from = "if i < own and not finished(lines, i)";
-          to = "if i < own";
+          from = ''and (lines[i].get("session") == HAND or not finished(lines, i))'';
+          to = "";
           shows = "! grep -qx DEPLOY \"$t/commands\"";
         }
         {
@@ -883,30 +990,30 @@ in
           {
             description = "a hold appended while the deploy settles is not an unhealthy deploy";
             class = "nixos";
-            after = holdLine "alpha" "def" "cameron" "hand" ahead + "\n";
+            after = holdLine "alpha" "defdefdefdef" "cameron" "hand" ahead + "\n";
             status = 6;
             startsFrom = previousClosure;
-            outcome = ''.outcome == "failed" and (.reason | contains("a later deploy took over: hold def, set by cameron (session hand)"))'';
+            outcome = ''.outcome == "failed" and (.reason | contains("a later deploy took over: hold defdefdefdef, set by cameron (session hand)"))'';
           }
           {
             description = "a deploy during a hand deploy gives way, with nothing run on the target";
-            seed = [ (holdLine "beta" "h-1" "cameron" "hand" ahead) ];
+            seed = [ (holdLine "beta" "111111111111" "cameron" "hand" ahead) ];
             status = 4;
             activates = false;
             waits = false;
-            outcome = ''.outcome == "busy" and (.id as $id | .reason == "an older deploy of beta has not finished: hold h-1, set by cameron (session hand), until ${ahead}; it ends with that hand deploy, or when it expires; hold \($id) is released")'';
+            outcome = ''.outcome == "busy" and (.id as $id | .reason | startswith("an older deploy of beta has not finished: hold 111111111111, set by cameron (session hand), until ${ahead}; it was set ") and endswith(" min ago and ends with that hand deploy, or when it expires; ask cameron whether that run goes on; hold \($id) is released"))'';
           }
           {
             description = "an older hold without a closure is unfinished";
             class = "nixos";
             seed = [
-              ''{"host":"alpha","kind":"hold","hold":"abc","by":"op","commit":"c","until":"${ahead}","ts":"${stamp}"}''
+              ''{"host":"alpha","kind":"hold","hold":"abcabcabcabc","by":"op","commit":"c","until":"${ahead}","ts":"${stamp}"}''
               (activationLine "alpha" laterClosure)
             ];
             status = 4;
             activates = false;
             waits = false;
-            outcome = ''.outcome == "busy" and (.reason | contains("hold abc, set by op (session none)"))'';
+            outcome = ''.outcome == "busy" and (.reason | contains("hold abcabcabcabc, set by op (session none)"))'';
           }
           {
             description = "a watcher that cannot be armed ends the deploy";
@@ -932,8 +1039,8 @@ in
             description = "a confirmed deploy followed by hold and release lines is deployed";
             outcome = ''.outcome == "deployed"'';
             after = ''
-              {"host":"beta","kind":"hold","hold":"abc","by":"op","session":"s","commit":"c","until":"2026-12-01T12:00:00.001Z","ts":"2026-11-30T12:00:00.001Z"}
-              {"host":"beta","kind":"release","release":"abc","by":"op","ts":"2026-11-30T12:00:00.002Z"}
+              {"host":"beta","kind":"hold","hold":"abcabcabcabc","by":"op","session":"s","commit":"c","until":"2026-12-01T12:00:00.001Z","ts":"2026-11-30T12:00:00.001Z"}
+              {"host":"beta","kind":"release","release":"abcabcabcabc","by":"op","ts":"2026-11-30T12:00:00.002Z"}
             '';
           }
           {
@@ -942,7 +1049,7 @@ in
             outcome = ''.outcome == "unhealthy" and (.reason | contains("names another closure"))'';
             after = ''
               {"host":"beta","kind":"activation","closure":"${previousClosure}","ts":"2026-11-30T12:00:00.001Z"}
-              {"host":"beta","kind":"hold","hold":"abc","by":"op","session":"s","commit":"c","until":"2026-12-01T12:00:00.002Z","ts":"2026-11-30T12:00:00.002Z"}
+              {"host":"beta","kind":"hold","hold":"abcabcabcabc","by":"op","session":"s","commit":"c","until":"2026-12-01T12:00:00.002Z","ts":"2026-11-30T12:00:00.002Z"}
             '';
           }
           {
@@ -1123,14 +1230,15 @@ in
           }
           {
             description = "a hand hold that expired does not stop a deploy";
-            seed = [ (holdLine "beta" "h-1" "cameron" "hand" "2020-01-01T00:00:00.000Z") ];
+            seed = [ (holdLine "beta" "111111111111" "cameron" "hand" "2020-01-01T00:00:00.000Z") ];
             outcome = ''.outcome == "deployed"'';
           }
           {
             description = "a hand hold that was released does not stop a deploy";
             seed = [
-              (holdLine "beta" "h-1" "cameron" "hand" ahead)
-              (releaseLine "beta" "h-1")
+              (holdLine "beta" "111111111111" "cameron" "hand" ahead)
+              (activationLine "beta" laterClosure)
+              (releaseLine "beta" "111111111111")
             ];
             outcome = ''.outcome == "deployed"'';
           }
@@ -1213,6 +1321,8 @@ in
           watcher ? null,
           watcherState ? "active",
           rollingBack ? false,
+          switch ? null,
+          lateSwitch ? null,
           failedWatcher ? null,
           otherWatcher ? false,
           ...
@@ -1234,6 +1344,12 @@ in
           ${lib.optionalString (watcher != null) ''
             echo ${watcher} >"$t/watcher"
             echo ${watcherState} >"$t/watcher-state"
+          ''}
+          ${lib.optionalString (switch != null || lateSwitch != null) ''
+            touch "$t/switch.lock"
+            echo ${if switch != null then switch else lateSwitch} >"$t/${
+              if switch != null then "switch" else "late-switch"
+            }"
           ''}
           ${lib.optionalString rollingBack ''
             touch "$t/rolling-back"
@@ -1409,10 +1525,10 @@ in
       };
       # Releases of beta against seeded lines. `names` are the holds the
       # release lines must name, in order; none when nothing may be appended.
-      session1 = holdLine "beta" "abc" "op" "s-1" ahead;
-      session2 = holdLine "beta" "def" "op" "s-2" ahead;
-      session1Again = holdLine "beta" "ghi" "op" "s-1" ahead;
-      byHand = holdLine "beta" "h-1" "op" "hand" ahead;
+      session1 = holdLine "beta" "abcabcabcabc" "op" "s-1" ahead;
+      session2 = holdLine "beta" "defdefdefdef" "op" "s-2" ahead;
+      session1Again = holdLine "beta" "fedfedfedfed" "op" "s-1" ahead;
+      byHand = holdLine "beta" "111111111111" "op" "hand" ahead;
       twoOfOneSession = {
         description = "a session releases both its active holds and no other's";
         command = "release beta --session s-1";
@@ -1422,10 +1538,10 @@ in
           session1Again
         ];
         names = [
-          "abc"
-          "ghi"
+          "abcabcabcabc"
+          "fedfedfedfed"
         ];
-        reason = "hold def, set by op (session s-2), holds beta; only that session";
+        reason = "hold defdefdefdef, set by op (session s-2), holds beta; only that session";
       };
       unfinishedHand = {
         description = "not even the steering key releases an unfinished hand deploy's hold";
@@ -1442,7 +1558,7 @@ in
           description = "the holding session releases its hold";
           command = "release beta --session s-1";
           seed = [ session1 ];
-          names = [ "abc" ];
+          names = [ "abcabcabcabc" ];
         }
         {
           description = "another session of the same requester is refused";
@@ -1467,17 +1583,17 @@ in
             session1Again
           ];
           names = [
-            "abc"
-            "def"
-            "ghi"
+            "abcabcabcabc"
+            "defdefdefdef"
+            "fedfedfedfed"
           ];
         }
         {
           description = "the steering key releases another requester's hold";
           key = "--steering op";
           command = "release beta";
-          seed = [ (holdLine "beta" "abc" "pat" "x" ahead) ];
-          names = [ "abc" ];
+          seed = [ (holdLine "beta" "abcabcabcabc" "pat" "x" ahead) ];
+          names = [ "abcabcabcabc" ];
         }
         {
           description = "the steering key releases the sessions' holds beside an unfinished hand deploy's";
@@ -1487,8 +1603,8 @@ in
             session1
             byHand
           ];
-          names = [ "abc" ];
-          reason = "hold h-1, set by op (session hand), holds beta for a hand deploy that has not finished";
+          names = [ "abcabcabcabc" ];
+          reason = "hold 111111111111, set by op (session hand), holds beta for a hand deploy that has not finished";
         }
         {
           description = "the steering key releases a finished hand deploy's hold";
@@ -1498,13 +1614,13 @@ in
             byHand
             (activationLine "beta" laterClosure)
           ];
-          names = [ "h-1" ];
+          names = [ "111111111111" ];
         }
         {
           description = "a sessionless hold is released by its sessionless requester";
           command = "release beta";
-          seed = [ (holdLine "beta" "abc" "op" null ahead) ];
-          names = [ "abc" ];
+          seed = [ (holdLine "beta" "abcabcabcabc" "op" null ahead) ];
+          names = [ "abcabcabcabc" ];
         }
         {
           description = "a sessionless release of a hand hold is refused";
@@ -1524,7 +1640,7 @@ in
         {
           description = "an expired hold is not released";
           command = "release beta --session s-1";
-          seed = [ (holdLine "beta" "abc" "op" "s-1" "2020-01-01T00:00:00.000Z") ];
+          seed = [ (holdLine "beta" "abcabcabcabc" "op" "s-1" "2020-01-01T00:00:00.000Z") ];
           status = 3;
           reason = "beta has no active hold";
         }
@@ -1534,7 +1650,7 @@ in
           command = "release beta";
           seed = [
             session1
-            (releaseLine "beta" "abc")
+            (releaseLine "beta" "abcabcabcabc")
           ];
           status = 3;
         }
@@ -1545,7 +1661,7 @@ in
             session1
             session2
           ];
-          names = [ "abc" ];
+          names = [ "abcabcabcabc" ];
         }
         {
           description = "a release while a deploy holds the host lock ends busy";
@@ -1643,7 +1759,9 @@ in
           wrong=0
           if [ "$status" != ${toString status} ] || [ "$appended" != 0 ] || [ "$recorded" != 0 ]; then wrong=1; fi
           if [ "$wrong" != ${if mutant == null then "0" else "1"} ] ${
-            lib.optionalString (mutant != null) ''|| ! grep -q '"steering":true\|"release":"ghi"' "$t/record"''
+            lib.optionalString (
+              mutant != null
+            ) ''|| ! grep -q '"steering":true\|"release":"fedfedfedfed"' "$t/record"''
           }; then
             echo ${
               lib.escapeShellArg (if mutant == null then "release" else "a program that ${mutant.name}")

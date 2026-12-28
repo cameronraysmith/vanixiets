@@ -19,16 +19,20 @@
     { self', system, ... }:
     let
       declared = {
+        alert-judgment = [ "unit" ];
         apm-skills-compose = [ "lock-filter" ];
         atomic = [ "help" ];
         carly-memory-sync = [ "integration" ];
         carly-sessions-copy = [ "integration" ];
         comment-gate = [ "self-test" ];
         prose-gate = [ "self-test" ];
+        deploy-request-record = [ "unit" ];
         find-reference-pdf = [
           "matching"
           "skill"
         ];
+        fleet-records = [ "unit" ];
+        fleet-records-run = [ "unit" ];
         ghq-shared = [
           "acl"
           "handler"
@@ -36,6 +40,7 @@
           "handler-history"
           "wrapper"
         ];
+        join-effect-secrets = [ "unit" ];
         live-voice-bridge = [ "unit" ];
         ntfy-send = [
           "tls-verification"
@@ -77,6 +82,8 @@
         renovate = [ "version" ];
         veil = [
           "example"
+          "large-list"
+          "lists"
           "mutants"
         ];
       }
@@ -89,6 +96,9 @@
       # package keeps them on every system.
       linuxOnly = {
         vanixiets-docs = [ "typecheck" ];
+        deploy-request-record = [ "unit" ];
+        fleet-records = [ "unit" ];
+        fleet-records-run = [ "unit" ];
       };
       gated =
         if system == "x86_64-linux" then
@@ -127,6 +137,10 @@
       testSizes.checks =
         {
           x86_64-linux = {
+            package-alert-judgment-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-apm-skills-compose-test-lock-filter = {
               class = "small";
               measured = false;
@@ -138,14 +152,27 @@
               measured = false;
             };
             package-comment-gate-test-self-test.class = "small";
+            package-deploy-request-record-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-find-reference-pdf-test-matching.class = "small";
             package-find-reference-pdf-test-skill.class = "small";
+            package-fleet-records-run-test-unit = {
+              class = "medium";
+              measured = false;
+            };
+            package-fleet-records-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-ghq-shared-test-acl.class = "small";
             package-ghq-shared-test-handler.class = "small";
             # The cases of an update a shallow boundary blocks.
             package-ghq-shared-test-handler-boundary.class = "small";
             package-ghq-shared-test-handler-history.class = "small";
             package-ghq-shared-test-wrapper.class = "small";
+            package-join-effect-secrets-test-unit.class = "small";
             package-live-voice-bridge-test-unit.class = "small";
             package-ntfy-send-test-tls-verification.class = "small";
             package-ntfy-send-test-token-transport.class = "small";
@@ -210,6 +237,14 @@
               class = "medium";
               measured = false;
             };
+            package-veil-test-large-list = {
+              class = "medium";
+              measured = false;
+            };
+            package-veil-test-lists = {
+              class = "medium";
+              measured = false;
+            };
             package-veil-test-mutants = {
               class = "medium";
               measured = false;
@@ -217,6 +252,10 @@
             package-with-sops-identity-test-integration.class = "small";
           };
           aarch64-darwin = {
+            package-alert-judgment-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-apm-skills-compose-test-lock-filter = {
               class = "small";
               measured = false;
@@ -236,6 +275,7 @@
             package-ghq-shared-test-handler-boundary.class = "medium";
             package-ghq-shared-test-handler-history.class = "medium";
             package-ghq-shared-test-wrapper.class = "small";
+            package-join-effect-secrets-test-unit.class = "small";
             package-live-voice-bridge-test-unit.class = "small";
             package-ntfy-send-test-tls-verification.class = "small";
             package-ntfy-send-test-token-transport.class = "medium";

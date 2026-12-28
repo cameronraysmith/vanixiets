@@ -200,6 +200,7 @@ Query the fleet telemetry store and Langfuse: promql, sql, langfuse
 
 | Recipe | Parameters | Description |
 |--------|------------|-------------|
+| `just obs agent-alerts` |  | List the fleet alerts meant for agents: the open ones, and those that ended in the last day |
 | `just obs langfuse` | `*args` | Read agent traces from Langfuse Cloud, read-only: just obs langfuse [--table] traces\|trace\|session\|search\|api ... |
 | `just obs promql` | `*args` | PromQL against magnetite's telemetry store: just obs promql [--table] '&lt;query&gt;' [--start T --end T --step D] |
 | `just obs sql` | `db *args` | SQL against a database of magnetite's telemetry store: just obs sql &lt;db&gt; [--table] '&lt;sql&gt;' |

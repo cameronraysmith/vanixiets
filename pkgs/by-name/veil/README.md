@@ -9,6 +9,10 @@ veil Model.lean
 
 This is `lean` with those libraries: it prints what each run in the file found, and exits with 1 when a run found something else than the file says.
 
+While you explore, leave out the `#guard_msgs` lines and each run prints its number or its violation.
+Runs without a guard search at the same time, each with several threads, so give a limit on a shared host: `veil -j4 Model.lean` stays at about four cores.
+`LEAN_NUM_THREADS=4` alone does not.
+
 The package and its checks exist on x86_64-linux only.
 On a Mac, use Veil through a Lake project that requires `https://github.com/verse-lab/veil` at the tag of the version in `pin.json`, with that Lean version in its `lean-toolchain`.
 
@@ -80,6 +84,37 @@ These words are refused in comments too.
 
 A model is a program: Lean runs what the file says while it reads it.
 Read a model from outside before you check it.
+
+## A large model
+
+A model whose runs take long has two lists of runs beside its steps, and a check for each:
+
+```nix
+short = veil.checkModel {
+  name = "x";
+  model = ./X.lean;
+  runs = ./runs.lean;
+};
+large = veil.checkModel {
+  name = "x-large";
+  model = ./X.lean;
+  runs = ./large-runs.lean;
+  violationsIn = short;
+};
+```
+
+`X.lean` holds everything up to `#gen_spec`, without the `end` of the module: the check adds that after the list.
+A change of one list builds only its own check again, and any change of `X.lean` builds both.
+A list holds only runs, what they must find, and comments, and the check refuses anything else.
+Otherwise a list could close the module and open another one with other steps, and Veil would accept that.
+
+A list in which no run finds a violation has to say where one is found, with `violationsIn`.
+The evaluation fails unless that is a check of a list on the same `X.lean`.
+The log of the large check names it.
+Both have to be among the checks, because the large one does not build the short one.
+
+A request that changes a step waits until the large runs are made again on the new steps.
+Any other request finds their result in the cache, which proves that they were made on exactly these steps.
 
 ## What is left out
 

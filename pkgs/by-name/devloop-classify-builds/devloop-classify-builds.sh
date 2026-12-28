@@ -2,7 +2,7 @@
 #
 # Run on magnetite as the store's admin account after each deploy that
 # changes the ci_build export query, once the receiver has re-read the
-# builds nixbot still keeps, with the change-flow view closed. Every
+# builds nixbot still keeps, with the delivery view closed. Every
 # ci_build row is written again, other columns unchanged, when its build's
 # ci_attribute rows fill: project when null (`unknown` without any);
 # commit_sha when null; merged_pr_number, when the row has no number, with

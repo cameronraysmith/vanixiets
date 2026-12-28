@@ -141,7 +141,9 @@ let
   # 2026-11-18 to 2026-11-20 Cloudflare sampled every bucket every 10 to 60
   # minutes, the empty omicsberg hourly, the busiest every 10; two hours is
   # twice the longest gap seen. R2BucketUndeclared's `for` exceeds this
-  # plus the hourly poll, so a deleted bucket never fires it.
+  # plus the hourly poll, so a deleted bucket never fires it. The poller
+  # looks back as far past a sample of all zeros, which reaches at least one
+  # earlier sample at the longest gap seen.
   storageFreshSeconds = 7200;
 
   pollerConfig = {
@@ -178,17 +180,73 @@ let
   # operator deleted the empty, unmanaged omicsberg.
   externalBuckets = { };
 
-  # The cost of the billing period so far at R2's prices, each class rounded
-  # up to whole millions beyond its free tier as Cloudflare bills it, and
-  # storage held at today's level for the whole period (D4). The dashboard's
-  # cost panel carries these strings; checks.x86_64-linux.r2-usage compares.
+  # What the object-storage view says of costs, by panel: the queries, and the
+  # sentence on the free amounts. The view is static JSON, so
+  # checks.x86_64-linux.r2-usage compares it with these strings.
+  #
+  # Each class is rounded up to whole millions beyond its free amount, and
+  # storage to whole GB-months, as Cloudflare bills them. Storage is taken as
+  # if its size had held for the whole period.
   num = builtins.toJSON;
-  costQueries = rec {
-    classA = ''${num pricing.classAPerMillion} * ceil(clamp_min(sum(vanixiets_r2_operations{class="A"}) - ${num freeTier.classA}, 0) / 1000000)'';
-    classB = ''${num pricing.classBPerMillion} * ceil(clamp_min(sum(vanixiets_r2_operations{class="B"}) - ${num freeTier.classB}, 0) / 1000000)'';
-    storage = "${num pricing.storagePerGBMonth} * ceil(clamp_min(sum(vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes) / 1000000000 - ${num freeTier.storageGBMonth}, 0))";
-    total = "(${classA}) + (${classB}) + (${storage})";
-  };
+  costQueries =
+    let
+      classACost =
+        operations:
+        "${num pricing.classAPerMillion} * ceil(clamp_min(${operations} - ${num freeTier.classA}, 0) / 1000000)";
+      classBCost =
+        operations:
+        "${num pricing.classBPerMillion} * ceil(clamp_min(${operations} - ${num freeTier.classB}, 0) / 1000000)";
+      storageCost =
+        bytes:
+        "${num pricing.storagePerGBMonth} * ceil(clamp_min(${bytes} / 1000000000 - ${num freeTier.storageGBMonth}, 0))";
+      # A poll that Cloudflare did not answer stores 0 for an hour, so a
+      # bucket at 0 counts with its largest value of the last three hours.
+      last =
+        series:
+        "sum((((sum by (bucket) (${series})) > 0) or max_over_time((sum by (bucket) (${series}))[3h:5m])))";
+      operations = class: ''vanixiets_r2_operations{class="${class}"}'';
+      size =
+        offset: "vanixiets_r2_bucket_payload_bytes${offset} + vanixiets_r2_bucket_metadata_bytes${offset}";
+      stored = last (size "");
+      storage = storageCost "(${stored})";
+      daysLeft = "scalar(max(vanixiets_r2_billing_period_end_timestamp_seconds) - time()) / 86400";
+      # The requests by the end of the period at so many a day.
+      atEnd = class: perDay: "(${last (operations class)} + ${daysLeft} * ${perDay class})";
+      expected =
+        bytes: perDay:
+        "${storageCost bytes} + ${classACost (atEnd "A" perDay)} + ${classBCost (atEnd "B" perDay)}";
+      medianDay =
+        class: "sum(quantile_over_time(0.5, (sum by (class) (increase(${operations class}[1d])))[7d:1d]))";
+      lastThreeDays = class: "sum(increase(${operations class}[3d])) / 3";
+    in
+    {
+      cost = [
+        (classACost "sum(${operations "A"})")
+        (classBCost "sum(${operations "B"})")
+        storage
+      ];
+      total = [
+        "(${classACost (last (operations "A"))}) + (${classBCost (last (operations "B"))}) + (${storageCost stored})"
+      ];
+      parts = [
+        storage
+        "${classACost (last (operations "A"))} + ${classBCost (last (operations "B"))}"
+      ];
+      expected = [
+        (expected "(${stored})" medianDay)
+        (expected "(${stored} + clamp_min(${stored} - ${last (size " offset 3d")}, 0) / 3 * ${daysLeft} / 2)" lastThreeDays)
+      ];
+    };
+  freeAmounts =
+    let
+      million = operations: "${num (operations / 1000000)} million";
+      perClass = "Free each month: ${num freeTier.storageGBMonth} GB, ${million freeTier.classA} writes and lists, ${million freeTier.classB} reads.";
+    in
+    {
+      total = perClass;
+      parts = perClass;
+      operations-by-class = "Free each month: ${million freeTier.classA} of class A and ${million freeTier.classB} of class B.";
+    };
 
   poller =
     pkgs:
@@ -430,6 +488,7 @@ in
       declaredBuckets
       externalBuckets
       costQueries
+      freeAmounts
       poller
       ;
   };

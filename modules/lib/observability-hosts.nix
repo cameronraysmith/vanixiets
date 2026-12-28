@@ -83,6 +83,7 @@
               "devloop-pg-grants"
               "devloop-reconcile"
               "fleet-alert"
+              "fleet-records"
               "greptimedb"
               "greptimedb-envelope"
               "greptimedb-schema"
@@ -100,13 +101,13 @@
               "postgresqlBackup-niks3"
               "postgresqlBackup-nixbot"
               "postgresqlBackup-omnigent"
-              "queue-bypass-probe"
               "queue-delivery-probe"
               "r2-usage"
               "rauthy-main-backup-check"
               "release-record"
               "restic-backups-omnigraph"
               "restic-backups-postgresql"
+              "tag-push-probe"
             ]
             ++ config.flake.lib.omnigraphSeedUnits
             # The boot oneshots of magnetite's ZFS invariants, sorted.
@@ -124,6 +125,7 @@
         agent [
           "fleet-deadman"
           "caddy-root-check"
+          "deploy-request-record"
           "fleet-deployer-keycheck"
           "host-sampler-receiver"
         ]

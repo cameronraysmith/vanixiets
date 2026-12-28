@@ -22,9 +22,16 @@
 # min, then posts each alert through ntfy-send to the configured topic;
 # ntfy-send reads the alerter token from NTFY_TOKEN_FILE. The evaluator
 # records each successful post with mark_posted, writing the state through a
-# temporary file and a rename. No post starts after postDeadlineSec, and a
-# failed post fails the run, so the notifier reports it and the next run
-# retries what is unposted. A run whose heartbeat fails posts nothing else and
+# temporary file and a rename. The next run retries what is unposted.
+# - HTTP 429 (rate limit), or postDeadlineSec, ends the posting. After
+#   any other failure the rest is still sent.
+# - What these or a post without an answer leave unsent does not fail the run
+#   at once, because its failure notice would join the burst, and a deploy cuts
+#   the way to ntfy for seconds. The run fails once posts have waited
+#   heartbeatGraceSec in runs that sent none.
+# - A post that ntfy refuses for itself (another 4xx) fails the run; after a
+#   few refusals transition.jq puts one in its place that ntfy can take.
+# A run whose heartbeat fails posts nothing else and
 # fails only once heartbeatGraceSec passed without an accepted one. A relay or
 # a network that restarts therefore does not fail the unit, and one that stays
 # away fails it well before the dead-man's 10 min window is empty. A run with a
@@ -160,11 +167,20 @@ let
         failed_log=$(setting failedLog)
         heartbeat_file=$(setting heartbeatFile)
         heartbeat_grace=$(setting heartbeatGraceSec)
+        # When a run first sent none of the posts it had; gone after one that
+        # sent some or left none.
+        waiting_file=$state_file.waiting
 
         work=$(mktemp -d)
         trap 'rm -rf "$work"' EXIT
         : > "$work/presence.jsonl"
         : > "$work/results.jsonl"
+        : > "$work/tell-now.jsonl"
+        : > "$work/told.jsonl"
+        : > "$work/goes-on.jsonl"
+        : > "$work/fire-now.jsonl"
+        : > "$work/said.jsonl"
+        echo '[]' > "$work/recorded.json"
         : > "$work/windows.jsonl"
         : > "$work/attribution.jsonl"
 
@@ -178,9 +194,12 @@ let
         # src/servers/src/http.rs:291-338, 395-400). Fails on a transport
         # error, a timeout, any other status or body, or when the query
         # deadline has passed; ask_store below turns a failure into the
-        # failure of the query's database for the run.
+        # failure of the query's database for the run. NAME says in a message
+        # what was asked; the expression is never printed, since the last
+        # line of a failed run goes to phones
+        # (modules/lib/observability-notify-lines.nix).
         query() {
-          local language=$1 database=$2 expr=$3
+          local language=$1 database=$2 expr=$3 name=$4
           local remaining status
           local -a request
           remaining=$((query_deadline - SECONDS))
@@ -200,24 +219,24 @@ let
               request=(--url-query "db=$database" --data-urlencode "sql=$expr" "$store_url/v1/sql")
               ;;
             *)
-              printf 'fleet-alert: unknown query language %s for: %s\n' "$language" "$expr" >&2
+              printf 'fleet-alert: unknown query language %s for %s\n' "$language" "$name" >&2
               return 1
               ;;
           esac
           if ! status=$(printf 'user = "%s:%s"\n' "$user" "$(< "$credentials/regulator-password")" \
             | curl --config - --silent --show-error --max-time "$remaining" \
                 --output "$work/answer" --write-out '%{http_code}' "''${request[@]}"); then
-            printf 'fleet-alert: query failed: %s\n' "$expr" >&2
+            printf 'fleet-alert: the query of %s failed\n' "$name" >&2
             return 1
           fi
           if [ "$status" != 200 ]; then
-            printf 'fleet-alert: HTTP %s for query: %s\n' "$status" "$expr" >&2
+            printf 'fleet-alert: HTTP %s for the query of %s\n' "$status" "$name" >&2
             return 1
           fi
           if [ "$language" = sql ]; then
             if ! jq -e '(.output | length) == 1 and (.output[0] | has("records"))
                 and any(.output[0].records.schema.column_schemas[]; .name == "value")' "$work/answer" > /dev/null; then
-              printf 'fleet-alert: no single records answer with a value column for query: %s\n' "$expr" >&2
+              printf 'fleet-alert: no single records answer with a value column for %s\n' "$name" >&2
               return 1
             fi
             jq '.output[0].records as $records
@@ -230,7 +249,7 @@ let
             mv -f "$work/answer" "$work/body"
           fi
           if ! jq -e '.status == "success" and .data.resultType == "vector"' "$work/body" > /dev/null; then
-            printf 'fleet-alert: HTTP %s for query: %s\n' "$status" "$expr" >&2
+            printf 'fleet-alert: HTTP %s for the query of %s\n' "$status" "$name" >&2
             return 1
           fi
         }
@@ -239,7 +258,7 @@ let
         # (review F7); names come from the rule table and hold no space.
         failed_databases=""
 
-        # ask_store LANGUAGE DATABASE EXPR: query EXPR unless DATABASE has
+        # ask_store LANGUAGE DATABASE EXPR NAME: query EXPR unless DATABASE has
         # already failed this run. A failed query marks DATABASE failed, so
         # its remaining rule, presence and attribution queries are skipped
         # while other databases' queries continue; once the query deadline
@@ -249,26 +268,70 @@ let
           if [[ " $failed_databases" == *" $2 "* ]]; then
             return 1
           fi
-          if ! query "$1" "$2" "$3"; then
+          if ! query "$1" "$2" "$3" "$4"; then
             failed_databases+="$2 "
             printf 'fleet-alert: the store did not answer queries on %s; its instances are frozen this run\n' "$2" >&2
             return 1
           fi
         }
 
+        # describe RULE: ask the `fireNow` and `facts` queries of a rule with
+        # `goesOn`, and make its alert's text with `say`. $work/met holds the
+        # answer of the rule's condition.
+        describe() {
+          local rule=$1 alert database language fact
+          alert=$(jq -r .alert <<< "$rule")
+          database=$(jq -r .database <<< "$rule")
+          language=$(jq -r .language <<< "$rule")
+          if ask_store "$language" "$database" "$(jq -r .fireNow <<< "$rule")" "$alert"; then
+            jq -c --arg alert "$alert" '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
+              "$work/body" >> "$work/fire-now.jsonl"
+          fi
+          : > "$work/facts.jsonl"
+          while IFS= read -r fact; do
+            if ask_store "$language" "$database" "$(jq -r .value <<< "$fact")" "$alert"; then
+              jq -c --argjson fact "$fact" '{key: $fact.key, value: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
+                "$work/body" >> "$work/facts.jsonl"
+            else
+              return 0
+            fi
+          done < <(jq -c '.facts | to_entries[]' <<< "$rule")
+          if [ -s "$state_file" ]; then
+            jq --arg alert "$alert" '[.instances[] | select(.alert == $alert)]' "$state_file" > "$work/known.json"
+          else
+            echo '[]' > "$work/known.json"
+          fi
+          jq -r .say <<< "$rule" > "$work/say.jq"
+          jq -c --argjson now "$now" --slurpfile facts "$work/facts.jsonl" --slurpfile known "$work/known.json" '
+            .result[] | (.labels.host_name // "") as $host
+            | {host: $host, value, now: $now, facts: ($facts | from_entries),
+               since: ([$known[0][] | select(.labels.host_name == $host) | .activeSince] | min // $now)}' "$work/met" \
+            | while IFS= read -r fact; do
+                jq -c --arg alert "$alert" --arg host "$(jq -r .host <<< "$fact")" --arg text "$(jq -r -f "$work/say.jq" <<< "$fact")" -n \
+                  '{alert: $alert, host: $host, text: $text}'
+              done >> "$work/said.jsonl"
+        }
+
         # Queries, in this order:
         # - presence selectors, each in the database of the rule naming it, and
         #   system_memory_usage_bytes, what `reporting` reads, in RuleSignalMissing's;
         # - rule expressions, each in its rule's database and language;
+        # - where a rule with `tellNow` answered a series, that query, in the
+        #   rule's language and database;
+        # - a rule's `goesOn`, and its `fireNow` and `facts` where one of the two
+        #   conditions answered; `say` makes its text of the facts;
+        # - which alerts have a row in alert_event, while an open alert for
+        #   agents was not yet found there; without an answer none counts as
+        #   found;
         # - attribution, in the attributing rule's database, for the hosts in
         #   the results of rules that name attribution queries.
         # A query whose database has failed is skipped and records nothing.
         collect() {
-          local presence selector database language rule alert expr window inside host attr name label attr_query
+          local more tell_now presence selector database language rule alert expr window inside host attr name label attr_query
           while IFS= read -r presence; do
             selector=$(jq -r .selector <<< "$presence")
             database=$(jq -r .database <<< "$presence")
-            if ask_store promql "$database" "count by (host_name) ($selector)"; then
+            if ask_store promql "$database" "count by (host_name) ($selector)" "the signal $selector"; then
               jq -c --arg selector "$selector" \
                 '{selector: $selector, hosts: [.data.result[].metric.host_name // empty]}' \
                 "$work/body" >> "$work/presence.jsonl"
@@ -294,12 +357,39 @@ let
                 continue
               fi
             fi
-            if ask_store "$language" "$database" "$expr"; then
+            if ask_store "$language" "$database" "$expr" "$alert"; then
               jq -c --arg alert "$alert" \
                 '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
                 "$work/body" >> "$work/results.jsonl"
+              if jq -e 'has("goesOn")' <<< "$rule" > /dev/null; then
+                more=$(jq '.data.result | length' "$work/body")
+                if ask_store "$language" "$database" "$(jq -r .goesOn <<< "$rule")" "$alert"; then
+                  jq -c --arg alert "$alert" '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
+                    "$work/body" | tee -a "$work/goes-on.jsonl" > "$work/met"
+                  if [ "$((more + $(jq '.result | length' "$work/met")))" -gt 0 ]; then
+                    describe "$rule"
+                  fi
+                fi
+                continue
+              fi
+              tell_now=$(jq -r '.tellNow // empty' <<< "$rule")
+              if [ -n "$tell_now" ] && jq -e '.data.result != []' "$work/body" > /dev/null \
+                && ask_store "$language" "$database" "$tell_now" "$alert"; then
+                jq -c --arg alert "$alert" '{alert: $alert, labels: [.data.result[].metric]}' \
+                  "$work/body" >> "$work/tell-now.jsonl"
+              fi
             fi
           done < <(jq -c '.rules[] | select(has("expr"))' "$config")
+
+          if [ -s "$state_file" ] && jq -e 'any(.instances[]; .audience == "agents" and .phase == "firing" and .recorded != true)' \
+            "$state_file" > /dev/null; then
+            if [[ " $failed_databases" != *" devloop "* ]] \
+              && query sql devloop "$(setting recordedQuery)" "the open alerts for agents"; then
+              jq -c '[.data.result[] | .metric + {ts: (.value[1] | tonumber)}]' "$work/body" > "$work/recorded.json"
+            else
+              echo null > "$work/recorded.json"
+            fi
+          fi
 
           while IFS= read -r host; do
             if ! [[ "$host" =~ ^[A-Za-z0-9._-]+$ ]]; then
@@ -311,7 +401,7 @@ let
               label=$(jq -r '.label // ""' <<< "$attr")
               attr_query=$(jq -r .query <<< "$attr")
               database=$(jq -r .database <<< "$attr")
-              if ask_store promql "$database" "''${attr_query//<host>/$host}"; then
+              if ask_store promql "$database" "''${attr_query//<host>/$host}" "the attribution of $host"; then
                 jq -c --arg host "$host" --arg name "$name" --arg label "$label" \
                   '{host: $host, name: $name, label: $label, result: .data.result}' \
                   "$work/body" >> "$work/attribution.jsonl"
@@ -345,6 +435,11 @@ let
           --slurpfile presence "$work/presence.jsonl" \
           --slurpfile results "$work/results.jsonl" \
           --slurpfile windows "$work/windows.jsonl" \
+          --slurpfile tellNow "$work/tell-now.jsonl" \
+          --slurpfile recorded "$work/recorded.json" \
+          --slurpfile goesOn "$work/goes-on.jsonl" \
+          --slurpfile fireNow "$work/fire-now.jsonl" \
+          --slurpfile said "$work/said.jsonl" \
           --slurpfile attribution "$work/attribution.jsonl" \
           --slurpfile failed "$work/failed.json" '
           def mb: (tonumber / 1000000 | floor | tostring) + " MB";
@@ -353,6 +448,11 @@ let
             presence: ($presence | map({key: .selector, value: .hosts}) | from_entries),
             reporting: ([$presence[] | select(.selector == "system_memory_usage_bytes") | .hosts[]] | unique),
             results: ($results | map({key: .alert, value: .result}) | from_entries),
+            tellNow: ($tellNow | map({key: .alert, value: .labels}) | from_entries),
+            recorded: $recorded[0],
+            goesOn: ($goesOn | map({key: .alert, value: .result}) | from_entries),
+            fireNow: ($fireNow | map({key: .alert, value: .result}) | from_entries),
+            said: ($said | group_by(.alert) | map({key: .[0].alert, value: (map({key: .host, value: .text}) | from_entries)}) | from_entries),
             windows: ($windows | map({key: .alert, value: .inside}) | from_entries),
             attribution: ($attribution | group_by(.host) | map({
               key: .[0].host,
@@ -383,8 +483,12 @@ let
 
         # The transitions follow the state that holds them and precede every
         # post, so a failed post cannot lose one; a run killed between the
-        # state and this append does.
-        jq -c '.events[]' "$work/result.json" >> "$(setting transitionFile)"
+        # state and this append does. A failed append fails the run at its
+        # end, after its posts.
+        unwritten=
+        if ! jq -c '.events[]' "$work/result.json" >> "$(setting transitionFile)"; then
+          unwritten=1
+        fi
 
         if ! ${ntfySend} "ok $now" "$heartbeat_topic" -H "Priority: min"; then
           # The file holds when a heartbeat was last accepted, or first failed
@@ -399,22 +503,63 @@ let
         fi
         echo "$now" > "$heartbeat_file"
 
+        sent=
+        refused=
+        left=
         while IFS= read -r post; do
           if [ "$SECONDS" -ge "$post_deadline" ]; then
-            echo "fleet-alert: post deadline of ''${post_deadline}s reached; unposted transitions stay pending" >&2
-            exit 1
+            echo "fleet-alert: post deadline of ''${post_deadline}s reached; the rest waits for the next run" >&2
+            left=1
+            break
           fi
-          if ! ${ntfySend} "$(jq -r .message <<< "$post")" "$(jq -r .topic <<< "$post")" \
-            -H "Title: $(jq -r .title <<< "$post")" -H "Priority: $(jq -r .priority <<< "$post")"; then
-            printf 'fleet-alert: post failed: %s\n' "$(jq -r .title <<< "$post")" >&2
-            exit 1
+          title=$(jq -r .title <<< "$post")
+          if status=$(${ntfySend} "$(jq -r .message <<< "$post")" "$(jq -r .topic <<< "$post")" \
+            -H "Title: $title" -H "Priority: $(jq -r .priority <<< "$post")" -o /dev/null -w '%{http_code}'); then
+            jq -c -L "$jqlib" --argjson post "$post" 'include "transition"; told_events($post)[]' "$state_file" >> "$work/told.jsonl"
+            jq -L "$jqlib" --argjson post "$post" 'include "transition"; mark_posted($post)' "$state_file" | save_state
+            sent=1
+            continue
           fi
-          jq -L "$jqlib" --argjson post "$post" 'include "transition"; mark_posted($post)' "$state_file" | save_state
+          # The rules' names and not the title, which holds labels.
+          names=$(jq -r '[.key.ids[] | . as $id | try fromjson[0] catch $id] | unique | join(", ")' <<< "$post")
+          printf 'fleet-alert: the post of %s failed (HTTP %s)\n' "$names" "''${status:-none}" >&2
+          case "$status" in
+            429)
+              left=1
+              break
+              ;;
+            4??)
+              refused=1
+              jq -L "$jqlib" --argjson post "$post" 'include "transition"; mark_refused($post)' "$state_file" | save_state
+              ;;
+            *) left=1 ;;
+          esac
         done < <(jq -c '.posts[]' "$work/result.json")
+        # A run killed before this line loses only the `told` records; the
+        # `resolved` record of the same alert has that time as well.
+        if ! cat "$work/told.jsonl" >> "$(setting transitionFile)"; then
+          unwritten=1
+        fi
 
         if [ "$store_errors" != '[]' ]; then
           printf 'fleet-alert: the store did not answer queries on %s; the instances on them are frozen\n' \
             "$(jq -r 'join(", ")' <<< "$store_errors")" >&2
+        fi
+        if [ -n "$left" ] && [ -z "$sent" ]; then
+          [ -s "$waiting_file" ] || echo "$now" > "$waiting_file"
+          waited=$((now - $(< "$waiting_file")))
+          echo "fleet-alert: posts have waited for ''${waited}s" >&2
+          if [ "$waited" -ge "$heartbeat_grace" ]; then
+            exit 1
+          fi
+        else
+          rm -f "$waiting_file"
+        fi
+        if [ -n "$unwritten" ]; then
+          echo "fleet-alert: the transition file could not be written" >&2
+        fi
+        if [ -n "$refused$unwritten" ]; then
+          exit 1
         fi
       '';
     };
@@ -650,7 +795,10 @@ let
           [ -n "$post" ] || continue
           ${ntfySend} "$(jq -r .message <<< "$post")" "$(jq -r .topic <<< "$post")" \
             -H "Title: $(jq -r .title <<< "$post")" \
-            -H "Priority: $(jq -r .priority <<< "$post")"
+            -H "Priority: $(jq -r .priority <<< "$post")" || {
+            echo "fleet-deadman: post failed: $(jq -r .title <<< "$post")" >&2
+            exit 1
+          }
           state=$(jq -c -L "$jqlib" --argjson post "$post" 'include "transition"; mark_posted($post)' <<< "$state")
           write_state
         done <<< "$(jq -c '.posts[]' <<< "$result")"
@@ -781,6 +929,7 @@ in
               heartbeatGraceSec = 180;
               transitionFile = flakeLib.devloopCollection.alertTransitionFile;
               failedLog = "/var/lib/observability-notify/failed.log";
+              inherit (rendered) recordedQuery;
               rules = builtins.fromJSON rendered.json;
             }
           )
@@ -960,6 +1109,9 @@ in
               "greptimedb-schema.service"
               "zerotierone.service"
             ];
+            # A switch would otherwise stop the run in progress and so fail
+            # it. The timer's next run has the new unit.
+            restartIfChanged = false;
             environment = {
               FLEET_ALERT_CONFIG = "${evaluatorConfig}";
               NTFY_TOKEN_FILE = "%d/alerter-token";
@@ -1073,6 +1225,8 @@ in
               "caddy.service"
               "zerotierone.service"
             ];
+            # As the evaluator's: a switch lets the run in progress end.
+            restartIfChanged = false;
             environment = {
               FLEET_DEADMAN_CONFIG = "${deadmanConfig}";
               NTFY_TOKEN_FILE = "%d/alerter-token";

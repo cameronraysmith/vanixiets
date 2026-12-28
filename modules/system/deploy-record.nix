@@ -37,6 +37,12 @@
 # rendered activation relinks /run/current-system, and on darwin unless no
 # command runs between the record and the relink;
 # checks.x86_64-linux.deploy-record-order runs that judge over fixtures.
+#
+# The helper refuses a line of a form no program here writes, and a refused
+# line fails the activation: NixOS goes on and ends with a failed activation
+# script, nix-darwin stops before it relinks /run/current-system. Of what this
+# script writes the helper judges the host name alone, so a name it refuses
+# fails the evaluation.
 { config, lib, ... }:
 let
   deployRecordScript =
@@ -48,43 +54,47 @@ let
       profile ? "/nix/var/nix/profiles/system",
       append ? lib.getExe pkgs.deploy-record-append,
     }:
-    lib.getExe (
-      pkgs.writeShellApplication {
-        name = "deploy-record-${hostName}";
-        runtimeInputs = [ pkgs.coreutils ];
-        text = ''
-          closure=$1
-          host=${lib.escapeShellArg hostName}
-          current=${lib.escapeShellArg currentSystem}
-          profile=${lib.escapeShellArg profile}
-          # A second argument is the previous system read earlier by the
-          # caller, empty when there was none (darwin, F86).
-          if [ "$#" -ge 2 ]; then
-            previous=$2
-          elif [ -e "$current" ]; then
-            previous=$(readlink -f "$current")
-          else
-            previous=
-          fi
-          generation=
-          name=$(basename "$profile")
-          link=$(readlink "$profile" 2>/dev/null) || link=
-          if [[ ''${link##*/} =~ ^''${name}-([0-9]+)-link$ ]] &&
-            [ "$(readlink -f "$profile")" = "$(readlink -f "$closure")" ]; then
-            generation=''${BASH_REMATCH[1]}
-          fi
-          line=$(printf '{"host":"%s","kind":"activation","closure":"%s"' "$host" "$closure")
-          if [ -n "$previous" ]; then
-            line+=$(printf ',"previous_closure":"%s"' "$previous")
-          fi
-          if [ -n "$generation" ]; then
-            line+=$(printf ',"generation":"%s"' "$generation")
-          fi
-          line+='}'
-          exec ${append} --file ${lib.escapeShellArg file} "$line"
-        '';
-      }
-    );
+    lib.throwIf
+      (builtins.match (import ../../pkgs/by-name/deploy-record-append/host-form.nix) hostName == null)
+      "deploy-record: deploy-record-append refuses the host name `${hostName}`, which would fail every activation"
+      lib.getExe
+      (
+        pkgs.writeShellApplication {
+          name = "deploy-record-${hostName}";
+          runtimeInputs = [ pkgs.coreutils ];
+          text = ''
+            closure=$1
+            host=${lib.escapeShellArg hostName}
+            current=${lib.escapeShellArg currentSystem}
+            profile=${lib.escapeShellArg profile}
+            # A second argument is the previous system read earlier by the
+            # caller, empty when there was none (darwin, F86).
+            if [ "$#" -ge 2 ]; then
+              previous=$2
+            elif [ -e "$current" ]; then
+              previous=$(readlink -f "$current")
+            else
+              previous=
+            fi
+            generation=
+            name=$(basename "$profile")
+            link=$(readlink "$profile" 2>/dev/null) || link=
+            if [[ ''${link##*/} =~ ^''${name}-([0-9]+)-link$ ]] &&
+              [ "$(readlink -f "$profile")" = "$(readlink -f "$closure")" ]; then
+              generation=''${BASH_REMATCH[1]}
+            fi
+            line=$(printf '{"host":"%s","kind":"activation","closure":"%s"' "$host" "$closure")
+            if [ -n "$previous" ]; then
+              line+=$(printf ',"previous_closure":"%s"' "$previous")
+            fi
+            if [ -n "$generation" ]; then
+              line+=$(printf ',"generation":"%s"' "$generation")
+            fi
+            line+='}'
+            exec ${append} --file ${lib.escapeShellArg file} "$line"
+          '';
+        }
+      );
 
   # jq -rn: the closure of the newest line carrying one, or "" without one.
   newestClosure = ''reduce inputs as $l (""; if ($l | type) == "object" and ($l.closure | type) == "string" then $l.closure else . end)'';

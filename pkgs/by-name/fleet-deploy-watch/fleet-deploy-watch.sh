@@ -28,8 +28,12 @@
 # from is put back where it was, if it moved, and the system it ran is
 # activated, which also writes a deploy record, without becoming the system
 # it starts from; the two differ after a push that was confirmed, found
-# unhealthy and left running. A system that never changes ends the watcher
-# without action. The confirmation ends it whenever it arrives, during the
+# unhealthy and left running. The new system's own switch can still run then,
+# since it goes on after it relinked the running system, and a second one dies
+# at once: each step waits for it, up to <returnWait> seconds for the whole
+# return. The host counts as returned when it runs and starts from what it did
+# before and that switch did not end badly; a unit that failed in it does not
+# count. A system that never changes ends the watcher without action. The confirmation ends it whenever it arrives, during the
 # activation wait too, so a deploy of the running closure does not leave
 # the watcher loaded for <activation-wait> seconds (F90).
 #
@@ -37,8 +41,10 @@
 # `--confirm`, or `--reject`, which returns the host at once. The first of
 # them and the window's end wins (<dir>/<id>.verdict). Given <line>, a JSON
 # object, the watcher appends it with `kind` and `reason` when it returns,
-# and once the host is back posts it at high priority as
-# /etc/fleet-converge/post.json says, where that file exists.
+# and once the return has ended posts it as /etc/fleet-converge/post.json says,
+# where that file exists: at high priority when the host is back, at urgent
+# priority, with what the host runs, when it is not. The line says that the
+# release was rejected and why, not that the host returned.
 #
 # No `set -e`: the watcher unloads its own job on every path (finish) and
 # never exits early on error.
@@ -47,13 +53,20 @@
 # writes) and FLEET_DEPLOY_WATCH_OS (in place of `uname -s`) exist for
 # checks.x86_64-linux.fleet-deploy-watch only. sudo, launchd and systemd-run
 # start the watcher with neither set.
-# FLEET_DEPLOY_WATCH_UID (in place of `id -u`) is for the checks too.
+# FLEET_DEPLOY_WATCH_UID (in place of `id -u`) and
+# FLEET_DEPLOY_WATCH_RETURN_WAIT (in place of returnWait) are for the checks too.
 set -u
 
 running=${FLEET_DEPLOY_WATCH_RUNNING:-} startup=${FLEET_DEPLOY_WATCH_STARTUP:-}
 root=${FLEET_DEPLOY_WATCH_ROOT:-}
 job=$root/etc/fleet-deploy-watch
 domain='' label=''
+# Longer than the 15 minutes the longest bounded unit start of the fleet may
+# take, so an ordinary slow switch ends first; one that hangs does not hold
+# the return for ever.
+returnWait=${FLEET_DEPLOY_WATCH_RETURN_WAIT:-1200}
+# What switch-to-configuration ends with when a unit failed in the switch.
+unitsFailed=4
 
 if [ "${FLEET_DEPLOY_WATCH_OS:-$(uname -s)}" = Darwin ]; then
   dir=$root/var/run/fleet-deploy
@@ -194,16 +207,19 @@ record() {
 }
 
 # announce [stayed]: the rejected line's one post, tried up to three times,
-# after the host is back so a post cannot delay the rollback; `stayed` for a
-# host the release never changed.
+# after the return so a post cannot delay it; `stayed` for a host the release
+# never changed. back sets $left and $state for a host that did not return.
 announce() {
+  local priority=high verb="rejected" did=${left:-returned to its previous system}
   [ -n "$rejected" ] && [ -r "$root/etc/fleet-converge/post.json" ] || return 0
   post=$(cat "$root/etc/fleet-converge/post.json")
-  title=$(jq -r '"\(.host) rejected main \((.commit // "?")[:12])"' <<<"$rejected")
-  message=$(jq -r --arg did "$([ "${1:-}" = stayed ] && echo "kept its system" || echo "returned to its previous system")" '"\(.host) \($did) and will not take main \((.commit // "?")[:12]) (deploy \(.rejected[:12])) again: \(.reason). A later commit that fixes this converges. Details: /var/log/deploy-record.jsonl and the rollback watcher'"'"'s log on \(.host)."' <<<"$rejected")
+  [ "${1:-}" != stayed ] || did="kept its system"
+  [ -z "$left" ] || priority=urgent verb="is NOT back from"
+  title=$(jq -r --arg verb "$verb" '"\(.host) \($verb) main \((.commit // "?")[:12])"' <<<"$rejected")
+  message=$(jq -r --arg did "$did" --arg state "$state" '"\(.host) \($did) and will not take main \((.commit // "?")[:12]) (deploy \(.rejected[:12])) again: \(.reason). \($state)A later commit that fixes this converges. Details: /var/log/deploy-record.jsonl and the rollback watcher'"'"'s log on \(.host)."' <<<"$rejected")
   for attempt in 1 2 3; do
     if NTFY_TOKEN_FILE=$(jq -r .tokenFile <<<"$post") "$(jq -r .command <<<"$post")" \
-      "$message" "$(jq -r .topic <<<"$post")" -H "Priority: high" -H "Title: $title"; then
+      "$message" "$(jq -r .topic <<<"$post")" -H "Priority: $priority" -H "Title: $title"; then
       echo "fleet-deploy-watch $id: posted the rejection"
       return 0
     fi
@@ -215,25 +231,75 @@ announce() {
 current() { readlink -f "$root/run/current-system"; }
 starts() { readlink -f "$root/nix/var/nix/profiles/system"; }
 
+# turn <switch-to-configuration> <action>: its status, once no other switch
+# runs, and again while another one took the lock first, until $returnBy.
+turn() {
+  while :; do
+    while switching; do
+      [ "$SECONDS" -lt "$returnBy" ] || {
+        echo "fleet-deploy-watch $id: another switch still runs after ${returnWait}s; $1 $2 not run"
+        return 1
+      }
+      sleep 1
+    done
+    "$@" >"$dir/.switch" 2>&1
+    status=$?
+    cat "$dir/.switch"
+    if [ "$status" = 0 ] || ! grep -qxF "Could not acquire lock" "$dir/.switch" || [ "$SECONDS" -ge "$returnBy" ]; then
+      return "$status"
+    fi
+    sleep 1
+  done
+}
+
 # The start-up system first, so a host that restarts during the return
-# already starts from the right one. That step has no bound, on purpose: a
-# return cut half way would leave the host on neither system. readlink -f of a
-# profile that does not exist prints the profile's own path, which no system
-# can be put back to.
+# already starts from the right one. A switch once started has no bound, on
+# purpose: a return cut half way would leave the host on neither system.
+# readlink -f of a profile that does not exist prints the profile's own path,
+# which no system can be put back to.
+left='' state=''
 back() {
+  local restart="A restart starts $startup." partly='' now switched
+  returnBy=$((SECONDS + returnWait))
   if [ "$(starts)" = "$startup" ]; then
     echo "fleet-deploy-watch $id: the host still starts from $startup"
   elif [ "$startup" = "$root/nix/var/nix/profiles/system" ]; then
     echo "fleet-deploy-watch $id: the host had no system profile when this watcher was armed; the one it has now stays"
+    restart="A restart starts $(starts)."
   else
     echo "fleet-deploy-watch $id: putting the system the host starts from back to $startup"
-    nix-env -p "$root/nix/var/nix/profiles/system" --set "$startup"
-    [ -n "$domain" ] || "$startup/bin/switch-to-configuration" boot
+    { nix-env -p "$root/nix/var/nix/profiles/system" --set "$startup" &&
+      { [ -n "$domain" ] || turn "$startup/bin/switch-to-configuration" boot; }; } || {
+      left="could not put its start-up system back"
+      restart="What a restart starts is not certain; it should be $startup."
+    }
   fi
+  # A switch relinks the running system before it has moved the units, so the
+  # link alone does not show a return. Its status does, except that a unit that
+  # failed is no fault of the return; that status also replaces the one of a
+  # failed activation script, which the output still names.
   if [ -n "$domain" ]; then
     "$before/activate"
+    switched=$?
   else
-    "$before/bin/switch-to-configuration" test
+    turn "$before/bin/switch-to-configuration" test
+    switched=$?
+    if [ "$switched" = "$unitsFailed" ] && ! grep -qxF "Failed to run activate script" "$dir/.switch"; then
+      switched=0
+    fi
+  fi
+  now=$(current)
+  if [ "$now" != "$before" ]; then
+    left="did NOT return to its previous system"
+  elif [ "$switched" != 0 ]; then
+    left="is back on its previous system only in part"
+    partly="The switch back did not end well (status $switched), so some units may still be the release's. "
+  fi
+  if [ -n "$left" ]; then
+    state="It runs $now. $partly$restart "
+    echo "fleet-deploy-watch $id: the host $left. $state"
+  else
+    echo "fleet-deploy-watch $id: returned to $before"
   fi
 }
 

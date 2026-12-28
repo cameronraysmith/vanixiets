@@ -109,7 +109,7 @@ Before it arms the rollback watcher, `fleet-deploy-request` SHALL compare the pu
 
 `fleet-deploy-request` SHALL activate the commit's system without `clan machines update` and without sending the target any file of the repository's secrets. On a NixOS target it SHALL, as root, run `nix-store --realise <toplevel>` and then `<toplevel>/bin/switch-to-configuration test` in a transient systemd unit. On a darwin target it SHALL `nix copy` the commit's source to the target and run `sudo /run/current-system/sw/bin/darwin-rebuild switch --flake <source>#<m>` there.
 
-**Not built**: the NixOS step. As built on 2026-12-23 it sets the system profile and runs `switch-to-configuration boot` before `switch`, which makes the deployed system the start-up system before the target is confirmed. Task 8.5 replaces that with the step above and the requirement that follows. The darwin step sets the start-up profile too; Macs are not deployed, and its order is settled before `deploysDarwin` is turned on.
+**Darwin**: the darwin step sets the start-up profile as it activates; Macs are not deployed, and its order is settled before `deploysDarwin` is turned on.
 
 #### Scenario: a deployer with no age identity deploys in the VM test
 - **WHEN** the VM test moves every age identity out of `/var/lib/fleet-deployer/keys` and requests a deploy of a configuration with a unit that reads a sops secret
@@ -225,7 +225,7 @@ Before it deploys, `fleet-deploy-request` SHALL arm the watcher with one command
 
 **Arguments**: both pass `<id> <activationWait> <confirmWindow>` with the two systems; how the systems are passed is task 8.6's to settle.
 
-**Not built**: reading the two systems in the arming command, and stopping no watcher. As built the deployer reads the running system earlier over a connection of its own, the watcher records `/run/current-system` itself once it has started, and the arming stops every unit named `fleet-deploy-watch-*`. Decided on 2026-12-23; tasks 8.6 and 8.7.
+**Built**: on 2026-12-23 (tasks 8.6 and 8.7).
 
 **Waits first**: a deploy waits while another rollback watcher runs on the target, and ends busy when one outlasts the wait (`converge-fleet-to-main-by-pull`, `The gate and the deployer exclude each other on a host`).
 
@@ -245,7 +245,9 @@ Before it deploys, `fleet-deploy-request` SHALL arm the watcher with one command
 
 The watcher SHALL wait up to `activationWait` seconds for `/run/current-system` to differ from the running system it was armed with, and then up to `confirmWindow` seconds for `/run/fleet-deploy/<id>.confirmed` (`/var/run/fleet-deploy/` on darwin), ending as soon as that file exists. When it is absent, it SHALL put the running system and the start-up system back, each to the one it was armed with, and SHALL NOT make the first the second. It SHALL unload its own launchd job on every path.
 
-**Not built**: the two systems. As built the watcher has one, reads it for itself after starting, and returns by setting the system profile to it and activating it with `switch`, which makes it the start-up system. A model of the design found the order in which that makes an unhealthy push the start-up system. Task 8.6.
+On NixOS it SHALL start each switch of the return only once no other switch holds `/run/nixos/switch-to-configuration.lock`, read without taking it, and SHALL repeat one that lost the lock to another, for at most 1,200 s in all. It SHALL report the target as returned only when the target runs the system it was armed with, the start-up system was put back, and the switch ended well. A switch ended well when it ended with 0, or with the status for a failed unit without naming a failed activation script. When it does not report the target as returned, it SHALL say what of the return is missing and what the target runs, and, where that is certain, what a restart starts.
+
+**Built**: the two systems on 2026-12-23 (task 8.6). A watcher given neither, as an older deployer arms it, reads both itself once it has started; one given only one refuses to start.
 
 #### Scenario: the confirm never arrives in the VM test
 - **WHEN** the VM test deploys a closure whose firewall drops the deployer's SSH
@@ -258,6 +260,14 @@ The watcher SHALL wait up to `activationWait` seconds for `/run/current-system` 
 #### Scenario: a return on a host that runs one system and starts from another
 - **WHEN** the same check arms a watcher with running system U and start-up system P, a third system is activated, and no confirmation arrives
 - **THEN** the fixture runs U again and still starts from P; a mutant that sets the start-up system to U fails the case
+
+#### Scenario: a return while the deployed system's switch still runs
+- **WHEN** the same check ends a watcher's window while another switch holds the lock, frees it later, has another switch take it just before the watcher's own, and in a further case never frees it
+- **THEN** the first two return the fixture once the lock is free and report the return. The last ends after its bound, reports that the fixture did not return and what it runs, and no post or log line claims a return. A lock on the same inode of another filesystem holds nothing up. Mutants that do not wait, do not repeat, do not read the result, or compare the inode alone fail their case
+
+#### Scenario: a return whose switch ends with a status
+- **WHEN** the same check returns four fixtures. The switch of the first brings the old system back and ends with status 4. The switch of the second brings it back and dies. The switch of the third ends with 4 after a failed activation script. The switch of the last fails and leaves the running system as it is
+- **THEN** the first is reported as returned, the next two as back only in part, and the last as not returned
 
 ### Requirement: The deployer arms and switches only while no other activation runs
 
@@ -275,7 +285,7 @@ The command with which `fleet-deploy-request` activates SHALL take the deploy re
 
 **Reason**: a restart of the target between the arming and the activation ends the watcher, a transient unit, and the deployer as built then activates with nothing to return the target; a model of the design found that order. And a deployer that is only slow can have its hold released on the host by a person who takes it for dead and then deploys by hand (`converge-fleet-to-main-by-pull` D6); without the second check both would activate. Once the activation is started, a hand deploy finds the watcher running and waits.
 
-**Not built**: task 8.5. A request that ends here releases its own hold when it is still active.
+**Built**: task 8.5. A request that ends here releases its own hold when it is still active.
 
 #### Scenario: the target restarts between the arming and the activation
 - **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target on which the request's watcher no longer runs when the activation command arrives
@@ -289,7 +299,7 @@ The command with which `fleet-deploy-request` activates SHALL take the deploy re
 
 When `fleet-deploy-request` finds on the target a watcher unit that ended failed, its first message to the requester SHALL say so and name the unit, since the return that watcher was making may not have completed. It SHALL clear such a unit and SHALL NOT stop a watcher that runs.
 
-**Not built**: task 8.7. As built the deployer stops and clears every unit named `fleet-deploy-watch-*` without a word.
+**Built**: task 8.7.
 
 #### Scenario: a failed watcher unit on the target
 - **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target that holds a watcher unit in the failed state
@@ -307,7 +317,7 @@ Every darwin target's configuration SHALL declare the watcher's job in launchd's
 
 `fleet-deploy-request` SHALL confirm with `fleet-deploy-watch --confirm <id>` on the target as soon as SSH answers after the settle period, and SHALL stop the watcher when the deploy command fails. When the confirmation fails or is refused, it SHALL read the target's `/run/current-system` until `confirmWindow + rollbackGrace` seconds have passed. It SHALL end with status 8 only once the target runs the previous closure, and with status 9 otherwise.
 
-**Not built**: confirming through `--confirm`. As built the deployer creates `<dir>/<id>.confirmed` over SSH, which cannot be refused: it succeeds even when the watcher's window has just ended and the watcher is returning the host. Task 8.5.
+**Built**: task 8.5. A confirmation file created over SSH could not be refused: that succeeds even when the watcher's window has just ended and the watcher is returning the host.
 
 **Older watcher**: a target whose running watcher has no `--confirm` fails the confirmation, which is read as failed and never as accepted. Task 8.5 reads each target's watcher before it lands.
 

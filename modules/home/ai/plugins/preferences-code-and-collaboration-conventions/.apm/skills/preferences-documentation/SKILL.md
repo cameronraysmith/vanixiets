@@ -27,6 +27,18 @@ Taken together, a project's texts answer four questions in this order, from the 
 - **Test each part by the motive it serves.** A part that serves none lacks its reason in the text, or does not belong in it.
 - **Take each motive from the requirements and the decision records.** Where they say what the project does and not why, the reason is missing: ask the person who decided, and never write one afterwards to fit. If nobody can tell, say that the reason is not recorded.
 
+## How a README, a chapter or a specification is made
+
+This order is for a text that is new or written anew, and its length follows from what its reader must be able to do.
+When the source changes, whoever changes it changes the sentences that it made wrong, and no others.
+
+1. A fresh session writes it from the source (the code, or for a specification the requirements and decisions it rests on), not from the present text. A fresh session has seen neither the work that built the thing nor the present text; a subagent given only the brief and the source qualifies. The session that built the thing takes its own names and assumptions for known, and it repeats the wording it has read and written for hours, the present text included.
+2. The brief names the reader: what they know, what they do not know, and what they must be able to say or do afterwards.
+3. A pattern or a term is named only where the source implements it, and the text says where the source departs from it.
+4. Those who know the source check the facts and send corrections. They rewrite no sentence.
+5. A test reader reads the text alone (`preferences-prose-clarity`, "The check"), and the writer mends what it reports.
+6. Nobody polishes the text afterwards: a pass for style changes sentences whose facts and reader have been checked, and nobody checks them again.
+
 ## Location
 
 - Most repositories keep active documentation in `docs/`; some also have a `site/`, `website/` or `nbs/`.

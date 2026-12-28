@@ -34,11 +34,19 @@
 #     from a caller that bypasses nginx, and the strip works on its own;
 #   - /metrics is 404 through nginx and 200 directly;
 #   - /api/config serves the module's frontend.information, the home page text;
-#   - the fleet-convergence view's servers table reads as expected for a host
-#     per case, before the first release too, and the change-flow view links to
-#     it;
-#   - the dev-loop view's old address redirects to the change-flow view with
-#     its query string.
+#   - over empty devloop tables, and over hours in which nothing merged, the
+#     delivery view's tables and tiles say unknown or none, and never a 0;
+#   - each delivery query returns the rows worked out for the fixture, and
+#     each mutant changes them;
+#   - the host-health view's numbers and its table of failed services say what
+#     the written series say, and not that nothing is known;
+#   - the object-storage view's costs and growth are those worked out from the
+#     written usage, and a poll that found nothing does not empty a bucket;
+#   - over the host-deployments view's empty tables its panels say unknown or
+#     nothing, and never a 0; each query returns the rows worked out for a
+#     server of each kind, and each mutant changes them;
+#   - the old address of each renamed view redirects to its new one with its
+#     query string.
 #
 # What it does not establish: Kanidm's refusal and admission, TLS and ACME,
 # R2 storage, OOM behaviour (a container shares the host's kernel), or that
@@ -89,17 +97,16 @@
             # Case 14 runs every query of these views against the data the
             # test writes.
             queryChecked = [
-              "change-flow"
-              "fleet-convergence"
-              "fleet-hosts"
+              "delivery"
+              "host-deployments"
+              "host-health"
+              "object-storage"
               "omnigraph"
             ];
             # The views case 14 does not run, each with its reason. A
             # provisioned view in neither list fails evaluation, so a new view
             # is placed by a decision rather than passing unchecked.
-            notQueryChecked = {
-              r2-usage = "its vanixiets_r2_* series are not emitted by this test";
-            };
+            notQueryChecked = { };
             placed = queryChecked ++ lib.attrNames notQueryChecked;
             unplaced = lib.subtractLists placed provisionedNames;
             unprovisioned = lib.subtractLists provisionedNames placed;
@@ -109,67 +116,39 @@
                 lib.filter (d: lib.elem d.metadata.name queryChecked) provisioned
               )
             );
-            # The rows each change-flow query returns over the fixture; a
+            # The rows each delivery query returns over the fixture; a
             # query without an entry, or an entry without a query, fails
             # evaluation.
-            changeFlowExpected = lib.importJSON ./perses-greptimedb-fixture/change-flow-expected.json;
-            changeFlowQueries = lib.concatLists (
+            deliveryExpected = lib.importJSON ./perses-greptimedb-fixture/delivery-expected.json;
+            deliveryQueries = lib.concatLists (
               lib.mapAttrsToList (
                 panel: p: lib.imap0 (i: _: "${panel}/${toString i}") p.spec.queries
-              ) dashboards.change-flow.spec.panels
+              ) dashboards.delivery.spec.panels
             );
-            unexpected = lib.subtractLists (lib.attrNames changeFlowExpected) changeFlowQueries;
-            unqueried = lib.subtractLists changeFlowQueries (lib.attrNames changeFlowExpected);
-            # The servers table's hosts, as committed and over a plan whose
-            # hosts each show one case of the fixture.
-            convergencePlan =
-              self.lib.nixbotBuilds.onlyIn "cameronraysmith/vanixiets" self.lib.fleetConvergence
-              // {
-                inherit (self.lib) machineSystems;
+            unexpected = lib.subtractLists (lib.attrNames deliveryExpected) deliveryQueries;
+            unqueried = lib.subtractLists deliveryQueries (lib.attrNames deliveryExpected);
+            # The host-deployments view's list of servers, as committed and
+            # with the fixture's in its place. hd-watch takes no releases, so
+            # no panel may name it.
+            deploymentServers = lib.mapAttrs (_: self.lib.persesConvergenceHosts) {
+              committed = self.lib.fleetConvergence;
+              fixture = {
+                enrolled = map (name: "hd-${name}") [
+                  "watch"
+                  "back"
+                  "boot"
+                  "laptop"
+                  "late"
+                  "never"
+                  "new"
+                  "other"
+                  "silent"
+                  "turn"
+                ];
+                observeOnly = [ "hd-watch" ];
+                laptops = [ "hd-laptop" ];
               };
-            convergenceFixture = convergencePlan // rec {
-              hosts = [
-                "cv-laptop"
-                "cv-tip"
-                "cv-now"
-                "cv-same"
-                "cv-line"
-                "cv-late"
-                "cv-stray"
-                "cv-held"
-                "cv-push"
-                "cv-key"
-                "cv-rejected"
-                "cv-apart"
-                "cv-watch"
-                "cv-turn"
-              ];
-              enrolled = lib.remove "cv-apart" hosts;
-              observeOnly = [ "cv-watch" ];
-              laptops = [ "cv-laptop" ];
-              machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
             };
-            convergenceHosts = {
-              committed = self.lib.persesConvergenceHosts convergencePlan;
-              fixture = self.lib.persesConvergenceHosts convergenceFixture;
-              switched = self.lib.persesConvergenceHosts (convergenceFixture // moved);
-              switchedPlan = self.lib.persesConvergenceHosts (convergencePlan // moved);
-            };
-            # The servers follow another address and nixbot builds another
-            # repository than the one the older builds are stored under.
-            moved = {
-              sourceSlug = "example/followed";
-              built = {
-                slug = "example/builder";
-                attrPrefix = "member-";
-              };
-              builtBefore = [ convergencePlan.built ];
-            };
-            switchedView = builtins.fromJSON (
-              self.lib.persesViewText (convergencePlan // moved) (
-                builtins.readFile (resourcesDir + "/dashboard-fleet-convergence.json")
-              )
-            );
             committedSql = readJSON resourcesDir "globaldatasource-sql.json";
             openSql = readJSON ./perses-greptimedb "globaldatasource-sql-open.json";
             # Kanidm is absent, so its client is copied from magnetite for the
@@ -211,7 +190,7 @@
           assert lib.assertMsg (unplaced == [ ] && unprovisioned == [ ] && inBoth == [ ])
             "perses-greptimedb: place every provisioned dashboard in exactly one of queryChecked or notQueryChecked (with its reason); unplaced ${builtins.toJSON unplaced}, listed but not provisioned ${builtins.toJSON unprovisioned}, in both ${builtins.toJSON inBoth}";
           assert lib.assertMsg (unexpected == [ ] && unqueried == [ ])
-            "perses-greptimedb: change-flow-expected.json must hold exactly the change-flow view's queries; without an entry ${builtins.toJSON unexpected}, without a query ${builtins.toJSON unqueried}";
+            "perses-greptimedb: delivery-expected.json must hold exactly the delivery view's queries; without an entry ${builtins.toJSON unexpected}, without a query ${builtins.toJSON unqueried}";
           # The bypass control's datasource is the committed SQL datasource
           # without allowHeaders under another name, and nothing else.
           assert lib.assertMsg
@@ -318,7 +297,7 @@
                 };
 
                 # The cases expect the committed views.
-                vanixiets.perses.convergence = convergencePlan;
+                vanixiets.perses.convergence = self.lib.nixbotBuilds.onlyIn "cameronraysmith/vanixiets" self.lib.fleetConvergence;
                 vanixiets.perses.acceptedServingFailures = [
                   "2: native login must be disabled"
                   "3: exactly one OIDC provider must be configured"
@@ -330,16 +309,18 @@
               import datetime as dt
               import json
               import shlex
+              import zoneinfo
 
               VARS = "${vars}"
               DOMAIN = "${domain}"
               PROMOTE = "${lib.concatStringsSep ";" schema.promotedResourceAttributes}"
               DASHBOARDS = json.loads(${builtins.toJSON (builtins.toJSON dashboards)})
-              CV_FRAGMENTS = json.loads(${builtins.toJSON (builtins.toJSON convergenceHosts)})
-              CV_HOSTS = json.loads(${builtins.toJSON (builtins.toJSON convergenceFixture.hosts)})
-              CHANGE_FLOW_EXPECTED = json.loads(${builtins.toJSON (builtins.toJSON changeFlowExpected)})
+              DEPLOYMENT_SERVERS = json.loads(${builtins.toJSON (builtins.toJSON deploymentServers)})
+              DELIVERY_EXPECTED = json.loads(${builtins.toJSON (builtins.toJSON deliveryExpected)})
               # Every fleet dashboard the module provisions, from its resource files.
               PROVISIONED = json.loads(${builtins.toJSON (builtins.toJSON fleetNames)})
+              # Old name to new name of each renamed view.
+              MOVED_VIEWS = json.loads(${builtins.toJSON (builtins.toJSON self.lib.persesMovedViews)})
               # Provisioning runs as Perses starts; the list is complete well
               # within this, and a wrong list fails here, inside the class limit.
               PROVISIONING_WAIT_S = 10
@@ -466,7 +447,9 @@
 
                   An SQL query that bins with date_bin must return at least
                   two rows, one per bin of the devloop fixture's first and
-                  third day, so a query that stops binning fails.
+                  third day, so a query that stops binning fails. A tile's
+                  PromQL query answers -1 when its series are absent, so that
+                  fails as an empty answer does.
                   """
                   now_ms = int(machine.succeed("date +%s").strip()) * 1000
                   failures = []
@@ -475,7 +458,7 @@
                           for query in panel["spec"]["queries"]:
                               plugin = query["spec"]["plugin"]
                               spec = plugin["spec"]
-                              text = spec["query"].replace("$host_name", ".*")
+                              text = spec["query"].replace("$host_name", ".*").replace("$bucket", ".*")
                               text = text.replace("$__from", str(now_ms - 30 * 86400 * 1000))
                               text = text.replace("$__to", str(now_ms + 86400 * 1000))
                               name = spec["datasource"]["name"]
@@ -488,6 +471,7 @@
                                       status == 200
                                       and json.loads(body).get("status") == "success"
                                       and len(json.loads(body)["data"]["result"]) > 0
+                                      and all(s["value"][1] != "-1" for s in json.loads(body)["data"]["result"])
                                   )
                               else:
                                   status, body = curl(
@@ -502,7 +486,7 @@
 
 
               def emit_fleet(host):
-                  """OTLP gauges for every series the fleet-hosts and omnigraph views read, written as collector."""
+                  """OTLP gauges for every series the host-health, object-storage and omnigraph views read, written as collector."""
                   now = int(machine.succeed("date +%s").strip())
                   times = [now - 840 + 30 * i for i in range(29)]
 
@@ -655,34 +639,77 @@
                           ]
                       }
                   )
+                  # r2-usage-poller's series each hour of eight days, since
+                  # the object-storage view looks a week back. One request
+                  # for each name stays under the driver's cap. nix-cache
+                  # holds 190 GB, 197 GB from six days ago, 200 GB for the
+                  # last two days, and 0.4 GB of metadata; the last poll
+                  # found nothing and stored 0. Its class A operations come to
+                  # 2.5 million, 4000 more each hour and 8000 in the last two
+                  # days. archive keeps 10 GB and 5 million class B operations.
+                  # The billing period ends in ten days.
+                  def cache_bytes(ago):
+                      return 0 if ago == 0 else 200e9 if ago <= 48 else 197e9 if ago <= 144 else 190e9
+
+                  def hourly(value, labels):
+                      return [
+                          {"asDouble": float(value(ago)), "timeUnixNano": str((now - 3600 * ago) * 1_000_000_000), "attributes": attrs(labels)}
+                          for ago in range(196, -1, -1)
+                      ]
+
+                  cache, archive = {"bucket": "nix-cache"}, {"bucket": "archive"}
+                  for metrics in (
+                      [metric("vanixiets_r2_bucket_payload_bytes", hourly(cache_bytes, cache) + hourly(lambda ago: 10e9, archive))],
+                      [metric("vanixiets_r2_bucket_metadata_bytes", hourly(lambda ago: 4e8 if ago else 0, cache) + hourly(lambda ago: 0, archive))],
+                      [
+                          metric(
+                              "vanixiets_r2_operations",
+                              hourly(lambda ago: 2.5e6 - 4000 * ago - 4000 * min(ago, 48), {**cache, "class": "A"})
+                              + hourly(lambda ago: 5e6, {**archive, "class": "B"}),
+                          )
+                      ],
+                      [
+                          metric("vanixiets_r2_bucket_objects", series(lambda i: 1000, cache) + series(lambda i: 20, archive)),
+                          metric("vanixiets_r2_bucket_pending_uploads", series(lambda i: 0, cache) + series(lambda i: 0, archive)),
+                          metric("vanixiets_r2_billing_period_start_timestamp_seconds", series(lambda i: now - 20 * 86400)),
+                          metric("vanixiets_r2_billing_period_end_timestamp_seconds", series(lambda i: now + 10 * 86400)),
+                      ],
+                  ):
+                      post({"resourceMetrics": [resource({}, metrics)]})
 
 
-              ${builtins.readFile ./perses-greptimedb-fixture/change_flow.py}
+              ${builtins.readFile ./perses-greptimedb-fixture/delivery.py}
 
 
-              ${builtins.readFile ./perses-greptimedb-fixture/fleet_convergence.py}
-
-
-              # The UTC midnight three days back, set by emit_devloop; the
-              # fixture's hours count from it and the expectation case reads
-              # [BASE, BASE + 3 d).
-              BASE = 0
+              ${builtins.readFile ./perses-greptimedb-fixture/host_deployments.py}
 
 
               def emit_devloop():
-                  """The change-flow fixture into devloop, written as collector."""
-                  global BASE
-                  BASE = (int(machine.succeed("date +%s").strip()) // DAY - 3) * DAY
-                  for statement in change_flow_fixture(BASE):
+                  """The delivery fixture into devloop, written as collector."""
+                  for statement in delivery_fixture(BASE):
                       store_sql(statement, "devloop", netrc="collector")
 
 
-              def change_flow_rows(key, text):
-                  """One change-flow query's rows through greptimedb-sql over [BASE, BASE + 3 d)."""
-                  text = text.replace("$__from", str(BASE * 1000)).replace("$__to", str((BASE + 3 * DAY) * 1000))
-                  status, body = sql(text)
+              def over(text, first, last):
+                  """A query over the range from `first` to `last`, in hours after BASE."""
+                  return text.replace("$__from", str(BASE * 1000 + round(first * 3600000))).replace("$__to", str(BASE * 1000 + round(last * 3600000)))
+
+
+              def delivery_rows(key, text, first=0.0, last=72.0):
+                  """One delivery query's rows through greptimedb-sql."""
+                  status, body = sql(over(text, first, last))
                   assert status == 200, (key, status, body[:300])
                   return json.loads(body)["output"][0]["records"]["rows"]
+
+
+              def queries_of(view):
+                  """The view's SQL queries by <panel>/<index>."""
+                  return {
+                      f"{panel_name}/{index}": query["spec"]["plugin"]["spec"]["query"]
+                      for panel_name, panel in DASHBOARDS[view]["spec"]["panels"].items()
+                      for index, query in enumerate(panel["spec"]["queries"])
+                      if query["spec"]["plugin"]["kind"] == "GreptimeDBTimeSeriesQuery"
+                  }
 
 
               start_all()
@@ -698,8 +725,29 @@
                   timeout=dt.timedelta(minutes=3),
               )
               host = machine.succeed("hostname").strip()
+              # The UTC midnight three days back; the fixture's hours count from
+              # it and the expectation cases read [BASE, BASE + 3 d).
+              BASE = (int(machine.succeed("date +%s").strip()) // DAY - 3) * DAY
               emit_fleet(host)
+
+              with subtest("0: over empty tables the delivery and host-deployments views say that nothing is known"):
+                  end_ms = (BASE + 3 * DAY) * 1000
+                  want = {key: [] for key in queries_of("delivery")}
+                  want |= delivery_without_rows(end_ms, -1.0, "unknown", -1.0, "unknown")
+                  want["build-repositories/0"] = [[0, "unknown", 0, end_ms]]
+                  for key, text in queries_of("delivery").items():
+                      got = store_sql(over(text, 0, 72), "devloop", netrc="perses")["records"]["rows"]
+                      assert rows_equal(got, want[key]), (key, got, want[key])
+                  want = deployments_without_rows(end_ms)
+                  for key, text in deployment_queries().items():
+                      got = store_sql(over(text, 0, 72), "devloop", netrc="perses")["records"]["rows"]
+                      assert rows_equal(got, want[key]), (key, got, want[key])
+                  ok("no chart has a day, and each table and tile says unknown or has no row")
+
               emit_devloop()
+              NOW = int(machine.succeed("date +%s").strip())
+              for statement in deployments_fixture(NOW):
+                  store_sql(statement, "devloop", netrc="collector")
               machine.wait_until_succeeds(
                   f"curl -sf --netrc-file {VARS}/perses.netrc -H 'x-greptime-db-name: fleet' "
                   "--data-urlencode 'query=system_memory_usage_bytes' "
@@ -720,7 +768,8 @@
                   ok(f"fleet lists {assert_provisioned('before the restart')}")
 
               with subtest("4: after a restart a planted view is gone and a sign-in record is kept"):
-                  planted = copy.deepcopy(DASHBOARDS["change-flow"])
+                  # A small view, since Linux caps an argument at 128 KiB.
+                  planted = copy.deepcopy(DASHBOARDS["omnigraph"])
                   planted["metadata"]["name"] = "planted"
                   machine.succeed(
                       "install -d /var/lib/perses/db/dashboards/fleet && "
@@ -752,14 +801,14 @@
               with subtest("5: dashboard writes are refused"):
                   # The path the writes name exists: a read of it answers 200,
                   # so a refusal below is the method's, not a missing route's.
-                  status, text = curl("/api/v1/projects/fleet/dashboards/fleet-hosts")
-                  assert status == 200 and json.loads(text)["metadata"]["name"] == "fleet-hosts", (status, text)
-                  ok("GET /api/v1/projects/fleet/dashboards/fleet-hosts answers 200")
-                  body = shlex.quote(json.dumps(DASHBOARDS["fleet-hosts"]))
+                  status, text = curl("/api/v1/projects/fleet/dashboards/host-health")
+                  assert status == 200 and json.loads(text)["metadata"]["name"] == "host-health", (status, text)
+                  ok("GET /api/v1/projects/fleet/dashboards/host-health answers 200")
+                  body = shlex.quote(json.dumps(DASHBOARDS["host-health"]))
                   for method, path in [
                       ("POST", "/api/v1/projects/fleet/dashboards"),
-                      ("PUT", "/api/v1/projects/fleet/dashboards/fleet-hosts"),
-                      ("DELETE", "/api/v1/projects/fleet/dashboards/fleet-hosts"),
+                      ("PUT", "/api/v1/projects/fleet/dashboards/host-health"),
+                      ("DELETE", "/api/v1/projects/fleet/dashboards/host-health"),
                   ]:
                       status, text = curl(path, "-X", method, "-H", "Content-Type: application/json", raw=f"--data {body}" if method != "DELETE" else "")
                       # Perses under security.readonly answers 405 to every write.
@@ -851,12 +900,13 @@
                   count = sum(len(p["spec"]["queries"]) for v in DASHBOARDS.values() for p in v["spec"]["panels"].values())
                   binned = sum("date_bin(" in q["spec"]["plugin"]["spec"]["query"] for v in DASHBOARDS.values() for p in v["spec"]["panels"].values() for q in p["spec"]["queries"])
                   ok(f"all {count} committed queries succeed, every PromQL query returns series, and each of the {binned} date_bin queries returns two bins")
-                  mutant = copy.deepcopy(DASHBOARDS)
-                  first = mutant["fleet-hosts"]["spec"]["panels"]["memory"]["spec"]["queries"][0]
-                  first["spec"]["plugin"]["spec"]["query"] = "system_memory_usage_bytes_nope"
-                  failures = views_failures({"fleet-hosts": mutant["fleet-hosts"]})
-                  assert len(failures) == 1 and failures[0][2] == "system_memory_usage_bytes_nope", failures
-                  ok("views case rejects the mutant view query")
+                  for panel_name in ("memory", "tile-disks"):
+                      mutant = copy.deepcopy(DASHBOARDS["host-health"])
+                      first = mutant["spec"]["panels"][panel_name]["spec"]["queries"][0]["spec"]["plugin"]["spec"]
+                      first["query"] = first["query"].replace("system_linux_memory_available_bytes", "nope").replace("system_filesystem_usage_bytes", "nope")
+                      failures = views_failures({"host-health": mutant})
+                      assert [f[1] for f in failures] == [panel_name], failures
+                  ok("views case rejects a view with one absent series, in a chart and in a tile")
 
               with subtest("15: the home page carries the configured information"):
                   rendered = json.loads(machine.succeed("cat /run/perses/config.yaml"))["frontend"]["information"]
@@ -864,171 +914,156 @@
                   assert status == 200 and rendered and json.loads(body)["frontend"]["information"] == rendered, (status, body)
                   ok("/api/config serves frontend.information from the rendered configuration")
 
-              with subtest("16: every change-flow query returns its expected rows, and each mutant changes them"):
-                  expected = change_flow_expected(CHANGE_FLOW_EXPECTED, BASE)
-                  queries = {
-                      f"{panel_name}/{index}": query["spec"]["plugin"]["spec"]["query"]
-                      for panel_name, panel in DASHBOARDS["change-flow"]["spec"]["panels"].items()
-                      for index, query in enumerate(panel["spec"]["queries"])
-                  }
+              with subtest("16: every delivery query returns its expected rows, and each mutant changes them"):
+                  end = BASE + 3 * DAY
+                  expected = delivery_expected(DELIVERY_EXPECTED, BASE, end)
+                  queries = queries_of("delivery")
                   broken = attribute_bound_broken(queries)
                   assert broken == [], f"queries reading ci_attribute beyond {ATTRIBUTE_READER} within $__from and $__to: {broken}"
                   ok(f"only {ATTRIBUTE_READER} reads ci_attribute, and only between $__from and $__to")
-                  unbounded = dict(queries, **{ATTRIBUTE_READER: queries[ATTRIBUTE_READER].replace(ATTRIBUTE_BOUND, '"finished_at" >= to_timestamp_millis($__from)')})
+                  unbounded = dict(queries, **{ATTRIBUTE_READER: queries[ATTRIBUTE_READER].replace(ATTRIBUTE_BOUND, '"finished_at" >= to_timestamp_millis($__from)', 1)})
                   assert attribute_bound_broken(unbounded) == [ATTRIBUTE_READER], "mutant unboundedAttributeScan accepted"
-                  reader = dict(queries, **{"queue-wait/4": queries["queue-wait/4"].replace('"devloop"."mq_event"', '"devloop"."ci_attribute"')})
-                  assert attribute_bound_broken(reader) == ["queue-wait/4"], "mutant laneReadsAttributes accepted"
+                  reader = dict(queries, **{"queue-wait/1": queries["queue-wait/1"].replace('"devloop"."mq_event"', '"devloop"."ci_attribute"')})
+                  assert attribute_bound_broken(reader) == ["queue-wait/1"], "mutant laneReadsAttributes accepted"
                   print("mutants unboundedAttributeScan and laneReadsAttributes rejected by the ci_attribute bound")
                   # The classification not yet run: two builds without a
                   # repository, and the ironstar one among them not counted
                   # as ironstar's; build 102 without its number and 108
                   # without its commit, so both fall in the main lane.
-                  skipped = change_flow_rows("build-repositories/0", queries["build-repositories/0"])
+                  skipped = delivery_rows("build-repositories/0", queries["build-repositories/0"])
                   assert not rows_equal(skipped, expected["build-repositories/0"]), skipped
                   print(f"mutant skipClassification rejected: build-repositories/0 returns {skipped}")
-                  skipped = change_flow_rows("ci-failure-ratio/0", queries["ci-failure-ratio/0"])
-                  assert not rows_equal(skipped, expected["ci-failure-ratio/0"]), skipped
-                  print(f"mutant skipLaneClassification rejected: ci-failure-ratio/0 returns {skipped}")
+                  skipped = delivery_rows("ci-failure-ratio/1", queries["ci-failure-ratio/1"])
+                  assert not rows_equal(skipped, expected["ci-failure-ratio/1"]), skipped
+                  print(f"mutant skipLaneClassification rejected: ci-failure-ratio/1 returns {skipped}")
                   print(machine.succeed(f"devloop-classify-builds --password-file {VARS}/admin-password"))
                   differing = {}
                   for key, text in queries.items():
-                      got = change_flow_rows(key, text)
+                      got = delivery_rows(key, text)
                       if not rows_equal(got, expected[key]):
                           differing[key] = {"got": got, "expected": expected[key]}
                   assert differing == {}, json.dumps(differing, indent=1)
-                  ok(f"all {len(queries)} change-flow queries return their expected rows")
-                  for name, (key, old, new) in CHANGE_FLOW_MUTANTS.items():
+                  ok(f"all {len(queries)} delivery queries return their expected rows")
+                  for name, (key, old, new) in DELIVERY_MUTANTS.items():
                       assert old in queries[key], f"mutant {name} finds nothing to replace in {key}"
-                      got = change_flow_rows(key, queries[key].replace(old, new))
+                      got = delivery_rows(key, queries[key].replace(old, new))
                       assert not rows_equal(got, expected[key]), f"mutant {name} accepted: {key} returns {got}"
                       print(f"mutant {name} rejected: {key} returns {got}")
+                  first, last = QUIET_HOURS
+                  quiet = delivery_without_rows(BASE * 1000 + round(last * 3600000), -2.0, "none merged", -2.0, "none")
+                  for key, want in quiet.items():
+                      got = delivery_rows(key, queries[key], first, last)
+                      assert rows_equal(got, want), (key, got, want)
+                  ok("over hours without a merge or a build of this repository the tables and tiles say so")
 
-              with subtest("17: the fleet-convergence view says which release each server runs, which it should, and why"):
-                  now = int(machine.succeed("date +%s"))
-                  view = {
-                      name: panel["spec"]["queries"][0]["spec"]["plugin"]["spec"]["query"]
-                      for name, panel in DASHBOARDS["fleet-convergence"]["spec"]["panels"].items()
+              with subtest("17: the old address of each renamed view redirects to its new one"):
+                  for old, new in MOVED_VIEWS.items():
+                      answer = machine.succeed(
+                          f"curl -sS -o /dev/null -w '%{{http_code}} %{{redirect_url}}' -H 'Host: {DOMAIN}' "
+                          f"'{NGINX}/projects/fleet/dashboards/{old}?start=7d'"
+                      ).strip()
+                      assert answer == f"301 http://{DOMAIN}/projects/fleet/dashboards/{new}?start=7d", answer
+                      ok(f"/projects/fleet/dashboards/{old} answers {answer}")
+
+              with subtest("18: the host-health view counts what the series say"):
+                  panels = DASHBOARDS["host-health"]["spec"]["panels"]
+
+                  def number(text):
+                      status, body = promql("/api/v1/query", text)
+                      assert status == 200, (status, body)
+                      (series,) = json.loads(body)["data"]["result"]
+                      return float(series["value"][1])
+
+                  # The host has 83 % of its memory available, its disk, pool
+                  # and quota are at most 60 % full, and one unit has failed.
+                  tiles = {"tile-memory": 0, "tile-disks": 0, "tile-services": 1, "tile-silent": 0}
+                  texts = {name: panels[name]["spec"]["queries"][0]["spec"]["plugin"]["spec"]["query"] for name in tiles}
+                  got_tiles = {name: number(text) for name, text in texts.items()}
+                  assert got_tiles == tiles, got_tiles
+                  for name, old, new in (
+                      ("tile-memory", "< 0.10", "< 0.90"),
+                      ("tile-disks", "> 0.75", "> 0.50"),
+                      ("tile-services", '"failed"', '"active"'),
+                  ):
+                      assert old in texts[name], f"{name} holds no {old}"
+                      assert number(texts[name].replace(old, new)) != tiles[name], f"mutant of {name} accepted"
+                  now_ms = int(machine.succeed("date +%s").strip()) * 1000
+                  services = queries_of("host-health")["units-failed/0"].replace("$__to", str(now_ms))
+                  status, body = sql(services)
+                  assert status == 200, (status, body[:300])
+                  shown = [row[1:3] for row in json.loads(body)["output"][0]["records"]["rows"]]
+                  assert shown == [["demo-failed.service", host]], shown
+                  ok(f"the tiles read {got_tiles}, and the failed service is named")
+
+              with subtest("19: the object-storage view's costs are those worked out from the usage"):
+                  panels = DASHBOARDS["object-storage"]["spec"]["panels"]
+                  texts = {
+                      name: [q["spec"]["plugin"]["spec"]["query"] for q in panels[name]["spec"]["queries"]]
+                      for name in ("cost", "total", "parts", "expected", "growth")
                   }
-                  servers = view["servers"]
-                  # One host of the fixture is not due yet.
-                  due = CV_FRAGMENTS["fixture"]
-                  assert "('cv-turn', 4, " in due["values"], due
-                  due["values"] = due["values"].replace("('cv-turn', 4, ", "('cv-turn', 8, ")
-                  for part in ("values", "attrs"):
-                      assert CV_FRAGMENTS["committed"][part] in servers, part
-                      servers = servers.replace(CV_FRAGMENTS["committed"][part], CV_FRAGMENTS["fixture"][part])
+                  # Stored now: 200.4 + 10 GB, so 201 GB are paid, at 0.015
+                  # dollars each. Class A: 2.5 million, so 2 million are paid,
+                  # at 4.50 dollars each. Class B stays below its free amount.
+                  # Within a week the buckets grew from 200.4 to 210.4 GB.
+                  #
+                  # By the end of the period, low: 0.96 million more
+                  # operations at the median day's 96 000, so 3 million are
+                  # paid. High: 1.6 million more at the last three days'
+                  # 160 000 a day, so 4 million are paid; and 5 GB more, half
+                  # of what 3 GB in three days come to, so 206 GB are paid.
+                  costs = {
+                      "cost": [9.0, 0.0, 3.015],
+                      "total": [12.015],
+                      "parts": [3.015, 9.0],
+                      "expected": [16.515, 21.09],
+                      "growth": [10e9],
+                  }
+                  got_costs = {name: [round(number(text), 3) for text in queries] for name, queries in texts.items()}
+                  assert got_costs == costs, got_costs
+                  # The failed poll taken as an empty bucket.
+                  (total,) = texts["total"]
+                  assert "[3h:5m]" in total, total
+                  assert round(number(total.replace("[3h:5m]", "[5m:5m]")), 3) == 9.0, "mutant of total accepted"
+                  ok(f"the costs are {got_costs}")
 
-                  def view_rows(text):
-                      """The answer's rows by column, as the table can draw them.
+              with subtest("20: every host-deployments query returns its expected rows, and each mutant changes them"):
+                  store_sql(deployments_heard(NOW), "fleet", netrc="collector")
+                  queries = deployment_queries()
+                  expected = deployments_expected(NOW)
+                  assert queries.keys() == expected.keys(), queries.keys() ^ expected.keys()
 
-                      The panel takes the first timestamp column as the time
-                      and drops a row whose value is no number; every other
-                      column is shown as the store wrote it.
-                      """
-                      text = text.replace("$__from", str((now - 30 * DAY) * 1000)).replace("$__to", str(now * 1000))
+                  def deployment_rows(text, first=HD_DAYS * 24, last=0):
+                      """The rows over the range from `first` to `last`, in hours before NOW."""
+                      ends = {"$__from": first, "$__to": last}
+                      for name, ago in ends.items():
+                          text = text.replace(name, str((NOW - round(ago * 3600)) * 1000))
                       status, body = sql(text)
                       assert status == 200, (status, body[:600])
-                      records = json.loads(body)["output"][0]["records"]
-                      columns = records["schema"]["column_schemas"]
-                      assert [c["name"] for c in columns if c["data_type"].startswith("Timestamp")] == ["ts"], columns
-                      assert [c["name"] for c in columns if c["data_type"] not in ("String",) and c["name"] != "ts"] == ["value"], columns
-                      return [dict(zip([c["name"] for c in columns], row)) for row in records["rows"]]
+                      return json.loads(body)["output"][0]["records"]["rows"]
 
-                  def by_host(text):
-                      rows = {row["server"]: row for row in view_rows(text)}
-                      return {host: tuple(row[c] for c in ("on_newest", "runs", "why", "main_commit", "builds_behind")) for host, row in rows.items()}
-
-                  unreleased = view_rows(view["release"])
-                  assert len(unreleased) == 1 and unreleased[0]["newest_release"] == "none yet", unreleased
-                  assert {row["should_run"] for row in view_rows(view["servers"])} == {"none yet"}
-                  ok("before the first release both tables answer, and no server has a release to run")
-                  for statement in fleet_convergence_fixture(now):
-                      store_sql(statement, "devloop", netrc="collector")
-                  # The first release is signed by a clock two hours ahead of the second's.
-                  store_sql(cv_release(now, 1, 1, 3), "devloop", netrc="collector")
-                  store_sql(cv_release(now, 2, 3, 5), "devloop", netrc="collector")
-                  expected_hosts = fleet_convergence_expected(now)
-                  got_hosts = by_host(servers)
-                  differing_hosts = {h: (got_hosts.get(h), want) for h, want in expected_hosts.items() if got_hosts.get(h) != want}
-                  assert differing_hosts == {} and got_hosts.keys() == expected_hosts.keys(), json.dumps(differing_hosts, indent=1)
-                  cv_rows = {row["server"]: row for row in view_rows(servers)}
-                  assert {row["should_run"] for row in cv_rows.values()} == {f"release 2, main {CV_COMMITS[3][:12]}"}, cv_rows
-                  seen_now = tuple(cv_rows["cv-now"][c] for c in ("since", "generation", "system"))
-                  assert seen_now == (cv_minute(now, 3), "43", cv_store("cv-now", "s3")), seen_now
-                  for row in cv_rows.values():
-                      print(f"{row['server']}: {row['on_newest']}; runs {row['runs']}; {row['why']}; behind {row['builds_behind']}")
-                  for name, (old, new, host_changed) in FLEET_CONVERGENCE_MUTANTS.items():
-                      assert old in servers, f"mutant {name} finds nothing to replace"
-                      changed = by_host(servers.replace(old, new)).get(host_changed)
-                      assert changed != expected_hosts[host_changed], f"mutant {name} accepted: {changed}"
-                      print(f"mutant {name} rejected: {host_changed} reads {changed}")
-                  # nixbot builds another repository: the stored builds still
-                  # count, and its own under the names its flake gives them.
-                  switched = json.loads(${builtins.toJSON (builtins.toJSON (lib.head switchedView.spec.panels.servers.spec.queries).spec.plugin.spec.query)})
-                  for part in ("values", "attrs"):
-                      assert CV_FRAGMENTS["switchedPlan"][part] in switched, part
-                      switched = switched.replace(CV_FRAGMENTS["switchedPlan"][part], CV_FRAGMENTS["switched"][part])
-                  switched = switched.replace("('cv-turn', 4, ", "('cv-turn', 8, ")
-                  got_hosts = by_host(switched)
-                  assert got_hosts == expected_hosts, got_hosts
-                  for statement in fleet_convergence_switched_build(now):
-                      store_sql(statement, "devloop", netrc="collector")
-                  held = expected_hosts["cv-held"]
-                  after_switch = {
-                      **expected_hosts,
-                      "cv-stray": ("newer", f"no release, main {'e5' * 6}", "", "e5" * 6, "0"),
-                      "cv-held": (*held[:4], str(int(held[4]) + 1)),
-                  }
-                  got_hosts = by_host(switched)
-                  assert got_hosts == after_switch, json.dumps({h: (r, after_switch.get(h)) for h, r in got_hosts.items() if r != after_switch.get(h)}, indent=1)
-                  assert by_host(servers) == expected_hosts, "the followed repository's builds alone know the new system"
-                  for name, old, new in (
-                      ("builderNameShown", "(member-)?", ""),
-                      ("builderUnread", "IN ('example/followed', 'example/builder', 'cameronraysmith/vanixiets')", "IN ('example/followed', 'cameronraysmith/vanixiets')"),
-                      ("formerUnread", "IN ('example/followed', 'example/builder', 'cameronraysmith/vanixiets')", "IN ('example/followed', 'example/builder')"),
-                      ("anyRepositoryName", """a."project" = 'example/builder' AND a."attr" IN""", """a."project" = 'example/other' AND a."attr" IN"""),
-                  ):
-                      assert old in switched, f"mutant {name} finds nothing to replace"
-                      assert by_host(switched.replace(old, new)) != after_switch, f"mutant {name} accepted"
+                  got = {key: deployment_rows(text) for key, text in queries.items()}
+                  differing = {key: (got[key], want) for key, want in expected.items() if not rows_equal(got[key], want)}
+                  assert differing == {}, json.dumps(differing, indent=1)
+                  ok(f"all {len(queries)} SQL queries return their expected rows")
+                  for name, (key, old, new) in DEPLOYMENT_MUTANTS.items():
+                      assert old in queries[key], f"mutant {name} finds nothing to replace"
+                      assert not rows_equal(deployment_rows(queries[key].replace(old, new)), expected[key]), f"mutant {name} accepted"
                       print(f"mutant {name} rejected")
-                  by_clock = view_rows(view["release"].replace('ORDER BY "position" DESC', 'ORDER BY "ts" DESC'))
-                  for head, minutes, count, shown in (("r2", 20, 3, "a release you signed"), ("ee" * 20, 5, 0, f"NOT a release you signed: {'ee' * 6}")):
-                      store_sql(
-                          'INSERT INTO "deploy_head" ("head", "unreleased", "unreleased_since", "ts") VALUES '
-                          f"('{head}', {count}, {'to_timestamp(' + str(now - DAY) + ')' if count else 'NULL'}, to_timestamp({now - 60 * minutes}))",
-                          "devloop",
-                          netrc="collector",
-                      )
-                      (state,) = view_rows(view["release"])
-                      waiting = f"{count}, the oldest merged {cv_minute(now, 24)}" if count else "none"
-                      assert state["newest_release"] == f"release 2, main {CV_COMMITS[3][:12]}", state
-                      assert (state["signed"], state["merges_waiting"], state["deploy_head"]) == (cv_minute(now, 5), waiting, shown), state
-                      print(f"release: {state}")
-                  assert by_clock[0]["newest_release"] != state["newest_release"], "mutant newestByClock accepted"
-                  print("mutant newestByClock rejected")
-                  rejected = [row for row in view_rows(view["rejections"]) if row["server"].startswith("cv-")]
-                  assert [(r["server"], r["release"], r["reason"]) for r in rejected] == [
-                      ("cv-rejected", "release 2", "unit demo failed"),
-                      ("cv-late", "release 1", "an older one"),
-                  ], rejected
-                  # A release whose commit no stored build carries.
-                  store_sql(cv_release(now, 3, 5, 1), "devloop", netrc="collector")
-                  unknown = by_host(servers)["cv-now"]
-                  assert unknown[:3] == (
-                      "unknown", f"release 2, main {CV_COMMITS[3][:12]}",
-                      "no build of that release for this server is on record, so it may run it already",
-                  ), unknown
-                  links = DASHBOARDS["change-flow"]["spec"]["panels"]["deploys"]["spec"].get("links", [])
-                  assert [link["url"] for link in links] == ["/projects/fleet/dashboards/fleet-convergence"], links
-                  ok(f"{len(expected_hosts)} servers read as expected, and the change-flow view's deploys panel links to the view")
-
-              with subtest("18: the dev-loop view's old address redirects to the change-flow view"):
-                  answer = machine.succeed(
-                      f"curl -sS -o /dev/null -w '%{{http_code}} %{{redirect_url}}' -H 'Host: {DOMAIN}' "
-                      f"'{NGINX}/projects/fleet/dashboards/devloop?start=7d'"
-                  ).strip()
-                  assert answer == f"301 http://{DOMAIN}/projects/fleet/dashboards/change-flow?start=7d", answer
-                  ok(f"/projects/fleet/dashboards/devloop answers {answer}")
+                  # Hours in which nothing failed, beside hours before.
+                  assert deployment_rows(queries["bad/0"], 29, 9)[0][1] == 0
+                  assert deployment_rows(queries["deploys_bad/0"], 29, 9)[0][2] == "none"
+                  # The first day with a row is that of the first deployment.
+                  assert len(deployment_rows(queries["per_day/0"], 14 * 24)) == 10
+                  store_sql(
+                      'INSERT INTO "deploy_head" ("head", "unreleased", "ts") VALUES '
+                      f"('{'ee' * 20}', 0, to_timestamp({NOW - 60}))",
+                      "devloop",
+                      netrc="collector",
+                  )
+                  (state,) = deployment_rows(queries["release/0"])
+                  assert state[2:4] == ["none", f"not a signed release: {'ee' * 6}"], state
+                  assert deployment_rows(queries["merges/0"])[0][1] == 0
+                  ok("hours without a failure read 0 and none, and a head of deploy that no release names is called so")
             '';
           };
       };

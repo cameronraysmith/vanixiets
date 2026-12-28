@@ -318,11 +318,15 @@ Every converging host's `system.configurationRevision` SHALL be null, on NixOS a
 
 ### Requirement: The gate accepts a generation only when every rule holds
 
-`fleet-converge-gate` SHALL arm the watcher and then run `comin confirmation accept` for the pending generation only when none of the gate's refusal rules in this capability applies. Otherwise it SHALL leave the generation pending and append nothing to the deploy record, except the waiting line that its rule for a host with no attributed commit and its machine-key rule each require.
+`fleet-converge-gate` SHALL arm the watcher and then confirm to comin, by its id, the generation it judged only when none of the gate's refusal rules in this capability applies. Otherwise it SHALL leave the generation pending and append nothing to the deploy record, except the waiting line that its rule for a host with no attributed commit and its machine-key rule each require.
 
 #### Scenario: the accepting fixture
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` judges a fixture with no hold, a forward commit, a key file holding the machine key the commit names, no rejection and a server host
 - **THEN** the gate accepts
+
+#### Scenario: another release becomes pending while the gate arms
+- **WHEN** the same check replaces the pending generation between the arming and the confirmation
+- **THEN** comin deploys neither, the watcher armed for the judged generation is ended, comin's leftover confirmation is cleared, or the failure to clear it logged, the record gains no line, and the next run judges and accepts the newer generation. A mutant that confirms whatever is pending, one that leaves the watcher, and one that leaves the confirmation, fail the check
 
 ### Requirement: Run from comin's build, the gate hands off and returns at once
 
@@ -510,9 +514,21 @@ The deploy record SHALL admit exactly the activation, hold, release, convergence
 
 A hold line SHALL be `{"host","kind","hold","by","session","commit","closure","until","ts"}`, where the deployer writes `closure` and `session` is present when the request named one, is `hand` on the hold a person's `clan-update-ask` writes and `repair <first 12 digits of the commit it built>` on the one a person's `fleet-repair` writes, whose `commit` is the newest commit attributed to the host and never its own, a release line `{"host","kind","release","by","steering","ts"}`, where `steering` is `true` and present only for a release by a steering key, and a waiting line `{"host","kind","waiting","commit","ts"}` whose `waiting` is `needs-push` or `machine-key`.
 
+`deploy-record-append` SHALL refuse, appending nothing, a line of any kind whose `host` is no host name NixOS admits, and a call with more than one object. It SHALL refuse in the same way a hold or release line whose id is not 12 hexadecimal digits, or whose `by` or `session` is not 1 to 128 letters, digits, spaces or `.`, `_`, `@`, `+`, `-`. It SHALL also refuse in that way a hold or release line with a quote, a control character or another character a shell reads in any value. A host whose name it refuses SHALL fail to evaluate. `fleet-deploy-request` and `clan-update-ask` SHALL show no such character of a hold they read, and SHALL give no command for a hold whose id has another form.
+
+**Reason**: a hold's id comes back in a command that a person is asked to paste as root, and its `by` and `session` in the text beside it, so a text of someone's choosing there would be read as the program's own. The activation line passes the same helper, and a refused line fails the activation, so nothing about it is judged that evaluation has not judged before. The reason of a rejection stays free text, since a refused rejection would let the gate take the release again.
+
 #### Scenario: the gate reads each
 - **WHEN** the gate check reads one fixture line of each of these kinds
 - **THEN** it accepts each as known and reads its fields
+
+#### Scenario: a planted text in the record
+- **WHEN** `checks.x86_64-linux.deploy-record-order` appends every kind of line the programs write, and lines with a quote, a line break, a command substitution, an escape sequence or too many characters in the id, the host, `by` or `session`
+- **THEN** every written line is appended unchanged and every planted one is refused; a mutant without each rule appends it
+
+#### Scenario: a hold written past the helper
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` and `checks.x86_64-linux.clan-update-ask` give way to a hold whose id and `by` hold a quote, a line break and a command
+- **THEN** each names the hold with those characters replaced, says that its id has a form no deploy program writes, and prints no command; mutants that give the command or show the texts as they stand fail
 
 ### Requirement: Convergence and rejection lines name the deploy commit and its main commit
 
@@ -594,9 +610,9 @@ Just before it arms a watcher on a NixOS host, `fleet-converge-gate` SHALL try t
 
 ### Requirement: The gate and the deployer exclude each other on a host
 
-The gate SHALL treat a hold line as starting a deploy through the deployer, and SHALL accept nothing while comin reports a deployment in progress or a rollback watcher other than the one it arms runs on the host. The deployer SHALL append the hold line before it activates, and SHALL start activating only once `comin status` on the target reports no evaluation, build or deployment in progress and no rollback watcher runs there, counting a host without comin as idle.
+The gate SHALL treat a hold line as starting a deploy through the deployer, and SHALL accept nothing while comin reports a deployment in progress or a rollback watcher other than the one it arms runs on the host. The deployer SHALL append the hold line before it activates. It SHALL start activating only once `comin status` on the target reports no evaluation, build or deployment in progress, no rollback watcher runs there and, on NixOS, no `switch-to-configuration` holds `/run/nixos/switch-to-configuration.lock`. It SHALL count a host without comin or without that file as idle. One read SHALL ask for the watchers, then comin, then the lock, which it SHALL NOT take.
 
-**Reason**: reading comin as idle is not enough. comin can read idle for an instant while a release it accepted is under way, and it reads idle after a rejection while the watcher is still returning the host. The gate arms its watcher under the deploy record's lock before it accepts, so a running watcher marks a convergence that is not yet settled. Added on 2026-12-23; the wait is one program, `comin-idle-wait`, shared with the hand deploy. The deployer stops no running watcher when it arms its own (`delegate-fleet-deploys`).
+**Reason**: reading comin as idle is not enough. comin can read idle for an instant while a release it accepted is under way, and it reads idle after a rejection while the watcher is still returning the host. The gate arms its watcher under the deploy record's lock before it accepts, so a running watcher marks a convergence that is not yet settled. A switch that hangs can outlast its watcher, and a deploy beside it would set the system profile and fail on the lock before the boot entry. Added on 2026-12-23; the wait is one program, `comin-idle-wait`, shared with the hand deploy. The deployer stops no running watcher when it arms its own (`delegate-fleet-deploys`).
 
 #### Scenario: a request arrives mid-convergence
 - **WHEN** the VM test sends a deploy request while comin is activating a generation
@@ -605,6 +621,10 @@ The gate SHALL treat a hold line as starting a deploy through the deployer, and 
 #### Scenario: comin reads idle while a watcher runs
 - **WHEN** `checks.x86_64-linux.fleet-deploy-request` deploys to a fixture target whose comin reads idle while a rollback watcher runs there, and `checks.x86_64-linux.fleet-converge-gate` judges a pending generation on a host where another watcher runs
 - **THEN** the deploy arms no watcher and activates nothing until that watcher has ended, ending busy when it outlasts the wait, and the gate accepts nothing
+
+#### Scenario: a switch outlasts its watcher
+- **WHEN** `checks.x86_64-linux.fleet-deploy-request` and `checks.x86_64-linux.clan-update-ask` deploy to a fixture NixOS target where no watcher runs and comin reads idle while a switch holds its lock, once until a later read, once throughout, and once from the moment comin is read
+- **THEN** the first deploy activates after the switch ended, the others activate nothing and end busy naming the switch's process. A lock on the same inode of another filesystem, a shared try of the lock and the file on a Mac hold up nothing. Mutants that read no switch, read it before comin, compare the inode alone or count a shared try fail
 
 ### Requirement: A hold lasts 24 hours unless its requester asks for up to 72
 
@@ -616,9 +636,9 @@ A hold's `until` SHALL be 24 h after its `ts` by default. `deploy <machine> [<co
 
 ### Requirement: Only the requesting session or the person steering releases a hold
 
-`release <machine> [--session <id>]` SHALL append one release line for every active hold on the host that its caller may release: for a session, the holds its own requests set (same requester and `--session`); for the person steering's own key, every active hold but a hand deploy's. It SHALL be refused when there is none. No `release` SHALL end a hand deploy's active hold: it is refused, naming that hold and its `until`. `hand` SHALL be a reserved session name no request may give.
+`release <machine> [--session <id>]` SHALL append one release line for every active hold on the host that its caller may release. A session may release the holds its own requests set (same requester and `--session`). The person steering's own key may release every active hold but that of a hand deploy that has not finished. It SHALL be refused when there is none. No `release` SHALL end a hand deploy's active hold while no activation line after it names its closure: it is refused, naming that hold and its `until`. `hand` SHALL be a reserved session name no request may give.
 
-**Reason for the exception**: with a hand deploy's hold gone while it still runs, a release or a deploy may activate at the same time as the hand deploy, a rejected release may stay the running system, and the running and start-up systems may differ until the next deploy. That hold ends with the hand deploy, or at its `until`, at most 2 h after it was written. Added on 2026-12-23; as built a steering key releases it.
+**Reason for the exception**: with a hand deploy's hold gone while it still runs, a release or a deploy may activate at the same time as the hand deploy. A rejected release may then stay the running system, and the running and start-up systems may differ until the next deploy. That hold ends with the hand deploy, or at its `until`, at most 24 h after it was written. Once the activation line is there, a steering key releases the hold; the switch that wrote the line may still run then, and the gate refuses while it holds the switch lock.
 
 #### Scenario: release over fixtures
 - **WHEN** the check sends `release pyrite` from the holding session, from another session of the same requester, and with the person steering's own key
@@ -634,21 +654,25 @@ A hold's `until` SHALL be 24 h after its `ts` by default. `deploy <machine> [<co
 
 ### Requirement: A deploy that finds an older unfinished hold gives way
 
-`fleet-deploy-request` and `clan-update-ask` SHALL each append their hold first, then read the record. When an older hold is unfinished, neither released nor expired and with no later activation line naming its closure, the newer SHALL release its own hold, activate nothing and end busy, naming the older hold and what ends it. Unless that hold is a hand deploy's, `clan-update-ask` SHALL also print the command that releases it on the host. A finished deploy's hold SHALL NOT stop a later one.
+`fleet-deploy-request` and `clan-update-ask` SHALL each append their hold first, then read the record. An older hold is unfinished when it is neither released nor expired and no later activation line names its closure. A hand deploy's hold is unfinished while it is active, whether an activation line follows it or not. When an older hold is unfinished, the newer SHALL release its own hold, activate nothing and end busy, naming the older hold and what ends it. Unless that hold is a hand deploy's, `clan-update-ask` SHALL also print the command that releases it on the host. For a hand deploy's hold both SHALL name its age and who set it, and, once an activation line after it names its closure, how to release it, on the condition that its run is known to have ended. A finished deploy's hold SHALL NOT stop a later one.
 
-**Reason**: a deploy through the deployer and a hand deploy would otherwise activate at once. Until 2026-12-23 the deployer refused a `deploy` while a hand deploy's hold was the newest active one, reading the record before it appended its own hold, and the hand deploy read no hold; a model of the design found the order in which both activate. Appends go through the record's lock, so of two deploys that start together at least one finds the other's hold.
+**Reason**: a deploy through the deployer and a hand deploy would otherwise activate at once. Until 2026-12-23 the deployer refused a `deploy` while a hand deploy's hold was the newest active one, reading the record before it appended its own hold, and the hand deploy read no hold. A model of the design found the order in which both activate. Appends go through the record's lock, so of two deploys that start together at least one finds the other's hold. A host that restarts into a hand deploy's system writes the activation line while that deploy can still switch from the workstation, so the line does not show its end; the release of its hold does.
 
 **Built**: tasks 5.10 and 5.15, in the commit `feat(fleet-deployer): start only from a deploy that proved healthy`. A request that activates nothing, and a hand deploy at its end, release their own hold alone. A hold that carries no closure counts as unfinished; on 2026-12-23 every hold line in the records of pyrite, cinnabar and magnetite carried one.
 
-**Printed by the hand deploy**: in this order, how to tell whether the older deploy is dead (whether that request's watcher runs on the host, and how old its hold is), the `deploy-record-append` command, which releases exactly that one hold, by its id, and whose release line names a person at the host in `by`, and that a deploy still under way would then no longer be kept apart from this one. Nothing of this is printed when the older hold is a hand deploy's.
+**Printed by the hand deploy**: three things, in this order. First, how to tell whether the older deploy is dead (whether that request's watcher runs on the host, and how old its hold is). Second, the `deploy-record-append` command, which releases exactly that one hold, by its id, and whose release line names a person at the host in `by`. Third, that a deploy still under way would then no longer be kept apart from this one. When the older hold is a hand deploy's, its age and the person to ask are printed, and the command only once its system was activated.
 
 #### Scenario: a session's deploy during a hand deploy
 - **WHEN** `checks.x86_64-linux.fleet-deploy-request` sends `deploy beta` while a hand deploy's hold on beta is active and no activation names its closure
-- **THEN** the request appends its hold and a release of it, runs nothing on the target and exits 4 naming the hand deploy's hold and the steering key's `release`; a mutant that reads the record before it appends fails the check's case of two deploys that start together
+- **THEN** the request appends its hold and a release of it, runs nothing on the target and exits 4 naming the hand deploy's hold, its age and who set it. A mutant that reads the record before it appends fails the check's case of two deploys that start together
 
 #### Scenario: a hand deploy during a session's deploy
 - **WHEN** `checks.x86_64-linux.clan-update-ask` runs against a target whose record holds a session's active hold with no activation of its closure
 - **THEN** the program appends its hold and a release of it, does not update the host and exits 4 naming the session's hold; it prints, in this order, how to tell whether that deploy is dead, the `deploy-record-append` command that releases that one hold, by its id, on the host as root with a person at the host as `by`, and that a deploy still under way would then no longer be kept apart from this one; after that command is run, a second run updates the host; a mutant that reads no hold updates the host at once and fails the check. Against an older hand deploy's unfinished hold the program gives way in the same way and prints no command
+
+#### Scenario: a hand deploy whose system was activated and whose hold is active
+- **WHEN** both checks deploy to a target whose record holds an active hold with session `hand` followed by an activation of its closure, and again once that hold is released
+- **THEN** the first of each activates nothing, exits 4 and names the hold, its age, who set it and how to release it once that run is known to have ended. The second goes ahead. Mutants that take the activation line for the hold's end deploy at once and fail
 
 #### Scenario: a finished deploy's hold
 - **WHEN** either check runs against a target whose record holds a session's active hold followed by an activation of its closure
@@ -664,15 +688,15 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: A hand deploy holds its host only while it runs
 
-`clan-update-ask` (`just host update-ask`) SHALL append a hold before it waits for comin, with `by` the person running it as `flake.lib.personOf` maps the local account, `session` `hand`, the commit and closure it deploys and `until` 2 h after its `ts`. When its update ends, activated or not, it SHALL append a release of that hold. The hold line and an activation line after it that names its closure SHALL attribute the commit to the host, as a deployer's do.
+`clan-update-ask` (`just host update-ask`) SHALL append a hold before it waits for comin, with `by` the person running it as `flake.lib.personOf` maps the local account, `session` `hand`, the commit and closure it deploys and `until` 24 h after its `ts`. When its update ends, activated or not, it SHALL append a release of that hold. The hold line and an activation line after it that names its closure SHALL attribute the commit to the host, as a deployer's do.
 
-**Reason**: the hold does two things while the hand deploy runs: the gate accepts nothing, so comin and the hand deploy do not activate at once, and its commit and closure are what attribute the deployed commit to the host afterwards. It need not outlast the deploy: a hand deploy deploys only `main`'s newest commit, and the gate refuses anything older than what the host runs. The 2 h are a bound for a run that dies before it can release, not a pause.
+**Reason**: the hold does two things while the hand deploy runs. The gate accepts nothing, so comin and the hand deploy do not activate at once, and the hold's commit and closure are what attribute the deployed commit to the host afterwards. It need not outlast the deploy: a hand deploy deploys only `main`'s newest commit, and the gate refuses anything older than what the host runs. The 24 h are a bound for a run that dies before it can release, not a pause. They must outlast every run: after the wait for comin, `clan machines update` evaluates, builds and switches in one command, and a hold that runs out before the switch lets the gate accept a release beside it.
 
-**Commentary**: until 2026-12-23 this hold lasted 24 h, stayed after an update that activated, and could be released early only with a steering key, so the program stopped for a person without one. That stop goes with the 24 h. A release the program cannot append, because the target no longer answers, is left to the hold's `until`. No `release` ends such a hold before then, a steering key's included (`Only the requesting session or the person steering releases a hold`).
+**Commentary**: until 2026-12-23 this hold stayed for its 24 h after an update that activated, and could be released early only with a steering key, so the program stopped for a person without one. That stop went with the stay. A release the program cannot append, because the target no longer answers, is left to the hold's `until`. No `release` ends such a hold before then while the deploy has not activated, a steering key's included (`Only the requesting session or the person steering releases a hold`).
 
 #### Scenario: the hold and its release
 - **WHEN** `checks.x86_64-linux.clan-update-ask` runs the program against a fixture target as the alias account `crs58`, and `checks.x86_64-linux.fleet-converge-gate` judges the record it leaves
-- **THEN** the record holds a hold line by `cameron` with session `hand` and `until` 2 h after its `ts`, then the activation line, then a release of that hold; and the gate finds no active hold and takes the hold's commit as the host's attributed commit
+- **THEN** the record holds a hold line by `cameron` with session `hand` and `until` 24 h after its `ts`, then the activation line, then a release of that hold. The gate finds no active hold and takes the hold's commit as the host's attributed commit
 
 #### Scenario: an update that fails
 - **WHEN** the check's clan update fails before activating, in a second run after activating, and in a third on a target that cannot be reached afterwards
@@ -680,7 +704,7 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: A hand deploy waits for comin to be idle
 
-`clan-update-ask` SHALL, after appending its hold and before `clan machines update`, wait until comin on the target is idle through the deployer's comin wait (`comin-idle-wait`, with `cominWait` and `probeTimeout` from `flake.lib.fleetDeployer.requestConfig`), counting a host without comin as idle; when comin is still busy after `cominWait`, it SHALL release its hold, activate nothing, and exit 4 with the deployer's message.
+`clan-update-ask` SHALL, after appending its hold and before `clan machines update`, wait until no watcher, no comin work and no switch keeps the target busy. It SHALL wait through the deployer's comin wait (`comin-idle-wait`, with `cominWait` and `probeTimeout` from `flake.lib.fleetDeployer.requestConfig`), and count a host without comin as idle. When the target is still busy after `cominWait`, it SHALL release its hold, activate nothing, and exit 4 with the deployer's message.
 
 #### Scenario: comin idle, busy then idle, and absent
 - **WHEN** `checks.x86_64-linux.clan-update-ask` runs against a target whose comin is idle, one whose comin is busy for one read and idle by the next within the fixture's `cominWait` of 6 s, and one without comin
@@ -692,11 +716,11 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 ### Requirement: The watcher is armed before every convergence and confirmed only by a passing health check
 
-`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before `comin confirmation accept`, where the rejected line names the host, the `deploy` commit and its `Main:` commit, and SHALL pass it the system the host runs and the system it starts from, both read at the arming. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
+`fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before it confirms the generation to comin, where the rejected line names the host, the `deploy` commit and its `Main:` commit. It SHALL pass the watcher the system the host runs and the system it starts from, both read at the arming. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
 
-**Return**: the watcher puts the running system and the start-up system back separately, each to what the arming read (`delegate-fleet-deploys`, `The rollback watcher returns the target to the systems it was armed with`).
+**Return**: the watcher puts the running system and the start-up system back separately, each to what the arming read (`delegate-fleet-deploys`, `The rollback watcher returns the target to the systems it was armed with`). A switch that still runs when the return starts is waited for, and a host that is not back is posted as such (same requirement).
 
-**Reason**: a watcher that reads the running system after it has started takes a quicker activation's new system for the old one. And a watcher that makes the system it returns to the start-up system would, after a push that was confirmed, found unhealthy and left running, make that unhealthy system the start-up system when the next release fails; a model of the design found that order. Added on 2026-12-23; as built the watcher reads one system itself and sets the profile to it.
+**Reason**: a watcher that reads the running system after it has started takes a quicker activation's new system for the old one. And a watcher that makes the system it returns to the start-up system would, after a push that was confirmed, found unhealthy and left running, make that unhealthy system the start-up system when the next release fails. A model of the design found that order. Added on 2026-12-23 and built the same day (task 5.14).
 
 #### Scenario: an activation quicker than the watcher's start
 - **WHEN** `checks.x86_64-linux.fleet-deploy-watch` arms a watcher naming system A on a fixture host that already runs system B when the watcher starts, and gives it no verdict
@@ -870,7 +894,7 @@ On a host in `flake.lib.fleetConvergence.observeOnly`, `fleet-converge-gate` SHA
 
 ### Requirement: Outcomes are posted to the topic the operator follows
 
-The watcher SHALL post each rejected line once to `fleet-alerts` at high priority, after the rollback. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps, and a refusal with `other-files` once per generation at the first judgement, at high priority, with the release's and its `Main:` commit's ids, whatever else refuses it; never on an observe-only host, nor for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
+The watcher SHALL post each rejected line once to `fleet-alerts` after the return has ended: at high priority when the host is back on its previous system, and at urgent priority, naming what the host runs, when it is not. One fleet-alert rule SHALL post daily, at low priority, the converging hosts held or waiting, from `devloop.deploy_record`, and nothing for an empty list. The gate SHALL post a refusal lasting over an hour once per generation, from host state a reboot keeps. It SHALL post a refusal with `other-files` once per generation at the first judgment, at high priority, with the release's and its `Main:` commit's ids, whatever else refuses it. It SHALL post no refusal on an observe-only host, nor one for `laptop-active` or `laptop-battery` alone. Every post SHALL use the alerter token.
 
 #### Scenario: a rejection is posted
 - **WHEN** a converging host appends a rejected line in `vmTests.x86_64-linux.fleet-convergence`, with the recording `ntfy-send` on the target node

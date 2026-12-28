@@ -26,7 +26,7 @@ They get no security updates by this way meanwhile, and the next release grows.
 2. Plug in one security key and run `just release`.
 3. Read the list. Pressing Enter stops here with nothing signed, so this is also how to look at what waits.
 4. Type `yes`, enter the key's FIDO2 PIN and touch the key.
-5. Nothing more. Each server takes it within minutes, once its own rules allow; the page `fleet-convergence` in Perses shows how far they are, and a server that refuses it posts why.
+5. Nothing more. Each server takes it within minutes, once its own rules allow. The page "Host deployments" in Perses shows which server runs it, and a server that refuses it posts why.
 
 | You want to | Go to |
 |---|---|
@@ -145,9 +145,11 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 | Post | Meaning | Do |
 |---|---|---|
 | `<server> rejected main …` (high) | The release failed its check there. The server is back on its earlier system and never takes that commit again. | Read the reason in the post. Merge a fix or a revert, and release it. If the reason says `switch inhibitor`, see [A release that needs a restart](#a-release-that-needs-a-restart). |
+| `<server> is NOT back from main …` (urgent) | The release failed its check there, and the server is not back on its earlier system, or only in part. The post says what it runs and what a restart starts. | If the post says that a restart starts the earlier system, restart the server. Otherwise deploy to it by hand. Read the rollback watcher's log there for the reason. |
 | `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. With high priority and the word `other-files` it comes at once: the release is not what it says. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
 | `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
+| `HandDeployUnfinished` | A deploy by hand has not reported its end for over 3 hours. Until it does, the server takes no release and no other deploy. | Ask the person the post names. See [A deploy by hand that never ended](#a-deploy-by-hand-that-never-ended). |
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
 | `ConvergenceBehind` | The server should have the release by now and does not. No hold, missing push deploy or missing machine key keeps it back. | On the server, read the end of `/var/log/fleet-converge-gate.log`. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power. Otherwise run `sudo comin status` too. Deploying the release brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |
@@ -231,9 +233,16 @@ rm -r "$d"
 ```
 
 It asks for the PIN and a touch.
-The hold of a hand deploy still running is left alone. It ends with that deploy, or after 2 hours.
+The hold of a hand deploy still running is left alone. It ends with that deploy, or after 24 hours.
 
 The hold of a [repair by hand](/development/operations/break-glass-recovery/#repair-a-server-from-a-clone-on-your-disk) stays after the repair, for 72 hours. End it once a release exists that contains the repair; earlier, the next release brings the fault back.
+
+#### A deploy by hand that never ended
+
+`HandDeployUnfinished` names the server, the hold and the person.
+
+1. Ask that person whether the run still goes on, in the terminal it was started from. If it does, leave it alone: it would switch the server beside the next deploy.
+2. Only once you know that it has ended, release the hold. The post holds the command, to run as root on the server. If it says that the record holds an unusual id or server name, it gives none: paste nothing from it, and first find out who wrote that line in `/var/log/deploy-record.jsonl` there. If the post says that a security key can release it, the command under [End a hold](#end-a-hold) does too, and it ends every other hold on the server.
 
 ## Take a release back
 
@@ -356,7 +365,7 @@ pyrite, cinnabar and magnetite follow releases.
 These steps bring back a server that was taken out.
 
 1. **Add it.** Put the server in `enrolled` in `modules/lib/fleet-convergence.nix`.
-   The same change edits the servers' list in `modules/nixos/perses/resources/dashboard-fleet-convergence.json`; the check `perses-config` prints what to put there.
+   The same change edits the lists of servers and the description of "Servers" in `modules/nixos/perses/resources/dashboard-host-deployments.json`; the check `perses-config` prints what to put there.
    For magnetite, it also adds `comin.service` to `memoryBudgetUnits` in `modules/clan/services/otel-collector/schema.nix`.
 2. **Deploy it.** Merge, release, and deploy the release to the server with the fleet deployer. End the hold of that deploy.
 3. **Check.** The server takes the newest release by itself, also when it runs it already. `/var/log/deploy-record.jsonl` on the server then gets a line with `"kind":"converged"`.

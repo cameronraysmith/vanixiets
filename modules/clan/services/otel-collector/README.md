@@ -69,7 +69,10 @@ The receiver's role comes from `services.postgresql.ensureUsers`. Any change to 
 
 `file_log/deploy-record` lives in the agent fragment, unchanged in id and settings from when magnetite's dev-loop collection defined it, so magnetite's stored offset carried over.
 It reads `/var/log/deploy-record.jsonl` on every agent host into `logs/devloop-deploy_record`, which ends in `forward` on magnetite and in `otlp_http/ingress-logs` elsewhere.
-It is the `deploy-record` entry of `vanixiets.otelCollector.devloopRecordFiles`, the agent role's list of JSON-lines record files, each shipped through `file_log/<name>` into its devloop table with that table's keep-list; pyrite adds `runtime-test-result`, `/var/log/runtime-test-result.jsonl`, which `enormous-tests.service` appends one result per runtime test to each week, into `devloop.runtime_test_result` (declare-test-size-classes design D11), and magnetite adds `release` and `deploy-head`, the files under `/var/log/release-record` that `release-record.service` appends the releases on `deploy` and that branch's head to every 15 minutes.
+It is the `deploy-record` entry of `vanixiets.otelCollector.devloopRecordFiles`, the agent role's list of JSON-lines record files, each shipped through `file_log/<name>` into its devloop table with that table's keep-list. Pyrite adds `runtime-test-result`, `/var/log/runtime-test-result.jsonl`, which `enormous-tests.service` appends one result per runtime test to each week, into `devloop.runtime_test_result` (declare-test-size-classes design D11). Magnetite adds `release` and `deploy-head`, the files under `/var/log/release-record` that `release-record.service` appends the releases on `deploy` and that branch's head to every 15 minutes. It also adds `fleet-records-<table>` for the four tables that `fleet-records.service` makes, and cinnabar adds `deploy-request`, the ended deploys of the fleet deployer.
+
+An entry's `group` is the group that may read its file; the collector joins it. `rotated` says that the host moves a full file to `<file>.1`, and the receiver then reads both names.
+A table with `rewritten = true` in `schema.nix` gets rows again with the same key and time, and the row that arrives last stays. Its exporter therefore sends one request at a time (`num_consumers = 1`); with several, an older row could arrive last after an outage of the store. A collector that stops during such an outage still sends the request it held last, so the writer of such a table must read the store and write again what differs, as `fleet-records` does. Only its `look` row of an hour that has ended is not written again, so there an older version can stay.
 On the ingress host the record files are configured only where the store declares the devloop pipelines, because `forward` would otherwise feed no logs pipeline.
 
 ## Data flow
@@ -110,9 +113,10 @@ Each exporter sends `x-greptime-db-name: <database>` and `x-greptime-otlp-metric
 S2 adds a logs path that copies the dev-loop record into `devloop`, one table per source.
 `modules/nixos/devloop-collection.nix` (`flake.modules.nixos.devloop-collection`, imported by magnetite) defines the first four of the six receivers below and the agent fragment the other two, each with `storage: file_storage`, so its position survives a restart:
 
-- `sqlquery/ci_attribute` and `sqlquery/ci_build` read nixbot's PostgreSQL database every 60 s over the local socket as the peer-authenticated role `opentelemetry-collector`, with a cursor on `finished_at` that re-reads a five-minute overlap in pages of 10,000 rows.
+- `sqlquery/ci_attribute`, `sqlquery/ci_build`, `sqlquery/main_event` and `sqlquery/scheduled_run` read nixbot's PostgreSQL database every 60 s over the local socket as the peer-authenticated role `opentelemetry-collector`, with a cursor on the table's time index that re-reads a five-minute overlap in pages of 10,000 rows.
 - `journald/gitea-mq` reads the five `msg="batch …"` lines of `gitea-mq.service` and keeps only the `batch_event` keys.
   Its `journalctl_path` is `vanixiets.otelCollector.journalctlAllBoots`, a wrapper that runs `journalctl --boot=all`, because the receiver always runs `journalctl --follow` with no boot option, and systemd 261 then reads only the current boot.
+- `journald/gitea-mq-main` reads the same unit's `msg="main read"` lines, main's head at GitHub for each repository the queue serves, into `main_head`.
 - `journald/nixbot-eval` reads the `"msg": "evaluation finished"` lines of `nixbot.service`, one JSON object per nixbot evaluation written by `modules/nixos/nixbot-evaluation-record.patch` (CAM-111), with `json_parser` and the same wrapper, and keeps only the `eval_run` keys.
 - `file_log/deploy-record` reads `/var/log/deploy-record.jsonl` with `json_parser`; on pyrite `file_log/runtime-test-result` reads `/var/log/runtime-test-result.jsonl` the same way into `logs/devloop-runtime_test_result`, and on magnetite `file_log/release` and `file_log/deploy-head` read `release-record.service`'s two files into `logs/devloop-release` and `logs/devloop-deploy_head`.
   That unit reads the public repository without a credential, appends nothing while it has no `deploy` branch, and fails, which the notifier posts once, only when no reading succeeded for an hour.
@@ -126,12 +130,16 @@ flowchart LR
   subgraph sources
     sa[sqlquery/ci_attribute] --> pa[logs/devloop-ci_attribute]
     sb[sqlquery/ci_build] --> pb[logs/devloop-ci_build]
+    sm[sqlquery/main_event] --> pm[logs/devloop-main_event]
+    ss[sqlquery/scheduled_run] --> ps[logs/devloop-scheduled_run]
     jg[journald/gitea-mq] --> pg[logs/devloop-batch_event]
     jn[journald/nixbot-eval] --> pn[logs/devloop-eval_run]
     fd[file_log/deploy-record] --> pd[logs/devloop-deploy_record]
   end
   pa --> fwd((forward))
   pb --> fwd
+  pm --> fwd
+  ps --> fwd
   pg --> fwd
   pn --> fwd
   pd --> fwd
@@ -139,12 +147,16 @@ flowchart LR
     fwd --> li[logs/ingress<br/>memory_limiter] --> rl((routing/logs))
     rl --> oa[logs/devloop-ci_attribute-out] --> ea[otlp_http/devloop_ci_attribute]
     rl --> ob[logs/devloop-ci_build-out] --> eb[otlp_http/devloop_ci_build]
+    rl --> om[logs/devloop-main_event-out] --> em[otlp_http/devloop_main_event]
+    rl --> os[logs/devloop-scheduled_run-out] --> es[otlp_http/devloop_scheduled_run]
     rl --> og[logs/devloop-batch_event-out] --> eg[otlp_http/devloop_batch_event]
     rl --> on[logs/devloop-eval_run-out] --> en[otlp_http/devloop_eval_run]
     rl --> od[logs/devloop-deploy_record-out] --> ed[otlp_http/devloop_deploy_record]
   end
   ea --> store[(127.0.0.1:4000/v1/otlp)]
   eb --> store
+  em --> store
+  es --> store
   eg --> store
   en --> store
   ed --> store
@@ -255,7 +267,7 @@ The exporter drops a batch after 5 minutes of retrying, or at once on 401, 403 o
 
 Its failed sends do not fail C4 of `otel-agent-session-envelope` (`sendFailedExempt`). Its enqueue failures, its queue at 90 % and refusals at `otlp/local` still do. A broken Langfuse path shows as `otelcol_exporter_send_failed_spans{exporter="otlp_http/langfuse"}` rising on `127.0.0.1:8890`.
 
-`LangfuseSendFailing` (`modules/nixos/fleet-alert/rules.nix`, `darwin-agent-session-telemetry` design D9) reads those counters from `fleet`, through each Langfuse host's `otelcol-agent-session` scrape (magnetite, pyrite and stibnite): per host, when the last day's `otelcol_exporter_send_failed_spans{exporter="otlp_http/langfuse"}` increase exceeds its `otelcol_exporter_sent_spans` increase for an hour, it fires at severity `info`, ntfy priority `low`, without paging. A Langfuse quota block answers 403, which the exporter drops at once and the envelope does not count, so this rule is the only notice of it; the store keeps the spans either way. `fleet-alert`'s legs `langfuseBlocked` and `langfuseHealthy` judge it.
+`LangfuseSendFailing` (`modules/nixos/fleet-alert/rules.nix`, `darwin-agent-session-telemetry` design D9) reads those counters from `fleet`, through each Langfuse host's `otelcol-agent-session` scrape (magnetite, pyrite and stibnite): per host, when the last day's `otelcol_exporter_send_failed_spans_total{exporter="otlp_http/langfuse"}` increase exceeds its `otelcol_exporter_sent_spans_total` increase for an hour, it fires at severity `info`, ntfy priority `low`, without paging. A Langfuse quota block answers 403, which the exporter drops at once and the envelope does not count, so this rule is the only notice of it; the store keeps the spans either way. `fleet-alert`'s legs `langfuseBlocked` and `langfuseHealthy` judge it.
 
 ## The schema is the single source
 
@@ -466,6 +478,9 @@ A label answered `Could not find service` is written in state `unloaded` with no
 From the second it writes smartctl_exporter's eight names under that exporter's `# TYPE`s into `smartctl.prom`, so the store gives stibnite's SMART series the `_total` names pyrite's carry.
 From the memory reads it writes into `memory.prom`, kept by `schema.darwinNodeExporterKeep`, the series the darwin memory scraper does not report: `vanixiets_memory_pressure_level`, the kernel's level as sysctl gives it (1 normal, 2 warning, 4 critical); `vanixiets_swapouts_total`, vm_stat's `Swapouts`; `vanixiets_compressor_bytes`, vm_stat's `Pages occupied by compressor` times the page size its header names; and `vanixiets_swap_used_bytes`, the `used` of `vm.swapusage`, which sysctl prints in MiB to two decimals.
 From the daemon's `pid` in launchctl's reply and the ps listing it writes `nix_daemon_busy_worker_age_seconds` into `nix-daemon.prom`, kept by `schema.darwinNodeExporterKeep`, with the NixOS probe's parser (`flake.lib.nixDaemonWorkers`); it reads the pid but does not write it.
+
+From the time of the link `/run/current-system` the probe writes `vanixiets_activation_timestamp_seconds`, when the Mac last activated a system, into `activation.prom`.
+
 A reply it cannot parse writes no series of its own.
 Each file is written to a temporary name in the textfile directory and renamed.
 The parser's fixtures under `modules/checks/otel-collector-darwin/launchctl/` are `launchctl print` replies recorded on stibnite at macOS 26.7.1 with their `environment` blocks removed, beside `smartctl-disk0.json` and the expected `.prom` files under `expected/`.
