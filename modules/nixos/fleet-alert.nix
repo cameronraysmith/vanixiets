@@ -1154,6 +1154,8 @@ in
               "caddy.service"
               "zerotierone.service"
             ];
+            # As the evaluator's: a switch lets the run in progress end.
+            restartIfChanged = false;
             environment = {
               FLEET_DEADMAN_CONFIG = "${deadmanConfig}";
               NTFY_TOKEN_FILE = "%d/alerter-token";

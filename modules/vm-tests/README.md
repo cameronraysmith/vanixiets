@@ -319,13 +319,13 @@ Those are covered by cinnabar's build-time check, its deploy and `caddy-root-che
 
 ### `fleet-alert-switch`
 
-`fleet-alert-switch`, a medium test not yet measured, runs the unit and the timer of `flake.modules.nixos.fleet-alert` in one VM.
-The program in the unit is the test's own; it takes 20 s and records when it begins and ends.
-The test switches to a system with another program while a run is in progress.
+`fleet-alert-switch`, a medium test not yet measured, runs the evaluator and its dead-man as `flake.modules.nixos.fleet-alert` declares them, in one VM.
+The program in both units is the test's own; it takes 20 s and records when it begins and ends.
+The test switches to a system with another program while a run of each is in progress.
 It establishes:
-- that the run ends by itself and with success;
-- that the next minute runs the new program;
-- that a switch kills the run when the unit has no `restartIfChanged = false`.
+- that each run ends by itself and with success;
+- that the next run of each is the new program;
+- that a switch kills a run when its unit has no `restartIfChanged = false`.
 
 ### `ntfy-restart`
 
