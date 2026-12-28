@@ -1546,8 +1546,15 @@ When it does not, the login still works, but a build that downloads something fa
 
 ## Reference repositories
 
-These are the upstream sources worth reading, by topic; each is looked up with `ghq list -p <name>` and acquired with `ghq-sync <url>` (the `dependency-source-acquisition` skill).
-`ghq-sync` is built from `pkgs/by-name/` in this repository; magnetite, pyrite and stibnite share one read-only tree each among their accounts, at `/var/lib/ghq`, and every other host has `~/ghq`.
+These are the upstream sources worth reading, by topic.
+A local copy of one lies at `$(ghq root)/<host>/<owner>/<repo>`.
+That root is `~/ghq`, except on magnetite, pyrite and stibnite, where the accounts of the host share one read-only tree, `/var/lib/ghq`.
+
+- **Is there a copy?** `ghq list -p <name>` decides, because it reads the file system.
+- **Get a missing one** with `ghq-sync <url>`, a program of this repository (`pkgs/by-name/ghq-sync/`). It makes a small clone, without history and old file contents, and tells your zoxide about it.
+- **Read another revision** than the one checked out only after `ghq-sync --hydrate <rev> <path-or-owner/repo>`, which fetches the files that it needs.
+
+The skill `dependency-source-acquisition` has the rest.
 
 For clan orchestration, secrets, and networking:
 
