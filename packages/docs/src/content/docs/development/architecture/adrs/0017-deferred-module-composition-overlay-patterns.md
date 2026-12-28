@@ -435,7 +435,7 @@ Overlay files do not define `nixpkgsOverlays`.
 Each file under `modules/nixpkgs/overlays/` adds its overlays as `nixpkgsOverlaysByName.<name>` (declared in `modules/nixpkgs/overlays-option.nix`), and `overlayOrder` in `modules/nixpkgs/compose.nix` is the one list of those names, in the order the overlays apply.
 `nixpkgsOverlays` is read-only: `compose.nix` defines it from `overlayOrder`, so overlay order is written in one place instead of following the order in which `import-tree` collects files.
 A name missing from `overlayOrder`, listed there more than once, or listed and defined by no file fails evaluation.
-Layer 4 has no `overrides.nix`: each overridden package has its own file under `modules/nixpkgs/overlays/`, as `mactop.nix` and `nixos-facter.nix` do.
+Layer 4 has no `overrides.nix`: each overridden package has its own file under `modules/nixpkgs/overlays/`, as `bitwarden-cli.nix` and `nixos-facter.nix` do.
 `modules/README.md` ("Where order is written") is the map of this and every other place where order is written.
 
 ## References
