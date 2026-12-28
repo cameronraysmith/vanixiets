@@ -8,13 +8,16 @@ This capability (stratum: `behavioral`) states what the fleet requires of its da
 
 ### Requirement: An admitted person views the fleet's signals and the dev-loop history by host
 
-An admitted person SHALL be able to open the dashboard service at its hostname from a browser, and SHALL find there one view of each collecting host's memory, compressed swap, per-process memory, out-of-memory kills, file systems, storage pools, units and disk health, selectable by the name of the host, and one view of the dev-loop history's queue wait, formation-to-land, build outcomes and deploys per host.
+An admitted person SHALL be able to open the dashboard service at its hostname from a browser.
+There the person SHALL find one view of each collecting host, selectable by the name of the host.
+That view SHALL cover memory, compressed swap, per-process memory and out-of-memory kills, and file systems, storage pools, units and disk health.
+The person SHALL also find one view that follows a change through the dev-loop history from its first CI build to its deployment.
 
 **Discharged by**: `fleet-dashboard-interface` requirements `The dashboard service runs the vendor's release with its pinned plugins`, `The dashboard service listens on loopback behind one vhost`, `The telemetry store is read only through two global datasources`, `Committed files are the only source of views and datasources` and `The view files lint clean at the shipped plugins`, resting on world assumption `A58 — Perses 0.55.1 removes its write routes in read-only mode, proxies with the stored credential and fixed headers, and refreshes a session without depending on the identity provider's answer`; the lint check, the container runtime test's query and views cases and the operator's recorded observation at first deployment discharge it.
 
 #### Scenario: The operator opens both views after admission
 
-- **WHEN** at first deployment the operator, admitted, opens each view
+- **WHEN** at first deployment the operator, admitted, opens the host view and the dev-loop view
 - **THEN** the host view shows series for magnetite, cinnabar and pyrite told apart by the name of the host, the dev-loop view shows rows from the dev-loop history, and the operator records both
 
 #### Scenario: A view's query fails or returns nothing
@@ -26,6 +29,44 @@ An admitted person SHALL be able to open the dashboard service at its hostname f
 
 - **WHEN** a host begins sending its signals to the telemetry store under its own name
 - **THEN** the host view offers that name without a change to any view, because the view selects hosts from the stored names
+
+### Requirement: An admitted person views the release each server runs
+
+An admitted person SHALL find in the dashboard service one view that gives, for each server that takes releases, the release it runs, whether it is overdue and how its latest deployments ended.
+
+**Discharged by**: the container runtime test's case over the deployments view, which compares its rows for servers in nine states, and the `perses-config` check, which holds the servers the view names to the convergence plan.
+
+#### Scenario: A server has not taken a release that is due
+
+- **WHEN** the container runtime test stores a release signed 9 hours ago and an always-on server whose last deployment is of an older one
+- **THEN** the deployments view counts that server as overdue and names the older release it runs
+
+### Requirement: A number without a record reads as unknown
+
+The dev-loop view and the deployments view SHALL show a number whose source holds no record as unknown, and never as 0.
+
+**Discharged by**: the container runtime test's cases over empty tables, which compare each query's rows.
+
+#### Scenario: Nothing was recorded yet
+
+- **WHEN** the container runtime test runs the queries of the dev-loop view and the deployments view over empty tables
+- **THEN** each number reads as unknown, each table says that nothing is known or has no row, and none reads as 0
+
+### Requirement: The address of a renamed view reaches the view that replaced it
+
+The dashboard service SHALL bring an admitted person who opens the address of a renamed view to the view that replaced it.
+
+**Discharged by**: the serving predicate's redirect clause with its mutants, and the container runtime test's redirect case.
+
+#### Scenario: A person opens the address of a renamed view
+
+- **WHEN** the container runtime test requests, through the vhost, the old address of each renamed view with a query string
+- **THEN** the answer is a 301 to the address of the view that replaced it, with the query string kept
+
+#### Scenario: A redirect is missing or leads to no view
+
+- **WHEN** magnetite's configuration lacks a renamed view's redirect, or redirects to a view that is not provisioned
+- **THEN** magnetite's evaluation fails on the serving predicate, which its mutants show
 
 ### Requirement: A person outside the dashboard group is refused
 
