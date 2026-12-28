@@ -19,7 +19,7 @@ sql db *args:
 
 # List the fleet alerts meant for agents: the open ones, and those that ended in the last day
 agent-alerts:
-    @{{ nix_cmd }} run --no-warn-dirty .#obs-query -- sql devloop --table "$(cat modules/nixos/fleet-alert/agent-alerts.sql)"
+    @{{ nix_cmd }} run --no-warn-dirty .#obs-query -- agent-alerts --table
 
 # Read agent traces from Langfuse Cloud, read-only: just obs langfuse [--table] traces|trace|session|search|api ...
 [positional-arguments]

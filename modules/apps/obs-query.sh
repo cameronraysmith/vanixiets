@@ -7,6 +7,7 @@ Usage:
   obs-query [--table] promql <query> [--start <time> --end <time> --step <duration>]
   obs-query [--table] sql <database> <sql>
   obs-query [--table] tql <database> <tql>
+  obs-query [--table] agent-alerts
 
 Queries the telemetry store on magnetite as its read-only regulator user.
 Options may appear before or after the arguments; "--" ends them.
@@ -16,6 +17,9 @@ Options may appear before or after the arguments; "--" ends them.
   sql       One SQL statement against <database>.
   tql       One TQL statement against <database>; a leading TQL keyword is
             added when absent, so "EVAL (now() - '1h'::interval, now(), '1m') up" works.
+  agent-alerts
+            The fleet alerts meant for agents: the open ones, and those that
+            ended in the last day.
   --table   Print an aligned table instead of the store's JSON answer.
 
 Exit status: 0 on an answer, 1 when the store or the connection reports an
@@ -119,6 +123,11 @@ case $subcommand in
     else
       kind=promql
     fi
+    ;;
+  agent-alerts)
+    [ "${#positional[@]}" -eq 1 ] || die_usage "agent-alerts takes no argument"
+    [ -z "$start$end$step" ] || die_usage "--start, --end and --step apply to promql only"
+    kind=sql db=devloop query=$(<"$AGENT_ALERTS")
     ;;
   sql | tql)
     [ "${#positional[@]}" -eq 3 ] || die_usage "$subcommand takes a database and one statement"
