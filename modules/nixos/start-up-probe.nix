@@ -75,6 +75,7 @@ in
       vanixiets.nodeExporter.textfileWriters = lib.mkIf node.enable [ writer ];
 
       systemd.services.start-up-probe = lib.mkIf node.enable {
+        restartIfChanged = false;
         description = "Whether a restart would change the running system, for node_exporter's textfile collector";
         serviceConfig = {
           Type = "oneshot";

@@ -210,6 +210,7 @@ let
             };
 
             systemd.services.${metricUnit} = {
+              restartIfChanged = false;
               description = "Seed and publish the last successful omnigraph backup time";
               wantedBy = [ "multi-user.target" ];
               script = ''

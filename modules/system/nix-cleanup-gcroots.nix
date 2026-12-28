@@ -15,6 +15,7 @@
       };
 
       systemd.services.nix-cleanup-gcroots = {
+        restartIfChanged = false;
         serviceConfig = {
           Type = "oneshot";
           ExecStart = [

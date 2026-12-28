@@ -212,6 +212,7 @@ let
         };
 
         systemd.services.fleet-converge-gate = {
+          restartIfChanged = false;
           description = "Judge comin's pending generation";
           path = gateTools;
           serviceConfig = {

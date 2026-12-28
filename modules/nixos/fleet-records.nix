@@ -137,6 +137,7 @@ in
         # Every minute, so that HostProbeStale sees a fresh file whatever the
         # program does.
         systemd.services."${name}-publish" = {
+          restartIfChanged = false;
           description = "Publish the time of fleet-records' last success";
           serviceConfig = {
             Type = "oneshot";

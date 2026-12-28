@@ -193,6 +193,7 @@ let
       # reads: a DynamicUser's files would sit under /run/private, which
       # node_exporter cannot traverse (./magnetite-memory-budget.nix).
       systemd.services.zpool-probe = lib.mkIf active {
+        restartIfChanged = false;
         description = "ZFS pool size, capacity, fragmentation and errors for node_exporter's textfile collector";
         after = [ "zfs-import.target" ];
         serviceConfig = {
