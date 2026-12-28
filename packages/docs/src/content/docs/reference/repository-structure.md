@@ -68,18 +68,25 @@ vanixiets/
 │       ├── markdown-tree-parser/
 │       └── starship-jj/
 ├── vars/                # Clan vars (generated secrets)
-│   └── per-machine/     # Machine-specific vars
+│   ├── per-machine/     # Vars of one machine
+│   └── shared/          # Vars that several machines read
+├── sops/                # clan's keys: users, groups, machines, and the secrets that clan stores
 ├── secrets/             # sops-nix secrets (manual)
+│   ├── bridge/          # Keys that a NixOS host hands to a home
+│   ├── clusters/        # Secrets of the local test cluster
+│   ├── home-manager/    # Secrets of each person's home
 │   ├── hosts/           # Host-specific secrets
-│   └── users/           # User-specific secrets
-├── lib/                 # Shared library functions
-│   └── default.nix      # → flake.lib
+│   └── services/        # Secrets of single services
+├── terraform/           # Encrypted OpenTofu state, and files made from modules/terranix/
+├── openspec/            # Change proposals and specifications
 ├── packages/            # Standalone packages
 │   └── docs/            # Starlight documentation site
 ├── scripts/             # Maintenance and utility scripts
-├── docs/                # Symlink to packages/docs/src/content/docs
+├── docs/                # Links to the folders of this site, and working notes
 └── .github/             # GitHub Actions workflows
 ```
+
+Shared Nix helpers live in `modules/lib/`, never in a folder beside `modules/`.
 
 ## Machine fleet
 

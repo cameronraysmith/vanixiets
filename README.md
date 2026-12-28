@@ -80,7 +80,7 @@ development testing
 [Consuming marketplace plugins](https://infra.cameronraysmith.net/guides/consuming-marketplace-plugins)
 
 **Working on this repository:**
-[Working in a checkout](https://infra.cameronraysmith.net/about/contributing/working-in-a-checkout) • [How a change lands](https://infra.cameronraysmith.net/about/contributing/ci-cd-setup/#landing) • [The module tree](modules/README.md)
+[Working in a checkout](https://infra.cameronraysmith.net/about/contributing/working-in-a-checkout) • [How a change lands](https://infra.cameronraysmith.net/about/contributing/ci-cd-setup/#landing) • [Module tree](modules/README.md) • [Checks](modules/checks/README.md) • [Homes](modules/home/README.md) • [Agent programs and skills](modules/home/ai/README.md) • [Specifications and changes](openspec/README.md)
 
 **Reference:**
 [CI jobs](https://infra.cameronraysmith.net/reference/ci-jobs) • [Justfile recipes](https://infra.cameronraysmith.net/reference/justfile-recipes) • [Flake apps](https://infra.cameronraysmith.net/reference/flake-apps)
