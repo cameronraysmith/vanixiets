@@ -490,6 +490,7 @@ let
             };
 
             systemd.services.postgresql-backup-metric = {
+              restartIfChanged = false;
               description = "Seed and publish the last successful PostgreSQL backup time";
               wantedBy = [ "multi-user.target" ];
               script = "${stamp}";

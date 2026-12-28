@@ -1,9 +1,9 @@
 # base-timed-job-restarts: refuses a host on which a switch would stop and
-# repeat a long job. Such a job is a oneshot started by a timer, with
-# restartIfChanged and a TimeoutStartSec, or TimeoutSec, above 5 minutes. With
-# `restartIfChanged = false` a run goes on through the switch, and the
-# timer's next one has the new unit. A job without either is not
-# seen, since nothing in its configuration says how long it runs.
+# repeat a job that may be long: a oneshot started by a timer, with
+# restartIfChanged and no TimeoutStartSec or TimeoutSec up to 5 minutes.
+# systemd gives a oneshot no limit of its own. With `restartIfChanged = false`
+# a run goes on through the switch, and the timer's next one has the new unit.
+# The jobs in `fromNixpkgs` are let through, so a switch can still wait for one.
 # checks.x86_64-linux.timed-job-restarts runs the rule on fixtures.
 { lib, ... }:
 let
@@ -27,6 +27,17 @@ let
     in
     parts == null || unit == null || lib.toInt (lib.head parts) * unit > limit;
 
+  fromNixpkgs = name: name == "logrotate" || lib.hasPrefix "acme-order-renew-" name;
+
+  limitsOf =
+    service:
+    lib.attrValues (
+      lib.intersectAttrs {
+        TimeoutStartSec = null;
+        TimeoutSec = null;
+      } service.serviceConfig
+    );
+
   # The names, among `services`, of those the rule refuses.
   refused =
     { services, timers }:
@@ -38,14 +49,8 @@ let
         name: service:
         service.restartIfChanged
         && (service.serviceConfig.Type or "") == "oneshot"
-        && lib.any overLimit (
-          lib.attrValues (
-            lib.intersectAttrs {
-              TimeoutStartSec = null;
-              TimeoutSec = null;
-            } service.serviceConfig
-          )
-        )
+        && !fromNixpkgs name
+        && (limitsOf service == [ ] || lib.any overLimit (limitsOf service))
         && lib.elem "${name}.service" started
       ) services
     );
@@ -62,7 +67,7 @@ in
       assertions = [
         {
           assertion = names == [ ];
-          message = "timed-job-restarts: a switch on ${config.networking.hostName} would cut and repeat a run of ${lib.concatStringsSep ", " names}, each started by a timer and allowed over ${toString limit} s, and wait for its end. Set `restartIfChanged = false` on it, or lower its TimeoutStartSec.";
+          message = "timed-job-restarts: a switch on ${config.networking.hostName} would cut and repeat a run of ${lib.concatStringsSep ", " names}, each started by a timer with no limit of at most ${toString limit} s, and wait for its end. Set `restartIfChanged = false` on it, or a TimeoutStartSec up to that limit.";
         }
       ];
     };

@@ -28,6 +28,8 @@ let
       startedByAnotherName = service "6min" { };
       atTheLimit = service "5min" { };
       withoutALimit = service null { };
+      logrotate = service null { };
+      acme-order-renew-a = service null { };
       leftAlone = service "6min" { restartIfChanged = false; };
       withoutATimer = service "6min" { };
       running = service "6min" {
@@ -47,6 +49,8 @@ let
           "endless"
           "atTheLimit"
           "withoutALimit"
+          "logrotate"
+          "acme-order-renew-a"
           "leftAlone"
           "running"
         ]
@@ -73,6 +77,7 @@ in
           "over"
           "overInSeconds"
           "startedByAnotherName"
+          "withoutALimit"
         ];
       };
     };

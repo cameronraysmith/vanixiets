@@ -370,6 +370,7 @@ in
         };
 
         systemd.services.fleet-deployer-keycheck = {
+          restartIfChanged = false;
           description = "Check the fleet deployer's keys are private and match the flake";
           wantedBy = [ "multi-user.target" ];
           after = [ "fleet-deployer-keys.service" ];

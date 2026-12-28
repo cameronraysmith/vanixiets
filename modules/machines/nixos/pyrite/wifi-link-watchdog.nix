@@ -18,6 +18,7 @@
       # NetworkManager's polkit network-control authorization, which a system account
       # without a login session does not hold, and arping needs CAP_NET_RAW.
       systemd.services.wifi-link-watchdog = {
+        restartIfChanged = false;
         description = "Reconnect the Wi-Fi when its gateway stops answering";
         after = [ "NetworkManager.service" ];
         path = [
