@@ -160,10 +160,12 @@ The committed `.gitignore` covers all five through unanchored rules naming the f
 The generated file carries a source comment above each section identifying the exact fragment that section came from, so the correction always belongs in that fragment, not in the generated output.
 
 Two recipes of the `agents` module drive the two consumers of these same fragments.
-`just agents context` composes the instruction fragments into the repository-root `AGENTS.md` (and the `CLAUDE.md` pointer alongside it).
-You rarely need to run it, because entering the devshell (direnv or `nix develop`) recomposes both files whenever `AGENTS.md` or `CLAUDE.md` is missing or the composition inputs changed since the last run.
+`just agents context` composes the fragments of `agent-context-vanixiets` into the repository-root `AGENTS.md` (and the `CLAUDE.md` pointer alongside it).
+`just agents context-full` adds those of `agent-context-core`, `agent-context-vcs` and `agent-context-vcs-jj`, and so does entering the devshell where `~/.claude/CLAUDE.md` does not exist.
+
+You rarely need to run either, because entering the devshell (direnv or `nix develop`) recomposes both files whenever `AGENTS.md` or `CLAUDE.md` is missing or the composition inputs changed since the last run.
 So a fresh clone or jj workspace gets them on first entry, and a fragment edit reaches them on the next.
-The inputs are this tier's fragments, the `compilation:` block of the root `apm.yml`, and the compiler's own store path, recorded as a content hash in the git-ignored `.agents/.context-inputs-sha256`.
+The inputs are the fragments composed, the `compilation:` block of the root `apm.yml`, and the compiler's own store path, recorded as a content hash in the git-ignored `.agents/.context-inputs-sha256`.
 With unchanged inputs this recomposition runs only shell builtins, and a failed compile prints a warning instead of failing the shell.
 `just agents install` materializes this repository's own apm skill packages from the committed `apm.lock.yaml` into a git-ignored `.agents/skills/` tree, for clones on machines without the home-manager profile.
 Where home-manager already delivers the skills, it refuses unless given `--shadow-user-skills`, because agents prefer the repo-local tree: a tree installed from a 19-day-old lock once shadowed the current Nix-delivered skills and agents followed an outdated `jj-version-control`.

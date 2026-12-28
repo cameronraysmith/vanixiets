@@ -115,7 +115,7 @@ Application values use `config.flake.*` namespace.
 - **flake-parts**: Framework for modular flake composition using Nix module system.
 - **perSystem**: Per-system configuration (packages, devShells, etc. for each platform).
 - **flake.nix structure**: Uses `flake-parts.lib.mkFlake` with imports via import-tree from `./modules/`.
-- **Module auto-loading**: import-tree automatically discovers and imports all `.nix` files from `./modules/` directory.
+- **Module auto-loading**: import-tree automatically discovers and imports all `.nix` files from `./modules/` directory, except where a part of the path starts with an underscore.
 
 ### Module organization
 
