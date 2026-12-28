@@ -180,6 +180,7 @@ Build, check, update and measure the flake: check, check-quick, update-package, 
 | `just nix update` |  | Update nix flake |
 | `just nix update-package` | `package version=""` | Update a package: realize-pin for a pinned package, its updateScript otherwise |
 | `just nix verify` |  | Verify system configuration builds after updates (run before activate) |
+| `just nix would-build` | `*args` | List what would really be built: the derivations no cache has that have a build step, longest first, with why and the last build's time; scripts, unpackings and downloads are only counted |
 
 ## nixidy
 
