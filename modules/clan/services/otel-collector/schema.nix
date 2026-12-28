@@ -134,6 +134,8 @@
       "vanixiets_zpool_device_errors"
       "vanixiets_zpool_scrub_end_timestamp_seconds"
       "vanixiets_zpool_scrub_errors"
+      # The last success of fleet-records, which FleetRecordsStale reads.
+      config.flake.lib.fleetRecords.seriesName
       # The age of the oldest nix-daemon worker with a child process, which
       # NixDaemonWorkerStuck reads: written to the textfile collector by
       # flake.modules.nixos.nix-daemon-probe on every host running the
@@ -143,15 +145,17 @@
       # MergeQueueDeaf reads: written to the textfile collector by
       # flake.modules.nixos.queue-delivery-probe on magnetite.
       config.flake.lib.queueDeliveryProbe.seriesName
-      # The last push to main past the merge queue, which
-      # MainMovedOutsideQueue reads: written to the textfile collector by
-      # flake.modules.nixos.queue-bypass-probe on magnetite.
-      config.flake.lib.queueBypassProbe.seriesName
-      # Journal lines that probe could not read, which QueueJournalUnread reads.
-      config.flake.lib.queueBypassProbe.unreadSeriesName
-      # The tags pushed to sciexp/orbifold, which TagPushed reads.
-      config.flake.lib.queueBypassProbe.tagSeriesName
+      # The tags pushed to sciexp/orbifold, which TagPushed reads: written to
+      # the textfile collector by flake.modules.nixos.tag-push-probe on
+      # magnetite. The second counts the journal lines that probe could not
+      # read, which TagJournalUnread reads.
+      config.flake.lib.tagPushProbe.seriesName
+      config.flake.lib.tagPushProbe.unreadSeriesName
     ]
+    # What became of the collections a filling Nix store starts, which the
+    # alert on that disk reads: written to the textfile collector by
+    # flake.modules.nixos.nix-store-relief on magnetite.
+    ++ config.flake.lib.nixStoreRelief.seriesNames
     ++ lib.optionals (
       config.flake.lib.meshWebServices != { }
     ) config.flake.lib.webReachProbe.seriesNames;
@@ -256,6 +260,7 @@
       "vanixiets_compressor_bytes"
       "vanixiets_swap_used_bytes"
       "nix_daemon_busy_worker_age_seconds"
+      "vanixiets_activation_timestamp_seconds"
     ];
 
     # ADR-004:121's launchd allow-list, by label, as glob patterns; each
@@ -465,7 +470,7 @@
             # column existed that no classification has named yet.
             (column "project" "string")
             # The build's commit, and the pull request whose merge push took
-            # the build over (nixbot clears pr_number then); the change-flow
+            # the build over (nixbot clears pr_number then); the delivery
             # view's lanes read them instead of ci_attribute. Null on a row
             # stored before the columns existed that no classification has
             # filled.
@@ -474,6 +479,61 @@
           ];
           primaryKey = [ "build_id" ];
           timeIndex = "finished_at";
+        };
+        # What happened to a repository's default branch: `moved` when nixbot
+        # heard of a push to it, and `judged` when the build that stands for
+        # the pushed commit finished, which may be an older build of the same
+        # files. A build run again adds a second `judged` row. `pushed_at`
+        # orders the pushes; `ts` is when the row's event happened. `failing`
+        # names the first few failed checks. A `stepped` row is the result of
+        # one effect, `step`, that nixbot ran for the pushed commit. For a
+        # failed check of texts `texts` is `findings` or `not-judged`,
+        # `findings` their number and `brought_by` the commit that brought
+        # them; all three are null when it left no report.
+        main_event = {
+          columns = [
+            (column "project" "string")
+            (column "kind" "string")
+            (column "commit_sha" "string")
+            (column "step" "string")
+            (column "subject" "string")
+            (column "actor" "string")
+            (column "pushed_at" "timestamp")
+            (column "status" "string")
+            (column "build_number" "int64")
+            (column "checks" "int64")
+            (column "failed" "int64")
+            (column "failing" "string")
+            (column "texts" "string")
+            (column "findings" "int64")
+            (column "brought_by" "string")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "project"
+            "kind"
+            "commit_sha"
+            "step"
+          ];
+          timeIndex = "ts";
+        };
+        # The end of each run that nixbot started by a repository's own
+        # schedule, under the names the repository gave the schedule and the
+        # step. Such a run belongs to no push and no build; `ts` is its end.
+        scheduled_run = {
+          columns = [
+            (column "project" "string")
+            (column "schedule" "string")
+            (column "step" "string")
+            (column "status" "string")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "project"
+            "schedule"
+            "step"
+          ];
+          timeIndex = "ts";
         };
         batch_event = {
           columns = [
@@ -527,6 +587,8 @@
             (column "severity" "string")
             (column "state" "string")
             (column "fired_at" "timestamp")
+            (column "audience" "string")
+            (column "told_person_at" "timestamp")
             (timeIndex "ts")
           ];
           primaryKey = [
@@ -564,6 +626,24 @@
           primaryKey = [ "host" ];
           timeIndex = "ts";
         };
+        # One row per ended request for a deploy of a machine, from the fleet
+        # deployer's record, as deploy-request-record.service copies it. The
+        # record's reason, command, requester and session stay on the
+        # deployer's host. commit and closure are null for a request that
+        # ended before they were known; ts is when it began.
+        deploy_request = {
+          columns = [
+            (column "id" "string")
+            (column "host" "string")
+            (column "commit" "string")
+            (column "closure" "string")
+            (column "outcome" "string")
+            (column "finished_at" "timestamp")
+            (timeIndex "ts")
+          ];
+          primaryKey = [ "id" ];
+          timeIndex = "ts";
+        };
         # One row per release: a commit on the branch `deploy` signed with a
         # steering key, from the line release-record.service appends on
         # magnetite. commit is the main commit it releases, position its place
@@ -590,6 +670,114 @@
             (timeIndex "ts")
           ];
           primaryKey = [ "head" ];
+          timeIndex = "ts";
+        };
+        # The next four tables are made of the ones here by fleet-records
+        # (pkgs/by-name/fleet-records). A null says that a thing is not known,
+        # never no or yes. `rewritten`: a row is written again with the same key
+        # and time when it changes, so the table's exporter sends one request
+        # at a time, and the last row written is the one that stays.
+        #
+        # One row per episode of an alert. ended_at is null while it is open,
+        # and again after one that ended returns within 30 minutes.
+        episode = {
+          columns = [
+            (column "episode" "string")
+            (column "watcher" "string")
+            (column "rule" "string")
+            (column "rule_version" "string")
+            (column "host" "string")
+            (column "subject" "string")
+            (column "severity" "string")
+            (column "since" "timestamp")
+            (column "last_seen" "timestamp")
+            (column "told_at" "timestamp")
+            (column "audience" "string")
+            (column "told_person_at" "timestamp")
+            (column "ended_at" "timestamp")
+            (column "ended_why" "string")
+            (timeIndex "fired_at")
+          ];
+          primaryKey = [
+            "episode"
+          ];
+          timeIndex = "fired_at";
+          rewritten = true;
+        };
+        # One row per attempt to bring a host to a system, whichever way.
+        deploy = {
+          columns = [
+            (column "deploy" "string")
+            (column "host" "string")
+            (column "way" "string")
+            (column "request" "string")
+            (column "commit" "string")
+            (column "release" "string")
+            (column "closure_before" "string")
+            (column "closure" "string")
+            (column "changed" "string")
+            (column "activated_at" "timestamp")
+            (column "ended_at" "timestamp")
+            (column "ended" "string")
+            (timeIndex "began")
+          ];
+          primaryKey = [
+            "deploy"
+          ];
+          timeIndex = "began";
+          rewritten = true;
+        };
+        # One row per change of an alert rule; rule_version is its hash without
+        # its texts.
+        rule_change = {
+          columns = [
+            (column "rule" "string")
+            (column "rule_version" "string")
+            (column "change" "string")
+            (column "link" "string")
+            (timeIndex "changed_at")
+          ];
+          primaryKey = [
+            "rule"
+            "rule_version"
+          ];
+          timeIndex = "changed_at";
+          rewritten = true;
+        };
+        # One row per source and hour: the time for which fleet-records read
+        # that source, and what was missing.
+        look = {
+          columns = [
+            (column "source" "string")
+            (column "subject" "string")
+            (column "covers_from" "timestamp")
+            (column "covers_to" "timestamp")
+            (column "ended" "string")
+            (column "missing" "string")
+            (timeIndex "ran_at")
+          ];
+          primaryKey = [
+            "source"
+            "subject"
+          ];
+          timeIndex = "ran_at";
+          rewritten = true;
+        };
+        # main's head at the forge, for each repository the merge queue
+        # serves, from the queue's `main read` journal lines
+        # (modules/nixos/gitea-mq-main-read.patch), so without nixbot;
+        # `skip_ci` when its message asks nixbot not to build it.
+        main_head = {
+          columns = [
+            (column "project" "string")
+            (column "commit_sha" "string")
+            (column "skip_ci" "boolean")
+            (timeIndex "ts")
+          ];
+          primaryKey = [
+            "project"
+            "commit_sha"
+          ];
           timeIndex = "ts";
         };
         # One row per nixbot evaluation, from its `evaluation finished`

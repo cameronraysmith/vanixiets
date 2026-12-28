@@ -4,7 +4,7 @@
 #     queries and six SQL alert rules: firstStart, releaseRecord,
 #     noAutoCreate, overlap, tableShape, switch, documentedQueries, burnRule,
 #     ietsHealthRule, runtimeRules, convergenceRule;
-#   - devloop-ingest-flow, the medium test of the change-flow collection
+#   - devloop-ingest-flow, the medium test of the delivery collection
 #     path: firstStart, mqEvents, alertEvents, ciBuildProject, flowQueries;
 #   - devloop-ingest-reconcile, the enormous test of devloop-reconcile and its
 #     mutant legs, whose waits on the receiver's polls are what it proves:
@@ -111,11 +111,12 @@
           # three attributes finish in one transaction (a finished_at tie),
           # one abandoned by the marker and one an ignored_failure with
           # error text; build 9002 is a merge-queue build with no
-          # pull-request number and one cached attribute.
+          # pull-request number and one cached attribute. A push to main and
+          # a scheduled run stand alone, so that every query gives a row.
           baselineFixtures = pkgs.writeText "devloop-ingest-baseline.sql" ''
-            INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url)
+            INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url, enabled)
             OVERRIDING SYSTEM VALUE
-            VALUES (1, 'gitea', '1', 'crs58', 'vanixiets', 'main', 'https://gitea.zt/crs58/vanixiets');
+            VALUES (1, 'gitea', '1', 'crs58', 'vanixiets', 'main', 'https://gitea.zt/crs58/vanixiets', true);
             INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, status, created_at, started_at, finished_at, eval_duration_ms, eval_completed)
             OVERRIDING SYSTEM VALUE
             VALUES
@@ -127,6 +128,10 @@
               (9001, 'checks.x86_64-linux.abandoned', 'x86_64-linux', '/nix/store/00000000000000000000000000000002-abandoned.drv', NULL, 'ignored_failure', false, '${devloop.abandonMarker}', NULL, now() - interval '12 minutes', NULL, NULL),
               (9001, 'checks.x86_64-linux.broken', 'x86_64-linux', '/nix/store/00000000000000000000000000000003-broken.drv', NULL, 'ignored_failure', false, 'error: builder for broken failed with exit code 1', now() - interval '19 minutes', now() - interval '12 minutes', 700, 524288),
               (9002, 'checks.x86_64-linux.cached', 'x86_64-linux', '/nix/store/00000000000000000000000000000004-cached.drv', '{"out": "/nix/store/00000000000000000000000000000004-cached"}', 'skipped_local', true, NULL, NULL, now() - interval '13 minutes', 50, 65536);
+            INSERT INTO work_queue (kind, dedup_key, payload, created_at)
+            VALUES ('change', 'baseline-push', '{"forge": "gitea", "forge_repo_id": "1", "branch": "main", "commit_sha": "c000000000000000000000000000000000009003", "commit_message": "fix: it"}', now() - interval '9 minutes');
+            INSERT INTO effect_runs (project_id, kind, schedule_name, name, status, started_at, finished_at)
+            VALUES (1, 'schedule', 'hourly', 'compare', 'succeeded', now() - interval '9 minutes', now() - interval '8 minutes');
           '';
 
           # Prints one line at a time, so the journal gives each line its
@@ -289,7 +294,15 @@
               reason = "its rows are logins a host's own sshd accepts, and this container runs none";
               provenBy = "case loginRecord of vmTests.x86_64-linux.fleet-ingress";
             };
-          };
+            deploy_request = {
+              reason = "the fleet deployer's host sends its rows";
+              provenBy = "vmTests.x86_64-linux.record-files";
+            };
+          }
+          // lib.genAttrs self.lib.fleetRecords.tables (_: {
+            reason = "fleet-records makes its rows from other tables, and this container does not run it";
+            provenBy = "vmTests.x86_64-linux.record-files";
+          });
           fedTables = tables: lib.attrNames (removeAttrs tables (lib.attrNames unfedTables));
           # The tables whose place contradicts the collector's configuration:
           # awaited without a receiver, or listed as unfed with one. The
@@ -579,8 +592,8 @@
             )
             kinds = [
                 {"kind": "activation", "closure": "/nix/store/a", "previous_closure": "/nix/store/b", "generation": "42"},
-                {"kind": "hold", "hold": "abc", "by": "op", "session": "s", "commit": "c1", "until": "2026-12-01T12:00:00.000Z"},
-                {"kind": "release", "release": "abc", "by": "op"},
+                {"kind": "hold", "hold": "abcabcabcabc", "by": "op", "session": "s", "commit": "c1", "until": "2026-12-01T12:00:00.000Z"},
+                {"kind": "release", "release": "abcabcabcabc", "by": "op"},
                 {"kind": "converged", "converged": "d1", "commit": "c1", "closure": "/nix/store/a", "generation": "42"},
                 {"kind": "converged", "converged": "d3", "commit": "c4", "closure": "/nix/store/a", "generation": "42", "activated": False},
                 {"kind": "rejected", "rejected": "d2", "commit": "c2", "reason": "failed unit x"},
@@ -674,7 +687,7 @@
             )
             admin_sql(f"INSERT INTO \"mq_event\" (\"pr\", \"msg\", \"position\", \"head\", \"ts\") VALUES (7, 'enqueued PR', 1, 'h616', '{at(0)}')")
 
-            # Within a relative 1e-6, as the change-flow expectations are:
+            # Within a relative 1e-6, as the delivery expectations are:
             # percentile_cont answers 712.8 as 712.79994.
             def close(a, b):
                 return abs(a - b) <= 1e-6 * max(abs(a), abs(b), 1.0)
@@ -1901,10 +1914,17 @@
                 [4713, "pr dequeued", None, None, None, "closed"],
             ], got
             assert send_failed("mq_event") == 0, send_failed("mq_event")
+            wait_rows("main_head", 2)
+            got = gsql('SELECT "project", "commit_sha", "skip_ci", "ts" FROM "main_head" ORDER BY "project"')
+            read_at = int(dt.datetime(2026, 10, 21, 10, 4, tzinfo=dt.timezone.utc).timestamp()) * 1000000
+            assert got == [
+                ["cameronraysmith/vanixiets", "b85d0e837ea8b67b41005c637df41d06daba203e", False, read_at + 250000],
+                ["sciexp/orbifold", "c0ffee0000000000000000000000000000000000", True, read_at + 1000000],
+            ], got
             print(f"ok: mqEvents: {len(got)} rows equal the journal's queue records; the poller's line is not stored")
           '';
 
-          # Two lines appended to the transition file reach alert_event field
+          # Three lines appended to the transition file reach alert_event field
           # for field.
           alertEvents = ''
             now = int(store.succeed("date -u +%s").strip())
@@ -1915,21 +1935,25 @@
 
 
             fired = {"rule": "HostMemoryPressure", "instance": "host_name=store", "host": "store", "severity": "warning", "state": "fired", "ts": iso(now - 120)}
-            resolved = dict(fired, state="resolved", fired_at=iso(now - 120), ts=iso(now - 60))
-            store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{json.dumps(fired)}\n{json.dumps(resolved)}\nEOF")
+            fired |= {"audience": "person", "fired_at": iso(now - 120)}
+            told = dict(fired, state="told", told_person_at=iso(now - 120), ts=iso(now - 119))
+            resolved = dict(told, state="resolved", ts=iso(now - 60))
+            lines = "\n".join(json.dumps(line) for line in (fired, told, resolved))
+            store.succeed(f"cat >> {ALERT_TRANSITIONS} <<'EOF'\n{lines}\nEOF")
             since = f'"ts" >= to_timestamp({now - 120})'
             retry(
-                lambda _last: gsql(f'SELECT count(*) FROM "alert_event" WHERE {since}') == [[2]],
+                lambda _last: gsql(f'SELECT count(*) FROM "alert_event" WHERE {since}') == [[3]],
                 timeout=dt.timedelta(minutes=3),
             )
-            got = gsql(f'SELECT "rule", "instance", "host", "severity", "state", "fired_at", "ts" FROM "alert_event" WHERE {since} ORDER BY "ts"')
+            got = gsql(f'SELECT "rule", "instance", "host", "severity", "state", "fired_at", "audience", "told_person_at", "ts" FROM "alert_event" WHERE {since} ORDER BY "ts"')
             want = [
-                ["HostMemoryPressure", "host_name=store", "store", "warning", "fired", None, (now - 120) * 10**6],
-                ["HostMemoryPressure", "host_name=store", "store", "warning", "resolved", (now - 120) * 10**6, (now - 60) * 10**6],
+                ["HostMemoryPressure", "host_name=store", "store", "warning", "fired", (now - 120) * 10**6, "person", None, (now - 120) * 10**6],
+                ["HostMemoryPressure", "host_name=store", "store", "warning", "told", (now - 120) * 10**6, "person", (now - 120) * 10**6, (now - 119) * 10**6],
+                ["HostMemoryPressure", "host_name=store", "store", "warning", "resolved", (now - 120) * 10**6, "person", (now - 120) * 10**6, (now - 60) * 10**6],
             ]
             assert got == want, (got, want)
             assert send_failed("alert_event") == 0, send_failed("alert_event")
-            print("ok: alertEvents: a fired and a resolved transition reach alert_event field for field")
+            print("ok: alertEvents: a fired, a told and a resolved transition reach alert_event field for field")
           '';
 
           # Every stored build carries its nixbot project as owner/name, its
@@ -1954,21 +1978,20 @@
             print(f"ok: ciBuildProject: ci_build carries each build's project, commit and merged pull request: {want}")
           '';
 
-          # The change-flow view's lead-time, attribution and change-failure
+          # The delivery view's lead-time, attribution and change-failure
           # queries, read from the view file, by <panel>/<index>.
-          changeFlow = lib.importJSON ../nixos/perses/resources/dashboard-change-flow.json;
+          delivery = lib.importJSON ../nixos/perses/resources/dashboard-delivery.json;
           viewQuery =
             key:
             let
               parts = lib.splitString "/" key;
             in
-            (lib.elemAt changeFlow.spec.panels.${lib.head parts}.spec.queries (lib.toInt (lib.last parts)))
+            (lib.elemAt delivery.spec.panels.${lib.head parts}.spec.queries (lib.toInt (lib.last parts)))
             .spec.plugin.spec.query;
           flowViewQueries = lib.genAttrs [
             "recent-changes/0"
             "lead-build-to-land/0"
             "lead-land-to-deploy/0"
-            "deploys/1"
             "change-failure-rate/0"
             "time-to-restore/0"
           ] viewQuery;
@@ -2041,7 +2064,6 @@
 
             enqueued_4712 = printed_at('msg="enqueued PR" pr=4712')
             enqueued_4714 = printed_at('msg="enqueued PR" pr=4714')
-            formed = printed_at('msg="batch formed"')
             landed_1 = printed_at(f"sha={L1}")
             landed_2 = printed_at(f"sha={L2}")
             base = (landed_2 // 10**6 + 1) * 10**6
@@ -2099,18 +2121,30 @@
 
             from_ms = (landed_1 // 10**6 - 3600) * 1000
             to_ms = from_ms + 86400 * 1000
-            day = from_ms * 10**6
             deployed = after(120)
+
+            import zoneinfo
+
+
+            def new_york(us):
+                return dt.datetime.fromtimestamp(us // 10**6, zoneinfo.ZoneInfo("America/New_York")).strftime("%b %-d, %H:%M")
+
+
+            def merged(pr, first_build, enqueued, landing, landed):
+                """The row of a pull request that alpha alone took."""
+                times = [new_york(t) for t in (first_build, enqueued, landed)]
+                return [landed, 0, f"vanixiets #{pr}", *times, landing[:12], new_york(deployed), new_york(deployed), 1, to_ms]
+
+
             expected = {
                 "recent-changes/0": [
-                    [4712, created[9301], enqueued_4712, 1019, formed, L1, landed_1, deployed, deployed, 1, to_ms],
-                    [4714, created[9302], enqueued_4714, 1019, formed, L2, landed_2, deployed, deployed, 1, to_ms],
+                    merged(4714, created[9302], enqueued_4714, L2, landed_2),
+                    merged(4712, created[9301], enqueued_4712, L1, landed_1),
                 ],
-                "lead-build-to-land/0": [[day, ((landed_1 - created[9301]) + (landed_2 - created[9302])) / 2e6]],
-                "lead-land-to-deploy/0": [[day, ((deployed - landed_1) + (deployed - landed_2)) / 2e6, "alpha"]],
-                "deploys/1": [[day, 1, "delta"], [day, 1, "gamma"], [day, 1, "theta"]],
-                "change-failure-rate/0": [[day, 0.25]],
-                "time-to-restore/0": [[day, 1200.0]],
+                "lead-build-to-land/0": [[from_ms, ((landed_1 - created[9301]) + (landed_2 - created[9302])) / 7.2e9]],
+                "lead-land-to-deploy/0": [[from_ms, ((deployed - landed_1) + (deployed - landed_2)) / 7.2e9]],
+                "change-failure-rate/0": [[from_ms, 0.25]],
+                "time-to-restore/0": [[from_ms, 1200 / 3600]],
             }
 
 
@@ -2183,7 +2217,7 @@
               )
             ) names;
 
-          # The change-flow collection path: the queue and alert receivers,
+          # The delivery collection path: the queue and alert receivers,
           # the build's project, and the view's queries over what they wrote.
           flowCases = [
             "firstStart"

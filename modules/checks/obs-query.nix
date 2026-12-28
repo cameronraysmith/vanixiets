@@ -167,6 +167,16 @@
           ];
         }
         {
+          name = "agent-alerts sends the query of the alerts for agents";
+          args = [ "agent-alerts" ];
+          path = "/v1/sql";
+          db = "devloop";
+          status = 200;
+          body = builtins.toJSON records;
+          form.sql = [ (lib.removeSuffix "\n" (builtins.readFile ../nixos/fleet-alert/agent-alerts.sql)) ];
+          exit = 0;
+        }
+        {
           name = "a TQL statement is sent with its keyword";
           args = [
             "tql"

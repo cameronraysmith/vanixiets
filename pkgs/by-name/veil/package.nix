@@ -135,18 +135,43 @@ else
       inherit pin pinPlan lean;
       lakeDeps = finalAttrs.finalPackage.computedLakeDeps;
 
+      # `model` alone is a whole file. With `runs`, it holds the steps, `runs`
+      # one list of runs on them, and the build joins the two. A list in which
+      # no run finds a violation names in `violationsIn` the check of the same
+      # steps that has such runs. That check is no input of the derivation.
       checkModel =
         {
           name,
           model,
+          runs ? null,
+          violationsIn ? null,
         }:
+        let
+          partner =
+            if violationsIn == null then
+              ""
+            else if runs == null then
+              throw "veil.checkModel ${name}: `violationsIn` is for a list of `runs`"
+            else if violationsIn.steps or null != "${model}" then
+              throw "veil.checkModel ${name}: `violationsIn` is no check of a list on the same steps"
+            else if violationsIn.partner != "" then
+              throw "veil.checkModel ${name}: `violationsIn` leaves its own violations to ${violationsIn.partner}"
+            else
+              violationsIn.name;
+        in
         runCommand "veil-model-${name}"
           {
             nativeBuildInputs = [ finalAttrs.finalPackage ];
+            passthru = {
+              inherit partner;
+              steps = if runs == null then null else "${model}";
+            };
           }
           ''
             set -o pipefail
-            bash ${./check-model.sh} ${model} | tee "$out"
+            bash ${./check-model.sh} ${model} ${
+              lib.optionalString (runs != null) "${runs}"
+            } ${partner} | tee "$out"
           '';
 
       tests = {
@@ -163,6 +188,10 @@ else
               set -o pipefail
               bash ${./test-mutants.sh} ${./check-model.sh} ${./test-models/Pending.lean} | tee "$out"
             '';
+      }
+      // import ./test-lists.nix {
+        inherit lib runCommand;
+        inherit (finalAttrs.finalPackage) checkModel;
       };
     };
 

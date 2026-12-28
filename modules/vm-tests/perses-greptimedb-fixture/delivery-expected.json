@@ -1,0 +1,210 @@
+{
+  "recent-changes/0": [
+    [{"at": 54.5}, 0, "vanixiets #5006", {"ny": 48}, {"ny": 50.5}, {"ny": 54.5}, "L703", {"ny": 56}, {"ny": 58}, 2, {"to": "ms"}],
+    [{"at": 54.5}, 0, "vanixiets #5008", {"ny": 48.2}, {"ny": 51.1}, {"ny": 54.5}, "L703", {"ny": 56}, {"ny": 58}, 2, {"to": "ms"}],
+    [{"at": 8.5}, 0, "vanixiets #5004", {"ny": 3}, {"ny": 4.6}, {"ny": 8.5}, "L702b", {"ny": 10}, {"ny": 56}, 2, {"to": "ms"}],
+    [{"at": 7.5}, 0, "#5003", {"ny": 3}, {"ny": 4.5}, {"ny": 7.5}, "L702a", {"ny": 10}, {"ny": 56}, 2, {"to": "ms"}],
+    [{"at": 5.5}, 0, "#5002", {"ny": 1.5}, {"ny": 3.1}, {"ny": 5.5}, "L701", {"ny": 6.2}, {"ny": 10}, 3, {"to": "ms"}],
+    [{"at": 5.5}, 0, "vanixiets #5001", {"ny": 1}, {"ny": 3}, {"ny": 5.5}, "L701", {"ny": 6.2}, {"ny": 10}, 3, {"to": "ms"}]
+  ],
+  "landed-per-day/0": [
+    [{"day": 0}, 4],
+    [{"day": 1}, 0],
+    [{"day": 2}, 2]
+  ],
+  "landed-per-day/1": [
+    [{"day": 0}, 2],
+    [{"day": 1}, 0],
+    [{"day": 2}, 1]
+  ],
+  "landed-per-day/2": [
+    [{"day": 0}, 3],
+    [{"day": 1}, 0],
+    [{"day": 2}, 1]
+  ],
+  "lead-build-to-land/0": [
+    [{"day": 0}, 4.5],
+    [{"day": 1}, null],
+    [{"day": 2}, 6.4]
+  ],
+  "lead-build-to-land/1": [
+    [{"day": 0}, 5.2],
+    [{"day": 1}, null],
+    [{"day": 2}, 6.48]
+  ],
+  "lead-enqueue-to-land/0": [
+    [{"day": 0}, 165.0],
+    [{"day": 1}, null],
+    [{"day": 2}, 222.0]
+  ],
+  "lead-enqueue-to-land/1": [
+    [{"day": 0}, 217.8],
+    [{"day": 1}, null],
+    [{"day": 2}, 236.4]
+  ],
+  "lead-land-to-deploy/0": [
+    [{"day": 0}, 3.5],
+    [{"day": 1}, null],
+    [{"day": 2}, 2.5]
+  ],
+  "lead-land-to-deploy/1": [
+    [{"day": 0}, 47.6],
+    [{"day": 1}, null],
+    [{"day": 2}, 3.5]
+  ],
+  "lead-land-to-converged/0": [
+    [{"day": 0}, 26.0],
+    [{"day": 1}, null],
+    [{"day": 2}, 3.5]
+  ],
+  "lead-land-to-converged/1": [
+    [{"day": 0}, 48.2],
+    [{"day": 1}, null],
+    [{"day": 2}, 3.5]
+  ],
+  "queue-wait/0": [
+    [{"day": 0}, 15.0],
+    [{"day": 1}, null],
+    [{"day": 2}, 6.0]
+  ],
+  "queue-wait/1": [
+    [{"day": 0}, 24.0],
+    [{"day": 1}, null],
+    [{"day": 2}, 25.2]
+  ],
+  "merge-queue-wait/0": [
+    [{"day": 0}, 24.0],
+    [{"day": 1}, null],
+    [{"day": 2}, 30.0]
+  ],
+  "merge-queue-wait/1": [
+    [{"day": 0}, 30.0],
+    [{"day": 1}, null],
+    [{"day": 2}, 54.0]
+  ],
+  "formation-to-land/0": [
+    [{"day": 0}, 171.0],
+    [{"day": 1}, null],
+    [{"day": 2}, 186.0]
+  ],
+  "formation-to-land/1": [
+    [{"day": 0}, 207.0],
+    [{"day": 1}, null],
+    [{"day": 2}, 186.0]
+  ],
+  "batch-size/0": [
+    [{"day": 0}, 2.5],
+    [{"day": 1}, null],
+    [{"day": 2}, 3.0]
+  ],
+  "batch-size/1": [
+    [{"day": 0}, 3],
+    [{"day": 1}, null],
+    [{"day": 2}, 3]
+  ],
+  "ci-failure-ratio/0": [
+    [{"day": 0}, 0.333333],
+    [{"day": 1}, null],
+    [{"day": 2}, 0.0]
+  ],
+  "ci-failure-ratio/1": [
+    [{"day": 0}, 0.142857],
+    [{"day": 1}, null],
+    [{"day": 2}, 0.25]
+  ],
+  "ci-failure-ratio/2": [
+    [{"day": 0}, 0.0],
+    [{"day": 1}, null],
+    [{"day": 2}, 1.0]
+  ],
+  "failing-checks/0": [
+    [0, "checks.d", "failed", 1, {"ny": 5}, "no", {"to": "ms"}],
+    [0, "checks.c", "failed", 2, {"ny": 48.6}, "unknown", {"to": "ms"}],
+    [0, "checks.c", "dependency failed", 1, {"ny": 56.5}, "unknown", {"to": "ms"}],
+    [0, "checks.a", "failed", 1, {"ny": 2}, "yes", {"to": "ms"}]
+  ],
+  "reruns/0": [
+    [{"day": 0}, 2],
+    [{"day": 1}, 0],
+    [{"day": 2}, 1]
+  ],
+  "requeues/0": [
+    [{"day": 0}, 1],
+    [{"day": 1}, 0],
+    [{"day": 2}, 1]
+  ],
+  "dequeues-by-reason/0": [
+    [{"day": 0}, 0],
+    [{"day": 1}, 0],
+    [{"day": 2}, 0]
+  ],
+  "dequeues-by-reason/1": [
+    [{"day": 0}, 1],
+    [{"day": 1}, 0],
+    [{"day": 2}, 0]
+  ],
+  "dequeues-by-reason/2": [
+    [{"day": 0}, 0],
+    [{"day": 1}, 0],
+    [{"day": 2}, 0]
+  ],
+  "dequeues-by-reason/3": [
+    [{"day": 0}, 0],
+    [{"day": 1}, 0],
+    [{"day": 2}, 1]
+  ],
+  "dequeues-by-reason/4": [
+    [{"day": 0}, 0],
+    [{"day": 1}, 0],
+    [{"day": 2}, 1]
+  ],
+  "bisected-batches/0": [
+    [{"day": 0}, 1],
+    [{"day": 1}, 0],
+    [{"day": 2}, 0]
+  ],
+  "bisected-batches/1": [
+    [{"day": 0}, 0],
+    [{"day": 1}, 0],
+    [{"day": 2}, 1]
+  ],
+  "change-failure-rate/0": [
+    [{"day": 0}, 0.181818],
+    [{"day": 1}, 0.0],
+    [{"day": 2}, 0.428571]
+  ],
+  "time-to-restore/0": [
+    [{"day": 0}, 0.333333],
+    [{"day": 1}, null],
+    [{"day": 2}, 0.75]
+  ],
+  "time-to-restore/1": [
+    [{"day": 0}, 0.333333],
+    [{"day": 1}, null],
+    [{"day": 2}, 1.0]
+  ],
+  "evaluation/0": [
+    [{"day": 0}, 18555000000],
+    [{"day": 1}, null],
+    [{"day": 2}, 18100000000]
+  ],
+  "evaluation/1": [
+    [{"day": 0}, 45.52],
+    [{"day": 1}, null],
+    [{"day": 2}, 61.2]
+  ],
+  "build-repositories/0": [
+    [0, "cameronraysmith/vanixiets", 15, {"to": "ms"}],
+    [0, "sciexp/ironstar", 2, {"to": "ms"}],
+    [0, "unknown", 1, {"to": "ms"}]
+  ],
+  "tile-build/0": [
+    [{"to": "ms"}, 18000.0]
+  ],
+  "tile-deploy/0": [
+    [{"to": "ms"}, 12600.0]
+  ],
+  "tile-failed/0": [
+    [{"to": "ms"}, 0.235294]
+  ]
+}

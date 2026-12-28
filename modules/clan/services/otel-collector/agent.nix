@@ -589,12 +589,17 @@ in
             file = flakeLib.devloopCollection.deployRecordFile;
             table = "deploy_record";
           };
+          systemd.services.opentelemetry-collector.serviceConfig.SupplementaryGroups = lib.unique (
+            lib.filter (group: group != null) (
+              lib.mapAttrsToList (_: entry: entry.group) config.vanixiets.otelCollector.devloopRecordFiles
+            )
+          );
           services.opentelemetry-collector.settings =
             let
               inherit (flakeLib.devloopCollection) keepAttributes dropBody;
               recordFile = name: entry: {
                 receivers."file_log/${name}" = {
-                  include = [ entry.file ];
+                  include = [ entry.file ] ++ lib.optional entry.rotated "${entry.file}.1";
                   start_at = "beginning";
                   storage = "file_storage";
                   operators = [

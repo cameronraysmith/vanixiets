@@ -156,8 +156,10 @@ fi
 # runs, and its commit and closure are what attribute the deployed commit to
 # the host afterwards. It is the line fleet-deploy-request writes, with the
 # session `hand`, which the deployer reserves for a person's own deploys. It
-# lasts until the update ends; `until` bounds a run that dies before that, and
-# covers the wait for comin and the update. It is appended as root through the
+# lasts until the update ends; `until` bounds a run that dies before that. It
+# must outlast every run, since a release is accepted once it passes: after the
+# wait for comin, clan evaluates, builds and switches in one command, which
+# leaves no moment to renew the hold. It is appended as root through the
 # record's helper. A host whose system predates the helper runs no gate, so it
 # is activated without a hold.
 append=/run/current-system/sw/bin/deploy-record-append
@@ -186,10 +188,13 @@ stop() {
 }
 # judge <jq filter>: the filter over the target's deploy record, where $at is
 # this run's hold line, active($i) says whether the hold at $i is neither
-# released nor expired, and finished($i) whether its closure was activated
-# after it.
+# released nor expired, finished($i) whether its closure was activated after
+# it, and plain is a value as a message may show it. A person reads it beside
+# commands to paste as root, so nothing in it may read as one or break the
+# line. deploy-record-append takes no other, but root can write the file.
 judge() {
   ssh "$target" "grep -E '\"(hold|release|closure)\":' /var/log/deploy-record.jsonl" | jq -Rnr --arg own "$hold" '
+    def plain: if . == null or . == "" then "none" else tostring | gsub("[^A-Za-z0-9 ._@+:-]"; "?") | .[0:128] end;
     def seconds: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
     [inputs | fromjson? | objects] as $lines
     | def active($i): $lines[$i] as $h
@@ -203,7 +208,7 @@ judge() {
 hold=
 if ssh "$target" test -x "$append"; then
   hold=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
-  expires=$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%S.%3NZ)
+  expires=$(date -u -d '+24 hours' +%Y-%m-%dT%H:%M:%S.%3NZ)
   # The line can be there though the answer was lost.
   held=1
   if ! record "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$person" --arg commit "$rev" \
@@ -222,30 +227,43 @@ fi
 # lock, so of two deploys that start together the later one finds the other's
 # hold and gives way to it.
 if [[ -n $hold ]]; then
+  # A hand deploy's hold counts while it is active, also once its system was
+  # activated: a restart into that system writes the activation line while the
+  # program on the workstation still switches, and releases its hold only then.
   # The .ts of both lines is the host's clock, so their distance is the age.
   # shellcheck disable=SC2016
   older=$(judge 'range($at) as $i | $lines[$i]
-    | select(.kind == "hold" and active($i) and (finished($i) | not))
+    | select(.kind == "hold" and active($i) and (.session == "hand" or (finished($i) | not)))
     | ((($lines[$at].ts | seconds) - (.ts | seconds)) / 60 | floor) as $minutes
-    | [.hold, .by, .session // "none", .until, "\($minutes / 60 | floor) h \($minutes % 60) min"] | @tsv') \
+    | [(.hold, .by, .session, .until | plain), "\($minutes / 60 | floor) h \($minutes % 60) min", finished($i)] | @tsv') \
     || stop 1 "could not read $host's deploy record"
   if [[ -n $older ]]; then
     why='' command=''
-    while IFS=$'\t' read -r id by session until age; do
+    while IFS=$'\t' read -r id by session until _; do
       why+="${why:+ and }hold $id, set by $by (session $session), until $until"
     done <<<"$older"
     release "an older deploy of $host has not finished: $why"
-    while IFS=$'\t' read -r id by session until age; do
+    while IFS=$'\t' read -r id by session until age activated; do
+      if ! [[ $id =~ ^[0-9a-f]{12}$ ]]; then
+        echo "clan-update-ask: the id of hold $id has a form no deploy program writes, so no command is given for it; read it in /var/log/deploy-record.jsonl on $host"
+        continue
+      fi
+      by_command=$(jq -cn --arg host "$host" --arg hold "$id" '{$host, kind: "release", release: $hold, by: "root on \($host)"}')
+      by_command="$append ${by_command@Q}"
       # Two people deploying by hand settle it between them.
       if [[ $session == hand ]]; then
         echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old, and a hand deploy runs no rollback watcher, so ask $by whether that run goes on; the hold ends with it, or at $until"
+        if [[ $activated == true ]]; then
+          echo "clan-update-ask: only once that run is known to have ended, release hold $id with a steering key, or with this command as root on $host; a run that still switches would go on beside this one:"
+          echo "$by_command"
+        fi
         continue
       fi
       see="systemctl is-active fleet-deploy-watch-$id"
       [[ $class != darwin ]] || see="cat /var/run/fleet-deploy/watching (it prints $id while the watcher runs)"
       echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old; see on $host whether the rollback watcher fleet-deploy-watch-$id runs: $see; a deploy under way can wait $(jq -r '.cominWait / 60 | ceil' <<<"$bounds") min or more before it starts its watcher"
       echo "clan-update-ask: if it is dead, release hold $id with this command, as root on $host, or with a steering key:"
-      echo "$append '$(jq -cn --arg host "$host" --arg hold "$id" '{$host, kind: "release", release: $hold, by: "root on \($host)"}')'"
+      echo "$by_command"
       command=1
     done <<<"$older" >&2
     if [[ -n $command ]]; then

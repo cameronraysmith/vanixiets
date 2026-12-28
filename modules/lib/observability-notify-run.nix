@@ -3,9 +3,11 @@
 #
 # flake.lib.observabilityNotifyScripts pkgs { ntfySend; stampDir; hostName;
 # topic ? "fleet-alerts"; logFile ? "<stampDir>/failed.log"; retrySec ? 60;
-# retryDelaySec ? 10; } returns the `failed` and `resolved` scripts, and
-# `failedRetry`, which observability-notify@.service runs on NixOS and which
-# retries `failed` while its post is refused. With the defaults the text of
+# retryDelaySec ? 10; journalctl ? null; } returns the `failed` and
+# `resolved` scripts, and `failedRetry`, which observability-notify@.service runs on NixOS and which
+# retries `failed` while its post is refused. With `journalctl` the notice of
+# a unit in flake.lib.observabilityNotifyLines has a second line, which
+# `lastLine` reads from the journal. With the defaults the text of
 # `failed` and `resolved`, and so their store paths, are what
 # modules/nixos/observability-notify.nix rendered before they moved here. A
 # function, so that checks.x86_64-linux.otel-collector-config can rehearse
@@ -25,7 +27,7 @@
 # ntfy.vanixiets.internal.
 # checks.x86_64-linux.otel-collector-darwin runs it over a
 # recording ntfy-send.
-{ lib, ... }:
+{ config, lib, ... }:
 let
   observabilityNotifyScripts =
     pkgs:
@@ -37,8 +39,33 @@ let
       logFile ? "${stampDir}/failed.log",
       retrySec ? 60,
       retryDelaySec ? 10,
+      journalctl ? null,
     }:
     rec {
+      # `lastLine <unit>`, run by OnFailure=, prints the last line the failed
+      # run of the unit wrote itself, where the list lets it be sent, and
+      # nothing otherwise. systemd names the run in MONITOR_INVOCATION_ID,
+      # and its own lines about the unit do not match it.
+      lastLine = pkgs.writeShellScript "observability-notify-last-line" ''
+        export LC_ALL=C.UTF-8
+        unit=''${1%.service}
+        [ -n "''${MONITOR_INVOCATION_ID:-}" ] || exit 0
+        allowed=
+        ${lib.concatMapStringsSep "\n" (entry: ''
+          pattern=${lib.escapeShellArg "^(${entry.units})$"}
+          if [[ $unit =~ $pattern ]]; then allowed=${lib.escapeShellArg "^(${entry.line})$"}; fi
+        '') config.flake.lib.observabilityNotifyLines}
+        [ -n "$allowed" ] || exit 0
+        # The run's last words may still be on their way to the journal.
+        ${pkgs.coreutils}/bin/timeout 5 ${toString journalctl} --sync || true
+        line=$(${pkgs.coreutils}/bin/timeout 5 ${toString journalctl} --quiet --no-pager --output=cat --lines=1 \
+          "_SYSTEMD_INVOCATION_ID=$MONITOR_INVOCATION_ID") || exit 0
+        line=''${line//[[:cntrl:]]/}
+        if [[ $line =~ $allowed ]]; then
+          printf '%s\n' "''${line:0:200}"
+        fi
+      '';
+
       # One post per failure episode: skip while the stamp exists. A unit
       # whose last FAILED was posted less than OBSERVABILITY_NOTIFY_MIN_INTERVAL_SEC
       # ago opens a `suppressed` episode instead, which the resolve hooks end
@@ -61,7 +88,15 @@ let
           echo suppressed > "$stamp"
           exit 0
         fi
-        ${ntfySend} "FAILED $unit on ${hostName}" ${topic} || exit 1
+        ${
+          if journalctl == null then
+            ''${ntfySend} "FAILED $unit on ${hostName}" ${topic} || exit 1''
+          else
+            ''
+              text="FAILED $unit on ${hostName}"
+              line=$(${lastLine} "$unit") || true
+              ${ntfySend} "$text''${line:+$'\n'$line}" ${topic} || exit 1''
+        }
         echo posted > "$stamp"
         ${pkgs.coreutils}/bin/mkdir -p "${stampDir}/last-failed"
         echo "$now" > "$last"

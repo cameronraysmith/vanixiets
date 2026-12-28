@@ -193,12 +193,20 @@ in
               map (
                 table:
                 lib.nameValuePair "otlp_http/devloop_${table}" (
-                  storeExporter {
-                    "x-greptime-db-name" = "devloop";
-                    "x-greptime-log-table-name" = table;
-                    "x-greptime-pipeline-name" = "devloop_${table}";
-                    "x-greptime-hints" = "auto_create_table=false";
-                  } queueBytes."devloop_${table}"
+                  lib.recursiveUpdate
+                    # Several consumers send at once, and an older row that
+                    # arrives after a newer one would replace it.
+                    (lib.optionalAttrs (schema.devloop.tables.${table}.rewritten or false) {
+                      sending_queue.num_consumers = 1;
+                    })
+                    (
+                      storeExporter {
+                        "x-greptime-db-name" = "devloop";
+                        "x-greptime-log-table-name" = table;
+                        "x-greptime-pipeline-name" = "devloop_${table}";
+                        "x-greptime-hints" = "auto_create_table=false";
+                      } queueBytes."devloop_${table}"
+                    )
                 )
               ) devloopTables
             );

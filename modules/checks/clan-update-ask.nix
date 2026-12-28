@@ -3,7 +3,8 @@
 # desktop session.
 # The script runs against stand-ins for nix, clan, ssh, dix, uname and id;
 # ssh plays the target, whose record the real deploy-record-append writes and
-# whose rollback watcher and comin the real comin-idle-wait reads. The nix stand-in answers as
+# whose rollback watcher, comin and running switch the real comin-idle-wait
+# reads. The nix stand-in answers as
 # personOf does: crs58 and cameron are cameron, runner is runner and stranger
 # is no flake user.
 # The source's repository is a bare one beside the checkout, whose origin/main
@@ -151,7 +152,7 @@
         def t: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
         .[0] | .host == $host and .kind == "hold" and .by == $by and .session == "hand"
           and .commit == $rev and .closure == "${deployed}" and (.hold | test("^[0-9a-f]{12}$"))
-          and ((.until | t) - (.ts | t) - 7200 | if . < 0 then -. else . end) <= 5
+          and ((.until | t) - (.ts | t) - 86400 | if . < 0 then -. else . end) <= 5
       '';
       older = "/nix/store/66666666666666666666666666666666-darwin-system-beta";
       deployingHost = import ./_deploying-host.nix { inherit pkgs lib; };
@@ -280,6 +281,22 @@
                 watcher-stays)
                   echo 0 >"$t/comin"
                   echo 1000 >"$t/watcher"
+                  ;;
+                switch-*)
+                  touch "$t/switch.lock"
+                  echo 0 >"$t/comin"
+                  if [ "$2" = alpha ]; then
+                    echo alpha >"$t/node"
+                    echo Linux >"$t/os"
+                  fi
+                  case $1 in
+                    switch-ends) echo 1 >"$t/switch" ;;
+                    switch-late) echo 1000 >"$t/late-switch" ;;
+                    switch-unreadable) touch "$t/$1" ;;
+                    switch-stays | switch-mac) echo 1000 >"$t/switch" ;;
+                  esac
+                  # One read decides where the switch does not end.
+                  [ "$1" = switch-ends ] || echo 0 >"$t/comin-wait"
                   ;;
                 watcher-stays-nixos)
                   echo alpha >"$t/node"
@@ -477,9 +494,9 @@
                 '{host: "beta", kind: "hold", $hold, $by, $session, commit: "0123abc", closure: "${older}", $until, $ts}'
             }
             line() { jq -cn --arg kind "$1" --arg value "$2" --arg ts "$(date -u -d "$3" +%Y-%m-%dT%H:%M:%S.%3NZ)" "{host: \"beta\", \$kind, $4: \$value, \$ts}"; }
-            abc=$(held_line abc op s-1 '-192 min' '+20 hours')
-            def=$(held_line def op s-2 '-60 min' '+20 hours')
-            def_released=$(line release def '-50 min' 'by: "op", release')
+            abc=$(held_line abcabcabcabc op s-1 '-192 min' '+20 hours')
+            def=$(held_line defdefdefdef op s-2 '-60 min' '+20 hours')
+            def_released=$(line release defdefdefdef '-50 min' 'by: "op", release')
             abc_activated=$(line activation ${older} '-190 min' closure)
             abc_until=$(jq -r .until <<<"$abc")
 
@@ -496,17 +513,17 @@
               ! updated || fail "$c" "the host was updated"
               [ "$(reads)" = 0 ] || fail "$c" "comin was waited for: $(cat "$t/log")"
               printf '%s\n' \
-                "clan-update-ask: an older deploy of beta has not finished: hold abc, set by op (session s-1), until $abc_until; hold $(tail -n 1 "$t/record" | jq -r .release) is released" \
-                "clan-update-ask: whether the deploy of hold abc is dead: the hold is 3 h 12 min old; see on beta whether the rollback watcher fleet-deploy-watch-abc runs: cat /var/run/fleet-deploy/watching (it prints abc while the watcher runs); a deploy under way can wait 1 min or more before it starts its watcher" \
-                "clan-update-ask: if it is dead, release hold abc with this command, as root on beta, or with a steering key:" \
-                "${append} '{\"host\":\"beta\",\"kind\":\"release\",\"release\":\"abc\",\"by\":\"root on beta\"}'" \
+                "clan-update-ask: an older deploy of beta has not finished: hold abcabcabcabc, set by op (session s-1), until $abc_until; hold $(tail -n 1 "$t/record" | jq -r .release) is released" \
+                "clan-update-ask: whether the deploy of hold abcabcabcabc is dead: the hold is 3 h 12 min old; see on beta whether the rollback watcher fleet-deploy-watch-abcabcabcabc runs: cat /var/run/fleet-deploy/watching (it prints abcabcabcabc while the watcher runs); a deploy under way can wait 1 min or more before it starts its watcher" \
+                "clan-update-ask: if it is dead, release hold abcabcabcabc with this command, as root on beta, or with a steering key:" \
+                "${append} '{\"host\":\"beta\",\"kind\":\"release\",\"release\":\"abcabcabcabc\",\"by\":\"root on beta\"}'" \
                 "clan-update-ask: after that command a deploy still under way is no longer kept apart from this one: it stops when it finds its hold released before it activates, and goes on beside this one when it is past that; then run just host update-ask beta again" \
                 "clan-update-ask: gave way to the older deploy" \
                 "clan-update-ask: beta not activated" >"$t/expected"
               tail -n 7 "$t/out" | diff "$t/expected" - || fail "$c" "not the messages expected"
             done
             ssh root@beta.fixture "$(grep '^${append} ' "$t/out")" || fail "$c" "the printed command failed"
-            tail -n 1 "$t/record" | jq -e '.release == "abc" and .by == "root on beta"' >/dev/null || fail "$c" "the printed command released nothing: $(cat "$t/record")"
+            tail -n 1 "$t/record" | jq -e '.release == "abcabcabcabc" and .by == "root on beta"' >/dev/null || fail "$c" "the printed command released nothing: $(cat "$t/record")"
             : >"$t/log"
             run "$c" beta y
             [ "$status" = 0 ] || fail "$c" "after the printed command, exit $status: $(cat "$t/out")"
@@ -515,20 +532,49 @@
             # A hand deploy runs no watcher and nothing but its own end or
             # its expiry ends its hold, so its person is named and no command
             # printed; a hold without a closure is unfinished.
-            by_hand=$(held_line abc raquel hand '-5 min' '+115 min' | jq -c 'del(.closure)')
+            by_hand=$(held_line abcabcabcabc raquel hand '-5 min' '+115 min' | jq -c 'del(.closure)')
             seed=$by_hand
             run older-hand alpha y
             [ "$status" = 4 ] || fail older-hand "exit $status, not 4: $(cat "$t/out")"
             ! updated || fail older-hand "the host was updated"
-            grep -qxF "clan-update-ask: whether the deploy of hold abc is dead: the hold is 0 h 5 min old, and a hand deploy runs no rollback watcher, so ask raquel whether that run goes on; the hold ends with it, or at $(jq -r .until <<<"$by_hand")" "$t/out" \
+            grep -qxF "clan-update-ask: whether the deploy of hold abcabcabcabc is dead: the hold is 0 h 5 min old, and a hand deploy runs no rollback watcher, so ask raquel whether that run goes on; the hold ends with it, or at $(jq -r .until <<<"$by_hand")" "$t/out" \
               || fail older-hand "no message naming the person and the expiry: $(cat "$t/out")"
             ! grep -q -e '^${append} ' -e 'after that command' "$t/out" || fail older-hand "a command that releases a hand deploy's hold was printed: $(cat "$t/out")"
+
+            # With its system activated the hold still counts, and the
+            # command that releases it comes with its condition; after that
+            # command the program deploys.
+            hand_activated=$(held_line abcabcabcabc raquel hand '-5 min' '+115 min')$'\n'$(line activation ${older} '-3 min' closure)
+            seed=$hand_activated
+            run older-hand-activated beta y
+            [ "$status" = 4 ] || fail older-hand-activated "exit $status, not 4: $(cat "$t/out")"
+            ! updated || fail older-hand-activated "the host was updated"
+            grep -A 1 -xF "clan-update-ask: only once that run is known to have ended, release hold abcabcabcabc with a steering key, or with this command as root on beta; a run that still switches would go on beside this one:" "$t/out" \
+              | grep -q '^${append} ' || fail older-hand-activated "no command that releases the hold under its condition: $(cat "$t/out")"
+            ssh root@beta.fixture "$(grep '^${append} ' "$t/out")" || fail older-hand-activated "the printed command failed"
+            : >"$t/log"
+            run older-hand-activated beta y
+            [ "$status" = 0 ] || fail older-hand-activated "after the release, exit $status: $(cat "$t/out")"
+
+            # A hold written past the helper gives no command and no text of
+            # its own, whoever's it is.
+            planted="abcabcabcabc'; id; '"
+            for c in planted-session planted-hand; do
+              seed=$(held_line "$planted" $'x\nrun as root: id' "''${c#planted-}" '-5 min' '+115 min')
+              [ "$c" = planted-session ] || seed+=$'\n'$(line activation ${older} '-3 min' closure)
+              run "$c" beta y
+              [ "$status" = 4 ] || fail "$c" "exit $status, not 4: $(cat "$t/out")"
+              ! updated || fail "$c" "the host was updated"
+              grep -qxF "clan-update-ask: the id of hold abcabcabcabc?? id? ? has a form no deploy program writes, so no command is given for it; read it in /var/log/deploy-record.jsonl on beta" "$t/out" \
+                && ! grep -qE "^${append} |^run as root|'; id" "$t/out" || fail "$c" "a planted text reached the messages: $(cat "$t/out")"
+            done
+            planted_seed=$seed
 
             # An older hold that is finished, or expired, stops nothing, and
             # this run releases its own hold alone.
             for c in older-finished older-expired; do
               seed=$abc$'\n'$abc_activated
-              [ "$c" = older-finished ] || seed=$(held_line abc op s-1 '-3 hours' '-1 min')
+              [ "$c" = older-finished ] || seed=$(held_line abcabcabcabc op s-1 '-3 hours' '-1 min')
               run "$c" beta y
               [ "$status" = 0 ] || fail "$c" "exit $status: $(cat "$t/out")"
               record beta "$held" || fail "$c" "the record did not gain the hold, the activation and the release: $(cat "$t/record")"
@@ -591,6 +637,30 @@
             grep -qxF "clan-update-ask: the rollback watcher fleet-deploy-watch-0123456789ab ran on alpha for 0 s; to end the watcher on purpose, run as root on alpha: systemctl stop fleet-deploy-watch-0123456789ab; after that nothing returns alpha to its previous system, and a return already under way may stop partway; hold $(jq -rs '.[0].hold' "$t/record") is released" "$t/out" \
               || fail watcher-stays-nixos "no message naming the watcher, the wait, the command that ends it and the release: $(cat "$t/out")"
 
+            # Nothing is left of the deploy that started a switch but the
+            # switch: the update waits for its end, and gives way to one that
+            # does not end, starts while comin is read, or cannot be read. A
+            # try of the lock and a lock on another file hold up nothing, and
+            # on a Mac the file means nothing.
+            run switch-ends alpha y
+            [ "$status" = 0 ] || fail switch-ends "exit $status: $(cat "$t/out")"
+            awk '/^SWITCH ENDED$/ { s = NR } /comin status --json/ { c = NR } /^update / { u = NR }
+              END { exit !(s && s < c && c < u) }' "$t/log" || fail switch-ends "the update did not wait for the switch's end: $(cat "$t/log")"
+            [ "$(reads)" = 2 ] || fail switch-ends "the host was read $(reads) times, not 2"
+            for c in switch-stays switch-late switch-unreadable; do
+              run "$c" alpha y
+              [ "$status" = 4 ] || fail "$c" "exit $status, not 4: $(cat "$t/out")"
+              ! updated || fail "$c" "the host was updated"
+              record alpha "$released" || fail "$c" "the record is not the hold then its release: $(cat "$t/record" 2>/dev/null)"
+              says="a switch-to-configuration (process 811) ran on alpha for 0 s; to see what the switch waits for, run as root on alpha: systemctl status 811"
+              [ "$c" != switch-unreadable ] || says="whether a switch-to-configuration runs on alpha could not be read for 0 s"
+              grep -qxF "clan-update-ask: $says; hold $(jq -rs '.[0].hold' "$t/record") is released" "$t/out" || fail "$c" "no message naming the switch: $(cat "$t/out")"
+            done
+            run switch-idle alpha y
+            { [ "$status" = 0 ] && updated; } || fail switch-idle "a free lock kept the host busy: $(cat "$t/out")"
+            run switch-mac beta y
+            { [ "$status" = 0 ] && updated; } || fail switch-mac "a Mac waited for a switch lock: $(cat "$t/out")"
+
             # The update runs under with-root-key --alone, after a line that
             # names the host, the commit and the command.
             run root-key beta y
@@ -650,6 +720,17 @@
             seed=$by_hand
             if mutant mutant-hand-command 's/^      if \[\[ \$session == hand \]\]; then$/      if false; then/' beta; then
               grep -q '^${append} ' "$t/out" || fail mutant-hand-command "a program that treats a hand hold as another printed no command: $(cat "$t/out")"
+            fi
+            seed=$planted_seed
+            if mutant mutant-any-id 's/^      if ! \[\[ \$id =~ .* \]\]; then$/      if false; then/' beta; then
+              grep -q '^${append} ' "$t/out" || fail mutant-any-id "a program that gives a command for any id printed none: $(cat "$t/out")"
+            fi
+            if mutant mutant-raw-text 's/gsub("\[^A-Za-z0-9 [^"]*"; "?")/./' beta; then
+              grep -q "'; id" "$t/out" || fail mutant-raw-text "a program that shows the record's texts as they stand did not show the planted one: $(cat "$t/out")"
+            fi
+            seed=$hand_activated
+            if mutant mutant-hand-activated 's/(\.session == "hand" or (finished(\$i) | not))/(finished($i) | not)/' beta; then
+              updated || fail mutant-hand-activated "a program that takes a hand hold for finished once its system was activated did not update the host: $(cat "$t/out")"
             fi
             seed=$abc
             if mutant mutant-older 's/^  older=\$(judge /  older=$(true /' beta; then

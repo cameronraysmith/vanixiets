@@ -5,8 +5,9 @@
 <command> runs one shell command on the host, as `ssh <target>` does; the
 program appends the status read as its last argument, prefixed with `sudo`
 under --sudo, so it runs as root. The host is idle when one read finds no
-rollback watcher (fleet-deploy-watch) running and then comin with nothing in
-progress. Exit 0 once it is; exit 4 when it is still busy after <wait>
+rollback watcher (fleet-deploy-watch) running, then comin with nothing in
+progress, and then, on NixOS, no switch-to-configuration holding its lock.
+Exit 0 once it is; exit 4 when it is still busy after <wait>
 seconds, with the reason on stdout, which for a running watcher also gives the
 command that ends it on purpose. With a <wait> of 0 one read decides. Each
 change in what keeps the host busy is reported on stderr, each line led by
@@ -16,9 +17,13 @@ fleet-converge-gate starts the watcher before comin accepts a release, and the
 watcher runs until the release's verdict, or until it has returned the host.
 So a caller that has written its hold, after which the gate accepts nothing,
 finds the watcher of every accepted release, also where comin's own status
-reads idle: before it marks the deployment started, and after a failed one
-while the watcher returns the host. A release comin starts only after its
-watcher gave up waiting for an activation is not seen.
+reads idle. That is before it marks the deployment started, and after a failed
+one while the watcher returns the host. A release comin starts only after its
+watcher gave up waiting for an activation is not seen before its switch runs.
+
+A switch can outlast its watcher, which waits for it only so long, and the
+deploy that started it then reads as finished. A deploy that begins meanwhile
+sets the system profile and fails on the lock before it writes the boot entry.
 """
 
 import json
@@ -46,12 +51,26 @@ COMIN = "/run/current-system/sw/bin/comin"
 # comin's state as JSON, `absent` on a host without comin, `not-running` when
 # its daemon does not answer.
 COMIN_STATUS = f"if [ -x {COMIN} ]; then {COMIN} status --json || echo not-running; else echo absent; fi"
-# The watchers first: comin starts a release while its watcher runs, so with
-# no watcher left comin has started it and reads busy until it is done. Read
-# the other way round, comin could read idle just before it starts and the
-# watcher end, confirmed, before its own read, with comin still finishing.
+# The file switch-to-configuration locks for its whole run, as its filesystem's
+# device and its inode, and the kernel's table of locks, both read without taking
+# the lock: that, even for an instant, fails a switch starting then. The file
+# is absent when nothing has switched since the start; on darwin nothing takes
+# such a lock.
+SWITCH_LOCK = "/run/nixos/switch-to-configuration.lock"
+SWITCH = (
+    f'if [ "$(uname -s)" != Darwin ] && [ -e {SWITCH_LOCK} ]; then '
+    f'{{ stat -c "%Hd %Ld %i" {SWITCH_LOCK} && cat /proc/locks; }} || echo unreadable; fi'
+)
+# What starts another is read before it, so that whatever started since shows in
+# a later part. The watchers first: comin starts a release while its watcher
+# runs, so with no watcher left comin has started it and reads busy until it is
+# done. The switch last: a watcher and a release each start one, which can
+# outlast both, while no switch arms a watcher, and a comin that a switch
+# restarts deploys nothing under the caller's hold.
+# The empty line ends a comin status that ends without one.
 SEPARATOR = "-- comin"
-STATUS = f'{WATCHERS}; echo "{SEPARATOR}"; {COMIN_STATUS}'
+SWITCH_SEPARATOR = "-- switch"
+STATUS = f'{WATCHERS}; echo "{SEPARATOR}"; {COMIN_STATUS}; echo; echo "{SWITCH_SEPARATOR}"; {SWITCH}'
 POLL = 5
 # How long a status read may take beyond the connection's own timeout.
 MARGIN = 30
@@ -89,18 +108,38 @@ def comin_work(text):
     return " and ".join(f"a {phase}" for phase in phases) or None
 
 
+def running_switch(lines):
+    """The process id of the switch that holds its lock, None when none does,
+    or `unreadable`. The table gives a lock as `<n>: FLOCK ADVISORY WRITE <pid>
+    <major>:<minor>:<inode> ...`, the device in hex and each half with two
+    digits or more; inode numbers repeat between filesystems. A shared lock is
+    a deploy or the gate trying whether a switch runs."""
+    if not lines:
+        return None
+    try:
+        major, minor, inode = map(int, lines[0].split())
+    except ValueError:
+        return "unreadable"
+    held = f"{major:02x}:{minor:02x}:{inode}"
+    for line in lines[1:]:
+        fields = line.split()
+        if fields[1:2] == ["FLOCK"] and fields[3:4] == ["WRITE"] and fields[5:6] == [held]:
+            return fields[4]
+    return "unreadable" if lines[-1] == "unreadable" else None
+
+
 def read(command, timeout):
-    """One read of the host: (running watchers, comin's work). A read that
-    does not answer in time or fails counts as comin's work."""
+    """One read of the host: (running watchers, comin's work, running switch).
+    A read that does not answer in time or fails counts as comin's work."""
     try:
         status = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return [], "an unanswered comin status"
+        return [], "an unanswered comin status", None
     lines = status.stdout.splitlines()
-    if status.returncode != 0 or SEPARATOR not in lines:
-        return [], "an unreadable comin status"
-    at = lines.index(SEPARATOR)
-    return running_watchers(lines[:at]), comin_work("\n".join(lines[at + 1:]).strip())
+    if status.returncode != 0 or SEPARATOR not in lines or SWITCH_SEPARATOR not in lines:
+        return [], "an unreadable comin status", None
+    at, to = lines.index(SEPARATOR), lines.index(SWITCH_SEPARATOR)
+    return running_watchers(lines[:at]), comin_work("\n".join(lines[at + 1:to]).strip()), running_switch(lines[to + 1:])
 
 
 def ending(host, watchers):
@@ -112,7 +151,7 @@ def ending(host, watchers):
             "to its previous system, and a return already under way may stop partway")
 
 
-def reason(host, watchers, work, ended):
+def reason(host, watchers, work, switch, ended):
     """What keeps the host busy, in the past tense once the wait has ended."""
     parts = []
     if watchers is None:
@@ -121,6 +160,10 @@ def reason(host, watchers, work, ended):
         parts.append(f"the rollback watcher {', '.join(w.split('/')[-1] for w in watchers)} {'ran' if ended else 'runs'} on {host}")
     if work is not None:
         parts.append(f"comin on {host} {'had' if ended else 'has'} {work} in progress")
+    if switch == "unreadable":
+        parts.append(f"whether a switch-to-configuration runs on {host} could not be read")
+    elif switch is not None:
+        parts.append(f"a switch-to-configuration (process {switch}) {'ran' if ended else 'runs'} on {host}")
     return " and ".join(parts)
 
 
@@ -144,12 +187,17 @@ def main(argv):
         # No read outlasts the wait by more than the connection's timeout.
         left = max(0, deadline - time.monotonic())
         found = read(command, probe_timeout + min(MARGIN, left))
-        if found == ([], None):
+        if found == ([], None, None):
             return 0
         left = deadline - time.monotonic()
         if left <= 0:
-            watchers = found[0]
-            print(f"{reason(host, *found, ended=True)} for {wait} s" + (f"; {ending(host, watchers)}" if watchers else ""))
+            watchers, switch = found[0], found[2]
+            message = f"{reason(host, *found, ended=True)} for {wait} s"
+            if watchers:
+                message += f"; {ending(host, watchers)}"
+            if switch is not None and switch != "unreadable":
+                message += f"; to see what the switch waits for, run as root on {host}: systemctl status {switch}"
+            print(message)
             return BUSY
         if found != last:
             print(f"{prefix}{reason(host, *found, ended=False)}; waiting", file=sys.stderr, flush=True)

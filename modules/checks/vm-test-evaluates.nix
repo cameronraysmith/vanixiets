@@ -37,7 +37,15 @@
         vm-test-evaluates-devloop-ingest-reconcile.class = "small";
         vm-test-evaluates-fleet-convergence.class = "small";
         vm-test-evaluates-fleet-deployer.class = "small";
+        vm-test-evaluates-fleet-alert-switch = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-fleet-ingress.class = "small";
+        vm-test-evaluates-observability-notify-line = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-fleet-ingress-login-fingerprint-uncaptured.class = "small";
         vm-test-evaluates-fleet-ingress-outage.class = "small";
         vm-test-evaluates-gitea-mq-reach.class = "small";
@@ -66,6 +74,10 @@
         };
         vm-test-evaluates-rauthy.class = "small";
         vm-test-evaluates-rauthy-mesh.class = "small";
+        vm-test-evaluates-record-files = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-shared-reference-tree.class = "small";
         vm-test-evaluates-shared-reference-tree-broken-control.class = "small";
         vm-test-evaluates-shared-reference-tree-group-writable.class = "small";

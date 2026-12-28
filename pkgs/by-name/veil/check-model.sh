@@ -1,4 +1,5 @@
-# Usage: check-model.sh <model.lean>, with `veil` on PATH.
+# Usage: check-model.sh <model.lean> [<runs.lean> [<partner>]], with `veil` on
+# PATH; `checkModel` in package.nix says what the last two are.
 #
 # Every #model_check and #temporal_check must state in the two lines above it
 # what it finds (README.md). Then Lean must accept the file and print one line
@@ -8,8 +9,62 @@
 set -euo pipefail
 
 model=$1
+runs=${2:-}
+partner=${3:-}
+work=$(mktemp -d)
 
-awk '
+if [ -n "$runs" ]; then
+  module=$(awk '$1 == "veil" && $2 == "module" { print $3 }' "$model")
+  if [ "$(wc -w <<<"$module")" -ne 1 ]; then
+    echo "FAIL: the steps need one line that starts with \`veil module\`" >&2
+    exit 1
+  fi
+
+  # Two checks on the same steps must search the same model. Veil refuses a
+  # step or a promise after #gen_spec, but not a second module with others.
+  # So the comments go out as Lean reads them, and only runs may be left.
+  awk '
+    {
+      rest = $0
+      while (rest != "")
+        if (depth == 0) {
+          if (!match(rest, /--|\/-/)) {
+            code = code rest
+            break
+          }
+          code = code substr(rest, 1, RSTART - 1)
+          if (substr(rest, RSTART, 2) == "--") break
+          code = code " "
+          rest = substr(rest, RSTART + (substr(rest, RSTART + 2, 1) ~ /[-!]/ ? 3 : 2))
+          depth = 1
+        } else if (match(rest, /\/-|-\//)) {
+          depth += substr(rest, RSTART, 1) == "/" ? 1 : -1
+          rest = substr(rest, RSTART + 2)
+        } else
+          break
+      code = code " "
+    }
+    END {
+      guard = "#guard_msgs (\\(error, substring := true\\) )?in"
+      braces = " *[{][^{}\"«»]*[}]"
+      run = "#(model_check|temporal_check \\[[^]]+\\]) interpreted" braces braces
+      option = "( *\\([A-Za-z]+ := [^(){}\"«»]*\\))*"
+      while (match(code, "^ *" guard " +" run option " +"))
+        code = substr(code, RLENGTH + 1)
+      sub(/^ +/, "", code)
+      if (code != "" || depth != 0) {
+        print "FAIL: a list may hold only runs, what they must find, and comments, but not: " substr(code, 1, 80) > "/dev/stderr"
+        exit 1
+      }
+    }
+  ' "$runs"
+
+  joined=$work/$(basename "$model")
+  { cat "$model" && echo && cat "$runs" && printf '\nend %s\n' "$module"; } >"$joined"
+  model=$joined
+fi
+
+awk -v partner="$partner" '
   BEGIN {
     pass_guard = "#guard_msgs in"
     fault_guard = "#guard_msgs (error, substring := true) in"
@@ -135,16 +190,16 @@ awk '
       for (at in wrong_idle)
         refuse("this run must have withIdle := " wrong_idle[at] ", once", at)
     if (!counts) refuse("no run expects a number of states")
-    if (!faults) refuse("no run expects a violation")
+    if (!faults && partner == "") refuse("no run expects a violation")
     if (deferred && asserted)
       refuse("veil.deferVCGeneration leaves out the warning that an assert can fail, and line " asserted " has one")
     if (failed) exit 1
     printf "%d runs, of which %d must find a violation and %d a number of states\n", runs, faults, counts
+    if (partner != "") printf "that a run on these steps can fail is shown by %s, not here\n", partner
   }
 ' "$model"
 
-work=$(mktemp -d)
-copy=$work/$(basename "$model")
+copy=$work/read-$(basename "$model")
 last='"Lean read the file to its end"'
 {
   cat "$model"

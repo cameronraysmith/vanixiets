@@ -165,6 +165,49 @@ mutant promise-without-idle-step "$promise" "${promise/true/false}" \
 mutant deadlock-search-with-idle-step "$passing" "${passing/false/true}" \
   'this run must have withIdle := false'
 
+awk '
+  { line[NR] = $0 }
+  /^\/-- error: / { fault[NR] = fault[NR + 1] = fault[NR + 2] = 1 }
+  END { for (i = 1; i <= NR; i++) if (!(i in fault)) print line[i] }
+' "$model" >passes.lean
+(
+  model=passes.lean
+  mutant no-violation 'end Pending' 'end Pending' 'no run expects a violation'
+)
+
+printf 'module\n\npublic import Veil\n' >no-module.lean
+if bash "$check" no-module.lean passes.lean >no-module.out 2>&1; then
+  echo "FAIL: steps without a module were accepted" >&2
+  exit 1
+fi
+grep -qF 'the steps need one line' no-module.out
+echo "no-module refused"
+
+awk '/^\/-! ## The runs/ { exit } { print }' "$model" >steps.lean
+awk '/^\/-! ## The runs/ { on = 1 } /^end Pending/ { exit } on { print }' "$model" >runs.lean
+
+# Each addition stands after the last run. The first two are what Veil accepts
+# and what it refuses itself; the others try to hide a command from the check.
+list_mutant() {
+  { cat runs.lean && printf '%s\n' "$guard" "$2"; } >"$1.lean"
+  if bash "$check" steps.lean "$1.lean" >"$1.out" 2>&1; then
+    echo "FAIL: $1 was accepted" >&2
+    exit 1
+  fi
+  grep -qF "but not: $3" "$1.out" || {
+    cat "$1.out" >&2
+    echo "FAIL: $1 was refused, but not for: $3" >&2
+    exit 1
+  }
+  echo "$1 refused"
+}
+
+list_mutant list-with-second-module "$planted"$'\n\nend Pending\nveil module Other' 'end Pending veil module Other'
+list_mutant list-with-step "$planted"$'\n\naction Sneaks {\n}' 'action Sneaks {'
+list_mutant list-with-command-in-a-run "$planted end Pending" 'end Pending'
+list_mutant list-with-command-between-comments "$planted"$'\n/- a -/ end Pending /- b -/' 'end Pending'
+list_mutant list-with-command-after-line-comment "$planted"$'\n-- /-\nend Pending\n-- -/' 'end Pending'
+
 mkdir idle
 printf '#!%s\n' "$BASH" >idle/veil
 chmod +x idle/veil

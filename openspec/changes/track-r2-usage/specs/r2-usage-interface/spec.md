@@ -23,6 +23,20 @@ The poller SHALL write no storage series for a bucket whose latest storage sampl
 - **WHEN** the recorded response's `deleted-scratch` was last sampled 2 h 10 min before the poll
 - **THEN** no `vanixiets_r2_bucket_*` series names it, and its operations carry `gone="true"`
 
+### Requirement: A sample of all zeros is not stored for a full bucket
+
+Where a bucket's latest storage sample is zero in all four fields, the poller SHALL write the bucket's latest other sample, if one was taken at most `flake.lib.r2Usage.storageFreshSeconds` before it. Otherwise it SHALL write zero.
+
+#### Scenario: one sample of all zeros
+
+- **WHEN** the recorded response's `misread-archive` has a latest sample of all zeros, and a full one 1 h 10 min before it
+- **THEN** its storage series carry the full sample
+
+#### Scenario: an emptied bucket
+
+- **WHEN** every sample of `emptied-archive` in the 2 h up to its latest is all zeros, and an older one is not
+- **THEN** its storage series are zero
+
 ### Requirement: Operations are classed by R2's pricing page
 
 Each action type SHALL count toward class `A`, `B` or `free` as `r2/pricing.mdx` lists it, and toward `unclassified` when the page does not name it; an operation on no bucket SHALL count under bucket `(account)`.

@@ -55,6 +55,7 @@ let
       # find comin as `busy` says before it is idle.
       (pkgs.writeShellScriptBin "comin" ''
         [ "$*" = "status --json" ] || exit 1
+        [ ! -e "$STATE/late-switch" ] || mv "$STATE/late-switch" "$STATE/switch"
         busy=$(cat "$STATE/comin")
         case $busy in
           not-running) exit 1 ;;
@@ -65,6 +66,28 @@ let
             cat "$STATE/busy"
             ;;
         esac
+      '')
+      # The switch lock's file and the kernel's table beside it: `switch` is
+      # the number of reads that find a switch running before it ends, and
+      # `late-switch` the same for one that starts while comin is read. The
+      # table always has another file with the same inode, and a try of the
+      # lock, which is shared.
+      (pkgs.writeShellScriptBin "stat" ''
+        [ "$1 $2 $3 $#" = "-c %Hd %Ld %i $STATE/switch.lock 3" ] || exit 125
+        [ ! -e "$STATE/switch-unreadable" ] || exit 1
+        echo "0 300 4711"
+        exec >"$STATE/locks"
+        echo "1: FLOCK  ADVISORY  WRITE 810 00:2c:4711 0 EOF"
+        echo "2: FLOCK  ADVISORY  READ 812 00:12c:4711 0 EOF"
+        left=$(cat "$STATE/switch" 2>/dev/null || echo 0)
+        [ "$left" != 0 ] || exit 0
+        echo "3: FLOCK  ADVISORY  WRITE 811 00:12c:4711 0 EOF"
+        if [ "$left" = 1 ]; then
+          rm "$STATE/switch"
+          echo "SWITCH ENDED" >>"$LOG"
+        else
+          echo $((left - 1)) >"$STATE/switch"
+        fi
       '')
       (pkgs.writeShellScriptBin "launchctl" ''
         [ "$*" = "print system/fixture.fleet-deploy-watch" ] || exit 125
@@ -102,6 +125,8 @@ in
     [ "$comin" != absent ] || program=/absent/comin
     command=''${command//\/run\/current-system\/sw\/bin\/comin/$program}
     command=''${command//\/etc\/fleet-deploy-watch/$STATE/etc}
+    command=''${command//\/run\/nixos\/switch-to-configuration.lock/$STATE/switch.lock}
+    command=''${command//\/proc\/locks/$STATE/locks}
     PATH=${programs}/bin:$PATH exec ${pkgs.runtimeShell} -c "$command"
   '';
 }

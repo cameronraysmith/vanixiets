@@ -41,13 +41,14 @@ in
         deploy-record
         kvm-declaration
         magnetite-user-slice-guard
+        nix-store-relief
         niks3
         ssh-known-hosts
         zt-dns
         nixbot
         gitea-mq
-        queue-bypass-probe
         queue-delivery-probe
+        tag-push-probe
         renovate
         gitea
         sso-gateway
@@ -61,6 +62,7 @@ in
         agent-session-store
         fleet-alert
         host-sampler-sender
+        reclaim-recorder
         ntfy-alerter
         effects-vanixiets-secrets
         effects-ironstar-secrets
@@ -71,6 +73,7 @@ in
         rauthy-main
         perses-server
         fleet-alert-server
+        fleet-records
         omnigraph-server
         greptimedb-server
         unclean-boot-hold
@@ -303,10 +306,11 @@ in
             perses-password = [ "perses" ];
             # Sorted, because `actual` is naturalSorted: the regulators that
             # read the store, devloop-reconcile, fleet-alert,
-            # greptimedb-envelope and otel-envelope's hourly budget.
+            # fleet-records, greptimedb-envelope and otel-envelope's hourly budget.
             regulator-password = [
               "devloop-reconcile"
               "fleet-alert"
+              "fleet-records"
               "greptimedb-envelope"
               "otel-envelope"
             ];

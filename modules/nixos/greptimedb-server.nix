@@ -2,7 +2,7 @@
 # module stays free of `vanixiets.secrets` so the runtime tests can import it with
 # their own credentials. This one sets the store accounts' and the R2 credentials'
 # secrets, the store's object storage, and the credentials greptimedb,
-# greptimedb-schema, greptimedb-envelope and devloop-reconcile load. It also sets the
+# greptimedb-schema, greptimedb-envelope, devloop-reconcile and fleet-records load. It also sets the
 # dataset facts greptimedb-envelope checks, read from the host's ZFS boot invariants
 # (flake.lib.zfsBootInvariants, modules/lib/zfs-boot-invariants.nix). Which
 # units may load each store secret is asserted by the host
@@ -180,9 +180,12 @@ in
           };
       };
 
-      # devloop-reconcile's store credential, the third regulator-password
-      # holder (S2 design D11); devloop-collection.nix stays free of `vanixiets.secrets`.
+      # The store credentials of devloop-reconcile and fleet-records, two of the
+      # regulator-password holders; their modules stay free of `vanixiets.secrets`.
       systemd.services.devloop-reconcile.serviceConfig.LoadCredential = [
+        "regulator-password:${config.vanixiets.secrets.greptimedb-users.files.regulator-password.path}"
+      ];
+      systemd.services.fleet-records.serviceConfig.LoadCredential = [
         "regulator-password:${config.vanixiets.secrets.greptimedb-users.files.regulator-password.path}"
       ];
     };

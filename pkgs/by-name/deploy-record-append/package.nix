@@ -10,7 +10,9 @@
   jq,
 }:
 let
-  text = builtins.readFile ./deploy-record-append.sh;
+  text =
+    "hostForm=${lib.escapeShellArg (import ./host-form.nix)}\n"
+    + builtins.readFile ./deploy-record-append.sh;
   build =
     name: description: text:
     writeShellApplication {

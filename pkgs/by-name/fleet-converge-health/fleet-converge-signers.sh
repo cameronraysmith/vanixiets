@@ -52,14 +52,6 @@ else
   remember() { :; }
 fi
 
-# Whether switch-to-configuration holds its lock, read from the kernel's
-# table: taking the lock, even for an instant, fails a switch starting then.
-switching() {
-  local file
-  file=$(stat -c %i "$root/run/nixos/switch-to-configuration.lock" 2>/dev/null) &&
-    grep -q " FLOCK .*:$file " "$root/proc/locks"
-}
-
 # Whether comin deploys nothing and no switch runs; $why says what a restart
 # waits for. An unanswered status is not idle.
 why=

@@ -23,6 +23,16 @@
 # The mutants selfReads, runningBecomesStartUp, returnsBySwitch,
 # leavesStartUp and acceptsOne each fail their case.
 #
+# The new system's switch can still hold the lock that makes a second one die:
+# - the return waits for it, and tries again when another took the lock first;
+# - a switch that brought the old system back and ends as after a failed unit
+#   is a return, posted at high priority;
+# - a host not back, or back in part because the switch ended otherwise, is
+#   posted at urgent priority, and nothing says that it returned;
+# - a lock on the same inode of another filesystem holds nothing up.
+# Each rule has its mutant, and the texts and the status the watcher reads are
+# held against the source of switch-to-configuration.
+#
 # Armed with a rejected line as fleet-converge-gate arms it: a root
 # `--confirm` ends it without returning; a `--reject` returns at once with
 # one rejected line; the second verdict, the deployer's confirmation after a
@@ -91,7 +101,7 @@
         postBeforeRollback =
           mutant "postBeforeRollback" "    back\n    announce\n"
             "    announce\n    back\n";
-        defaultPriority = mutant "defaultPriority" ''-H "Priority: high"'' ''-H "Priority: default"'';
+        defaultPriority = mutant "defaultPriority" "priority=high verb" "priority=default verb";
         selfReads = mutant "selfReads" ''if [ -z "$running" ]; then'' "if true; then";
         runningBecomesStartUp =
           mutant "runningBecomesStartUp" "before=$running\n"
@@ -100,6 +110,19 @@
           mutant "returnsBySwitch" ''"$before/bin/switch-to-configuration" test''
             ''"$before/bin/switch-to-configuration" switch'';
         leavesStartUp = mutant "leavesStartUp" ''if [ "$(starts)" = "$startup" ]; then'' "if true; then";
+        noWait = mutant "noWait" "while switching; do" "while false; do";
+        noRetry = mutant "noRetry" ''! grep -qxF "Could not acquire lock" "$dir/.switch" ||'' "true ||";
+        noBound = mutant "noBound" ''[ "$SECONDS" -lt "$returnBy" ] || {'' "true || {";
+        statusCounts = mutant "statusCounts" "unitsFailed=4" "unitsFailed=none";
+        linkAlone = mutant "linkAlone" ''elif [ "$switched" != 0 ]'' "elif false";
+        scriptUnread = mutant "scriptUnread" "Failed to run activate script" "Failed to run another script";
+        inodeAlone =
+          mutant "inodeAlone" ''.* $(printf '%02x:%02x:%s' "$major" "$minor" "$inode")''
+            ".*:$inode";
+        alwaysReturned = mutant "alwaysReturned" ''[ "$now" != "$before" ]'' "false";
+        startUpAssumed =
+          mutant "startUpAssumed" ''turn "$startup/bin/switch-to-configuration" boot; }; } || {''
+            ''turn "$startup/bin/switch-to-configuration" boot; }; } || true || {'';
         acceptsOne = mutant "acceptsOne" "bothOrNeither() {\n" "bothOrNeither() {\n  return 0\n";
       };
     in
@@ -116,6 +139,7 @@
             nativeBuildInputs = [
               watcher
               launchctl
+              pkgs.flock
               pkgs.jq
             ];
           }
@@ -129,7 +153,7 @@
               FLEET_DEPLOY_WATCH_ROOT=$(mktemp -d "$TMPDIR/root-XXXXXX")
               export FLEET_DEPLOY_WATCH_ROOT
               r=$FLEET_DEPLOY_WATCH_ROOT
-              mkdir -p "$r/run" "$r/var/run/fleet-deploy" "$r/run/fleet-deploy" "$r/etc/fleet-deploy-watch" \
+              mkdir -p "$r/run" "$r/var/run/fleet-deploy" "$r/run/fleet-deploy" "$r/etc/fleet-deploy-watch" "$r/proc" \
                 "$r/sys/old/bin" "$r/sys/first/bin" "$r/sys/new" "$r/nix/var/nix/profiles" "$r/var/log"
               for s in old first; do
                 printf '#!${pkgs.runtimeShell}\nr=%s s=%s\n' "$r" "$s" | tee "$r/sys/$s/activate" >"$r/sys/$s/bin/switch-to-configuration"
@@ -137,11 +161,22 @@
             echo rolled-back >>"$r/rollbacks"
             ln -sfn "$r/sys/$s" "$r/run/current-system"
             EOF
+                # With another switch running it dies as the program does;
+                # `boot-fails` and `test-fails` in the root make that action
+                # fail. After it relinked the running system, a unit fails with
+                # `unit-fails`, the switch dies with `half-fails`, and with
+                # `script-fails` the activation script failed beside a unit.
                 cat >>"$r/sys/$s/bin/switch-to-configuration" <<'EOF'
+            echo "$1" >>"$r/tries"
+            [ ! -e "$r/switching" ] || { echo "Could not acquire lock" >&2; exit 1; }
+            [ ! -e "$r/$1-fails" ] || exit 1
             case "$1" in boot | switch) echo "$r/sys/$s" >"$r/boot-entry" ;; esac
             case "$1" in test | switch)
               echo rolled-back >>"$r/rollbacks"
               ln -sfn "$r/sys/$s" "$r/run/current-system"
+              [ ! -e "$r/unit-fails" ] || exit 4
+              [ ! -e "$r/half-fails" ] || exit 1
+              [ ! -e "$r/script-fails" ] || { echo "Failed to run activate script" >&2; exit 4; }
               ;;
             esac
             EOF
@@ -235,6 +270,166 @@
               startsFrom new
               ln -sfn "$r/sys/new" "$r/run/current-system"
               ended "no profile" 20 && hostIs "no profile" old new
+            }
+
+            # locks <device>: the table's line for the switch lock's inode.
+            locks() { echo "1: FLOCK  ADVISORY  WRITE 811 $1:$(stat -c %i "$r/run/nixos/switch-to-configuration.lock") 0 EOF" >"$r/proc/locks"; }
+            # The device the lock's file is on, as the table writes it.
+            ownDevice() { printf '%02x:%02x' $(stat -c '%Hd %Ld' "$r/run/nixos/switch-to-configuration.lock"); }
+            # switching [unseen]: the switch to `new` goes on until
+            # switchEnds; `unseen` for one that takes the lock just after the
+            # watcher read the kernel's table.
+            switching() {
+              mkdir -p "$r/run/nixos"
+              touch "$r/run/nixos/switch-to-configuration.lock" "$r/switching"
+              [ "''${1:-}" = unseen ] \
+                || locks "$(ownDevice)"
+            }
+            switchEnds() { : >"$r/proc/locks"; rm "$r/switching"; }
+            # postSays <case> <priority> <text>...: one post, at that
+            # priority, with each text in it.
+            postSays() {
+              [ "$(posts)" = 1 ] || { fail "$1" "$(posts) posts, not 1: $(tr '\n' ';' <"$r/log")"; return; }
+              jq -e --arg priority "Priority: $2" 'any(.args[]; . == $priority)' "$r/posts" >/dev/null || fail "$1" "not posted at $2 priority: $(cat "$r/posts")"
+              for text in "''${@:3}"; do
+                jq -e --arg text "$text" '[.message, .args[]] | any(contains($text))' "$r/posts" >/dev/null || fail "$1" "the post lacks '$text': $(cat "$r/posts")"
+              done
+            }
+            # notReturned <case> <text>...: posted so, and nothing says that
+            # the host returned; the release is rejected once all the same.
+            notReturned() {
+              postSays "$1" urgent "Title: pyrite is NOT back from main mmmm" "''${@:2}"
+              ! grep -q "returned to" "$r/posts" "$r/log" || fail "$1" "claims a return: $(cat "$r/posts" "$r/log")"
+              [ "$(rejections)" = 1 ] || fail "$1" "$(rejections) rejected lines, not 1"
+              ! grep -q "return" "$r/var/log/deploy-record.jsonl" || fail "$1" "the record claims a return: $(cat "$r/var/log/deploy-record.jsonl")"
+            }
+
+            slowSwitch() {
+              setup "$os"
+              posting
+              startsFrom first
+              arm "$r/sys/old" "$r/sys/first" slow 7200 5
+              switching
+              ln -sfn "$r/sys/new" "$r/run/current-system"
+              sleep 15
+              hostIs "slow switch" new first
+              [ "$(rejections)" = 1 ] || fail "slow switch" "$(rejections) rejected lines while the switch runs, not 1"
+              [ ! -e "$r/tries" ] || fail "slow switch" "a switch was tried while another ran"
+              switchEnds
+              ended "slow switch" 7 || return 0
+              hostIs "slow switch" old first
+              postSays "slow switch" high "returned to its previous system"
+            }
+            lostLock() {
+              setup "$os"
+              posting
+              arm "$r/sys/old" "$r/sys/old" lost 7200 300
+              switched
+              switching unseen
+              give 0 --reject lost "failed unit x.service" || fail "lost lock" "refused: $(cat "$r/verdicts")"
+              for _ in $(seq 100); do [ ! -e "$r/tries" ] || break; sleep 0.1; done
+              switchEnds
+              ended "lost lock" 7 || return 0
+              hostIs "lost lock" old old
+              postSays "lost lock" high "returned to its previous system"
+            }
+            hangingSwitch() {
+              setup "$os"
+              posting
+              arm "$r/sys/old" "$r/sys/old" hangs 7200 300
+              switched
+              switching
+              give 0 --reject hangs "failed unit x.service" || fail "hanging switch" "refused: $(cat "$r/verdicts")"
+              ended "hanging switch" 15 || return 0
+              hostIs "hanging switch" new old
+              notReturned "hanging switch" "did NOT return to its previous system" "It runs $r/sys/new. A restart starts $r/sys/old."
+            }
+            unitFails() {
+              setup "$os"
+              posting
+              touch "$r/unit-fails"
+              arm "$r/sys/old" "$r/sys/old" unit 7200 300
+              switched
+              give 0 --reject unit "failed unit x.service" || fail "unit fails" "refused: $(cat "$r/verdicts")"
+              ended "unit fails" 7 || return 0
+              hostIs "unit fails" old old
+              postSays "unit fails" high "returned to its previous system"
+            }
+            # Another program's lock on a file with the switch lock's inode,
+            # on another filesystem.
+            otherLock() {
+              setup "$os"
+              posting
+              arm "$r/sys/old" "$r/sys/old" other 7200 300
+              switched
+              mkdir -p "$r/run/nixos"
+              touch "$r/run/nixos/switch-to-configuration.lock"
+              locks ff:fe
+              give 0 --reject other "failed unit x.service" || fail "other lock" "refused: $(cat "$r/verdicts")"
+              ended "other lock" 7 || return 0
+              hostIs "other lock" old old
+              postSays "other lock" high "returned to its previous system"
+            }
+            # partlyBack <case> <how> <status>: the link is back and the
+            # switch ended for another reason than a failed unit alone.
+            partlyBack() {
+              setup "$os"
+              posting
+              touch "$r/$2"
+              arm "$r/sys/old" "$r/sys/old" partly 7200 300
+              switched
+              give 0 --reject partly "failed unit x.service" || fail "$1" "refused: $(cat "$r/verdicts")"
+              ended "$1" 7 || return 0
+              hostIs "$1" old old
+              notReturned "$1" "is back on its previous system only in part" "The switch back did not end well (status $3), so some units may still be the release's. A restart starts $r/sys/old."
+            }
+            switchDies() { partlyBack "switch dies" half-fails 1; }
+            scriptFails() { partlyBack "script fails" script-fails 4; }
+            # The function that reads the table, against the kernel's own and
+            # against a device number whose minor half needs three digits.
+            tableRead() {
+              root=$(mktemp -d /dev/shm/watch.XXXXXX)
+              source ${watcher.switching}
+              lock=$root/run/nixos/switch-to-configuration.lock
+              mkdir -p "$root/run/nixos"
+              ln -s /proc "$root/proc"
+              switching && fail "table read" "a switch runs without its lock's file"
+              touch "$lock"
+              switching && fail "table read" "a switch runs while nothing holds its lock"
+              # The table leaves out a lock whose own process has ended.
+              flock -n "$lock" sleep 5 &
+              for _ in $(seq 20); do switching && break; sleep 0.1; done
+              switching || fail "table read" "the kernel's line for $(stat -c '%Hd %Ld %i' "$lock") is not found: $(cat /proc/locks)"
+              rm "$root/proc"
+              mkdir "$root/proc"
+              stat() { echo "259 300 4711"; }
+              echo "1: FLOCK  ADVISORY  WRITE 811 103:12c:4711 0 EOF" >"$root/proc/locks"
+              switching || fail "table read" "device 259:300 is not read as 103:12c"
+              rm -r "$root"
+            }
+            returnFails() {
+              setup "$os"
+              posting
+              touch "$r/test-fails"
+              arm "$r/sys/old" "$r/sys/old" fails 7200 300
+              switched
+              give 0 --reject fails "failed unit x.service" || fail "return fails" "refused: $(cat "$r/verdicts")"
+              ended "return fails" 7 || return 0
+              hostIs "return fails" new old
+              [ "$(cat "$r/tries")" = test ] || fail "return fails" "tried $(tr '\n' ' ' <"$r/tries"), not once"
+              notReturned "return fails" "did NOT return to its previous system" "It runs $r/sys/new. A restart starts $r/sys/old."
+            }
+            startUpFails() {
+              setup "$os"
+              posting
+              touch "$r/boot-fails"
+              arm "$r/sys/old" "$r/sys/old" boot 7200 300
+              startsFrom new
+              switched
+              give 0 --reject boot "failed unit x.service" || fail "start-up fails" "refused: $(cat "$r/verdicts")"
+              ended "start-up fails" 7 || return 0
+              [ "$(readlink -f "$r/run/current-system")" = "$r/sys/old" ] || fail "start-up fails" "the host does not run old"
+              notReturned "start-up fails" "could not put its start-up system back" "It runs $r/sys/old. What a restart starts is not certain; it should be $r/sys/old."
             }
 
             # start <id> <activation-wait> <confirm-window> [<rejected-line>]
@@ -526,7 +721,26 @@
               done
             done
             os=Linux
+            grep -qF 'eprintln!("Could not acquire lock");' ${pkgs.switch-to-configuration-ng.src}/src/main.rs \
+              || fail "lost lock" "switch-to-configuration no longer says that another one runs as the watcher reads it"
+            grep -qF 'eprintln!("Failed to run activate script");' ${pkgs.switch-to-configuration-ng.src}/src/main.rs \
+              || fail "script fails" "switch-to-configuration no longer says that its activation script failed as the watcher reads it"
+            # The status set after the list of failed units, the switch's last.
+            unitsFailed=$(sed -n '/warning: the following units failed/,$s/^ *exit_code = \([0-9]*\);$/\1/p' ${pkgs.switch-to-configuration-ng.src}/src/main.rs)
+            grep -qxF "unitsFailed=$unitsFailed" ${watch} \
+              || fail "unit fails" "switch-to-configuration ends with '$unitsFailed' when a unit failed, not with what the watcher takes for it"
             apart postFailing
+            for run in slowSwitch lostLock unitFails otherLock switchDies scriptFails tableRead returnFails startUpFails; do apart "$run"; done
+            FLEET_DEPLOY_WATCH_RETURN_WAIT=3 apart hangingSwitch
+            apart mutantFails noWait ${mutants.noWait} "slow switch: a switch was tried while another ran" slowSwitch
+            apart mutantFails noRetry ${mutants.noRetry} "lost lock: the host runs" lostLock
+            FLEET_DEPLOY_WATCH_RETURN_WAIT=3 apart mutantFails noBound ${mutants.noBound} "hanging switch: still running after 15 s" hangingSwitch
+            FLEET_DEPLOY_WATCH_RETURN_WAIT=3 apart mutantFails alwaysReturned ${mutants.alwaysReturned} "hanging switch: the post lacks 'did NOT return" hangingSwitch
+            apart mutantFails linkAlone ${mutants.linkAlone} "switch dies: not posted at urgent priority" switchDies
+            apart mutantFails scriptUnread ${mutants.scriptUnread} "script fails: not posted at urgent priority" scriptFails
+            apart mutantFails inodeAlone ${mutants.inodeAlone} "other lock: still running after 7 s" otherLock
+            apart mutantFails statusCounts ${mutants.statusCounts} "unit fails: not posted at high priority" unitFails
+            apart mutantFails startUpAssumed ${mutants.startUpAssumed} "start-up fails: not posted at urgent priority" startUpFails
             apart mutantFails noPost ${mutants.noPost} "rejection posted: 0 posts, not 1"
             apart mutantFails postBeforeRollback ${mutants.postBeforeRollback} "rejection posted: posted before the host was back"
             apart mutantFails defaultPriority ${mutants.defaultPriority} "rejection posted: not posted at high priority"

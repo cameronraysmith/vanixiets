@@ -11,7 +11,7 @@ Cloudflare's analytics are per bucket, and the bill is per account and per billi
 ## Decisions
 
 ### D1: Source: the GraphQL Analytics API, every bucket in the account
-- **Choice**: Make one request per run. It covers `r2StorageAdaptiveGroups` over the last day, by `bucketName` and `datetime`, of which each bucket's latest sample is kept. It also covers `r2OperationsAdaptiveGroups` from the start of the billing period, by `bucketName` and `actionType`. No bucket list is configured, so a bucket nobody declared still appears; D8 depends on that.
+- **Choice**: Make one request per run. It covers `r2StorageAdaptiveGroups` over the last day, by `bucketName` and `datetime`, of which each bucket's latest sample is kept. Where that sample is all zeros, the latest other one of the 2 h before it is kept, because Cloudflare sometimes answers all zeros for a full bucket. It also covers `r2OperationsAdaptiveGroups` from the start of the billing period, by `bucketName` and `actionType`. No bucket list is configured, so a bucket nobody declared still appears; D8 depends on that.
 - **Rationale**:
   - The dashboard's own metrics come from this API (`r2/platform/metrics-analytics.mdx`).
   - It needs one read-only permission.
@@ -90,11 +90,14 @@ Cloudflare's analytics are per bucket, and the bill is per account and per billi
 - **Boundary**: vendored-versus-first-party. Only our own module's literals are read, not the provider's state.
 
 ### D9: Regulators
-- **Poller**: `checks.x86_64-linux.r2-usage` formats `response.json` (written to the documented schema) at 2026-11-20T15:00:00Z and compares the result with `expected.prom`. The fixture holds every action type of the live period. Five mutants must each change a named line:
+- **Poller**: `checks.x86_64-linux.r2-usage` formats `response.json` (written to the documented schema) at 2026-11-20T15:00:00Z and compares the result with `expected.prom`. The fixture holds every action type of the live period. Eight mutants must each change a named line:
   - `unitConfusion`: sizes read as KiB;
   - `classMapping`: `ListObjects` priced as class B;
   - `bucketDropped`: only rows at the newest time kept;
   - `noFreshness`: the bound widened to the query's whole day;
+  - `zerosTaken`: a latest sample of all zeros taken as it is;
+  - `lookBackFromNow`: the look past such a sample counted from the poll;
+  - `emptiedNeverShown`: that look widened to the query's whole day;
   - `deleteObjectsFree`: `DeleteObjects` counted as free.
 
   The same check runs the judge over literal fixtures and asserts the dashboard's cost queries.

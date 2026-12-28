@@ -45,6 +45,7 @@ nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-reconcile     # Pyrite or Magnetite, uid-range; enormous, announce first
+nix build .#vmTests.x86_64-linux.record-files                 # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.fleet-ingress                # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.fleet-ingress-outage         # Pyrite or Magnetite, uid-range; enormous, announce first
 nix build .#vmTests.x86_64-linux.alert-rule-sql               # Pyrite or Magnetite, uid-range
@@ -57,6 +58,8 @@ nix build .#vmTests.x86_64-linux.zerotier-control-port        # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
+nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh-partition         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-deployer               # Pyrite, kvm
@@ -243,7 +246,7 @@ It runs clauses C1 to C8 within one UTC day, waiting for the next day when fewer
 It then runs the C9 and C10 leg within one UTC day, waiting for the next day when fewer than 7 minutes remain.
 On 2026-12-02 clauses C1 to C8 took about 1,505 s from the case's start, and the C9 and C10 leg 24.86 s.
 
-`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the change-flow view's queries over rows the collector wrote.
+`devloop-ingest-flow` runs `firstStart`, `mqEvents`, `alertEvents`, `ciBuildProject` and `flowQueries`, the delivery view's queries over rows the collector wrote.
 It is a medium run because its cases wait on the receivers' polls.
 Its script took 26.39 s on Pyrite on 2026-12-02.
 On 2026-12-03, with its cases as subtests and the journal vacuumed by size, it took 27.00 s, against 29.15 s on 2026-12-02 before these changes.
@@ -269,6 +272,23 @@ Run `devloop-ingest` before merging any change to the dev-loop receivers, pipeli
 Only its `burnRule`, `ietsHealthRule`, `runtimeRules` and `convergenceRule` cases run that SQL on a real store.
 After a run notice, run `devloop-ingest-reconcile` before merging any change to the receivers, pipelines or reconcile; for the reconcile, build `checks.x86_64-linux.devloop-reconcile` before either test.
 Name each log in the pull request.
+
+### `record-files`
+
+`record-files`, a medium test on Pyrite or Magnetite (`uid-range`), runs the programs whose files the collector ships into `devloop` in one systemd-nspawn container: `deploy-request-record` and `fleet-records`.
+Run it before merging a change to either program, to how the collector reads or sends record files, or to the columns of their tables.
+
+What it establishes:
+- an ended request for a deploy reaches `deploy_request` without its reason, command, requester and session, and these stand neither in the shipped file nor in the collector's queue;
+- a line without the expected form fails the unit, and the next request passes;
+- a second run of `fleet-records`, once the rows of the first have arrived, writes nothing but its `look`, so each time, text and null comes back from the store as it was written;
+- an episode that ended and returns has an empty `ended_at` again;
+- both hold across a file that was moved because it was full, and the receiver read each line of every file once;
+- another account reads neither folder.
+
+The rules of the programs are held by their unit tests.
+It does not show the order of two versions of a row that wait while the store is down.
+It has no measured run yet.
 
 ### `fleet-ingress`
 
@@ -316,6 +336,25 @@ It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
 
+### `fleet-alert-switch`
+
+`fleet-alert-switch`, a medium test not yet measured, runs the evaluator and its dead-man as `flake.modules.nixos.fleet-alert` declares them, in one VM.
+The program in both units is the test's own; it takes 20 s and records when it begins and ends.
+The test switches to a system with another program while a run of each is in progress.
+It establishes:
+- that each run ends by itself and with success;
+- that the next run of each is the new program;
+- that a switch kills a run when its unit has no `restartIfChanged = false`.
+
+### `observability-notify-line`
+
+`observability-notify-line`, a medium test not yet measured, runs failing units in one systemd-nspawn container under `flake.modules.nixos.observability-notify`.
+Its own sender writes each notice to a file.
+It establishes:
+- that the notice of a listed unit has the last line of the run that failed, and not of an earlier run;
+- that a last line the list does not allow is left out, and no earlier line takes its place;
+- that a unit that is not listed has no line.
+
 ### `ntfy-restart`
 
 `ntfy-restart`, a medium test not yet measured, runs ntfy in one systemd-nspawn container as `flake.modules.nixos.ntfy-server` configures it, with a token made in the test.
@@ -356,11 +395,11 @@ It reaches no GitHub, so it establishes nothing about real deliveries.
 
 ### `alert-rule-sql`
 
-`alert-rule-sql`, a small test on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
+`alert-rule-sql`, a medium test, not yet measured, on Pyrite or Magnetite (`uid-range`), runs the telemetry store from `flake.modules.nixos.greptimedb` in one systemd-nspawn container with the devloop tables its rules read, and answers fleet-alert rules' SQL over fixture rows as the read-only `regulator` account.
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
 Run it before merging a change to any SQL alert rule, to `SecretValueEndsSoon` or `SecretValueEnded`, which it runs as PromQL over constants, or to the GreptimeDB package or its version.
 It takes every SQL rule from the rule table by its `language`, and fails one whose plan lets this store version return a group in several rows, each with part of its count.
-It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent` and `MergeQueueDeaf`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
+It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `HandDeployUnfinished`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent` and `MergeQueueDeaf`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
 Its script takes 9 to 14 s on Pyrite.
 
 ### `tuwunel-server-name-guard`

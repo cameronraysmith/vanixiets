@@ -76,7 +76,7 @@ let
   pipelines = lib.mapAttrs (_: table: table.pipeline) rendered;
 
   # The nixbot side (design D6): the SQL expression behind each alias of the
-  # two CI tables, over nixbot's schema at the pinned input.
+  # tables read from it, over nixbot's schema at the pinned input.
   sources = {
     ci_attribute = {
       from = "build_attributes a JOIN builds b ON b.id = a.build_id JOIN projects p ON p.id = b.project_id";
@@ -127,7 +127,123 @@ let
         merged_pr_number = "b.merged_pr_number";
       };
     };
+    # The builds cannot say what main's state is. A push whose files nixbot
+    # has built already gets no build of its own. A second pull request
+    # with the content of an older one takes over that one's build, which then
+    # reads as a build of a push to main. The work queue names every push that
+    # GitHub reported, and, for each finished build, every commit it stands
+    # for (`rev` of a `build_finished` delivery).
+    #
+    # The ten newest pushes are enough. A row is never changed later: a build
+    # that runs, or runs again, has no `judged` row, and its next one has a
+    # later time. nixbot builds no commit marked [skip ci].
+    #
+    # A step is an effect of kind `push` that ran for the default branch: a
+    # `check` of the same name only shows that it can be built. One that was
+    # skipped, cancelled or waited for a failed one has no row. `texts`,
+    # `findings` and `brought_by` are what a failed check of texts reported.
+    main_event = {
+      from = ''
+        (WITH event AS MATERIALIZED (
+          SELECT * FROM ${queueView}
+        ), push AS (
+          SELECT p.id AS project_id, p.default_branch, p.owner || '/' || p.name AS project, w.*
+          FROM projects p CROSS JOIN LATERAL (
+            SELECT created_at AS pushed_at, commit_sha, subject, actor
+            FROM event
+            WHERE kind = 'change' AND forge = p.forge AND forge_repo_id = p.forge_repo_id AND branch = p.default_branch
+              AND NOT of_request AND NOT of_tag AND NOT skip_ci
+            ORDER BY created_at DESC, id DESC LIMIT 10
+          ) w
+          WHERE p.enabled
+        ), finished AS (
+          SELECT build_id, commit_sha, max(created_at) AS told_at
+          FROM event
+          WHERE kind = 'build_finished' AND NOT of_request
+          GROUP BY 1, 2
+        ), verdict AS (
+          SELECT DISTINCT ON (s.project_id, s.commit_sha) s.*, b.id AS build_id, b.number, b.status,
+            b.effects_branch = s.default_branch AND b.effects_pr_number IS NULL AS steps_ran,
+            greatest(s.pushed_at, b.finished_at, f.told_at) AS ts
+          FROM push s
+          JOIN builds b ON b.project_id = s.project_id
+          LEFT JOIN finished f ON f.build_id = b.id AND f.commit_sha = s.commit_sha
+          WHERE b.commit_sha = s.commit_sha OR f.build_id IS NOT NULL
+          ORDER BY s.project_id, s.commit_sha, s.pushed_at DESC, b.id DESC
+        )
+        SELECT 'moved' AS kind, project, commit_sha, NULL AS step, subject, actor, pushed_at, NULL AS status,
+          NULL::bigint AS number, NULL::bigint AS checks, NULL::bigint AS failed, NULL AS failing,
+          NULL AS texts, NULL::bigint AS findings, NULL AS brought_by, pushed_at AS ts
+        FROM push
+        UNION ALL
+        SELECT 'judged', v.project, v.commit_sha, NULL, v.subject, v.actor, v.pushed_at, v.status, v.number, n.checks, n.failed, n.failing, NULL, NULL, NULL, v.ts
+        FROM verdict v CROSS JOIN LATERAL (
+          SELECT count(*) AS checks, count(*) FILTER (WHERE a.bad) AS failed,
+            string_agg(regexp_replace(a.attr, '^checks\.[^.]+\.', '''), ', ' ORDER BY a.attr) FILTER (WHERE a.bad AND a.place <= 5) AS failing
+          FROM (
+            SELECT attr, bad, row_number() OVER (PARTITION BY bad ORDER BY attr) AS place
+            FROM (
+              SELECT attr, status IN ('failed', 'failed_eval', 'dependency_failed', 'cached_failure') AS bad
+              FROM build_attributes WHERE build_id = v.build_id
+            ) x
+          ) a
+        ) n
+        WHERE v.status IN ('succeeded', 'failed')
+        UNION ALL
+        SELECT 'stepped', v.project, v.commit_sha, e.name, v.subject, v.actor, v.pushed_at, e.status, v.number, NULL, NULL, NULL,
+          t.texts, t.findings, t.brought_by, greatest(v.pushed_at, e.finished_at)
+        FROM verdict v JOIN effect_runs e ON e.build_id = v.build_id
+        LEFT JOIN ${textsView} t ON t.build_id = e.build_id AND t.step = e.name AND e.status = 'failed'
+        WHERE v.status = 'succeeded' AND v.steps_ran AND e.kind = 'push' AND e.status IN ('succeeded', 'failed')) m'';
+      selects = {
+        project = "m.project";
+        kind = "m.kind";
+        commit_sha = "m.commit_sha";
+        step = oneLine "m.step";
+        subject = "m.subject";
+        actor = "m.actor";
+        pushed_at = "m.pushed_at";
+        status = "m.status";
+        build_number = "m.number";
+        checks = "m.checks";
+        failed = "m.failed";
+        failing = "left(${oneLine "m.failing"}, 300)";
+        texts = "m.texts";
+        findings = "m.findings";
+        brought_by = "m.brought_by";
+        ts = "m.ts";
+      };
+    };
+    # The runs a repository's own schedule started. nixbot closes a run that
+    # its restart cut off as failed. effect_runs keeps every run, and only
+    # effect_runs_project_idx (project_id, started_at DESC) finds the recent
+    # ones: hence the bound on `started_at`, and OFFSET 0, without which
+    # PostgreSQL may join the other way round and read all of another index.
+    # nixbot stops a step after 3 h. A run that started over 2 days before
+    # the collector reads it is lost.
+    scheduled_run = {
+      from = ''
+        projects p CROSS JOIN LATERAL (
+          SELECT schedule_name, name, status, finished_at
+          FROM effect_runs
+          WHERE project_id = p.id AND kind = 'schedule' AND started_at >= now() - interval '2 days'
+          OFFSET 0
+        ) e'';
+      selects = {
+        project = "p.owner || '/' || p.name";
+        schedule = oneLine "e.schedule_name";
+        step = oneLine "e.name";
+        status = "e.status";
+        ts = "e.finished_at";
+      };
+    };
   };
+
+  # Text that somebody else wrote, fit for a line of a post: control
+  # characters and those that turn the reading direction become spaces.
+  oneLine =
+    expression:
+    "regexp_replace(${expression}, '[\\u0001-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]', ' ', 'g')";
 
   # Every value is text with a null as '', and every timestamp the cursor's
   # text form, so neither the cursor nor the pipeline's input depends on how
@@ -147,8 +263,10 @@ let
         column: "  ${asText column source.selects.${column.name}} AS ${quote column.name}"
       ) tables.${name}.columns)
       "FROM ${source.from}"
-      "WHERE ${source.selects.finished_at} >= least($1::timestamptz, now() - interval '5 minutes')"
-      "ORDER BY ${source.selects.finished_at}"
+      "WHERE ${
+        source.selects.${tables.${name}.timeIndex}
+      } >= least($1::timestamptz, now() - interval '5 minutes')"
+      "ORDER BY ${source.selects.${tables.${name}.timeIndex}}"
       "LIMIT 10000"
     ]
   ) sources;
@@ -161,6 +279,7 @@ let
       builds = [
         "id"
         "project_id"
+        "number"
         "commit_sha"
         "branch"
         "pr_number"
@@ -170,6 +289,8 @@ let
         "started_at"
         "finished_at"
         "eval_duration_ms"
+        "effects_branch"
+        "effects_pr_number"
       ];
       build_attributes = [
         "build_id"
@@ -188,8 +309,22 @@ let
       ];
       projects = [
         "id"
+        "forge"
+        "forge_repo_id"
         "owner"
         "name"
+        "default_branch"
+        "enabled"
+      ];
+      effect_runs = [
+        "project_id"
+        "build_id"
+        "kind"
+        "schedule_name"
+        "name"
+        "status"
+        "started_at"
+        "finished_at"
       ];
     };
     devloop-reconcile = {
@@ -206,6 +341,107 @@ let
     };
   };
 
+  # What the collector may know of nixbot's work queue and of the ends of its
+  # steps' logs. nixbot decides what `payload` holds, and a log may hold
+  # anything, so the role reads these views and never the columns.
+  #
+  # PostgreSQL refuses to change a column or drop a table that a view reads,
+  # and nixbot migrates its tables as it starts. So the view reads a function,
+  # whose text PostgreSQL does not bind to its table: a migration always
+  # passes, and one that takes a column away breaks this reading alone.
+  # The function runs with the rights of the table's owner, not of postgres,
+  # because whoever owns the table can make reading it run code.
+  queueView = "devloop.work_queue_event";
+  textsView = "devloop.text_check";
+  viewColumns = [
+    "effect_runs.error"
+    "work_queue.created_at"
+    "work_queue.id"
+    "work_queue.kind"
+    "work_queue.payload"
+  ];
+  ownedView =
+    {
+      view,
+      function,
+      table,
+      returns,
+      query,
+    }:
+    ''
+      CREATE FUNCTION ${function}()
+      RETURNS TABLE (
+        ${returns}
+      )
+      LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+      AS $function$
+      ${query}$function$;
+      DO $do$ BEGIN
+        EXECUTE format('ALTER FUNCTION ${function}() OWNER TO %I',
+          (SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = '${table}'));
+      END $do$;
+      REVOKE ALL ON FUNCTION ${function}() FROM PUBLIC;
+      CREATE VIEW ${view} AS SELECT * FROM ${function}();
+      GRANT EXECUTE ON FUNCTION ${function}() TO "opentelemetry-collector";
+      GRANT SELECT ON ${view} TO "opentelemetry-collector";
+    '';
+  queueViewSql = ownedView {
+    view = queueView;
+    function = "devloop.read_work_queue";
+    table = "work_queue";
+    returns = ''
+      kind text, id bigint, created_at timestamptz, commit_sha text, of_request boolean, of_tag boolean,
+      forge text, forge_repo_id text, branch text, actor text, subject text, skip_ci boolean, build_id bigint
+    '';
+    query = ''
+      SELECT 'change', id, created_at, payload ->> 'commit_sha', payload ->> 'pr_number' IS NOT NULL, payload ->> 'tag' IS NOT NULL,
+        payload ->> 'forge', payload ->> 'forge_repo_id', payload ->> 'branch',
+        regexp_replace(${oneLine "payload ->> 'actor'"}, '^[a-z]+:', '''),
+        nullif(trim(left(${oneLine "split_part(payload ->> 'commit_message', chr(10), 1)"}, 100)), '''),
+        coalesce(payload ->> 'commit_message', ''') ~* '\[(skip ci|ci skip)\]', NULL
+      FROM public.work_queue
+      WHERE kind = 'change'
+      UNION ALL
+      SELECT 'build_finished', id, created_at, payload ->> 'rev', payload ->> 'pr_number' IS NOT NULL, NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, (payload ->> 'build_id')::bigint
+      FROM public.work_queue
+      WHERE kind = 'deliver' AND payload ->> 'kind' = 'build_finished'
+    '';
+  };
+
+  # What a failed check of the texts on main reported: its name, the kind of
+  # result, the number of findings and the commit that brought them, and
+  # nothing else of the log. nixbot keeps at most the last eight different
+  # lines of a failed step's log in `error`, and writes its own line on the
+  # exit code behind them. The step's last line counts only when it is the
+  # report, whole and under the step's own name: the texts it quotes before
+  # that may hold such a line too.
+  textsViewSql = ownedView {
+    view = textsView;
+    function = "devloop.read_text_checks";
+    table = "effect_runs";
+    returns = "build_id bigint, step text, texts text, findings bigint, brought_by text";
+    query = ''
+      SELECT r.build_id, r.name, CASE WHEN m.report[4] IS NULL THEN 'findings' ELSE m.report[4] END,
+        m.report[2]::bigint, m.report[3]
+      FROM public.effect_runs r CROSS JOIN LATERAL (
+        SELECT regexp_match(r.error, '(?:^|\n)texts-of-main: ([a-z0-9][a-z0-9-]{0,39}) (?:findings=([1-9][0-9]{0,5}) commit=([0-9a-f]{40})|(not-judged))(?:\nerror: [^\n]* failed with exit code -?[0-9]+)?$') AS report
+      ) m
+      WHERE r.kind = 'push' AND r.status = 'failed' AND r.name LIKE '%check-texts-of-%'
+        AND (r.name = 'check-texts-of-' || m.report[1] OR r.name LIKE '%.check-texts-of-' || m.report[1])
+    '';
+  };
+
+  viewsSql = ''
+    BEGIN;
+    DROP SCHEMA IF EXISTS devloop CASCADE;
+    CREATE SCHEMA devloop;
+    GRANT USAGE ON SCHEMA devloop TO "opentelemetry-collector";
+    ${queueViewSql}
+    ${textsViewSql}
+    COMMIT;
+  '';
+
   grantSql =
     lib.concatStringsSep "\n" (
       lib.concatLists (
@@ -218,7 +454,8 @@ let
         ) grants
       )
     )
-    + "\n";
+    + "\n"
+    + viewsSql;
 
   # The keys gitea-mq's batch lines keep (design D7): batch_event's columns
   # other than its time index, which is the journal's timestamp.
@@ -271,7 +508,7 @@ let
     # finished_at and keeps created_at (Mic92/nixbot@d020013fa:
     # nixbot/nixbot/db_gen/maintenance.py:96-123), so a rerun is a second row
     # of the build, the one with the later finished_at, whose wait is inflated.
-    # A pull-request build is one the change-flow view puts in its
+    # A pull-request build is one the delivery view puts in its
     # pull-request lane: not on a merge-queue batch branch, with pr_number
     # or merged_pr_number on any of its rows, or building a queued head.
     queueWait = ''
@@ -337,8 +574,11 @@ let
   sourceReceivers = {
     ci_attribute = "sqlquery/ci_attribute";
     ci_build = "sqlquery/ci_build";
+    main_event = "sqlquery/main_event";
+    scheduled_run = "sqlquery/scheduled_run";
     batch_event = "journald/gitea-mq";
     mq_event = "journald/gitea-mq-queue";
+    main_head = "journald/gitea-mq-main";
     eval_run = "journald/nixbot-eval";
   };
 
@@ -407,7 +647,7 @@ let
     queries = [
       {
         sql = queries.${table};
-        tracking_column = "finished_at";
+        tracking_column = tables.${table}.timeIndex;
         tracking_start_value = "1970-01-01T00:00:00.000000Z";
         logs = [
           {
@@ -419,13 +659,15 @@ let
     ];
   };
 
-  # `<table>.<column>` for every granted column of both roles, sorted bytewise.
+  # `<table>.<column>` for every granted column of both roles and those the
+  # views read, sorted bytewise.
   grantColumns = lib.sort lib.lessThan (
     lib.unique (
       lib.concatMap (
         roleGrants:
         lib.concatLists (lib.mapAttrsToList (table: map (column: "${table}.${column}")) roleGrants)
       ) (lib.attrValues grants)
+      ++ viewColumns
     )
   );
 
@@ -500,7 +742,7 @@ let
     | select(type == "object")
     | (.ts | us) as $t
     | select($t >= $from and $t < $to)
-    | [.rule, .instance, .host, .severity, .state, (.fired_at | if . == null then null else us end), $t]
+    | [.rule, .instance, .host, .severity, .state, (.fired_at, .told_person_at | if . == null then null else us end), .audience, $t]
     | map(if . == null or . == "" then "NULL" else tostring end)
     | join("\t")
   '';
@@ -919,7 +1161,7 @@ let
         else
           : > "$work/alert-lines"
         fi
-        rowwise "C10 alert-transitions" alert_event '"rule", "instance", "host", "severity", "state", "fired_at", "ts"' \
+        rowwise "C10 alert-transitions" alert_event '"rule", "instance", "host", "severity", "state", "fired_at", "told_person_at", "audience", "ts"' \
           "$work/alert-lines" "$alerts"
 
         exit "$failed"
@@ -1026,7 +1268,8 @@ in
       # unit changes (S2 review F2). A grant that a later nixbot migration
       # drops with its column is not repaired here; the collector's query
       # errors and devloop-reconcile's C1 and C2 report it. Nothing is created
-      # in nixbot's database but the grants (design D10).
+      # in nixbot's database but the grants and the schema `devloop` with the
+      # queue's view, made anew each time.
       systemd.services.devloop-pg-grants = {
         description = "Column grants on nixbot's tables for the dev-loop readers";
         after = [
@@ -1194,6 +1437,8 @@ in
         receivers = {
           "sqlquery/ci_attribute" = sqlqueryReceiver "ci_attribute";
           "sqlquery/ci_build" = sqlqueryReceiver "ci_build";
+          "sqlquery/main_event" = sqlqueryReceiver "main_event";
+          "sqlquery/scheduled_run" = sqlqueryReceiver "scheduled_run";
           # The unit, not the identifier, which is the wrapper gitea-mq-start
           # (logs/s2/grounding.md §2.1); the closing quote makes each of the
           # five messages an exact match (design D7). The receiver stores its
@@ -1245,6 +1490,29 @@ in
                 parse_from = "body.MESSAGE";
               }
               (keepAttributes mqEventKeys)
+              dropBody
+            ];
+          };
+          # gitea-mq's readings of main (gitea-mq-main-read.patch) into
+          # main_head, with a cursor of their own like the queue records'. The
+          # line's keys are the table's columns, its own time included.
+          "journald/gitea-mq-main" = {
+            journalctl_path = "${journalctlAllBoots}";
+            units = [ "gitea-mq.service" ];
+            grep = ''msg="main read"'';
+            start_at = "beginning";
+            storage = "file_storage";
+            retry_on_failure = {
+              enabled = true;
+              max_elapsed_time = "0s";
+            };
+            operators = [
+              {
+                type = "key_value_parser";
+                id = "parse-message";
+                parse_from = "body.MESSAGE";
+              }
+              (keepAttributes (map (column: column.name) tables.main_head.columns))
               dropBody
             ];
           };

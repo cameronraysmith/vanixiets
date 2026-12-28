@@ -1,0 +1,1452 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "host-deployments",
+    "project": "fleet"
+  },
+  "spec": {
+    "display": {
+      "name": "Host deployments",
+      "description": "Which release each server runs, and whether deployments succeed."
+    },
+    "duration": "7d",
+    "refreshInterval": "5m",
+    "variables": [],
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Are all servers on the latest release? (times in New York)",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 5,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/late"
+              }
+            },
+            {
+              "x": 5,
+              "y": 0,
+              "width": 5,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/bad"
+              }
+            },
+            {
+              "x": 10,
+              "y": 0,
+              "width": 5,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/unknown"
+              }
+            },
+            {
+              "x": 15,
+              "y": 0,
+              "width": 4,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/merges"
+              }
+            },
+            {
+              "x": 19,
+              "y": 0,
+              "width": 5,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/filled"
+              }
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "width": 24,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/servers"
+              }
+            },
+            {
+              "x": 0,
+              "y": 9,
+              "width": 24,
+              "height": 3,
+              "content": {
+                "$ref": "#/spec/panels/release"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Do deployments succeed?",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/deploys_bad"
+              }
+            },
+            {
+              "x": 0,
+              "y": 5,
+              "width": 24,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/per_day"
+              }
+            },
+            {
+              "x": 0,
+              "y": 12,
+              "width": 24,
+              "height": 6,
+              "content": {
+                "$ref": "#/spec/panels/after"
+              }
+            },
+            {
+              "x": 0,
+              "y": 18,
+              "width": 24,
+              "height": 12,
+              "content": {
+                "$ref": "#/spec/panels/deploys"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Why is a server behind?",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/comin"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "panels": {
+      "filled": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Data updated",
+            "description": "When the tables behind this page were last filled. If that is out of date, so is everything else here."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "columnSettings": [
+                {
+                  "name": "filled",
+                  "header": "Last update",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Regex",
+                        "spec": {
+                          "expr": "out of date"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    }
+                  ]
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\",\n       CASE WHEN max(k.\"covers_to\") IS NULL THEN 'unknown'\n            ELSE concat(to_char(arrow_cast(max(k.\"covers_to\"), 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'),\n                        CASE WHEN max(k.\"covers_to\") < now() - INTERVAL '30 minutes' THEN ' (out of date)' ELSE '' END) END AS \"filled\"\nFROM \"devloop\".\"look\" AS k WHERE k.\"subject\" = 'fleet-records' AND k.\"source\" = 'deploy_record' AND k.\"ended\" <> 'failed'"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "late": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Overdue servers",
+            "description": "Always-on servers that have not taken a release more than 4 hours old. The alert ConvergenceBehind uses the same rule."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#2a9152",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#b57614"
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", CASE WHEN sum(CASE WHEN s.\"late\" = 'yes' THEN 1 ELSE 0 END) = 0 AND sum(CASE WHEN s.\"late\" = 'unknown' THEN 1 ELSE 0 END) > 0 THEN -1\n       ELSE sum(CASE WHEN s.\"late\" = 'yes' THEN 1 ELSE 0 END) END AS \"late\" FROM (SELECT h.\"host\" AS \"host\", h.\"hours\" AS \"hours\", h.\"laptop\" AS \"laptop\", d.\"began\" AS \"since\", d.\"way\" AS \"way\", d.\"ended\" AS \"ended\", d.\"closure\" AS \"closure\",\n        p.\"position\" AS \"runs\", n.\"newest\" AS \"newest\", l.\"due\" AS \"due\", s.\"heard\" AS \"heard\",\n        CASE WHEN n.\"newest\" IS NULL OR p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'yes' ELSE 'no' END AS \"on_newest\",\n        CASE WHEN s.\"heard\" IS NULL OR s.\"heard\" < now() - INTERVAL '1 day' THEN 'unknown'\n             WHEN p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'no'\n             WHEN h.\"laptop\" THEN 'unknown' WHEN p.\"position\" < l.\"due\" THEN 'yes' ELSE 'no' END AS \"late\"\n FROM (VALUES ('cinnabar', 4, false), ('magnetite', 4, false), ('pyrite', 24, true)) AS h (\"host\", \"hours\", \"laptop\")\n CROSS JOIN (SELECT max(\"position\") AS \"newest\" FROM \"devloop\".\"release\") AS n\n LEFT JOIN (SELECT v.\"host\" AS \"host\", max(r.\"position\") AS \"due\" FROM (VALUES ('cinnabar', 4), ('magnetite', 4), ('pyrite', 24)) AS v (\"host\", \"hours\")\n            CROSS JOIN \"devloop\".\"release\" AS r WHERE to_unixtime(r.\"ts\") <= to_unixtime(now()) - v.\"hours\" * 3600 GROUP BY v.\"host\") AS l ON l.\"host\" = h.\"host\"\n LEFT JOIN (SELECT o.\"host\" AS \"host\", o.\"began\" AS \"began\", o.\"way\" AS \"way\", o.\"ended\" AS \"ended\", o.\"closure\" AS \"closure\"\n            FROM (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"began\", x.\"way\", x.\"ended\", x.\"closure\", row_number() OVER (PARTITION BY CAST(x.\"host\" AS STRING) ORDER BY x.\"began\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy\" AS x WHERE x.\"activated_at\" IS NOT NULL AND x.\"ended\" <> 'rolled_back') AS o WHERE o.\"rn\" = 1) AS d ON d.\"host\" = h.\"host\"\n LEFT JOIN (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"closure\" AS \"closure\", max(r.\"position\") AS \"position\"\n            FROM \"devloop\".\"deploy\" AS x JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = x.\"commit\"\n            WHERE x.\"ended\" IN ('healthy', 'not_known', 'unhealthy') GROUP BY CAST(x.\"host\" AS STRING), x.\"closure\") AS p ON p.\"host\" = h.\"host\" AND p.\"closure\" = d.\"closure\"\n LEFT JOIN (SELECT CAST(m.\"host_name\" AS STRING) AS \"host\", max(m.\"greptime_timestamp\") AS \"heard\" FROM \"fleet\".\"system_memory_usage_bytes\" AS m\n            WHERE m.\"greptime_timestamp\" >= now() - INTERVAL '30 days' GROUP BY CAST(m.\"host_name\" AS STRING)) AS s ON s.\"host\" = h.\"host\") AS s"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "bad": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Failed deployments",
+            "description": "Unhealthy, failed or rolled back, in the selected range."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#2a9152",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", CASE WHEN (SELECT count(*) FROM \"devloop\".\"deploy\") = 0 THEN -1 ELSE count(*) END AS \"ended badly\" FROM \"devloop\".\"deploy\" AS d WHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"ended\" IN ('unhealthy', 'rolled_back', 'failed') AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "unknown": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Servers with unknown status",
+            "description": "Not heard from for a day, running a system that matches no release or commit, or a laptop that is behind the newest release: it may simply have been asleep."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#2a9152",
+                "steps": [
+                  {
+                    "value": 1,
+                    "color": "#b57614"
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", sum(CASE WHEN s.\"late\" = 'unknown' OR s.\"on_newest\" = 'unknown' THEN 1 ELSE 0 END) AS \"not known\" FROM (SELECT h.\"host\" AS \"host\", h.\"hours\" AS \"hours\", h.\"laptop\" AS \"laptop\", d.\"began\" AS \"since\", d.\"way\" AS \"way\", d.\"ended\" AS \"ended\", d.\"closure\" AS \"closure\",\n        p.\"position\" AS \"runs\", n.\"newest\" AS \"newest\", l.\"due\" AS \"due\", s.\"heard\" AS \"heard\",\n        CASE WHEN n.\"newest\" IS NULL OR p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'yes' ELSE 'no' END AS \"on_newest\",\n        CASE WHEN s.\"heard\" IS NULL OR s.\"heard\" < now() - INTERVAL '1 day' THEN 'unknown'\n             WHEN p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'no'\n             WHEN h.\"laptop\" THEN 'unknown' WHEN p.\"position\" < l.\"due\" THEN 'yes' ELSE 'no' END AS \"late\"\n FROM (VALUES ('cinnabar', 4, false), ('magnetite', 4, false), ('pyrite', 24, true)) AS h (\"host\", \"hours\", \"laptop\")\n CROSS JOIN (SELECT max(\"position\") AS \"newest\" FROM \"devloop\".\"release\") AS n\n LEFT JOIN (SELECT v.\"host\" AS \"host\", max(r.\"position\") AS \"due\" FROM (VALUES ('cinnabar', 4), ('magnetite', 4), ('pyrite', 24)) AS v (\"host\", \"hours\")\n            CROSS JOIN \"devloop\".\"release\" AS r WHERE to_unixtime(r.\"ts\") <= to_unixtime(now()) - v.\"hours\" * 3600 GROUP BY v.\"host\") AS l ON l.\"host\" = h.\"host\"\n LEFT JOIN (SELECT o.\"host\" AS \"host\", o.\"began\" AS \"began\", o.\"way\" AS \"way\", o.\"ended\" AS \"ended\", o.\"closure\" AS \"closure\"\n            FROM (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"began\", x.\"way\", x.\"ended\", x.\"closure\", row_number() OVER (PARTITION BY CAST(x.\"host\" AS STRING) ORDER BY x.\"began\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy\" AS x WHERE x.\"activated_at\" IS NOT NULL AND x.\"ended\" <> 'rolled_back') AS o WHERE o.\"rn\" = 1) AS d ON d.\"host\" = h.\"host\"\n LEFT JOIN (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"closure\" AS \"closure\", max(r.\"position\") AS \"position\"\n            FROM \"devloop\".\"deploy\" AS x JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = x.\"commit\"\n            WHERE x.\"ended\" IN ('healthy', 'not_known', 'unhealthy') GROUP BY CAST(x.\"host\" AS STRING), x.\"closure\") AS p ON p.\"host\" = h.\"host\" AND p.\"closure\" = d.\"closure\"\n LEFT JOIN (SELECT CAST(m.\"host_name\" AS STRING) AS \"host\", max(m.\"greptime_timestamp\") AS \"heard\" FROM \"fleet\".\"system_memory_usage_bytes\" AS m\n            WHERE m.\"greptime_timestamp\" >= now() - INTERVAL '30 days' GROUP BY CAST(m.\"host_name\" AS STRING)) AS s ON s.\"host\" = h.\"host\") AS s"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "merges": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Unreleased commits",
+            "description": "Commits on main that are in no signed release."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "colorMode": "none",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#4a7fd6",
+                "steps": []
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", coalesce(max(o.\"unreleased\"), -1) AS \"merges not released\"\nFROM (SELECT h.\"unreleased\" AS \"unreleased\", row_number() OVER (ORDER BY h.\"ts\" DESC) AS \"rn\" FROM \"devloop\".\"deploy_head\" AS h WHERE h.\"ts\" >= now() - INTERVAL '30 days') AS o WHERE o.\"rn\" = 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "servers": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Servers",
+            "description": "If a server was last seen more than a day ago, the rest of its row may be out of date. Not shown, because they take no releases yet: argentum and rosegold."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "columnSettings": [
+                {
+                  "name": "server",
+                  "header": "Server"
+                },
+                {
+                  "name": "on_newest",
+                  "header": "Up to date",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "late",
+                  "header": "Overdue",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "yes"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "runs",
+                  "header": "Version",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "since",
+                  "header": "Since",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "how",
+                  "header": "Trigger",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "ended",
+                  "header": "Result",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unhealthy"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "rolled back"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "failed"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "heard",
+                  "header": "Last seen"
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\", s.\"host\" AS \"server\", s.\"on_newest\" AS \"on_newest\", s.\"late\" AS \"late\",\n       CASE WHEN s.\"runs\" IS NULL THEN 'unknown' ELSE concat('release ', CAST(s.\"runs\" AS STRING)) END AS \"runs\",\n       coalesce(to_char(arrow_cast(s.\"since\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), 'unknown') AS \"since\",\n       CASE s.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' WHEN 'boot' THEN 'reboot' WHEN 'way_back' THEN 'rollback' ELSE 'unknown' END AS \"how\",\n       CASE WHEN s.\"since\" IS NULL THEN 'unknown' WHEN s.\"way\" IN ('boot', 'way_back') THEN 'not a deployment' WHEN s.\"ended\" = 'not_known' THEN 'not recorded' ELSE replace(coalesce(s.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN s.\"heard\" IS NULL THEN 'over 30 days ago' ELSE to_char(arrow_cast(s.\"heard\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') END AS \"heard\"\nFROM (SELECT h.\"host\" AS \"host\", h.\"hours\" AS \"hours\", h.\"laptop\" AS \"laptop\", d.\"began\" AS \"since\", d.\"way\" AS \"way\", d.\"ended\" AS \"ended\", d.\"closure\" AS \"closure\",\n        p.\"position\" AS \"runs\", n.\"newest\" AS \"newest\", l.\"due\" AS \"due\", s.\"heard\" AS \"heard\",\n        CASE WHEN n.\"newest\" IS NULL OR p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'yes' ELSE 'no' END AS \"on_newest\",\n        CASE WHEN s.\"heard\" IS NULL OR s.\"heard\" < now() - INTERVAL '1 day' THEN 'unknown'\n             WHEN p.\"position\" IS NULL THEN 'unknown' WHEN p.\"position\" >= n.\"newest\" THEN 'no'\n             WHEN h.\"laptop\" THEN 'unknown' WHEN p.\"position\" < l.\"due\" THEN 'yes' ELSE 'no' END AS \"late\"\n FROM (VALUES ('cinnabar', 4, false), ('magnetite', 4, false), ('pyrite', 24, true)) AS h (\"host\", \"hours\", \"laptop\")\n CROSS JOIN (SELECT max(\"position\") AS \"newest\" FROM \"devloop\".\"release\") AS n\n LEFT JOIN (SELECT v.\"host\" AS \"host\", max(r.\"position\") AS \"due\" FROM (VALUES ('cinnabar', 4), ('magnetite', 4), ('pyrite', 24)) AS v (\"host\", \"hours\")\n            CROSS JOIN \"devloop\".\"release\" AS r WHERE to_unixtime(r.\"ts\") <= to_unixtime(now()) - v.\"hours\" * 3600 GROUP BY v.\"host\") AS l ON l.\"host\" = h.\"host\"\n LEFT JOIN (SELECT o.\"host\" AS \"host\", o.\"began\" AS \"began\", o.\"way\" AS \"way\", o.\"ended\" AS \"ended\", o.\"closure\" AS \"closure\"\n            FROM (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"began\", x.\"way\", x.\"ended\", x.\"closure\", row_number() OVER (PARTITION BY CAST(x.\"host\" AS STRING) ORDER BY x.\"began\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy\" AS x WHERE x.\"activated_at\" IS NOT NULL AND x.\"ended\" <> 'rolled_back') AS o WHERE o.\"rn\" = 1) AS d ON d.\"host\" = h.\"host\"\n LEFT JOIN (SELECT CAST(x.\"host\" AS STRING) AS \"host\", x.\"closure\" AS \"closure\", max(r.\"position\") AS \"position\"\n            FROM \"devloop\".\"deploy\" AS x JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = x.\"commit\"\n            WHERE x.\"ended\" IN ('healthy', 'not_known', 'unhealthy') GROUP BY CAST(x.\"host\" AS STRING), x.\"closure\") AS p ON p.\"host\" = h.\"host\" AND p.\"closure\" = d.\"closure\"\n LEFT JOIN (SELECT CAST(m.\"host_name\" AS STRING) AS \"host\", max(m.\"greptime_timestamp\") AS \"heard\" FROM \"fleet\".\"system_memory_usage_bytes\" AS m\n            WHERE m.\"greptime_timestamp\" >= now() - INTERVAL '30 days' GROUP BY CAST(m.\"host_name\" AS STRING)) AS s ON s.\"host\" = h.\"host\") AS s ORDER BY s.\"host\""
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "release": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Latest release",
+            "description": "The newest signed release, and what has landed on main since."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "columnSettings": [
+                {
+                  "name": "newest_release",
+                  "header": "Latest release"
+                },
+                {
+                  "name": "signed",
+                  "header": "Signed"
+                },
+                {
+                  "name": "merges_waiting",
+                  "header": "Unreleased commits"
+                },
+                {
+                  "name": "deploy_head",
+                  "header": "Deploy branch"
+                },
+                {
+                  "name": "read",
+                  "header": "Last checked"
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT CASE WHEN n.\"commit\" IS NULL THEN 'none yet' ELSE concat('release ', CAST(n.\"position\" AS STRING), ', main ', substr(n.\"commit\", 1, 12)) END AS \"newest_release\",\n       coalesce(to_char(arrow_cast(n.\"ts\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), '-') AS \"signed\",\n       CASE WHEN d.\"unreleased\" IS NULL THEN 'unknown' WHEN d.\"unreleased\" = 0 THEN 'none' ELSE concat(CAST(d.\"unreleased\" AS STRING), ', oldest merged ', to_char(arrow_cast(d.\"unreleased_since\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M')) END AS \"merges_waiting\",\n       CASE WHEN d.\"head\" IS NULL THEN 'unknown' WHEN s.\"release\" IS NULL THEN concat('not a signed release: ', substr(d.\"head\", 1, 12)) ELSE 'a signed release' END AS \"deploy_head\",\n       coalesce(to_char(arrow_cast(d.\"ts\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M'), 'never') AS \"read\",\n       0 AS \"value\",\n       to_timestamp_millis($__to) AS \"ts\"\nFROM (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"commit\" END) AS \"commit\", max(o.\"position\") AS \"position\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"ts\" END) AS \"ts\"\n   FROM (SELECT \"commit\", \"position\", \"ts\", row_number() OVER (ORDER BY \"position\" DESC) AS \"rn\" FROM \"devloop\".\"release\") AS o) AS n\nCROSS JOIN (SELECT max(CASE WHEN o.\"rn\" = 1 THEN o.\"head\" END) AS \"head\", max(CASE WHEN o.\"rn\" = 1 THEN o.\"unreleased\" END) AS \"unreleased\",\n                   max(CASE WHEN o.\"rn\" = 1 THEN o.\"unreleased_since\" END) AS \"unreleased_since\", max(o.\"ts\") AS \"ts\"\n            FROM (SELECT CAST(\"head\" AS STRING) AS \"head\", \"unreleased\", \"unreleased_since\", \"ts\", row_number() OVER (ORDER BY \"ts\" DESC) AS \"rn\"\n                  FROM \"devloop\".\"deploy_head\" WHERE \"ts\" >= now() - INTERVAL '30 days') AS o) AS d\nLEFT JOIN (SELECT CAST(\"release\" AS STRING) AS \"release\" FROM \"devloop\".\"release\") AS s ON s.\"release\" = d.\"head\""
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "deploys_bad": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Failed or blocked deployments",
+            "description": "Blocked: refused, busy or unreachable, so nothing changed on the host."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "columnSettings": [
+                {
+                  "name": "start",
+                  "header": "Started",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "host",
+                  "header": "Host"
+                },
+                {
+                  "name": "how",
+                  "header": "Trigger",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "what",
+                  "header": "Version",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "changed",
+                  "header": "System changed",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "ended",
+                  "header": "Result",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unhealthy"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "rolled back"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "failed"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "why",
+                  "header": "Reason",
+                  "width": 300
+                },
+                {
+                  "name": "minutes",
+                  "header": "Duration (min)",
+                  "align": "right"
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT b.\"ts\" AS \"ts\", b.\"value\" AS \"value\", b.\"start\" AS \"start\", b.\"host\" AS \"host\", b.\"how\" AS \"how\", b.\"what\" AS \"what\", b.\"changed\" AS \"changed\", b.\"ended\" AS \"ended\", b.\"minutes\" AS \"minutes\", b.\"why\" AS \"why\" FROM (SELECT d.\"began\" AS \"ts\", 0 AS \"value\", to_char(arrow_cast(d.\"began\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"start\", d.\"host\" AS \"host\",\n       CASE d.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' ELSE 'unknown' END AS \"how\",\n       CASE WHEN r.\"position\" IS NOT NULL THEN concat('release ', CAST(r.\"position\" AS STRING)) WHEN d.\"commit\" IS NOT NULL THEN concat('main ', substr(d.\"commit\", 1, 12)) ELSE 'unknown' END AS \"what\",\n       replace(d.\"changed\", '_', ' ') AS \"changed\", CASE d.\"ended\" WHEN 'not_known' THEN 'not recorded' ELSE replace(coalesce(d.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN d.\"ended_at\" IS NULL THEN '' ELSE CAST(round((CAST(d.\"ended_at\" AS BIGINT) - CAST(d.\"began\" AS BIGINT)) / 60000000.0, 1) AS STRING) END AS \"minutes\",\n       coalesce(j.\"reason\", '') AS \"why\"\nFROM \"devloop\".\"deploy\" AS d\nLEFT JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = d.\"commit\"\nLEFT JOIN \"devloop\".\"deploy_record\" AS j ON j.\"kind\" = 'rejected' AND CAST(j.\"host\" AS STRING) = CAST(d.\"host\" AS STRING) AND j.\"ts\" = d.\"ended_at\"\nWHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"ended\" IN ('unhealthy', 'rolled_back', 'failed', 'refused', 'unreachable', 'busy') AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nUNION ALL SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\", CASE WHEN (SELECT count(*) FROM \"devloop\".\"deploy\") = 0 THEN 'unknown' ELSE 'none' END AS \"start\", '' AS \"host\", '' AS \"how\", '' AS \"what\", '' AS \"changed\", '' AS \"ended\", '' AS \"minutes\", '' AS \"why\" FROM (SELECT count(*) AS \"n\" FROM \"devloop\".\"deploy\" AS d WHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"ended\" IN ('unhealthy', 'rolled_back', 'failed', 'refused', 'unreachable', 'busy')\n  AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS c WHERE c.\"n\" = 0\n) AS b ORDER BY b.\"ts\" DESC LIMIT 100"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "per_day": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Deployments per day",
+            "description": "Failed deployments are listed above. Manual deployments often record no result."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "label": "deployments",
+                "min": 0,
+                "format": {
+                  "unit": "decimal",
+                  "decimalPlaces": 0
+                }
+              },
+              "visual": {
+                "display": "bar",
+                "stack": "all"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "querySettings": [
+                {
+                  "queryIndex": 0,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#4a7fd6"
+                },
+                {
+                  "queryIndex": 1,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#7d8590"
+                },
+                {
+                  "queryIndex": 2,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#b57614"
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__from + g.\"day\" * 86400000) AS \"ts\", coalesce(max(v.\"healthy\"), 0) AS \"healthy\"\nFROM (SELECT unnest(range(0, CAST(ceil(($__to - $__from) / 86400000.0) AS BIGINT))) AS \"day\") AS g\nLEFT JOIN (SELECT date_bin(INTERVAL '1 day', d.\"began\", to_timestamp_millis($__from)) AS \"ts\", count(*) AS \"healthy\"\nFROM \"devloop\".\"deploy\" AS d WHERE d.\"way\" <> 'boot' AND d.\"ended\" = 'healthy' AND d.\"way\" <> 'way_back' AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to) GROUP BY 1) AS v ON v.\"ts\" = to_timestamp_millis($__from + g.\"day\" * 86400000)\nCROSS JOIN (SELECT min(b.\"began\") AS \"first\" FROM \"devloop\".\"deploy\" AS b) AS k\nWHERE to_timestamp_millis($__from + g.\"day\" * 86400000) + INTERVAL '1 day' > k.\"first\" GROUP BY 1 ORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__from + g.\"day\" * 86400000) AS \"ts\", coalesce(max(v.\"not recorded\"), 0) AS \"not recorded\"\nFROM (SELECT unnest(range(0, CAST(ceil(($__to - $__from) / 86400000.0) AS BIGINT))) AS \"day\") AS g\nLEFT JOIN (SELECT date_bin(INTERVAL '1 day', d.\"began\", to_timestamp_millis($__from)) AS \"ts\", count(*) AS \"not recorded\"\nFROM \"devloop\".\"deploy\" AS d WHERE d.\"way\" <> 'boot' AND (d.\"ended\" IS NULL OR d.\"ended\" NOT IN ('unhealthy', 'rolled_back', 'failed', 'refused', 'unreachable', 'busy', 'healthy')) AND d.\"way\" <> 'way_back' AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to) GROUP BY 1) AS v ON v.\"ts\" = to_timestamp_millis($__from + g.\"day\" * 86400000)\nCROSS JOIN (SELECT min(b.\"began\") AS \"first\" FROM \"devloop\".\"deploy\" AS b) AS k\nWHERE to_timestamp_millis($__from + g.\"day\" * 86400000) + INTERVAL '1 day' > k.\"first\" GROUP BY 1 ORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__from + g.\"day\" * 86400000) AS \"ts\", coalesce(max(v.\"blocked\"), 0) AS \"blocked\"\nFROM (SELECT unnest(range(0, CAST(ceil(($__to - $__from) / 86400000.0) AS BIGINT))) AS \"day\") AS g\nLEFT JOIN (SELECT date_bin(INTERVAL '1 day', d.\"began\", to_timestamp_millis($__from)) AS \"ts\", count(*) AS \"blocked\"\nFROM \"devloop\".\"deploy\" AS d WHERE d.\"way\" <> 'boot' AND d.\"ended\" IN ('refused', 'unreachable', 'busy') AND d.\"way\" <> 'way_back' AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to) GROUP BY 1) AS v ON v.\"ts\" = to_timestamp_millis($__from + g.\"day\" * 86400000)\nCROSS JOIN (SELECT min(b.\"began\") AS \"first\" FROM \"devloop\".\"deploy\" AS b) AS k\nWHERE to_timestamp_millis($__from + g.\"day\" * 86400000) + INTERVAL '1 day' > k.\"first\" GROUP BY 1 ORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "after": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Alerts within 2 hours of a deployment",
+            "description": "Critical and warning alerts on the same host. The deployment is not necessarily the cause."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "columnSettings": [
+                {
+                  "name": "host",
+                  "header": "Host",
+                  "width": 140
+                },
+                {
+                  "name": "deploys",
+                  "header": "Deployments",
+                  "align": "right"
+                },
+                {
+                  "name": "failed",
+                  "header": "Failed",
+                  "align": "right"
+                },
+                {
+                  "name": "alert",
+                  "header": "Alert raised",
+                  "align": "right"
+                },
+                {
+                  "name": "quiet",
+                  "header": "No alerts",
+                  "align": "right"
+                },
+                {
+                  "name": "not_known",
+                  "header": "No data",
+                  "align": "right"
+                },
+                {
+                  "name": "not_reached",
+                  "header": "Blocked",
+                  "align": "right"
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\", a.\"host\" AS \"host\", count(*) AS \"deploys\", sum(CASE WHEN a.\"fate\" = 'failed' THEN 1 ELSE 0 END) AS \"failed\",\n       sum(CASE WHEN a.\"fate\" = 'alert' THEN 1 ELSE 0 END) AS \"alert\", sum(CASE WHEN a.\"fate\" = 'quiet' THEN 1 ELSE 0 END) AS \"quiet\", sum(CASE WHEN a.\"fate\" = 'unknown' THEN 1 ELSE 0 END) AS \"not_known\",\n       sum(CASE WHEN a.\"fate\" = 'not reached' THEN 1 ELSE 0 END) AS \"not_reached\"\nFROM (SELECT d.\"deploy\" AS \"deploy\", max(d.\"host\") AS \"host\",\n        CASE WHEN max(CASE WHEN d.\"ended\" IN ('refused', 'unreachable', 'busy') THEN 1 ELSE 0 END) = 1 THEN 'not reached'\n             WHEN max(CASE WHEN d.\"ended\" IN ('unhealthy', 'rolled_back', 'failed') THEN 1 ELSE 0 END) = 1 THEN 'failed'\n             WHEN count(e.\"fired_at\") > 0 THEN 'alert' WHEN max(l.\"watched\") >= 6300000000 THEN 'quiet' ELSE 'unknown' END AS \"fate\"\n FROM (SELECT CAST(x.\"deploy\" AS STRING) AS \"deploy\", CAST(x.\"host\" AS STRING) AS \"host\", coalesce(x.\"activated_at\", x.\"began\") AS \"activated_at\", CAST(x.\"ended\" AS STRING) AS \"ended\"\n       FROM \"devloop\".\"deploy\" AS x WHERE x.\"way\" <> 'boot' AND x.\"way\" <> 'way_back' AND (x.\"activated_at\" IS NOT NULL AND x.\"changed\" = 'yes' OR x.\"ended\" IN ('unhealthy', 'rolled_back', 'failed', 'refused', 'unreachable', 'busy'))\n         AND x.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)) AS d\n LEFT JOIN (SELECT CAST(y.\"host\" AS STRING) AS \"host\", y.\"fired_at\" AS \"fired_at\" FROM \"devloop\".\"episode\" AS y\n            WHERE y.\"severity\" IN ('warning', 'critical') AND y.\"rule\" NOT IN ('ConvergenceBehind', 'ConvergenceHeldOrWaiting')) AS e\n   ON e.\"host\" = d.\"host\" AND e.\"fired_at\" >= d.\"activated_at\" AND e.\"fired_at\" < d.\"activated_at\" + INTERVAL '2 hours'\n LEFT JOIN (SELECT CAST(x.\"deploy\" AS STRING) AS \"deploy\",\n                   sum(least(CAST(k.\"covers_to\" AS BIGINT), CAST(x.\"activated_at\" AS BIGINT) + 7200000000) - greatest(CAST(k.\"covers_from\" AS BIGINT), CAST(x.\"activated_at\" AS BIGINT))) AS \"watched\"\n            FROM \"devloop\".\"deploy\" AS x JOIN \"devloop\".\"look\" AS k ON k.\"source\" = 'alerts' AND k.\"subject\" = 'evaluator' AND k.\"ended\" = 'complete'\n              AND k.\"covers_from\" < x.\"activated_at\" + INTERVAL '2 hours' AND k.\"covers_to\" > x.\"activated_at\"\n            GROUP BY CAST(x.\"deploy\" AS STRING)) AS l ON l.\"deploy\" = d.\"deploy\"\n GROUP BY d.\"deploy\") AS a GROUP BY a.\"host\" ORDER BY a.\"host\""
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "deploys": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Recent deployments",
+            "description": "Newest first, up to 50, without reboots."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "columnSettings": [
+                {
+                  "name": "start",
+                  "header": "Started",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "host",
+                  "header": "Host"
+                },
+                {
+                  "name": "how",
+                  "header": "Trigger",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "what",
+                  "header": "Version",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "changed",
+                  "header": "System changed",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "ended",
+                  "header": "Result",
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unhealthy"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "rolled back"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "failed"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "unknown"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "not recorded"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    }
+                  ]
+                },
+                {
+                  "name": "why",
+                  "header": "Reason",
+                  "width": 300
+                },
+                {
+                  "name": "minutes",
+                  "header": "Duration (min)",
+                  "align": "right"
+                },
+                {
+                  "name": "value",
+                  "hide": true
+                },
+                {
+                  "name": "timestamp",
+                  "hide": true
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT d.\"began\" AS \"ts\", 0 AS \"value\", to_char(arrow_cast(d.\"began\", 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"start\", d.\"host\" AS \"host\",\n       CASE d.\"way\" WHEN 'release' THEN 'automatic' WHEN 'request' THEN 'requested by an agent' WHEN 'by_hand' THEN 'manual' ELSE 'unknown' END AS \"how\",\n       CASE WHEN r.\"position\" IS NOT NULL THEN concat('release ', CAST(r.\"position\" AS STRING)) WHEN d.\"commit\" IS NOT NULL THEN concat('main ', substr(d.\"commit\", 1, 12)) ELSE 'unknown' END AS \"what\",\n       replace(d.\"changed\", '_', ' ') AS \"changed\", CASE d.\"ended\" WHEN 'not_known' THEN 'not recorded' ELSE replace(coalesce(d.\"ended\", 'in progress'), '_', ' ') END AS \"ended\",\n       CASE WHEN d.\"ended_at\" IS NULL THEN '' ELSE CAST(round((CAST(d.\"ended_at\" AS BIGINT) - CAST(d.\"began\" AS BIGINT)) / 60000000.0, 1) AS STRING) END AS \"minutes\",\n       coalesce(j.\"reason\", '') AS \"why\"\nFROM \"devloop\".\"deploy\" AS d\nLEFT JOIN \"devloop\".\"release\" AS r ON r.\"commit\" = d.\"commit\"\nLEFT JOIN \"devloop\".\"deploy_record\" AS j ON j.\"kind\" = 'rejected' AND CAST(j.\"host\" AS STRING) = CAST(d.\"host\" AS STRING) AND j.\"ts\" = d.\"ended_at\"\nWHERE d.\"way\" <> 'boot' AND d.\"way\" <> 'way_back' AND d.\"began\" BETWEEN to_timestamp_millis($__from) AND to_timestamp_millis($__to)\nORDER BY d.\"began\" DESC LIMIT 50"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "comin": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "comin status",
+            "description": "Result of the last fetch, evaluation, build and activation by comin, the deployment agent on each server."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal"
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "0",
+                    "result": {
+                      "value": "ok",
+                      "color": "#2e7d32"
+                    }
+                  }
+                },
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "1",
+                    "result": {
+                      "value": "failed",
+                      "color": "#c62828"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "1 - max by (host_name) (up{job=\"comin\"})",
+                    "seriesNameFormat": "{{host_name}}: answers"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "max by (host_name) (comin_last_fetch_failed)",
+                    "seriesNameFormat": "{{host_name}}: fetch"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "max by (host_name) (comin_last_eval_failed)",
+                    "seriesNameFormat": "{{host_name}}: evaluation"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "max by (host_name) (comin_last_build_failed)",
+                    "seriesNameFormat": "{{host_name}}: build"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "max by (host_name) (comin_last_deployment_failed)",
+                    "seriesNameFormat": "{{host_name}}: deployment"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

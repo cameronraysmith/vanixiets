@@ -18,6 +18,7 @@
               pkgs.jq
               pkgs.gawk
             ];
+            runtimeEnv.AGENT_ALERTS = "${../nixos/fleet-alert/agent-alerts.sql}";
             text = builtins.readFile ./obs-query.sh;
           }
         );

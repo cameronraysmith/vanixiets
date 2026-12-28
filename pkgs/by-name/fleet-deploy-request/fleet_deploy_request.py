@@ -11,17 +11,20 @@ own steering key, with the requested command in SSH_ORIGINAL_COMMAND:
 A deploy first appends a hold line to the target's deploy record through
 deploy-record-append (24 h, or --hold 1-72 h) and reads the record after it.
 When an older hold is unfinished, neither released nor expired and with no
-activation of its closure after it, the deploy ends busy. Otherwise it waits
+activation of its closure after it, the deploy ends busy; a hand deploy's hold
+is unfinished for as long as it is active. Otherwise it waits
 until no rollback watcher runs on the target and comin there reports no
 evaluation, build or deployment in progress (a target without comin is
 idle), then activates.
 A deploy that ends before it activates releases its own hold. It arms its
 watcher and activates only while its hold is active, so one whose hold a
-person released stops. A release appends one release line for each active
-hold on the target its caller may release, under the host's deploy lock: for
-a session the holds it set (same requester and same --session), for the
-steering key of a requester who reaches the target all but the hold of a
-hand deploy that has not finished. A steering key releases only; it never
+person released stops.
+
+A release appends one release line for each active hold on the target its
+caller may release, under the host's deploy lock. For a session these are the
+holds it set (same requester and same --session). For the steering key of a
+requester who reaches the target it is all but the hold of a hand deploy that
+has not finished. A steering key releases only; it never
 deploys. A hold is active until it is released or expires, whatever holds
 follow it.
 The session name `hand` is reserved: a person's clan-update-ask writes it on
@@ -101,6 +104,8 @@ STATUS = {
 COMMIT = re.compile(r"[0-9a-f]{7,40}")
 SESSION = re.compile(r"[A-Za-z0-9._-]{1,64}")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,62}")
+# The id every deploy program gives a hold; deploy-record-append takes no other.
+HOLD_ID = re.compile(r"[0-9a-f]{12}")
 HOURS = re.compile(r"[0-9]{1,3}")
 HOLD_HOURS = 24
 HOLD_MAX_HOURS = 72
@@ -186,8 +191,25 @@ def finished(lines: list[dict], at: int) -> bool:
     return closure is not None and any(activated(line) == closure for line in lines[at + 1:])
 
 
+def plain(value: object) -> str:
+    """A value of the record as a message may show it: a person reads it beside
+    commands to paste as root, so nothing in it may read as one or break the
+    line. deploy-record-append takes no other, but root can write the file."""
+    return re.sub(r"[^A-Za-z0-9 ._@+:-]", "?", str(value))[:128]
+
+
 def named(hold: dict) -> str:
-    return f"hold {hold.get('hold')}, set by {hold.get('by')} (session {hold.get('session') or 'none'})"
+    return f"hold {plain(hold.get('hold'))}, set by {plain(hold.get('by'))} (session {plain(hold.get('session') or 'none')})"
+
+
+def age(hold: dict, now: dict) -> str:
+    """How long before the line `now` the hold was written, by the target's
+    clock, which stamped both."""
+    try:
+        minutes = int((datetime.fromisoformat(now["ts"]) - datetime.fromisoformat(hold["ts"])).total_seconds() // 60)
+    except (KeyError, TypeError, ValueError):
+        return "an unknown time"
+    return f"{minutes // 60} h {minutes % 60} min"
 
 
 def parse(command: str, requester: str, config: dict, record: dict | None = None,
@@ -350,18 +372,31 @@ class Deployer:
     def give_way(self, machine: str, target: str) -> None:
         """End busy when an older hold is unfinished. Read after this request's
         own hold was appended: appends take the record's lock, so of two
-        deploys that start together the later one finds the other's hold."""
+        deploys that start together the later one finds the other's hold.
+
+        A hand deploy's hold counts while it is active, also once its system
+        was activated. A restart into that system writes the activation line
+        while the program on the workstation still switches, and that program
+        releases its hold when it ends."""
         lines = self.read_record(target)
         own = next((i for i, line in enumerate(lines) if line.get("kind") == "hold" and line.get("hold") == self.id), None)
         if own is None:
             raise Outcome("failed", f"the deploy record of {target} does not show hold {self.id}")
-        older = [lines[i] for i in active_holds(lines) if i < own and not finished(lines, i)]
+        older = [i for i in active_holds(lines) if i < own and (lines[i].get("session") == HAND or not finished(lines, i))]
         if older:
-            def ends(h: dict) -> str:
-                if h.get("session") == HAND:
-                    return "it ends with that hand deploy, or when it expires"
-                return "that session or a steering key releases it"
-            holds = " and ".join(f"{named(h)}, until {h['until']}; {ends(h)}" for h in older)
+            def ends(i: int) -> str:
+                h = lines[i]
+                if not HOLD_ID.fullmatch(str(h.get("hold"))):
+                    return f"its id has a form no deploy program writes, so no command is given for it; read it in {RECORD} on {machine}"
+                if h.get("session") != HAND:
+                    return "that session or a steering key releases it"
+                ask = f"it was set {age(h, lines[own])} ago and ends with that hand deploy, or when it expires; ask {plain(h.get('by'))} whether that run goes on"
+                if not finished(lines, i):
+                    return ask
+                line = {"host": machine, "kind": "release", "release": h["hold"], "by": f"root on {machine}"}
+                return (f"{ask}, and only once it is known to have ended release the hold, with a steering key by `release {machine}`, "
+                        f"or as root on {machine} by: {APPEND} {shlex.quote(json.dumps(line, separators=(',', ':')))}")
+            holds = " and ".join(f"{named(lines[i])}, until {plain(lines[i]['until'])}; {ends(i)}" for i in older)
             raise Outcome("busy", f"an older deploy of {machine} has not finished: {holds}")
 
     def await_comin(self, machine: str, target: str) -> None:
@@ -402,7 +437,7 @@ class Deployer:
                 h = lines[i]
                 if h.get("session") == HAND and not finished(lines, i):
                     stay.append(f"{named(h)}, holds {machine} for a hand deploy that has not finished; no release ends it, "
-                                f"and it expires at {h['until']}")
+                                f"and it expires at {plain(h['until'])}")
                 elif self.steering or (h.get("by"), h.get("session")) == own:
                     mine.append(h)
                 elif h.get("session") == HAND:

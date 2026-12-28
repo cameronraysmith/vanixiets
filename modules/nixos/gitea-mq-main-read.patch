@@ -1,0 +1,344 @@
+diff --git a/internal/forge/forge.go b/internal/forge/forge.go
+index 3dfd7da..c8f2f86 100644
+--- a/internal/forge/forge.go
++++ b/internal/forge/forge.go
+@@ -189,6 +189,12 @@ func ResolveStack(ctx context.Context, f Forge, owner, name string, number int64
+ 	return sr.ResolveStack(ctx, owner, name, number)
+ }
+ 
++// TipReader is optionally implemented by forges that name the commit a repo's
++// default branch is at, with its message.
++type TipReader interface {
++	DefaultBranchTip(ctx context.Context, owner, name string) (sha, message string, err error)
++}
++
+ // RefKeeper is optional. See batch.RunRef.
+ type RefKeeper interface {
+ 	SetRef(ctx context.Context, owner, name, ref, sha string) error
+diff --git a/internal/github/forge.go b/internal/github/forge.go
+index 780de38..51a040f 100644
+--- a/internal/github/forge.go
++++ b/internal/github/forge.go
+@@ -250,6 +250,25 @@ func (f *githubForge) GetCheckStates(ctx context.Context, owner, name, sha strin
+ 	return out, nil
+ }
+ 
++// DefaultBranchTip lists the newest commit rather than getting the ref: that is
++// one request for both the commit and its message, and needs no branch name.
++func (f *githubForge) DefaultBranchTip(ctx context.Context, owner, name string) (string, string, error) {
++	c, err := f.app.ClientForRepo(owner, name)
++	if err != nil {
++		return "", "", err
++	}
++	commits, _, err := c.Repositories.ListCommits(ctx, owner, name, &gh.CommitsListOptions{
++		ListOptions: gh.ListOptions{PerPage: 1},
++	})
++	if err != nil {
++		return "", "", fmt.Errorf("read default branch: %w", err)
++	}
++	if len(commits) == 0 {
++		return "", "", fmt.Errorf("read default branch: %s/%s has no commit", owner, name)
++	}
++	return commits[0].GetSHA(), commits[0].GetCommit().GetMessage(), nil
++}
++
+ func (f *githubForge) CreateMergeBranch(ctx context.Context, owner, name, base, headSHA, branch string) (string, bool, error) {
+ 	c, err := f.app.ClientForRepo(owner, name)
+ 	if err != nil {
+diff --git a/internal/github/ghfake/server.go b/internal/github/ghfake/server.go
+index 76bfe7e..0ace53d 100644
+--- a/internal/github/ghfake/server.go
++++ b/internal/github/ghfake/server.go
+@@ -84,6 +84,8 @@ type Repo struct {
+ 
+ 	PRs  map[int64]*PR
+ 	Refs map[string]string // branch -> sha
++	// Messages[sha] is a commit's message in GET /commits.
++	Messages map[string]string
+ 	// Parents[sha] lists a commit's parent SHAs. hMerge records the merge
+ 	// commit's parents here so hUpdateRef can do a real ancestry walk for
+ 	// its fast-forward check.
+@@ -295,6 +297,7 @@ func (s *Server) routes(mux *http.ServeMux) {
+ 	// Check runs.
+ 	mux.HandleFunc("POST "+apiV3+"/repos/{o}/{r}/check-runs", s.hCreateCheckRun)
+ 	mux.HandleFunc("PATCH "+apiV3+"/repos/{o}/{r}/check-runs/{id}", s.hUpdateCheckRun)
++	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/commits", s.hListCommits)
+ 	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/commits/{sha}/check-runs", s.hListCheckRuns)
+ 	mux.HandleFunc("GET "+apiV3+"/repos/{o}/{r}/commits/{sha}/statuses", s.hListStatuses)
+ 
+@@ -656,6 +659,23 @@ func (s *Server) hListStatuses(w http.ResponseWriter, r *http.Request) {
+ 
+ // --- handlers: refs / merge ---
+ 
++// hListCommits serves the default branch's newest commit alone.
++func (s *Server) hListCommits(w http.ResponseWriter, r *http.Request) {
++	rp, ok := s.repoOr404(w, r)
++	if !ok {
++		return
++	}
++	s.mu.Lock()
++	sha, ok := rp.Refs[rp.DefaultBranch]
++	message := rp.Messages[sha]
++	s.mu.Unlock()
++	if !ok {
++		writeJSON(w, 200, []any{})
++		return
++	}
++	writeJSON(w, 200, []any{map[string]any{"sha": sha, "commit": map[string]any{"message": message}}})
++}
++
+ func (s *Server) hGetRef(w http.ResponseWriter, r *http.Request) {
+ 	rp, ok := s.repoOr404(w, r)
+ 	if !ok {
+diff --git a/internal/github/tip_test.go b/internal/github/tip_test.go
+new file mode 100644
+index 0000000..e0a5b2d
+--- /dev/null
++++ b/internal/github/tip_test.go
+@@ -0,0 +1,31 @@
++package github_test
++
++import (
++	"context"
++	"testing"
++
++	"github.com/Mic92/gitea-mq/internal/forge"
++)
++
++func TestForge_DefaultBranchTip(t *testing.T) {
++	srv, f := newTestForge(t)
++	reader := f.(forge.TipReader)
++	ctx := context.Background()
++
++	repo := srv.Repo("org", "app")
++	repo.DefaultBranch = "trunk"
++	repo.Refs = map[string]string{"main": "sha1", "trunk": "sha2"}
++	repo.Messages = map[string]string{"sha2": "feat: two\n\nbody"}
++	sha, message, err := reader.DefaultBranchTip(ctx, "org", "app")
++	if err != nil || sha != "sha2" || message != "feat: two\n\nbody" {
++		t.Fatalf("got %q, %q, %v", sha, message, err)
++	}
++
++	delete(repo.Refs, "trunk")
++	if sha, _, err := reader.DefaultBranchTip(ctx, "org", "app"); err == nil {
++		t.Fatalf("an empty default branch read as %q", sha)
++	}
++	if _, _, err := reader.DefaultBranchTip(ctx, "org", "absent"); err == nil {
++		t.Fatal("a repo without the App read without an error")
++	}
++}
+diff --git a/internal/poller/main_read.go b/internal/poller/main_read.go
+new file mode 100644
+index 0000000..3cdd9b1
+--- /dev/null
++++ b/internal/poller/main_read.go
+@@ -0,0 +1,46 @@
++package poller
++
++import (
++	"context"
++	"log/slog"
++	"regexp"
++	"time"
++
++	"github.com/Mic92/gitea-mq/internal/forge"
++)
++
++const (
++	// mainReadEvery is just under the default idle poll interval, so that
++	// every poll of an idle repo reads and a busy repo reads no more often.
++	mainReadEvery   = 14 * time.Minute
++	mainReadTimeout = 30 * time.Second
++)
++
++// skipCI matches the marks for which nixbot builds nothing.
++var skipCI = regexp.MustCompile(`(?i)\[(skip ci|ci skip)\]`)
++
++// recordMain logs the commit the default branch is at, as the forge names it.
++// The line is read back from the journal by an external collector that matches
++// msg exactly and parses the attributes by name, so message and keys are a
++// contract: change them only together with that reader. A failed read is logged
++// and tried again at the next one's time; it never fails the poll.
++func recordMain(ctx context.Context, deps *Deps) {
++	reader, ok := deps.Forge.(forge.TipReader)
++	if !ok {
++		return
++	}
++	now := deps.now()
++	if !deps.mainRead.IsZero() && now.Sub(deps.mainRead) < mainReadEvery {
++		return
++	}
++	deps.mainRead = now
++	ctx, cancel := context.WithTimeout(ctx, mainReadTimeout)
++	defer cancel()
++	sha, message, err := reader.DefaultBranchTip(ctx, deps.Owner, deps.Repo)
++	if err != nil {
++		slog.Warn("main not read", "owner", deps.Owner, "repo", deps.Repo, "error", err)
++		return
++	}
++	slog.Info("main read", "project", deps.Owner+"/"+deps.Repo, "commit_sha", sha,
++		"skip_ci", skipCI.MatchString(message), "ts", now.UTC().Format("2006-01-02T15:04:05.000000Z"))
++}
+diff --git a/internal/poller/main_read_test.go b/internal/poller/main_read_test.go
+new file mode 100644
+index 0000000..d3c8554
+--- /dev/null
++++ b/internal/poller/main_read_test.go
+@@ -0,0 +1,136 @@
++package poller_test
++
++import (
++	"bytes"
++	"context"
++	"errors"
++	"log/slog"
++	"regexp"
++	"slices"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/Mic92/gitea-mq/internal/forge"
++	"github.com/Mic92/gitea-mq/internal/gitea"
++	"github.com/Mic92/gitea-mq/internal/poller"
++)
++
++// mainGrep is the collector's journald grep for the line.
++var mainGrep = regexp.MustCompile(`msg="main read"`)
++
++type tipForge struct {
++	forge.Forge
++	tip func(ctx context.Context) (string, string, error)
++}
++
++func (f tipForge) DefaultBranchTip(ctx context.Context, owner, name string) (string, string, error) {
++	return f.tip(ctx)
++}
++
++// runMain runs a startup poll and one tick per entry of after, each that much
++// later than the poll before it, and returns the logged lines about main.
++func runMain(t *testing.T, tip func(ctx context.Context) (string, string, error), after ...time.Duration) (lines []string, polls int) {
++	t.Helper()
++	deps, mock, _, ctx, _ := setupPollerTest(t)
++	mock.ListOpenPRsFn = func(context.Context, string, string) ([]gitea.PR, error) {
++		polls++
++		return nil, nil
++	}
++	deps.Forge = tipForge{deps.Forge, tip}
++	deps.Owner, deps.Repo = "acme", "served"
++	now := time.Date(2026, 12, 27, 5, 0, 0, 0, time.UTC)
++	deps.Now = func() time.Time { return now }
++
++	var buf bytes.Buffer
++	prev := slog.Default()
++	t.Cleanup(func() { slog.SetDefault(prev) })
++	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{
++		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
++			if len(groups) == 0 && a.Key == slog.TimeKey {
++				return slog.Attr{}
++			}
++			return a
++		},
++	})))
++
++	ticks, tickDone, done := make(chan time.Time), make(chan struct{}), make(chan struct{})
++	deps.Ticks, deps.TickDone = ticks, tickDone
++	runCtx, cancel := context.WithCancel(ctx)
++	trigger := make(chan struct{})
++	deps.Trigger = trigger
++	go func() {
++		poller.Run(runCtx, deps, time.Hour, time.Hour)
++		close(done)
++	}()
++	// The startup poll has no signal of its own; a trigger waits it out.
++	trigger <- struct{}{}
++	<-tickDone
++	for _, d := range after {
++		now = now.Add(d)
++		ticks <- now
++		<-tickDone
++	}
++	cancel()
++	<-done
++	for line := range strings.SplitSeq(buf.String(), "\n") {
++		if strings.Contains(line, `msg="main `) {
++			lines = append(lines, line)
++		}
++	}
++	return lines, polls
++}
++
++func TestRecordMain_LinesAndPace(t *testing.T) {
++	heads := [][2]string{
++		{"b85d0e837ea8b67b41005c637df41d06daba203e", "feat: one"},
++		{"c0ffee0000000000000000000000000000000000", "docs: two\n\n[CI Skip]"},
++	}
++	calls := 0
++	lines, _ := runMain(t, func(ctx context.Context) (string, string, error) {
++		if _, bounded := ctx.Deadline(); !bounded {
++			t.Error("the read has no deadline, so a hanging forge holds up the queue")
++		}
++		head := heads[min(calls, 1)]
++		calls++
++		return head[0], head[1], nil
++	}, 30*time.Second, 13*time.Minute, time.Minute, time.Minute)
++
++	want := []string{
++		`level=INFO msg="main read" project=acme/served commit_sha=b85d0e837ea8b67b41005c637df41d06daba203e skip_ci=false ts=2026-12-27T05:00:00.000000Z`,
++		`level=INFO msg="main read" project=acme/served commit_sha=c0ffee0000000000000000000000000000000000 skip_ci=true ts=2026-12-27T05:14:30.000000Z`,
++	}
++	if !slices.Equal(lines, want) {
++		t.Fatalf("lines:\n  %s\nwant:\n  %s", strings.Join(lines, "\n  "), strings.Join(want, "\n  "))
++	}
++	for _, line := range lines {
++		if !mainGrep.MatchString(line) {
++			t.Errorf("receiver grep does not match %s", line)
++		}
++	}
++	if calls != 2 {
++		t.Errorf("asked the forge %d times, want 2", calls)
++	}
++}
++
++func TestRecordMain_FailureLeavesTheQueueRunning(t *testing.T) {
++	calls := 0
++	lines, polls := runMain(t, func(context.Context) (string, string, error) {
++		calls++
++		if calls == 1 {
++			return "", "", errors.New("forge is down")
++		}
++		return "b85d0e837ea8b67b41005c637df41d06daba203e", "feat: one", nil
++	}, time.Minute, 14*time.Minute)
++
++	want := []string{
++		`level=WARN msg="main not read" owner=acme repo=served error="forge is down"`,
++		`level=INFO msg="main read" project=acme/served commit_sha=b85d0e837ea8b67b41005c637df41d06daba203e skip_ci=false ts=2026-12-27T05:15:00.000000Z`,
++	}
++	if !slices.Equal(lines, want) {
++		t.Fatalf("lines:\n  %s\nwant:\n  %s", strings.Join(lines, "\n  "), strings.Join(want, "\n  "))
++	}
++	if polls != 4 {
++		t.Errorf("polled %d times, want 4: a failed read stopped the queue", polls)
++	}
++}
+diff --git a/internal/poller/poller.go b/internal/poller/poller.go
+index f779f11..40a88c4 100644
+--- a/internal/poller/poller.go
++++ b/internal/poller/poller.go
+@@ -85,6 +85,8 @@ type Deps struct {
+ 	hintedSHAs map[string]bool
+ 	// blockedStatus: head SHA -> last "blocked"/"draft" description posted.
+ 	blockedStatus map[string]string
++	// mainRead is when recordMain last asked the forge.
++	mainRead time.Time
+ }
+ 
+ func (d *Deps) now() time.Time {
+@@ -938,6 +940,7 @@ func Run(ctx context.Context, deps *Deps, interval, idleInterval time.Duration)
+ 	// periodic ticks log paused/issue diagnostics; the initial and
+ 	// webhook-triggered polls stay quiet to avoid log noise on bursts.
+ 	doPoll := func(periodic bool) {
++		defer recordMain(ctx, deps)
+ 		result, err := PollOnce(ctx, deps)
+ 		if err != nil {
+ 			slog.Error("poll error", "owner", deps.Owner, "repo", deps.Repo, "error", err)

@@ -14,6 +14,13 @@
 # answer. ConvergenceWaitingForKey returns
 # exactly the host whose wait for its machine key no convergence ended.
 #
+# HandDeployUnfinished: a hand deploy's hold over 3 h old that is neither
+# released nor expired returns one row, on any host, with the command that
+# releases it and whether a steering key can. A younger, released, expired or
+# another session's hold returns none. A hold whose id, host or person is not
+# in the form our programs write returns its row too, without a command and
+# without that text. Each mutant changes the answer.
+#
 # ReleaseAwaited: one row with the newest reading's unreleased merges, and no
 # row when that reading counts none, holds no count, as before the first
 # release, or is over a day old. DeployHeadUnverified returns the newest head
@@ -60,6 +67,16 @@
 # table: over planted dates the store returns the secrets that end within 14
 # days, with their labels, and those whose date has come, and with no date
 # registered it answers both with no series.
+#
+# alert_event keeps the `fired` row of an alert beside the `told` row of the
+# same run, because `told` has a later second. The key is rule, instance and
+# ts, so with the same second the second row would overwrite the first.
+# The evaluator's query finds each beginning, also of an alert without labels,
+# whose instance the store holds as null.
+#
+# LaunchdJobFailed, in PromQL: a job that an activation restarted raises no
+# alert, and the store answers the rule also before any Mac has sent the
+# time of an activation; without the rule's fallback it refuses the query.
 #
 # Every SQL rule of the table, over the fixtures' names and thresholds: the
 # store's plan for it reads no table in PerSeries partitions, which this
@@ -138,6 +155,21 @@ let
       }).rules;
   dailyListOf = convergenceRuleOf "ConvergenceHeldOrWaiting";
   keyRuleOf = convergenceRuleOf "ConvergenceWaitingForKey";
+  handRule = convergenceRuleOf "HandDeployUnfinished" (
+    nobody plan
+    // {
+      hosts = map (n: "fh-${n}") [
+        "dead"
+        "switched"
+        "young"
+        "ended"
+        "expired"
+        "session"
+        "unnamed"
+        "odd"
+      ];
+    }
+  );
   awaitedRule = convergenceRuleOf "ReleaseAwaited" plan;
   headRule = convergenceRuleOf "DeployHeadUnverified" plan;
   deployed = dailyListOf plan;
@@ -317,6 +349,25 @@ let
       assert rule.language == "promql" && rule.database == "fleet";
       rule.expr
     );
+  fixtureSteps =
+    let
+      step = repository: schedule: step: longestSilenceHours: {
+        inherit
+          repository
+          schedule
+          step
+          longestSilenceHours
+          ;
+      };
+    in
+    [
+      (step "s/one" "hourly" "compare" 3)
+      (step "s/late" "hourly" "compare" 3)
+      (step "s/slow" "nightly" "compare" 30)
+      (step "s/renamed" "hourly" "compare" 3)
+      (step "s/moved" "hourly" "compare" 3)
+      (step "s/never" "hourly" "default.compare" 3)
+    ];
   sqlRulesOver =
     convergence:
     map (r: { inherit (r) alert database expr; }) (
@@ -328,10 +379,19 @@ let
             inherit convergence;
             machineSystems = lib.genAttrs hosts (_: "x86_64-linux");
             loginJudgedFrom = judgedStart;
+            scheduledSteps = fixtureSteps;
           }
           // loginArgs
         )).rules
     );
+  # The rules about scheduled steps while no step is listed.
+  unawaited = lib.filter (lib.hasPrefix "ScheduledStep") (
+    map (r: r.alert)
+      (self.lib.fleetAlertRules {
+        inherit lib;
+        scheduledSteps = [ ];
+      }).rules
+  );
   sqlRules =
     let
       withLaptop = fixture // {
@@ -355,8 +415,9 @@ in
     {
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         alert-rule-sql = {
-          class = "small";
-          reason = "one container starts the store once and runs each query once";
+          class = "medium";
+          measured = false;
+          reason = "one container starts the store once and asks it several hundred queries, one after the other";
         };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
@@ -648,9 +709,9 @@ in
 
             def line(host, hours_ago, kind, commit=None, hold=None, release=None, until=None, waiting=None, by=None, closure=None, session=None):
                 def text(value):
-                    return "NULL" if value is None else f"'{value}'"
+                    return "NULL" if value is None else "'" + value.replace("'", "'" * 2) + "'"
                 RECORD.append(
-                    f"('{host}', {text(kind)}, {text(closure)}, {text(commit)}, {text(hold)}, {text(release)}, "
+                    f"({text(host)}, {text(kind)}, {text(closure)}, {text(commit)}, {text(hold)}, {text(release)}, "
                     f"{text(None if until is None else at(-until * HOUR))}, {text(waiting)}, {text(by)}, {text(session)}, '{at(hours_ago * HOUR)}')"
                 )
 
@@ -697,6 +758,23 @@ in
             line("fx-observer", 2, "hold", commit=COMMIT["a"], hold="h-observer", until=20, by="sess-d")
             line("fx-observer", 1, "waiting", commit=COMMIT["d"], waiting="machine-key")
             line("fx-other", 2, "hold", commit=COMMIT["a"], hold="h-other", until=20, by="sess-e")
+            line("fh-dead", 4, "hold", commit=COMMIT["a"], hold="aa01aa01aa01", until=20, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-dead", 3.5, "activation", closure="/nix/store/other")
+            # Its older hold's system was activated, its newer one's not.
+            line("fh-switched", 6, "hold", commit=COMMIT["a"], hold="aa02aa02aa02", until=18, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-switched", 5, "activation", closure="/nix/store/hand")
+            line("fh-switched", 3.1, "hold", commit=COMMIT["b"], hold="aa03aa03aa03", until=20.9, by="bob", session="hand", closure="/nix/store/next")
+            line("fh-young", 2.9, "hold", commit=COMMIT["a"], hold="aa04aa04aa04", until=21.1, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-ended", 5, "hold", commit=COMMIT["a"], hold="aa05aa05aa05", until=19, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-ended", 4, "release", release="aa05aa05aa05", by="ada")
+            line("fh-expired", 30, "hold", commit=COMMIT["a"], hold="aa06aa06aa06", until=-6, by="ada", session="hand", closure="/nix/store/hand")
+            line("fh-session", 5, "hold", commit=COMMIT["a"], hold="aa07aa07aa07", until=19, by="ada", session="sess-o", closure="/nix/store/hand")
+            # Lines our programs do not write.
+            line("fh-odd", 6, "hold", commit=COMMIT["a"], hold="x'}'; touch /tmp/pwned; #", until=18, by="ada'; touch /tmp/pwned", session="hand")
+            line("fh-odd", 5, "hold", commit=COMMIT["a"], hold="x'}'; touch /tmp/pwned; #2", until=19, by="ada", session="hand")
+            line("fh-odd", 4, "hold", commit=COMMIT["a"], hold="aa09aa09aa09\n", until=20, by="ada", session="hand")
+            line("fh-else'; touch /tmp/pwned", 4, "hold", commit=COMMIT["a"], hold="aa10aa10aa10", until=20, by="ada", session="hand")
+            line("fh-unnamed", 5, "hold", commit=COMMIT["a"], hold="aa08aa08aa08", until=19, by="ada", closure="/nix/store/hand")
             sql(
                 "admin",
                 'INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "hold", "release", "until", "waiting", "by", "session", "ts") VALUES '
@@ -770,6 +848,62 @@ in
                 got = rows(NONE_LISTED.replace(" HAVING count(*) > 0", ""))
                 assert got != [], "mutant noHaving left no row"
                 print(f"mutant noHaving rejected: {got}", flush=True)
+
+            with subtest("HandDeployUnfinished returns each hand deploy's hold that stands for over 3 h"):
+                HAND = json.loads(${builtins.toJSON (builtins.toJSON handRule.expr)})
+
+                def unfinished(host, hold, by, since, until, key):
+                    release = json.dumps({"host": host, "kind": "release", "release": hold, "by": f"root on {host}"}, separators=(",", ":"))
+                    return [
+                        host, hold, by,
+                        f"{host} takes no release and no other deploy since {minute(since * HOUR)}: a deploy by hand, started then by {by}, "
+                        f"has not ended. By itself this ends at {minute(-until * HOUR)}. {key} "
+                        f"The command, as root on {host}: /run/current-system/sw/bin/deploy-record-append '{release}'",
+                    ]
+
+                shut = "A security key cannot release it, because that deploy has not switched the server."
+                standing = [
+                    unfinished("fh-dead", "aa01aa01aa01", "ada", 4, 20, shut),
+                    unfinished("fh-switched", "aa02aa02aa02", "ada", 6, 18, "A security key can release it."),
+                    unfinished("fh-switched", "aa03aa03aa03", "bob", 3.1, 20.9, shut),
+                ]
+                NO_COMMAND = "So this message gives no command, and nothing from it is to be pasted anywhere: first find out who wrote that line"
+                ODD_ID = f"The record holds a hold with an unusual id, which none of our programs writes. {NO_COMMAND}"
+                OTHER_HOST = f"The record names a server that is not one of ours. {NO_COMMAND}"
+
+                def odd(host, hold, by, since, until, why):
+                    return [
+                        host, hold, by,
+                        f"{host} takes no release and no other deploy since {minute(since * HOUR)}: a deploy by hand, started then by {by}, "
+                        f"has not ended. By itself this ends at {minute(-until * HOUR)}. {why}",
+                    ]
+
+                def set_at(hours_ago):
+                    return f"an unusual id, set {at(hours_ago * HOUR).replace('T', ' ').replace('Z', ' UTC')}"
+
+                standing = sorted(standing + [
+                    odd("fh-odd", set_at(6), "an unusual name", 6, 18, ODD_ID),
+                    odd("fh-odd", set_at(5), "ada", 5, 19, ODD_ID),
+                    odd("fh-odd", set_at(4), "ada", 4, 20, ODD_ID),
+                    odd("unknown-server", "aa10aa10aa10", "ada", 4, 20, OTHER_HOST),
+                ])
+                got = sorted(rows(HAND))
+                assert "touch" not in json.dumps(got) and "aa09" not in json.dumps(got), got
+                print(f"HandDeployUnfinished: {got}", flush=True)
+                assert got == standing, got
+                for name, old, new in (
+                    ("handReleasedCounted", " AND r.host IS NULL", ""),
+                    ("handExpiredCounted", ' AND o."until" > now()', ""),
+                    ("handAnySession", """ AND o."session" = 'hand'""", ""),
+                    ("handAtOnce", " AND o.ts <= now() - INTERVAL '3 hours'", ""),
+                    ("handAnyActivation", " AND a.closure = h.closure", ""),
+                    ("handIdUnchecked", "'^[0-9a-f]{12}$'", "'.*'"),
+                    ("handHostUnchecked", "coalesce(h.host IN (", "coalesce(true OR h.host IN ("),
+                    ("handNameUnchecked", "'^[a-z_][a-z0-9_-]{0,31}$'", "'.*'"),
+                    ("handOddOnesOneInstance", "to_char(ts, '%Y-%m-%d %H:%M:%S%.6f UTC')", "'once'"),
+                    ("handOneHoldPerHost", ' AND a."hold" = h."hold"', ""),
+                ):
+                    rejects(name, HAND, old, new, lambda query: sorted(rows(query)), standing)
 
             BEHIND_DEPLOYED = json.loads(${builtins.toJSON (builtins.toJSON (convergenceRuleOf "ConvergenceBehind" self.lib.fleetConvergence).expr)})
             KEY = json.loads(${builtins.toJSON (builtins.toJSON (keyRuleOf fixture).expr)})
@@ -1110,16 +1244,23 @@ in
             NO_SECRET_RULES = json.loads(${builtins.toJSON (builtins.toJSON (secretRulesOver { }))})
 
 
-            def prom(query):
-                """The series of an instant query, as the evaluator asks it."""
+            def ask(query, fail="--fail-with-body"):
+                """The series of an instant query, as the evaluator asks it; with fail empty the store's answer as text."""
                 cmd = [
-                    "curl", "-sS", "--fail-with-body", "-u", f"regulator:{PASSWORDS['regulator']}",
+                    "curl", "-sS", *([fail] if fail else []), "-u", f"regulator:{PASSWORDS['regulator']}",
                     "--header", "x-greptime-db-name: fleet", "--get", "--data-urlencode", f"query={query}",
                     "http://127.0.0.1:4000/v1/prometheus/api/v1/query",
                 ]
-                answer = json.loads(store.succeed(shlex.join(cmd)))
+                text = store.succeed(shlex.join(cmd))
+                if not fail:
+                    return text
+                answer = json.loads(text)
                 assert answer["status"] == "success" and answer["data"]["resultType"] == "vector", answer
-                return sorted((r["metric"]["secret"], r["metric"]["ends"], float(r["value"][1])) for r in answer["data"]["result"])
+                return answer["data"]["result"]
+
+
+            def prom(query):
+                return sorted((r["metric"]["secret"], r["metric"]["ends"], float(r["value"][1])) for r in ask(query))
 
 
             with subtest("the secret end date rules return the secrets whose dates are within 14 days or have come"):
@@ -1141,6 +1282,146 @@ in
                 assert ended == [("vars:fx-passed", "2030-01-01", 2.0)], ended
                 for alert, query in NO_SECRET_RULES.items():
                     assert prom(query) == [], f"{alert} returns a series with no date registered"
+
+            with subtest("alert_event keeps an episode's beginning beside the word that a person was told"):
+                RECORDED = json.loads(${
+                  builtins.toJSON (builtins.toJSON (self.lib.fleetAlertRules { inherit lib; }).recordedQuery)
+                })
+                began, second_later = at(300), at(299)
+                for rule, instance, told_at in (("Kept", "'host_name=alpha'", second_later), ("Replaced", "NULL", began)):
+                    for state, ts in (("fired", began), ("told", told_at)):
+                        sql(
+                            "admin",
+                            'INSERT INTO "alert_event" ("rule", "instance", "severity", "state", "fired_at", "audience", "told_person_at", "ts") '
+                            f"VALUES ('{rule}', {instance}, 'warning', '{state}', '{began}', 'person', '{began}', '{ts}')",
+                        )
+                got = rows('SELECT "rule", "state" FROM "alert_event" WHERE "rule" IN (\'Kept\', \'Replaced\') ORDER BY "rule", "ts"')
+                assert got == [["Kept", "fired"], ["Kept", "told"], ["Replaced", "told"]], got
+                sql(
+                    "admin",
+                    f'INSERT INTO "alert_event" ("rule", "severity", "state", "ts") VALUES (\'Unlabelled\', \'warning\', \'fired\', \'{began}\')',
+                )
+                got = [row for row in rows(RECORDED) if row[0] in ("Kept", "Replaced", "Unlabelled")]
+                assert sorted(got) == [["Kept", "host_name=alpha", int(NOW - 300)], ["Unlabelled", "", int(NOW - 300)]], got
+
+            with subtest("the list of alerts for agents has the open ones and those that ended in the last day"):
+                AGENT_ALERTS = ${builtins.toJSON (builtins.readFile ../nixos/fleet-alert/agent-alerts.sql)}
+                day = 86400
+                for rule, audience, state, fired, told, ago in (
+                    ("Open", "agents", "fired", 2 * day, None, 2 * day),
+                    ("Open", "agents", "told", 2 * day, day, day),
+                    ("Back", "agents", "fired", 3000, None, 3000),
+                    ("Back", "agents", "resolved", 3000, None, 2000),
+                    ("Back", "agents", "fired", 3000, None, 1000),
+                    ("Ended", "agents", "fired", 7000, None, 7000),
+                    ("Ended", "agents", "resolved", 7000, None, 6000),
+                    ("Long over", "agents", "fired", 4 * day, None, 4 * day),
+                    ("Long over", "agents", "resolved", 4 * day, None, 3 * day),
+                    ("Person", "person", "fired", 500, None, 500),
+                ):
+                    sql(
+                        "admin",
+                        'INSERT INTO "alert_event" ("rule", "instance", "severity", "state", "fired_at", "audience", "told_person_at", "ts") '
+                        f"VALUES ('{rule}', 'host_name=alpha', 'warning', '{state}', '{at(fired)}', '{audience}', "
+                        + ("NULL" if told is None else f"'{at(told)}'")
+                        + f", '{at(ago)}')",
+                    )
+                got = [(row[0], row[1], row[5] is not None, row[6] is not None) for row in rows(AGENT_ALERTS)]
+                assert got == [("open", "Open", True, False), ("open", "Back", False, False), ("ended", "Ended", False, True)], got
+
+            with subtest("LaunchdJobFailed is answered before any Mac has told when it was activated"):
+                JOB_FAILED = json.loads(${
+                  builtins.toJSON (
+                    builtins.toJSON (ruleIn "LaunchdJobFailed" (self.lib.fleetAlertRules { inherit lib; }).rules).expr
+                  )
+                })
+                JOB = "org.nixos.nix-daemon"
+                for table, more in (("last_exit_code", ""), ("runs_total", ""), ("state", ", launchd_state")):
+                    columns = "host_name, launchd_label" + more
+                    fields = ", ".join(f"{name} STRING" for name in columns.split(", "))
+                    sql(
+                        "admin",
+                        f"CREATE TABLE launchd_job_{table} ({fields}, greptime_value DOUBLE, "
+                        f"greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY ({columns}))",
+                        "fleet",
+                    )
+                # Launched again 10 min ago after an abnormal exit; one runs since.
+                samples = {"last_exit_code": [], "runs_total": [], "state": []}
+                for host, runs_now in (("fx-restarted", 1), ("fx-down", 0)):
+                    for minutes in range(20, -1, -1):
+                        after = minutes <= 10
+                        for table, labels, value in (
+                            ("last_exit_code", f"'{host}', '{JOB}'", -1 if after else 0),
+                            ("runs_total", f"'{host}', '{JOB}'", 2 if after else 1),
+                            ("state", f"'{host}', '{JOB}', 'running'", runs_now if after else 1),
+                        ):
+                            samples[table].append(f"({labels}, {value}, '{at(minutes * 60)}')")
+                for table, rows_ in samples.items():
+                    sql("admin", f"INSERT INTO launchd_job_{table} VALUES " + ", ".join(rows_), "fleet")
+
+                def failed_jobs(query):
+                    return [r["metric"]["host_name"] for r in ask(query)]
+
+                assert sorted(failed_jobs(JOB_FAILED)) == ["fx-down", "fx-restarted"], failed_jobs(JOB_FAILED)
+                fallback = " or max by (host_name) (launchd_job_state) * 0"
+                assert fallback in JOB_FAILED, "mutant noFallback found nothing to replace"
+                refused = ask(JOB_FAILED.replace(fallback, ""), "")
+                assert "different column sets" in refused, refused
+                print(f"mutant noFallback rejected: {refused}", flush=True)
+                sql(
+                    "admin",
+                    "CREATE TABLE vanixiets_activation_timestamp_seconds (host_name STRING, greptime_value DOUBLE, "
+                    "greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY (host_name))",
+                    "fleet",
+                )
+                for host in ("fx-restarted", "fx-down"):
+                    sql(
+                        "admin",
+                        f"INSERT INTO vanixiets_activation_timestamp_seconds SELECT '{host}', date_part('epoch', now()) - 660, now()",
+                        "fleet",
+                    )
+                assert failed_jobs(JOB_FAILED) == ["fx-down"], failed_jobs(JOB_FAILED)
+
+            with subtest("NixStoreStillFull is answered with and without the clean-up's series, and has its disk to itself"):
+                DISK = json.loads(${
+                  builtins.toJSON (
+                    builtins.toJSON (
+                      let
+                        inherit (self.lib.fleetAlertRules { inherit lib; }) rules;
+                      in
+                      {
+                        store = removeAttrs (ruleIn "NixStoreStillFull" rules) [ "say" ];
+                        filling = (ruleIn "FilesystemFillingWarn" rules).expr;
+                      }
+                    )
+                  )
+                })
+                fleet_sql(
+                    "CREATE TABLE system_filesystem_usage_bytes (host_name STRING, mountpoint STRING, state STRING, greptime_value DOUBLE, "
+                    "greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY (host_name, mountpoint, state))"
+                )
+                for host in ("magnetite", "pyrite"):
+                    for state, bytes_ in (("used", 86), ("free", 14)):
+                        fleet_sql(f"INSERT INTO system_filesystem_usage_bytes VALUES ('{host}', '/nix', '{state}', {bytes_}, now())")
+
+                def hosts_and_values(query):
+                    return [(r["metric"].get("host_name"), float(r["value"][1])) for r in ask(query)]
+
+                assert hosts_and_values(DISK["filling"]) == [("pyrite", 0.86)], ask(DISK["filling"])
+                assert hosts_and_values(DISK["store"]["expr"]) == [("magnetite", 0.86)]
+                assert hosts_and_values(DISK["store"]["goesOn"]) == [("magnetite", 0.86)]
+                assert hosts_and_values(DISK["store"]["fireNow"]) == [("magnetite", 0.0)]
+                assert {name for name, query in DISK["store"]["facts"].items() if ask(query)} == {"disk_free"}
+                for name, label in (("result", "result"), ("last_end_timestamp_seconds", None)):
+                    more = f', "{label}" STRING' if label else ""
+                    keys = f'host_name, "{label}"' if label else "host_name"
+                    fleet_sql(
+                        f"CREATE TABLE vanixiets_nix_store_relief_{name} (host_name STRING{more}, greptime_value DOUBLE, "
+                        f"greptime_timestamp TIMESTAMP(3) TIME INDEX, PRIMARY KEY ({keys}))"
+                    )
+                fleet_sql("INSERT INTO vanixiets_nix_store_relief_last_end_timestamp_seconds VALUES ('magnetite', 1798000000, now())")
+                fleet_sql("INSERT INTO vanixiets_nix_store_relief_result VALUES ('magnetite', 'failed', 1, now()), ('magnetite', 'helped', 0, now())")
+                assert hosts_and_values(DISK["store"]["fireNow"]) == [("magnetite", 1798000000.0)]
 
             SQL_RULES = json.loads(${builtins.toJSON (builtins.toJSON sqlRules)})
             PER_SERIES = '"distribution":"PerSeries"'
@@ -1406,9 +1687,9 @@ in
                 delivered(2.5 * HOUR)
                 assert rows(DEAF) == [], rows(DEAF)
                 rejects("deafOneBuild", DEAF, ">= 600", ">= 0", rows, [])
-                rejects("deafAnyProject", DEAF, "project IN ('sciexp/orbifold', 'cameronraysmith/vanixiets') AND ", "", rows, [])
+                rejects("deafAnyProject", DEAF, "project IN ('cameronraysmith/vanixiets', 'sciexp/orbifold') AND ", "", rows, [])
                 delivered(4 * HOUR)
-                rejects("deafVanixietsOnly", DEAF, "'sciexp/orbifold', ", "", rows, three)
+                rejects("deafVanixietsOnly", DEAF, ", 'sciexp/orbifold'", "", rows, three)
                 delivered(HOUR)
                 assert rows(DEAF) == [], rows(DEAF)
                 delivered(None)
@@ -1417,6 +1698,427 @@ in
                 assert rows(DEAF) == [], rows(DEAF)
                 rejects("deafOldReading", DEAF, " WHERE greptime_timestamp >= now() - INTERVAL '15 minutes'", "", rows, [])
                 delivered(4 * HOUR)
+
+            with subtest("MainRed and MainNotJudged judge main by its newest push with a verdict"):
+                RED, UNJUDGED = (
+                    next(rule["expr"] for rule in SQL_RULES if rule["alert"] == name) for name in ("MainRed", "MainNotJudged")
+                )
+
+                def main_moved(project, commit, pushed, verdict=None, judged=None, failed=0, failing=None, subject="fix: it"):
+                    """A push so many hours ago, and its build's verdict so many hours ago."""
+                    told = f"'{subject}', 'ada'" if subject else "NULL, NULL"
+                    events = [f"('{project}', 'moved', '{commit * 40}', {told}, '{at(pushed * HOUR)}', NULL, NULL, NULL, NULL, NULL, '{at(pushed * HOUR)}')"]
+                    if verdict:
+                        assert judged is not None, "a verdict needs its time"
+                        names = f"'{failing}'" if failing else "NULL"
+                        events.append(
+                            f"('{project}', 'judged', '{commit * 40}', {told}, '{at(pushed * HOUR)}', '{verdict}', 7, 80, {failed}, {names}, '{at(judged * HOUR)}')"
+                        )
+                    sql(
+                        "admin",
+                        'INSERT INTO "main_event" ("project", "kind", "commit_sha", "subject", "actor", "pushed_at", "status", "build_number", "checks", "failed", "failing", "ts") VALUES '
+                        + ", ".join(events),
+                    )
+
+                # Red since the first of two, with an older red mended before.
+                main_moved("m/red", "9", 20, "failed", 19, 1, "z")
+                main_moved("m/red", "0", 10, "succeeded", 9)
+                main_moved("m/red", "a", 6, "failed", 5, 2, "x, y")
+                main_moved("m/red", "b", 4, "failed", 3, 7, "p, q, r, s, t")
+                # Mended by a later push, and by running the build again.
+                main_moved("m/mended", "a", 6, "failed", 5, 2, "x, y")
+                main_moved("m/mended", "b", 4, "succeeded", 3)
+                main_moved("m/rerun", "a", 6, "failed", 5, 2, "x, y")
+                main_moved("m/rerun", "a", 6, "succeeded", 2)
+                # The older push's build finishes last.
+                main_moved("m/late", "a", 6, "succeeded", 1)
+                main_moved("m/late", "b", 5, "failed", 4, 2, "x, y")
+                # Red, and the next push waits for its result.
+                main_moved("m/waits", "a", 6, "failed", 5, 0, None, None)
+                main_moved("m/waits", "b", 3)
+                main_moved("m/waits", "d", 2.5)
+                main_moved("m/waits", "c", 1)
+                # A push nobody judged, because a newer one was; and a young one.
+                main_moved("m/passed-over", "a", 6)
+                main_moved("m/passed-over", "b", 5, "succeeded", 4)
+                main_moved("m/passed-over", "c", 1)
+
+                READ = "cameronraysmith/vanixiets"
+
+                OTHER = "sciexp/orbifold"
+
+                def main_read(commit, *hours_ago, skip="false", project=READ):
+                    """Readings of main's head at the forge."""
+                    sql(
+                        "admin",
+                        'INSERT INTO "main_head" ("project", "commit_sha", "skip_ci", "ts") VALUES '
+                        + ", ".join(f"('{project}', '{commit * 40}', {skip}, '{at(ago * HOUR)}')" for ago in hours_ago),
+                    )
+
+                def broken(project, since, commit, checks, by=' "fix: it", pushed by ada'):
+                    return [
+                        project,
+                        f"main does not build since {minute(since * HOUR)}. Commit {commit * 12}{by}. {checks}. "
+                        f"Details: https://nixbot.scientistexperience.net/repos/github/{project}/builds/7",
+                    ]
+
+                red = [
+                    broken("m/late", 4, "b", "2 of 80 checks fail: x, y"),
+                    broken("m/red", 5, "b", "7 of 80 checks fail: p, q, r, s, t and more"),
+                    broken("m/waits", 5, "a", "nixbot could not work out its checks", ""),
+                ]
+                got = sorted(rows(RED))
+                print(f"MainRed: {got}", flush=True)
+                assert got == red, got
+                unjudged = [[
+                    "m/waits",
+                    f"no result since {minute(3 * HOUR)}, when main was at {'b' * 12}. Its builds: https://nixbot.scientistexperience.net/repos/github/m/waits",
+                ]]
+                main_read("e", 0.1)
+                main_read("e", 0.1, project=OTHER)
+                main_moved(OTHER, "e", 0.3, "succeeded", 0.2)
+                main_moved(READ, "e", 0.3, "succeeded", 0.2)
+                got = rows(UNJUDGED)
+                print(f"MainNotJudged: {got}", flush=True)
+                assert got == unjudged, got
+                for name, old, new in (
+                    ("redNewestVerdict", "ORDER BY pushed_at DESC, ts DESC", "ORDER BY ts DESC"),
+                    ("redFirstVerdict", "ORDER BY pushed_at DESC, ts DESC", "ORDER BY pushed_at DESC, ts"),
+                    ("redOnceRed", "WHERE place = 1), green", "), green"),
+                    ("redGreenToo", " WHERE n.status = 'failed'", ""),
+                    ("redSinceEver", " AND (g.pushed_at IS NULL OR j.pushed_at > g.pushed_at)", ""),
+                ):
+                    rejects(name, RED, old, new, lambda query: sorted(rows(query)), red)
+                for name, old, new in (
+                    ("waitsNotAtAll", "INTERVAL '2 hours'", "INTERVAL '0 hours'"),
+                    ("waitsForPassedOver", " AND (j.pushed_at IS NULL OR m.pushed_at > j.pushed_at)", ""),
+                    ("waitsForNewest", "ORDER BY rank, since)", "ORDER BY rank, since DESC)"),
+                ):
+                    rejects(name, UNJUDGED, old, new, lambda query: sorted(rows(query)), unjudged)
+
+            with subtest("MainNotJudged asks the forge for main, past nixbot"):
+
+                def fresh(other=0.1):
+                    for table in ("main_event", "main_head"):
+                        sql("admin", f'DELETE FROM "{table}"')
+
+                    # The other repository is read and judged throughout.
+                    main_moved(OTHER, "e", 9, "succeeded", 8.5)
+                    main_read("e", 8, other, project=OTHER)
+
+                def silent(since, commit, project=READ):
+                    return [[project, f"no result since {minute(since * HOUR)}, when main was at {commit * 12}. Its builds: https://nixbot.scientistexperience.net/repos/github/{project}"]]
+
+                def unread(when):
+                    return [[READ, f"main was not read from GitHub {when}. The merge queue reads it, and until it does again nobody asks whether the newest commit was judged"]]
+
+                def says(want, *mutants):
+                    got = sorted(rows(UNJUDGED))
+                    print(f"MainNotJudged: {got}", flush=True)
+                    assert got == want, (got, want)
+                    for name, old, new in mutants:
+                        rejects(name, UNJUDGED, old, new, lambda query: sorted(rows(query)), want)
+
+                forge_forgotten = ("forgeForgotten", "WHERE NOT r.skip_ci AND", "WHERE false AND")
+                # Judged, and read ever since.
+                fresh()
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("a", 8, 5, 3, 0.1)
+                says([], ("forgeJudgedToo", "AND (l.ts IS NULL OR r.ts > l.ts)", ""))
+                # nixbot deaf: no row of a new head, first under two hours.
+                fresh()
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("a", 8, 5, 3)
+                main_read("b", 1.9, 0.2)
+                says([], ("forgeAtOnce", "WHERE since < now() - INTERVAL '2 hours'", "WHERE true"))
+                main_read("b", 2.1)
+                says(silent(2.1, "b"), forge_forgotten)
+                # Another head on top does not start the wait anew.
+                main_read("c", 2.02, 0.05)
+                says(silent(2.1, "b"), ("forgeNewestHead", "ORDER BY rank, since)", "ORDER BY rank, since DESC)"))
+                # Nor does one that asks for no build.
+                main_read("d", 0.02, skip="true")
+                says(silent(2.1, "b"), ("forgeNewestReading", "SELECT r.project, r.commit_sha, r.ts FROM (", "SELECT r.project, r.commit_sha, max(r.ts) OVER (PARTITION BY r.project) FROM ("))
+                # The newest is judged, by a build the older one never had.
+                main_moved(READ, "c", 0.05, "failed", 0.01)
+                says([])
+                # A head that nixbot does not build is not awaited.
+                fresh()
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("a", 4)
+                main_read("d", 3, 0.1, skip="true")
+                says([], ("forgeSkippedToo", "WHERE NOT r.skip_ci AND", "WHERE"))
+                # The table of pushes is empty: every reading lacks a verdict.
+                fresh()
+                main_read("a", 5, 0.1)
+                says(silent(5, "a"), forge_forgotten)
+                # The forge does not answer, though the last head was judged.
+                fresh()
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("a", 2.1)
+                says(unread(f"since {minute(2.1 * HOUR)}"), ("forgeSilenceForgotten", "WHERE r.ts IS NULL OR r.ts <", "WHERE false AND r.ts <"))
+                # Read again, at a commit still within its two hours: over.
+                main_read("b", 0.1)
+                says([])
+                fresh()
+                says(unread("in the last 7 days"), ("forgeNeverRead", "WHERE r.ts IS NULL OR r.ts <", "WHERE r.ts <"))
+                # Both at once are one message, the missing verdict first.
+                main_read("a", 3)
+                says(silent(3, "a"), ("forgeReadingFirst", "ORDER BY rank, since)", "ORDER BY rank DESC, since)"))
+                # Each repository is judged by its own commits: this one's
+                # verdict on `e` is none for the other's.
+                fresh(other=7)
+                main_read("e", 2.5, 0.1)
+                main_moved(READ, "a", 9, "succeeded", 8.5)
+                main_read("b", 2.6, 0.05, project=OTHER)
+                says(
+                    silent(2.5, "e") + silent(2.6, "b", OTHER),
+                    ("forgeAnyRepository", "JOIN (SELECT DISTINCT project, commit_sha FROM judged) AS j ON j.project = k.project AND", "JOIN (SELECT DISTINCT project, commit_sha FROM judged) AS j ON"),
+                    ("forgeOneRepository", ", 'sciexp/orbifold')", ")"),
+                )
+                fresh()
+
+            with subtest("MainStepFailed returns each step that fails after a green main"):
+                STEP = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "MainStepFailed")
+
+                def stepped(project, commit, pushed, step, status, ended):
+                    sql(
+                        "admin",
+                        'INSERT INTO "main_event" ("project", "kind", "commit_sha", "step", "subject", "pushed_at", "status", "build_number", "ts") VALUES '
+                        f"('{project}', 'stepped', '{commit * 40}', '{step}', 'fix: it', '{at(pushed * HOUR)}', '{status}', 7, '{at(ended * HOUR)}')",
+                    )
+
+                # One step of two fails, on two pushes in a row, after an
+                # earlier failure that was mended.
+                main_moved("s/twice", "9", 20, "succeeded", 19)
+                stepped("s/twice", "9", 20, "publish", "failed", 18)
+                main_moved("s/twice", "0", 10, "succeeded", 9)
+                stepped("s/twice", "0", 10, "publish", "succeeded", 8)
+                main_moved("s/twice", "a", 6, "succeeded", 5.5)
+                stepped("s/twice", "a", 6, "publish", "failed", 5)
+                main_moved("s/twice", "b", 4, "succeeded", 3.5)
+                stepped("s/twice", "b", 4, "publish", "failed", 3)
+                stepped("s/twice", "b", 4, "deploy", "succeeded", 2.9)
+                # Green on a later push, though the older run ends last.
+                main_moved("s/mended", "a", 6, "succeeded", 5.5)
+                main_moved("s/mended", "b", 4, "succeeded", 3.5)
+                stepped("s/mended", "b", 4, "publish", "succeeded", 3)
+                stepped("s/mended", "a", 6, "publish", "failed", 1)
+                # A later push without steps is no news.
+                main_moved("s/no-news", "a", 6, "succeeded", 5.5)
+                stepped("s/no-news", "a", 6, "publish", "failed", 5)
+                main_moved("s/no-news", "b", 4, "succeeded", 3.5)
+                # It fails while a newer main is red already.
+                main_moved("s/red", "a", 6, "succeeded", 5.5)
+                main_moved("s/red", "b", 5, "failed", 4, 1, "x")
+                stepped("s/red", "a", 6, "publish", "failed", 3)
+                # The same, and main is green again.
+                main_moved("s/red-over", "a", 6, "succeeded", 5.5)
+                main_moved("s/red-over", "b", 5, "failed", 4, 1, "x")
+                stepped("s/red-over", "a", 6, "publish", "failed", 3)
+                main_moved("s/red-over", "c", 2, "succeeded", 1)
+                # It failed before main turned red, and once more since.
+                main_moved("s/red-later", "a", 6, "succeeded", 5.5)
+                stepped("s/red-later", "a", 6, "publish", "failed", 5)
+                main_moved("s/red-later", "b", 4, "failed", 3, 1, "x")
+                stepped("s/red-later", "a", 6, "publish", "failed", 2)
+
+                def step_fails(project, commit, since):
+                    return [
+                        project, "publish",
+                        f"main was built, but the step publish after it fails since {minute(since * HOUR)}. Commit {commit * 12} \"fix: it\". "
+                        f"Details: https://nixbot.scientistexperience.net/repos/github/{project}/builds/7",
+                    ]
+
+                failing = [
+                    step_fails("s/no-news", "a", 5),
+                    step_fails("s/red-later", "a", 5),
+                    step_fails("s/red-over", "a", 3),
+                    step_fails("s/twice", "b", 5),
+                ]
+                got = sorted(rows(STEP))
+                print(f"MainStepFailed: {got}", flush=True)
+                assert got == failing, got
+                assert [row[0] for row in sorted(rows(RED)) if row[0].startswith("s/")] == ["s/red", "s/red-later"]
+                for name, old, new in (
+                    ("stepNewestRun", "ORDER BY pushed_at DESC, ts DESC) AS place FROM main_event WHERE kind = 'stepped'", "ORDER BY ts DESC) AS place FROM main_event WHERE kind = 'stepped'"),
+                    ("stepOnceFailed", "n.place = 1 AND ", ""),
+                    ("stepSinceEver", " AND (g.pushed_at IS NULL OR s.pushed_at > g.pushed_at)", ""),
+                    ("stepWhileRed", " WHERE q.project IS NULL", ""),
+                    ("stepQuietForever", " AND j.place = 1 AND j.status = 'failed'", " AND j.place = 1"),
+                    ("stepEndsWithRed", " WHERE j.ts <= f.at", ""),
+                    ("stepAnyStep", "CAST(step AS STRING) ORDER BY", "'any' ORDER BY"),
+                ):
+                    rejects(name, STEP, old, new, lambda query: sorted(rows(query)), failing)
+
+            with subtest("the rules about scheduled steps tell a red one from a silent one"):
+                CLOCK_RED = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "ScheduledStepFailed")
+                CLOCK_SILENT = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "ScheduledStepSilent")
+                RUNS = "Its runs: https://nixbot.scientistexperience.net/repos/github/"
+
+                def ran(project, status, ended, schedule="hourly", step="compare"):
+                    sql(
+                        "admin",
+                        'INSERT INTO "scheduled_run" ("project", "schedule", "step", "status", "ts") VALUES '
+                        f"('{project}', '{schedule}', '{step}', '{status}', '{at(ended * HOUR)}')",
+                    )
+
+                def silent(project, said, hours=3, schedule="hourly", step="compare"):
+                    return [
+                        project, schedule, step,
+                        f"the scheduled step {step} {said}; more than {hours} h without one is too long. {RUNS}{project}/effects?trigger=schedule",
+                    ]
+
+                def last(hours):
+                    return f"last ended a run at {minute(hours * HOUR)}"
+
+                # Nothing has run yet, so every awaited step is silent.
+                got = sorted(rows(CLOCK_SILENT))
+                assert [row[0] for row in got] == ["s/late", "s/moved", "s/never", "s/one", "s/renamed", "s/slow"], got
+                assert rows(CLOCK_RED) == []
+
+                # Red twice in a row, after an earlier failure that was mended.
+                ran("s/one", "failed", 5)
+                ran("s/one", "succeeded", 4)
+                ran("s/one", "failed", 2)
+                ran("s/one", "failed", 1)
+                # The same names in a repository nobody lists, red and silent.
+                ran("s/other", "failed", 50)
+                # Red, then green.
+                ran("s/mended", "failed", 2)
+                ran("s/mended", "succeeded", 1)
+                # An end that is neither.
+                ran("s/stopped", "succeeded", 2)
+                ran("s/stopped", "cancelled", 1)
+                # One of two steps of a schedule, and one of two schedules.
+                ran("s/pair", "failed", 2, step="a")
+                ran("s/pair", "succeeded", 1, step="b")
+                ran("s/pair", "succeeded", 1, schedule="nightly", step="a")
+                ran("s/late", "succeeded", 9)
+                ran("s/late", "succeeded", 4)
+                ran("s/slow", "succeeded", 20, schedule="nightly")
+                # It still runs, under another name.
+                ran("s/renamed", "succeeded", 6)
+                ran("s/renamed", "succeeded", 1, step="compare-all")
+                # They ran only under another schedule, or another step.
+                ran("s/moved", "succeeded", 1, schedule="nightly")
+                ran("s/never", "succeeded", 1)
+
+                def red(project, since, step="compare"):
+                    return [
+                        project, "hourly", step,
+                        f"the scheduled step {step} fails since {minute(since * HOUR)}. {RUNS}{project}/effects?trigger=schedule",
+                    ]
+
+                reds = [red("s/one", 2), red("s/other", 50), red("s/pair", 2, "a")]
+                silents = [
+                    silent("s/late", last(4)),
+                    silent("s/moved", "has never ended a run"),
+                    silent("s/never", "has never ended a run", step="default.compare"),
+                    silent("s/renamed", last(6)),
+                ]
+                for query, want in ((CLOCK_RED, reds), (CLOCK_SILENT, silents)):
+                    got = sorted(rows(query))
+                    print(f"scheduled steps: {got}", flush=True)
+                    assert got == want, (got, want)
+                for name, query, old, new, want in (
+                    ("clockOnceRed", CLOCK_RED, "(g.ts IS NULL OR r.ts > g.ts)", "true", reds),
+                    ("clockNeverGreen", CLOCK_RED, "g.ts IS NULL OR ", "", reds),
+                    ("clockLastRed", CLOCK_RED, "min(r.ts)", "max(r.ts)", reds),
+                    ("clockAnyStep", CLOCK_RED, " AND g.step = r.step", "", reds),
+                    ("clockAnySchedule", CLOCK_RED, " AND g.schedule = r.schedule", "", reds),
+                    ("clockAnyRepository", CLOCK_RED, "g.project = r.project AND ", "", reds),
+                    ("clockGreenToo", CLOCK_RED, "r.status = 'failed' AND ", "", reds),
+                    ("silentNeverRan", CLOCK_SILENT, "n.at IS NULL OR ", "", silents),
+                    ("silentAnyStep", CLOCK_SILENT, " AND n.step = d.step", "", silents),
+                    ("silentAnySchedule", CLOCK_SILENT, " AND n.schedule = d.schedule", "", silents),
+                    ("silentAnyRepository", CLOCK_SILENT, "n.project = d.repository AND ", "", silents),
+                    ("silentFirstRun", CLOCK_SILENT, "max(ts)", "min(ts)", silents),
+                    ("silentOneBound", CLOCK_SILENT, "> d.hours * 3600", "> 3 * 3600", silents),
+                    ("silentRunning", CLOCK_SILENT, "> d.hours * 3600", "> 0", silents),
+                ):
+                    rejects(name, query, old, new, lambda q: sorted(rows(q)), want)
+                assert ${builtins.toJSON unawaited} == ["ScheduledStepFailed"], "with no step listed, only the rule about red ones may stand"
+
+            with subtest("MainTextFindings tells what a check of the texts on main reported"):
+                TEXTS = next(rule["expr"] for rule in SQL_RULES if rule["alert"] == "MainTextFindings")
+
+                def checked(project, commit, pushed, name, status, ended, report="NULL, NULL, NULL"):
+                    sql(
+                        "admin",
+                        'INSERT INTO "main_event" ("project", "kind", "commit_sha", "step", "subject", "pushed_at", "status", "build_number", "texts", "findings", "brought_by", "ts") VALUES '
+                        f"('{project}', 'stepped', '{commit * 40}', '{name}', 'fix: it', '{at(pushed * HOUR)}', '{status}', 7, {report}, '{at(ended * HOUR)}')",
+                    )
+
+                def found(count, commit):
+                    return f"'findings', {count}, '{commit * 40}'"
+
+                CHECK = "default.check-texts-of-ironstar"
+                # Findings on two pushes, then a push that ran no check.
+                main_moved("t/two", "a", 6, "succeeded", 5.5)
+                checked("t/two", "a", 6, CHECK, "failed", 5, found(3, "9"))
+                main_moved("t/two", "b", 4, "succeeded", 3.5)
+                checked("t/two", "b", 4, CHECK, "failed", 3, found(2, "8"))
+                main_moved("t/two", "c", 2, "succeeded", 1.5)
+                main_moved("t/one", "a", 6, "succeeded", 5.5)
+                checked("t/one", "a", 6, "check-texts-of-ironstar", "failed", 5, found(1, "9"))
+                main_moved("t/not-judged", "a", 6, "succeeded", 5.5)
+                checked("t/not-judged", "a", 6, CHECK, "failed", 5, "'not-judged', NULL, NULL")
+                # No report, or one the database did not take.
+                main_moved("t/no-report", "a", 6, "succeeded", 5.5)
+                checked("t/no-report", "a", 6, CHECK, "failed", 5)
+                main_moved("t/green", "a", 6, "succeeded", 5.5)
+                checked("t/green", "a", 6, CHECK, "failed", 5, found(2, "9"))
+                main_moved("t/green", "b", 4, "succeeded", 3.5)
+                checked("t/green", "b", 4, CHECK, "succeeded", 3)
+                # Beside a step that failed to publish.
+                main_moved("t/publish", "a", 6, "succeeded", 5.5)
+                checked("t/publish", "a", 6, CHECK, "failed", 5, found(2, "9"))
+                checked("t/publish", "a", 6, "publish", "failed", 5)
+                # Main is red: before the check ended, and after.
+                main_moved("t/red", "a", 6, "succeeded", 5.5)
+                main_moved("t/red", "b", 5, "failed", 4, 1, "x")
+                checked("t/red", "a", 6, CHECK, "failed", 3, found(2, "9"))
+                main_moved("t/red-later", "a", 6, "succeeded", 5.5)
+                checked("t/red-later", "a", 6, CHECK, "failed", 5, found(2, "9"))
+                main_moved("t/red-later", "b", 4, "failed", 3, 1, "x")
+                # Not a check of texts, though its name ends like one.
+                main_moved("t/alike", "a", 6, "succeeded", 5.5)
+                checked("t/alike", "a", 6, "default.recheck-texts-of-ironstar", "failed", 5)
+
+                def told(project, text, step=CHECK):
+                    return [project, step, f"{text}. Details: https://nixbot.scientistexperience.net/repos/github/{project}/builds/7"]
+
+                texts = [
+                    told("t/no-report", "the check of ironstar's texts failed"),
+                    told("t/not-judged", "ironstar: the texts on main could not be checked"),
+                    told("t/one", f"ironstar: 1 prose finding on main, brought by {'9' * 12}", "check-texts-of-ironstar"),
+                    told("t/publish", f"ironstar: 2 prose findings on main, brought by {'9' * 12}"),
+                    told("t/red-later", f"ironstar: 2 prose findings on main, brought by {'9' * 12}"),
+                    told("t/two", f"ironstar: 2 prose findings on main, brought by {'8' * 12}"),
+                ]
+                got = sorted(rows(TEXTS))
+                print(f"MainTextFindings: {got}", flush=True)
+                assert got == texts, got
+
+                def steps_of(query):
+                    return sorted(row[:2] for row in rows(query) if row[0].startswith("t/"))
+
+                others = [["t/alike", "default.recheck-texts-of-ironstar"], ["t/publish", "publish"]]
+                assert steps_of(STEP) == others, steps_of(STEP)
+                assert sorted(row[0] for row in rows(RED) if row[0].startswith("t/")) == ["t/red", "t/red-later"]
+                rejects("stepTextsToo", STEP, "WHERE kind = 'stepped' AND NOT ", "WHERE kind = 'stepped' OR NOT ", steps_of, others)
+                for name, old, new in (
+                    ("textsPlural", "CASE WHEN findings = 1 THEN ''' ELSE 's' END", "'s'"),
+                    ("textsNotJudged", "WHEN texts = 'not-judged'", "WHEN texts = 'none'"),
+                    ("textsWithoutReport", "ELSE concat('the check of ', name, ''''s texts failed') END", "END"),
+                    ("textsEveryStep", " AND (CAST(step AS STRING) LIKE", " AND (true OR CAST(step AS STRING) LIKE"),
+                    ("textsAlike", "LIKE '%.check-texts-of-%'", "LIKE '%check-texts-of-%'"),
+                    ("textsBareName", "LIKE 'check-texts-of-%' OR", "LIKE 'none' OR"),
+                    ("textsWhileRed", " WHERE q.project IS NULL", ""),
+                    ("textsOnceFound", "n.place = 1 AND ", ""),
+                ):
+                    rejects(name, TEXTS, old, new, lambda query: sorted(rows(query)), texts)
 
             with subtest("no SQL rule's plan reads a table in partitions that split its groups"):
                 for rule in SQL_RULES:

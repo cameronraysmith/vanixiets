@@ -1,0 +1,694 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "object-storage",
+    "project": "fleet"
+  },
+  "spec": {
+    "display": {
+      "name": "Object storage",
+      "description": "What the storage at Cloudflare R2 costs, and which bucket grows."
+    },
+    "duration": "7d",
+    "refreshInterval": "5m",
+    "variables": [
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "bucket",
+          "display": {
+            "name": "Bucket"
+          },
+          "allowMultiple": true,
+          "allowAllValue": true,
+          "defaultValue": "$__all",
+          "plugin": {
+            "kind": "PrometheusLabelValuesVariable",
+            "spec": {
+              "datasource": {
+                "kind": "PrometheusDatasource",
+                "name": "greptimedb-promql"
+              },
+              "labelName": "bucket",
+              "matchers": [
+                "vanixiets_r2_bucket_payload_bytes"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "panels": {
+      "cost": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Estimated cost this billing period",
+            "description": "Storage is counted as if the size of that day had held for the whole period."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "usd"
+                }
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "display": "line",
+                "stack": "all",
+                "areaOpacity": 0.4,
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "4.5 * ceil(clamp_min(sum(vanixiets_r2_operations{class=\"A\"}) - 1000000, 0) / 1000000)",
+                    "seriesNameFormat": "class A"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "0.36 * ceil(clamp_min(sum(vanixiets_r2_operations{class=\"B\"}) - 10000000, 0) / 1000000)",
+                    "seriesNameFormat": "class B"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "0.015 * ceil(clamp_min((sum((((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes)) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes))[3h:5m])))) / 1000000000 - 10, 0))",
+                    "seriesNameFormat": "storage"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "operations-by-class": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Requests this billing period by class",
+            "description": "Class A writes and lists, class B reads. Free each month: 1 million of class A and 10 million of class B."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "sum by (class) (vanixiets_r2_operations)",
+                    "seriesNameFormat": "{{class}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "bucket-size": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Bucket size (GiB)",
+            "description": "Objects and their metadata. A gap is a failed reading."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "min": 0,
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "((sum by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~\"$bucket\"} + vanixiets_r2_bucket_metadata_bytes{bucket=~\"$bucket\"})) unless ((sum by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~\"$bucket\"} + vanixiets_r2_bucket_metadata_bytes{bucket=~\"$bucket\"})) == 0 and max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~\"$bucket\"} + vanixiets_r2_bucket_metadata_bytes{bucket=~\"$bucket\"}))[3h:5m]) > 0)) / 1073741824",
+                    "seriesNameFormat": "{{bucket}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "bucket-objects": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Object count",
+            "description": "With unfinished multipart uploads, which also take space."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "(sum by (bucket) (vanixiets_r2_bucket_objects{bucket=~\"$bucket\"})) unless ((sum by (bucket) (vanixiets_r2_bucket_objects{bucket=~\"$bucket\"})) == 0 and max_over_time((sum by (bucket) (vanixiets_r2_bucket_objects{bucket=~\"$bucket\"}))[3h:5m]) > 0)",
+                    "seriesNameFormat": "{{bucket}} objects"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "sum by (bucket) (vanixiets_r2_bucket_pending_uploads{bucket=~\"$bucket\"})",
+                    "seriesNameFormat": "{{bucket}} pending uploads"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "bucket-operations": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Requests this billing period",
+            "description": "By bucket and class."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "visual": {
+                "palette": {
+                  "mode": "categorical",
+                  "name": "tableau10"
+                }
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "sum by (bucket, class) (vanixiets_r2_operations{bucket=~\"$bucket\"})",
+                    "seriesNameFormat": "{{bucket}} {{class}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "total": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Cost this billing period",
+            "description": "Storage, as if the size now had held for the whole period, and the requests so far. Free each month: 10 GB, 1 million writes and lists, 10 million reads."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "usd",
+                "decimalPlaces": 2
+              },
+              "colorMode": "none",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#4a7fd6",
+                "steps": []
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "(4.5 * ceil(clamp_min(sum((((sum by (bucket) (vanixiets_r2_operations{class=\"A\"})) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_operations{class=\"A\"}))[3h:5m]))) - 1000000, 0) / 1000000)) + (0.36 * ceil(clamp_min(sum((((sum by (bucket) (vanixiets_r2_operations{class=\"B\"})) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_operations{class=\"B\"}))[3h:5m]))) - 10000000, 0) / 1000000)) + (0.015 * ceil(clamp_min(sum((((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes)) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes))[3h:5m]))) / 1000000000 - 10, 0)))"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "parts": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Storage and requests",
+            "description": "The two parts of the cost. Free each month: 10 GB, 1 million writes and lists, 10 million reads."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "usd",
+                "decimalPlaces": 2
+              },
+              "colorMode": "none",
+              "legendMode": "on",
+              "valueFontSize": 26,
+              "thresholds": {
+                "defaultColor": "#4a7fd6",
+                "steps": []
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "0.015 * ceil(clamp_min((sum((((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes)) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes))[3h:5m])))) / 1000000000 - 10, 0))",
+                    "seriesNameFormat": "storage"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "4.5 * ceil(clamp_min(sum((((sum by (bucket) (vanixiets_r2_operations{class=\"A\"})) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_operations{class=\"A\"}))[3h:5m]))) - 1000000, 0) / 1000000) + 0.36 * ceil(clamp_min(sum((((sum by (bucket) (vanixiets_r2_operations{class=\"B\"})) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_operations{class=\"B\"}))[3h:5m]))) - 10000000, 0) / 1000000)",
+                    "seriesNameFormat": "requests"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "expected": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Expected at the end of the period",
+            "description": "Low: the size stays as it is, and requests go on as on the median day of the last 7. High: size and requests go on growing as in the last 3 days. What will be deleted by then is not subtracted."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "usd",
+                "decimalPlaces": 0
+              },
+              "colorMode": "none",
+              "legendMode": "on",
+              "valueFontSize": 26,
+              "thresholds": {
+                "defaultColor": "#4a7fd6",
+                "steps": []
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "0.015 * ceil(clamp_min((sum((((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes)) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes))[3h:5m])))) / 1000000000 - 10, 0)) + 4.5 * ceil(clamp_min((sum((((sum by (bucket) (vanixiets_r2_operations{class=\"A\"})) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_operations{class=\"A\"}))[3h:5m]))) + scalar(max(vanixiets_r2_billing_period_end_timestamp_seconds) - time()) / 86400 * sum(quantile_over_time(0.5, (sum by (class) (increase(vanixiets_r2_operations{class=\"A\"}[1d])))[7d:1d]))) - 1000000, 0) / 1000000) + 0.36 * ceil(clamp_min((sum((((sum by (bucket) (vanixiets_r2_operations{class=\"B\"})) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_operations{class=\"B\"}))[3h:5m]))) + scalar(max(vanixiets_r2_billing_period_end_timestamp_seconds) - time()) / 86400 * sum(quantile_over_time(0.5, (sum by (class) (increase(vanixiets_r2_operations{class=\"B\"}[1d])))[7d:1d]))) - 10000000, 0) / 1000000)",
+                    "seriesNameFormat": "low"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "0.015 * ceil(clamp_min((sum((((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes)) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes))[3h:5m]))) + clamp_min(sum((((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes)) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes))[3h:5m]))) - sum((((sum by (bucket) (vanixiets_r2_bucket_payload_bytes offset 3d + vanixiets_r2_bucket_metadata_bytes offset 3d)) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes offset 3d + vanixiets_r2_bucket_metadata_bytes offset 3d))[3h:5m]))), 0) / 3 * scalar(max(vanixiets_r2_billing_period_end_timestamp_seconds) - time()) / 86400 / 2) / 1000000000 - 10, 0)) + 4.5 * ceil(clamp_min((sum((((sum by (bucket) (vanixiets_r2_operations{class=\"A\"})) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_operations{class=\"A\"}))[3h:5m]))) + scalar(max(vanixiets_r2_billing_period_end_timestamp_seconds) - time()) / 86400 * sum(increase(vanixiets_r2_operations{class=\"A\"}[3d])) / 3) - 1000000, 0) / 1000000) + 0.36 * ceil(clamp_min((sum((((sum by (bucket) (vanixiets_r2_operations{class=\"B\"})) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_operations{class=\"B\"}))[3h:5m]))) + scalar(max(vanixiets_r2_billing_period_end_timestamp_seconds) - time()) / 86400 * sum(increase(vanixiets_r2_operations{class=\"B\"}[3d])) / 3) - 10000000, 0) / 1000000)",
+                    "seriesNameFormat": "high"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "growth": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Growth in 7 days",
+            "description": "All buckets together."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "bytes",
+                "decimalPlaces": 0
+              },
+              "colorMode": "none",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#4a7fd6",
+                "steps": []
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "unknown",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "greptimedb-promql"
+                    },
+                    "query": "sum((((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes)) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes + vanixiets_r2_bucket_metadata_bytes))[3h:5m]))) - sum((((sum by (bucket) (vanixiets_r2_bucket_payload_bytes offset 7d + vanixiets_r2_bucket_metadata_bytes offset 7d)) > 0) or max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes offset 7d + vanixiets_r2_bucket_metadata_bytes offset 7d))[3h:5m])))"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "What does storage cost?",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 5,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/total"
+              }
+            },
+            {
+              "x": 5,
+              "y": 0,
+              "width": 6,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/parts"
+              }
+            },
+            {
+              "x": 11,
+              "y": 0,
+              "width": 7,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/expected"
+              }
+            },
+            {
+              "x": 18,
+              "y": 0,
+              "width": 6,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/growth"
+              }
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "width": 12,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/cost"
+              }
+            },
+            {
+              "x": 12,
+              "y": 4,
+              "width": 12,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/operations-by-class"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Which bucket is growing?",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/bucket-size"
+              }
+            },
+            {
+              "x": 0,
+              "y": 9,
+              "width": 12,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/bucket-objects"
+              }
+            },
+            {
+              "x": 12,
+              "y": 9,
+              "width": 12,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/bucket-operations"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
