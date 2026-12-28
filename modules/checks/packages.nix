@@ -61,6 +61,10 @@
             package-agent-plugins-duckdb-skills.class = "small";
             package-agent-plugins-huggingface-skills.class = "small";
             package-agent-plugins-ouroboros.class = "small";
+            package-alert-judgment = {
+              class = "medium";
+              measured = false;
+            };
             package-apm-context-compile.class = "small";
             package-apm-skills-compose.class = "small";
             package-apm-skills-index.class = "small";
@@ -323,6 +327,10 @@
             package-agent-plugins-duckdb-skills.class = "small";
             package-agent-plugins-huggingface-skills.class = "small";
             package-agent-plugins-ouroboros.class = "small";
+            package-alert-judgment = {
+              class = "medium";
+              measured = false;
+            };
             package-apm-context-compile.class = "small";
             package-apm-skills-compose.class = "medium";
             package-apm-skills-index.class = "small";

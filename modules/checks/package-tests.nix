@@ -19,6 +19,7 @@
     { self', system, ... }:
     let
       declared = {
+        alert-judgment = [ "unit" ];
         apm-skills-compose = [ "lock-filter" ];
         atomic = [ "help" ];
         carly-memory-sync = [ "integration" ];
@@ -135,6 +136,10 @@
       testSizes.checks =
         {
           x86_64-linux = {
+            package-alert-judgment-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-apm-skills-compose-test-lock-filter = {
               class = "small";
               measured = false;
@@ -245,6 +250,10 @@
             package-with-sops-identity-test-integration.class = "small";
           };
           aarch64-darwin = {
+            package-alert-judgment-test-unit = {
+              class = "medium";
+              measured = false;
+            };
             package-apm-skills-compose-test-lock-filter = {
               class = "small";
               measured = false;
