@@ -16,7 +16,7 @@
   stdenvNoCC,
   fetchurl,
   makeWrapper,
-  nodejs_22,
+  nodejs,
   versionCheckHook,
 }:
 let
@@ -49,7 +49,7 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
     mkdir -p $out/lib/langfuse-cli
     cp -r bin dist package.json $out/lib/langfuse-cli/
-    makeWrapper ${lib.getExe nodejs_22} $out/bin/langfuse \
+    makeWrapper ${lib.getExe nodejs} $out/bin/langfuse \
       --add-flags $out/lib/langfuse-cli/bin/langfuse.mjs
     runHook postInstall
   '';

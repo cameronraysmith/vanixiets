@@ -6,7 +6,7 @@
       programs.bun.enable = true;
 
       home.packages = with pkgs; [
-        nodejs_22
+        nodejs
         pnpm
         tailwindcss_4
         yarn-berry

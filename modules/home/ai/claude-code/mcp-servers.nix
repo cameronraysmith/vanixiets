@@ -264,7 +264,7 @@
 
         # Runtime dependencies for MCP servers
         home.packages = with pkgs; [
-          nodejs_22
+          nodejs
           # For npx: firecrawl, huggingface, chrome, cloudflare, historian, playwright, gcloud, gcs
           # Also provides node binary for mcp-prompt-server
           uv # For uvx: duckdb, nixos
