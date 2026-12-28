@@ -61,7 +61,9 @@ let
               # in the format of whichever started it; keying the runtime dir
               # by shell too keeps fish and zsh in one project apart.
               patches = (old.patches or [ ]) ++ [ ./direnv-instant-per-shell-runtime-dir.patch ];
-              # blocking_envrc_calls_tmux hangs in the darwin nix sandbox under nixpkgs 26.05; no upstream fix or CI exists
+              # Held back: blocking_envrc_calls_tmux hung in the darwin sandbox with nixpkgs 26.05.
+              # Open: whether it still hangs; upstream has no fix and no CI on macOS.
+              # Next: one build on a Mac without the skip.
               checkFlags = (old.checkFlags or [ ]) ++ [
                 "--skip"
                 "blocking_envrc"

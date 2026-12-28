@@ -22,6 +22,8 @@
     # Only the guest of stibnite's Linux builder, a nixpkgs-unstable release
     # pinned and moved by hand (modules/clan/services/nix-builders/README.md):
     # no machine here could build a guest cache.nixos.org lacks.
+    # Held back: moved by hand, so that the guest comes from cache.nixos.org.
+    # Open: nothing. Next: take a release the cache has at a nixpkgs update.
     nixpkgs-linux-builder.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1144026.1e69be93f906/nixexprs.tar.xz";
     nixpkgs-linux-builder.flake = false;
 
@@ -156,6 +158,9 @@
     # dropping the fork stays a one-word owner swap. Never bulk-push tags from a
     # fork clone: it creates upstream tags for versions we have not yet rebased
     # onto, which renovate's github-tags datasource then offers as newest.
+    # Held back: likec4 asks for exactly this version, and nixpkgs is newer.
+    # Open: when a likec4 release asks for a newer one.
+    # Next: at every likec4 update, tag that version in the fork and move this.
     playwright-web-flake.url = "github:cameronraysmith/playwright-web-flake/1.65.1";
     playwright-web-flake.inputs.nixpkgs.follows = "nixpkgs";
 
@@ -164,6 +169,10 @@
     playwright-cli.url = "github:halfwhey/nix-playwright-nightly";
     playwright-cli.inputs.nixpkgs.follows = "nixpkgs";
 
+    # Held back: a fork's branch of November 2024, and upstream has stood still
+    # since. Only pkgs/by-name/atuin-format uses it.
+    # Open: nothing. Next: write that wrapper with nixpkgs, then drop the input
+    # and its overlay.
     nuenv.url = "github:hallettj/nuenv/writeShellApplication";
     nuenv.inputs.nixpkgs.follows = "nixpkgs";
     nuenv.inputs.rust-overlay.follows = "rust-overlay";

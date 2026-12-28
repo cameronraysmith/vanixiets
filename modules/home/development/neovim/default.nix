@@ -53,9 +53,11 @@
             dap.core.enable = true;
             editor.snacks-picker.enable = true;
             lang = {
-              # TODO: Re-enable astro when Mason path lookup can be bypassed
-              # Disabled due to "Mason package path not found for astro-language-server"
-              # LazyVim.get_pkg_path() checks Mason directories even with Mason disabled
+              # Held back: LazyVim looks for astro-language-server only among
+              # Mason's packages, even with Mason off, and fails to find it.
+              # Open: whether LazyVim.get_pkg_path() still does.
+              # Next: switch it on, build checks.x86_64-linux.lazyvim-startup
+              # and open an .astro file.
               astro.enable = false;
               go.enable = true;
               json.enable = true;

@@ -76,6 +76,10 @@ let
     src = fetchFromGitHub {
       owner = "davidjo";
       repo = "snd_hda_macbookpro";
+      # Held back: newer commits change the driver's locking and what happens
+      # when headphones are unplugged, which only listening on pyrite shows.
+      # Open: whether the jack patch below still fits.
+      # Next: read them, record the sources in the gate, build, and listen.
       # renovate: datasource=git-refs depName=davidjo/snd_hda_macbookpro packageName=https://github.com/davidjo/snd_hda_macbookpro currentValue=master
       rev = "89b22ff90b86468b186706861dd18663562defa7";
       hash = "sha256-5iDybAlRG5HldUA24L9+rSlgEiUPZg50K8IYC+Lie4U=";

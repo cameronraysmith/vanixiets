@@ -8,12 +8,13 @@
 let
   # renovate: datasource=pypi depName=omnigent
   version = "0.24.0";
-  # omnigent 0.24.0 still caps mcp<2 and imports
+  # Held back: omnigent caps mcp<2, still in 0.27.0, and 0.24.0 imports
   # mcp.client.streamable_http.streamablehttp_client and
-  # mcp.shared.exceptions.McpError; nixpkgs' mcp 2.3.0 has neither. Pin
-  # mcp 1.29.0, nixpkgs' previous release, in omnigent's package set only, so
-  # claude-agent-sdk (mcp>=1.23.0,<3) resolves the same mcp. Remove once an
-  # omnigent release accepts mcp 2.
+  # mcp.shared.exceptions.McpError; nixpkgs' mcp 2.3.0 has neither. mcp stays
+  # at 1.29.0, nixpkgs' previous release, in omnigent's package set only, so
+  # claude-agent-sdk (mcp>=1.23.0,<3) resolves the same mcp.
+  # Open: when omnigent accepts mcp 2.
+  # Next: read its requirements at every omnigent update.
   python = python3Packages.python.override {
     self = python;
     packageOverrides = pyFinal: pyPrev: {
