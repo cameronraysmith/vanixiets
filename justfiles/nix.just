@@ -17,6 +17,16 @@ uncached-machine hostname:
 uncached config:
     {{ nix_cmd }} run .#vanixiets-check -- uncached "$@"
 
+# Usage: just nix would-build
+# just nix would-build --rev <commit> --system aarch64-darwin
+# just nix would-build --no-hydra darwinConfigurations.stibnite.system
+#
+# pkgs/by-name/would-build holds the program and its README.md the rule. It lists the working copy's flake unless --rev names a commit.
+# List what would really be built: the derivations no cache has that have a build step, longest first, with why and the last build's time; scripts, unpackings and downloads are only counted
+[positional-arguments]
+would-build *args:
+    {{ nix_cmd }} run .#would-build -- "$@"
+
 [doc('Print each named module a host or home composes, with its route and importing file (modules/lib/composition.nix), and for a home the systems it is built for')]
 composition name:
     {{ nix_stock }} eval --raw .#lib.renderComposition --apply 'render: render "{{ name }}"'

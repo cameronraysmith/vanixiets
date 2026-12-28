@@ -284,6 +284,10 @@
             package-wifi-link-watchdog.class = "small";
             package-with-sops-identity.class = "small";
             package-worktrunk-bin.class = "small";
+            package-would-build = {
+              class = "medium";
+              measured = false;
+            };
             package-xsra.class = "medium";
             package-zen-profile-guard.class = "small";
           };
@@ -494,6 +498,10 @@
             package-wifi-link-watchdog.class = "small";
             package-with-sops-identity.class = "small";
             package-worktrunk-bin.class = "medium";
+            package-would-build = {
+              class = "medium";
+              measured = false;
+            };
             package-xsra = {
               class = "large";
               reason = packageBuild;

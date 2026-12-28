@@ -207,6 +207,13 @@ The source diff runs between the old and the new revision `flake.lock` locks for
 Whoever validates the bump posts the reading as a comment on the bump's pull request: the two revisions, what changed, and the checks that change calls for.
 An expensive run, `just nix eval-identity` or the whole-fleet derivation comparison `just drv-diff`, needs a specific reason found in that diff and is never scheduled blind.
 A `nixpkgs` bump that nixbot built green needs no `just drv-diff` unless its diff gives a specific reason.
+
+On a Mac, `just nix would-build` lists what a bump would really build, longest first, before anything is built.
+Each row gives the time of the last build and why no cache has the package: it is ours, we change it, it comes from another input, or Hydra failed on it or has not built it.
+Scripts, unpackings and downloads are only counted, in the last line.
+`--rev <commit>` takes a commit instead of the working copy, and `--no-hydra` asks Hydra nothing.
+The rule that tells a build from an unpacking is in `pkgs/by-name/would-build/README.md`.
+
 A bump whose diff calls for no further check deploys like any other change, and a host that misbehaves after it rolls back to its previous generation.
 
 A bump of the `iets` flake input is merged on nixbot's checks like any other input.
