@@ -7372,6 +7372,26 @@
           to = "select(true)";
           fails = "return too late";
         };
+        oftenIgnored = {
+          from = " or $inst.often != null";
+          to = "";
+          fails = "seven times";
+        };
+        oftenTooSoon = {
+          from = "def often_above: 6;";
+          to = "def often_above: 5;";
+          fails = "six times";
+        };
+        outageUnnamed = {
+          from = "then (if . != null and .to == null then . else {from: $now, to: null} end)";
+          to = "then .";
+          fails = "store out";
+        };
+        outageEndless = {
+          from = "elif . != null and .to == null then .to = $now";
+          to = "elif false then .";
+          fails = "store out and back";
+        };
         endsWhereItBegins = {
           from = "| IN(\"pending\", \"firing\")";
           to = "| IN(\"none\")";

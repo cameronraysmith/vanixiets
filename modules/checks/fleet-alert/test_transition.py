@@ -53,7 +53,7 @@ def rule(alert, seconds, severity, database="fleet"):
 
 # Crit, Warn, Info and Told on fleet, Told an info rule with a text for its
 # end, Dev on devloop; StoreQueryFailing has no
-# database of its own, as in rules.nix. Quiet is for agents. Disk may
+# database of its own, as in rules.nix. Quiet and Calm are for agents. Disk may
 # go on with another condition than it begins with, and fire early. Burst's instances name a unit, and one
 # or two hosts.
 RULES = [
@@ -64,6 +64,7 @@ RULES = [
     rule("Dev", 60, "critical", "devloop"),
     rule("Burst", 0, "warning"),
     {**rule("Quiet", 60, "warning"), "audience": "agents", "tellPersonAfter": 7200},
+    {**rule("Calm", 0, "info"), "audience": "agents", "tellPersonAfter": 86400},
     {**rule("Disk", 1200, "critical"), "once": True},
     {
         "alert": "StoreQueryFailing",
@@ -74,8 +75,8 @@ RULES = [
         "attribution": [],
     },
 ]
-RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Dev", "Quiet", "Disk"]
-FLEET_RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Quiet", "Disk"]
+RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Dev", "Quiet", "Calm", "Disk"]
+FLEET_RULE_NAMES = ["Crit", "Warn", "Info", "Told", "Quiet", "Calm", "Disk"]
 RULE_DATABASE = {r["alert"]: r["database"] for r in RULES if "database" in r}
 
 DRIVER = r"""
@@ -111,6 +112,7 @@ INSTANCE_FIELDS = (
     "audience",
     "tellPersonAfter",
     "tellNow",
+    "often",
     "once",
     "refused",
 )
@@ -124,6 +126,8 @@ def project(state):
             for iid, instance in state["instances"].items()
         },
         "ended": state["ended"],
+        "begun": state["begun"],
+        "storeOut": state["storeOut"],
         "hosts": state["hosts"],
         "firings": state["firings"],
         "budgetPostedAt": state["budgetPostedAt"],
@@ -537,6 +541,10 @@ def test_episodes():
     disk = {**rule("Disk", 1200, "critical"), "once": True}
     low = {"Disk": [{"labels": {"host_name": "magnetite"}, "value": "0.83"}]}
 
+    def flap(count):
+        """The condition holds for a minute every 40 minutes, count times."""
+        return [(40 * n + part, part == 0, False) for n in range(count) for part in (0, 6)]
+
     def told_after(text):
         return f"Quiet|{text}|host_name=magnetite|value 1"
 
@@ -582,8 +590,29 @@ def test_episodes():
         "not in the store": (
             agents,
             [(0, True, False), (14, True, False), (15, True, False), (16, True, False)],
-            [(15, "firing", told_after("It has stood open for 15 min. The agents could not be told of it."))],
+            [(15, "firing", "The store answers but does not show these alerts, so the agents were not told of them:|Quiet magnetite: 1")],
             [(0, "fired", 0, None), (15, "told", 0, 15)],
+        ),
+        "store out": (
+            agents,
+            [(0, True, False), (5, True, False), (15, True, False), (16, True, False)],
+            [(15, "firing", "The store has not answered since 12:05 UTC, so the agents were not told of them:|Quiet magnetite: 1")],
+            [(0, "fired", 0, None), (15, "told", 0, 15)],
+        ),
+        "store out and back": (
+            agents,
+            [(0, True, False), (5, True, False), (15, True, False), (16, True, False)],
+            [(15, "firing", "The store did not answer from 12:05 UTC to 12:15 UTC, so the agents were not told of them:|Quiet magnetite: 1")],
+            [(0, "fired", 0, None), (15, "told", 0, 15)],
+        ),
+        "six times": (
+            {**agents, "tellPersonAfter": 86400}, flap(6), [],
+            [(40 * n + part, state, 40 * n, None) for n in range(6) for part, state in ((0, "fired"), (6, "resolved"))],
+        ),
+        "seven times": (
+            {**agents, "tellPersonAfter": 86400}, flap(7) + [(280, False, False)],
+            [(240, "firing", told_after("It has begun 7 times since 12:00 UTC.")), (280, "resolved", ended)],
+            None,
         ),
         "disk filling": (
             disk,
@@ -628,7 +657,7 @@ include "transition";
                     "goesOn": low if holds == "low" else {},
                     "fireNow": {} if rule_def is not disk or now_too is False else {"Disk": [{"labels": {"host_name": "magnetite"}, "value": str(T0 + 60 * now_too)}]},
                     "tellNow": {rule_def["alert"]: [series[0]["labels"]] if now_too is True else []},
-                    "recorded": [] if name == "not in the store" else [
+                    "recorded": [] if name == "not in the store" or (name, minute) == ("store out and back", 15) else None if name.startswith("store out") and minute >= 5 else [] if name.startswith("store out") else [
                         {"rule": rule_def["alert"], "instance": "host_name=magnetite", "ts": T0 + 60 * at} for at, held, _ in runs if held and at < minute
                     ],
                 },

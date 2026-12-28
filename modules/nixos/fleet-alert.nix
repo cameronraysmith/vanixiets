@@ -382,9 +382,13 @@ let
           done < <(jq -c '.rules[] | select(has("expr"))' "$config")
 
           if [ -s "$state_file" ] && jq -e 'any(.instances[]; .audience == "agents" and .phase == "firing" and .recorded != true)' \
-            "$state_file" > /dev/null && [[ " $failed_databases" != *" devloop "* ]] \
-            && query sql devloop "$(setting recordedQuery)" "the open alerts for agents"; then
-            jq -c '[.data.result[] | .metric + {ts: (.value[1] | tonumber)}]' "$work/body" > "$work/recorded.json"
+            "$state_file" > /dev/null; then
+            if [[ " $failed_databases" != *" devloop "* ]] \
+              && query sql devloop "$(setting recordedQuery)" "the open alerts for agents"; then
+              jq -c '[.data.result[] | .metric + {ts: (.value[1] | tonumber)}]' "$work/body" > "$work/recorded.json"
+            else
+              echo null > "$work/recorded.json"
+            fi
           fi
 
           while IFS= read -r host; do

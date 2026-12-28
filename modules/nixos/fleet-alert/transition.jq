@@ -52,10 +52,12 @@
 # The alerts of a rule with `audience` "agents" are rows in devloop.alert_event
 # for the agents that work on the fleet. One is posted to a person once,
 # when it has been open for `tellPersonAfter` seconds or the rule's `tellNow`
-# query returns a result. So is one whose row is still
-# missing from that table recorded_within seconds after it began. The end of
-# an alert for agents is posted only after such a post, and once episode_gap
-# has passed without a return.
+# query returns a result. So is one that began more than
+# often_above times in `tellPersonAfter`, and one whose row is still missing
+# from that table recorded_within seconds after it began. All alerts
+# whose rows are missing share one post, which says since when the store did
+# not answer. The end of an alert for agents is posted only after such a
+# post, and once episode_gap has passed without a return.
 #
 # A rule's `goesOn` query is its lower threshold (hysteresis): a pending or
 # firing instance lasts while it returns the instance, and none begins on it.
@@ -64,6 +66,7 @@
 # before the instance began. An alert of a rule with `once` is not re-posted.
 # $observations.said holds the text of a rule with `say`, by host.
 def episode_gap: 1800;
+def often_above: 6;
 def fire_now_slack: 300;
 def recorded_within: 900;
 def resolve_after: 300;
@@ -85,7 +88,7 @@ def instance_id($alert; $labels):
   [$alert, ($labels | to_entries | sort_by(.key))] | tojson;
 
 def normalize_state:
-  { instances: {}, ended: {}, hosts: {}, firings: [], budgetPostedAt: null, lastRun: null } + (. // {});
+  { instances: {}, ended: {}, begun: {}, storeOut: null, hosts: {}, firings: [], budgetPostedAt: null, lastRun: null } + (. // {});
 
 def title($kind; $alert; $host):
   "[\(if $kind == "resolved" then "RESOLVED" else "FIRING" end)] \($alert)"
@@ -213,7 +216,10 @@ def unrecorded($inst; $now): $inst.recorded != true and $now - $inst.firedAt >= 
 
 def for_person($inst; $now):
   $inst.audience != "agents" or $inst.tellNow == true
-  or $now - $inst.firedAt >= $inst.tellPersonAfter or unrecorded($inst; $now);
+  or $now - $inst.firedAt >= $inst.tellPersonAfter or $inst.often != null or unrecorded($inst; $now);
+
+# Posted only because its row is missing from the store.
+def unshown($inst; $now): for_person($inst; $now) and (for_person($inst + {recorded: true}; $now) | not);
 
 def due_kind($inst; $now):
   if $inst.phase == "firing" and $inst.firingPostedAt == null then
@@ -224,14 +230,16 @@ def due_kind($inst; $now):
 
 def span: if . < 7200 then "\(. / 60 | floor) min" elif . < 172800 then "\(. / 3600 | floor) h" else "\(. / 86400 | floor) days" end;
 
+def clock: strftime("%H:%M UTC");
+
 # Why an alert for agents is posted to a person, for the text of the post.
 def late_text($due; $now):
   if $due[0].kind != "firing" or $due[0].inst.audience != "agents" then empty
+  elif ($due | length) == 1 and $due[0].inst.often != null and $now - $due[0].inst.firedAt < $due[0].inst.tellPersonAfter then
+    "It has begun \($due[0].inst.often.times) times since \($due[0].inst.often.since | clock)."
   else ($now - ([$due[].inst.firedAt] | min)) as $open
     | select($open >= 60)
     | (if ($due | length) > 1 then "The oldest" else "It" end) + " has stood open for \($open | span)."
-      + ( if any($due[].inst; unrecorded(.; $now) and .tellNow != true and $now - .firedAt < .tellPersonAfter)
-          then " The agents could not be told of it." else "" end )
   end;
 
 def post_for($id; $inst; $kind; $observations; $now):
@@ -280,6 +288,23 @@ def group_post($due; $now):
                  | map(select(. != "")) | join("\n") ),
       key: { kind: $first.kind, ids: [$due[].id] } };
 
+# One post for all alerts for agents whose rows are missing from the store.
+def unshown_post($due; $out):
+  ($due | length) as $count
+  | { title: "[FIRING] Alerts for agents (\($count))",
+      priority: (if any($due[].inst; .severity != "info") then "default" else "low" end),
+      message: ( [ ( if $out == null or ($out.to != null and $out.to < ([$due[].inst.firedAt] | min)) then "The store answers but does not show"
+                     elif $out.to == null then "The store has not answered since \($out.from | clock)"
+                     else "The store did not answer from \($out.from | clock) to \($out.to | clock)" end )
+                   + (if $out == null or ($out.to != null and $out.to < ([$due[].inst.firedAt] | min)) then " these alerts" else "" end)
+                   + ", so the agents were not told of them:" ]
+                 + [ $due[:group_shown][] | .inst
+                     | "\(.alert) \(subject): \(.value)" | gsub("\n"; " ")
+                     | if length > group_line then .[:group_line] + "…" else . end ]
+                 + (if $count > group_shown then ["and \($count - group_shown) more, on the dashboard \"Alerts\""] else [] end)
+                 | join("\n") ),
+      key: { kind: "firing", ids: [$due[].id] } };
+
 # The post that takes the place of one ntfy keeps refusing for itself. Its text
 # is fixed but for the rule's name, so nothing in it can be what ntfy refuses.
 def replacement_post($due):
@@ -289,12 +314,14 @@ def replacement_post($due):
       message: "The full text of this alert could not be sent. The dashboard \"Alerts\" shows what it is about.",
       key: { kind: $first.kind, ids: [$due[].id] } };
 
-def posts_of($due; $observations; $now):
-  [ $due | map(.replaced = (.inst.refused.kind == .kind and .inst.refused.times >= refused_enough))
+def posts_of($all; $observations; $out; $now):
+  [ $all[] | select(.kind == "firing" and .inst.refused == null and unshown(.inst; $now)) ] as $unshown
+  | [ (if $unshown == [] then empty else unshown_post($unshown; $out) end),
+      (($all - $unshown) | map(.replaced = (.inst.refused.kind == .kind and .inst.refused.times >= refused_enough))
     | group_by([.inst.alert, .kind, .replaced])[]
     | if .[0].replaced then replacement_post(.)
       elif length > group_above then group_post(.; $now)
-      else .[] | post_for(.id; .inst; .kind; $observations; $now) end ]
+      else .[] | post_for(.id; .inst; .kind; $observations; $now) end) ]
   | sort_by({ high: 0, default: 1, low: 2 }[.priority]);
 
 # One transition-file record. rule, instance and fired_at name the episode;
@@ -329,6 +356,11 @@ def transition($observations; $now; $rules):
   normalize_state
   | .firings |= map(select(.at > $now - budget_window))
   | .ended |= with_entries(select(.value.at >= $now - episode_gap))
+  | .begun |= with_entries(select(.value.times | length > 0) | select(.value.times[-1] >= $now - .value.within))
+  | .storeOut |= ( if store_failed($observations; "devloop") or ($observations | has("recorded") and .recorded == null)
+                   then (if . != null and .to == null then . else {from: $now, to: null} end)
+                   elif . != null and .to == null then .to = $now
+                   else . end )
   | . as $state
   | ( conditions($observations; $rules; $state.hosts; $state.instances; $now)
       | map({key: instance_id(.rule.alert; .labels), value: .}) | from_entries ) as $conds
@@ -351,7 +383,13 @@ def transition($observations; $now; $rules):
                      and (. as $i | ($i | label_key) as $key
                           | any(($observations.recorded // [])[]; .rule == $i.alert and .instance == $key and .ts >= $i.firedAt))
                   then .recorded = true else . end) end
-          end) ) as $instances
+          end) ) as $advanced
+  | ( reduce ( $ids[] | select($advanced[.].audience == "agents" and $advanced[.].phase == "firing"
+                               and ($state.instances[.].phase // null) != "firing") ) as $id ($state.begun;
+        $advanced[$id].tellPersonAfter as $within
+        | .[$id] = {within: $within, times: ([(.[$id].times // [])[] | select(. > $now - $within)] + [$now])}) ) as $begun
+  | ( reduce ( $ids[] | select($begun[.] != null and $begun[.].times[-1] == $now and ($begun[.].times | length) > often_above) ) as $id ($advanced;
+        .[$id].often = {times: ($begun[$id].times | length), since: $begun[$id].times[0]}) ) as $instances
   | [ $ids[] as $id
       | $state.instances[$id] as $prev
       | $instances[$id] as $cur
@@ -360,6 +398,7 @@ def transition($observations; $now; $rules):
         else empty end ] as $changes
   | ( $state
       | .instances = $instances
+      | .begun = $begun
       | reduce ($changes[] | select(.state == "resolved")) as $c (.; .ended[$c.id] =
           {at: $now, firedAt: $c.inst.firedAt, toldPersonAt: ($c.inst.toldPersonAt // $c.inst.firingPostedAt)})
       | .lastRun = $now
@@ -371,7 +410,7 @@ def transition($observations; $now; $rules):
                           | $instances[$id] as $inst
                           | select($inst != null)
                           | select(frozen($inst; $observations; $rules) | not)
-                          | {id: $id, inst: $inst, kind: due_kind($inst; $now)} ]; $observations; $now)
+                          | {id: $id, inst: $inst, kind: due_kind($inst; $now)} ]; $observations; $next.storeOut; $now)
                + budget_post($next; $observations; $now) ),
       events: [ $changes[] | event(.inst; .state; $now) ] };
 
@@ -393,7 +432,8 @@ def mark_posted($post):
       [ $post.key.ids[] as $id | .instances[$id] | select(. != null) ] as $told
       | reduce ($post.key.ids[] as $id | select(.instances[$id] != null) | $id) as $id (.;
           .instances[$id] |= (.firingPostedAt = (.firingPostedAt // $t) | .lastPostedAt = $t
-            | .toldPersonAt = (.toldPersonAt // .firingPostedAt) | del(.refused)))
+            | .toldPersonAt = (.toldPersonAt // .firingPostedAt) | del(.refused))
+          | del(.begun[$id]))
       | if $told == [] or $told[0].severity == "info" then .
         else .firings += [ {at: $t, alert: $told[0].alert,
                             host: ([$told[].labels.host_name // ""] | unique | if length == 1 then .[0] else "" end)} ] end
