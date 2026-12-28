@@ -520,7 +520,9 @@ let
             sent=1
             continue
           fi
-          printf 'fleet-alert: post failed (HTTP %s): %s\n' "''${status:-none}" "$title" >&2
+          # The rules' names and not the title, which holds labels.
+          names=$(jq -r '[.key.ids[] | . as $id | try fromjson[0] catch $id] | unique | join(", ")' <<< "$post")
+          printf 'fleet-alert: the post of %s failed (HTTP %s)\n' "$names" "''${status:-none}" >&2
           case "$status" in
             429)
               left=1

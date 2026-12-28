@@ -4895,6 +4895,8 @@
                 title = "HostOOMKill magnetite";
                 times = 1;
               };
+              logged = [ "fleet-alert: the post of HostOOMKill failed (HTTP 400)" ];
+              unlogged = [ "[FIRING]" ];
             };
         in
         {
@@ -4911,6 +4913,7 @@
                 refusing 3
                 // {
                   exit = 0;
+                  logged = [ ];
                   refuse = (refusing 3).refuse // {
                     times = 0;
                   };
@@ -6660,6 +6663,31 @@
           legs = [ wayLostLeg ];
           fails = m: [ (m.exited 4 0 1) ];
         };
+        # A refused post named by its title, which holds labels.
+        titlePrinted = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "titlePrinted"
+                "[.key.ids[] | . as $id | try fromjson[0] catch $id] | unique | join(\", \")"
+                ".title"
+                old.text;
+          });
+          config = realConfig;
+          legs = [
+            (
+              refusedPostLeg
+              // {
+                steps = lib.take 1 refusedPostLeg.steps;
+                expect = lib.take 1 refusedPostLeg.expect;
+                messages = [ ];
+              }
+            )
+          ];
+          fails = m: [
+            (m.unlogged 0 "fleet-alert: the post of HostOOMKill failed (HTTP 400)")
+            (m.printed 0 "[FIRING]")
+          ];
+        };
         # A refused post that ends the posting.
         refusedPostEnds = {
           evaluator = realEvaluator.overrideAttrs (old: {
@@ -7300,7 +7328,7 @@
       # are added for them rather than freed elsewhere, as they are for the
       # heartbeat's grace and its two mutants.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1135;
+      fixtureRunBudget = 1136;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;

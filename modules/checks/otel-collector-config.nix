@@ -192,7 +192,7 @@
         {
           name = "longer name";
           unit = "greptimedb-schema-planted";
-          last = "greptimedb-schema: planted";
+          last = "greptimedb-schema: a statement on the databases failed";
           sent = "";
         }
         {
@@ -203,9 +203,51 @@
         }
         {
           name = "long, with control characters";
+          unit = "zfs-set-root-nix-quota";
+          last = "cannot set property for 'zroot': \t${lib.concatStrings (lib.replicate 300 "é")}";
+          sent = "cannot set property for 'zroot': ${lib.concatStrings (lib.replicate 167 "é")}";
+        }
+        {
+          name = "rule's name";
+          unit = "fleet-alert";
+          last = "fleet-alert: the post of FilesystemFull, HostOOMKill failed (HTTP 400)";
+          sent = "fleet-alert: the post of FilesystemFull, HostOOMKill failed (HTTP 400)";
+        }
+        {
+          name = "title";
+          unit = "fleet-alert";
+          last = "fleet-alert: the post of [FIRING] HostOOMKill planted failed (HTTP 400)";
+          sent = "";
+        }
+        {
+          name = "signal";
+          unit = "fleet-alert";
+          last = "fleet-alert: HTTP 500 for the query of the signal planted";
+          sent = "";
+        }
+        {
+          name = "host label";
+          unit = "fleet-alert";
+          last = "fleet-alert: no attribution for host label planted";
+          sent = "";
+        }
+        {
+          name = "statement";
           unit = "greptimedb-schema";
-          last = "greptimedb-schema: \t${lib.concatStrings (lib.replicate 300 "é")}";
-          sent = "greptimedb-schema: ${lib.concatStrings (lib.replicate 181 "é")}";
+          last = "greptimedb-schema: the statement on devloop answered HTTP 400";
+          sent = "greptimedb-schema: the statement on devloop answered HTTP 400";
+        }
+        {
+          name = "store's address";
+          unit = "greptimedb-schema";
+          last = "greptimedb-schema: http://127.0.0.1:4000/health did not answer in 60 tries";
+          sent = "greptimedb-schema: http://127.0.0.1:4000/health did not answer in 60 tries";
+        }
+        {
+          name = "store's answer";
+          unit = "greptimedb-schema";
+          last = "greptimedb-schema: the statement on devloop answered HTTP 400 planted";
+          sent = "";
         }
       ];
       lineRehearsal =
@@ -241,7 +283,55 @@
           to = "'^(greptimedb-schema)'";
           fails = "longer name";
         };
+        openRule = {
+          from = "the post of [A-Z][A-Za-z0-9]*(, [A-Z][A-Za-z0-9]*)*";
+          to = "the post of .+";
+          fails = "title";
+        };
+        openStatus = {
+          from = "answered HTTP [0-9]{3}";
+          to = "answered HTTP .+";
+          fails = "store's answer";
+        };
       };
+      # The messages of a listed program, as its source writes them.
+      messagesIn =
+        prefix: source:
+        lib.unique (
+          map builtins.head (lib.filter lib.isList (builtins.split "${prefix}([^\"'\\\n]*)" source))
+        );
+      messageSources = {
+        fleet-alert = (self.lib.fleetAlertEvaluator pkgs { ntfySend = "ntfy-send"; }).text;
+        greptimedb-schema = builtins.readFile ../nixos/greptimedb.nix;
+      };
+      # The messages in a program that the list does not have, or in the list
+      # that the program does not have.
+      unclassified =
+        sources:
+        lib.concatMap (
+          entry:
+          let
+            printed = messagesIn entry.prefix sources.${entry.units};
+            known = lib.attrNames entry.lines ++ lib.attrNames entry.leftOut;
+          in
+          lib.subtractLists known printed ++ lib.subtractLists printed known
+        ) (lib.filter (entry: entry ? prefix) self.lib.observabilityNotifyLines);
+      classifiedMutants =
+        let
+          evaluatorPrints =
+            from: to:
+            messageSources
+            // {
+              fleet-alert = builtins.replaceStrings [ from ] [ to ] messageSources.fleet-alert;
+            };
+        in
+        {
+          titleInTheLine = evaluatorPrints "the post of %s failed (HTTP %s)" "post failed (HTTP %s): %s";
+          newLine = messageSources // {
+            greptimedb-schema = messageSources.greptimedb-schema + "echo \"greptimedb-schema: planted\"";
+          };
+          lineGone = evaluatorPrints "fleet-alert: the transition file" "the transition file";
+        };
       notifierRehearsal =
         pkgs.runCommand "observability-notify-rehearsal"
           {
@@ -1353,6 +1443,15 @@
               ) self.lib.observabilityNotifyLines
             )
           )
+          (check
+            "a message of fleet-alert or greptimedb-schema is neither allowed nor left out in flake.lib.observabilityNotifyLines, or the list has one that the program lacks: ${toString (unclassified messageSources)}"
+            (unclassified messageSources == [ ])
+          )
+          (check "a mutant of the messages in flake.lib.observabilityNotifyLines is accepted: ${
+            toString (
+              lib.attrNames (lib.filterAttrs (_: sources: unclassified sources == [ ]) classifiedMutants)
+            )
+          }" (lib.all (sources: unclassified sources != [ ]) (lib.attrValues classifiedMutants)))
           (check "R3.1: a named unit is not wired to the notifier" (lib.all unitWired i.notifyUnits))
           (check "R3.1: a notified unit lacks the start-time RESOLVED hook sharing its stop hook's script" (
             lib.all startResolves i.notifyUnits
