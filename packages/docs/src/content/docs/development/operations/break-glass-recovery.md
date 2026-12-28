@@ -42,7 +42,7 @@ It uses the login key as it is, and needs no root key.
 The system is evaluated on the Mac and built on the server.
 
 A minute after the switch, the command looks at the server and compares it with its state before the repair: a unit that had failed already does not count.
-When something new fails, the server returns to its previous system at once; when it takes no new login, it returns by itself after 5 minutes.
+When something new fails, the server returns to its previous system at once; when it takes no new login, it returns by itself 5 minutes after the switch has ended.
 The server's own check of a release asks more: there, a failed activation step, a stopped telemetry collector, or a forge or cache that does not answer rejects the release too.
 
 Afterwards the server takes no release for 72 hours, and a post on `fleet-alerts` says so.

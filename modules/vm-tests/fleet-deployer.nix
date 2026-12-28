@@ -231,7 +231,7 @@
                     # outlasts a whole deploy holding the host lock, so the
                     # serialisation case's queued request is not busy. The
                     # watcher rolls back no sooner than confirmWindow after
-                    # the relink. A deploy that cuts SSH has its probe fail
+                    # the switch ended, which is after the relink. A deploy that cuts SSH has its probe fail
                     # at most 10 s after the cut (last poll 4 s, settle 1 s,
                     # probeTimeout 5 s), and the cut follows the relink by
                     # the firewall reload. confirmWindow therefore exceeds

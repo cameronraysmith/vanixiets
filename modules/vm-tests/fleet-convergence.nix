@@ -1153,7 +1153,7 @@ in
                 rejected = [l for l in kind("rejected") if l["commit"] == mw]
                 assert len(rejected) == 1 and rejected[0]["reason"].startswith("not confirmed within"), rejected
 
-            with subtest("a release that arrives while the watcher is armed for another is judged by itself, and its switch, slower than the confirmation window, is returned from once it has ended"):
+            with subtest("a release that arrives while the watcher is armed for another is judged by itself, and its window begins only when its switch, slower than the window, has ended"):
                 hold_back("systemd-run", "[[ $* == *fleet-deploy-watch-* ]]")
                 overtaken = main_commit("overtaken", systems["v2"])
                 advance(overtaken)
@@ -1171,14 +1171,14 @@ in
                 await_current(slow["out"], timeout=60)
                 target.succeed(f"grep -q 'comin did not take generation {first}, since another one is pending by now' /var/log/fleet-converge-gate.log")
                 assert not any(l.get("commit") == overtaken for l in record()), record()
-                # The window ends, and with it the release, while the switch runs.
-                target.wait_until_succeeds(
-                    f"jq -e -s 'any(.[]; .kind == \"rejected\" and .commit == \"{ms}\")' /var/log/deploy-record.jsonl",
-                    timeout=60,
-                )
-                assert target.succeed("systemctl show -P ActiveState slow.service").strip() == "activating"
+                hold_back("fleet-deploy-watch", "[[ $1 == --confirm ]]")
+                # The unit runs for 40 s, longer than the window of 30 s.
+                target.wait_until_succeeds("test \"$(systemctl show -P ActiveState slow.service)\" = active", timeout=60)
+                assert not any(l["commit"] == ms for l in kind("rejected")), kind("rejected")
                 assert current() == slow["out"]
+                target.wait_until_succeeds("test -e /run/held-back", timeout=60)
                 await_current(restored["out"], timeout=90)
+                let_through("fleet-deploy-watch")
                 await_watcher_end()
                 target.succeed("rm /var/lib/slow")
                 target.wait_until_succeeds("comin status --json | jq -e '.deployer.is_deploying | not'", timeout=60)
