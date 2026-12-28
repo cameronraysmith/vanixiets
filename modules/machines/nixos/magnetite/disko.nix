@@ -129,12 +129,8 @@
               };
               mountpoint = "/var/lib/omnigraph";
             };
-            # Dedicated dataset for docker graphroot to use the native ZFS
-            # storage driver (docker's overlay2 does not layer cleanly on ZFS,
-            # and /var/lib/docker must be its own dataset for the zfs driver).
-            # Coexists with zroot/root/podman; disjoint mountpoints. quota, not
-            # refquota: it counts the driver's per-layer child datasets; see
-            # zfs-set-root-docker-quota in default.nix.
+            # What the removed Docker daemon stored. No service uses it; it stays
+            # declared and mounted, so that removing the daemon changes no data.
             "root/docker" = {
               type = "zfs_fs";
               options = {

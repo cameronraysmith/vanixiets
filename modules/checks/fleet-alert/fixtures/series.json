@@ -26,7 +26,7 @@
     "ZfsPoolCapacityCritical": { "host_name": "magnetite", "zpool": "zroot" },
     "ZfsDatasetQuotaFilling": {
       "host_name": "magnetite",
-      "dataset": "zroot/root/docker"
+      "dataset": "zroot/root/podman"
     },
     "NvmeCriticalWarning": {
       "__name__": "smartctl_device_critical_warning_total",

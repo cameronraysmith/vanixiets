@@ -53,7 +53,6 @@ in
         sso-gateway
         perses
         podman
-        docker
         kanidm
         matrix
         omnigraph

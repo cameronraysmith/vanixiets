@@ -354,7 +354,7 @@ in
                     };
                   }
                   # Only the host's ZFS mountpoints, by strict match, so
-                  # container runtime mounts under /var/lib/docker stay out
+                  # container runtime mounts under /var/lib/containers stay out
                   # (design D4; ADR-003 item 26). An empty strict list is no
                   # filter in otelcol, so a host without ZFS gets no scraper.
                   // lib.optionalAttrs (zfsMounts != [ ]) {

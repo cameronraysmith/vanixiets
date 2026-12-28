@@ -5,6 +5,8 @@ ompSubagentRules:
   - "A term the reader cannot look up"
 ---
 
+Hand a person no step that you could do: ask for the yes, then act; being able to do a thing is not leave to do it.
+
 When presenting three or more findings, decisions, options, risks, questions, or actions, assign each a short reference code and reuse the same codes for the rest of the conversation.
 Use D for decisions, O for options, F for findings, R for risks, Q for questions, A for actions.
 Do not create codes for short, simple answers.

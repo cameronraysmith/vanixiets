@@ -7,7 +7,7 @@
 | cinnabar | nixos | hermes-agent/default, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/controller | matrix, ntfy | vanixiets (peer), zerotier (controller) |
 | electrum | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
 | galena | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
-| magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | gitea, gitea-mq, greptimedb, kanidm, matrix, coturn, livekit, niks3, nixbot, omnigent, omnigraph, perses, rauthy, renovate | vanixiets (peer), zerotier (peer) |
+| magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | gitea, gitea-mq, greptimedb, kanidm, matrix, livekit, niks3, nixbot, omnigent, omnigraph, perses, rauthy, renovate | vanixiets (peer), zerotier (peer) |
 | pyrite | nixos | iroh/server, nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigraph-access/client, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, wifi/default, zerotier/peer | multicast-dns | vanixiets (peer), zerotier (peer) |
 | rosegold | darwin | nix-builders/builder, omnigraph-access/client, otel-collector/agent, user-cameron/default, vanixiets/peer | — | vanixiets (peer), zerotier (external) |
 | scheelite | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
@@ -56,7 +56,6 @@ Service roles held by every host: emergency-access/default.
 | magnetite | gitea-mq | 80, 443 | — | — | — |
 | magnetite | kanidm | 80, 443 | — | — | — |
 | magnetite | matrix | 80, 443 | — | — | — |
-| magnetite | coturn | 3478, 5349 | 3478, 5349 | 49152-49999 | — |
 | magnetite | livekit | 7880 | — | 50000-51000 | — |
 | magnetite | niks3 | 80, 443 | — | — | — |
 | magnetite | nixbot | 80, 443 | — | — | — |
