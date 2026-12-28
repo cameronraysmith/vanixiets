@@ -14,8 +14,13 @@ else
     pname = "radicle-desktop";
     inherit (srcs) version;
 
+    # Radicle's own release. Its file name is the same in every version, so the
+    # version goes into the store name: a new version with the old hash then
+    # fails instead of reusing the old file.
     src = fetchurl {
-      inherit (srcs) url hash;
+      name = "radicle-desktop-${srcs.version}-aarch64.dmg";
+      url = "https://files.radicle.dev/releases/radicle-desktop/${srcs.version}/radicle-desktop-aarch64.dmg";
+      inherit (srcs) hash;
     };
 
     nativeBuildInputs = [ undmg ];

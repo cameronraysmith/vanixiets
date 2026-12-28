@@ -50,13 +50,12 @@
       "depNameTemplate": "NixOS/nix-installer"
     },
     {
-      "description": "Radicle Desktop on macOS comes from a mirror without a release per version, so its newest version is the one nixpkgs has.",
+      "description": "Radicle Desktop on macOS: the custom datasource radicle-desktop names the newest version. An update changes only the version, and the build fails until the hash is changed by hand.",
       "customType": "regex",
       "managerFilePatterns": ["pkgs/by-name/radicle-desktop/srcs.json"],
       "matchStrings": ["\"version\": \"(?<currentValue>[^\"]+)\""],
-      "datasourceTemplate": "repology",
-      "depNameTemplate": "radicle-desktop",
-      "packageNameTemplate": "nix_unstable/radicle-desktop"
+      "datasourceTemplate": "custom.radicle-desktop",
+      "depNameTemplate": "radicle-desktop"
     },
     {
       "description": "One dependency per package pin (openspec automate-package-version-bumps design D6): depName is the pin's name and its source tag selects the datasource. githubRelease reads github-releases for owner/repo with an extractVersion built from tagTemplate, its literal text regex-escaped and {version} as the version group; npm and pypi read their registries; vendorJson and vendorText read the custom datasource named custom.<name>, and a vendorText pin's regex is its extractVersion; gitCommit reads git-refs on its branch with the pin's version, which is the commit, as currentDigest, so a digest update rewrites the field realizedVersion is checked against. currentValue is the pin's version, or a gitCommit pin's branch. Only a file directly in a package's directory is a pin: the realizer's test fixtures and the prose gate's shared copy, which has a pin.json of another form, lie deeper.",
@@ -89,6 +88,12 @@
       "description": "impressive's vendorText source: the url of pkgs/by-name/impressive/pin.json, SourceForge's RSS listing of /Impressive, one <link> per line; the pin's regex is applied as extractVersion by the jsonata manager.",
       "defaultRegistryUrlTemplate": "https://sourceforge.net/projects/impressive/rss?path=/Impressive",
       "format": "plain"
+    },
+    "radicle-desktop": {
+      "description": "Radicle's own record of its newest desktop release, whose version is the name of that release's folder on files.radicle.dev.",
+      "defaultRegistryUrlTemplate": "https://files.radicle.dev/releases/radicle-desktop/latest/latest.json",
+      "format": "json",
+      "transformTemplates": ["{\"releases\": [{\"version\": version}]}"]
     },
     "stencil-tern": {
       "description": "stencil-tern's vendorJson source: the url of pkgs/by-name/stencil-tern/pin.json, Stencil's record of Tern's newest Linux build, whose pointer /build/version is the bare version the pin holds.",
