@@ -1,8 +1,9 @@
 # shellcheck shell=bash
-# Hook: Gate mutating HTTP requests
+# Hook: Gate mutating HTTP requests.
 # Every curl or wget command that mutates (a POST, PUT, DELETE or PATCH method,
 # data, a form, an upload, --json, or one of these flags inside a short-option
-# cluster such as -sd) asks, whatever its host; one that does not is allowed.
+# cluster such as -sd) asks, whatever its host. A curl or wget command that does
+# not mutate is allowed.
 # curl and wget are matched as words anywhere in the command, so xargs, loops
 # and environment-assignment prefixes reach the gate; a mention of either word
 # beside a mutating flag over-asks rather than slips through.

@@ -2,9 +2,9 @@
 # uid comparison (home-manager-integration.uidPreflight,
 # modules/system/home-manager-integration.nix) passes when every recorded
 # account (home-manager-integration.recordedUids: the attachments and the
-# test accounts) has its recorded uid or is absent, and fails naming the
-# account when one has its recorded uid + 1; each recorded account is the
-# mismatched one in turn. A stub `id` first on PATH stands in for macOS's
+# test accounts) has its recorded uid or is absent. The comparison fails, naming
+# the account, when one account has its recorded uid + 1; each recorded account
+# is the mismatched one in turn. A stub `id` first on PATH stands in for macOS's
 # Directory Services lookup, so this shows how the rendered text behaves, not
 # any Mac's accounts.
 #

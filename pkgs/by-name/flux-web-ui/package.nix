@@ -16,7 +16,7 @@
 # modified version and has nothing to offer. A patch here would make it one:
 # the page then needs a visible link to the patched source.
 #
-# Moved together with the operator's image, and otherwise not: modules/README.md,
+# Moved with flux-operator's image, and otherwise not: modules/clusters/README.md,
 # the paragraph that begins "To move Flux".
 # update: nix run .#realize-pin -- flux-web-ui <version>
 {

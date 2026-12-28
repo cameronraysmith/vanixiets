@@ -30,7 +30,9 @@ From darwin, `just check-fast auto off x86_64-linux` routes the build to magneti
 ## Rehearsals
 
 An effect contains no behaviour of its own: it is a data entry in `vanixiets.effects` that names a program and its triggers, and the effects interpreter generates the glue that runs it.
-The effects run only on pushes to `main` or, for the effects' pull request triggers, on a pull request event evaluated from `main`, and the `main` triggers hold deploy secrets, so pull requests validate them through hermetic checks that run the real programs and the generated glue against stubs:
+The effects run only on pushes to `main` or, for the effects' pull request triggers, on a pull request event evaluated from `main`.
+The `main` triggers also hold deploy secrets.
+For these two reasons, pull requests validate the effects through hermetic checks that run the real programs and the generated glue against stubs:
 
 | Check | Program under test | Stubs |
 |-------|--------------------|-------|
@@ -63,7 +65,7 @@ nix build -L .#checks.x86_64-linux.<name>
 # Every check for the current system
 just check-fast
 
-# Full nix flake check, including VM tests
+# Full nix flake check (the VM tests are under vmTests and are not part of it)
 just nix check
 ```
 

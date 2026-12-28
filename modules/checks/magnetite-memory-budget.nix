@@ -1,12 +1,17 @@
 # Behavioural check of magnetite's memory-budget probe (CAM-111 design D11):
 # given systemctl show output recorded on magnetite on 2026-11-18, with two
-# blocks edited (gitea-mq.service's MemoryCurrent as [not set], and one block
-# named postgresqlBackup-gitea.service and marked deactivating while systemd
-# still reports its memory), zram0's mm_stat, and user.slice's memory.events
+# blocks edited, the probe writes exactly
+# ./magnetite-memory-budget/expected.prom. One edited block has
+# gitea-mq.service's MemoryCurrent as [not set]. The other is named
+# postgresqlBackup-gitea.service and marked deactivating while systemd still
+# reports its memory. The probe's other two inputs are zram0's mm_stat and
+# user.slice's memory.events. The memory.events file was
 # recorded on 2026-11-19 with its `high` count edited from 0 to 1273, the
-# probe writes exactly ./magnetite-memory-budget/expected.prom: both values
-# of each active unit that has them, the owner's unit under its alias,
-# nothing for a unit that is not active or a [not set] value, zram's three
+# count that expected.prom holds.
+#
+# expected.prom holds both values of each active unit that has them, the
+# owner's unit under its alias, and nothing for a unit that is not active or a
+# [not set] value. It also holds zram's three
 # sizes, and user.slice's `high` count and no other event (design D14).
 # Defined for x86_64-linux only: the evaluation host is x86_64-linux.
 { config, ... }:

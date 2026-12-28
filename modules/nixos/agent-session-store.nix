@@ -1,9 +1,9 @@
 # agent.session_event at the telemetry store (agent-session-telemetry design
 # D5): its CREATE TABLE statement and its version-2 ingest pipeline
-# `agent_session_event`, rendered by flake.lib.greptimedbLogTable from
-# flake.lib.otelCollectorSchema.agentSession and handed to greptimedb-schema
-# (modules/nixos/greptimedb.nix), which creates the table before the
-# collector writes and uploads the pipeline to
+# `agent_session_event`. flake.lib.greptimedbLogTable renders both from
+# flake.lib.otelCollectorSchema.agentSession, and greptimedb-schema
+# (modules/nixos/greptimedb.nix) receives them. That unit creates the table
+# before the collector writes, and uploads the pipeline to
 # /v1/pipelines/agent_session_event?db=agent. The pipeline starts from an
 # empty object and returns null for an event off the allow-list, so the
 # store keeps the column set closed behind the collector's filters. The
@@ -45,9 +45,9 @@ let
   # agent.agent_span and its two lookup tables (design D13): GreptimeDB
   # 1.2.1's own greptime_trace_v1 schema, as the store writes it when it
   # creates the tables on insert (GreptimeTeam/greptimedb@v1.2.1:
-  # src/servers/src/otlp/trace/v1.rs:48-95, :551; src/operator/src/insert.rs:686-790),
-  # with one column per allow-listed key and full-text indexes on the
-  # content columns. The ingress writes with auto_create_table=false, so a
+  # src/servers/src/otlp/trace/v1.rs:48-95, :551; src/operator/src/insert.rs:686-790).
+  # The table agent_span has one column per allow-listed key, and full-text indexes
+  # on the content columns. The ingress writes with auto_create_table=false, so a
   # key off the list is refused rather than added as a column; there is no
   # PARTITION ON (one region, standalone) and no ttl (agent's 30 d applies).
   spans = agentSession.spans;
@@ -114,12 +114,12 @@ let
         "'greptime.semantic.trace.conventions' = 'unknown'"
         "table_data_model = 'greptime_trace_v1'"
       ];
-  # CREATE TABLE IF NOT EXISTS changes nothing once the table exists, so
-  # each span key's and resource key's column is also added to an existing
+  # CREATE TABLE IF NOT EXISTS changes nothing once the table exists. Each
+  # span key's and resource key's column is therefore also added to an existing
   # table, and each content column's index set, every run (design D15;
   # darwin-agent-session-telemetry design D15): ADD COLUMN IF NOT EXISTS
-  # does nothing to a column that is there, and SET FULLTEXT INDEX rewrites
-  # the same options. 1.2.1 takes no index inside ADD COLUMN
+  # does nothing to a column that exists. SET FULLTEXT INDEX rewrites the same
+  # options. 1.2.1 takes no index inside ADD COLUMN
   # (src/sql/src/parsers/alter_parser.rs:697-724 parses a plain column
   # definition), hence the second statement. A table created by an older
   # generation thus ends with the columns and indexes a new one has.

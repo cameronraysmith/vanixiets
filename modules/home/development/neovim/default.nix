@@ -50,20 +50,14 @@
               mini-surround.enable = true;
               yanky.enable = true;
             };
-            # TODO: Re-enable DAP when vscode-js-debug builds with clang 21.x
-            # Disabled due to build failure in vscode-js-debug 1.104.0:
-            # - Transitive dependency: vscode-js-debug -> microtime -> node-addon-api
-            # - Error: enum cast of -1 to napi_typedarray_type is outside valid range [0,15]
-            # - Clang 21.x rejects: static_cast<napi_typedarray_type>(-1) in napi.h:806
-            # Check status:
-            # - nixpkgs: pkgs/by-name/vs/vscode-js-debug/package.nix
-            # - upstream: https://github.com/nodejs/node-addon-api/blob/main/napi.h#L806
-            dap.core.enable = false;
+            dap.core.enable = true;
             editor.snacks-picker.enable = true;
             lang = {
-              # TODO: Re-enable astro when Mason path lookup can be bypassed
-              # Disabled due to "Mason package path not found for astro-language-server"
-              # LazyVim.get_pkg_path() checks Mason directories even with Mason disabled
+              # Held back: LazyVim looks for astro-language-server only among
+              # Mason's packages, even with Mason off, and fails to find it.
+              # Open: whether LazyVim.get_pkg_path() still does.
+              # Next: switch it on, build checks.x86_64-linux.lazyvim-startup
+              # and open an .astro file.
               astro.enable = false;
               go.enable = true;
               json.enable = true;

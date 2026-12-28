@@ -1,6 +1,6 @@
 # checks.x86_64-linux.ssh-pq-kex: the judge of flake.lib.sshPqKexProblems
 # (modules/home/core/ssh.nix), which every home asserts, accepts the
-# post-quantum KexAlgorithms only with a client version of 9.9 or later, and
+# post-quantum KexAlgorithms only with a client version of 9.9 or later. It
 # finds exactly one problem in each mutant: the setting with no recorded
 # version, with 9.8p1, and moved out of `Host *`. The fixtures are literals,
 # so the check runs on x86_64-linux only.

@@ -36,7 +36,7 @@ The types are checked by basedpyright in strict mode, and at run time by `@beart
 The first law is claimed for one schema at a time, because a store need not keep every Arrow type: Lance 15 returns `string_view` as `string`, and refuses `list_view`.
 
 ```python
-# CORRECT: Arrow streams checked against a pinned schema; address a pure function.
+# Shows two things: Arrow streams checked against a pinned schema, and an address that is a pure function.
 from collections.abc import Mapping
 from typing import NewType
 from urllib.parse import quote
@@ -105,6 +105,7 @@ class LanceIOManager(dg.IOManager):
 - `overwrite` replaces the content of one key and partition.
   Lance keeps the earlier version until a clean-up removes it, so tag a version that must survive.
   In a store without versions, write to a new place and switch over only when the write is complete.
+  This manager keeps neither the law of retry nor a ledger: a repeated write replaces what is there, and a reader gets the newest version; [04-durable-workflows-and-ledger.md](04-durable-workflows-and-ledger.md), "Rules for the steps", has the rules for both.
 - How much memory a write takes depends on how the result is handed over: `preferences-data-modeling`, `references/datafusion-polars-lance.md`, "Writing results into Lance".
 
 ### Testing the laws
@@ -204,8 +205,8 @@ Both are correct only under laws, so test them with generated values (`executabl
 
 - **Associative, with a neutral element**: work may be regrouped, and an empty partition changes nothing.
 - **Commutative as well**: partitions may arrive in any order.
-- **A fold over two parts equals the fold over the whole**: a run may continue from a checkpoint.
-- **Repeating a partition replaces it and does not add it again**, because runs are retried.
+- **A fold over two parts equals the fold over the whole**: a run may continue from a checkpoint, which is the law of change below for data that is only added. Where the two parts are folded apart and then merged, it is the law of parts, stated in `preferences-theoretical-foundations`, rules 3 and 4.
+- **Repeating a partition replaces it and does not add it again**, because runs are retried. That covers a repeat that follows at once; a late one, after newer data has replaced the partition, is refused by its key, as the law of retry demands (`preferences-distributed-systems`, "Repeated messages").
 
 ```python
 @given(partials, partials, partials)
@@ -216,3 +217,9 @@ def test_merge_associative(a, b, c) -> None:
 Sums of floats are not associative in the last digits, so their order shows: compare them with a tolerance, or add integers or fixed-point decimals.
 Then break `merge` on purpose once, and see the test fail.
 The same laws apply to combining the definitions that several asset factories return.
+
+These laws cover data that is only added.
+In general, an update may stand for the full computation when it gives the same result, which is the law of change (L7 in `refinement-driven-development`, `references/the-laws.md`): `f (x + Δ) = f x + f_Δ (x, Δ)`, where `Δ` is the change to the input and `f_Δ` computes the change to the result.
+Recompute by default, and update only where recomputing is too slow.
+A change that alters or removes rows needs values that can be subtracted: counts and sums can, with removed rows counted as negative, while a minimum or a maximum cannot unless more than the result is kept. A maximum per sensor and day is an example: when the day's highest reading is removed, the new maximum is found only among the day's other readings.
+Test the update against the full computation on generated changes, removals included.

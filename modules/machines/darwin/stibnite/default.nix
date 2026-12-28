@@ -101,9 +101,9 @@ in
       users.knownUsers = [ "omnigent-cameron" ];
 
       # Remote builders, both directions, come from the nix-builders clan
-      # service (modules/clan/inventory/services/nix-builders.nix): stibnite
+      # service (modules/clan/inventory/services/nix-builders.nix). stibnite
       # dispatches native x86_64-linux work to magnetite and x86_64-linux kvm
-      # work to pyrite, the fleet's only /dev/kvm, and serves aarch64-darwin
+      # work to pyrite, the fleet's only /dev/kvm. stibnite serves aarch64-darwin
       # builds to magnetite and pyrite through nix-grpc-daemon, on battery or AC.
       # aarch64-linux work goes to a VM on this Mac, booted per build
       # (modules/darwin/linux-builder.nix); neither magnetite nor pyrite is

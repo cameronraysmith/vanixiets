@@ -1,11 +1,11 @@
 # The zenBrowserObligations judge (home/zen-browser/obligations.nix) accepts
 # a Linux and a Mac fixture whose one attached person, raquel with an empty
-# Zen record, takes the aspect through flake.attachmentFieldParts, and a pair
-# whose overrides change a baseline pref; it finds exactly one problem, of its
-# own kind, in each mutant. Each fixture is a standalone home, evaluated and
-# never built, beside the host facts the judge reads; the mutants change the
-# home through a module of their own, or through the pair's overrides where
-# the clause concerns what a pair may not change either.
+# Zen record, takes the aspect through flake.attachmentFieldParts. It also
+# accepts a pair whose overrides change a baseline pref, and finds exactly one
+# problem, of its own kind, in each mutant. Each fixture is a standalone home,
+# evaluated and never built, beside the host facts the judge reads. The mutants
+# change the home through a module of their own, or through the pair's overrides
+# where the clause concerns what a pair may not change either.
 {
   self,
   inputs,

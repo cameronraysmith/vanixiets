@@ -57,10 +57,10 @@ Notes on each step:
   Deliver the raw reset URL through Signal, iMessage, an in-person QR scan, or encrypted email.
   Enclosing it in an encrypted, one-time `https://yopass.se` share is also accepted practice; give the intended recipient the share link and do not record either bearer link in logs or tickets.
   Do not send the raw reset URL through plain SMS, plain email, Slack, Discord, or another logged channel.
-  The default reset-token TTL is 3600 seconds; for a longer window pass seconds explicitly, for example `kanidm person credential create-reset-token <user> 86400` for 24 hours.
+  The reset token is valid for 3600 seconds by default; for a longer window pass `--ttl` with the seconds, for example `--ttl 86400` for 24 hours, which is the most the server grants.
   The wrapper does not extend the Kanidm token's expiry, and the recipient must redeem the reset URL before it expires.
-- The user opens the URL in their own browser and registers a passkey. The household policy is passkey-only for kanidm credentials — passkeys are phishing-resistant and WebAuthn is broadly supported on modern devices. If a password recovery rail is ever needed, the admin uses the `kanidmd recover-account` disaster-recovery path described in the next section rather than provisioning a per-user password.
-- `group add-members matrix_users` is what actually grants the new user matrix scope. Without it, the OIDC SSO flow from synapse to kanidm completes the user authentication but kanidm denies the OAuth2 scope request — the user sees an "Access Denied" page with an Operation ID. Group membership is managed operationally rather than declaratively because per-user declarative entries are destructive on re-provision (see the "Why operational, not declarative" section below).
+- The user opens the URL in their own browser and registers a passkey. The household policy is passkey-only for kanidm credentials, because passkeys are phishing-resistant and WebAuthn is broadly supported on modern devices. If a password recovery rail is ever needed, the admin uses the `kanidmd recover-account` disaster-recovery path described in the next section rather than provisioning a per-user password.
+- `group add-members matrix_users` is what actually grants the new user matrix scope. Without it, the OIDC SSO flow from synapse to kanidm completes the user authentication, but kanidm denies the OAuth2 scope request, and the user sees an "Access Denied" page with an Operation ID. Group membership is managed operationally rather than declaratively because per-user declarative entries are destructive on re-provision (see the "Why operational, not declarative" section below).
 
 ### Verification
 
@@ -71,7 +71,7 @@ A successful sign-in confirms the full chain: passkey registration, OIDC discove
 
 The recovery path when a user has lost their passkey, their reset-token URL has expired, and they have no other credentials registered.
 
-Preferred path — issue a fresh reset-token URL:
+The preferred path is to issue a fresh reset-token URL:
 
 ```bash
 ssh magnetite.vanixiets.internal
@@ -81,19 +81,20 @@ nix develop -c kanidm person credential create-reset-token <user>
 
 Hand the URL to the user via a secure channel.
 The user re-registers a passkey on their device.
-This is the preferred recovery flow because it preserves the privacy property — the admin never sees the user's credential.
+This is the preferred recovery flow because it preserves the privacy property: the admin never sees the user's credential.
 
-Disaster-recovery path — `kanidmd recover-account`:
+The disaster-recovery path is `kanidmd recover-account`:
 
 ```bash
 ssh magnetite.vanixiets.internal
-sudo /run/current-system/sw/bin/kanidmd recover-account <user>
+# The path of kanidmd is taken from the service.
+sudo "$(systemctl cat kanidm | sed -n 's|^ExecStart=\(/[^ ]*/kanidmd\) .*|\1|p')" recover-account -c /etc/kanidm/server.toml <user>
 # Outputs a one-time recovery password. Hand to the user via a secure channel.
 ```
 
 The `recover-account` subcommand of the `kanidmd` server binary (note: server binary, not the `kanidm` client) bypasses normal authentication and is the disaster-recovery path.
 It works even when the kanidm CLI auth itself is broken.
-Use this only when the user cannot get a fresh reset-token URL through the normal admin flow above — for example, if the `idm_admin` credentials themselves are unavailable.
+Use this only when the user cannot get a fresh reset-token URL through the normal admin flow above, for example if the `idm_admin` credentials themselves are unavailable.
 
 Cross-reference: the household onboarding policy is passkey-only with no per-user kanidm password.
 Recovery happens via admin-side intervention, not via a user-controlled password rail.
@@ -176,7 +177,8 @@ matrix_users = {
 };
 ```
 
-This stub satisfies the nixpkgs referential-integrity assertion — the group must exist in the entity set for the synapse OAuth2 RS's `scopeMaps.matrix_users` reference — without requiring per-user declarative `provision.persons.<name>` entries.
+The nixpkgs referential-integrity assertion requires the group to exist in the entity set for the synapse OAuth2 RS's `scopeMaps.matrix_users` reference.
+This stub satisfies the assertion without requiring per-user declarative `provision.persons.<name>` entries.
 Per-user declarative entries are destructive on re-provision: `provision.persons.*` overwrites existing identities on each deploy.
 The `overwriteMembers = false` setting means operationally-added members persist across nix deploys; the declarative empty `members` list does not clobber the live state.
 
@@ -186,7 +188,7 @@ Reference: `modules/nixos/kanidm.nix` for the declarations.
 
 Matrix-synapse's legacy username-plus-password login rail is phased out via `password_config.enabled = false`.
 Once it is disabled, all matrix logins must go through SSO.
-This is distinct from kanidm-side credentials — kanidm always handles authentication via passkey (or any other credential the user registered).
+This is distinct from kanidm-side credentials: kanidm always handles authentication via passkey (or any other credential the user registered).
 The matrix-side password rail closure does not affect kanidm credential management procedures documented above.
 During the transition both rails operate concurrently for a bounded window, with the password rail disabled only once SSO is confirmed end-to-end.
 

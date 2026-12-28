@@ -113,12 +113,12 @@
 
       # R2 bucket for nightly PostgreSQL backups (openspec change
       # back-up-postgresql-off-host, design D6, D7, D9): one restic repository
-      # per host under the host's name, written by restic-backups-postgresql
-      # (modules/nixos/postgresql-backup.nix, flake.lib.postgresqlBackup.bucket)
-      # with a token scoped to this bucket alone, minted by hand. restic owns
-      # every deletion in it through its prune, and deleting a pack behind
-      # restic's back corrupts the repository, so no lifecycle rule that
-      # deletes objects by age may be added here.
+      # per host under the host's name. Each is written by
+      # restic-backups-postgresql (modules/nixos/postgresql-backup.nix,
+      # flake.lib.postgresqlBackup.bucket) with a token scoped to this bucket
+      # alone, minted by hand. restic owns every deletion in it through its
+      # prune, and deleting a pack behind restic's back corrupts the repository,
+      # so no lifecycle rule that deletes objects by age may be added here.
       resource.cloudflare_r2_bucket.sciexp-postgresql-backup = {
         account_id = config.data.cloudflare_zone.scientistexperience "account.id";
         name = "sciexp-postgresql-backup";
@@ -128,7 +128,7 @@
 
       # R2 bucket for nightly backups of local omnigraph roots (openspec
       # change serve-omnigraph-from-local-disk, design D5): one restic
-      # repository per host under the host's name, written by
+      # repository per host under the host's name. Each is written by
       # restic-backups-omnigraph (modules/nixos/omnigraph-backup.nix,
       # flake.lib.omnigraphBackup.bucket) with a token scoped to this bucket
       # alone, minted by hand. restic owns every deletion in it through its

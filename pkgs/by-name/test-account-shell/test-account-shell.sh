@@ -2,9 +2,10 @@
 #
 # A shell for a test account (flake.lib.testAccounts) under a cleared
 # environment with macOS's own PATH and the upstream Nix installer's profile
-# script, sourced by a zsh -f, in place of the global zsh start-up files; the
-# zsh -d it then starts runs the account's own start-up files once. --report
-# prints every flake.lib.testAccountConfounders entry with its probe's output.
+# script, sourced by a zsh -f, in place of the global zsh start-up files. The
+# zsh -d that this zsh -f then starts runs the account's own start-up files
+# once. --report prints every flake.lib.testAccountConfounders entry with its
+# probe's output.
 # package.nix sets $records and $confounders, JSON files, above this text.
 
 usage() {

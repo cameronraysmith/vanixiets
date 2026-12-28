@@ -7,7 +7,7 @@ The files are read as text and parsed; nothing is decrypted.
 
 Usage: legacy_leaves.py <root> <ids.json> <findings.json>
 Prints every live problem, the evaluation's findings first and then the
-legacy files', followed by the fixture cases, and exits 1 on any live
+legacy files', followed by the fixture cases. Exits 1 on any live
 problem or any fixture case whose problem count differs from the expected one.
 """
 
@@ -110,10 +110,10 @@ CASES = {
     "leafWithoutEntry": (with_new_key(FIXTURE), FIXTURE_IDS, 1),
     "entryNamingNoLeaf": (FIXTURE, FIXTURE_IDS + ["legacy:secrets/flat.yaml#gone"], 1),
     "entryNamingNoFile": (FIXTURE, FIXTURE_IDS + ["legacy:secrets/absent.yaml#token"], 1),
-    # The inserted element, holding only a name, takes index 0: the entries
-    # for the old first element's labels and password name nothing, and its
-    # labels and password, now at index 1, and the old second name, now at
-    # index 2, have no entry.
+    # The inserted element, holding only a name, takes index 0. The entries
+    # for the old first element's labels and password then name nothing. The
+    # old first element's labels and password, now at index 1, and the old
+    # second name, now at index 2, have no entry.
     "listElementInserted": (with_inserted_item(FIXTURE), FIXTURE_IDS, 5),
 }
 

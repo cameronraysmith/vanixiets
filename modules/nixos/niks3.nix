@@ -1,7 +1,7 @@
 # niks3 binary cache service for magnetite
 #
-# Provides clan vars generators for niks3 credentials and will configure
-# the niks3 service once the flake input is added.
+# Provides clan vars generators for niks3 credentials and configures
+# the niks3 service.
 # Generators define the credential slots; values are populated via:
 #   - niks3-s3: manual `clan vars set` (R2 S3 credentials from Cloudflare dashboard)
 #   - niks3-api-token: auto-generated
@@ -19,8 +19,8 @@ in
   # upstream (operator decision 2026-11-19).
   #
   # Mic92/niks3 f91108b1 ("keep a publish claim only until its push
-  # commits") claims narinfos outside a transaction first: claim_narinfos
-  # RAISEs SQLSTATE NK301 whenever a key is not won outright, and
+  # commits") claims narinfos outside a transaction first. Whenever a key is
+  # not won outright, claim_narinfos RAISEs SQLSTATE NK301, and
   # claimNarinfos (server/uploads.go) catches it and retries in a
   # transaction. Our nixbot uploader pushes overlapping closures, so a key
   # another push committed meanwhile is routine, and PostgreSQL logged each
@@ -38,12 +38,15 @@ in
   # modules/checks/niks3-claim/claim-test.patch, which fails without it.
   #
   # Trial from its first magnetite deploy (built 2026-11-19). Offer it
-  # upstream after four weeks if: postgresql.service's journal has no
-  # `claim needs a transaction`; niks3_http_requests_total for route
-  # "POST /api/pushes/{id}/sign" shows no 5xx; that route's
-  # niks3_http_request_duration_seconds is no worse than before; GC runs
-  # succeed; no publish_claims rows are left behind and no live narinfo's NAR
-  # is missing; and upstream main still raises NK301.
+  # upstream after four weeks if all of these hold:
+  # - postgresql.service's journal has no `claim needs a transaction`;
+  # - niks3_http_requests_total for route "POST /api/pushes/{id}/sign" shows
+  #   no 5xx;
+  # - that route's niks3_http_request_duration_seconds is no worse than before;
+  # - GC runs succeed;
+  # - no publish_claims rows are left behind and no live narinfo's NAR is
+  #   missing;
+  # - upstream main still raises NK301.
   flake.lib.niks3Patches = [ ./niks3-claim-without-exception.patch ];
 
   flake.modules.nixos.niks3 =

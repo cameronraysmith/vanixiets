@@ -260,16 +260,16 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** the packaged Claude Code differs from 2.1.330 and puts tool output elsewhere, renames a span key, retypes `success`, or passes its own span queue size
 - **THEN** this assumption is void, and the `agent-session-telemetry-interface` requirements `Claude Code's settings carry the emitter gates` and `The span path keeps only the last user message and listed span keys` are re-checked against it
 
-### Requirement: A203 — The collector's OTTL and queues behave as read at 0.155.0
+### Requirement: A203 — The collector's OTTL and queues behave as read at 0.166.0
 
-It is true of otelcol-contrib 0.155.0, independent of what this fleet builds, that OTTL's span-event context can set span attributes, `set(span.links, span.links)` empties a span's links, and a full sending queue without `block_on_overflow` refuses with a retryable error.
+It is true of otelcol-contrib 0.166.0, independent of what this fleet builds, that OTTL's span-event context can set span attributes, that `set(span.links, nil)` empties a span's links, and that a full sending queue without `block_on_overflow` refuses with a retryable error.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Evidence**: the module sources of 0.155.0 in its Go module cache: `pkg/ottl` `contexts/ottlspanevent/span_events.go:229-246` (span paths in the span-event context), `contexts/internal/ctxspan/span.go:524-540` (the links setter removes every link, then copies the value it was given, here the emptied slice); pdata 1.61.0 `ptrace/generated_spanlinkslice.go:125-155`; `exporterhelper@v0.155.0` `internal/queue/persistent_queue.go:271-280` (`ErrQueueIsFull` unless `blockOnOverflow`); `otlpreceiver@v0.155.0` `internal/errors/errors.go:15-45` (an unclassified error becomes `Unavailable`, HTTP 503). `fleet-ingress`'s `agentSpans` case shows the first three; its `backPressure` case shows the refusal and retry for metrics on the same exporter and receiver code.
+**Evidence**: the module sources at tag `v0.166.0`. Span paths in the span-event context: `pkg/ottl/contexts/ottlspanevent/span_events.go:244-258`. The links setter copies an empty slice over the links for `nil`: `pkg/ottl/contexts/internal/ctxspan/span.go:513-522`, `internal/ctxutil/slice.go:173-184`. Assigning the links to themselves, which emptied them at 0.155.0, does nothing at 0.166.0. The queue returns `ErrQueueIsFull` unless `blockOnOverflow`: `exporter/exporterhelper/internal/queue/persistent_queue.go:271-280`. An unclassified error becomes `Unavailable`, HTTP 503: `receiver/otlpreceiver/internal/errors/errors.go`, the same file as at 0.155.0. `fleet-ingress`'s `agentSpans` case shows the first two at 0.166.0. `fleet-ingress-outage`'s `backPressure` case shows the refusal and retry for metrics on the same exporter and receiver code.
 
 #### Scenario: A release changes one of them
 
-- **WHEN** the packaged collector differs from 0.155.0 and the span-event context loses span paths, the links setter copies before it clears, the regex engine changes, or a full queue blocks or drops
+- **WHEN** the packaged collector differs from 0.166.0 and the span-event context loses span paths, `nil` no longer empties the links, the regex engine changes, or a full queue blocks or drops
 - **THEN** this assumption is void; a span still carrying links is dropped whole by the filter behind the clearing, and the `agentSpans` case is rerun before the collector is relied on
 
 ### Requirement: A204 — The telemetry store alters a table idempotently as read at 1.2.1

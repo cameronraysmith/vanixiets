@@ -66,12 +66,12 @@ writeShellApplication {
     echo "defaults $*" >>"$STUB_CALLS"
     EOF
     # protected MODE ARG...: an argument at or below a path of STUB_GUARDED
-    # records a privacy prompt and fails, and one at or below a path of
+    # records a privacy prompt and fails. An argument at or below a path of
     # STUB_SILENT (refused without Full Disk Access), STUB_SEALED (refused
-    # even a listing) or STUB_DENIED (refused by its permissions) fails; in
-    # MODE tree, for a recursive removal, so does an argument holding one.
-    # Each list is newline-separated. The program's own globbing, which lists
-    # the folders it descends into, is not watched.
+    # even a listing) or STUB_DENIED (refused by its permissions) fails. In
+    # MODE tree, for a recursive removal, an argument holding a path of any of
+    # these lists fails too. Each list is newline-separated. The program's own
+    # globbing, which lists the folders it descends into, is not watched.
     stub protected <<'EOF'
     mode=$1
     shift
@@ -137,15 +137,17 @@ writeShellApplication {
     # Every /bin, /sbin, /usr/bin and /usr/sbin command the program names goes
     # through dispatch NAME ARG..., which records a call outside this
     # allow-list in STUB_FORBIDDEN and fails it, and passes the rest to NAME's
-    # stub. Each entry is what the program needs and no more: its account,
-    # uid and host (id, scutil), the console owner (stat), its own desktop
-    # session (launchctl print gui/UID), the entry's processes (pgrep -u UID,
-    # mdfind for a bundle id), the account's own preference domains (defaults
-    # delete DOMAIN, symbolic hotkeys exported to and imported from a mktemp
-    # file, edited there by plutil), its login keychain (security on
-    # login.keychain or by service), and removals and listings in its home
-    # (rm -rf, ls -lde, ls -A). Nothing reaches a database or service shared
-    # by accounts, such as tccutil.
+    # stub. Nothing on the allow-list reaches a database or service shared by
+    # accounts, such as tccutil. Each entry is what the program needs, no more:
+    #
+    # - its account, uid and host (id, scutil), and the console owner (stat);
+    # - the account's own desktop session (launchctl print gui/UID);
+    # - the reset entry's processes (pgrep -u UID, mdfind for a bundle id);
+    # - the account's own preference domains (defaults delete DOMAIN, symbolic
+    #   hotkeys exported to and imported from a mktemp file, edited there by
+    #   plutil);
+    # - the account's login keychain (security on login.keychain or by service);
+    # - removals and listings in the account's home (rm -rf, ls -lde, ls -A).
     stub dispatch <<'EOF'
     name=$1
     shift
@@ -266,7 +268,7 @@ writeShellApplication {
     grep -qx "defaults import com.apple.symbolichotkeys .*" "$calls" || fail "hotkeys not imported: $(cat "$calls")"
 
     # A table the Nix option would reject, to show what the program itself
-    # does with it: a path holding a newline is one path, and a path whose
+    # does with it. A path holding a newline is one path, and a path whose
     # parent is a symlink out of the home is refused before anything is removed.
     withPaths() {
       ${lib.getExe jq} --argjson p "$1" '.raycast.paths = $p' ${resets} >"$t/resets.json"
@@ -304,10 +306,10 @@ writeShellApplication {
     done
 
     # A home reset keeps the keep-list, leaves every protected location as it
-    # is and lists it, empties every deny-delete ACL folder in place, leaves
-    # and lists the folders macOS will not list, even one inside a plain
-    # folder (Library/Metadata), which is then emptied around it and not
-    # refused, and succeeds.
+    # is and lists it, and empties every deny-delete ACL folder in place. It
+    # also leaves and lists the folders macOS will not list, even one inside a
+    # plain folder (Library/Metadata); that plain folder is then emptied around
+    # it and not refused. With all of this the reset succeeds.
     protectedFiles=(Desktop/d Documents/notes/a Downloads/d Movies/m Music/Music/m
       "Pictures/Photos Library.photoslibrary/db" "Library/Application Support/AddressBook/ab" Library/Calendars/c
       Library/CloudStorage/s Library/Containers/com.x/c "Library/Group Containers/group.x/g"

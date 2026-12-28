@@ -2,9 +2,9 @@
 # nixpkgs, so every derivation is the one the input publishes and its cache
 # serves. The input's `packages` output filters its whole package set by
 # platform, which evaluates every package to read any one of them, including
-# packages that fetch their sources from GitHub during evaluation; its overlay
-# builds the same set without the filter, and calling it directly on the
-# input's nixpkgs avoids a second pass over a nixpkgs fixpoint. This file is
+# packages that fetch their sources from GitHub during evaluation. The input's
+# overlay builds the same set without the filter, and calling it directly on
+# the input's nixpkgs avoids a second pass over a nixpkgs fixpoint. This file is
 # the only reader of the input's packages (checks.x86_64-linux.llm-agents-packages).
 { inputs, ... }:
 {

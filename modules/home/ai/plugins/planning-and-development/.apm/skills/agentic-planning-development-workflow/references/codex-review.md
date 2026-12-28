@@ -52,7 +52,7 @@ Choose the level by the change; a person may override it:
 |---|---|
 | low | trivial, mechanical or docs-only changes |
 | medium | an ordinary feature or fix, the default |
-| high | large or complex diffs, and surfaces where an error is costly: secrets, deployment, schemas, security, irreversible operations |
+| high | large or complex diffs, and changes to areas where an error is costly: secrets, deployment, schemas, security, irreversible operations |
 | xhigh | changes about to be archived, and work classified Complex or Chaotic in the Cynefin sense |
 
 ## The prompt

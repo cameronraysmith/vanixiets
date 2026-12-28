@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Hook: Lightweight session start grounding
-# Surfaces uncommitted changes and open PRs.
+# Reports uncommitted changes, merged worktrees that can be cleaned up, and
+# open PRs.
 # SessionStart (sync) -- reads JSON context from stdin, outputs plain text to stdout.
 
 set -euo pipefail

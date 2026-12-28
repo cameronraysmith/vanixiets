@@ -12,9 +12,11 @@ It uses the confidential Kanidm client `omnigent`, the `kanidm-oauth2-omnigent` 
 The host interface exposes a nullable `user`, non-secret `environment` values and `extraPackages`, a list of nixpkgs attribute names that defaults to `[ ]`.
 Use names such as `"hello"` or dotted paths such as `"python3Packages.requests"`; each platform resolves them against the host's `pkgs` and appends them to the required host and runner PATH.
 Names keep the clan role interface JSON-serializable; the plain `services.omnigent-host.extraPackages` option accepts package values directly.
+
 Set `roles.host.machines.<machine>.settings.user` to select an existing account on that machine; the default `null` leaves account selection to the platform.
 NixOS selects the unique normal `wheel` user with a Home Manager configuration and requires an explicit user when there are zero or multiple candidates.
 Darwin retains `system.primaryUser` as its default.
+
 Pinned Clan treats each machine's inventory `settings` as one non-mergeable value: add `user` inside its existing settings block, or replace the complete block.
 An independent module cannot add only `settings.user` beside an existing machine settings definition.
 The inventory declares no host environment: Atomic's state selectors belong to its ACP command (below), not to the host.
@@ -28,9 +30,11 @@ Both carriers derive from one attribute set and use nixpkgs' JSON quoting, so th
 The NixOS runner reads the selected existing account's credentials; both magnetite and pyrite currently select `cameron`, while stibnite selects `crs58`.
 Both platforms derive HOME and working directory from `config.users.users.${cfg.user}.home`; the Atomic ACP command resolves Atomic state from that HOME, and Darwin also uses it for logs.
 The aliases map reuses `crs58`'s Home Manager content under `cameron`; it does not rename Unix accounts.
+
 Home Manager enables `programs.omnigent` with the same package and renders `host.name`, the shared ACP definitions and `tui.theme: dark` into writable `~/.omnigent/config.yaml` through `managedConfigs`.
 Each activation rewrites the file from the declaration, keeping only `host.host_id` and `server` from the existing file; it must not become a Nix-store symlink, because omnigent rewrites the file in place through a temporary file and rename.
 The theme is declared because activation drops undeclared keys: a theme chosen through omnigent's picker or `/theme` would not survive the next deploy, and a file without `tui.theme` makes every session terminal block on the theme picker.
+
 All three hosts use the exact shared `Atomic` / `<atomic-acp store path>/bin/atomic-acp` and `Oh My Pi` / `omp acp` rows from `modules/home/ai/omnigent/acp.nix`.
 `atomic-acp` exports `PI_ACP_PI_COMMAND=atomic` and `PI_CODING_AGENT_DIR=$HOME/.atomic/agent` and executes `pi-acp` (`pkgs/by-name/pi-acp`, so no session start fetches from npm).
 Both rows disable `omnigent_mcp` and `inject_system_prompt`.
@@ -38,7 +42,9 @@ Both rows allow only `DOCKER_HOST` and `CONTAINER_HOST`, which carry no state; s
 
 Neither the host environment nor `OMNIGENT_RUNNER_ENV_PASSTHROUGH` carries `PI_ACP_PI_COMMAND` or `PI_CODING_AGENT_DIR`.
 Since omnigent 0.23.0 every generic ACP child inherits each name in `OMNIGENT_RUNNER_ENV_PASSTHROUGH`, so a selector placed there would reach omp and point it at Atomic's state.
-The `supervision` fleet obligation keeps both out of each worker unit, and `checks.omnigent-acp-spawn-env` runs the packaged omnigent's runner and ACP spawn environment on each NixOS worker's rendered unit environment and settings, then traces the execve of each agent program: Atomic's `pi-acp` receives both selectors, while omp and an undeclared generic ACP agent receive neither.
+The `supervision` fleet obligation keeps both out of each worker unit.
+`checks.omnigent-acp-spawn-env` runs the packaged omnigent's runner and ACP spawn environment on each NixOS worker's rendered unit environment and settings, then traces the execve of each agent program.
+In that trace Atomic's `pi-acp` receives both selectors, while omp and an undeclared generic ACP agent receive neither.
 Do not set a conflicting `ATOMIC_CODING_AGENT_DIR`.
 Credentials, sessions and host IDs remain local to each runner; never copy state between hosts or publish tokens.
 
@@ -127,9 +133,11 @@ All five workers are currently enabled; disabled preparation remains covered by 
 Linux account declarations live in `inventory/services/users/omnigent-workers.nix` and use private-group allocation with locked passwords and `0700` homes.
 Their UIDs are pinned per host to each host's existing `/var/lib/nixos/uid-map` allocation, because rootless container access names the worker's user manager and runtime directory by UID; a new host pins a free UID before the worker is first created.
 Stibnite declares `omnigent-cameron` with UID/GID `551` and a private `/Users/omnigent-cameron` home, without changing `system.primaryUser`.
+
 On a host that shares one ghq tree (`services.shared-reference-tree`), a participating worker is also a member of the tree's writer group (`ghq`, or `_ghq` on darwin), which grants read access to that tree and nothing else.
 A worker with `containers.incus = "restricted"` is also a member of `incus`.
 The fleet obligations admit exactly those groups beside the worker's private group and reject any other.
+
 The deployment plan records the operator's allocation approval and separate declared/live collision evidence.
 No provider identity, model grant, SSH key or signing credential is inherited or enrolled by these declarations.
 
@@ -137,36 +145,80 @@ Janette's canonical profile and worker owner are `janettesmith`; her Linux accou
 Her primary/SSO mail is `janette.a.smith@gmail.com`, her GitHub username is `janetteasmith`, and her Git/jj author mail is `125711642+janetteasmith@users.noreply.github.com`.
 The existing `github-email` helper verified that author address during read-only B1 research on 2026-09-12.
 Evaluation and activation use the recorded constant, never a GitHub lookup.
+
 `meta.gitEmail` defaults to `meta.email` for other profiles; Janette's human author mail and `allowed_signers` principal use her explicit Git address without changing signing authority.
 Her Git configuration also derives `[github] user = "janetteasmith"` from `meta.githubUser`, following the existing human-profile convention.
-Every worker's author, hers included, is the pair `flake.lib.vcsAuthor` derives from its owner's profile, which the NixOS and Darwin adapters set as `vcs.author` in the worker home; only that non-secret name and Git address reach worker HM, and neither her human modules nor `contentPrivate` are imported.
+Every worker's author, hers included, is the pair `flake.lib.vcsAuthor` derives from its owner's profile.
+The NixOS and Darwin adapters set that pair as `vcs.author` in the worker home; only that non-secret name and Git address reach worker HM, and neither her human modules nor `contentPrivate` are imported.
+
 Both Janette's and Raquel's human profiles remain, as do Cameron's three workers.
 The historical Raquel preparation matrix and activation candidate are superseded, not Janette activation evidence or a current activation target.
 
 `flake.lib.omnigentFleetObligations` in `modules/lib/omnigent-fleet-obligations.nix` states what Omnigent requires of each host's own evaluated configuration, and `modules/checks/machines.nix` asserts those obligations on the configuration its per-machine toplevel check already forces.
 The obligations therefore ride on `checks.x86_64-linux.nixos-magnetite`, `checks.x86_64-linux.nixos-pyrite` and `checks.aarch64-darwin.darwin-stibnite`, each host on its own system, and no host is evaluated a second time to read them.
-They project independent literal expectations over the five declared workers: exact worker keys and account names, owner, host name, workspace root, empty environment, enablement, private distinct homes with locked passwords, private group membership, absent SSH keys, Darwin UID/GID `551` with its retained generation, and the presence of each worker's supervision unit.
-They also own the real-host credential facts — rendered Linear templates outside every worker home, Keychain scope and its machine-local generator, each selected source's generator ownership, mode, `neededFor` and secrecy, the Linear generator's files and script, every Linux worker's git and jj author against its owner's profile (`authorBinding`), and the server domain.
-Their `credentialDelivery` case owns the real-host delivery ordering: on Linux, each credentialed worker's SOPS installation, unit ordering and readiness wait on the rendered Linear template rather than its Home Manager link; on Darwin, the fail-closed SOPS installer line in `system.activationScripts.launchd.text` runs after the worker accounts are created and before the launchd services load.
-It compares whole lines of that script, split on newlines, rather than splitting the activation script on the installer command.
-A failing obligation names its case in the machine check's assertion message, which also reproduces that host's own failing assertion messages, so a mutation that breaks both an obligation and a module guard surfaces both; the machine check reports no separate case report.
-`checks.x86_64-linux.omnigent-worker-inventory` retains only what needs no machine evaluation: the clan host/server role matrices, clan settings serialization without `extraHomeModules`, Janette's canonical metadata and public recipient entry, the `meta.gitEmail` fixtures, the `vcsAuthor` literal, the refusal of an owner that is not a profile key, and the `authorBound` control with its wrong-name, empty-name, git-jj-mismatch, missing-git-name and expected-drift mutants.
+They project independent literal expectations over the five declared workers:
+
+- exact worker keys and account names, owner, host name, workspace root, empty environment and enablement;
+- private distinct homes with locked passwords, private group membership and absent SSH keys;
+- Darwin UID/GID `551` with its retained generation;
+- the presence of each worker's supervision unit.
+
+The obligations also own the real-host credential facts:
+
+- rendered Linear templates outside every worker home;
+- Keychain scope and its machine-local generator;
+- each selected source's generator ownership, mode, `neededFor` and secrecy;
+- the Linear generator's files and script;
+- every Linux worker's git and jj author against its owner's profile (`authorBinding`);
+- the server domain.
+
+The obligations' `credentialDelivery` case owns the real-host delivery ordering.
+On Linux, that is each credentialed worker's SOPS installation, its unit ordering, and its readiness check, which requires the rendered Linear template rather than the Home Manager link to that template.
+On Darwin, the case requires the fail-closed SOPS installer line in `system.activationScripts.launchd.text` to come before the launchd services load.
+The worker accounts are created earlier, in nix-darwin's own activation order.
+The case compares whole lines of that script, split on newlines, rather than splitting the activation script on the installer command.
+
+A failing obligation names its case in the machine check's assertion message, which also reproduces that host's own failing assertion messages.
+For a mutation that breaks both an obligation and a module guard, that message therefore shows both failures; the machine check reports no separate case report.
+
+`checks.x86_64-linux.omnigent-worker-inventory` retains only what needs no machine evaluation:
+
+- the clan host/server role matrices;
+- clan settings serialization without `extraHomeModules`;
+- Janette's public recipient entry in `.sops.yaml`;
+- the `meta.gitEmail` fixtures;
+- the `vcsAuthor` literal;
+- the refusal of an owner that is not a profile key;
+- the `authorBound` control with its wrong-name, empty-name, git-jj-mismatch, missing-git-name and expected-drift mutants;
+- the control of the worker signing-key rule (`commitSigningObligations.workerSigningKey`), with one mutant that expects a login key and one whose generator prompts for the key.
+
 Full validity of the real machine configurations is owned by those same per-machine checks, and the Linux and Darwin adapter checks own module guards, disabled preparation and enabled supervision on fixture hosts.
-This slice no longer evaluates synthetic-delivery copies of the real machines, so the following are not covered by any check: inventory mutation fixtures (denied Nix access, undeclared signer), the fleet cache-download fold, the server-unit independence comparison with workers absent, the retained human profile and human author projections, the convention that no module other than `vcs-author` sets a human home's git or jj `user` (worker homes are regulated by `authorBinding`), and per-real-host Home Manager projections of worker home, Omnigent enablement and credential-helper wiring.
-The obligations also no longer compare a host's failing assertions with the expected missing-source diagnostics for its unenrolled workers: while a worker is unenrolled the machine check forces the toplevel and throws those same assertions anyway, and after enrollment the case reduces to the empty-failure condition the toplevel already enforces, so no check now asserts the exact text of those diagnostics.
+This slice no longer evaluates synthetic-delivery copies of the real machines, so the following are not covered by any check:
+
+- inventory mutation fixtures (denied Nix access, undeclared signer);
+- the fleet cache-download fold;
+- the server-unit independence comparison with workers absent;
+- the retained human profile and human author projections;
+- the convention that no module other than `vcs-author` sets a human home's git or jj `user` (worker homes are regulated by `authorBinding`);
+- per-real-host Home Manager projections of worker home, Omnigent enablement and credential-helper wiring.
+
+The obligations also no longer compare a host's failing assertions with the expected missing-source diagnostics for its unenrolled workers, so no check now asserts the exact text of those diagnostics.
+The comparison is gone because, while a worker is unenrolled, the machine check forces the toplevel and throws those same assertions anyway, and after enrollment the case reduces to the empty-failure condition the toplevel already enforces.
+
 Controller gates compare complete protected projections against fixed, same-role chain and integrated baselines, allowing only Janette's asserted Git/jj mail, signer principal, GitHub username and their generated artifacts.
 Live Linux collisions, allocated IDs, effective sudo/trust and actual home permissions must still be checked before authorized activation or enablement as specified in the deployment plan.
 
-### Stibnite obligations are outside CI
+### Where stibnite's obligations are enforced
 
-`nixbot.toml` scopes evaluation to `checks.x86_64-linux`, so nixbot never evaluates `checks.aarch64-darwin.darwin-stibnite`, and stibnite's fleet obligations — which now assert solely on that Darwin machine check — are no longer enforced by CI.
-They are verified locally, or by anyone who evaluates that system, and by nothing else.
-That covers stibnite's Keychain scope and its machine-local keychain secret; the Darwin branch of the account obligations, including UID/GID `551`, `knownUsers` and `knownGroups` membership, the `omnigent-host-cameron` launchd daemon, the absent `home-manager.users` entry and the `/etc/omnigent/workers/cameron` generation; and stibnite's roster, enablement and credential declarations with each selected source's generator ownership, mode, `neededFor` and secrecy.
+nixbot evaluates and builds the checks of `aarch64-darwin` as well as those of `x86_64-linux`, and requires both (`attribute = "checks"` in `nixbot.toml`, `flake.lib.gatedSystems` in `modules/systems.nix`).
+Stibnite's fleet obligations are asserted on `checks.aarch64-darwin.darwin-stibnite`, whose evaluation fails when one is unmet, so they gate every pull request as magnetite's and pyrite's do.
+They cover:
 
-This is accepted rather than repaired.
-The fleet has x86_64-linux cloud workers available to nixbot and no aarch64-darwin server, so enforcing stibnite in CI would mean dispatching to a Darwin workstation.
-Making stibnite, rosegold or argentum opportunistically available as transient Darwin workers over the ZeroTier network — dispatched when reachable, never failing a run when none is available — is deferred until flake evaluation and the ensuing builds are healthy, and may not be expressible in nixbot's current feature set.
-None of that is implemented or configured here.
+- stibnite's Keychain scope and its machine-local keychain secret;
+- the Darwin branch of the account obligations: UID/GID `551`, `knownUsers` and `knownGroups` membership, the `omnigent-host-cameron` launchd daemon, the absent `home-manager.users` entry and the `/etc/omnigent/workers/cameron` generation;
+- stibnite's roster, enablement and credential declarations, with each selected source's generator ownership, mode, `neededFor` and secrecy.
+
+The same gate builds `checks.aarch64-darwin.omnigent-worker-darwin`, which judges the Darwin adapter on a fixture host ("Dedicated Darwin workers" below).
 
 ## Dedicated Linux workers
 
@@ -180,7 +232,10 @@ The host checks actual home ownership and mode before starting.
 
 `checks.<system>.omnigent-worker-capabilities` enforces four of those exclusions on both platforms, rejecting personal sops secrets and templates, Git or Jujutsu signing authority, an inherited SSH agent or signing socket, and any foreign human home reference in declared paths, settings or activation.
 All four are now checked by one composite invalid home whose failing-assertion messages must equal a sorted literal message set, so a guard that stops firing, changes its text, or fires unexpectedly fails the check.
-The ten paired fixtures it replaces each evaluated the home twice — once to observe the rejection, once with that guard filtered out — and their per-input attribution is no longer evaluated: the four signing inputs (declared signing key, effective `user.signingKey` with `commit.gpgSign`, `tag.gpgSign`, and a case-varied list-form settings fragment) and the four foreign-reference inputs (home file source, `configDir`, Atomic settings packages, and an activation script) are retained inside the composite but no longer named individually on failure.
+The ten paired fixtures it replaces each evaluated the home twice, once to observe the rejection and once with that guard filtered out.
+Their per-input attribution is no longer evaluated: the four signing inputs and the four foreign-reference inputs are retained inside the composite but no longer named individually on failure.
+The signing inputs are a declared signing key, effective `user.signingKey` with `commit.gpgSign`, `tag.gpgSign`, and a case-varied list-form settings fragment.
+The foreign-reference inputs are a home file source, `configDir`, Atomic settings packages, and an activation script.
 The single positive home carries the unsigned-author and benign-documentation controls.
 The check no longer evaluates CLI Home Manager or system adapters and runs no runtime or artifact probes; its build only confirms the harness executables in the generated profile and the packaged `playwright-cli` version.
 
@@ -197,16 +252,23 @@ Network-online remains a soft boot dependency, with no sleep or network-lifetime
 The worker PATH orders required runtime packages, its actual Home Manager profile, then extras; neither shell initialization nor a global user profile supplies it.
 Atomic retains its ACP-only directory routing, and omp retains independent state.
 `autoApproveDirenv` defaults to false; opting in trusts project code under `workspaceRoot` as that worker.
-Where the host's row in `flake.lib.observabilityHosts` sets `agentTelemetry`, the unit is ordered `After` and `Wants`, never `Requires`, `otel-agent-session.service`, and its `ExecStartPre` waits at most 10 s for that collector's receiver on `127.0.0.1:4318` (`flake.lib.agentSessionReceiverWait`), then starts either way, so the host's startup telemetry reaches a listening receiver and a failed collector delays the worker by the wait alone (`darwin-agent-session-telemetry` design D16); the `collectorOrdering` fleet obligation holds both.
+
+Where the host's row in `flake.lib.observabilityHosts` sets `agentTelemetry`, each worker's unit is ordered `After` and `Wants`, never `Requires`, `otel-agent-session.service`.
+Such a unit's `ExecStartPre` also waits at most 10 s for that collector's receiver on `127.0.0.1:4318` (`flake.lib.agentSessionReceiverWait`), and the worker then starts either way.
+So the host's startup telemetry reaches a listening receiver, and a failed collector delays the worker by the wait alone (`darwin-agent-session-telemetry` design D16).
+The `collectorOrdering` fleet obligation holds both the ordering and the wait.
 
 For the first rollout, the user explicitly accepted upstream `sandbox: none` on Linux and Darwin on 2026-09-10.
 The dedicated Unix account is the whole-worker boundary, including auxiliaries, terminals and project hooks; this is not child, namespace, or filesystem confinement.
 There are no child-sandbox path grants to configure in this mode: normal account permissions govern access, including visibility of approved project inputs in the shared `/nix/store` and the worker profile.
 Additional child sandboxing is deferred and must use a supported upstream policy mechanism, not an unused host setting or an inference from bubblewrap's presence.
 Credential grants and application-admin permissions remain external authority.
+
 `checks.x86_64-linux.omnigent-worker-linux` covers module composition and configured boundaries; actual selected-harness identity, protected-canary, devshell and lifecycle checks remain required after authorized activation.
-Its account guards are checked by one container configuration in which the enabled Cameron worker violates the private-home, administrative-group, trusted-user and environment guards and the disabled Raquel worker aliases the wheel gid; the failing assertion messages must equal a literal set.
-The same configuration checks disabled-worker preparation and the absence of the legacy host unit, and the build runs Cameron's emitted `ExecStartPre` against private, public, wrong-owner and symlinked homes; per-guard negative attribution, the root, duplicate-account, duplicate-home and public-home fixtures, the numeric/alias sudo matrix and the assertion-filter regression are no longer evaluated.
+Its account guards are checked by one container configuration.
+In it the enabled Cameron worker violates the private-home, administrative-group, trusted-user and environment guards and the disabled Raquel worker aliases the wheel gid; the failing assertion messages must equal a literal set.
+The same configuration checks disabled-worker preparation and the absence of the legacy host unit, and the build runs Cameron's emitted `ExecStartPre` against private, public, wrong-owner and symlinked homes.
+No longer evaluated are per-guard negative attribution, the root, duplicate-account, duplicate-home and public-home fixtures, the numeric/alias sudo matrix and the assertion-filter regression.
 
 ### Container access
 
@@ -228,7 +290,7 @@ On any Linux host with a `rootless-podman` worker, the `acpContainerLocators` fl
 Remote mode rejects local-only operations such as `podman unshare`, `podman mount`, `podman system migrate`, `podman system reset` and `run --env-host`; bind mounts of the worker's own paths and `--userns=keep-id` still work, because the service runs as the same user on the same host.
 Its PATH starts with `/run/wrappers/bin` and ends with the host's podman package, the real Docker CLI (`docker-client`, not podman's docker shim), and `docker-compose`.
 `restricted` adds the worker to the `incus` group served by `incus-user`, which confines it to its own restricted project, and appends the host's incus client to the PATH.
-No worker joins `podman`, `docker` or `incus-admin`: the rootful sockets stay out of reach, and the adapter's administrative-group guard rejects all three.
+No worker joins `podman`, `docker` or `incus-admin`: the workers have no access to the rootful sockets, and the adapter's administrative-group guard rejects all three.
 
 ## Dedicated Darwin workers
 
@@ -252,7 +314,9 @@ The adapter suppresses HM's otherwise unconditional Darwin LaunchAgent reconcili
 Its build runs the home preparation emitted in the realized launchd activation text with disposable state, requiring that it runs as the worker before launchd services load and rejects a wrong UID and a symlinked log parent.
 It sources the daemon's emitted launcher with account lookup and Home Manager activation stubbed, requiring refusal after failed activation and for a wrong UID, public home or log directories and a symlinked home; an activation-failure mutant must change the outcome.
 These are controlled test boundaries, not live account tests.
-Copied-plist mutants and the other whole-system Darwin rejection fixtures — root account, missing daemon access, duplicate activation owner, worker launch agent, desktop activation and environment selectors — are no longer evaluated; `checks.x86_64-linux.omnigent-worker-environment` owns the reserved-selector policy table and the Linux composite configuration owns its wiring.
+Copied-plist mutants and the other whole-system Darwin rejection fixtures are no longer evaluated.
+Those other fixtures covered root account, missing daemon access, duplicate activation owner, worker launch agent, desktop activation and environment selectors.
+`checks.x86_64-linux.omnigent-worker-environment` owns the reserved-selector policy table and the Linux composite configuration owns its wiring.
 The upstream native Pi and configured ACP generation checks retain the accepted `sandbox: none` policy, with no child path grants or namespace-confinement claim.
 
 Keep the human HM agent unchanged until explicit inventory migration retires it.
@@ -293,7 +357,7 @@ All four files are secret services files: the workspace slug and verifier identi
 Enabled sources other than the signing and deploy request keys declare per-person shared hidden-prompt Clan generators (`share = true`), with secret services files owned by the worker and mode `0400` on each host.
 They do not enroll values automatically.
 The adapters check the declared ciphertext source and consume `files.<name>.path`; personal bundles, age identities and `hm-sops-bridge` enrollment remain prohibited.
-All five inventory workers now declare signing-key and GitHub-token sources while execution remains disabled.
+All inventory workers declare signing-key and GitHub-token sources.
 Signing generators use `<worker-user>-signing-key` (file `key`); GitHub generators use `<worker-user>-github-token-<owner>` (file `token`), with canonical expected identities derived from person metadata.
 A signing generator has no prompt: it declares `dependencies = [ "<person>-commit-signing-key" ]` and copies that generator's `key`, where `<person>` is the owner's profile after `flake.userAliases`, so the worker holds its owner's commit signing key, which no host authorizes for login and no secret is encrypted to.
 Its `expected.signingPublicKey` is the owner's `meta.signingKey`, and `flake.lib.commitSigningObligations.workerSigningKey` fails a host whose worker declares anything else or whose signing generator takes a prompt again.
@@ -329,7 +393,8 @@ It renders only under `/run/secrets/rendered/omnigent-<worker-user>-linear`, own
 Home Manager owns `~/.config/linear/credentials.toml` through an out-of-store symlink, so credentials are read at runtime rather than copied into the Nix store.
 Pinned `schpet/linear-cli` v3.1.0 has no credentials-file override: `crates/linear-cli/src/auth/path.rs:6-25` resolves the file through `XDG_CONFIG_HOME` or `HOME` and reads it at runtime (see local: `/Users/crs58/ghq/github.com/schpet/linear-cli`).
 Readiness checks the rendered file before Home Manager creates its link; Linux's SOPS dependencies and Darwin's delivery receipt remain unchanged.
-The wrapper accepts exactly one explicit `--workspace` slug from the delivered workspace files, not a label; it disables `.env` loading, strips endpoint overrides and rejects competing `api_key` sources, including the effective Git root.
+
+The Linear wrapper accepts exactly one explicit `--workspace` slug from the delivered workspace files, not a label; it disables `.env` loading, strips endpoint overrides and rejects competing `api_key` sources, including the effective Git root.
 Optional native Claude token injection replaces the required runtime executable, not merely a shadowed profile entry.
 Competing Claude credentials fail closed.
 Process-scoped injection limits incidental inheritance; it does not hide grants from code running as the worker or from host administrators.
@@ -344,6 +409,7 @@ It compares other authenticated provider responses with `credentials.expected` a
 Linear prompts persist to their secret files, so `--no-regenerate` reuses pre-enrolled metadata and prompts only for missing values.
 Invoke it only during authorized enrollment; local `owner` labels are not identity evidence.
 Grant issuance, Kanidm person provisioning, recipient/scope approval, real enrollment, renewal and provider-side revocation remain human/deploy-gated.
+
 Static grants are shared across the person's referencing hosts, never across people; GitHub grants remain separate for each resource owner and Linear grants for each masked label.
 Rotate a static file with one authorized `CLAN_NO_COMMIT=1 clan vars set magnetite <generator>/<file>`, route the ciphertext, then redeploy every referencing host.
 Clan resolves the shared generator's complete machine recipient list; adding a referencing machine requires the authorized Clan generation/fix step to re-encrypt existing shared secrets before deployment.
@@ -352,14 +418,19 @@ See the deployment plan's shared-credential migration section for pinned Clan so
 Atomic, native Pi, independent omp, Codex and Omnigent retain their tool-owned mutable OAuth directories and existing selectors.
 There is no seed import or restoration after logout, deletion, redeploy, restart or rollback.
 The accepted execution mode remains `sandbox:none`, with same-UID/admin access and shared-store visibility for approved projects.
+
 Credential checking is split so each fact is verified once, at the cheapest layer that can observe it, and fails as a build-time result attributable to one check.
-`checks.x86_64-linux.omnigent-credential-policy` holds the pure, system-independent policy facts — masked Linear labels, default-off selection, omission of disabled sources, readiness requiring the rendered Linear template, and no template without Linear grants — evaluated once and compared at build time.
+`checks.x86_64-linux.omnigent-credential-policy` holds the pure, system-independent policy facts, evaluated once and compared at build time: masked Linear labels, default-off selection, omission of disabled sources, readiness requiring the rendered Linear template, and no template without Linear grants.
 `checks.x86_64-linux.omnigent-credentials-unit` runs `modules/home/ai/omnigent/credentials-test.py`, an in-process `unittest` suite over `credentials.py`, `delivery.py` and `keychain.py` and their fixture modules.
 It patches every subprocess, exec and network effect, so it exercises token selection, request routing, Linear and Claude source checks, identity verification, delivery receipts and failure handling without provider tools or a synthetic host; live acceptance remains separate.
+
 The real-host delivery ordering facts are fleet obligations asserted on each machine's own check.
 They moved because the former real-host case re-evaluated stibnite and split its whole activation script with the installer command as a regex separator, which overflowed the evaluator stack on Linux.
-Declared generator ownership, mode, `neededFor` and secrecy are read from the real machine configurations by the fleet obligations; no check evaluates a synthetic delivery host, and the nine former paired rejection fixtures (adapter allow-list, generator owner, generator mode, private bundle, `defaultOwner`, expected login, Linear metadata mode, host-local generator and age-bridge enrollment) are not evaluated by any check; delivery failure modes remain deployment-time observations.
+Declared generator ownership, mode, `neededFor` and secrecy are read from the real machine configurations by the fleet obligations; no check evaluates a synthetic delivery host.
+No check evaluates the nine former paired rejection fixtures either: adapter allow-list, generator owner, generator mode, private bundle, `defaultOwner`, expected login, Linear metadata mode, host-local generator and age-bridge enrollment.
+Delivery failure modes remain deployment-time observations.
 No check scans generated worker artifacts for disclosed secrets; the unit suite only requires that consumer failures exit without disclosing secret values, so evaluation-time reads of delivered secret files are not detected by a check.
+
 The designated follow-up is systemd `LoadCredential`, optionally `LoadCredentialEncrypted` after hardware verification, not an implementation in this slice.
 
 ## Worker model login and renewal
@@ -378,7 +449,9 @@ nix run .#omnigent-worker-login -- stibnite cameron codex
 
 `claude` starts subscription login; `codex` starts device login.
 `omnigent` renews the worker's own Omnigent login: it runs `omnigent login` against the server role's domain and prints a `/auth/login` URL to open within five minutes, signing in through Kanidm as the worker's owner.
-The login's refresh grant expires `OMNIGENT_GRANT_MAX_LIFETIME_DAYS` after that login, 90 days once the server role deploys it (omnigent's default is 30), after which the host fails with "stored login session … has EXPIRED", exits 78, and needs this renewal again; renew ahead of that date, or when the unit's failure notice arrives.
+The login's refresh grant expires `OMNIGENT_GRANT_MAX_LIFETIME_DAYS` after that login, 90 days once the server role deploys it (omnigent's default is 30).
+Once the grant has expired, the host fails with "stored login session … has EXPIRED", exits 78, and needs this renewal again.
+Renew ahead of the expiry date, or when the unit's failure notice arrives.
 `atomic`, `omp` and `pi` open their interactive interfaces, where `/login` selects the intended provider.
 `agy` (or `antigravity`) opens the Antigravity CLI for the `antigravity-native` harness, which starts Google sign-in; `agy models` lists models once the worker is signed in.
 Each login receives its own refresh state even when the underlying subscription is shared.

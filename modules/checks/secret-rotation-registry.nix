@@ -1,13 +1,13 @@
 # checks.x86_64-linux.secret-rotation-registry: the registry and the tree
 # agree. Evaluation reads the vars/ and sops/secrets/ directory names, the
 # registry's relations and clan's age plugin list into findings, and judges
-# the check's own fixtures; the derivation parses the files under secrets/,
-# compares their encrypted leaves with the legacy ids, compares the reader
-# keys that .sops.yaml, sops/users and sops/machines name and the sops
-# headers of every encrypted file with readerKeys, prints every finding and
-# fails on any. Its inputs are those files, the legacy ids, the reader keys,
-# the entries that unlock one, the dated batches, the findings and the
-# scripts, so a commit that changes none of them leaves its drvPath
+# the check's own fixtures. The derivation parses the files under secrets/ and
+# compares their encrypted leaves with the legacy ids. It compares with
+# readerKeys both the reader keys that .sops.yaml, sops/users and sops/machines
+# name and the sops headers of every encrypted file. It prints every finding and
+# fails on any. The derivation's inputs are those files, the legacy ids, the
+# reader keys, the entries that unlock one, the dated batches, the findings and
+# the scripts, so a commit that changes none of them leaves its drvPath
 # unchanged.
 {
   self,

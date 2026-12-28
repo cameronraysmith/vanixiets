@@ -1,8 +1,8 @@
 # k3d-integration-ci.nix - CI-variant full integration: file:///manifests + tests.
 #
 # Template bifurcation (writeShellApplication): PURE READFILE FORM.
-# `text = builtins.readFile ./k3d-integration-ci.sh` — the sidecar is
-# consumed verbatim, no nix-eval-time string interpolation. This is the
+# `text = builtins.readFile ./k3d-integration-ci.sh`: the sidecar is
+# consumed verbatim, with no nix-eval-time string interpolation. This is the
 # cluster-domain representative of the pure form and the canonical
 # starting point when converting a cluster script.
 #
@@ -11,13 +11,13 @@
 # INTERPOLATION form (a nix-string text attribute that concatenates an
 # eval-time preamble with builtins.readFile of the sidecar) only when
 # you must inject a nix-computed store path or derivation outPath into
-# the script preamble — for the canonical example see
-# `modules/apps/docs/deploy.nix`, which injects DOCS_PAYLOAD
-# (config.packages.vanixiets-docs) at eval time. Secret env vars are
+# the script preamble. For the canonical example of that form see
+# `modules/apps/docs/deploy.nix`, which injects `builtin_payload`
+# (config.packages.vanixiets-docs-payload) at eval time. Secret env vars are
 # never injected via the nix preamble (per ADR-002 env-var contract);
 # the caller provides them through sops exec-env, direnv dotenv, GHA
-# env:, or the M4 effect preamble that extracts from
-# HERCULES_CI_SECRETS_JSON.
+# env:, or the script modules/effects/vanixiets/registry.nix renders for a
+# nixbot effect, which exports them from HERCULES_CI_SECRETS_JSON.
 #
 # Orchestrates the seven steps of the CI integration flow that
 # `.github/workflows/test-cluster.yaml` invokes. Runs the sibling cluster

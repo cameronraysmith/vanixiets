@@ -23,9 +23,8 @@
         # Import sops-nix home-manager module
         imports = [ inputs.sops-nix.homeManagerModules.sops ];
 
-        # Configure sops age key location using XDG paths
-        # This provides cross-platform support and reuses the same age key
-        # used by clan secrets (~/.config/sops/age/keys.txt)
+        # The XDG path works on every platform, and the file there is the age
+        # key that clan secrets use too (~/.config/sops/age/keys.txt).
         sops.age.keyFile = lib.mkDefault "${config.xdg.configHome}/sops/age/keys.txt";
 
         # No sops.age.plugins: this unit runs unattended at login and boot, and

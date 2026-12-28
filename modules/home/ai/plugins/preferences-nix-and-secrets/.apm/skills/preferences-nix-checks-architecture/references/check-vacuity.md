@@ -35,7 +35,7 @@ If there is none, delete the check.
 **Smell:** the check fails only if nixpkgs, home-manager, clan-core or Nix itself is broken: that `lib.mkMerge` merges, or that a package has some `meta` attribute.
 
 **Instead:** delete it.
-Where the repository depends on an upstream behaviour, the check of its own behaviour covers it.
+Where the repository depends on an upstream behavior, the check of its own behavior covers it.
 A check that guards a deliberate difference from upstream stays, because it tells you when the difference has gone.
 
 ## The unreachable assertion

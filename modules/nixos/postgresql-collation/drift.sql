@@ -1,8 +1,8 @@
 -- One row per database that is not parked, for the collector's sqlquery
--- receiver: drift 1 when the collation version recorded at its creation or
--- last refresh differs from the one the server's library provides now, as
--- PostgreSQL's own connection-time check compares them, which skips a
--- database with no recorded version (postgres/postgres@REL_16_15:
+-- receiver. drift is 1 when the collation version recorded at the database's
+-- creation or last refresh differs from the one the server's library provides
+-- now. The two are compared as in PostgreSQL's own connection-time check,
+-- which skips a database with no recorded version (postgres/postgres@REL_16_15:
 -- src/backend/utils/init/postinit.c, CheckMyDatabase); template0 has none.
 -- The parked names are written into the array in the WHERE clause as SQL
 -- literals; with none parked it is empty and leaves out no database. A

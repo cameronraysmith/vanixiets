@@ -6,13 +6,13 @@
 # chose nix-daemon connection workers (oom_score_adj 250) as victims rather
 # than either evaluator. With this capability every nix-eval-jobs on the host
 # (nixbot's, and the one `nix-fast-build --remote` finds on an ssh
-# user's PATH) queues on one lock, and the running one sits at
+# user's PATH) queues on one lock. The running evaluator sits at
 # oom_score_adj 900, where a kill costs a worker that nix-eval-jobs >= 2.35.3
 # requeues and retries alone. Mechanism and its constraints:
 # modules/lib/nix-eval-lock.sh.
 #
 # The lock is /etc/nix/eval.lock (with its companion /etc/nix/eval.lock.owner,
-# see the script), not a /run path, because nixbot evaluates inside a
+# see the script). It is not a /run path, because nixbot evaluates inside a
 # bubblewrap sandbox whose filesystem is a tmpfs plus an explicit bind list
 # (nixbot/nixbot/nix_eval.py SANDBOX_ETC_PATHS); /etc/nix is on that list,
 # /run is not. The files are created by tmpfiles (`f` creates only when
@@ -23,15 +23,15 @@
 #
 # Consumers install the wrapper through services.nixEvalLock.wrap, which keeps
 # each service's own evaluator build underneath (a service may ship its own).
-# The host's own nix-eval-jobs (services.nixEvalLock.package, on the system
-# PATH and in every home on the host) wraps iets at the bound the host's
-# memory gives it (flake.lib.nixEvalJobsBound), with the wrapped stock as
-# nix-eval-jobs-stock beside it, or wraps stock alone on a host without a
-# bound (modules/lib/nix-eval-jobs-host.nix).
+# The host's own nix-eval-jobs is services.nixEvalLock.package, on the system
+# PATH and in every home on the host. Where the host's memory gives a bound
+# (flake.lib.nixEvalJobsBound), it wraps iets at that bound, with the wrapped
+# stock as nix-eval-jobs-stock beside it. On a host without a bound it wraps
+# stock alone (modules/lib/nix-eval-jobs-host.nix).
 #
 # The failure the assertions guard is silent: a service or user resolving the
 # bare `nix-eval-jobs` to an unwrapped binary evaluates outside the lock, which
-# is exactly the overlap that OOM-killed magnetite, and nothing about the run
+# is the overlap that OOM-killed magnetite, and nothing about the run
 # looks different. nixbot runs the bare name from its unit
 # PATH, and `nix-fast-build --remote` runs it from the ssh user's PATH, where a
 # Home Manager or per-user package precedes the system profile.

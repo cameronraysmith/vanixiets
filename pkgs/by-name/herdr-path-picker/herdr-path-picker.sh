@@ -1,16 +1,16 @@
 # Usage: herdr-path-picker relative
 #        herdr-path-picker absolute [root]
 #
-# Runs as a herdr popup command: lists files and directories under the
+# Runs as a herdr popup command. It lists files and directories under the
 # focused pane's directory (or root), lets fzf pick one or more, types them at
 # the focused pane's cursor with no newline, and copies the same text to the
 # clipboard. A shell in the foreground gets each path quoted for a POSIX shell
 # or fish; any other program, an agent prompt included, gets bare paths.
 #
-# Filenames are untrusted input: a path holding any control character is
-# refused, since a carriage return would submit the pane's line or prompt, and
-# a relative path starting with `-` or `~` is sent as `./-x` or `./~x`, so it
-# is read as neither an option nor a home directory.
+# Filenames are untrusted input. A path holding any control character is
+# refused, since a carriage return would submit the pane's line or prompt. A
+# relative path starting with `-` or `~` is sent as `./-x` or `./~x`, so it is
+# read as neither an option nor a home directory.
 #
 # The foreground test compares the pane's foreground process group with its
 # shell's pid, so a pane whose root process is the program itself, with no

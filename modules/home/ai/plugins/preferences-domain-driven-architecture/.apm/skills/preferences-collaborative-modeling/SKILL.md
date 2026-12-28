@@ -24,7 +24,7 @@ The sub-domains discovered through collaborative modeling are then classified as
   Write both down instead of settling on one.
 - Every doubt becomes a hotspot, and the session ends with reading them out.
 - Write the kind of each note on the board's legend.
-  Colours differ between methods: yellow is an aggregate in EventStorming and the story in Example Mapping, and a red note is a rule, a question or a hotspot depending on who drew it.
+  Colors differ between methods: yellow is an aggregate in EventStorming and the story in Example Mapping, and a red note is a rule, a question or a hotspot depending on who drew it.
 
 Ask experts in their own terms and draw the type yourself:
 

@@ -29,8 +29,8 @@
         '';
       };
       # Copy stdin to the attached client's clipboard from a pane on a remote
-      # host. herdr forwards OSC 52 that reaches a pane's pty to the client,
-      # but a process whose stdout is captured (an agent's tool call, `cb`'s
+      # host. herdr forwards OSC 52 that reaches a pane's pty to the client.
+      # But a process whose stdout is captured (an agent's tool call, `cb`'s
       # OSC 52 fallback) never writes to that pty, so this writes to the pane
       # shell's terminal directly. herdr drops writes over 192 KiB decoded
       # without reporting it (crates/ghostty-vt/src/lib.rs), hence the check.
@@ -57,7 +57,7 @@
       programs.herdr = {
         enable = true;
         package = pkgs.llm-agents.herdr;
-        # https://herdr.dev/docs/configuration/ — ported from modules/home/shell/tmux.nix
+        # Ported from modules/home/shell/tmux.nix; see https://herdr.dev/docs/configuration/
         settings = {
           # herdr persists onboarding dismissal by rewriting config.toml
           # (src/config/write.rs: upsert_top_level_bool "onboarding"), which

@@ -1,7 +1,7 @@
 # GitButler mode
 
 Working branch isolation recipes for GitButler mode.
-All branches coexist in a single workspace — no worktrees are needed.
+All branches coexist in a single workspace, so no worktrees are needed.
 Isolation comes from branch boundaries within and across stacks rather than filesystem separation.
 
 ## Branch stacks as epics
@@ -32,7 +32,7 @@ The anchor commit and everything below it become the new branch.
 Everything above the anchor stays with the original branch.
 
 When issue work is complete, commits are already part of the stack's linear history.
-No rebase or merge step is needed — the stack tip integrates all segments at once when merged to main.
+No rebase or merge step is needed: the stack tip integrates all segments at once when merged to main.
 
 ## Switching focus
 

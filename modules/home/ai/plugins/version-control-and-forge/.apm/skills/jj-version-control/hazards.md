@@ -2,11 +2,11 @@
 
 Read this when something in a shared checkout looks wrong.
 `jjl` and `jjr` are the functions from `SKILL.md`.
-Until `jjr op log -n 20` shows a cause, take a surprising read for the trace of a neighbour's running command: `--ignore-working-copy` gives no fixed view while somebody rebases, and a commit can briefly show no files.
+Until `jjr op log -n 20` shows a cause, take a surprising read for the trace of a neighbor's running command: `--ignore-working-copy` gives no fixed view while somebody rebases, and a commit can briefly show no files.
 
 | You see | It means | Do |
 |---|---|---|
-| a change in `jj status` that is not yours, or one that disappears | a neighbour edits, or has just routed | nothing; keep your paths apart |
+| a change in `jj status` that is not yours, or one that disappears | a neighbor edits, or has just routed | nothing; keep your paths apart |
 | your file's commit ids changed | something below your chain moved | compare content, `jjr interdiff --from <old> --to <new>`; change ids stay |
 | `(divergent)` on the join or `@` | two jj commands ran at once, or an operation was taken back | `conflicts-and-repairs.md` |
 | `wip??`, or `wip` on the join | a squash emptied `@` without `--keep-emptied`, or a fork | repair `@` first if it is divergent, then `jjl bookmark set wip -r @ --allow-backwards` |
@@ -53,7 +53,13 @@ For another session's commits tell the owner first.
 
 ## The pre-edit hook asks
 
-Where a hook checks the join before edits, it accepts four positions of `@`: on the join while it is being built; directly above it; at the top of a line of commits above it; on a commit inside a chain or below the chains.
+Where a hook checks the join before edits, it accepts four positions of `@`:
+
+1. on the join while it is being built;
+2. directly above it;
+3. at the top of a line of commits above it;
+4. on a commit inside a chain or below the chains.
+
 It compares the join's description with the bookmarks only in the first two.
 Anything else, two commits described `join N=`, or two children of the join make it ask.
 While you add or remove a chain it may ask between two commands: finish, rewrite the description, look again.

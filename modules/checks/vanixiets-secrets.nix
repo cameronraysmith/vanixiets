@@ -2,10 +2,10 @@
 # with stub `bw`, `sops` and `gh` in a scratch repository, under strace.
 #
 # - provision-bridge-key: the age key ssh-to-age derives from a fixture SSH key
-#   reaches sops on stdin (the stub writes its digest as the "ciphertext"), and
-#   neither it nor the SSH key appears on any exec's argv or environment or in
-#   any file under the repository, HOME or TMPDIR; when sops fails, the
-#   previous target is unchanged and the program exits non-zero
+#   reaches sops on stdin (the stub writes its digest as the "ciphertext").
+#   Neither the age key nor the SSH key appears on any exec's argv or
+#   environment or in any file under the repository, HOME or TMPDIR. When sops
+#   fails, the previous target is unchanged and the program exits non-zero
 #   (secret-custody-interface).
 # - check: prints the GITHUB variable names shared.yaml sets, never a value.
 # - ghsecrets: each value reaches gh on stdin, never its argv, with the
@@ -134,16 +134,14 @@
             v_gh=$(echo gh | sha256sum | cut -c1-40)
             v_app=$(echo app | sha256sum | cut -c1-40)
             v_cachix=$(echo cachix | sha256sum | cut -c1-40)
-            v_ff=$(echo ff | sha256sum | cut -c1-40)
             v_note=$(echo note | sha256sum | cut -c1-40)
             {
               printf 'GITHUB_TOKEN=%s\n' "$v_gh"
               printf 'GITHUB_APP_ID=%s\n' "$v_app"
               printf 'CACHIX_AUTH_TOKEN=%s\n' "$v_cachix"
-              printf 'FAST_FORWARD_PAT=%s\n' "$v_ff"
               printf 'NOTE=GITHUB-%s\n' "$v_note"
             } >"$STUB_SOPS_ENV"
-            printf '%s\n' "$v_gh" "$v_app" "$v_cachix" "$v_ff" "$v_note" >"$work/expect/value-patterns"
+            printf '%s\n' "$v_gh" "$v_app" "$v_cachix" "$v_note" >"$work/expect/value-patterns"
 
             fresh() {
               rm -rf "$work/repo" "$work/tmp" "$work/home" "$STUB_LOG"
@@ -218,7 +216,6 @@
               printf '%s\n' 'gh secret list --repo owner/fixture' 'gh secret list --repo owner/fixture' | diff - "$work/out" >&2 || return 1
               {
                 echo "set CACHIX_AUTH_TOKEN repo=owner/fixture token= stdin=$(printf %s "$v_cachix" | sha256sum | cut -d' ' -f1)"
-                echo "set FAST_FORWARD_PAT repo=owner/fixture token= stdin=$(printf %s "$v_ff" | sha256sum | cut -d' ' -f1)"
               } | diff - "$STUB_LOG" >&2 || return 1
               ! grep -qFf "$work/expect/value-patterns" "$2"
             }

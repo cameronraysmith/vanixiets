@@ -1,0 +1,11 @@
+# The rule of vale-ai-tells without the answer of a scenario ("THEN the answer is that"),
+# "the only reason is that" and "the question is whether".
+# From https://github.com/tbhb/vale-ai-tells (MIT, copyright 2025-2026 Tony Burns).
+extends: existence
+message: "AI shell noun: '%s'. Delete the noun and the copula. Start the sentence at the claim."
+level: error
+nonword: true
+ignorecase: true
+tokens:
+  - "\\b(?:the|a|an|one|another|its|their|our|my|this) (?!only reason)(?:[a-z-]+ )?(?:problem|difference|reason|catch|trick|result|upshot|cost|point|issue|risk|effect|consequence|key|idea|assumption|trade-off|tradeoff|downside|drawback|benefit|advantage|twist|kicker|payoff|lesson|takeaway|fact|truth|thing|caveat|complication|implication|concern|insight|distinction|challenge) (?:is|was) (?:simply |just )?(?:that|whether)\\b"
+  - "\\b(?:the|a|an|one|another|its|their|our|my|this) (?!only reason)(?:[a-z-]+ )?(?:problem|difference|reason|catch|trick|result|upshot|cost|issue|risk|effect|consequence|assumption|trade-off|tradeoff|downside|drawback|benefit|advantage|twist|kicker|payoff|lesson|takeaway|fact|truth|caveat|complication|implication|concern|distinction|challenge) here (?:is|was) (?:simply |just )?(?:that|whether)\\b"

@@ -133,7 +133,8 @@ People defend a drawing in proportion to the time spent on it, so judge the cont
 
 `preferences-bounded-context-design` says which relationship to choose; customer/supplier fits where the downstream context can set the contract and the upstream provides what it asks for.
 
-To check a data flow or an event model for gaps, trace every attribute of a read model to an event, and every attribute of an event to a command or a named outside source; one without a source is a gap in the design.
+To check a data flow or an event model for gaps, trace every attribute of a read model to an event, and every attribute of an event to a command or a named outside source.
+An attribute without a source is a gap in the design.
 
 ## Infrastructure
 

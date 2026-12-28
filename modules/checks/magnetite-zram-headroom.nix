@@ -7,11 +7,11 @@ let
   # The oracle is the invariant the number was chosen to satisfy, not a second
   # copy of the declaration: magnetite's compressed-swap capacity must exceed
   # the swap high-water mark measured for the `8 x 4096` nix-eval-jobs
-  # configuration in logs/magnetite-zram-headroom-experiment.md §6.2.
+  # configuration on magnetite.
   #
   # 33.68 GB (31.4 GiB) is run C1's peak `memory.swap.current`, the winning
   # configuration. Production swap before this change was a single zram0 at
-  # 100 % of RAM, which is *below* that figure — that is precisely the
+  # 100 % of RAM, which is *below* that figure. That shortfall is exactly the
   # deployability blocker this machine's setting exists to clear, so the check
   # fails closed if the percentage is ever walked back.
   measuredPeakSwapBytes = 33680000000;
@@ -30,7 +30,7 @@ let
 
   # modules/system/zram-swap.nix defines `base-zram-swap`, which
   # modules/nixos/base.nix lists, so every NixOS host takes it. pyrite is a
-  # 15 GiB laptop that livelocked under zram pressure on
+  # 15 GiB laptop. It livelocked under zram pressure on
   # 2026-09-22 (no OOM kill, no userspace recovery, manual reboot), so raising
   # the fleet default would put more compressed data in RAM on exactly the
   # machine with the worst demonstrated failure mode. The headroom is therefore

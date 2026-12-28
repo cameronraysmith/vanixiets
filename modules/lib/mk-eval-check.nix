@@ -10,13 +10,13 @@
 # assertion runs. The 3+ minute floor we observed lived entirely in that
 # preamble; the assertions themselves complete in milliseconds.
 #
-# Why this is enough: our genuine nix-unit tests target pure nix
+# Why this is enough: our tests that belong in nix-unit target pure nix
 # expressions (lib helpers, submodule outputs, HM module instantiation
 # against a stub). They don't need `self` access or full flake context.
 # `nix-unit --eval-store "$HOME" <test-file>` evaluates the file as a
-# plain nix expression that returns an attrset of test cases, which is
-# precisely the shape nix-unit was designed for. This is the
-# `flake-compat/dev/config.nix` pattern (lines 58-66), not clan-core's.
+# plain nix expression that returns an attrset of test cases, the shape
+# nix-unit was designed for. This is the `flake-compat/dev/config.nix`
+# pattern (lines 58-66), not clan-core's.
 #
 # Tests requiring full flake evaluation belong as runCommand JSON-diff
 # checks under `modules/checks/structure/`, not as nix-unit tests.

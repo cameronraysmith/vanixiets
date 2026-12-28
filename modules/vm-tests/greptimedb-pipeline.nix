@@ -27,12 +27,17 @@
 #   9. the store runs with the mito auto_flush_interval the module sets, as
 #      its /config answer reports it.
 #
-# What it does not establish: R2 storage (the S3 stanza is magnetite's host
-# configuration; the store here uses its default File storage), the ZFS
-# envelope, the OOM kill order (a container shares the build host's kernel;
-# see greptimedb-oom-order), ntfy delivery, or anything about magnetite's
-# deployed credentials. It lives in the non-gating vmTests lane: on-demand
-# evidence, not pull-request coverage.
+# What it does not establish:
+#   - R2 storage (the S3 stanza is magnetite's host configuration; the store
+#     here uses its default File storage);
+#   - the ZFS envelope;
+#   - the OOM kill order (a container shares the build host's kernel; see
+#     greptimedb-oom-order);
+#   - ntfy delivery;
+#   - anything about magnetite's deployed credentials.
+#
+# The test lives in the non-gating vmTests lane: on-demand evidence, not
+# pull-request coverage.
 { self, ... }:
 {
   perSystem =
@@ -47,8 +52,8 @@
       # Size class: medium, by what the test waits on rather than by its
       # time. Its last leg, a point emitted while the store is stopped,
       # waits for the collector's otlphttp exporter to retry the send after
-      # the store starts again, and that retry is what the leg proves, so
-      # the test waits on time and may not be small. modules/README.md
+      # the store starts again. That retry is what the leg proves, so
+      # the test waits on time and may not be small. modules/vm-tests/README.md
       # records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         greptimedb-pipeline = {
@@ -184,7 +189,7 @@
                 # The ingress receivers on loopback (4322 is the test's own
                 # otlp entry; 4321 is otlp/loopback, the agent-session
                 # unit's hand-off) with throwaway certificates, never the real vars,
-                # and the agent's notified-unit assertion satisfied; the
+                # and the agent's notified-unit assertion satisfied. The
                 # envelopes are fleet-ingress's subject, so their timers stay
                 # off.
                 vanixiets.otelCollector.caFile = "${pki}/ca.crt";
@@ -362,10 +367,10 @@
                       sql("public", f"CREATE DATABASE IF NOT EXISTS ttl_reference_{db} WITH (ttl = '{want}')")
                       assert ttl(db) == ttl(f"ttl_reference_{db}"), (db, ttl(db), want)
 
-              # The schema job's table and
-              # pipeline, read back as the regulator and run through the
-              # store's own dry run (src/servers/src/http/event.rs:603-690 at
-              # v1.2.1) with records shaped as the OTLP logs handler hands them
+              # The schema job's table, read back as the regulator, and its
+              # pipeline, run as admin through the store's own dry run
+              # (src/servers/src/http/event.rs:603-690 at v1.2.1). The dry
+              # run's records are shaped as the OTLP logs handler hands them
               # to a pipeline (src/servers/src/otlp/logs.rs:142-197).
               with subtest("the schema oneshot creates agent.session_event with its index, and its pipeline keeps only listed events and keys"):
                   create = sql("agent", "SHOW CREATE TABLE session_event", user="regulator")[0][1]
@@ -499,7 +504,7 @@
                   dynamic = store.succeed("systemctl show -P DynamicUser opentelemetry-collector.service")
                   assert dynamic.strip() == "yes", dynamic
                   # The receiver scrapes once when the collector starts and
-                  # then every 60 s; with the unit active before a restart,
+                  # then every 60 s. With the unit active before a restart,
                   # that first scrape stores it, so the case waits for the
                   # event rather than for the next tick of the interval.
                   store.wait_for_unit(f"omnigent-host-{OWNER}.service")

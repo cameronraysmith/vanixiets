@@ -79,7 +79,13 @@ problems: 1
 
 These were run too, and all of them fail:
 
-- in the code: a new private field in `Version`; a new public function, constant, macro or re-export; a function of the map that is gone; code that does not compile; a crate that is no part of the map; the planned `handle` written but still listed as planned;
+- in the code:
+  - a new private field in `Version`;
+  - a new public function, constant, macro or re-export;
+  - a function of the map that is gone;
+  - code that does not compile;
+  - a crate that is no part of the map;
+  - the planned `handle` written but still listed as planned;
 - in the map: a renamed type; a new definition; a new field in `Architecture`; an axiom; a file in `spec/` that nobody reads;
 - in the lists: an exception for an item that does not exist, and a reason that is empty;
 - in the tools: another format number.

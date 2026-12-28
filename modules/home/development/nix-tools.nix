@@ -16,11 +16,11 @@
       # A user profile precedes the system profile on PATH, so the home
       # installs exactly the host's evaluators: on NixOS the lock-wrapped ones
       # (modules/nixos/nix-eval-lock.nix), on darwin the host's
-      # (modules/darwin/nix-eval-jobs.nix), both chosen by the host's memory
-      # in flake.lib.hosts. A different nix-eval-jobs here would shadow the
-      # host's, and on a locked host `nix-fast-build --remote` over ssh would
-      # evaluate outside the lock. A home without a host (standalone, or a
-      # NixOS host without the lock) gets stock.
+      # (modules/darwin/nix-eval-jobs.nix). Both are chosen by the memory that
+      # flake.lib.hosts has for the host. A different nix-eval-jobs here would
+      # shadow the host's, and on a locked host `nix-fast-build --remote` over
+      # ssh would evaluate outside the lock. A home without a host (standalone,
+      # or a NixOS host without the lock) gets stock.
       evalLock = if osConfig == null then null else osConfig.services.nixEvalLock or null;
       hostEvaluators =
         if evalLock != null && evalLock.enable then

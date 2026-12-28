@@ -23,8 +23,8 @@
 #
 # Cadence (openspec automate-package-version-bumps design D7): the timer
 # fires hourly at :17 plus up to 10 minutes of RandomizedDelaySec, and a run
-# stops at 55 minutes, so a run never outlives its token; systemd does not
-# start the unit while a run is still active. prCommitsPerRunLimit 4 caps the
+# stops at 55 minutes, so a run never outlives its token. While a run is still
+# active, systemd does not start the unit. prCommitsPerRunLimit 4 caps the
 # commits a run pushes, which with hourly runs matches the pin rule's
 # prHourlyLimit of 4 in .github/renovate.json.
 #

@@ -240,11 +240,13 @@ let
     ];
 
   # The hosts of the fleet-convergence view's servers table, as the two
-  # fragments its query must hold: a VALUES row per host with the hours within
-  # which it takes a release (ConvergenceBehind's holding time), whether it is
-  # a laptop and what keeps it from following releases, and the condition on
-  # the machine checks the builds are read for. A Mac is shown once it is
-  # enrolled.
+  # fragments its query must hold:
+  # - a VALUES row per host with the hours within which it takes a release
+  #   (ConvergenceBehind's holding time), whether it is a laptop and what keeps
+  #   it from following releases;
+  # - the condition on the machine checks the builds are read for.
+  #
+  # A Mac is shown once it is enrolled.
   persesConvergenceHosts =
     {
       hosts,

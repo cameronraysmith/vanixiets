@@ -22,7 +22,9 @@ Durable Objects hold state on the platform for applications written for Workers;
   Where that repository uses Nix, build the image with Nix (nixpkgs `dockerTools` or nix2container), so that it comes from the same locked inputs as the development build.
 - **Keep the database file on a persistent volume**, never in an image layer, and back it up separately from the image.
 - **Run one instance**, and on deploy stop the old one before the new one starts.
-  Two instances, even for the length of a deploy, are safe only when both conditions hold: the database supports several writing processes, and every event stream is fed from a source all instances share, such as the stored event log or a message bus, rather than from state inside one process.
+  Two instances, even for the length of a deploy, are safe only when both conditions hold:
+  - the database supports several writing processes, and
+  - every event stream is fed from a source all instances share, such as the stored event log or a message bus, rather than from state inside one process.
 - **Let event streams through.**
   A reverse proxy in front must not buffer them, and its idle timeout must be longer than the heartbeat interval; see the `preferences-hypermedia-development` skill's `02-sse-patterns.md`.
 

@@ -48,7 +48,7 @@ A required `nixbot/effects` context is therefore satisfied without running anyth
 
 The required contexts are `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`.
 Two active default-branch rulesets gate it: ours requires `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`; the App's requires `gitea-mq`, which it posts only after enqueue.
-`checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/README.md` §Gated checks that need no runtime host).
+`checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/checks/README.md` §Gated checks that need no runtime host).
 
 A commit whose effect definitions do not evaluate gets a failed `nixbot/effects`; the error is on the build's page in nixbot.
 
@@ -61,10 +61,60 @@ A new batch commit with the same tree reuses the finished build and gets all thr
 
 Each effect lists the rehearsal checks for its program among its inputs, so every pull request and batch builds them as part of the required `nixbot/effects` gate:
 
-- `checks.<system>.deploy-docs-rehearsal` runs every `deploy-docs` mode (`production`, `preview`, `pull-request`, `pull-request-closed`, `versions`, and `deployments`) against a stub cf that also executes each invocation with the real pinned cf and the identical argv: `deploy` with `--dry-run`, and `previews deploy`, `previews delete`, `workers versions list`, and `workers deployments list` against a loopback fake Cloudflare API, so an argv cf would reject fails the check. It covers the superseded production run and a build whose Worker settings bind a KV namespace; the untrusted `--payload` hardening, including symlink refusal and a payload `cloudflare.config.ts` that never runs; the pull request trust rule (a same-repository bot pull request and fork pull requests with a writer as actor or author preview, an untrusted fork is skipped as `neutral`, and a missing `isFork` fails); `succeeded`, `skipped_local`, failed, and missing docs attributes, a malformed event, a failed deploy, and the `docs-preview` check-run lifecycle; a pull request found closed or superseded before the upload, which is skipped without any Cloudflare or nixbot API request, one closed during the upload, whose Preview is withdrawn, and a failed pull request state lookup; teardown of an existing Preview, of one that never existed, and a failed delete; `--limit` truncation of the listings; and missing secrets failing before any network call;
-- `checks.<system>.release-rehearsal` runs `release-packages --rev` with the production semantic-release plugin list against a local git fixture and a stub GitHub API, including the floating major and minor tags from `semantic-release-major-tag`, a superseded rev that main has moved past, and a diverged rev outside main's history; it also runs `release-packages plan` on fixture pull requests through the installation-token path, covering a minor, a major, and no bump, a pull request that edits the release configuration (forecast from main's configuration, its plugin never run), a closed or superseded pull request, which is skipped without cloning, a failed pull request state lookup, a merge conflict, a head mismatch, a missing forge token, and a release PAT in the environment that is never used, and it asserts that a forecast leaves the fixture remote's tags and refs untouched and creates no release;
-- `checks.<system>.publish-evidence-rehearsal` runs `publish-evidence event` and `publish-evidence main` against a loopback nixbot API, a chroot store, a stub comment endpoint, and a stub S3 endpoint that verifies the temporary credentials' JWT claims and SigV4 signature, refuses writes under a read-only credential, and refuses keys outside each credential's prefix. It covers report selection and validation; a `main` upload to `ttl-90d` with the receipt last and create-only, and a later `main` build with the same report that uploads nothing; `main` mode's lookup failures (a commit with no build, a missing `NIXBOT_API_URL`, and a missing or non-`main` `--rev`); an unaffected pull request whose report `main` already published, which uploads and comments nothing; an affected pull request uploaded to `ttl-30d` with a comment and marker, its retry, and a second build with the same report; the same affected run delivered as a `pull_request` event; a reused build whose comment names the head it was reused for and whose marker records it, and a reused build that returns to `main`'s report and supersedes the comment; a rejected event kind such as `pull_request_closed`; a refused comment, a corrupted remote receipt, and a failed upload; a pull request that returns to `main`'s report and supersedes its comment, also without an API token and with a malformed marker; credential confinement, including that no pull request run writes into `ttl-90d`; a build without a pull request; a failing baseline probe; missing R2 secrets; and the parent secret's absence from every request.
-- `checks.<system>.flake-update-rehearsal` runs the `flake-update` and `flake-update-nixpkgs` programs, built by the same function as production with only a stand-in `nix`, against a fake GitHub on loopback (its API and git's smart HTTP protocol through `git http-backend`) with a test App key generated in the build. Two rounds over a lock with `nixpkgs`, `playwright-web-flake`, `systems` and `utils`, each running `flake-update` and then `flake-update-nixpkgs`, must sign a JWT the fake forge verifies against the test key and App id in every run, mint a token restricted to the repository and to `contents` and `pull_requests` write, make every later API and git request with that token and never with the checkout's, and revoke it at exit. In the first round `flake-update` must leave `update-systems` and `update-utils` one commit ahead of `main`, authored and committed by the App's bot user, with a pull request each and no `update-nixpkgs` or `update-playwright-web-flake`, and `flake-update-nixpkgs` must then add `update-nixpkgs` the same way and update no other input; the second round must change no branch head. An installation lookup answering 404 must fail the run with no push and no pull request call. After every run no file in the checkout, its git objects, the forge or `$HOME` may hold a line of the key, the program's private directory must be gone, and while nixbot's script runs no `FLAKE_UPDATER_*` variable or file may hold the key.
+- `checks.<system>.deploy-docs-rehearsal` runs every `deploy-docs` mode (`production`, `preview`, `pull-request`, `pull-request-closed`, `versions`, and `deployments`) against a stub cf.
+  The stub also executes each invocation with the real pinned cf and the identical argv, so an argv cf would reject fails the check.
+  It executes `deploy` with `--dry-run`, and `previews deploy`, `previews delete`, `workers versions list`, and `workers deployments list` against a loopback fake Cloudflare API.
+  The check covers:
+  - the superseded production run, and a build whose Worker settings bind a KV namespace;
+  - the untrusted `--payload` hardening, including symlink refusal and a payload `cloudflare.config.ts` that never runs;
+  - the pull request trust rule: a same-repository bot pull request, and fork pull requests with a writer as actor or author, get a preview, an untrusted fork is skipped as `neutral`, and a missing `isFork` fails;
+  - `succeeded`, `skipped_local`, failed, and missing docs attributes, a malformed event, a failed deploy, and the `docs-preview` check-run lifecycle;
+  - a pull request found closed or superseded before the upload, which is skipped without any Cloudflare or nixbot API request;
+  - a pull request closed during the upload, whose Preview is withdrawn;
+  - a failed pull request state lookup;
+  - teardown of an existing Preview, of one that never existed, and a failed delete;
+  - `--limit` truncation of the listings;
+  - missing secrets failing before any network call.
+- `checks.<system>.release-rehearsal` runs `release-packages --rev` with the production semantic-release plugin list against a local git fixture and a stub GitHub API.
+  These runs include the floating major and minor tags from `semantic-release-major-tag`, a superseded rev that main has moved past, and a diverged rev outside main's history.
+  The check also runs `release-packages plan` on fixture pull requests through the installation-token path, and asserts that a forecast leaves the fixture remote's tags and refs untouched and creates no release.
+  The `plan` runs cover:
+  - a minor, a major, and no bump;
+  - a pull request that edits the release configuration (forecast from main's configuration, its plugin never run);
+  - a closed or superseded pull request, which is skipped without cloning;
+  - a failed pull request state lookup, a merge conflict, a head mismatch, and a missing forge token;
+  - a release PAT in the environment that is never used.
+- `checks.<system>.publish-evidence-rehearsal` runs `publish-evidence event` and `publish-evidence main` against a loopback nixbot API, a chroot store, a stub comment endpoint, and a stub S3 endpoint.
+  The S3 endpoint verifies the temporary credentials' JWT claims and SigV4 signature, refuses writes under a read-only credential, and refuses keys outside each credential's prefix.
+  The check covers:
+  - report selection and validation;
+  - a `main` upload to `ttl-90d` with the receipt last and create-only, and a later `main` build with the same report that uploads nothing;
+  - `main` mode's lookup failures (a commit with no build, a missing `NIXBOT_API_URL`, and a missing or non-`main` `--rev`);
+  - an unaffected pull request whose report `main` already published, which uploads and comments nothing;
+  - an affected pull request uploaded to `ttl-30d` with a comment and marker, its retry, and a second build with the same report;
+  - the same affected run delivered as a `pull_request` event;
+  - a reused build whose comment names the head it was reused for and whose marker records it;
+  - a reused build that returns to `main`'s report and supersedes the comment;
+  - a rejected event kind such as `pull_request_closed`;
+  - a refused comment, a corrupted remote receipt, and a failed upload;
+  - a pull request that returns to `main`'s report and supersedes its comment, also without an API token and with a malformed marker;
+  - credential confinement, including that no pull request run writes into `ttl-90d`;
+  - a build without a pull request;
+  - a failing baseline probe;
+  - missing R2 secrets;
+  - the parent secret's absence from every request.
+- `checks.<system>.flake-update-rehearsal` runs the `flake-update` and `flake-update-nixpkgs` programs, built by the same function as production with only a stand-in `nix`, against a fake GitHub on loopback with a test App key generated in the build.
+  The fake GitHub serves its API itself, and git's smart HTTP protocol through `git http-backend`.
+  The check runs two rounds over a lock with `nixbot`, `nixpkgs`, `playwright-web-flake`, `systems` and `utils`, each running `flake-update` and then `flake-update-nixpkgs`.
+  - Every run of the two rounds must sign a JWT the fake forge verifies against the test key and App id, and mint a token restricted to the repository and to `contents` and `pull_requests` write.
+    It must make every later API and git request with that token and never with the checkout's, and revoke the token at exit.
+  - In the first round `flake-update` must leave `update-nixbot`, `update-systems` and `update-utils` one commit ahead of `main`, authored and committed by the App's bot user, with a pull request each and no `update-nixpkgs` or `update-playwright-web-flake`.
+    Then `flake-update-nixpkgs` must add `update-nixpkgs` the same way and update no other input.
+    Auto-merge must be requested for each of these pull requests except `update-nixbot`'s.
+  - The second round must change no branch head.
+  - An installation lookup answering 404 must fail the run with no push and no pull request call.
+  - After every run no file in the checkout, its git objects, the forge or `$HOME` may hold a line of the key, and the program's private directory must be gone.
+    While nixbot's script runs, no `FLAKE_UPDATER_*` variable or file may hold the key.
 
 The `docs` effect lists `deploy-docs-rehearsal`, `release-packages` lists `release-rehearsal`, `browser-evidence` lists `publish-evidence-rehearsal`, and `flake-update` and `flake-update-nixpkgs` list `flake-update-rehearsal`.
 The rehearsals run the real programs without a token or network access, so a change that breaks the release, deploy, preview, or teardown path fails before it reaches `main`.
@@ -88,6 +138,23 @@ Pull requests whose head branch lives in this repository are always trusted, bot
 A held pull request is approved with its check run's button.
 
 ## Landing
+
+`main` is the default branch, and a change reaches it through a pull request and a merge queue, gitea-mq:
+
+1. nixbot builds the checks of the pull request.
+2. Once they are green and the pull request is enqueued, gitea-mq tests it in a batch with others.
+3. When the batch is green, `main` moves to the tested commit. A pull request that conflicts or fails leaves the queue.
+4. nixbot runs the effects, which are the deploys and releases.
+
+To land a pull request, enqueue it once; its checks may still be running.
+
+- **A pull request on its own:** `gh pr merge <PR> --auto --rebase`.
+- **A stack registered with GitHub:** put the label `merge-queue` on the topmost pull request that should land. Never switch auto-merge on for a member of a stack, because it could then be queued against its parent branch instead of `main`.
+- **A jj change:** `just publish` opens the pull request and enqueues it (`pkgs/by-name/vanixiets-publish/README.md`).
+
+Enqueuing is the permission to merge.
+An approval on GitHub does not land anything.
+Mergify lands nothing either: `.github/mergify.yml` only assigns each pull request to its author and approves the owner's own when they carry the label `author-approved`.
 
 gitea-mq tests batches of queued pull requests and lands a batch by fast-forwarding `main` to the exact tested commit.
 Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, for this repository and `sciexp/orbifold`, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
@@ -113,14 +180,26 @@ An entry has at least one of the triggers `main`, `pullRequest`, `pullRequestClo
 
 One interpreter, `modules/effects/vanixiets/registry.nix`, turns each trigger into a nixbot effect: `main` into `herculesCI.onPush.default.outputs.effects.<name>`, `pullRequest` into `herculesCI.onEvent.pull_request.<name>`, `pullRequestClosed` into `herculesCI.onEvent.pull_request_closed.<name>`, `buildFinished` into `herculesCI.onEvent.build_finished.<name>`, and `schedule` into the schedule `herculesCI.onSchedule.<name>` with the one effect `outputs.effects.<name>`.
 A `schedule` trigger carries its UTC `when` (`minute`, `hour`, `dayOfWeek`, `dayOfMonth`) and whether the run gets nixbot's pushable checkout of `main` (`checkout`); nixbot registers schedules after a green non-pull-request build of `main` and runs each occurrence from `main`'s tip, and `nbo schedule run <name> <name> -f` starts one by hand.
-A `buildFinished` trigger also carries nixbot's delivery conditions (`when`), such as the build statuses it is delivered for; these select builds rather than authorize anyone, and the trust gate for pull request builds is nixbot's CI approval (`prApproval` in `modules/nixos/nixbot.nix`), which holds a pull request from outside the repository until a maintainer approves it.
-The script it generates for each trigger does three things, in order:
+A `buildFinished` trigger also carries nixbot's delivery conditions (`when`), such as the build statuses it is delivered for.
+These conditions select builds rather than authorize anyone.
+The trust gate for pull request builds is nixbot's CI approval (`prApproval` in `modules/nixos/nixbot.nix`), which holds a pull request from outside the repository until a maintainer approves it.
+The script the interpreter generates for each trigger does three things, in order:
 
-1. for `main` triggers, runs the fail-closed guard (`mainOnlyGuard` from `modules/lib/effect-run-context.nix`), which asks nixbot for an identity token and refuses to run unless the token says the event is a push to `refs/heads/main`: any other run is skipped with exit 0 before a secret is read, and a missing or unreadable token fails the effect;
+1. for `main` triggers, runs the fail-closed guard (`mainOnlyGuard` from `modules/lib/effect-run-context.nix`), which asks nixbot for an identity token and refuses to run unless the token says the event is a push to `refs/heads/main`.
+   Any other run is skipped with exit 0 before a secret is read, and a missing or unreadable token fails the effect;
 2. exports each secret the trigger declares, failing with a specific error on the first one that is absent, null, or empty;
 3. execs the program with the trigger's arguments, followed by `--rev <commit>` for `main` triggers.
 
-`checks.<system>.effects-interpreter` renders synthetic entries with every trigger kind through the same function and runs the generated scripts against stubs, asserting the guard's skip on a non-main run, the exported secrets, that a trigger never receives another trigger's secrets, the failure on a missing secret, the forge token of each trigger, and the exact argv the program receives, including `--rev` for `main` only; it also pins the `onSchedule` output, an entry's `when`, checkout request and absence of an identity-token audience.
+`checks.<system>.effects-interpreter` renders synthetic entries with every trigger kind through the same function and runs the generated scripts against stubs.
+It asserts:
+
+- the guard's skip on a non-main run;
+- the exported secrets, and that a trigger never receives another trigger's secrets;
+- the failure on a missing secret;
+- the forge token of each trigger;
+- the exact argv the program receives, including `--rev` for `main` only.
+
+The check also pins the `onSchedule` output, an entry's `when`, checkout request and absence of an identity-token audience.
 
 Programs that report a GitHub check run share one program for it, `github-check-run` (`modules/apps/ci/github-check-run.{nix,sh}`, also `apps.github-check-run`).
 `github-check-run create --repo <owner/name> --name <check> --head-sha <sha>` creates an `in_progress` check run and prints its id; `github-check-run complete --repo <owner/name> --id <id> --conclusion <success|neutral|failure> --title <title> --summary <summary> [--details-url <url>]` completes it.
@@ -128,7 +207,8 @@ It authenticates with `GITHUB_FORGE_TOKEN` and fails on any non-2xx response; `d
 
 nixbot does not guarantee the order in which it delivers pull request events, and each event's payload describes the pull request as it was when the event was delivered, not when the effect runs.
 A fast merge can deliver `pull_request_closed` before the `pull_request` event for the pull request's last green head, so both pull request modes check the pull request's live state before acting, with the shared `github-pull-request` program (`modules/apps/ci/github-pull-request.{nix,sh}`, also `apps.github-pull-request`).
-`github-pull-request state --repo <owner/name> --number <n> --head-sha <sha>` reads the pull request from the GitHub API with `GITHUB_FORGE_TOKEN` and prints one word: `current` when it is open and its head is `<sha>`, `closed` when it is closed or merged, and `superseded` when it is open at a different head; an API or argument failure exits 1.
+`github-pull-request state --repo <owner/name> --number <n> --head-sha <sha>` reads the pull request from the GitHub API with `GITHUB_FORGE_TOKEN` and prints one word: `current` when it is open and its head is `<sha>`, `closed` when it is closed or merged, and `superseded` when it is open at a different head.
+An API or argument failure exits 1.
 A mode that finds its pull request anything but `current` completes its check run as `neutral` and exits 0 without acting.
 
 ### docs
@@ -149,10 +229,19 @@ On a pull request event, `deploy-docs pull-request`:
 
 1. creates an `in_progress` GitHub check run named `docs-preview` on the pull request's head commit with `github-check-run`, using nixbot's forge token;
 2. asks `github-pull-request state` whether the pull request is still open at the event's head commit; when it is `closed` or `superseded`, it completes the check run as `neutral` ("Docs preview skipped", "pull request #<number> is <state>; no preview"), logs `DEPLOY-DOCS-PREVIEW: skipped (<state>)`, and exits 0 without fetching or deploying anything, and a failed state lookup fails the run;
-3. decides whether to trust the pull request from the event's `pullRequest.isFork`, `actor.permission`, and `pullRequest.author.permission`: a pull request whose head branch is in this repository is trusted, bots included, since pushing that branch already required write access; a fork is trusted only when the actor or the author has `write` or `admin`, so a maintainer previews a fork by adding any label to it; an untrusted fork completes the check run as `neutral` ("Docs preview skipped", naming the reason and that remedy) and exits 0 without fetching or deploying anything, and an event without a boolean `isFork` fails;
-4. fetches the pull request's nixbot build from nixbot's API, without evaluating any pull-request code, and requires the build to have succeeded and its `checks.x86_64-linux.package-vanixiets-docs` attribute to be `succeeded` or `skipped_local` (nixbot reports a cached output as `skipped_local`);
-5. deploys that payload's static assets with `cf previews deploy <assets> --preview-name pr-<number>` as the Cloudflare Preview `pr-<number>` of the `infra-docs` Worker, from a `cloudflare.config.ts` it writes itself, holding the Worker name, the payload's shape-checked compatibility settings and nothing else, so the payload adds no code, domain or binding; `cf` applies the Worker's Previews base configuration to the Preview, which is why that configuration stays unset (ADR-0013);
-6. checks the pull request's state again: if it closed during the upload, it deletes the Preview `pr-<number>` exactly as `pull-request-closed` does, logs `DEPLOY-DOCS-PREVIEW: withdrawn (closed during upload)`, and completes the check run as `neutral`, failing if the delete fails; otherwise it completes the check run as `success` with the Preview URL, `https://pr-<number>-infra-docs.sciexp.workers.dev`, as its details link, keeping the Preview when a newer head has superseded this one, since that head's run updates the same Preview.
+3. decides whether to trust the pull request from the event's `pullRequest.isFork`, `actor.permission`, and `pullRequest.author.permission`:
+   - a pull request whose head branch is in this repository is trusted, bots included, since pushing that branch already required write access;
+   - a fork is trusted only when the actor or the author has `write` or `admin`, so a maintainer previews a fork by adding any label to it;
+   - an untrusted fork completes the check run as `neutral` ("Docs preview skipped", naming the reason and that remedy) and exits 0 without fetching or deploying anything;
+   - an event without a boolean `isFork` fails;
+4. fetches the pull request's nixbot build from nixbot's API, without evaluating any pull-request code, and requires the build to have succeeded and its `checks.x86_64-linux.package-vanixiets-docs-payload` attribute to be `succeeded` or `skipped_local` (nixbot reports a cached output as `skipped_local`);
+5. deploys that payload's static assets with `cf previews deploy <assets> --preview-name pr-<number>` as the Cloudflare Preview `pr-<number>` of the `infra-docs` Worker.
+   It deploys from a `cloudflare.config.ts` it writes itself, holding the Worker name, the payload's shape-checked compatibility settings and nothing else, so the payload adds no code, domain or binding.
+   `cf` applies the Worker's Previews base configuration to the Preview, which is why that configuration stays unset (ADR-0013);
+6. checks the pull request's state again:
+   - if the pull request closed during the upload, the program deletes the Preview `pr-<number>` exactly as `pull-request-closed` does, logs `DEPLOY-DOCS-PREVIEW: withdrawn (closed during upload)`, and completes the check run as `neutral`, failing if the delete fails;
+   - otherwise it completes the check run as `success` with the Preview URL, `https://pr-<number>-infra-docs.sciexp.workers.dev`, as its details link.
+     It keeps the Preview when a newer head has superseded this one, since that head's run updates the same Preview.
 
 Any failure completes the check run as `failure` with the error in its summary.
 
@@ -162,18 +251,23 @@ Each run for a pull request updates the same Preview, whose URL always serves it
 When the pull request is closed or merged, `deploy-docs pull-request-closed` deletes the Preview with `cf previews delete pr-<number> --worker infra-docs --force` and logs `DEPLOY-DOCS-PREVIEW: deleted (pr-<number>)`.
 A pull request that never got a Preview, such as a skipped fork or a failed build, logs `DEPLOY-DOCS-PREVIEW: absent (pr-<number>)` and exits 0.
 Both pull request triggers share `lock = "docs-preview-{pr}"`, so teardown waits for an upload still in flight for the same pull request.
-The lock serialises the two triggers but does not order them: when teardown runs first, the later `pull-request` run finds the pull request `closed` and skips, and when the pull request closes while an upload is in flight, that run withdraws the Preview it just uploaded.
+The lock serialises the two triggers but does not order them.
+When teardown runs first, the later `pull-request` run finds the pull request `closed` and skips.
+When the pull request closes while an upload is in flight, the uploading run withdraws the Preview it just uploaded.
 
 Cloudflare applies these properties to [Previews](https://developers.cloudflare.com/workers/previews/):
 
-- a Worker holds at most 100 Previews on the Free plan and 500 on paid plans, and a Preview holds at most 100 deployments; at either limit Cloudflare deletes the least recently deployed Preview or the oldest deployment to make room;
+- a Worker holds at most 100 Previews on the Free plan and 500 on paid plans, and a Preview holds at most 100 deployments.
+  At either limit Cloudflare deletes the least recently deployed Preview or the oldest deployment to make room;
 - Preview URLs are public, and their `workers.dev` URLs send `X-Robots-Tag: noindex`;
 - deletion can lag: a Preview's URL has been observed to keep serving for hours after its deletion reported success ([cloudflare/developer-platform#73](https://github.com/cloudflare/developer-platform/issues/73)).
 
 The previews are informational: a failed, skipped, or undeleted preview never blocks a merge.
 
 `deploy-docs` owns its interface: `production --rev <sha>`, `preview --rev <sha> --name <name> [--payload <dir>]` (both with an optional `--deployed-by <name>`), `pull-request`, `pull-request-closed`, `versions [--limit <n>]`, `deployments [--limit <n>]`, and `tail`.
-It sanitizes a Preview name to at most 40 lowercase letters, digits, and hyphens, reads only `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the environment (plus nixbot's event variables and forge token in the pull request modes), and fails before any network call when a secret is missing; `deploy-docs --help` prints the usage.
+It sanitizes a Preview name to at most 40 lowercase letters, digits, and hyphens.
+It reads only `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the environment (plus nixbot's event variables and forge token in the pull request modes), and fails before any network call when a secret is missing.
+`deploy-docs --help` prints the usage.
 
 ### release-packages
 
@@ -193,8 +287,10 @@ It skips with exit 0 and logs `RELEASE-PACKAGES-ACTION: superseded` when `main` 
 1. it creates the check run with `github-check-run`, using nixbot's forge token;
 2. it asks `github-pull-request state` whether the pull request is still open at the event's head commit; when it is `closed` or `superseded`, it completes the check run as `neutral` ("Release plan skipped", "pull request #<number> is <state>; no forecast"), logs `RELEASE-PLAN: skipped (<state>)`, and exits 0 without cloning, and a failed state lookup fails the run;
 3. it clones the public repository without a token, fetches `refs/pull/<number>/head`, and requires it to equal the head commit in nixbot's event;
-4. it simulates the merge into `main` with `git merge-tree`, failing on a conflict, and checks out the merge commit as `main` with the index and working tree reset to `main`'s tree, so semantic-release analyses the pull request's commits while its configuration and plugins come from `main`'s files;
-5. it runs the `release` program for each package with semantic-release's `--dry-run`, with nixbot's installation token as `GITHUB_TOKEN`, and with git's URLs for the repository rewritten to a local bare clone, so semantic-release's push-permission check and every other git network operation reach that clone and nothing is ever pushed;
+4. it simulates the merge into `main` with `git merge-tree`, failing on a conflict, and checks out the merge commit as `main` with the index and working tree reset to `main`'s tree.
+   So semantic-release analyses the pull request's commits while its configuration and plugins come from `main`'s files;
+5. it runs the `release` program for each package with semantic-release's `--dry-run`, with nixbot's installation token as `GITHUB_TOKEN`, and with git's URLs for the repository rewritten to a local bare clone.
+   So semantic-release's push-permission check and every other git network operation reach that clone and nothing is ever pushed;
 6. it logs `RELEASE-PLAN: <package> <last|none> -> <next|no release>` per package and completes the check run as `success` with a package, last, next, and bump table, or as `failure` with the reason.
 
 semantic-release logs `Published release <version> on <channel> channel` even under `--dry-run` (semantic-release 25.0.9 `index.js`, line 221), but the forecast publishes nothing; the `RELEASE-PLAN` lines and the check run are its output.
@@ -205,7 +301,7 @@ See [Semantic Release Preview](/about/contributing/semantic-release-preview/) fo
 
 ### browser-evidence
 
-The `browser-evidence` effect runs the `publish-evidence` program, which publishes the docs browser report nixbot already built (`checks.x86_64-linux.package-vanixiets-docs-test-e2e-report`) as screenshots and JSON metadata:
+The `browser-evidence` effect runs the `publish-evidence` program, which publishes the docs browser report nixbot already built (`checks.x86_64-linux.package-vanixiets-docs-test-e2e-report`) as JSON metadata and the attachments of its test attempts:
 
 | Trigger | nixbot effect | Program | Lock |
 |---------|---------------|---------|------|
@@ -216,8 +312,10 @@ The `browser-evidence` effect runs the `publish-evidence` program, which publish
 All three triggers share the `browser-evidence` lock, so no two runs overlap on a pull request's comment and marker.
 A per-pull-request `{pr}` lock is not usable here: nixbot also delivers `build_finished` for builds without a pull request, and it skips an event whose lock names `{pr}` when the event has no pull request.
 
-nixbot delivers `pull_request` after every pull request build that settles succeeded, whether it built afresh or reused an earlier build of an identical tree, and it delivers `build_finished` only for a newly finished build; the `buildFinished` trigger is restricted to failed builds (`when.status = [ "failed" ]`), since a failing suite still leaves a report.
-Each settled pull request build therefore gets exactly one run:
+nixbot delivers `pull_request` after every pull request build that settles succeeded, whether it built afresh or reused an earlier build of an identical tree.
+It delivers `build_finished` only for a newly finished build.
+The `buildFinished` trigger is restricted to failed builds (`when.status = [ "failed" ]`), since a failing suite still leaves a report.
+Each settled pull request build therefore gets at most one run:
 
 | Pull request build | Succeeded | Failed |
 |--------------------|-----------|--------|
@@ -232,26 +330,38 @@ Neither onEvent trigger sets `when.permission`, which nixbot satisfies with the 
 The trust gate is nixbot's CI approval instead, and the program never evaluates or executes pull request code.
 A landing on `main` reuses the merge-queue build and nixbot sends no `build_finished` for a reused build, so the `main` trigger looks the landed commit up in nixbot's builds API instead.
 
-Neither mode evaluates or builds anything: both realise the recorded report output, validate it with the program's own validator, and upload only `run.json`, `completion.json`, the referenced PNG screenshots, and a `receipt.json` (schema version 3) that identifies the report by attribute and output path and names no build.
-Objects go to the R2 bucket `sciexp` under `projects/vanixiets/browser-evidence/<tier>/v1/<obs>/`, where `<obs>` is derived from the report's attribute and Nix output path only; every build with the same report writes the same keys, each tier receives a report at most once, and an identical existing receipt logs `PUBLISH-EVIDENCE: unchanged`.
+Neither mode evaluates or builds anything.
+Both realise the recorded report output, validate it with the program's own validator, and upload only `run.json`, `completion.json`, the attachments its test attempts reference, and a `receipt.json` (schema version 3).
+The attachments are PNG screenshots, WebM videos, Markdown error contexts and ZIP traces.
+The receipt identifies the report by attribute and output path and names no build.
+Objects go to the R2 bucket `sciexp` under `projects/vanixiets/browser-evidence/<tier>/v1/<obs>/`, where `<obs>` is derived from the report's attribute and Nix output path only.
+Every build with the same report writes the same keys, each tier receives a report at most once, and an identical existing receipt logs `PUBLISH-EVIDENCE: unchanged`.
 `main` and failed builds without a pull request use the `ttl-90d` tier; bucket lifecycle rules in `modules/terranix/cloudflare.nix` delete each tier's objects by age.
 
 A pull request build first checks whether `main` has already published this exact report, by probing for its receipt under `ttl-90d`.
 If so, the pull request is unaffected: the program uploads nothing, posts no comment, and logs `PUBLISH-EVIDENCE: unaffected (report <obs> already published from main)`.
-Otherwise it uploads to `ttl-30d` and posts one comment through nixbot's `pr-comment` API with the verdict, the build, links to the screenshots and receipt, the retention, and a note that no identical report has been published from `main` in the last 90 days; it edits that same comment on later builds.
+Otherwise it uploads to `ttl-30d` and posts one comment through nixbot's `pr-comment` API, and it edits that same comment on later builds.
+The comment has the verdict, the build, links to the attachments and receipt, the retention, and a note that no identical report has been published from `main` in the last 90 days.
 A report that differs from every report published from `main` in the last 90 days is treated as affected, for example when `main`'s evidence has expired or its publish run failed.
+
 The report's output path is input-addressed, so a dependency bump in the site's closure is affected even when its screenshots are pixel-identical to `main`'s.
 `vanixiets-docs-deps` is built from the whole workspace `bun.lock`, so a dependency change in another workspace package, such as `@vanixiets/evidence-worker`, currently counts as affecting the docs report too; per-application dependency derivations would remove that.
 Another application would add its own report derivation, one per (project, kind), judged independently; the program's single report attribute is the point to extend.
+
 Because `pr-comment` can only upsert, the program records its comment in a marker object under `ttl-30d/pr/`; a later unaffected build that finds a current marker replaces the comment with a superseded note and logs `PUBLISH-EVIDENCE: superseded #<number>`.
 When two builds of one pull request finish out of order, the one that finishes last decides the comment.
 
-The program never uses the R2 token for requests: each run signs temporary credentials valid for 15 minutes, read-write on its own tier's prefix and, for a pull request, read-only on `projects/vanixiets/browser-evidence/ttl-90d/`, then unsets the token, so a pull request run cannot write into `main`'s tier.
-The Worker `sciexp-evidence` (`packages/evidence-worker/`, deployed with wrangler) serves the evidence read-only at `https://evidence.vanixiets.net/vanixiets/browser-evidence/<tier>/v1/<obs>/<file>`, the object key after `projects/`: GET and HEAD only, `.png` and `.json` only, no directory listing, with `nosniff` and a sandboxing content security policy.
+The program never uses the R2 token for requests.
+Each run signs temporary credentials valid for 15 minutes, read-write on its own tier's prefix and, for a pull request, read-only on `projects/vanixiets/browser-evidence/ttl-90d/`.
+It then unsets the token.
+With only these credentials left, a pull request run cannot write into `main`'s tier.
+The Worker `sciexp-evidence` (`packages/evidence-worker/`, deployed with wrangler) serves the evidence read-only at `https://evidence.vanixiets.net/vanixiets/browser-evidence/<tier>/v1/<obs>/<file>`, the object key after `projects/`: GET and HEAD only, `.png`, `.json`, `.webm`, `.md` and `.zip` only, no directory listing, with `nosniff` and a content security policy.
 `vanixiets.net` is dedicated to untrusted CI content and hosts no authentication, sessions, or cookies.
 
 A failed upload or comment fails the effect run.
-nixbot runs event effects from the default branch and posts no forge status for them (`nixbot/nixbot/event_effects.py`), so a pull request that changes this effect or its program is first exercised after it lands, and a failed `pullRequest` or `buildFinished` run never blocks a merge; a failed `main` run fails `nixbot/effects` on the `main` push.
+nixbot runs event effects from the default branch and posts no forge status for them (`nixbot/nixbot/event_effects.py`).
+A pull request that changes this effect or its program is therefore first exercised after it lands, and a failed `pullRequest` or `buildFinished` run never blocks a merge.
+A failed `main` run fails `nixbot/effects` on the `main` push.
 Posting the comment requires nixbot's GitHub App to have the repository permission `Pull requests: Read and write`.
 nixbot caches installation tokens for 48 minutes (`nixbot/nixbot/forge/github.py:153-154`), so a permission change on the App takes effect once the cached token expires or after nixbot restarts.
 See [Docs browser evidence](https://github.com/cameronraysmith/vanixiets/blob/main/packages/docs/tests/report/README.md#publication) for reading the evidence.
@@ -265,26 +375,35 @@ The `flake-update` and `flake-update-nixpkgs` effects refresh the flake inputs t
 | `schedule` (Saturday, 08:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update.outputs.effects.flake-update` | `flake-update` | `flake-update` |
 | `schedule` (Saturday, 09:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update-nixpkgs.outputs.effects.flake-update-nixpkgs` | `flake-update-nixpkgs` | `flake-update` |
 
-The programs (`modules/effects/vanixiets/flake-update.{nix,sh}`) run nixbot's own `flakeUpdate` script from the locked `nixbot` input with `perInput = true`: for each input it takes, it rebuilds the branch `update-<input>` from `main`, runs `nix flake update <input> --commit-lock-file`, force-pushes only when the result differs from the branch on GitHub, and opens a pull request titled `Update <input>` whose body is the lock change, treating GitHub's "already exists" answer as success.
+The programs (`modules/effects/vanixiets/flake-update.{nix,sh}`) run nixbot's own `flakeUpdate` script from the locked `nixbot` input with `perInput = true`.
+For each input it takes, the script rebuilds the branch `update-<input>` from `main`, runs `nix flake update <input> --commit-lock-file`, and force-pushes only when the result differs from the branch on GitHub.
+It also opens a pull request titled `Update <input>` whose body is the lock change, treating GitHub's "already exists" answer as success.
 `flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, because a `nixpkgs` update can change stdenv and rebuild everything the hosts build, and runs an hour after `flake-update`, which puts the shorter builds ahead of the `nixpkgs` rebuild in nixbot's queue.
-Both run once a week, so updates that fail wait together on Saturday morning.
+The selections are `flake.lib.flakeUpdateSelections`.
+
+Both programs run once a week, so updates that fail wait together on Saturday morning.
 An earlier `nixpkgs` update is run by hand with `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`.
 For any other single input, `iets` or `llm-agents` say, run `nix flake update <input>` in a checkout of current `main` and publish the lock change as an ordinary pull request: `nbo schedule run flake-update flake-update -f` takes no input name, so it refreshes every input and rebuilds every open `update-<input>` branch that is behind `main`.
-The selections are `flake.lib.flakeUpdateSelections`.
+
 When `main` already has an input's update, the branch is deleted; one failing input does not stop the others, and the run fails naming them.
-nixbot reads the schedules in UTC with no time zone, so `flake-update` starts at 03:00 New York time in winter and 04:00 in summer and the `nixpkgs` run at 04:00 and 05:00; nixbot does not apply `lock` to scheduled effects, so a run that overruns the hour overlaps the next. magnetite's store collection (`harmonia-gc`) runs hourly, and builds go on while it deletes.
+nixbot reads the schedules in UTC with no time zone, so `flake-update` starts at 03:00 New York time in winter and 04:00 in summer and the `nixpkgs` run at 04:00 and 05:00.
+nixbot does not apply `lock` to scheduled effects, so a run that overruns the hour overlaps the next.
+magnetite's store collection (`harmonia-gc`) runs hourly, and builds go on while it deletes.
 Each run switches GitHub's auto-merge on for its pull requests, except the `nixbot` input's; [Which updates merge by themselves](#which-updates-merge-by-themselves) says what follows.
 
 Both write as the GitHub App `vanixiets-flake-updater`, whose commits carry the author and committer `vanixiets-flake-updater[bot] <246545483+vanixiets-flake-updater[bot]@users.noreply.github.com>`.
 Each run reads the App id and key (`FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY`), signs a nine-minute JWT with `gh-token`, looks up the App's installation on the repository named by the checkout's `origin`, and mints a one-hour installation token restricted to that repository with `contents` and `pull_requests` write.
-It deletes its copy of the key and unsets both variables before nixbot's script starts, hands the token to the script in a private secrets file, and revokes it on exit; nixbot's own App, which may only read contents, never writes these branches.
+It deletes its copy of the key and unsets both variables before nixbot's script starts, hands the token to the script in a private secrets file, and revokes the token on exit.
+nixbot's own App, which may only read contents, never writes these branches.
 
 To run one now, `nbo schedule run flake-update flake-update -f` or `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`.
 nixbot does not catch up an occurrence it missed while down, and it registers a change to the schedule only after a green non-pull-request build of `main`.
 
 What the repository guarantees here is limited to what it controls: the declared schedule, checkout request and secrets, the generated entry point, the program's credential handling, arguments and commit identity, and the rehearsal.
 When nixbot fires the schedule, how its sandbox isolates a run, GitHub's token semantics, the App's installation and permissions, and whether a refreshed input builds are not.
-In particular the key is in the run's sandbox for the whole run, in nixbot's read-only secrets file even after the program drops its own copies, and nixbot scopes secrets per repository rather than per effect, so any effect declared on `main` could name them; the per-trigger `secrets` list is a convention that review enforces.
+In particular the key is in the run's sandbox for the whole run, in nixbot's read-only secrets file even after the program drops its own copies.
+Also, nixbot scopes secrets per repository rather than per effect, so any effect declared on `main` could name them.
+The per-trigger `secrets` list is a convention that review enforces.
 
 ## Dependency updates
 
@@ -302,7 +421,8 @@ Renovate pull requests go through nixbot like any other.
 Renovate and the flake-update effects switch GitHub's auto-merge on for the pull requests they open, and gitea-mq takes one up once all its required checks are green; nobody presses anything.
 A merge changes no host: servers take a release a person signs, and a Mac takes its next activation.
 A red pull request never enters the queue, and one that fails inside a batch is put out of it with its auto-merge switched off.
-The queue stays the only way in, although Renovate also tries to merge a green pull request itself: the rulesets refuse it while the required `gitea-mq` check is missing, and gitea-mq posts that check on an ordinary pull request only after it has moved `main` to the tested batch, which already contains the pull request's commits.
+The queue stays the only way in, although Renovate also tries to merge a green pull request itself.
+The rulesets refuse that merge while the required `gitea-mq` check is missing, and gitea-mq posts that check on an ordinary pull request only after it has moved `main` to the tested batch, which already contains the pull request's commits.
 Auto-merge follows the branch, not one commit: a new head merges too once it is green, unless it arrives while the old one is queued, when gitea-mq switches auto-merge off.
 The updater switches auto-merge on again at its next weekly run, and Renovate with its next commit to the branch; to put a pull request back sooner, once its failure is understood, run `gh pr merge <PR> --auto --rebase`.
 
@@ -332,20 +452,24 @@ Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovate
 
 Flake inputs are split between two updaters, so no input has two.
 Renovate updates the inputs pinned to a version tag (the regex managers above); lock file maintenance is off, so it never refreshes the rest.
-Its built-in `nix` manager is off, because Renovate before 44.258.1 passes its GitHub token to `nix` as a command-line argument, readable by any process on magnetite (renovatebot/renovate#48289); until it is turned back on, no updater proposes the two inputs pinned to a revision, `catppuccin-bottom` and `catppuccin-starship`.
+Its built-in `nix` manager is off, because Renovate before 44.258.1 passes its GitHub token to `nix` as a command-line argument, readable by any process on magnetite (renovatebot/renovate#48289).
+Until that manager is turned back on, no updater proposes the two inputs pinned to a revision, `catppuccin-bottom` and `catppuccin-starship`.
 Inputs that track a branch are refreshed one pull request per input by the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update), which exclude `playwright-web-flake`.
 
 ### Package pins
 
-A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream (a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`), the hash of every artifact it fetches, and the companion files that move with the version; `modules/lib/_pins.nix` evaluates the pin into the fetches the package builds from.
-Renovate's `custom.jsonata` manager matches `pkgs/by-name/**/pin.json`, so adding a pin is all it takes for Renovate to track a package; there is no list to maintain.
+A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream, the hash of every artifact it fetches, and the companion files that move with the version.
+The upstream is a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`.
+`modules/lib/_pins.nix` evaluates the pin into the fetches the package builds from.
+Renovate's `custom.jsonata` manager matches `pkgs/by-name/*/pin.json`, so adding a pin is all it takes for Renovate to track a package; there is no list to maintain.
 Packages without a pin keep their `update.sh` updater, or have none, and Renovate never touches them; [Bumping a package](/development/operations/bump-procedure/) covers both routes.
 
 The pin rule in `.github/renovate.json` gives each package one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
 A rule after it labels an update that crosses a major version `major`.
 The rule's one post-upgrade task, `nix run .#realize-pin -- <package> <version>`, runs in the branch before the commit, and Renovate commits only the task's writes that match its `fileFilters`: `pin.json`, `hashes.json`, `pkgs/by-name/apm-skills-compose/skills.json` and the `apm.yml` files under `modules/home/ai/plugins`.
 realize-pin derives each hash from the upstream's checksum file or by prefetching, writes `version` first, then each hash and companion file, and `realizedVersion` last, and stops after ten minutes.
-When it fails, Renovate still commits its own edit of `version` and reports an artifact error on the pull request; `checks.<system>.pin-realized`, required on x86_64-linux and aarch64-darwin, then fails because that pin's `realizedVersion` differs from its `version`, naming the pin, so an unrealized version cannot land.
+When it fails, Renovate still commits its own edit of `version` and reports an artifact error on the pull request.
+`checks.<system>.pin-realized`, required on x86_64-linux and aarch64-darwin, then fails because that pin's `realizedVersion` differs from its `version`, naming the pin, so an unrealized version cannot land.
 The allowlist admits the task through one anchored pattern, `^nix run \.#realize-pin -- [a-z0-9][a-z0-9-]* [0-9A-Za-z][0-9A-Za-z.+_-]*$`, and `checks.x86_64-linux.renovate-allowed-commands` renders the templated command with the name and version of every pin in the tree before matching it, and requires the pattern to reject the version `1.0.0;id`.
 
 Pin pull requests open at any hour of any day, at most 4 per hour.
@@ -359,8 +483,22 @@ The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at
 greptimedb-bin, which runs as `services.greptimedb.package` on magnetite, gets no branch until its update is approved on Renovate's Dependency Dashboard; the review it needs before approval and before enqueueing is in [Bumping a package](/development/operations/bump-procedure/#2-realize-a-version).
 Any pinned package can also be realized by hand at any time with `just nix update-package <package> <version>`.
 
-What the repository guarantees here is limited to what it controls: the pin contract and its type, the fetch plan the build and realize-pin share, what realize-pin reads and writes, the Renovate configuration and allowlist entry it declares, and the checks that guard them.
-When Renovate runs, which releases it finds and how it orders them, what an upstream publishes and whether its checksum file matches its artifacts, whether the deployed Renovate honours the configuration, and whether a release builds on a platform are not; the last is recorded by nixbot's required checks on x86_64-linux and aarch64-darwin, and only while a builder for that platform is reachable.
+What the repository guarantees here is limited to what it controls:
+
+- the pin contract and its type;
+- the fetch plan the build and realize-pin share;
+- what realize-pin reads and writes;
+- the Renovate configuration and allowlist entry it declares;
+- the checks that guard them.
+
+It does not guarantee:
+
+- when Renovate runs, which releases it finds and how it orders them;
+- what an upstream publishes and whether its checksum file matches its artifacts;
+- whether the deployed Renovate honours the configuration;
+- whether a release builds on a platform.
+
+Whether a release builds on a platform is recorded by nixbot's required checks on x86_64-linux and aarch64-darwin, and only while a builder for that platform is reachable.
 
 ## Secrets
 

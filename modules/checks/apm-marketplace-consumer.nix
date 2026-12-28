@@ -5,13 +5,17 @@
 # The marketplace is a bare git repository built from the committed files and
 # reached at https://git.vanixiets.test/cameronraysmith/vanixiets through a
 # url.insteadOf rewrite, so apm takes its git route for a remote marketplace.
-# The check fails when apm does not register exactly the groups that
-# marketplace.packages publishes, when a group does not install (a misspelled
-# source), when a skills group deploys no flat skill tree (apm deploying it
-# whole, under .agents/plugins), when an installed skill or instructions
-# fragment differs from its source byte for byte, and when the number of
-# groups installed is not the source tree's number of groups without
-# dependencies, or is zero. Groups with remote dependencies need the network;
+# The check fails when:
+# - apm does not register exactly the groups marketplace.packages publishes;
+# - a group does not install (a misspelled source);
+# - a skills group deploys no flat skill tree (apm deploying it whole, under
+#   .agents/plugins);
+# - an installed skill or instructions fragment differs from its source byte
+#   for byte;
+# - the number of groups installed is not the source tree's number of groups
+#   without dependencies, or is zero.
+#
+# Groups with remote dependencies need the network;
 # `just agents marketplace-remote` installs them from GitHub.
 #
 # One system: the marketplace and plugin trees do not depend on the platform.

@@ -61,10 +61,11 @@ No herdr call has a timeout of its own, so a hung herdr server can hold the scri
 
 ## What the script does, in order
 
-1. Creates the tab unfocused, labelled with the title, in the caller's workspace.
+1. Creates the tab unfocused, labeled with the title, in the caller's workspace.
 2. Starts omp there with a fresh session id and the brief.
 3. Waits until the first turn has ended (the agent is idle or done and the transcript holds a reply), at most `--timeout`.
-   It stops with `failed` at once if the pane disappears, and after 60 s if no omp carrying the session id runs in the pane while its shell sits idle at the prompt; a shell still busy (loading its environment, say) is waited for.
+   It stops with `failed` at once if the pane disappears, and after 60 s if no omp carrying the session id runs in the pane while its shell sits idle at the prompt.
+   A shell still busy (loading its environment, say) is waited for.
 4. Waits up to 30 s for the title omp gives the session from its first reply.
    If that title has a card, it types `/rename <icon> <CODE>: <title>`, keeping omp's card; otherwise `/rename <title>`, which asks omp for a card, once more if none comes.
 5. Reads the session's title from its transcript, sets the tab title to the code, focuses the tab only with `--focus`, and returns.
@@ -82,7 +83,7 @@ One JSON object on stdout; errors before the tab exists go to stderr with exit s
 | `status` | `ready`; `rename_skipped` (the session is up, but the tab or pane was focused or its focus unreadable, so no `/rename` was typed); `timed_out` (first turn still running at `--timeout`); `blocked` (the first turn waits for the person); `renamed_unconfirmed` (no rename recorded within 60 s); `failed` (exit status 1: herdr gave no tab or pane id, omp could not be started or is not running, the pane is gone, or a herdr call failed); `dry_run` |
 | `tab_id`, `pane_id` | The new tab and its pane |
 | `session_id`, `session_file` | omp's session id and transcript path (`session_file` is null when herdr had not detected the agent yet) |
-| `session_title`, `session_code` | The title as omp shows it, with its card, and the card's code; on `rename_skipped`, the title and code omp derived itself, with the tab renamed to that code (a herdr call, not typing), or null when omp derived no title with a card; null on the other statuses that typed no rename, and when omp derived no card |
+| `session_title`, `session_code` | The title as omp shows it, with its card, and the card's code. On `rename_skipped`, they are the title and code omp derived itself, with the tab renamed to that code (a herdr call, not typing), or null when omp derived no title with a card. They are null on the other statuses that typed no rename, and when omp derived no card |
 | `agent` | The new session's `agent://<pid>`, read from the omp process in the pane whose arguments carry the session id (by process name alone where herdr reports no command line); null if no such process was found |
 | `reply_to`, `brief`, `secret_scan`, `focused`, `note` | What was used, and why a step was skipped |
 

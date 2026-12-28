@@ -7,8 +7,8 @@
 | cinnabar | nixos | hermes-agent/default, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/controller | matrix, ntfy | vanixiets (peer), zerotier (controller) |
 | electrum | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
 | galena | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
-| magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | gitea, gitea-mq, greptimedb, kanidm, matrix, coturn, livekit, niks3, nixbot, omnigent, omnigraph, perses, rauthy, renovate | vanixiets (peer), zerotier (peer) |
-| pyrite | nixos | iroh/server, nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigraph-access/client, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, wifi/default, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
+| magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | gitea, gitea-mq, greptimedb, kanidm, matrix, livekit, niks3, nixbot, omnigent, omnigraph, perses, rauthy, renovate | vanixiets (peer), zerotier (peer) |
+| pyrite | nixos | iroh/server, nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigraph-access/client, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, wifi/default, zerotier/peer | multicast-dns | vanixiets (peer), zerotier (peer) |
 | rosegold | darwin | nix-builders/builder, omnigraph-access/client, otel-collector/agent, user-cameron/default, vanixiets/peer | — | vanixiets (peer), zerotier (external) |
 | scheelite | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
 | stibnite | darwin | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigraph-access/client, otel-collector/agent, user-crs58/default, vanixiets/peer | — | vanixiets (peer), zerotier (external) |
@@ -39,31 +39,35 @@ Service roles held by every host: emergency-access/default.
 | cinnabar | sshd role | 22 | — | — | — |
 | cinnabar | tor role | — | — | — | sshd as an onion service; no port |
 | cinnabar | tincr role | 655 | 655 | — | — |
-| cinnabar | zerotier role | 9993 | 9993 | — | — |
+| cinnabar | zerotier role | — | 9993 | — | — |
 | electrum | sshd role | 22 | — | — | — |
 | electrum | tor role | — | — | — | sshd as an onion service; no port |
 | electrum | tincr role | 655 | 655 | — | — |
-| electrum | zerotier role | 9993 | 9993 | — | — |
+| electrum | zerotier role | — | 9993 | — | — |
 | galena | sshd role | 22 | — | — | — |
 | galena | tor role | — | — | — | sshd as an onion service; no port |
 | galena | tincr role | 655 | 655 | — | — |
-| galena | zerotier role | 9993 | 9993 | — | — |
+| galena | zerotier role | — | 9993 | — | — |
 | magnetite | sshd role | 22 | — | — | — |
 | magnetite | tor role | — | — | — | sshd as an onion service; no port |
 | magnetite | tincr role | 655 | 655 | — | — |
-| magnetite | zerotier role | 9993 | 9993 | — | — |
+| magnetite | zerotier role | — | 9993 | — | — |
 | magnetite | gitea | 80, 443 | — | — | — |
 | magnetite | gitea-mq | 80, 443 | — | — | — |
 | magnetite | kanidm | 80, 443 | — | — | — |
 | magnetite | matrix | 80, 443 | — | — | — |
-| magnetite | coturn | 3478, 5349 | 3478, 5349 | 49152-49999 | — |
 | magnetite | livekit | 7880 | — | 50000-51000 | — |
 | magnetite | niks3 | 80, 443 | — | — | — |
 | magnetite | nixbot | 80, 443 | — | — | — |
 | magnetite | omnigent | 80, 443 | — | — | — |
 | magnetite | perses | 80, 443 | — | — | — |
 | magnetite | rauthy | 80, 443 | — | — | — |
+| pyrite | sshd role | 22 | — | — | — |
+| pyrite | tor role | — | — | — | sshd as an onion service; no port |
+| pyrite | tincr role | 655 | 655 | — | — |
+| pyrite | zerotier role | — | 9993 | — | — |
+| pyrite | multicast-dns | — | 5353 | — | — |
 | scheelite | sshd role | 22 | — | — | — |
 | scheelite | tor role | — | — | — | sshd as an onion service; no port |
 | scheelite | tincr role | 655 | 655 | — | — |
-| scheelite | zerotier role | 9993 | 9993 | — | — |
+| scheelite | zerotier role | — | 9993 | — | — |

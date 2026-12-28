@@ -8,7 +8,7 @@ stdout, and a status line to stderr:
   latex_prepass: bibliography=<bbl|bib|biblatex|none> citations=<n> [entries=<n>] [bib=<files>]
 
 - The prelude's definitions come first, each one only when the source does
-  not define the same command itself: pandoc keeps the first definition of a
+  not define the same command itself. pandoc keeps the first definition of a
   command and ignores later ones, so a prelude read as a separate input would
   override the authors' own. Each one not used is named on stderr.
 - Every \\input and \\include of a file that exists is inlined, after LaTeX
@@ -26,12 +26,22 @@ stdout, and a status line to stderr:
 - A custom label, \\item[+] in an itemize or enumerate, becomes bold text at
   the start of the item; pandoc drops it otherwise. Labels in a description
   list are its terms and stay.
+- A description list loses the options of enumitem, with which pandoc does not
+  read it as a list and drops its terms.
+- \\makecell, \\shortstack and \\thead become their text on one line; pandoc
+  drops all but the last line of such a cell, without a word in its log.
+- An abstract environment before \\begin{document}, as acmart allows, moves
+  behind it; pandoc drops it otherwise.
 - table* becomes table, whose caption pandoc keeps; it drops a table*'s.
   The repairs are counted on stderr before the status line.
 
-Exit status: 0 prepared; 2 the source cites but has no bibliography pandoc can
-use (no .bbl and no .bib, or a biblatex .bbl with no .bib); 3 a group the
-source opens is never closed, named on stderr; 64 usage error.
+Exit status:
+
+  0   prepared
+  2   the source cites but has no bibliography pandoc can use (no .bbl and no
+      .bib, or a biblatex .bbl with no .bib)
+  3   a group the source opens is never closed, named on stderr
+  64  usage error
 """
 
 import argparse
@@ -46,6 +56,10 @@ BIBRESOURCE = re.compile(r"\\addbibresource(?:\[[^\]]*\])?\{([^{}]*)\}")
 URL_ARGUMENT = re.compile(r"\\(?:url|href|doi)\s*\{")
 PERCENT = "\x00percent\x00"
 DEFINES = re.compile(r"\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand)\*?\s*\{?\s*\\([A-Za-z@]+)|\\def\s*\\([A-Za-z@]+)")
+
+ABSTRACT = re.compile(r"\\begin\{abstract\}.*?\\end\{abstract\}", re.DOTALL)
+NOT_TYPESET = re.compile(r"\\begin\{(comment|verbatim\*?|lstlisting|minted)\}.*?\\end\{\1\}", re.DOTALL)
+CONDITIONAL = re.compile(r"\\(iffalse|iftrue|else|fi)(?![A-Za-z@])")
 
 
 class Unbalanced(ValueError):
@@ -164,6 +178,76 @@ def item_labels(text):
     return "".join(out), count
 
 
+def visible(latex):
+    """LaTeX without comment and verbatim environments and without the branches
+    \\iffalse hides, read as pandoc reads them: only a nested \\iffalse or
+    \\iftrue takes a \\fi of its own."""
+    latex = NOT_TYPESET.sub(" ", latex)
+    out, start, depth = [], 0, 0
+    for match in CONDITIONAL.finditer(latex):
+        word = match.group(1)
+        if depth == 0:
+            if word == "iffalse":
+                out.append(latex[start: match.start()])
+                depth = 1
+        elif word in ("iffalse", "iftrue"):
+            depth += 1
+        elif word == "fi" or (word == "else" and depth == 1):
+            depth -= 1
+            if depth == 0:
+                start = match.end()
+    if depth == 0:
+        out.append(latex[start:])
+    return "".join(out)
+
+
+DESCRIPTION_OPTIONS = re.compile(r"(\\begin\{description\})\s*(?=\[)")
+CELL = re.compile(r"\\(makecell|shortstack|thead)\*?\s*(?:\[[^\]]*\]\s*)?(?=\{)")
+
+
+def description_options(text):
+    """Description lists without their options, and how many had some."""
+    out, i, count = [], 0, 0
+    for match in DESCRIPTION_OPTIONS.finditer(text):
+        out.append(text[i: match.end(1)])
+        i = balanced(text, match.end(), "[", "]")
+        count += 1
+    out.append(text[i:])
+    return "".join(out), count
+
+
+def stacked_cells(text):
+    """Cells of several lines as one line, and how many there were. A command
+    the source defines itself stays, since pandoc expands it, and so does a
+    cell with an environment, whose line breaks are not the cell's."""
+    own = defined(text)
+    out, i, count = [], 0, 0
+    for match in CELL.finditer(text):
+        if match.start() < i or match.group(1) in own:
+            continue
+        close = balanced(text, match.end(), "{", "}")
+        body = text[match.end() + 1: close - 1]
+        if "\\begin{" in body:
+            continue
+        out.append(text[i: match.start()])
+        out.append("{" + re.sub(r"\s*\\\\\*?\s*(?:\[[^\]]*\])?\s*", " ", body).strip() + "}")
+        count += 1
+        i = close
+    out.append(text[i:])
+    return "".join(out), count
+
+
+def preamble_abstract(text):
+    """The abstract moved from the preamble into the document, and whether
+    there was one."""
+    begin = "\\begin{document}"
+    preamble, found, body = text.partition(begin)
+    match = ABSTRACT.search(visible(preamble))
+    if not found or not match or match.group() not in preamble:
+        return text, 0
+    return preamble.replace(match.group(), "", 1) + begin + "\n" + match.group() + "\n" + body, 1
+
+
 def wide_tables(text):
     """table* as table, and how many there were."""
     count = len(re.findall(r"\\begin\{table\*\}", text))
@@ -243,8 +327,14 @@ def main():
         text = prelude(args.prelude, text) + text
     text, labels = item_labels(text)
     text, tables = wide_tables(text)
+    text, options = description_options(text)
+    text, cells = stacked_cells(text)
+    text, abstracts = preamble_abstract(text)
     sys.stdout.write(text)
-    print(f"latex_prepass: repaired item-labels={labels} wide-tables={tables}", file=sys.stderr)
+    print(
+        f"latex_prepass: repaired item-labels={labels} wide-tables={tables} description-options={options} stacked-cells={cells} preamble-abstract={abstracts}",
+        file=sys.stderr,
+    )
     print(f"latex_prepass: {status}", file=sys.stderr)
     return code
 

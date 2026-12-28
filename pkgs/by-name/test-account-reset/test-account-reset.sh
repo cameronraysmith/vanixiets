@@ -1,11 +1,11 @@
 # test-account-reset app NAME | home
 #
-# Removes one application's state (flake.testAccountAppResets) or everything
-# in the home but a keep-list from a test account (flake.lib.testAccounts),
-# after refusing another account or host, a desktop session, and in app mode
-# an unknown name, a running application or a path in a protected location.
-# It never runs tccutil, whose reset reaches every account's privacy grants.
-# package.nix sets $records and $resets, JSON files, above this text.
+# Removes from a test account (flake.lib.testAccounts) one application's state
+# (flake.testAccountAppResets) or everything in the home but a keep-list.
+# Before that it refuses another account or host, a desktop session, and in
+# app mode an unknown name, a running application or a path in a protected
+# location. It never runs tccutil, whose reset reaches every account's privacy
+# grants. package.nix sets $records and $resets, JSON files, above this text.
 
 usage() {
   echo "usage: test-account-reset app NAME | home" >&2
@@ -57,13 +57,14 @@ fi
 
 # Locations of the home where a read, creation or removal by a process
 # without Full Disk Access asks the account's consent in a privacy (TCC)
-# prompt, which needs a desktop session of the account to answer: the TCC
-# services SystemPolicy{Desktop,Documents,Downloads}Folder, FileProviderDomain
-# (iCloud Drive and other cloud storage), SystemPolicyAppData (application and
-# group containers), AddressBook, Calendar, Photos and MediaLibrary. Only the
-# libraries inside Movies, Music and Pictures prompt; those folders are
-# guarded whole because a library's name and place in them are the user's
-# choice, so no fixed path finds every one. Each entry is a path and why.
+# prompt, which needs a desktop session of the account to answer. The TCC
+# services concerned are SystemPolicy{Desktop,Documents,Downloads}Folder,
+# FileProviderDomain (iCloud Drive and other cloud storage),
+# SystemPolicyAppData (application and group containers), AddressBook,
+# Calendar, Photos and MediaLibrary. Only the libraries inside Movies, Music
+# and Pictures prompt; those folders are guarded whole because a library's name
+# and place in them are the user's choice, so no fixed path finds every one.
+# Each entry is a path and why.
 guarded=(
   Desktop "the Desktop folder"
   Documents "the Documents folder"
@@ -156,7 +157,7 @@ if [[ $mode == app ]]; then
   # A path that is, lies in or holds a protected location is refused by its
   # name. Every path's parent must then resolve to the home or below it, so a
   # symlinked folder in the home cannot lead a removal outside it or into a
-  # protected location; resolving may stat a protected folder itself, which
+  # protected location. Resolving may stat a protected folder itself, which
   # reads nothing in it. Paths are read NUL-separated, so no character in one
   # splits it.
   home_real=$(realpath -m -- "$home")
@@ -216,14 +217,16 @@ if [[ $mode == app ]]; then
 fi
 
 # home mode: everything but the keep-list and the protected locations goes.
-# A folder carrying macOS's stock `group:everyone deny delete` ACL (Library,
-# Public and stock folders in them such as Library/Caches or Public/Drop Box)
-# keeps the folder but not its contents, so it is emptied in place; Library
-# and Public come back if missing, a Public without the ACL as a plain
-# folder without Drop Box. A folder that is left after its removal and whose
-# listing fails with "Operation not permitted", as a data vault, a System
-# Integrity Protection location or a privacy location outside the lists
-# does, is left and listed; any other entry left is refused.
+# macOS's stock `group:everyone deny delete` ACL (on Library, Public and stock
+# folders in them such as Library/Caches or Public/Drop Box) stops a folder
+# from being removed, but not what is in it, so such a folder is emptied in
+# place. Library and Public come back if missing, a Public without the ACL as
+# a plain folder without Drop Box. A folder that is still there after `rm` and
+# whose listing fails with "Operation not permitted" is left and listed, as
+# happens for a data vault, a System Integrity Protection location or a
+# privacy location outside the lists. A folder still there that can be listed
+# is cleared entry by entry, and is refused only if it stays though nothing is
+# left in it. Any other entry still there is refused.
 keep=(.ssh/id_ed25519 .ssh/id_ed25519.pub .config/sops/age/keys.txt .CFUserTextEncoding)
 left=()
 sealed=()

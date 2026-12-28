@@ -1,5 +1,5 @@
 # Mesh addressing: every prefix and address is a pure function of a name.
-# The prefix is a ULA /64 from sha256("tincr-" + instance); a member's address
+# The prefix is a ULA /64 from sha256("tincr-" + instance). A member's address
 # is that prefix plus the first 64 bits of sha256(name), each hextet kept as
 # four hex digits so the invitation hook's shell slicing yields the same string.
 { config, ... }:

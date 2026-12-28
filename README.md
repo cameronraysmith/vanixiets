@@ -2,7 +2,7 @@
 
 # vanixiets
 
-**/vɑn.ɪks.its/** — something from nothing
+**/vɑn.ɪks.its/**: something from nothing
 
 <a href="https://nix.dev/concepts/flakes" target="_blank">
   <img alt="Nix Flakes Ready" src="https://img.shields.io/static/v1?logo=nixos&logoColor=d8dee9&label=Nix%20Flakes&labelColor=5e81ac&message=infrastructure&color=d8dee9&style=for-the-badge">
@@ -78,6 +78,9 @@ development testing
 
 **Agent skills:**
 [Consuming marketplace plugins](https://infra.cameronraysmith.net/guides/consuming-marketplace-plugins)
+
+**Working on this repository:**
+[Working in a checkout](https://infra.cameronraysmith.net/about/contributing/working-in-a-checkout) • [How a change lands](https://infra.cameronraysmith.net/about/contributing/ci-cd-setup/#landing) • [Module tree](modules/README.md) • [Checks](modules/checks/README.md) • [Homes](modules/home/README.md) • [Agent programs and skills](modules/home/ai/README.md) • [Specifications and changes](openspec/README.md)
 
 **Reference:**
 [CI jobs](https://infra.cameronraysmith.net/reference/ci-jobs) • [Justfile recipes](https://infra.cameronraysmith.net/reference/justfile-recipes) • [Flake apps](https://infra.cameronraysmith.net/reference/flake-apps)

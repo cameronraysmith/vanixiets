@@ -4,12 +4,12 @@
 # `oom_score_adj` and lock-holder.sh's describe_holder.
 #
 # One evaluation runs per host at a time. The wrapper takes an exclusive
-# flock(2) on lock_file, waits (reporting the holder every 30 s) while another
-# evaluation holds it, raises its own oom_score_adj to `oom_score_adj`, and
-# execs the real
-# evaluator with the lock descriptor still open, so the lock lives exactly as
-# long as the evaluator and any worker it forks, and the kernel drops it when
-# they exit, however they exit.
+# flock(2) on lock_file, waiting (and reporting the holder every 30 s) while
+# another evaluation holds it. The wrapper then raises its own oom_score_adj
+# to `oom_score_adj` and execs the real evaluator with the lock descriptor
+# still open. The lock therefore lives exactly as long as the evaluator and
+# any worker it forks, and the kernel drops it when they exit, however they
+# exit.
 #
 # Two inodes, because flock(1) takes the lock in its own process: /proc/locks
 # records that process's pid, and once a short-lived flock(1) exits the kernel
@@ -23,7 +23,7 @@
 #
 # Both locks are taken on read-only descriptors. flock(2) needs no write
 # access, and nixbot runs its evaluator in a bubblewrap sandbox that sees the
-# lock files only through a read-only bind mount; a flock is on the inode, so
+# lock files only through a read-only bind mount. A flock is on the inode, so
 # it is shared across mount and PID namespaces.
 #
 # The holder is named from /proc/locks (lock-holder.sh). From inside a PID
@@ -58,7 +58,7 @@ done
 # The evaluator is the kernel's first victim when the host runs out of memory:
 # the alternatives it otherwise picks (nix-daemon connection workers, the CI
 # daemon, the desktop) are worse to lose. nix-eval-jobs >= 2.35.3 requeues an
-# OOM-killed worker and retries it alone; iets, magnetite's evaluator for
+# OOM-killed worker and retries it alone. iets, magnetite's evaluator for
 # nixbot (CAM-111), fails the whole evaluation instead, so there headroom is
 # kept by CAM-111 design D9's capacity decisions, and reverting nixbot to the
 # stock evaluator is the safety valve. Raising the value needs no privilege.

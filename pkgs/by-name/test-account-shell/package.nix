@@ -1,10 +1,10 @@
 # test-account-shell: a shell for a test account without the host's shell
 # contributions, and a report of what the host gives it regardless
 # (flake.lib.testAccounts, flake.lib.testAccountConfounders). The build runs
-# the program under stubs for macOS's id, scutil and env: it must refuse
-# another account and a missing default-profile file before starting
-# anything, and start zsh under a cleared environment otherwise; run once
-# with a real env and zsh, the account's ~/.zshenv must take effect once.
+# the program under stubs for macOS's id, scutil and env. The program must
+# refuse another account and a missing default-profile file before starting
+# anything, and start zsh under a cleared environment otherwise. When it is run
+# once with a real env and zsh, the account's ~/.zshenv must take effect once.
 {
   lib,
   inputs,

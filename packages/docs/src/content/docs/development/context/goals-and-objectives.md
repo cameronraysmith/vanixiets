@@ -103,7 +103,7 @@ These goals focus on how the system is intended to be used.
 
 **Supports**: G-B01 (reliable infrastructure), G-U06 (overlay networking)
 
-**Status**: Achieved (8-machine fleet operational)
+**Status**: Achieved (fleet operational)
 
 ### G-U03: Declarative secrets management
 
@@ -205,7 +205,7 @@ These goals focus on system architecture, design, and technical properties.
 
 ### G-S01: Maintainable codebase structure
 
-**Description**: Organize code for clarity, searchability, and long-term maintenance.
+**Description**: Organize code so that it is clear, searchable, and maintainable in the long term.
 
 **Stakeholder**: User/maintainer (crs58), potential contributors
 
@@ -443,7 +443,7 @@ System Goals
 - ● G-S07: Clan vars system adoption (with legacy sops-nix migration)
 - ● G-S08: Stable fallbacks (multi-channel overlay pattern)
 - ● G-U01: Efficient development workflows (preserved through migration)
-- ● G-U02: Multi-host coordination (8-machine fleet)
+- ● G-U02: Multi-host coordination (clan inventory)
 - ● G-U03: Declarative secrets management (clan vars with legacy sops-nix migration)
 - ● G-U04: Cross-platform module composition (deferred module composition)
 - ● G-U05: Surgical package fixes (via G-S08)

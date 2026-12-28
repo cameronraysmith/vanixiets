@@ -86,8 +86,8 @@ python3Packages.buildPythonPackage (finalAttrs: {
   pythonImportsCheck = [ "lancedb" ];
 
   # The 0.36.0 test extra requires pylance ==9.0.0, datafusion >=54,<55, and
-  # polars <=1.3.0; this nixpkgs pin provides 8.0.0, 53.0.0, and 1.42.1. To
-  # restore nixpkgs cache parity, set doCheck to true and port the
+  # polars <=1.3.0; this nixpkgs pin provides versions 8.0.0, 53.0.0, and 1.42.1
+  # instead. To restore nixpkgs cache parity, set doCheck to true and port the
   # nativeCheckInputs, preCheck, and disabled-test configuration from
   # pkgs/development/python-modules/lancedb/default.nix, recalibrating the
   # disabled-test list against this version.

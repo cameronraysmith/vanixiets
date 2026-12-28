@@ -15,7 +15,7 @@ Name the authority in the design before choosing any technology.
 |---|---|---|
 | **The service's database**, with events as notifications. The default | Current state is what matters | History has to be added; state and message must be saved together (next section) |
 | **Event log as authority** | The history itself is required: an audit, questions about the past | Reads go through projections that lag behind, and old event types stay readable forever |
-| **Both**: a log for recovery, state for operation | Long-running work that must resume after a crash | Log and state must be written atomically; prefer an existing engine for durable workflows |
+| **The run's log as authority**, with the state for operation derived from it | Long-running work that must resume after a crash | Log and state must be written atomically; prefer an existing engine for durable workflows (which one, and how ready it is: `preferred-stack`) |
 
 With the event log as authority, a command is decided on state rebuilt from the log, never on a projection, and appended against the version it was decided on (`preferences-event-sourcing`).
 
@@ -33,14 +33,17 @@ An outbox publishes at least once, so its consumers must tolerate repeats.
 ## Repeated messages
 
 A sender that got no answer cannot know whether the work was done.
-So every operation with an effect that another service or a queue can trigger is made safe to repeat, in one of three ways.
+So every operation with an effect that another service or a queue can trigger is made safe to repeat.
+Safe means the law of retry (L9 in `refinement-driven-development`, `references/the-laws.md`): a message whose key has already been accepted changes nothing, whatever was written between the two deliveries.
+The usual wording, "doing it twice is the same as doing it once" (`e · e = e`), is too weak, because it covers only a repetition that follows at once.
+There are three ways to get there.
 
 **By nature.**
-Setting a value, or an insert under a key the sender chose, gives the same result twice.
-It is not enough where another write can come between: a late repetition of "set to A" undoes a later "set to B", so such a write carries a version.
+Where nothing else writes the value, setting it, or an insert under a key the sender chose, gives the same result twice.
+Where another write can come between, that is not enough: a late repetition of "set to A" undoes a later "set to B", so such a write carries a version.
 
 **By a precondition.**
-`UPDATE orders SET status = 'SHIPPED' WHERE id = $1 AND status = 'PENDING'` applies once.
+`UPDATE orders SET status = 'SHIPPED' WHERE id = $1 AND status = 'PENDING'` applies once, as long as nothing sets the status back to `PENDING`.
 When it changes no row, read the row before answering: "already shipped" is a success, "cancelled" is a refusal.
 
 **By an idempotency key**, for everything else.
@@ -71,7 +74,7 @@ COMMIT;
 ```
 
 - `caller`, `operation` and `key` are `NOT NULL`, because two rows with a `NULL` there do not conflict.
-- An overlapping request with the same key waits at the `INSERT` until the first one commits or rolls back.
+- In PostgreSQL, an overlapping request with the same key waits at the `INSERT` until the first one commits or rolls back.
   Looking the key up first and storing it afterwards lets both run.
 - The key counts for one caller and one operation, so that nobody receives another caller's result.
 - Store results that are final, refusals included.
@@ -91,12 +94,19 @@ A payment or an email is not covered by the transaction.
 The commit in step 1 ends the wait of an overlapping request, so the state has to do what the lock did.
 A request that finds "in progress" answers just that; it neither calls nor asks the provider.
 Only the owner goes on with the work.
-Another process may take it over only after the time has run out, by an update on the condition that owner and time are still the ones it read; that time is longer than the call can last, its timeout included.
+Another process may take it over only after the time has run out, by an update on the condition that owner and time are still the ones it read.
+That time is longer than the call can last, its timeout included.
 
 After a crash or a timeout between 1 and 3, the outcome is unknown to whoever holds the work.
-Repeat the call with the same key, if the provider honours keys and still remembers this one; Stripe's first API version, for example, may forget a key after 24 hours and then treats the call as new.
+Repeat the call with the same key, if the provider honors keys and still remembers this one; Stripe's first API version, for example, may forget a key after 24 hours and then treats the call as new.
 Otherwise ask the provider whether the effect exists before repeating.
 Where it can do neither, decide for each effect whether a missing one or a double one is worse, and leave a payment to a person.
+
+### The test
+
+Deliver a message, make another write to the same record, and deliver the same message again: the state must equal the one after the first delivery and the other write alone.
+Then, where the effect and the record of the key are two writes, as with an effect outside the database, stop the handler between them and deliver again: the outcome must be the one chosen for that case above.
+To generate many such sequences of deliveries and writes, use the stateful property tests in `executable-specification-testing`.
 
 ## Undoing across services
 

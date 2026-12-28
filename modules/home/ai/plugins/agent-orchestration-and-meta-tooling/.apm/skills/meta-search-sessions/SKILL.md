@@ -26,7 +26,8 @@ Say in the answer which method and which sources were searched, and which were n
 ## What each method reaches
 
 An agentsview archive holds omp, Claude Code, claude.ai, ChatGPT and Gemini conversations, plus sessions from other coding agents.
-Conversations from claude.ai, ChatGPT and Gemini are present up to the last export or sync of each into the archive; one newer than that is absent, so when a named conversation is not found, say that it may be newer than the last export or sync.
+Conversations from claude.ai, ChatGPT and Gemini are present up to the last export or sync of each into the archive.
+A conversation newer than that is absent, so when a named conversation is not found, say that it may be newer than the last export or sync.
 
 The keyword script searches the omp, Claude Code, Codex and pi session stores on this host only.
 It never reaches claude.ai, ChatGPT or Gemini conversations or another host's sessions.
@@ -106,8 +107,8 @@ Prefer the harness UI when a readable full-session view is needed.
 
 ## Where results may go
 
-The archive can mix sessions from separate organisations and from personal work.
-Quote a hit only back into the context it came from; when writing into another organisation's repository, tracker or document, restate the point in your own words without quoting the session.
+The archive can mix sessions from separate organizations and from personal work.
+Quote a hit only back into the context it came from; when writing into another organization's repository, tracker or document, restate the point in your own words without quoting the session.
 
 ## Recall
 

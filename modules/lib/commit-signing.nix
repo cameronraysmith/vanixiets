@@ -72,10 +72,10 @@ let
     if entries == [ ] then null else (lib.head entries).text;
 
   # The key-source directives of sshd_config texts read in order, each
-  # { origin; line; keyword; values; match; repeated; unreadable; ambiguous; }:
+  # { origin; line; keyword; values; match; repeated; unreadable; ambiguous; }.
   # `match` is the criteria of the Match block the line falls in, or null
-  # outside one, and is carried into later texts, so a later text cannot end
-  # it; `repeated` marks a keyword already set in the same scope; and
+  # outside one. It is carried into later texts, so a later text cannot end
+  # it. `repeated` marks a keyword already set in the same scope.
   # `unreadable` is an Include path `resolve` gives no text for. An Include
   # that resolves is read in place. sshd ends a Match opened in an included
   # file with that file, and this model carries it on, so with

@@ -1,8 +1,8 @@
 # checks.x86_64-linux.mesh-hosts-obligations: the judge of
 # flake.lib.meshHostsObligations (modules/system/mesh-hosts.nix) accepts
-# hosts entries that map every mesh name to exactly the records' addresses,
-# ignores names outside the fleet domain and `.zt` and the host's own name,
-# and finds exactly one problem in each mutant: a second address for a name
+# hosts entries that map every mesh name to exactly the records' addresses, and
+# ignores names outside the fleet domain and `.zt` and the host's own name. It
+# finds exactly one problem in each mutant: a second address for a name
 # (the conflicting-address case), a missing name, a moved address, a stray
 # name, and a `.zt` name that lost its IPv4 address.
 #

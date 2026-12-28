@@ -1,11 +1,14 @@
 # checks.x86_64-linux.mesh-crypto: each member's key exchange follows its
-# registry record. The judge of flake.lib.meshHostFilesObligations
-# (clan/inventory/services/tincr.nix) finds a missing, a stray and a differing
-# rendered host file, each with its own message; flake.lib.meshHostFileOf
-# writes SPTPSCipher and SPTPSKex for a synthetic "pq" record and neither for
-# a synthetic "default" one (the cases classical and hybrid);
-# flake.lib.meshHostFiles carries them for cinnabar and never for a phone;
-# and flake.lib.meshCryptoProblem refuses "pq" on a phone only.
+# registry record.
+# - The judge of flake.lib.meshHostFilesObligations
+#   (clan/inventory/services/tincr.nix) finds a missing, a stray and a
+#   differing rendered host file, each with its own message.
+# - flake.lib.meshHostFileOf writes SPTPSCipher and SPTPSKex for a synthetic
+#   "pq" record and neither for a synthetic "default" one (the cases classical
+#   and hybrid).
+# - flake.lib.meshHostFiles carries SPTPSCipher and SPTPSKex for cinnabar and
+#   never for a phone.
+# - flake.lib.meshCryptoProblem refuses "pq" on a phone only.
 #
 # The obligation itself runs on every checks.<system>.nixos-<host> and
 # darwin-<host> (machines.nix), comparing each peer's rendered

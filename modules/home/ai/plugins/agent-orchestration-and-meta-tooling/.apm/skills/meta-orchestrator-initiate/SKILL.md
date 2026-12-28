@@ -31,7 +31,10 @@ User > Master > AC > WO > Ephemeral subagents
 - **User directives win.**
   A directive the user gives in the conversation supersedes every earlier one, also one that master, AC or WO has just approved.
 - **Who authorizes.**
-  Whatever leaves the machine or cannot be undone (a push, a pull request or a comment on it, a merge) is authorized by the user, for this case or beforehand for a named kind of work.
+  Whatever leaves the machine (a push, a pull request or a comment on it, a merge) or cannot be undone (a sent mail, deleted data without a copy) needs the user's authorization.
+  The user gives that authorization for this case, or beforehand for a named kind of work.
+  A push or a merge can be taken back, because a branch is a name that a forced push moves.
+  Of a push or a merge, only the copies others have made cannot be taken back, so the question before publishing is whether it would do harm if somebody had read it.
   The master may hold it back, and never permits it on its own; no more does an AC or a WO.
   A permission to push is not a permission to merge.
   Record each authorization in your notes in the user's words, with what it covers.
@@ -64,7 +67,7 @@ Show the streams with repository and deliverable, the file lists, the dependenci
 
 Whatever goes to the user is plain text that can be understood and answered alone, by someone who has not seen the messages between the agents.
 It uses none of this skill's vocabulary: no AC, WO, master or stream letter.
-Say what each thing is: "the session that works on the parser", "merging cannot be undone, only reverted by a new commit".
+Say what each thing is: "the session that works on the parser", "a sent mail cannot be taken back".
 A question follows `preferences-prose-clarity` §"A text that asks for a decision or an action"; where you keep a queue for the user, it goes there (`operator-decision-queue`).
 
 ## Starting a pair
@@ -90,10 +93,11 @@ Lifecycle, the task list and the edit gate are in `meta-agent-teams`; do not get
 ## Messages between sessions
 
 - Say who writes, and what the receiver has to do or judge.
-  A message that asks for neither needs no answer, and a bare acknowledgement gets none.
+  A message that asks for neither needs no answer, and a bare acknowledgment gets none.
 - What one stream needs from another goes through the master, who sees all of them; ACs do not agree it among themselves, nor do WOs.
   Announcements about a shared working copy, such as paths about to be edited or an operation on the join, go directly to every session that shares it, as the version-control rules require.
-- An AC reports to the master when the WO needs something the AC cannot decide, when a stream goes from planning to work or is ready to publish, when a session has to be replaced, when something concerns the scope or another stream, or when the dispatch contract says to ask.
+- An AC reports to the master when the WO needs something the AC cannot decide, when a stream goes from planning to work or is ready to publish, or when a session has to be replaced.
+  It also reports to the master when something concerns the scope or another stream, or when the dispatch contract says to ask.
   Everything else stays in the pair.
 - The master leaves a pair alone until such a report calls for something.
 - Where a mission or directive can be read in more than one way and the stakes are not trivial, the master asks the user and does not choose silently.
@@ -164,7 +168,8 @@ Queueing a pull request, or setting it to merge automatically, is merging: watch
 Merging needs its own authorization unless the user has given one for this kind of merge.
 
 When one stream lands, the others do not move by themselves: catch the join up with the trunk as the version-control rules say.
-If a stream then conflicts with what has landed, stop its publication and tell the user which pieces of work conflict, about what, and in which order you recommend merging them and why; merge only once they authorize it, in the order they choose.
+If a stream then conflicts with what has landed, stop its publication and tell the user which pieces of work conflict, about what, and in which order you recommend merging them and why.
+Merge the conflicting pieces only once the user authorizes it, in the order the user chooses.
 What has already merged stays.
 
 ## Notes and handing over

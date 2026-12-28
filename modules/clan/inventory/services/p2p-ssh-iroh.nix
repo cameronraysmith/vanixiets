@@ -1,8 +1,8 @@
 # SSH over iroh (dumbpipe) to the fleet's bare-metal NixOS hosts, their recovery
 # path independent of the mesh. A bare-metal host such as pyrite sits behind
 # address-translating routers and runs VM tests and remote builds unattended, so it
-# needs a way in when the overlay network is down; iroh brings its own QUIC hole
-# punching and relays, a failure domain separate from the mesh. Servers are the
+# needs a way in when the overlay network is down. With its own QUIC hole punching
+# and relays, iroh is a failure domain separate from the mesh. Servers are the
 # enrolled NixOS hosts of flake.fleet.hosts with no cloud server (a cloud host has
 # its provider's console), and an unenrolled host is left out because it cannot
 # decrypt its iroh identity at deploy.

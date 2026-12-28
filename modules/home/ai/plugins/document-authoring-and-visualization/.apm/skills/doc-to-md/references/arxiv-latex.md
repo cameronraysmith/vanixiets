@@ -4,6 +4,8 @@ Read this for Path A.
 pandoc exits 0 with an empty stderr even when it has dropped parts of the paper.
 So `scripts/latex_prepass.py` repairs the losses it knows of before pandoc runs, and `scripts/check_latex_conversion.py` measures what is left against the prepared source and the text of the arXiv PDF of the same version.
 
+Contents: download, convert, read the check, when a check fails (with repairs by hand), judging a result, what the prepass repairs and what stays lost.
+
 ## Download
 
 Take the latest version number `<N>` from `https://arxiv.org/abs/<arxiv-id>`, and download source and PDF of that one version, so that the check compares like with like.
@@ -30,7 +32,7 @@ It prints what it repaired and then `latex_prepass: bibliography=<bbl|bib|biblat
 - `prepass=2`: the source cites but ships no bibliography pandoc can use.
   Stop before converting, and offer the choices under "When a check fails".
 - `prepass=3`: the source opens a group it never closes, and the message shows where.
-  Stop, show it, and offer converting the arXiv PDF of the same version, the second of those choices.
+  Stop, show it, and offer converting the arXiv PDF of the same version, the last of those choices.
 - `bibliography=bib`: add `--citeproc` to the pandoc command, which then renders citations and list from the `.bib`.
 
 ```bash
@@ -43,7 +45,8 @@ python3 <skill-dir>/scripts/check_latex_conversion.py --markdown <repo-name>.md 
 ```
 
 If pandoc itself fails, the next step is converting the PDF through Datalab, never marker.
-That is a paid upload the user has not been told of: before it, run Phase 1's credential check, stop on its message, and follow its rules "Before every upload" (cost estimate, consent for an unpublished work, wait above 100 pages).
+That is a paid upload the user has not been told of.
+So before it, run Phase 1's credential check, stop on its message, and follow its rules "Before every upload" (cost estimate, consent for an unpublished work, wait above 100 pages).
 Without `--confirmed`, wait for the user's yes in any case, because what they confirmed was Path A.
 Note the fallback in the README.
 
@@ -59,7 +62,8 @@ It exits 1 when any of these fails:
 | `abstract` | the metadata's abstract holds less than 0.5 of the source's |
 | `sections judged` | a section, which it names, holds less than 0.5 of its prose, or none could be scored |
 | `sections not judged` | those with fewer than 30 words of prose make up more than a quarter of the source |
-| `captions` | a caption of the source, which it names, is on no figure or table of the markdown |
+| `captions` | a caption of the source, which it names, is on no figure or table of the markdown, nor, for an algorithm, in a line that begins with `Algorithm` |
+| `lost content` | pandoc skipped something with its content, or left a drawing or a macro it cannot evaluate as text; or a claim made with `--repaired` is wrong |
 
 It also lists, without failing, missing words (those from short lines such as axis labels apart), citations pandoc dropped, and commands it skipped.
 
@@ -68,7 +72,7 @@ Record the same in the README.
 Say which part of the paper a missing word or a skipped command comes from.
 For a named section, abstract or caption, find it in `/tmp/doc-to-md/<repo-name>.tex` and say what the markdown lacks of it.
 
-When every check passes, or the user has chosen to proceed:
+When every check passes, or the user has chosen to proceed, or repairs follow:
 
 ```bash
 git add <repo-name>.md && git commit -m "feat: convert LaTeX to markdown via pandoc"
@@ -76,11 +80,26 @@ git add <repo-name>.md && git commit -m "feat: convert LaTeX to markdown via pan
 
 ## When a check fails
 
-When the prepass exits 2 or the check exits 1, stop and show its output; never continue silently.
-Offer the user two choices, and take neither on your own:
+When the prepass exits 2 or the check exits 1, show its output; never continue silently.
+Repair by hand, without asking, what you can restore in full from the source and the PDF, and run the check again.
+For everything else stop and offer the user two choices, and take neither on your own:
 
 - proceed, and record in the README what the check reported as missing;
 - convert the arXiv PDF of the same version, `/tmp/doc-to-md/<repo-name>-arxiv.pdf`, through Datalab ([datalab.md](datalab.md)), after Phase 1's credential check and its rules "Before every upload"; give the cost estimate with the choice.
+
+### Repairs by hand
+
+Commit pandoc's output first, then the repairs, each compared with the PDF.
+Repair the prepared source where you can and run pandoc again, because the check then measures the repair; keep the script that does it in `scripts/`, and leave `latex/` unchanged.
+
+- Drawings (`tikzpicture`): typeset all of them with the authors' preamble and `\usepackage[active,tightpage]{preview}\PreviewEnvironment{tikzpicture}`, one to a page, convert the pages to PNG, put `\includegraphics` in the place of each, and compare every image with the PDF.
+- Macros pandoc cannot evaluate, such as `\readlist`: write out each use in the prepared source.
+- Algorithms (`algorithmic`): pandoc runs the steps together and drops `\Return`, `\If` and `\Comment`, which can reverse a meaning.
+  In the markdown, write a line `**Algorithm:** <caption>` and below it one numbered line for each step.
+- The log keeps naming what was repaired in the markdown: once every use of a command is repaired and compared, pass it with the number `lost content` prints for it, as in `--repaired '\begin{algorithmic}=3'`.
+  A claim fails when that number is not the one lost, when nothing of that name was lost, and, for `algorithmic`, when fewer lines begin with `**Algorithm:**` than the source has algorithms.
+  Everything else the check takes on trust, and its result says so: do not report it as fully checked, and copy its line `taken on trust as repaired by hand` into the README.
+- The README names for each hand repair the file, the place in it, and the page of the PDF it was compared with.
 
 ## Judging a result
 
@@ -93,6 +112,7 @@ Offer the user two choices, and take neither on your own:
 - A title or authors set by a style's own commands, such as `\icmltitle`, are lost, and so is an `\abstract{…}` command.
 - Usual causes of a lost caption: `\captionof`, an `algorithm`, a second caption in one environment, and a table inside `\resizebox` or `\subfloat`.
 - Coverage counts words of four or more letters, and is skipped, with a message, for scripts written without spaces between words.
+- An unresolved key can differ from its entry only in upper and lower case: correct it in the prepared source.
 
 ## What the prepass repairs, and what stays lost
 
@@ -100,5 +120,7 @@ Offer the user two choices, and take neither on your own:
 - `scripts/pandoc-prelude.tex` defines the markup of bibliography entries and elsarticle's front matter, except what the source defines itself, because pandoc keeps the first definition of a command.
   The form `\affiliation[a]{organization={…}}` prints its keys as text and loses the label that ties an author to it.
 - Custom labels such as `\item[+]` are kept as bold text, and a `table*` becomes a `table`, whose caption pandoc keeps.
-- A figure stays a link to its file, often a PDF.
+- A `description` list loses its options, with which pandoc would drop its terms; the lines of a `\makecell`, `\shortstack` or `\thead` are joined, since pandoc keeps only the last; an abstract before `\begin{document}` moves behind it.
+- A figure stays a link to its file, often a PDF, in the form `![…](…)` or as HTML with `<img>` or `<embed>`.
 - `\cref` and `\Cref` lose the prefix they print, such as "Figure".
+- The llncs class loses the numbers and titles of theorems, `\institute` and `\keywords`, and references to the theorems print their labels; no check sees it.

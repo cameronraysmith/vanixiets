@@ -1,9 +1,9 @@
 # checks.x86_64-linux.bun-deps: runs bun-deps over fixture workspaces
 # (pkgs/by-name/bun-deps/fixtures) with stub `bun info` and `nix`, real bun
 # semver behind them. `holds` prints one row per matched name of a rule with
-# allowedVersions; `check-holds` passes a held tree and leaves it unchanged;
+# allowedVersions. `check-holds` passes a held tree and leaves it unchanged.
 # `repin-holds` rewrites each breaking range to the highest stable version the
-# hold allows, keeping its operator; `repin-playwright` sets both pins to the
+# hold allows, keeping its operator. `repin-playwright` sets both pins to the
 # flake's driver version. Negative controls: `check-holds` fails on a tree that
 # breaks two holds and writes nothing, a regex allowedVersions is refused, and
 # a hold no published version satisfies fails the repin.

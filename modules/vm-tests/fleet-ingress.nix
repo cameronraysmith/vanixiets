@@ -24,15 +24,15 @@
 #     telemetry (127.0.0.1:8889) and deploy-record file moved into its own
 #     state directory and the zerotierone job removed;
 #   - otel-agent-session.service, pyrite's agent-session collector: its
-#     evaluated configuration and unit (ceiling, GOMEMLIMIT, hardening),
-#     with otlp/local the one listener here on the harnesses'
-#     127.0.0.1:4318, its exporters pointed at otlp/mesh under the test CA
-#     and its telemetry on 127.0.0.1:8890;
+#     evaluated configuration and unit (ceiling, GOMEMLIMIT, hardening).
+#     Its otlp/local is the one listener here on the harnesses'
+#     127.0.0.1:4318. The collector's exporters are pointed at otlp/mesh
+#     under the test CA, and its telemetry is on 127.0.0.1:8890;
 #   - langfuse-sink.service, fleet-ingress/langfuse_sink.py, standing in for
-#     Langfuse Cloud on 127.0.0.1:4330: pyrite's Langfuse exporter points
-#     there with a test key pair and a 20 s retry limit, so the agentSpans
-#     and langfuse cases see what Langfuse would receive and the branch's
-#     failures;
+#     Langfuse Cloud on 127.0.0.1:4330. The Langfuse exporter of pyrite
+#     points there with a test key pair and a 20 s retry limit, so the
+#     agentSpans and langfuse cases see what Langfuse would receive and the
+#     branch's failures;
 #   - the store's agent.session_event table and pipeline as magnetite
 #     declares them, and a file exporter on the ingress's logs/ingress that
 #     records every log record crossing the mesh, for the canary;
@@ -61,7 +61,7 @@
       # collectors' first sends and the store's writes. A timeout failure
       # here is the regulator saying the test has outgrown medium; the
       # response is to remove the wait or work in the test, not to loosen
-      # the timeout. modules/README.md records the measured durations.
+      # the timeout. modules/vm-tests/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         fleet-ingress.class = "medium";
         fleet-ingress-login-fingerprint-uncaptured = {
@@ -167,11 +167,11 @@
             };
 
           # pyrite's agent-session collector as the agent role renders it on
-          # a host whose agentTelemetry is true: its evaluated configuration
-          # whole, with only
-          # its exporters pointed at this container's otlp/mesh under the
-          # test CA, and a tap beside each pipeline's exporter; its queue
-          # and telemetry stay where the module puts them.
+          # a host whose agentTelemetry is true. It is that host's evaluated
+          # configuration whole, except that its exporters are pointed at this
+          # container's otlp/mesh under the test CA and a tap stands beside
+          # each pipeline's exporter. The collector's queue and telemetry stay
+          # where the module puts them.
           pyriteConfig = self.nixosConfigurations.pyrite.config;
           pyriteSession = pyriteConfig.vanixiets.otelCollector.agentSessionSettings;
           pyriteSessionUnit = pyriteConfig.systemd.services.otel-agent-session.serviceConfig;
@@ -477,15 +477,18 @@
           # here, reach login_event once through each collector: the ingress
           # host's own (host `store`, through forward) and electrum's (over
           # otlp/mesh). The expected values come from the client side: the
-          # type word and fingerprint `ssh-keygen -l` prints, which the alert
-          # compares the stored ones with, the session's SSH_CLIENT, and the
-          # sshd-session monitor, the parent of the session's own
-          # sshd-session process, which logs the line. Then
-          # SshLoginWithUndeclaredKey, its placeholder replaced by a set
+          # type word and fingerprint `ssh-keygen -l` prints, the session's
+          # SSH_CLIENT, and the sshd-session monitor, which is the parent of
+          # the session's own sshd-session process and logs the line. The
+          # alert compares the stored type word and fingerprint with those of
+          # a declared set, which this test fills with the values
+          # `ssh-keygen -l` prints.
+          #
+          # Then SshLoginWithUndeclaredKey, its placeholder replaced by a set
           # declaring the Ed25519 and RSA keys on both hosts, returns exactly
-          # the ECDSA login on each; with the ECDSA key declared too it
-          # returns nothing, and without the Ed25519 key it returns that
-          # login on each host as well.
+          # the ECDSA login on each. With the ECDSA key declared too, it
+          # returns nothing. With the Ed25519 key left out of the first set,
+          # it returns that key's login on each host as well as the ECDSA one.
           loginRecord = ''
             fresh_start()
             assert gsql("SELECT count(*) FROM login_event", "devloop") == [[0]], "login_event holds rows before any login"
@@ -795,10 +798,10 @@
           # A process whose comm fills the kernel's 15 bytes and whose
           # argv[0] carries its command line, as Chromium's retitled
           # processes do, is stored under its executable's name alone.
-          # The process starts before fresh_start restarts both collectors, so
-          # each collector's first process scrape after its restart (the
-          # scraper's 1 s initial delay) already sees it, and the case does
-          # not wait out the 60 s scrape interval for a later one.
+          # The process starts before fresh_start restarts both collectors.
+          # Each collector's first process scrape after its restart (the
+          # scraper's 1 s initial delay) therefore already sees it, and the
+          # case does not wait out the 60 s scrape interval for a later one.
           processName = ''
             EXE = "abcdefghijklmnop-x"
             TITLE = f"/tmp/{EXE} --field-trial-handle=3,i,7729614572803203038"
@@ -1058,11 +1061,10 @@
           agentSession = ''
             fresh_start()
             # session_event as an earlier schema created it on magnetite,
-            # before the harness host's column, with a row: the schema job
-            # adds the column, which the
-            # pipeline's write of it needs (1.2.1 refuses unknown columns
-            # under auto_create_table=false), and the table ends as a
-            # fresh one is, its row kept.
+            # before the harness host's column, with a row. The schema job
+            # adds the column, which the pipeline's write of it needs (1.2.1
+            # refuses unknown columns under auto_create_table=false), and the
+            # table ends as a fresh one is, its row kept.
             def event_lines():
                 create = gsql("SHOW CREATE TABLE session_event", "agent")[0][1]
                 return sorted(line.strip().rstrip(",") for line in create.splitlines())
@@ -1292,28 +1294,42 @@
 
           # omp's and Claude Code's spans (design D13, D15), through
           # pyrite's otlp/local, otlp/mesh and the ingress into
-          # agent.agent_span. First the schema job's upgrade path on 1.2.1:
+          # agent.agent_span.
+          #
+          # First the schema job's upgrade path on 1.2.1: the job brings
           # agent_span as main created it (before D15), and as the D15
-          # deploy left it, is brought by the job to the table a fresh
-          # store has, and a second run changes nothing.
-          # Then omp: a chat span carrying the history (an older prompt, a
-          # tool result, the newest prompt), one after a tool, a tool span
-          # whose result is stored, cut to 64 KiB and masked, a span with a
-          # link (kept, the link not), four spans the prompt copy's gate
+          # deploy left it, to the table a fresh store has. A second run
+          # changes nothing.
+          #
+          # Then omp: a chat span carrying the history (an older prompt, a tool
+          # result, the newest prompt), one after a tool, and a tool span whose
+          # result is stored, cut to 64 KiB and masked. Also a span with a link
+          # (kept, the link not), four spans the prompt copy's gate
           # excludes (design D15's narrowing), one from another service,
-          # and six tool results as omp serialises them: bash's with its
-          # shell trace (a GitHub token only in its base64 `syntax`),
-          # edit's, a failed one, one with every credential shape, an
-          # encoded blob, a sha512 in hex and two words the old shapes
-          # took, one whose text holds `],"details":`, and one with
-          # `details` first; `details` is stripped or the result withheld.
-          # Then Claude Code: an interaction, an llm_request with a link,
-          # retry events and a detailed-tracing attribute, Bash and Read
-          # tool spans whose `tool.output` events become
-          # gen_ai.tool.call.result (one of them JSON with a `details`
-          # key, left alone), and a failed tool.execution whose status
-          # message is stored, cut and masked; account identifiers on every
-          # span are not.
+          # and six tool results as omp serialises them, listed below.
+          #
+          # The six tool results are:
+          #   - bash's with its shell trace (a GitHub token only in its
+          #     base64 `syntax`);
+          #   - edit's;
+          #   - a failed one;
+          #   - one with every credential shape, an encoded blob, a sha512 in
+          #     hex and two words the old shapes took;
+          #   - one whose text holds `],"details":`;
+          #   - one with `details` first.
+          # From these results `details` is stripped, or the result is
+          # withheld.
+          #
+          # Then Claude Code:
+          #   - an interaction;
+          #   - an llm_request with a link, retry events and a
+          #     detailed-tracing attribute;
+          #   - Bash and Read tool spans whose `tool.output` events become
+          #     gen_ai.tool.call.result (one of them JSON with a `details`
+          #     key, left alone);
+          #   - a failed tool.execution whose status message is stored, cut
+          #     and masked.
+          # The account identifiers on every span are not stored.
           agentSpans = ''
             fresh_start()
 
@@ -1980,13 +1996,13 @@
           '';
 
           # Langfuse's branch cannot cost the store anything (design D16).
-          # With the sink down, then answering 403, 429 and 413: the
+          # With the sink down, then answering 403, 429 and 413, the
           # emitter's POST succeeds, otlp/local refuses nothing, the store
-          # holds each batch exactly once, Langfuse's queue never refuses,
-          # and the exporter drops the batch: at once for a permanent answer,
-          # at the test's retry limit for a retryable one, after retrying
-          # within it. Claude's blocked_on_user span reaches the store, not
-          # Langfuse.
+          # holds each batch exactly once, and Langfuse's queue never
+          # refuses. In each of these cases the exporter drops the batch: at
+          # once for a permanent answer, at the test's retry limit for a
+          # retryable one, after retrying within it. Claude's blocked_on_user
+          # span reaches the store, not Langfuse.
           langfuse = ''
             fresh_start()
             store.succeed("systemctl start langfuse-sink.service")
@@ -2437,8 +2453,8 @@
                   # The container has no ZFS dataset, so the agent fragment
                   # configures no filesystem scraper here (an empty strict list
                   # would match every mount: 713 in the nspawn container, which
-                  # the budget's B2 failed); electrum's rendered scraper on "/"
-                  # stands in for a host's datasets, so the cases still run it.
+                  # the budget's B2 failed). Here electrum's rendered scraper on
+                  # "/" stands in for a host's datasets, so the cases still run it.
                   services.opentelemetry-collector.settings.receivers."host_metrics/memory".scrapers.filesystem =
                     lib.recursiveUpdate electrum.receivers."host_metrics/memory".scrapers.filesystem
                       {
@@ -2563,6 +2579,7 @@
                         sinkPort
                         langfuseTestRetry
                         ;
+                      inherit (self.lib.otelCollectorSchema) otelcolKeep;
                       toolResultWithheld = self.lib.otelCollectorSchema.agentSession.spans.toolResult.withheld;
                       credentialPatternNames = builtins.attrNames self.lib.otelCollectorSchema.agentSession.credentialPatterns;
                       deployRecord = self.lib.deployRecordScript {

@@ -36,7 +36,7 @@ In the same way a prior agrees with all known domain expertise, not only with th
 
 `preferences-scalable-probabilistic-modeling-workflow` carries out these stages for models defined by a simulator, and has the checks and thresholds in detail.
 
-1. **Write down the aspirational model first**: every systematic effect that could matter, whether or not it can be modelled.
+1. **Write down the aspirational model first**: every systematic effect that could matter, whether or not it can be modeled.
    The gap to the current model supplies later expansions and tells which summary statistics to check.
 2. **Build the simplest consistent model**: the dominant mechanisms at this scale, all leading-order terms, and priors that concentrate on the simpler configuration.
 3. **Test it against domain expertise before any data**, with prior pushforward and prior predictive checks.

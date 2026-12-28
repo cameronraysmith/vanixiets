@@ -1,7 +1,7 @@
 # Structural check that the zerotier MSS clamp reaches exactly the NixOS
 # members of the clan zerotier controller and peer roles, through the roles'
-# extraModules (modules/clan/inventory/services/zerotier.nix), and that each
-# member carries the variant for its own firewall backend and no other. The
+# extraModules (modules/clan/inventory/services/zerotier.nix). Each member must
+# carry the variant for its own firewall backend and no other. The
 # clamp's behaviour on each backend is covered by
 # vmTests.x86_64-linux.zerotier-mss-clamp-runtime{,-nftables}. Linux hosts
 # only, so the check is defined for x86_64-linux alone.

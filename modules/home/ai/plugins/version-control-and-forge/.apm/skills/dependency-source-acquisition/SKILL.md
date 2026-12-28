@@ -11,7 +11,7 @@ When a repository is named, or a technical claim is about to rest on a project's
 Skip that only for a reason you state.
 Then read the whole tree with `rg`, `fd` and file reads instead of fetching single files through an API: call sites and conventions show only there.
 
-1. **Settle the organisation.** `owner/repo` or a forge URL does; for a bare name, `gh search repos <name>`. If more than one plausible match is left, ask which one is meant.
+1. **Settle the organization.** `owner/repo` or a forge URL does; for a bare name, `gh search repos <name>`. If more than one plausible match is left, ask which one is meant.
 2. **Settle the kind.** A repository we release or commit to is maintained, one we only read is a reference.
 
 ## Maintained-repo lookup
@@ -42,7 +42,7 @@ ghq-sync <url>        # on a miss: shallow clone without old file contents, regi
 - `ghq list -p` decides whether a copy exists, because it reads the file system. `zoxide query -l <name>` is only a shortcut whose hits are checked against it. Register a copy zoxide did not know with `zoxide add <path>`.
 - `ghq-sync` is a script around `ghq`, not part of it. Where it is missing: `ghq get --shallow --partial blobless --no-recursive <host>/<owner>/<repo>`, then `zoxide add <path>`, and git itself to update or deepen.
 - Take the canonical upstream; a personal fork only when a contribution to that upstream is expected.
-- `ghq list` is the catalogue. Keep no list of your own.
+- `ghq list` is the catalog. Keep no list of your own.
 
 **Read at the revision that is pinned.** The clone stands at upstream's latest commit, which is usually another one, and then every line you cite is wrong.
 
@@ -78,5 +78,5 @@ On a miss, do what the lookup for that kind says: ask for the clone of a maintai
 From a package name to its repository, in this order: the package manager's metadata or lockfile that is already local, which is offline and matches the installed version; the registry; a web or `gh` search.
 Read [references/ecosystems.md](references/ecosystems.md) for Nix flake inputs, cargo, bun and uv.
 
-Normalise the URL: strip a `git+` prefix, turn `git@host:owner/repo` and `ssh://` into `https://host/owner/repo`, drop `.git`, a `/tree/...` path and a `?...` or `#...` suffix.
+Normalize the URL: strip a `git+` prefix, turn `git@host:owner/repo` and `ssh://` into `https://host/owner/repo`, drop `.git`, a `/tree/...` path and a `?...` or `#...` suffix.
 Then start again with `ghq list -p`.

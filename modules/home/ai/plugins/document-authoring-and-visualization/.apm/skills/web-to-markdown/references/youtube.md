@@ -1,6 +1,6 @@
 # YouTube transcripts
 
-YouTube's captions garble names and drop punctuation, even in tracks labelled manual.
+YouTube's captions garble names and drop punctuation, even in tracks labeled manual.
 A checked transcript compares them with two speech models that run on this machine, and you settle the differences.
 
 ## Which transcript to make
@@ -16,8 +16,9 @@ For a checked transcript, first run `command -v transcribe-audio && transcribe-a
 - **The models are missing:** run `fetch`, deliver captions only with `--keep-audio` on the `render` below, and in the same reply ask before running `transcribe-audio models fetch`, which downloads about 9 GB; give the time the rest takes as well.
   If the user agrees, fetch the models and go on from "Reconciling the versions" in the same `<dir>`; if not, delete `<dir>/audio.wav`.
   Until they answer, the reply says where that file is and that it can be deleted.
-- **Both are there:** run `fetch`, which prints the video's length, then tell the user how long the rest will take before you start it: about 6 seconds per minute of video on an M-series Mac with 64 GB, plus your own time on the differences.
-  It has been tried only in English and only on Apple silicon; say so first if the video or the machine is another.
+- **Both are there:** run `fetch`, which prints the video's length, then tell the user how long the rest will take before you start it.
+  The rest takes about 6 seconds per minute of video on an M-series Mac with 64 GB, plus your own time on the differences.
+  The transcription has been tried only in English and only on Apple silicon; say so first if the video or the machine is another.
 
 The program sends only the link to YouTube and the model revision to Hugging Face, and no audio or text anywhere; the text you read reaches your own model provider, as any file you read does.
 Using a hosted transcriber instead is the user's choice to state, never yours.
@@ -69,7 +70,7 @@ If there are no captions, or nothing here can get them, say that no transcript c
    Take them from the title, description and chapters in `<dir>/source.json` and from `<dir>/captions.txt`, where a garbled name often shows as an odd word; look up the right spelling.
    List only names you expect to be spoken, because the model can write a listed name nobody said; leave out ordinary words and phrases, because the model copies the list's capitals. The output's header prints the list.
 2. **Transcribe.** `transcribe-audio run <dir> --terms <dir>/names`, as a background job for a video over 10 minutes.
-   Exit status 75 means memory or another run did not free up in time: tell the user rather than retrying in a loop, and offer the captions, labelled as such, meanwhile.
+   Exit status 75 means memory or another run did not free up in time: tell the user rather than retrying in a loop, and offer the captions, labeled as such, meanwhile.
 3. **Compare.** `transcribe-audio compare <dir>` prints the places where the versions differ, each with its number; numbers skip.
    Decide what the speaker most likely said, from the sentence and the subject, not from which wording has more versions behind it, because two versions often share a mistake.
    Keep the speaker's own slips and grammar: "we was testing it" stays if that was said.
@@ -89,7 +90,7 @@ If there are no captions, or nothing here can get them, say that no transcript c
 
    `use` takes `cohere` or `captions`; use `[unclear]` where the versions do not settle it.
    `find` changes text of `<dir>/draft.txt` outside the numbered places; it must occur exactly once, or as often as a `"times"` beside it says.
-   `render` refuses a word that occurs in no version and not on the word list. It does not check that the word was said at that place, so that stays your judgement.
+   `render` refuses a word that occurs in no version and not on the word list. It does not check that the word was said at that place, so that stays your judgment.
    When a name is missing from the list, look it up, then add it to `<dir>/terms.txt`, the copy of your list that `run` wrote and `compare` and `render` read; the place numbers stay the same.
 5. **Render.** `transcribe-audio render <dir> --corrections <dir>/corrections.json --output "<output>.md"`.
    The output file is the transcript; the rest of `<dir>` is working material.

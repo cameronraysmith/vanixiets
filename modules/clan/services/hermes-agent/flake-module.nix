@@ -170,15 +170,15 @@ in
                 # overrides).
                 userHome = config.users.users.${settings.serviceUser}.home;
 
-                # ─── secrets → environmentFiles adapter (nix-gyy.3) ─────────
+                # ─── secrets → environmentFiles adapter ─────────────────────
                 # A wrapper that exports each secret at exec (export
-                # VAR="$(cat path)") does NOT work for hermes-agent: upstream's activation script
-                # cat-appends each environmentFiles entry into
-                # ${stateDir}/.hermes/.env (see nixosModules.nix:826-838) which
-                # load_hermes_dotenv() reads at python startup. systemd
+                # VAR="$(cat path)") does NOT work for hermes-agent, because upstream's
+                # activation script cat-appends each environmentFiles entry into
+                # ${stateDir}/.hermes/.env (see nixosModules.nix:826-838).
+                # load_hermes_dotenv() reads that file at python startup. systemd
                 # EnvironmentFile= is not consulted.
                 #
-                # Contract for the secret entries' output (enforced in nix-gyy.4):
+                # Contract for the secret entries' output (the generators below keep it):
                 #   - Each generator's file content MUST be `KEY=value\n` env-file
                 #     format. The contents are concatenated verbatim into .env.
                 #   - Raw secret material (no `KEY=` prefix) would corrupt the file.
@@ -194,7 +194,7 @@ in
 
                 # nixpkgs rolled patchelf back from 0.19.2 to 0.15.2, but upstream's
                 # nix/pm-packages.nix applies the 0.19-only fix for NixOS/patchelf#674
-                # (patchelf#672) unconditionally, and it does not apply to 0.15.2, so
+                # (patchelf#672) unconditionally. That fix does not apply to 0.15.2, so
                 # every pm package and its consumers (hermes-agent, hermes-tui, web,
                 # webapp) fail to build. 0.15.2 predates the regression the patch
                 # fixes, so below 0.19 the pm packages are rebuilt with an unpatched
@@ -215,13 +215,6 @@ in
                   inputs.hermes-agent.nixosModules.default
                   secretsModule
                 ];
-
-                # Issue nix-gyy.2 only scaffolds the wrapper. Issues 3, 4, 5, 6, 7 fill in:
-                #   - secrets-to-environmentFiles adapter (nix-gyy.3)
-                #   - secret generators (nix-gyy.4)
-                #   - mkForce hardening tuning (nix-gyy.5)
-                #   - sibling hermes-agent-dashboard systemd unit (nix-gyy.6)
-                #   - matrix wiring & deep settings merge (nix-gyy.7)
 
                 services.hermes-agent = {
                   enable = settings.enable;
@@ -246,8 +239,8 @@ in
                   # Deep-merge into config.yaml. Native matrix.* policy and the
                   # platforms.matrix.extra.* declarative bootstrap path replace the
                   # earlier channels.matrix.* block (which has zero upstream consumers).
-                  # MATRIX_ALLOWED_USERS remains env-only — no YAML bridge exists upstream
-                  # for the allow_from gate in the matrix adapter.
+                  # MATRIX_ALLOWED_USERS is set in `environment` below. It wins over the
+                  # YAML key upstream bridges to it, matrix.allowed_users.
                   settings = lib.mkMerge [
                     {
                       # Operationally-critical defaults for headless matrix-bot posture.
@@ -259,7 +252,7 @@ in
                         retention_days = 90; # upstream's documented suggested value
                       };
                       lsp.install_strategy = "manual"; # upstream default "auto" leaks into sealed nix venv
-                      security.allow_lazy_installs = false; # sealed nix venv — lazy installs fail; disable cleanly
+                      security.allow_lazy_installs = false; # sealed nix venv: lazy installs fail; disable cleanly
                       stt.enabled = false; # no whisper model bundled on cinnabar
                       kanban.dispatch_in_gateway = false; # kanban dispatcher ticks every 60s; unused on cinnabar
 
@@ -276,7 +269,7 @@ in
 
                       # Fallback chain triggers on HTTP 429 (post-retry-exhaustion), 5xx (post-retry),
                       # 401/403/404 (immediate). Turn-scoped (each new user message restarts from
-                      # primary). Re-uses OPENROUTER_API_KEY — no new credential class needed.
+                      # primary). Re-uses OPENROUTER_API_KEY, so no new credential class is needed.
                       # Per fallback-providers.md:32-44 valid shape: list of {provider, model} dicts.
                       fallback_providers = [
                         {
@@ -285,7 +278,8 @@ in
                         }
                       ];
 
-                      # Native matrix.* policy keys — gateway/config.py:1124-1143 YAML→env bridge.
+                      # Native matrix.* policy keys (YAML→env bridge: _YAML_BRIDGE in upstream's
+                      # plugins/platforms/matrix/adapter.py).
                       # All values match upstream defaults for the single-user matrix-DM bot posture
                       # on cinnabar. Set explicitly so the modification touch-point is obvious; flip
                       # any of these here if behavior needs to change.
@@ -297,21 +291,10 @@ in
                         dm_mention_threads = false; # don't thread @-mentions inside DMs (DMs stay linear)
                       };
 
-                      # Platform-level matrix bootstrap kept as forward-looking schema documentation.
-                      # Currently INERT at runtime: it survives YAML parsing and the deep-merge at
-                      # gateway/config.py:759-779 but gets clobbered by _apply_env_overrides before
-                      # the adapter constructor's config.extra.get("homeserver") fallback path
-                      # (gateway/platforms/matrix.py:328-329) ever executes. Two upstream gates
-                      # require the env vars (set in `environment` below):
-                      #   - gateway/platforms/matrix.py:234-241 (check_matrix_requirements) reads
-                      #     os.getenv("MATRIX_HOMESERVER", "") directly; empty → adapter never
-                      #     instantiated.
-                      #   - gateway/config.py:1400 unconditionally overwrites extra["homeserver"]
-                      #     with empty env value; symmetric overwrites for user_id/password/
-                      #     device_id at 1401-1411 all have `if X:` guards, only homeserver lacks
-                      #     one.
-                      # Kept here so this block becomes authoritative if upstream adds the missing
-                      # guard at 1400 and a YAML→env bridge symmetric to gateway/config.py:1124-1143.
+                      # Platform-level matrix bootstrap, kept as schema documentation. It has no
+                      # effect at runtime, because `environment` below sets MATRIX_HOMESERVER and
+                      # MATRIX_USER_ID, and upstream writes both over these keys once a Matrix
+                      # password is set (plugins/platforms/matrix/gateway_env.py).
                       platforms.matrix.extra = {
                         homeserver = settings.matrixHomeserverUrl;
                         user_id = "@${settings.matrixUserName}:${settings.matrixServerName}";
@@ -320,9 +303,8 @@ in
                     settings.configOverrides
                   ];
 
-                  # environmentFiles wired by the secrets adapter (nix-gyy.3).
-                  # Order: openrouter first, then matrix password. mkForce overrides
-                  # the scaffold's prior mkDefault sentinel value.
+                  # The files of the secrets adapter above, openrouter first, then
+                  # the matrix password. mkForce keeps them the only ones.
                   environmentFiles = lib.mkForce [
                     openrouterEnvPath
                     matrixPasswordEnvPath
@@ -330,22 +312,23 @@ in
 
                   # Include the upstream `matrix` optional dependency group in the
                   # sealed venv so the mautrix adapter can import mautrix-python.
-                  # Per upstream pyproject.toml:87 the `matrix` group declares
-                  # `mautrix[encryption]==0.21.0` (plus Markdown, aiosqlite,
-                  # asyncpg, aiohttp-socks). Upstream's nixosModule exposes
-                  # extraDependencyGroups as the documented lever to add an
-                  # optional group to the immutable venv (nix-setup.md:659).
+                  # At the pin that group holds mautrix==0.21.2 without encryption.
+                  # Encryption is in the separate group `matrix-e2ee`, and it is off
+                  # unless MATRIX_E2EE_MODE or MATRIX_ENCRYPTION is set (upstream's
+                  # pyproject.toml and gateway_env.py). Neither is set here. Upstream's
+                  # nixosModule exposes extraDependencyGroups as the documented lever
+                  # to add an optional group to the immutable venv (nix-setup.md).
                   # The journal's "Run: pip install mautrix[encryption]" hint is
-                  # unusable here — the Nix venv is sealed at build time.
+                  # unusable here, because the Nix venv is sealed at build time.
                   # firecrawl + fal: even via the Nous Tool Gateway
                   # (use_gateway=true) hermes builds the LOCAL backend client and
                   # re-points it at the gateway, so the client lib must be sealed
-                  # in too. `firecrawl` (firecrawl-py==4.17.0) backs
-                  # web.backend=firecrawl; `fal` (fal-client==0.13.1) backs both
-                  # image_gen and video_gen provider=fal. openai tts/stt and the
-                  # browser-use cloud client are core-satisfied (no group). With
-                  # allow_lazy_installs=false anything not listed here fails at
-                  # runtime instead of pip-installing.
+                  # in too. `firecrawl` (firecrawl-py) backs web.backend=firecrawl;
+                  # `fal` (fal-client) backs both image_gen and video_gen
+                  # provider=fal. openai tts/stt and the browser-use cloud client
+                  # are core-satisfied (no group). With allow_lazy_installs=false
+                  # anything not listed here fails at runtime instead of
+                  # pip-installing.
                   extraDependencyGroups = [
                     "matrix"
                     "firecrawl"
@@ -353,33 +336,21 @@ in
                     "voice"
                   ];
 
-                  # MATRIX_HOMESERVER and MATRIX_USER_ID are required for upstream's
-                  # pre-adapter gate at gateway/platforms/matrix.py:234-241
-                  # (check_matrix_requirements reads os.getenv("MATRIX_HOMESERVER", "")
-                  # directly; if empty returns False; adapter never created) and for the
-                  # unguarded overwrite at gateway/config.py:1400 (clobbers
-                  # config.platforms[MATRIX].extra["homeserver"] with empty env value;
-                  # symmetric overwrites for user_id/password/device_id at 1401-1411 all
-                  # have if-X-guards; only homeserver lacks one).
+                  # MATRIX_HOMESERVER is required. Once MATRIX_PASSWORD is set, upstream
+                  # writes extra["homeserver"] from this variable even when it is empty,
+                  # over the value in settings.platforms.matrix.extra above
+                  # (plugins/platforms/matrix/gateway_env.py). It writes
+                  # extra["user_id"] from MATRIX_USER_ID only when that is set.
                   #
-                  # The declarative settings.platforms.matrix.extra.* block above is
-                  # currently INERT at runtime — it survives YAML parsing and the deep-
-                  # merge at gateway/config.py:759-779 but gets overwritten by
-                  # _apply_env_overrides before the adapter constructor's
-                  # config.extra.get("homeserver") fallback path (matrix.py:328-329) ever
-                  # executes. We keep it as schema documentation, ready to become
-                  # authoritative if upstream adds the missing guard at line 1400 and a
-                  # YAML→env bridge symmetric to gateway/config.py:1124-1143.
-                  #
-                  # ALLOWED_USERS remains env-only — upstream has no YAML bridge for
-                  # allow_from in matrix adapter (matrix.py:453 reads only os.getenv).
+                  # MATRIX_ALLOWED_USERS could also be set in YAML, as
+                  # matrix.allowed_users; the variable wins.
                   environment = {
                     MATRIX_HOMESERVER = settings.matrixHomeserverUrl;
                     MATRIX_USER_ID = "@${settings.matrixUserName}:${settings.matrixServerName}";
                     MATRIX_ALLOWED_USERS = lib.concatStringsSep "," settings.channelsAllowlist;
                   }
                   // lib.optionalAttrs (settings.homeRoom != "") {
-                    # MATRIX_HOME_ROOM is read at gateway/config.py:1412-1418; it gates
+                    # MATRIX_HOME_ROOM is read in upstream's gateway_env.py; it gates
                     # the home-channel population that suppresses the "No home channel"
                     # session-start hint and enables cron-job result delivery.
                     MATRIX_HOME_ROOM = settings.homeRoom;
@@ -426,10 +397,10 @@ in
                 # activation becomes a no-op instead of a corruption.
                 #
                 # This is a defect in the vendor's closed-source moshi-hook
-                # binary, not in hermes-agent: 0.3.16, 0.3.26 and 0.4.30 all
-                # corrupt the same input, and nix/configMergeScript.nix is
-                # byte-identical at the pinned rev, at v2026.9.14 and at
-                # upstream main. moshi-hook fixed it in 0.4.47, as verified
+                # binary, not in hermes-agent. The evidence is that moshi-hook
+                # 0.3.16, 0.3.26 and 0.4.30 all corrupt the same input, and that
+                # nix/configMergeScript.nix is byte-identical at the pinned rev,
+                # at v2026.9.14 and at upstream main. moshi-hook fixed it in 0.4.47, as verified
                 # against 0.4.55; the guard stays until a real hermes deploy
                 # on the fixed binary confirms it can go.
                 system.activationScripts =
@@ -502,14 +473,14 @@ in
                     '';
                   };
 
-                # ─── `vanixiets.secrets` entries (nix-gyy.4) ────────────────
+                # ─── `vanixiets.secrets` entries ────────────────────────────
                 # Each generator writes `KEY=value\n` env-file format to its
-                # output file. This is the contract enforced by the adapter
-                # (nix-gyy.3): upstream's activation script concatenates each
+                # output file. This is the contract of the adapter above: upstream's
+                # activation script concatenates each
                 # environmentFiles entry into ${stateDir}/.hermes/.env verbatim,
                 # so raw secret material would corrupt the .env file.
                 #
-                # Generators (catalog emitted to nix-gyy.4 surfacing #4):
+                # Generators:
                 #   - hermes-openrouter-api-key (interactive, requires human generate)
                 #   - matrix-password-hermes    (auto via xkcdpass)
                 vanixiets.secrets.${settings.openrouterApiKeyGenerator} = {
@@ -543,32 +514,34 @@ in
                   '';
                 };
 
-                # ─── Systemd hardening tuning for login-user posture (nix-gyy.5) ───
+                # ─── Systemd hardening tuning for login-user posture ───
                 # Upstream hermes-agent nixosModule already sets defaults compatible
-                # with our login-user model (see nixosModules.nix:901-910):
-                #   - ProtectHome     = false      (permissive; REQUIRED for /home/cameron access — no override needed)
+                # with our login-user model (commonServiceConfig in nix/nixosModules.nix):
+                #   - ProtectHome     = false      (permissive; REQUIRED for /home/cameron access; no override needed)
                 #   - ProtectSystem   = "strict"   (compatible; ReadWritePaths auto-extended to stateDir + workingDirectory)
                 #   - NoNewPrivileges = true       (acceptable)
                 #   - PrivateTmp      = true       (acceptable)
                 #   - UMask           = "0007"     (acceptable; shared-state group-writable)
                 #   - ReadWritePaths  = [ stateDir workingDirectory ]
                 # Upstream does NOT set RestrictNamespaces (Claude CLI may use namespaces; no override).
-                # Upstream does NOT set kernel-hardening directives — we add them defensively below.
+                # Upstream does NOT set kernel-hardening directives; we add them defensively below.
                 #
                 # Net effect: NO mkForce override for ProtectHome / ProtectSystem /
                 # RestrictNamespaces is required. Upstream defaults already align
-                # with the posture. The briefing's mkForce trio (ProtectHome/
-                # ProtectSystem/RestrictNamespaces) was approximate; recon shows
-                # the actual override set is narrower (kernel-hardening only).
+                # with the posture. Only the kernel-hardening directives are added.
                 #
-                # PrivateDevices intentionally NOT set — Claude CLI may use /dev/null
-                # and /dev/urandom for entropy/IO.
+                # PrivateDevices keeps /dev/null, /dev/urandom, /dev/shm and pseudo-terminals
+                # and hides sound cards, GPUs, disks, /dev/kvm and /dev/net/tun. A chat over
+                # Matrix needs none of these: voice messages are files, and Whisper uses the
+                # CPU where it finds no GPU.
                 systemd.services.hermes-agent = lib.mkIf settings.enable {
                   serviceConfig = {
                     # v0.16.0 gateway drains up to restart_drain_timeout (180s) on stop/restart;
                     # systemd's default TimeoutStopSec=90s would SIGKILL it mid-drain. The gateway
                     # startup self-check expects TimeoutStopSec >= drain + 30s.
                     TimeoutStopSec = 210;
+
+                    PrivateDevices = true;
 
                     # Defensive kernel hardening (rationale per directive):
                     ProtectKernelTunables = true; # block /proc/sys, /sys writes (hermes doesn't tune kernel)
@@ -592,10 +565,10 @@ in
                   environment.LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.portaudio ];
                 };
 
-                # ─── Sibling hermes-agent-dashboard systemd unit (nix-gyy.6) ───
-                # Upstream nixosModule does NOT expose the dashboard (confirmed by
-                # recon: nixosModules.nix only defines systemd.services.hermes-agent
-                # running `hermes gateway`). Author a sibling unit mirroring
+                # ─── Sibling hermes-agent-dashboard systemd unit ───
+                # Upstream's nixosModule runs a dashboard only with
+                # `backend.mode = "dashboard"`, as hermes-backend.service; the
+                # default "none" is kept here. This sibling unit mirrors
                 # wimpysworld-nix-config/nixos/_mixins/server/hermes/default.nix:882-920,
                 # adapted to our login-user posture and dashboardPort setting.
                 #
@@ -632,6 +605,7 @@ in
                     ProtectSystem = "strict";
                     ProtectHome = false;
                     PrivateTmp = true;
+                    PrivateDevices = true;
                     ReadWritePaths = [
                       userHome
                       "${userHome}/workspace"

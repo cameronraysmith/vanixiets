@@ -1,10 +1,13 @@
 # Every generator a host declares needs an entry, `vars:<generator>` or
-# `vars:<generator>/<file>` for each of its files. The entry goes beside
-# the module declaring the generator; for a generator a clan service
-# declares, in the inventory file that instances that service
-# (modules/clan/inventory/services/); for one clan-core itself declares on
-# every NixOS machine, in modules/lib/secret-rotation/clan-core.nix. The
-# judge reads the registry's keys only, never `resolved`, and the host's
+# `vars:<generator>/<file>` for each of its files. The entry goes:
+#
+# - beside the module declaring the generator;
+# - for a generator a clan service declares, in the inventory file that
+#   instances that service (modules/clan/inventory/services/);
+# - for a generator clan-core itself declares on every NixOS machine, in
+#   modules/lib/secret-rotation/clan-core.nix.
+#
+# The judge reads the registry's keys only, never `resolved`, and the host's
 # generator names through the secret backend.
 { config, lib, ... }:
 let

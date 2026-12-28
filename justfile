@@ -105,8 +105,9 @@ check-ifd systems="" workers="4" mem="4096":
 # The cross-revision drvPath oracle: every nixos/darwin toplevel, every home activationPackage,
 # checks.<systems> and vmTests.<vm-systems> at two commits, diffed; nothing is built. Unlike
 # eval-identity it holds the evaluator fixed (stock nix) and varies the revision. Differences must
-# be declared in `allow` (a change's drv-delta.txt; format in `nix run .#drv-diff -- --help`);
-# the checks and runtime tests built from the whole flake source, or nearly all of it, are allowed by modules/apps/drv-diff-base-allow.txt.
+# be declared in `allow` (a change's drv-delta.txt; format in `nix run .#drv-diff -- --help`).
+# The differences of the checks and runtime tests built from the whole flake source, or nearly
+# all of it, are allowed by modules/apps/drv-diff-base-allow.txt instead.
 # A system in `systems` the flake publishes no checks for at a commit (aarch64-linux, which the gate
 # does not build) is dumped there as an empty map; homes and toplevels are dumped for every system.
 # Each side is read from its commit only, so pass a jj change by commit id:
@@ -140,11 +141,19 @@ comment-gate rev:
 # Like comment-gate, it runs as of origin/main; try a change to the gate with
 # `nix run .#prose-gate -- --rev <change>`.
 # Usage: just prose-gate @-
-[doc('Judge the Markdown and comment lines one jj change adds or edits for stock phrases, with the gate as of origin/main')]
+[doc('Judge the Markdown and comment lines one jj change adds or edits for stock phrases and long sentences, with the gate as of origin/main')]
 [group('agents')]
 [positional-arguments]
 prose-gate rev:
     {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#prose-gate" -- --rev "$1"
+
+# It takes a few minutes and is no gate.
+# Usage: just prose-findings main > found.txt
+[doc('Print every finding of the prose gate in the tree of a commit, and their number by area')]
+[group('agents')]
+[positional-arguments]
+prose-findings commit:
+    {{ nix_cmd }} run .#prose-findings -- "$1"
 
 # Running the app as of origin/main means other sessions' uncommitted files cannot
 # break its evaluation (pkgs/by-name/vanixiets-publish/README.md).

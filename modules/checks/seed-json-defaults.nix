@@ -1,10 +1,10 @@
 # Behavioural check for the seed-json-defaults activation program
 # (modules/home/night-light/seed-json-defaults.sh) against fixture files.
 #
-# The rows follow one session.json through its life: created when missing,
-# merged into an existing file whose user-changed value and unrelated keys
-# must survive, left alone on later runs, and left alone after the user turns
-# the feature off, which DMS records by deleting the key. A new marker
+# The rows follow one session.json through its life: created when missing, and
+# merged into an existing file whose user-changed value and unrelated keys must
+# survive. It is then left alone on later runs, and left alone after the user
+# turns the feature off, which DMS records by deleting the key. A new marker
 # re-seeds; a failing settle command and a malformed file withhold the marker.
 #
 # The mutant lets the defaults win over the existing file, the plausible

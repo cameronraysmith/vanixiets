@@ -5,7 +5,9 @@ Read this when Arrow data passes between Python libraries, into NumPy, pandas or
 A *copy* allocates a second buffer for data that already has one.
 *Materializing* builds a Python object for every value or row, which costs far more than a copy.
 
-What is said here of sharing or copying in NumPy, pandas, Polars and JAX was checked by comparing buffer addresses, or by asking for no copy, on a CPU with pyarrow 27.0.0, NumPy 2.5.5, pandas 3.1.2, Polars 2.2.0 and JAX 0.12.2; the rest comes from the libraries' documentation.
+What is said here of sharing or copying in NumPy, pandas, Polars and JAX was checked by comparing buffer addresses, or by asking for no copy.
+The checks ran with pyarrow 27.0.0, NumPy 2.5.5, pandas 3.1.2, Polars 2.2.0 and JAX 0.12.2, on a CPU.
+The rest of what is said here comes from the libraries' documentation.
 Check again on your versions: a test that compares two addresses takes a few lines.
 
 ## Passing data between libraries

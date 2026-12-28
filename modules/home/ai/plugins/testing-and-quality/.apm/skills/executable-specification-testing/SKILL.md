@@ -60,7 +60,7 @@ What to know when using them:
   Switch one off only when a verifier has proved the same contract for every input that callers can pass, and not after a bounded search.
 - A refinement or dependent type (LiquidHaskell, Lean) needs no runtime check.
 
-"Contract" has other meanings in neighbouring skills, so say which one is meant:
+"Contract" has other meanings in neighboring skills, so say which one is meant:
 
 | Meaning | Where |
 |---|---|
@@ -86,6 +86,7 @@ What to know when using them:
   The model must be simple enough to be obviously right and rich enough to tell the behaviors apart.
 - **Where no expected value is known, assert a relation between two runs** (a metamorphic relation): `f(f(x)) == f(x)`, `f(shuffle(xs)) == f(xs)`, `area(scale(k, s)) == k*k * area(s)`, `decode(encode(x)) == x`.
   Where an independent expected value exists, assert that instead.
+  For a stored domain type the round trip is only one of four checks (`refinement-driven-development`, "Stored data"), and `f(f(x)) == f(x)` does not show that a repeated message is safe, because another write can come between (`preferences-distributed-systems`, "Repeated messages").
 - **Do not present a free theorem as a metamorphic relation.**
   `map(f).filter(p) == filter(p ∘ f).map(f)` follows from the polymorphic type; a test of it guards only against code that breaks parametricity.
 - The laws of event replay are in `preferences-event-sourcing`, "Laws for replay".

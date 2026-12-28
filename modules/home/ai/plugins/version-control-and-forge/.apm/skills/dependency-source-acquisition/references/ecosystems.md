@@ -1,6 +1,6 @@
 # From a package to its source URL
 
-Normalise every result as `SKILL.md` §"Resolving a source URL" says.
+Normalize every result as `SKILL.md` §"Resolving a source URL" says.
 
 ## Nix flake inputs
 

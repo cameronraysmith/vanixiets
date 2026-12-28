@@ -1,8 +1,8 @@
 # darwin-vm-test: the darwin clone tests' runner, apps.darwin-vm-test. It is a
 # Python program over nixpkgs' test driver, so a clone test's script uses the
-# NixOS tests' assertion vocabulary; it invokes Tart 2.42.0 (below) and the
-# pin's harmonia by store path, and the host, operator account and base it
-# acts on are built in, with the guest agent and the fleet's Nix the bake
+# NixOS tests' assertion vocabulary. The runner invokes nixpkgs' Tart and
+# the pin's harmonia by store path. The host, operator account and base it acts
+# on are built in. So are the guest agent and the fleet's Nix, which the bake
 # installs and a run compares with the base's manifest.
 # checks.aarch64-darwin.darwin-vm-test-driver runs driver_check.py against a
 # stub tart. Only aarch64-darwin is packaged; elsewhere this file yields null.
@@ -18,7 +18,6 @@
   tart-guest-agent,
   makeWrapper,
   writeText,
-  fetchurl,
   gnutar,
   # The records root and its row file and passing-record directory, from
   # flake.lib.devloopCollection, their one source.
@@ -27,15 +26,6 @@
   passedDir ? inputs.self.lib.devloopCollection.darwinVmTestPassedDir,
 }:
 let
-  # Tart 2.42.0 or later: earlier versions leak a descriptor per `tart exec`
-  # until the VM process crashes.
-  tartRelease = tart.overrideAttrs (_: {
-    version = "2.42.0";
-    src = fetchurl {
-      url = "https://github.com/openai/tart/releases/download/2.42.0/tart.tar.gz";
-      hash = "sha256-qV3aIUtfZ2KYQw1mWoF0mS5rMA3SDGUzhbYEga6Bnd8=";
-    };
-  });
   # The driver is an application, not a module: its own Python dependencies
   # form the interpreter, and its sources join them through PYTHONPATH.
   python = python3.withPackages (
@@ -47,7 +37,7 @@ let
   nix = inputs.self.lib.fleetNix pkgs;
   config = writeText "darwin-vm-test.json" (
     builtins.toJSON {
-      tart = lib.getExe tartRelease;
+      tart = lib.getExe tart;
       host = "stibnite";
       operator = inputs.self.lib.hosts.stibnite.deployUser;
       inherit recordsRoot rowFile passedDir;

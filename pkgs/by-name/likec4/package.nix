@@ -121,12 +121,12 @@ stdenv.mkDerivation (finalAttrs: {
   # The install is the published files of likec4 and of the two workspace
   # packages it depends on at run time, beside their production dependencies
   # installed from the lockfile, in the workspace's own layout so that pnpm's
-  # relative links resolve. npm's packlist selects the published files: the
-  # nixpkgs pnpm (12.9) packs only the top level of a package whose
-  # .npmignore re-includes directories after `*`, where upstream's pnpm
-  # (12.14) and npm agree on the full list, and `pnpm deploy` drops the same
-  # files. package.json keeps its workspace and catalog ranges, which nothing
-  # reads at run time.
+  # relative links resolve. npm's packlist selects the published files, because
+  # the nixpkgs pnpm (12.9) packs only the top level of a package whose
+  # .npmignore re-includes directories after `*`, and `pnpm deploy` drops the
+  # same files. Upstream's pnpm (12.14) and npm agree on the full list.
+  # package.json keeps its workspace and catalog ranges, which nothing reads at
+  # run time.
   installPhase = ''
     runHook preInstall
 

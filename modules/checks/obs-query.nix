@@ -2,15 +2,18 @@
 # which executes the remote command locally, and a stub store on
 # 127.0.0.1:4000, with stub sudo and a recording curl on the remote PATH.
 #
-# It fails when a query reaches the store as anything other than its exact
-# text (the store's form decoding is the oracle, so quoting or encoding damage
-# shows as a different decoded value), when the remote command line is not
-# the constant `bash -s`, when an error answer exits 0, whether the HTTP
-# status or only the body reports it, when the password appears in the
-# argument list of ssh, sudo or curl, while it must still reach the store as
-# Basic credentials, so the scan cannot pass on a request that sent none, and
-# when an unreadable password file does not end the run with exactly one
-# stderr line naming its path, which is how a drifted path shows.
+# It fails when:
+#   - a query reaches the store as anything other than its exact text; the
+#     store's form decoding is the oracle, so quoting or encoding damage shows
+#     as a different decoded value;
+#   - the remote command line is not the constant `bash -s`;
+#   - an error answer exits 0, whether the HTTP status or only the body
+#     reports it;
+#   - the password appears in the argument list of ssh, sudo or curl; it must
+#     still reach the store as Basic credentials, so the scan cannot pass on a
+#     request that sent none;
+#   - an unreadable password file does not end the run with exactly one stderr
+#     line naming its path, which is how a drifted path shows.
 #
 # One system: the derivation runs a shell script and a Python stub, and no
 # input to it differs by platform.

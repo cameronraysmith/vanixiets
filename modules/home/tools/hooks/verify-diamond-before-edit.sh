@@ -1,37 +1,45 @@
 # shellcheck shell=bash
 # Hook: Verify development-join integrity before edit-class tool operations.
 # Tier-aware: only fires when a multi-parent join (description "join N=...") is
-# present in mutable() history. Tier 1 (anonymous chain on @) and tier 2 (single
-# named bookmark) are no-ops per modules/home/ai/plugins/version-control-and-forge/.apm/skills/jj-version-control/tiered-ceremony.md.
+# present in mutable() history. Per
+# modules/home/ai/plugins/version-control-and-forge/.apm/skills/jj-version-control/tiered-ceremony.md,
+# tier 1 (anonymous chain on @) and tier 2 (single named bookmark) are no-ops.
 # Note: the "join N=k: ..." description prefix is a project convention used in
 # this repo's diamond-workflow tooling; see ~/.claude/skills/jj-version-control/SKILL.md.
+#
 # Two or more commits in mutable() whose description begins "join N=" make the
-# shape ambiguous: a development join is a single multi-parent commit, so there
-# is no one parent set to check against and no way to tell which join was meant.
-# The checklist below does not run in that state; the hook asks instead.
+# shape ambiguous. A development join is a single multi-parent commit, so with
+# two or more there is no one parent set to check against and no way to tell
+# which join was meant. The checklist below does not run in that state; the hook
+# asks instead.
+#
 # Tier 3 (exactly one development join) runs the diamond-health invariant checklist:
-#   (i)   chain ∈ join's parents (declared bookmarks match parent set)
-#   (ii)  join's parents = current bookmark targets (no staleness)
+#
+#   (i)   chain ∈ join's parents (declared bookmarks match parent set).
+#   (ii)  join's parents = current bookmark targets (no staleness).
+#
 #   (iii) @ is in one of four valid positions relative to the join:
-#           (A) @ IS the join (construction-time)
-#           (B) @ is a direct child of the join (idle wip)
+#           (A) @ IS the join (construction-time).
+#           (B) @ is a direct child of the join (idle wip).
 #           (C) @ is in a linear non-merge stack above the join
-#               (for example a docs stack awaiting splice/route)
-#           (D) @ is anywhere in the mutable diamond interior — any mutable
+#               (for example a docs stack awaiting splice/route).
+#           (D) @ is anywhere in the mutable diamond interior: any mutable
 #               ancestor of the join, excluding the join itself. Covers any
 #               chain commit at any depth (tip, mid-chain, root) and any
 #               splice-region commit (by-construction splice, route-and-extend
 #               in-progress, in-chain or splice-region editing via jj edit).
+#
 #   (iv)  the join has exactly one child (the wip commit). A sibling of wip
 #         strands a pushed wip bookmark on the child @ is not on. The usual
 #         cause is following jj's printed conflict advice ("create a commit on
 #         top of the conflicted commit") literally, when @ already is that
 #         commit. Checked ahead of (i)-(iii) and in every @ position, since the
 #         stranding does not depend on where @ sits.
+#
 # Checks (i)/(ii) run only in cases (A)/(B); cases (C)/(D) are mid-operation
 # transients in which bookmark advancement lags the join's parent set by design.
-# Emits permissionDecision=ask on violation or ambiguity (never deny — both are
-# recoverable).
+# Emits permissionDecision=ask on violation or ambiguity (never deny, because
+# both are recoverable).
 # PreToolUse:Edit|Write|MultiEdit (sync) -- reads JSON context from stdin.
 
 set -euo pipefail
@@ -118,9 +126,9 @@ AT_PARENTS=$(jj log -r '@' --no-graph \
 AT_CHANGE=$(jj log -r '@' --no-graph -T 'change_id' 2>/dev/null)
 
 # --- Refined check (iii): classify @ into one of four valid positions ---
-# (A) @ IS the join                                       — construction-time
-# (B) @ is a direct child of the join                     — idle wip
-# (C) @ is in a linear non-merge stack above the join     — stack awaiting splice/route
+# (A) @ IS the join: construction-time.
+# (B) @ is a direct child of the join: idle wip.
+# (C) @ is in a linear non-merge stack above the join: stack awaiting splice/route.
 # (D) @ is anywhere in the mutable diamond interior
 #     (any mutable ancestor of the join, excluding the join itself).
 #     Covers: jj edit on any chain commit (tip, mid-chain, root) AND on any

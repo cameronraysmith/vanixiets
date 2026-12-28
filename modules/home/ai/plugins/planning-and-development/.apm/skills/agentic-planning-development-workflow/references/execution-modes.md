@@ -10,7 +10,8 @@ Take it when the work is scoped well enough to run unattended, the person accept
 The router hands the unit to the Claude Code Workflows feature, which drives it to In Review without a prompt at each step.
 The checkboxes of the plan it executes are the ledger.
 
-Two points are open, and the person confirms them at the apply gate: whether the handoff goes to the Workflows feature directly or to a named workflow, and what record shows that the work is verified and so moves it to In Review.
+Two points are open: whether the handoff goes to the Workflows feature directly or to a named workflow, and what record shows that the work is verified and so moves it to In Review.
+The person confirms both at the apply gate.
 Until then AFK does not run from end to end.
 
 ## HIL

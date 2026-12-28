@@ -1,7 +1,7 @@
 # checks.x86_64-linux.darwin-resolver-reload: the judge of
 # flake.lib.resolverReloadObligations (modules/darwin/resolver-reload.nix)
 # accepts an activation script that touches each managed /etc/resolver file
-# after nix-darwin's /etc link loop, and rejects the mutants that drop one
+# after nix-darwin's /etc link loop. The judge rejects the mutants that drop one
 # file's touch, move it before the loop, or lack the loop. resolverTargets
 # keeps enabled entries under resolver/ by target and nothing else.
 #
@@ -14,10 +14,10 @@
 # and an evaluation error fails the build without a builder, so a Mac being
 # asleep does not hide it.
 # Judging the real scripts here instead was measured at 4.08 GiB and 15.5 s
-# of evaluation for the drvPath (darwin-mesh-resolver-flags: 0.45 GiB, 1.2 s),
-# because rendering a darwin activation script on x86_64-linux evaluates most
-# of that host. No host is evaluated here; the fixtures are literals, so the
-# check runs on x86_64-linux only.
+# of evaluation for the drvPath (darwin-mesh-resolver-flags: 0.45 GiB, 1.2 s).
+# It costs that much because rendering a darwin activation script on
+# x86_64-linux evaluates most of that host. No host is evaluated here; the
+# fixtures are literals, so the check runs on x86_64-linux only.
 { self, lib, ... }:
 {
   perSystem =

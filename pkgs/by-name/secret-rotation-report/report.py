@@ -9,11 +9,12 @@ The date of a value (D4 of the change track-secret-rotation):
 - with a committed public half, the author date of the commit that put the
   current public half in the tree;
 - otherwise the sops `lastmodified` of the earliest revision, following
-  renames, whose ciphertext of the value equals the current one, walking past
-  a revision that changed the recipients and re-encrypted every value of a
-  file holding several (a data-key renewal, not a replacement), and past a
-  revision a dated batch lists in `reencryptions` that changed every value of
-  the file and left it no reader of a type the batch retires;
+  renames, whose ciphertext of the value equals the current one. The walk goes
+  past a revision that re-encrypted every value of a file holding several,
+  whether or not its recipients changed (a data-key renewal, not a
+  replacement). It also goes past a revision a dated batch lists in
+  `reencryptions` that changed every value of the file and left it no reader
+  of a type the batch retires;
 - for a generator, the oldest date of its secret files;
 - without git history, the file's current `lastmodified`, and the report
   says the dates are file-level.
@@ -206,9 +207,9 @@ def date_of_ciphertext(tree, path, leaf, declared=None, typer=None, replaced_in=
     `removedAt`, `uncertain` and `basis`, or None when the file or the value
     is missing. `held` is every reader since the current ciphertext appeared,
     and in a single-value file whose ciphertext change is not that recorded
-    replacement, the readers before the change too; `removed` those of them
-    no longer readers that make the value due, and `exempt` those a listed
-    re-encryption removed."""
+    replacement, the readers before the change too. Of the readers in `held`
+    that are not readers now, `removed` holds those that make the value due,
+    and `exempt` those a listed re-encryption removed."""
     declared = declared or {}
     current = tree.doc(None, path)
     if current is None:
@@ -925,10 +926,11 @@ RISKS = ("outside", "trust", "inside", "data")
 
 
 def batch_progress(registry, tree, rows, name, mirror_rows):
-    """Every live value of the batch's tree classified: its file still
-    has a reader of a retired type, or none has but one held the value since
-    its last change, or none ever has; or its risk is accepted or none; or it
-    is held only outside the repository. An outside value with a copy in the
+    """Every live value of the batch's tree classified. The classes by reader
+    are: the value's file still has a reader of a retired type, or none has but
+    one held the value since its last change, or none ever has. The other
+    classes are: the value's risk is accepted, or its risk is none, or it is
+    held only outside the repository. An outside value with a copy in the
     repository takes the class of that copy. `destroyedReaders` does not
     enter: a classical reader's exposure is cleared only by a new value."""
     batch = registry["datedBatches"][name]

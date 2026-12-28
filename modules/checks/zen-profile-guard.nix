@@ -1,7 +1,8 @@
-# checks.x86_64-linux.zen-profile-guard: the guard against three config
-# roots, one whose installs.ini opens the profile (exit 0), one whose
-# installs.ini opens only another profile (exit 1, printing every Default=),
-# and one with no installs.ini (exit 0 with a warning).
+# checks.x86_64-linux.zen-profile-guard: the guard against three config roots:
+# - one whose installs.ini opens the profile (exit 0);
+# - one whose installs.ini opens only another profile (exit 1, printing every
+#   Default=);
+# - one with no installs.ini (exit 0 with a warning).
 { lib, ... }:
 {
   perSystem =

@@ -7,6 +7,7 @@ description: >-
 # Spec-anchored architecture
 
 This is the pattern earlier called Nucleus: a repository keeps one type-checked Lean specification as the map of its code, and keeps every program that realizes the map in step with it.
+`refinement-driven-development` defines the term realization, which covers stored data as well as code.
 
 A project that uses it documents its own stack, directory tree and exclusions in its own repository, where they can be checked against the code.
 
@@ -18,6 +19,7 @@ It has to type-check, and it need not prove anything.
 That is what earns its place, even where it repeats the implementation's types: it holds the parts together without the details of the code, so no further case has to be made for it.
 People and agents work on that map alone, before and beside the code, and then write the code that realizes it.
 It stays in the repository beside the code, and it is the record of the design: whoever asks how the system is meant to fit together reads the map.
+
 Record in one line of the repository's development documentation that it has a map, or, where none is feasible, that it has none and why.
 Designs cite that line and do not argue the question anew.
 A codebase that could have a map and has none breaks this rule.
@@ -33,7 +35,7 @@ Where the danger lies in the order of events, in a crash or in several processes
 How to work with it:
 
 - **Change the map first.** A change of design starts there, is settled there, and then goes into the code.
-- **Leave open what is open.** A function whose behaviour is not settled stands as a signature in a structure, and not as a definition with `sorry`, Lean's mark for a missing part.
+- **Leave open what is open.** A function whose behavior is not settled stands as a signature in a structure, and not as a definition with `sorry`, Lean's mark for a missing part.
 - **Write a rule out where it can be computed.** A `decide` written as a Lean function runs, and the implementation can be compared with it.
 - **Keep effects abstract.** The map gives the signatures of reading, saving and sending; what carries them out belongs to the code.
 - **Start with core Lean.** Add mathlib only when a proof needs it.
@@ -110,7 +112,7 @@ A design describes more than exists, so each component carries a mark that says 
 
 [references/maturity-tiers.md](references/maturity-tiers.md) has the rules for giving and changing a mark.
 
-## Where the neighbouring questions belong
+## Where the neighboring questions belong
 
 | Question | Skill |
 |---|---|
@@ -122,4 +124,4 @@ A design describes more than exists, so each component carries a mark that says 
 | How much evidence a promise needs | `preferences-validation-assurance` |
 | How to treat unfinished proofs | `preferences-essential-complexity` |
 | How to build a check with Nix | `preferences-nix-checks-architecture` |
-| Which technology to choose by default | `preferences-rust-development`, its application stack page |
+| Which technology to choose by default | `preferred-stack` |

@@ -1,9 +1,10 @@
 # SSH identity for interactive login: which agent serves keys, and which vault
 # key each host is offered.
 # Platform-specific only where the platform forces it: the agent socket path
-# (modules/lib/bitwarden-socket-path.nix) and the default agent, since every
-# darwin host installs the Mac App Store Bitwarden (Touch ID unlock) while
-# Linux hosts opt in (pyrite unlocks through polkit and pam_u2f, system-side).
+# (modules/lib/bitwarden-socket-path.nix) and the default agent. The default
+# agent differs because every darwin host installs the Mac App Store Bitwarden
+# (Touch ID unlock), while Linux hosts opt in (pyrite unlocks through polkit and
+# pam_u2f, system-side).
 # The ssh binary is chosen in modules/home/security/tools.nix; commit signing
 # never uses an agent (flake.lib.agentFreeSshKeygen).
 { inputs, config, ... }:

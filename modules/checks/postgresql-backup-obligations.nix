@@ -2,26 +2,38 @@
 # flake.lib.postgresqlBackupObligations (modules/nixos/postgresql-backup.nix,
 # openspec change back-up-postgresql-off-host, design D15) accepts a host
 # whose dumps, restic paths, prepare step and notified units cover its
-# backup set, and a host whose parked database is left out; it finds exactly
-# one problem in each mutant, each mutant changing one fact of the accepted
-# host: a database without a dump (missingDatabase), a dump with a timer of
-# its own (dumpTimer), compressed dumps (compressed), a dump file restic does
-# not upload (pathMissing), a dump the prepare step does not start
-# (prepareMissing), a dump unit no failure notice names (unitNotNotified), a
-# PostgreSQL host with the backup off that is not awaiting its secrets
-# (notEnabled), a host still listed as awaiting its secrets with the backup
-# on (awaitingButEnabled), and a host with the backup on whose vars are not
-# in the repository (secretsMissing). A host awaiting its secrets with the
-# backup off, and a host without PostgreSQL, give no problem. The job must also
-# carry the copies that services write themselves (withOwnCopies): a copy the
-# job does not upload (ownNotUploaded) or uploads unencrypted
-# (ownPlainUploaded), a service that writes none (ownWritesNone), copies
-# encrypted without one of the custodian keys (ownRecipientMissing), for a
-# stranger's (ownRecipientStranger) or for a machine's (ownRecipientMachine),
-# a check the prepare step does not start
-# (ownCheckNotStarted) or no notice names (ownCheckNotNotified), and a
-# service on a host without PostgreSQL (ownWithoutPostgresql) are one problem
-# each, although a second service is in order.
+# backup set. It also accepts a host whose parked database is left out.
+#
+# The judge finds exactly one problem in each mutant, each mutant changing one
+# fact of the accepted host:
+#   - a database without a dump (missingDatabase);
+#   - a dump with a timer of its own (dumpTimer);
+#   - compressed dumps (compressed);
+#   - a dump file restic does not upload (pathMissing);
+#   - a dump the prepare step does not start (prepareMissing);
+#   - a dump unit no failure notice names (unitNotNotified);
+#   - a PostgreSQL host with the backup off that is not awaiting its secrets
+#     (notEnabled);
+#   - a host still listed as awaiting its secrets with the backup on
+#     (awaitingButEnabled);
+#   - a host with the backup on whose vars are not in the repository
+#     (secretsMissing).
+#
+# A host awaiting its secrets with the backup off, and a host without
+# PostgreSQL, give no problem.
+#
+# The job must also carry the copies that services write themselves
+# (withOwnCopies). Each case named in brackets below is one problem; in all but
+# ownWithoutPostgresql a second service is in order:
+#   - a copy the job does not upload (ownNotUploaded) or uploads unencrypted
+#     (ownPlainUploaded);
+#   - a service that writes none (ownWritesNone);
+#   - copies encrypted without one of the custodian keys (ownRecipientMissing),
+#     for a stranger's (ownRecipientStranger) or for a machine's
+#     (ownRecipientMachine);
+#   - a check the prepare step does not start (ownCheckNotStarted) or no notice
+#     names (ownCheckNotNotified);
+#   - a service on a host without PostgreSQL (ownWithoutPostgresql).
 #
 # Per-host facts are asserted by modules/checks/machines.nix on every
 # nixos-<host> and darwin-<host> check, which already evaluates the

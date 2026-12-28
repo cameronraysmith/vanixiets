@@ -1,17 +1,17 @@
 # flake.modules.nixos.caddy-local-root (CAM-87 design D11): caddy's local
 # certificate authority signs with the root and key in certFile and keyFile
-# instead of the root in its storage, so a host reinstalled with the same
-# files serves the same root (caddy 2.11.7: caddyconfig/httpcaddyfile/
+# instead of the root in its storage. A host reinstalled with the same files
+# therefore serves the same root (caddy 2.11.7: caddyconfig/httpcaddyfile/
 # pkiapp.go:32-55; modules/caddypki/ca.go:150-158). caddy refuses a key that
 # does not match certFile's first certificate, never renews the root, and
 # issues intermediates under it.
 #
-# system.checks gains caddy-root-from-vars, built with the host's toplevel:
-# "configured root" adapts the rendered Caddyfile with caddy itself and
-# requires apps.pki.certificate_authorities.local.root to name certFile and
-# keyFile; "recorded root" requires certFile's first certificate to have the
-# sha256 fingerprint `fingerprint`. Each is shown failing by an
-# extendModules override on cinnabar (pkiDropped, fingerprintOther).
+# system.checks gains caddy-root-from-vars, built with the host's toplevel.
+# Its part "configured root" adapts the rendered Caddyfile with caddy itself
+# and requires apps.pki.certificate_authorities.local.root to name certFile
+# and keyFile. Its part "recorded root" requires certFile's first certificate
+# to have the sha256 fingerprint `fingerprint`. Each part is shown failing by
+# an extendModules override on cinnabar (pkiDropped, fingerprintOther).
 { ... }:
 {
   flake.modules.nixos.caddy-local-root =

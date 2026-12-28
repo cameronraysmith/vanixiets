@@ -105,14 +105,17 @@ is_clan() {
   done
 }
 
-# root_install COMMAND ARGS...: succeeds when COMMAND ARGS is a deploy
-# with-root-key runs: `clan machines install <machine>` with no option but
-# those the OpenTofu provisioner passes (modules/terranix), because a machine
-# whose key only the root keys open is installed with one; or
-# `clan vars upload <machine> --directory <dir>`, which writes the machine key
-# into a local directory and logs in nowhere, because a Mac whose key only the
-# root keys open installs it from there. Another name, subcommand, option or
-# word, or any command in front of it, stays refused.
+# root_install COMMAND ARGS...: succeeds when COMMAND ARGS is one of these two
+# of the deploys with-root-key runs:
+# - `clan machines install <machine>` with no option but those the OpenTofu
+#   provisioner passes (modules/terranix), because a machine whose key only
+#   the root keys open is installed with one;
+# - `clan vars upload <machine> --directory <dir>`, which writes the machine
+#   key into a local directory and logs in nowhere, because a Mac whose key
+#   only the root keys open installs it from there.
+#
+# Another name, subcommand, option or word, or any command in front of it,
+# stays refused.
 root_install() {
   local a i
   is_clan "$1" || return 1

@@ -31,7 +31,8 @@ fi
 
 # Escape hatch: when CLAUDE_JJ_WORKSPACE_ISOLATION=1, let the harness isolation
 # surfaces through to the WorktreeCreate hook, which redirects creation to a jj
-# workspace. Kept byte-identical to the same gate in jj-worktree-create.sh.
+# workspace. Keep it in step with jj-worktree-create.sh, which tests the same
+# variable.
 if [ "${CLAUDE_JJ_WORKSPACE_ISOLATION:-0}" = "1" ]; then
   exit 0
 fi

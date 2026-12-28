@@ -108,7 +108,8 @@ A reused build that failed sends no event, so its head gets no comment of its ow
 
 When a passing attempt of the report carries view screenshots, the comment adds a section titled `Rendered views` after the failed-attempt table.
 It has one row per view name, showing the base revision's view of that name beside the pull request's, both as images.
-A view's name is its file name without the 40-hex hash Playwright appends when it copies an attachment (a SHA-1 of the source path, not of the image), so `attachments/view-fleet-<sha1>.png` is `view-fleet.png`, and base and head match by that name whatever the hash:
+A view's name is its file name without the 40-hex hash Playwright appends when it copies an attachment (a SHA-1 of the source path, not of the image).
+So `attachments/view-fleet-<sha1>.png` is `view-fleet.png`, and base and head match by that name whatever the hash:
 
 ```markdown
 #### Rendered views
@@ -124,7 +125,8 @@ Base: `<base rev>`, the merge base with `main`.
 `<base>` is the pull request's bundle URL, as in the failed-attempt table, and `<base report>` is the bundle URL of the base revision's report in `ttl-90d`.
 
 The base revision is resolved in this order.
-nixbot's pull request event carries only the base branch, not a base revision, so the first choice is the merge base of the pull request's head with that branch, read from GitHub's compare API, because the effect has no checkout to run git in.
+nixbot's pull request event carries only the base branch, not a base revision.
+The first choice is therefore the merge base of the pull request's head with that branch, read from GitHub's compare API, because the effect has no checkout to run git in.
 Without a merge base, the base is the newest of `main`'s five newest commits whose report is published.
 The base report is the one nixbot built for that revision, read from the `ttl-90d` tier, where `main` publishes.
 When the base report is not published there, has expired, or has no view of that name, the Base cell says `unavailable` and why, and the row still shows the head's view.
@@ -233,7 +235,8 @@ The publisher also judges the report with `main`'s validator and `main`'s case p
 A pull request that adds a browser test case therefore runs cases `main`'s policy does not yet name.
 The publisher accepts the report as long as every case `main` requires is present, in every engine `main` requires; the cases the pull request adds may come on top.
 A required case that the pull request drops or renames is still rejected, so its evidence is not published.
-An added case is held to shape only: its name must be a `<file>.spec.ts::<title>` case, it must run in every required engine, and its attempts pass the same per-test checks as any other test, but no policy says the case should exist.
+An added case is held to shape only: its name must be a `<file>.spec.ts::<title>` case, it must run in every required engine, and its attempts pass the same per-test checks as any other test.
+The publisher does not check that a policy says the case should exist.
 That check against a policy happens in the pull request's own build, whose in-tree verdict (`package-vanixiets-docs-test-e2e`) still requires the report to match the pull request's `policy.ts` exactly.
 So the residual gap is narrow: a case added without its `policy.ts` entry fails the pull request's own checks, and the publisher alone cannot tell an intended addition from a stray one.
 

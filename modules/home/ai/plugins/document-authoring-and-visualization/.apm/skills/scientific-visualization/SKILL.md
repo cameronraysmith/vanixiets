@@ -108,7 +108,8 @@ Which tool draws it is decided in `preferences-architecture-diagramming`; how to
 Say what kind of figure it is, go through the limits and every rule that applies to that kind, and report each finding with its rule, a severity and a concrete repair.
 
 - **Critical:** misrepresents the data or misleads, such as a rainbow ramp for continuous values, a cut axis that exaggerates, or a quantity as a 3-D volume.
-- **Major:** hinders understanding or shuts readers out, such as more than 10 colors for categories, categories told apart by color alone, a ramp that color-blind readers cannot follow, a legend in another order than the plot, or grouping that works against the intended comparison.
+- **Major:** hinders understanding or shuts readers out.
+  Examples are more than 10 colors for categories, categories told apart by color alone, a ramp that color-blind readers cannot follow, a legend in another order than the plot, and grouping that works against the intended comparison.
 - **Minor:** not the best, but understood, such as strong grid lines, needless decoration, or one variable shown differently within a series.
 - **Advisory:** a departure that the field's convention or the audience may justify; name what it costs.
 
@@ -116,4 +117,5 @@ End with the number of findings by severity, the three changes that would help m
 
 ---
 
-The rules follow C. Ware, *Information Visualization* (4th ed.), K. B. Schloss, "Perceptual and Cognitive Foundations of Information Visualization", and, for small multiples and data-ink, E. R. Tufte, *The Visual Display of Quantitative Information*; the figures on red-green blindness are from [Birch 2012](https://doi.org/10.1364/JOSAA.29.000313).
+The rules follow C. Ware, *Information Visualization* (4th ed.), K. B. Schloss, "Perceptual and Cognitive Foundations of Information Visualization", and, for small multiples and data-ink, E. R. Tufte, *The Visual Display of Quantitative Information*.
+The figures on red-green blindness are from [Birch 2012](https://doi.org/10.1364/JOSAA.29.000313).

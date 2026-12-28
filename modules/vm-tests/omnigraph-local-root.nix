@@ -3,26 +3,27 @@
 #
 # The node runs services.omnigraph with two of magnetite's graphs,
 # cookbook-beads and cookbook-company-brain, their seeds, magnetite's
-# policies and the `monitor` actor, on a local root of the name magnetite's
-# configuration gives its own, so step 4 shows that the backup takes that
-# root. ZFS dataset zroot/root/omnigraph, on a second virtual disk, is the
-# units' state directory /var/lib/omnigraph itself, declared as a file
-# system as disko declares magnetite's, with magnetite's boot unit for its
-# quota, generated from the same entry of flake.lib.zfsBootInvariants. The
-# omnigraph probe and the omnigraph backup module run as on a host, the
-# backup's repository overridden to a local path with a fixed password.
+# policies and the `monitor` actor. The node's local root has the name
+# magnetite's configuration gives its own, so step 4 shows that the backup
+# takes that root. ZFS dataset zroot/root/omnigraph, on a second virtual disk,
+# is the units' state directory /var/lib/omnigraph itself. The dataset is
+# declared as a file system as disko declares magnetite's, with magnetite's
+# boot unit for its quota, generated from the same entry of
+# flake.lib.zfsBootInvariants. The omnigraph probe and the omnigraph backup
+# module run as on a host, the backup's repository overridden to a local path
+# with a fixed password.
 #
 # What this establishes:
 #   1. the dataset's root, owned by root when the first boot mounts it, is
 #      owned by `omnigraph` once the units have started (systemd re-owns a
-#      state directory to its unit's static user); the boot unit sets the
-#      dataset's quota to magnetite's value; the bootstrap creates and seeds
-#      the root and its markers on the dataset; every omnigraph unit
+#      state directory to its unit's static user). The boot unit sets the
+#      dataset's quota to magnetite's value. The bootstrap creates and seeds
+#      the root and its markers on the dataset. Every omnigraph unit
 #      (bootstrap, seeds, server, apply) runs as the static user
-#      `omnigraph` with no DynamicUser, and so does `omnigraph-cluster
-#      apply` invoked as root: no file on the dataset is owned by anyone
-#      else, after this or any later step, and the server then writes (a
-#      load);
+#      `omnigraph` with no DynamicUser, and so does
+#      `omnigraph-cluster apply` invoked as root: no file on the dataset is
+#      owned by anyone else, after this or any later step. After that apply
+#      the server writes (a load);
 #   2. after `kill -9` of the server, the probe writes
 #      `vanixiets_omnigraph_ready 0` (OmnigraphNotServing's input) and
 #      still exits 0; the next start clears the stale serve lock by itself,
@@ -34,15 +35,14 @@
 #      byte; once the writer is gone the start recovers;
 #   4. the backup job takes the snapshot zroot/root/omnigraph@restic, backs up
 #      its directory, destroys it and stamps its success, recording every
-#      file of the dataset with omnigraph's uid and gid; after the dataset is
-#      emptied, the runbook's
-#      restore (stop the backup timer and the server, take
+#      file of the dataset with omnigraph's uid and gid. After the dataset is
+#      emptied, the runbook's restore serves the same counts and answers. The
+#      steps of that restore are: stop the backup timer and the server, take
 #      zroot/root/omnigraph@pre-restore, `restic-omnigraph restore` of the
 #      chosen backup's snapshot directory, `chown -R omnigraph:omnigraph`,
 #      `omnigraph-cluster force-unlock` of the restored lock, start, destroy
-#      the pre-restore snapshot, start the timer) serves the same counts and
-#      answers, the chown handing a re-owned restored tree back to
-#      omnigraph; a `restic prune` killed with SIGKILL
+#      the pre-restore snapshot, start the timer. The chown hands a re-owned
+#      restored tree back to omnigraph. A `restic prune` killed with SIGKILL
 #      while it holds its exclusive lock leaves that lock in the repository,
 #      as a reset during the job's prune or check does, and the job's next
 #      run still backs up and leaves no lock;
@@ -51,7 +51,7 @@
 #      units each require the mounts of /var/lib/omnigraph/clusters
 #      (`RequiresMountsFor`);
 #   6. every series of the probe is in its textfile, per-graph ones
-#      included, and the backup stamp in the backup's; with a wrong monitor
+#      included, and the backup stamp in the backup's. With a wrong monitor
 #      token the probe logs `GET /graphs` answered with its HTTP 4xx status,
 #      writes vanixiets_omnigraph_graph_reads_ok 0 and leaves the per-graph
 #      series out, and with the right one writes 1 again.
@@ -59,11 +59,13 @@
 # This runtime test is the only check of the probe's behaviour; it does
 # not gate pull requests.
 #
-# What it does not establish: R2 (the repository's bucket, path-style
-# addressing, the token's scope), the real vars or their generators, the
-# nightly timer, prune and check over many nights, magnetite's memory, or a
-# reboot between a crash and the next start (the rehearsal
-# checks.x86_64-linux.omnigraph-lock-recovery-rehearsal holds that row).
+# What it does not establish:
+#   - R2 (the repository's bucket, path-style addressing, the token's scope);
+#   - the real vars or their generators;
+#   - the nightly timer, prune and check over many nights;
+#   - magnetite's memory;
+#   - a reboot between a crash and the next start (the rehearsal
+#     checks.x86_64-linux.omnigraph-lock-recovery-rehearsal holds that row).
 { self, ... }:
 {
   perSystem =

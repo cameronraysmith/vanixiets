@@ -30,6 +30,12 @@ let
   # checks.x86_64-linux.devloop-queries runs nixpkgs' postgresql_<major>, so it
   # reads no NixOS configuration, and the assertion below binds the constant
   # to the package of every host importing this module.
+  # Held back: PostgreSQL stays at 16, which magnetite's stateVersion selects,
+  # because a new major cannot read the data directory of the old one.
+  # Open: whether a dump of magnetite's databases restores into 18.
+  # Next: rehearse it with vmTests.x86_64-linux.postgresql-backup-restore, then
+  # change this constant, the service's package and the data together. 16 is
+  # supported until November 2028.
   postgresqlMajor = "16";
 
   # Every identifier is double-quoted: `status` is a reserved word in
@@ -1191,12 +1197,13 @@ in
           # The unit, not the identifier, which is the wrapper gitea-mq-start
           # (logs/s2/grounding.md §2.1); the closing quote makes each of the
           # five messages an exact match (design D7). The receiver stores its
-          # journal cursor before it hands a line on
-          # (open-telemetry/opentelemetry-collector-contrib@aaf5045a2:
-          # pkg/stanza/operator/input/journald/input.go:181-191), so a line
+          # journal cursor even when a line could not be handed on, unless it
+          # is shutting down
+          # (open-telemetry/opentelemetry-collector-contrib@v0.166.0:
+          # pkg/stanza/operator/input/journald/input.go:200-211), so a line
           # the pipeline refuses would be lost; retry_on_failure with no
           # elapsed limit holds the reader until memory_limiter accepts it
-          # (receiver/journaldreceiver/README.md:52-55). journalctlAllBoots
+          # (receiver/journaldreceiver/README.md:54-57). journalctlAllBoots
           # reads every retained boot.
           "journald/gitea-mq" = {
             journalctl_path = "${journalctlAllBoots}";

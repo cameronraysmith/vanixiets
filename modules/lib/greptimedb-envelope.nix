@@ -7,7 +7,8 @@
 # rows of the one records result as TSV with NULL for null. It exits 1 on a
 # transport failure, on any answer but 200 (a missing table is HTTP 400 with
 # code 4001 TableNotFound), on a body that is not exactly one records
-# result, and on zero rows: a regulator query that matches nothing fails
+# result, and on zero rows. A regulator query that matches nothing
+# therefore fails
 # instead of passing vacuously (F3). modules/checks/greptimedb-envelope.nix
 # runs this function's output against recorded v1.2.1 answers.
 #

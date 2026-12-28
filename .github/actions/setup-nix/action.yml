@@ -35,10 +35,10 @@ inputs:
     type: boolean
     default: false
   nix-version:
-    description: nix version to install (e.g., 2.32.4, 2.31.2)
+    description: nix version to install; the default is the fleet's (modules/lib/fleet-nix.nix)
     type: string
     required: false
-    default: "2.32.4"
+    default: "2.35.6"
   hatchet:
     description: |
       nothing-but-nix hatchet protocol for space reclamation (linux only):
@@ -111,8 +111,7 @@ runs:
       uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
       with:
         # Use install_url to pin specific Nix version
-        # Switched from nix-quick-install-action (single-user) to install-nix-action (multi-user with daemon)
-        # to get access to Nix 2.32.4 which fixes callback race condition (NixOS/nix#13484)
+        # install-nix-action, unlike nix-quick-install-action, installs the multi-user Nix with its daemon
         install_url: https://releases.nixos.org/nix/nix-${{ inputs.nix-version }}/install
         # build-dir on /nix is workaround for https://github.com/wimpysworld/nothing-but-nix/issues/18
         extra_nix_config: |

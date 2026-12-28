@@ -1,7 +1,8 @@
-# What `just cluster up` changes in a cluster's test, through the test's
-# `interactive` options, which leave the test itself as it is: ssh and the
-# Kubernetes API of the machine `server`, forwarded to the loopback address of
-# the computer that runs it, and no time limit.
+# What `just cluster up` changes in a cluster's test: ssh and the Kubernetes API
+# of the machine `server`, forwarded to the loopback address of the computer that
+# runs it, no time limit, and the QEMU the test itself runs in place of the
+# interactive driver's default. The changes go through the test's `interactive`
+# options, which leave the test itself as it is.
 _: {
   flake.lib.clusterVisit =
     { hostPkgs, lib, ... }:

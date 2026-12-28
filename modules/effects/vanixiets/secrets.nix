@@ -1,7 +1,7 @@
 # Per-repo effects-secrets generator for github:cameronraysmith/vanixiets.
 #
 # flake.lib.vanixietsEffectSecrets is the one declaration of the secrets the
-# vanixiets effects may read: the clan prompts, the composed secrets file and
+# vanixiets effects may read. The clan prompts, the composed secrets file and
 # the effects registry's `secrets` enum are all derived from it, so a secret
 # cannot be prompted for without being deliverable, or referenced by an effect
 # without being prompted for. Prompt names are the persisted var file names,
@@ -16,9 +16,10 @@ in
       prompt = "cloudflare-api-token";
       type = "hidden";
       description = ''
-        Cloudflare account API token for the docs preview and production deploy:
-        the "Edit Cloudflare Workers" template plus the cameronraysmith.net zone,
-        which serves the docs custom domain infra.cameronraysmith.net.
+        Cloudflare account API token for the docs preview and production deploy.
+        It needs the role Admin for the Worker infra-docs, and "Workers Routes:
+        Write" on the zone cameronraysmith.net, which serves the docs custom
+        domain infra.cameronraysmith.net. It needs no permission on R2 or KV.
       '';
       helperText = ''
         Pasted once at first generate; Enter to keep existing on subsequent
@@ -183,9 +184,9 @@ in
 
       # The key is forge-prefixed, unlike the allowlist entry in
       # modules/nixos/nixbot.nix. nixbot substitutes ":" and "/" to derive the
-      # systemd credential name it looks the file up under, so a mismatch here
-      # delivers no secrets at all and every effect stops at its own
-      # missing-secret guard — indistinguishable from not wiring it.
+      # systemd credential name it looks the file up under. A mismatch here
+      # therefore delivers no secrets at all, and every effect stops at its own
+      # missing-secret guard, just as if the file were not wired.
       services.nixbot.effects.perRepoSecretFiles."github:cameronraysmith/vanixiets" =
         config.vanixiets.secrets.vanixiets-effects-secrets.files.secrets.path;
     };

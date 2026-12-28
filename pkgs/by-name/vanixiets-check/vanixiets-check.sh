@@ -31,17 +31,18 @@ EOF
 
 # Every lane evaluates with the evaluating host's nix-eval-jobs, which its memory
 # in flake.lib.hosts makes iets (bounded in workers and, on Linux, per-worker
-# memory, with nix-eval-jobs-stock beside it) or stock (modules/README.md,
-# Evaluators); the lane says which it used.
+# memory, with nix-eval-jobs-stock beside it) or stock (modules/lib/README.md,
+# Evaluators). A local evaluation says which it used; a remote one names only the
+# host.
 #
 # The native system builds locally into the local store. Any other system is
 # routed with --remote <host> --no-download, so the remote store is populated and
 # the local store does not stage another platform's closure. --remote runs the
 # remote host's nix-eval-jobs over ssh, from the ssh user's PATH, ignoring
 # --nix-eval-jobs. Both remotes put an evaluation-lock wrapper first on PATH
-# (services.nixEvalLock), so this run waits behind nixbot or another evaluation,
-# printing "nix-eval-jobs: waiting for the host evaluation lock held by ..." every
-# 30 s, because two concurrent evaluations exhaust a host's memory.
+# (services.nixEvalLock), because two concurrent evaluations exhaust a host's
+# memory. This run therefore waits behind nixbot or another evaluation, printing
+# "nix-eval-jobs: waiting for the host evaluation lock held by ..." every 30 s.
 # The remote is validated on every run, so a typo fails before anything is
 # evaluated. pyrite is a 15.5 GiB laptop that also runs the desktop and the
 # omnigent workers, hence its 2 workers and 2048 MiB.

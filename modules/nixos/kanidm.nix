@@ -1,26 +1,26 @@
-# kanidm IdP for magnetite — server scaffold + nginx-fronted TLS + OAuth2 synapse client.
+# kanidm IdP for magnetite: server scaffold + nginx-fronted TLS + OAuth2 synapse client.
 #
 # Shape: nginx terminates public TLS via ACME (enableACME = true on the kanidm
 # vhost) and reverse-proxies to kanidm bound on 127.0.0.1:8443. kanidm reads the
-# same cert material from the filesystem at ${certs.directory}/{fullchain,key}.pem;
-# access is granted by adding the kanidm service to the cert's ACL group via
+# same cert material from the filesystem at ${certs.directory}/{fullchain,key}.pem.
+# Access to it is granted by adding the kanidm service to the cert's ACL group via
 # SupplementaryGroups = [ certs.group ]. This matches the canonical pattern in
 # clan-infra/modules/web02/kanidm.nix and
 # jfly-clan-snow/machines/fflewddur/kanidm/default.nix. Reading cert material from
 # the filesystem rather than via LoadCredential avoids two nixpkgs ACME assertions
-# that LoadCredential alone failed at deploy time, and provides no rotation
-# downside since kanidm holds the TLS chain in process memory and requires restart
-# for rotation either way. Hostname is a literal FQDN; the package is the 1.12
-# release with secret provisioning.
+# that LoadCredential alone failed at deploy time. Reading it from the filesystem
+# has no rotation downside, since kanidm holds the TLS chain in process memory and
+# requires restart for rotation either way. Hostname is a literal FQDN; the
+# package is the 1.12 release with secret provisioning.
 #
 # `vanixiets.secrets` entries (admin-password, idm-admin-password, oauth2-synapse)
 # declared inline below; admin passwords are wired into
 # services.kanidm.provision.{admin,idmAdmin}PasswordFile, and the oauth2 secret
 # is bound to services.kanidm.provision.systems.oauth2.synapse.basicSecretFile.
 # The oauth2-synapse generator declares restartUnits = [ "kanidm.service"
-# "matrix-synapse.service" ] per the LoadCredential snapshot-staleness invariant
-# (memory: reference_loadcredential-snapshot-staleness). Both restarts are
-# required: kanidm re-runs provision to update the OAuth2 RS database,
+# "matrix-synapse.service" ], because LoadCredential copies a secret only when
+# the unit starts. Both restarts are required: kanidm re-runs provision to
+# update the OAuth2 RS database,
 # matrix-synapse re-reads the secret via LoadCredential.
 #
 # Cameron's kanidm account is intentionally not declared via provision.persons
@@ -95,14 +95,14 @@ in
       # the same file via LoadCredential in modules/nixos/matrix.nix;
       # LoadCredential is staged by systemd as root before privilege drop, so
       # the source-file ownership does not constrain the client side.
-      # restartUnits propagates secret rotation through two channels: kanidm.service
-      # restarts so kanidm-provision (ExecStartPost) re-uploads the new basic_secret
-      # to kanidm's OAuth2 resource server database; matrix-synapse.service restarts
-      # so the synapse OIDC client picks up the new secret via LoadCredential (which
-      # snapshots at unit-start). Without the kanidm.service restart, the rotated
-      # secret reaches matrix-synapse but kanidm's database still holds the old
-      # secret, breaking OAuth2 token exchange with invalid_client. (memory:
-      # reference_loadcredential-snapshot-staleness).
+      # restartUnits propagates secret rotation through two channels. The restart
+      # of kanidm.service makes kanidm-provision (ExecStartPost) re-upload the new
+      # basic_secret to kanidm's OAuth2 resource server database. The restart of
+      # matrix-synapse.service makes the synapse OIDC client pick up the new secret
+      # via LoadCredential (which snapshots at unit-start). Without the
+      # kanidm.service restart, the rotated secret reaches matrix-synapse but
+      # kanidm's database still holds the old secret, breaking OAuth2 token exchange
+      # with invalid_client.
       vanixiets.secrets.kanidm-oauth2-synapse = {
         files."secret" = {
           secret = true;
@@ -228,12 +228,11 @@ in
           idmAdminPasswordFile = config.vanixiets.secrets.kanidm-idm-admin-password.files."password".path;
 
           groups = {
-            # Group declared as a stub (members = [ ]) so it exists in entitiesByName for
-            # scopeMaps.matrix_users to reference (nixpkgs kanidm.nix:876 referential check).
-            # Membership is managed operationally via
+            # Group declared as a stub (members = [ ]) so it exists for
+            # scopeMaps.matrix_users to reference. Membership is managed operationally via
             # `kanidm group add-members matrix_users <user>` because cameron's person record
-            # is operational, and the nixpkgs assertion forbids declarative members that
-            # reference non-declared entities. overwriteMembers = false preserves
+            # is operational, so no declared person exists for `members` to name.
+            # overwriteMembers = false preserves
             # operationally-added members across re-provisions. Reference patterns:
             # clan-infra/modules/web02/kanidm.nix:38-39 ("Don't declare any users here") and
             # jfly-clan-snow/fflewddur/kanidm:71 (overwriteMembers = false for imperative mgmt).

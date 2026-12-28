@@ -17,7 +17,7 @@
   stdenvNoCC,
   fetchurl,
   makeWrapper,
-  nodejs_22,
+  nodejs,
   versionCheckHook,
 }:
 let
@@ -50,7 +50,7 @@ stdenvNoCC.mkDerivation {
     mkdir -p $out/lib/mops-bin
     cp -r . $out/lib/mops-bin/
     for bin in mops ic-mops; do
-      makeWrapper ${lib.getExe nodejs_22} $out/bin/$bin \
+      makeWrapper ${lib.getExe nodejs} $out/bin/$bin \
         --add-flags $out/lib/mops-bin/bin/mops.js
     done
     runHook postInstall

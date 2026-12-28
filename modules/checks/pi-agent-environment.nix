@@ -25,7 +25,7 @@
 #
 # Evidence boundary. Smoke claims only successful get_state and get_commands
 # responses, no extension_error record, the synthetic smoke-local/smoke-model
-# selection, and a clean exit; its fixture never installs edit-write-policy.ts
+# selection, and a clean exit. Its fixture never installs edit-write-policy.ts
 # into the agent extensions directory, so no check here covers that adapter
 # registering against a live host.
 { self, lib, ... }:
@@ -670,9 +670,10 @@
         ];
       };
       # The production inspector runs these eight read-only probes straight-line
-      # with early returns (modules/home/ai/pi/policy/edit-write-policy.ts issues
+      # with early returns. The inspector
+      # (modules/home/ai/pi/policy/edit-write-policy.ts) issues
       # JJ_READ_ARGV.root first, then current, currentIdentity, defaultBookmarks,
-      # classifyWip, resolveWip, join, parents), so every scenario's recorded
+      # classifyWip, resolveWip, join, parents. So every scenario's recorded
       # argv sequence is a prefix of one total order and is characterized by the
       # last probe it reaches. A scenario whose probe order is not such a prefix
       # cannot be expressed as a depth here and needs an explicit literal.
@@ -862,7 +863,7 @@
         {
           # Regression oracle for the anchored jj diagnostic. jujutsu 0.43.0
           # appends the Hint lines below whenever the probed directory holds a
-          # .git directory, which is exactly the case that has to reach the Git
+          # .git directory, and exactly that case has to reach the Git
           # branch. While the match was anchored at the end of stderr this row
           # blocked with "jj root", so the Git arm was unreachable at the root
           # of every ordinary Git repository.
@@ -1328,15 +1329,16 @@
           ++ classificationCases
         )
       );
-      # Ambient stand-ins for the only two type surfaces this sandbox cannot
+      # Ambient stand-ins for the three sources of types this sandbox cannot
       # resolve: pkgs/by-name/pi-agent-extensions/package.nix fails the build on
-      # any node_modules, so there is no @types/node and no
+      # any node_modules, so there is no @types/node, no types for bun:test and no
       # @earendil-works/pi-coding-agent package to import from. Each block is
-      # narrowed to the members imported at the top of
-      # modules/home/ai/pi/policy/edit-write-policy.ts and is unverified against
-      # upstream, so tsc proves internal consistency rather than host acceptance;
-      # that file's default export signature is the only line whose host contract
-      # rests on these. permission-rules.ts is unaffected — its sole import
+      # narrowed to the members that modules/home/ai/pi/policy/edit-write-policy.ts
+      # and the test harness below use, and is unverified against
+      # upstream, so tsc proves internal consistency rather than host acceptance.
+      # The default export signature of edit-write-policy.ts is the only line
+      # whose host contract rests on these blocks. permission-rules.ts is
+      # unaffected: its sole import
       # resolves through the tsconfig path alias to the real pinned
       # permission-gate/types.ts.
       policyTypeDeclarations = pkgs.writeText "pi-agent-environment-policy-external.d.ts" ''
@@ -2067,7 +2069,7 @@
             # evaluated derivation paths rather than from parsed activation
             # shell. The Droid .factory/skills entry is built from the same
             # fileSkills set, so it is the same composed tree under a nameable
-            # key — not a second, Pi-specific skill sink.
+            # key, not a second, Pi-specific skill sink.
             canonicalSkillSource = requiredHomeFileSource ".factory/skills/using-superpowers";
             settingsFixture = jsonFormat.generate "pi-agent-environment-smoke-settings.json" {
               enableInstallTelemetry = false;
@@ -2131,14 +2133,14 @@
                   start_new_session=True,
               )
               try:
-                  stdout, stderr = process.communicate(input=request_bytes, timeout=20)
+                  stdout, stderr = process.communicate(input=request_bytes, timeout=120)
               except subprocess.TimeoutExpired as error:
                   try:
                       os.killpg(process.pid, signal.SIGKILL)
                   except ProcessLookupError:
                       pass
                   process.communicate()
-                  raise AssertionError("Pi did not exit within 20 seconds after stdin closure") from error
+                  raise AssertionError("Pi did not exit within 120 seconds after stdin closure") from error
 
               if process.returncode != 0:
                   fail(

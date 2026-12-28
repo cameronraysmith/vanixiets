@@ -44,5 +44,5 @@ Reply by code in any session, or mark the item in its own queue (`logs/todo/<ses
 - [ ] A11 Plug your YubiKey into beta, run `enroll-key` there and touch the key when it blinks: about 2 minutes. Until then beta accepts only your password, because its new disk does not know the key yet. Since 12-01, owner you
 
 ## SOUTH: Decisions for you
-- [ ] D13 May the dashboard at `status.example.net` use the colours of your other pages instead of Grafana's own? Yes: the colours change at the next deploy, and nothing else. No: it stays as it is. Recommended: yes, because red then means the same on every page. Since 12-01, owner south
+- [ ] D13 May the dashboard at `status.example.net` use the colors of your other pages instead of Grafana's own? Yes: the colors change at the next deploy, and nothing else. No: it stays as it is. Recommended: yes, because red then means the same on every page. Since 12-01, owner south
 ```

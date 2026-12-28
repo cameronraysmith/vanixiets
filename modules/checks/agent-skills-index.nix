@@ -1,24 +1,24 @@
 # checks.x86_64-linux.agent-skills-index: the Agent Skills discovery index in the
 # docs deploy payload (pkgs/by-name/vanixiets-docs-payload) conforms to
 # cloudflare/agent-skills-discovery-rfc v0.2.0 and works with the skills CLI
-# (vercel-labs/skills, pinned through llm-agents), which implements it in
+# (vercel-labs/skills, pinned through llm-agents). That CLI implements the RFC in
 # src/providers/wellknown.ts.
 #
 # Conformance, read from the payload's dist/client: the index has exactly the
-# `$schema` and `skills` fields, each entry exactly name, type, description,
-# url and digest in the RFC's forms, sorted by name; every digest is the
-# sha256 of the file its url names, and no other file is published; the names
-# are exactly the first-party skill directories and none of the remote skills
-# recorded in apm-skills-compose's skills.json; a skill is `skill-md` exactly
-# when its directory holds only SKILL.md, and each archive unpacks to its
-# directory byte for byte; and a second run of the generator, over a copy of
-# the sources with other mtimes and umask, writes the same bytes.
+# `$schema` and `skills` fields. Each entry has exactly name, type, description,
+# url and digest in the RFC's forms, and the entries are sorted by name. Every
+# digest is the sha256 of the file its url names, and no other file is
+# published. The names are exactly the first-party skill directories and none
+# of the remote skills recorded in apm-skills-compose's skills.json. A skill is
+# `skill-md` exactly when its directory holds only SKILL.md, and each archive
+# unpacks to its directory byte for byte. A second run of the generator, over a
+# copy of the sources with other mtimes and umask, writes the same bytes.
 #
-# Then the payload is served over loopback and the CLI, run as
-# `npx skills add https://infra.cameronraysmith.net` would be, lists every
-# skill (fetching each artifact and rejecting any digest mismatch,
-# wellknown.ts discoverSkills and fetchArtifactSkillByEntry) and installs an
-# archive skill and a SKILL.md-only skill by name, unchanged, recording the
+# Then the payload is served over loopback, and the CLI is run as
+# `npx skills add https://infra.cameronraysmith.net` would be. The CLI lists
+# every skill (fetching each artifact and rejecting any digest mismatch,
+# wellknown.ts discoverSkills and fetchArtifactSkillByEntry). It also installs
+# an archive skill and a SKILL.md-only skill by name, unchanged, recording the
 # index's digests in skills-lock.json. llms.txt and robots.txt name the index.
 #
 # One system: the index does not depend on the platform.

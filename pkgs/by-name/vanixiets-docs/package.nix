@@ -24,10 +24,10 @@ let
 
   # Browsers come from playwright-web-flake on both platforms. The Linux tree
   # used to be synthesised from nixpkgs chromium on the theory that Chrome for
-  # Testing binaries crash in a nix build sandbox; a differential experiment on
-  # x86_64-linux disproved that (see logs/playwright-nix-architecture-survey.md
-  # and the commit that removed the wrapper). The single real sandbox failure
-  # was WebKit's missing EGL display, addressed by linuxBrowserEnv below.
+  # Testing binaries crash in a nix build sandbox. A differential experiment on
+  # x86_64-linux disproved that (see the commit that removed the wrapper).
+  # The single real sandbox failure was WebKit's missing EGL display, addressed
+  # by linuxBrowserEnv below.
   playwrightBrowsers = playwrightDriver.browsers;
 
   # Linux-only browser environment. Everything here is required for the
@@ -292,7 +292,7 @@ stdenv.mkDerivation (finalAttrs: {
       #
       # x86_64-linux: chromium + firefox + webkit.
       #
-      # aarch64-darwin: chromium + webkit. WebKit is net-new coverage here —
+      # aarch64-darwin: chromium + webkit. WebKit is net-new coverage here:
       # this check was chromium-only before. Firefox is excluded because it
       # cannot *launch* inside a darwin `nix build`:
       #
@@ -311,9 +311,9 @@ stdenv.mkDerivation (finalAttrs: {
       # outside the build: `nix develop -c just docs test` was 27/27 green on
       # darwin with all 9 then-existing firefox specs included. That historical
       # result does not establish Firefox coverage of subsequently added tests.
-      # Remaining unexplored candidates — CoreFoundation environment, the
-      # getpwuid-derived home of the build user, app-bundle launch
-      # requirements — have no bounded cost, so they were not pursued. Add
+      # The candidates that remain unexplored are the CoreFoundation environment,
+      # the getpwuid-derived home of the build user and app-bundle launch
+      # requirements. They have no bounded cost, so they were not pursued. Add
       # "firefox" back to the darwin list the moment one of them pans out.
       PLAYWRIGHT_PROJECTS =
         if stdenv.hostPlatform.isDarwin then "chromium,webkit" else "chromium,firefox,webkit";
@@ -386,12 +386,12 @@ stdenv.mkDerivation (finalAttrs: {
       # one build's server would answer or kill the other's tests. Ask the
       # kernel for a free loopback port and hand it to playwright.config.ts,
       # which uses it for webServer (`--port`), webServer.url and baseURL.
-      # The port is released before astro preview binds it; another process
-      # taking it within those milliseconds is unlikely, and a taken port
-      # still fails closed as an infrastructure failure: under CI playwright
-      # refuses a url that already answers, and astro preview (vite, no
-      # strictPort) moves elsewhere so the url never comes up. Linux
-      # sandboxes have private loopback, where this is merely harmless.
+      # The port is released before astro preview binds it. Another process
+      # taking it within those milliseconds is unlikely. A taken port still
+      # fails closed as an infrastructure failure: under CI playwright refuses
+      # a url that already answers, and astro preview (vite, no strictPort)
+      # moves elsewhere so the url never comes up. Linux sandboxes have private
+      # loopback, where asking for a free port is merely harmless.
       DOCS_PREVIEW_PORT="$(${nodejs-slim}/bin/node -e '
         const server = require("node:net").createServer();
         server.listen(0, "127.0.0.1", () => {
@@ -401,7 +401,7 @@ stdenv.mkDerivation (finalAttrs: {
       ')"
       export DOCS_PREVIEW_PORT
       echo "docs preview port: $DOCS_PREVIEW_PORT"
-      # Run Playwright via node — bun's child_process.fork() IPC
+      # Run Playwright via node: bun's child_process.fork() IPC
       # is incompatible with Playwright's worker model.
       # PLAYWRIGHT_PROJECTS selects the engines; playwright manages the webServer
       # lifecycle via playwright.config webServer (bun run preview:ci --port

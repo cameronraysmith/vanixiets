@@ -13,7 +13,8 @@ Other work shared the machine, so the engines rank against each other, and no si
 Measure again when any of these versions changes: several findings are properties of Lance's table provider, which is under active development.
 
 With datafusion-python 56.0.0 and pyarrow 27.0.0, small trials gave the same results for float literals, for filters on unsigned columns and for hash joins that do not spill.
-None of these trials read a Lance table through DataFusion, which fails with 56.0.0 (see "Versions move together"): the float literals needed no table, the joins read Parquet files, and the filters ran in Polars and in Lance's own scanner.
+None of these trials read a Lance table through DataFusion, which fails with 56.0.0 (see "Versions move together").
+The float literals needed no table, the joins read Parquet files, and the filters ran in Polars and in Lance's own scanner.
 The times and the memory figures were not measured again.
 
 ### Not measured
@@ -30,7 +31,7 @@ Do not promise any of these on the strength of this page:
 | Work | Engine | Why |
 |---|---|---|
 | A Rust service that embeds a query engine | DataFusion, through Lance's `LanceTableProvider` | Memory limits per query, cancellation, async execution on tokio, extension points, and a provider that Lance maintains. Polars limits memory per process, runs on its own threads, and has no Rust integration from Lance. `preferences-hypermedia-development`, `08-analytics-data-serving.md`, has the arrangement in a web server |
-| Batch jobs in Python | Polars' streaming engine, through `pl.scan_pyarrow_dataset` | At SF10 on one Mac, faster on 21 of 22 TPC-H queries and level on the other (geometric mean 0.146 s against 0.408 s with warm caches, 0.304 s against 0.561 s cold). At SF100 it finished all six heavy queries tried; DataFusion, with a 24 GiB memory pool and its default hash joins, failed two. In a container of a few GiB, test both |
+| Batch jobs in Python | Open: Polars' streaming engine, through `pl.scan_pyarrow_dataset`, or DataFusion | At SF10 on one Mac, Polars was faster on 21 of 22 TPC-H queries and level on the other (geometric mean 0.146 s against 0.408 s with warm caches, 0.304 s against 0.561 s cold). At SF100 it finished all six heavy queries tried; DataFusion, with a 24 GiB memory pool and its default hash joins, failed two. DataFusion limits memory per query and is the Rust service's engine. With Polars, pass `allow_pyarrow_filter=False` where a filter meets nulls. In a container of a few GiB, test both |
 
 The first row rests on what a server needs, not on a measured server.
 Avoid Polars' in-memory engine and LanceDB's `to_polars()` for these jobs: the first was 3.2 times slower than the streaming engine on the SF10 geometric mean, the second 3.4 times on one aggregation.
@@ -45,13 +46,13 @@ On five heavy TPC-H queries, Rust and Python ran DataFusion within about 10% of 
 - **The memory pool does not count everything.** With the pool at 75% of a 6 GiB or 3 GiB limit, the kernel still killed some queries. Leave headroom outside the pool, and test the container size under a hard limit.
 - **Open files.** Spilling joins open many files and exceeded the soft limit of 1,024 that a systemd scope starts with, so raise it. Keeping spill files on local disk is a precaution, not a measured gain.
 - **Float literals.** Without `datafusion.sql_parser.parse_float_as_decimal`, `0.06 + 0.01` parses below `0.07`, and a query using it as a bound returned a wrong total.
-- **Exact equality on float sums.** Summation order varies between runs, so a query comparing two float sums returned one row or none from run to run. It was seen only in DataFusion, but expect the same risk in any engine that sums floats in parallel.
+- **Exact equality on float sums.** Summation order varies between runs, so a query comparing two float sums returned one row or none from run to run. It was seen only in DataFusion, but expect the same risk in any engine that sums floats in parallel. Where totals must be equal, sum integers or fixed-point decimals (`preferences-theoretical-foundations`, rule 4).
 
 ## Traps with Polars
 
 - **Polars' own filters fail on unsigned columns in Lance.** Polars passes filters to Lance as pyarrow expressions, and on `uint8`, `uint16`, `uint32` and `uint64` columns the query fails, for example with `ArrowInvalid`; Polars does not fall back by itself. Give Lance the filter as a SQL string, `ds.scanner(filter="k < 10")`, and let Polars read the result, which also uses indexes. Or pass `allow_pyarrow_filter=False` to `pl.scan_pyarrow_dataset`, which reads every row of the columns used and filters in Polars.
 - **`scan_pyarrow_dataset` is marked unstable.** Its documentation warns that pushed-down comparisons with nulls can give other results than Polars, and that predicates pass through Python's `eval`, so never build them from untrusted input. `allow_pyarrow_filter=False` avoids the pushdown.
-- **Large joins can be killed.** In these runs the kernel killed the process when the limit was below the join's working set. No memory budget was set for them. `POLARS_OOC_MEMORY_BUDGET_MB` sets one for the streaming engine: in a separate trial on one Mac, with a budget of 500 MB, a join of two Parquet tables of 40 million rows peaked at 2.2 to 2.3 GB instead of 4.75 GB and took 2.7 to 2.9 s instead of 1.0 s. The peak was still more than four times the budget, and the setting was not tried over Lance or under a hard limit, so set it well below the container's limit and test under that limit. Without it, size the container above the largest join's working set. The heaviest of these at SF100 peaked at about 12 GiB: all six queries finished under a 12 GiB limit with almost no room left, and three were killed at 6 GiB.
+- **Large joins can be killed.** In these runs the kernel killed the process when the limit was below the join's working set. No memory budget was set for them; `POLARS_OOC_MEMORY_BUDGET_MB` sets one for the streaming engine. In a separate trial on one Mac, with a budget of 500 MB, a join of two Parquet tables of 40 million rows peaked at 2.2 to 2.3 GB instead of 4.75 GB. In the same trial the join took 2.7 to 2.9 s instead of 1.0 s. The peak was still more than four times the budget, and the setting was not tried over Lance or under a hard limit, so set it well below the container's limit and test under that limit. Without it, size the container above the largest join's working set. The heaviest of these at SF100 peaked at about 12 GiB: all six queries finished under a 12 GiB limit with almost no room left, and three were killed at 6 GiB.
 
 ## Indexes
 
@@ -77,8 +78,13 @@ Peak memory at SF100, for a projection of 312 million rows and four columns and 
 DataFusion's streams peaked at 14.3 to 14.5 GiB in the same `merge_insert`; collecting its result first was not measured.
 These savings apply to results that stream: a group-by over 150 million keys peaked at 13 to 18 GiB on every path, highest with `execute_stream()`.
 
+These figures are about memory; whether a write may be repeated is the law of retry (`preferences-distributed-systems`, "Repeated messages"), and `preferences-workflow-orchestration-algebra`, `04-durable-workflows-and-ledger.md`, "Rules for the steps", applies it to a step that writes a table.
+A reader opens the version of a table that the ledger names, not the newest (the same page).
+
 ## Versions move together
 
-- In Python, `datafusion` must have the same major version as the DataFusion inside pylance. pylance 15.0.0 needs `datafusion>=55,<56`; with 56.0.0 the first query fails with "Incompatible DataFusion table provider major version". pylance does not declare this for a normal installation, so pin it yourself.
-- In Rust, pin `lance` and `datafusion` to versions that go together, and update them in one change. Lance's build needs `protoc`.
+`preferred-stack`, `data.md`, "Versions move together", has the rule; particular to these engines:
+
+- In Python, pylance 15.0.0 needs `datafusion>=55,<56`; with 56.0.0 the first query fails with "Incompatible DataFusion table provider major version". pylance does not declare this for a normal installation, so pin it yourself.
+- In Rust, update `lance` and `datafusion` in one change. Lance's build needs `protoc`.
 - LanceDB bundles its own Lance and DataFusion, so check its versions too.

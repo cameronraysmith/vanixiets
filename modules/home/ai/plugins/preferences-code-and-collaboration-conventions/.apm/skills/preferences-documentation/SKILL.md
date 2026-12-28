@@ -14,6 +14,19 @@ There are three tiers, and none of them is written for agents only:
 Agents read whichever tier serves the task, so everything an agent needs is something a human can read.
 `preferences-prose-clarity` governs the prose in all three.
 
+## The order of a project's documentation
+
+Taken together, a project's texts answer four questions in this order, from the READMEs and other Markdown files in the repository to its documentation site:
+
+1. **Which problem does this exist for?**
+2. **What is there?** Each part is named by the piece of the problem it serves.
+3. **How does it work?** It is taught on one example that is carried through the pages that teach.
+4. **What has the reader now?** The first problem again, solved on that example, with what the solution costs and what it does not do.
+
+- **Each kind of text has its share.** The root `README.md` gives the problem, a map of the parts and the first step. Without a documentation site it answers all four, briefly. The tutorials and the explanations teach on the example. A guide starts from a task of the reader's own. A reference page is for looking up, and links to the reason for what it lists.
+- **Test each part by the motive it serves.** A part that serves none lacks its reason in the text, or does not belong in it.
+- **Take each motive from the requirements and the decision records.** Where they say what the project does and not why, the reason is missing: ask the person who decided, and never write one afterwards to fit. If nobody can tell, say that the reason is not recorded.
+
 ## Location
 
 - Most repositories keep active documentation in `docs/`; some also have a `site/`, `website/` or `nbs/`.
@@ -24,11 +37,18 @@ Agents read whichever tier serves the task, so everything an agent needs is some
 A README in a branch of the tree states its directory's contract and lists its children, so that a reader can navigate downward.
 A README in a leaf states only the contract.
 
-- **It earns its place** if someone editing files in the directory would get something wrong without it. A directory whose contents describe themselves needs none, such as a tree of skills with their own frontmatter. Expect tens in a repository, not hundreds. Delete one that paraphrases its own directory listing.
+READMEs are ordered by place, and `docs/` by what its reader wants.
+A README answers, for someone about to change something in its directory, what this place is, what must not break and where to go next.
+A page of `docs/` is for someone who uses, studies or contributes to the project.
+
+- **Where the two touch**, the README has one sentence and a link, and `docs/` has the full text.
+- **What holds for the whole repository and needs more than a few sentences**, such as how a change lands, stands under `docs/about/`, and the root `README.md` links to it.
+
+- **A README earns its place** if someone editing files in the directory would get something wrong without it. A directory whose contents describe themselves needs none, such as a tree of skills with their own frontmatter. Expect tens in a repository, not hundreds. Delete one that paraphrases its own directory listing.
 - **No instruction file for agents in a directory**, such as an `AGENTS.md` that only points to the `README.md` beside it: no human would ever open it. State a convention once, in a skill.
 - **Its readers** are people and agents who open the tree, on a forge or at a keyboard. A documentation site normally does not render it.
 - **What is true of a whole directory goes here**, not into a comment in each file: "this tree is generated, and regenerating it discards local edits" is one sentence here.
-- **Three kinds of comment cannot move here**, because their position is what makes them work: licence headers, shebangs, encoding declarations and linter or formatter pragmas; docstrings and documentation comments; notes on correctness and safety beside the block they guard.
+- **Three kinds of comment cannot move here**, because their position is what makes them work: license headers, shebangs, encoding declarations and linter or formatter pragmas; docstrings and documentation comments; notes on correctness and safety beside the block they guard.
 - **Move only what changes rarely.** A stale comment is in view when the code beside it changes; a stale README two directories up is not. Volatile facts stay next to the code.
 - **Update it when the directory's contract changes**, or when a child it lists is added or removed, not whenever a file inside changes.
 
@@ -37,6 +57,14 @@ A README in a leaf states only the contract.
 Draw a diagram where the shape cannot be seen in the tree or in the text: dependency direction, layers, a lifecycle, a state machine, a data flow.
 Do not draw an inventory, nor what a short list states exactly: a picture of a directory's children is a second copy of the file system, and only the copy can drift.
 `preferences-architecture-diagramming` chooses the format; an architecture diagram is a view of one model, and Mermaid in Markdown suits a small flow.
+
+In a README such a drawing stands right after the sentence that says what the place is for, and before the prose that explains the parts.
+
+- **One drawing answers one question**: which part uses which, how a request flows, which states there are. A second question gets a second drawing.
+- **Keep it as text in the repository**, as Mermaid in the Markdown or as an SVG file beside the README. Both show on the forge, and both change in the commit that changes what they show.
+- **Mermaid for boxes and arrows** that a layout engine can place: a flow, a sequence, states, dependencies. The forge draws it in the reader's theme.
+- **SVG where position carries meaning**, or where Mermaid cannot draw it: steps side by side, a screen, a timeline. Include the file as an image. It takes no colors from the page, so give it a background of its own. If it also has colors for a dark scheme, look at it on a light and on a dark page, since the scheme it is given need not be the theme the reader chose on the forge.
+- **Say in words what the drawing shows**, in a sentence beside it and, for an SVG, in its `alt` text. The words serve whoever does not see the drawing, and a search.
 
 ## Structure
 
@@ -141,7 +169,7 @@ Update documentation in the same session as the code, in commits of its own besi
 | requirements | `docs/development/requirements/`; with OpenSpec, a change's delta specs instead |
 | design, components, technology | `docs/development/architecture/` |
 | test strategy, validation | `docs/development/traceability/` |
-| behaviour | user documentation and the root `README.md` |
+| behavior | user documentation and the root `README.md` |
 | status of the work | nothing in `docs/` |
 
 Remove, merge and rework documentation wherever it no longer matches the code.

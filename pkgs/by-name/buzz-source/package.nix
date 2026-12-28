@@ -18,11 +18,11 @@
 # so neither `--version` nor `--help` reaches a successful exit there.
 #
 # passthru.cargoDeps is the single vendored dependency set shared by all three
-# consumers. A consumer inherits it and must never also set cargoHash: the
-# precedence chain in build-rust-package/default.nix:104-113 tests
+# consumers. A consumer inherits it and must never also set cargoHash, because a
+# stale or fabricated hash sitting beside cargoDeps would never produce an
+# error. The precedence chain in build-rust-package/default.nix:104-113 tests
 # cargoVendorDir, then cargoDeps, then cargoLock, then cargoHash, so a non-null
-# cargoDeps short-circuits before cargoHash is read and a stale or fabricated
-# hash sitting beside it would never produce an error.
+# cargoDeps short-circuits before cargoHash is read.
 #
 # The version and both hashes are in pin.json, which realize-pin rewrites.
 # passthru.src is this fetch itself: the realizer hashes `.#buzz-source.src`,

@@ -91,7 +91,7 @@ The decision SHALL take, in order of cost: tuning the evaluator, reclaiming memo
 
 For as long as the build service evaluates on magnetite, the memory each competing unit holds and has held at most, the file-system cache's size and its limit, and the memory compressed swap holds and the data it stands for SHALL be recorded each minute, and SHALL be viewable beside the evaluation records.
 
-**Discharged by**: `build-service-evaluator-interface` requirement `magnetite reports each competing unit's memory and its compressed swap`, the existing node_exporter keep-list's ARC series, and `fleet-dashboard` requirement `An admitted person views the fleet's signals and the dev-loop history by host`, resting on world assumption `A153 — The collector's systemd receiver reports no unit memory, and the kernel reports each service's memory and zram's footprint`; the operator's recorded baseline discharges it.
+**Discharged by**: `build-service-evaluator-interface` requirement `magnetite reports each competing unit's memory and its compressed swap`, the existing node_exporter keep-list's ARC series, and `fleet-dashboard` requirement `An admitted person views the fleet's signals and the dev-loop history by host`, resting on world assumption `A153 — The collector's systemd receiver reports memory for services alone, and the kernel reports each service's memory and zram's footprint`; the operator's recorded baseline discharges it.
 
 #### Scenario: The baseline is summarised
 

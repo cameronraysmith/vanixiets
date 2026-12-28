@@ -25,7 +25,7 @@ The idea is Google's [test sizes](https://testing.googleblog.com/2010/12/test-si
 
 What the test asserts says which class it should fit.
 An assertion about configuration, filtering, routing or a pure function is small or medium.
-Only behaviour whose point is the passage of time, such as an outage window, backoff or a crash loop, justifies a large or enormous case; a medium test may wait on an interval as a means.
+Only behavior whose point is the passage of time, such as an outage window, backoff or a crash loop, justifies a large or enormous case; a medium test may wait on an interval as a means.
 
 What it measures says which class it has:
 
@@ -68,7 +68,8 @@ Locally, `nix build --rebuild .#checks.<system>.<name>` rebuilds only the check 
 
 For a VM or container test:
 
-- Run it on the host whose measurement you want: `ssh <host> nix build --builders '' '<source>#vmTests.x86_64-linux.<name>'`, with the source already there (a checkout, or the store path that `nix flake archive --to ssh-ng://<host>` prints).
+- Run it on the host whose measurement you want: `ssh <host> nix build --builders "''" '<source>#vmTests.x86_64-linux.<name>'`, with the source already there (a checkout, or the store path that `nix flake archive --to ssh-ng://<host>` prints).
+  The inner quotes are needed: ssh hands the remote shell one line, in which a bare `''` is gone, and `--builders` then takes the next word as its value.
   Without `--builders ''` the host's daemon may hand the build to another builder.
   `nix build --store ssh-ng://<host> --builders ''` from elsewhere does not prevent that, because the flag does not reach the remote daemon.
 - Print a marker at the start of each case, such as `print("=== case <name>", flush=True)`; every driver line carries `[<seconds>s]`, so the log gives the time of each case.
@@ -100,5 +101,9 @@ If a remaining case takes 10 s or 66 s, by where its process lands against a 60 
 - A gate check fails on a check without an entry, an entry that names no check, an enormous check, and a large one without a reason.
   It reads names and literal entries only, so it forces no check's derivation.
 - Judge drift and staleness on recorded runs, never on one, except for the absolute cap of an hour.
-  Flag a check whose median over at least three runs in 30 days exceeds its limit; an unmeasured one that now has three runs; a runtime test whose newest three runs' median exceeds the older ones' by more than a tenth of its limit, or whose range is wider than its margin; and an enormous test with no passing or already-built result within its schedule period plus a margin.
+  Flag:
+  - a check whose median over at least three runs in 30 days exceeds its limit;
+  - an unmeasured one that now has three runs;
+  - a runtime test whose newest three runs' median exceeds the older ones' by more than a tenth of its limit, or whose range is wider than its margin; and
+  - an enormous test with no passing or already-built result within its schedule period plus a margin.
 - CI's records hold only finished CI builds: no local build, and no runtime test run outside CI.

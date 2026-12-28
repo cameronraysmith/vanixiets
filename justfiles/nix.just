@@ -17,6 +17,16 @@ uncached-machine hostname:
 uncached config:
     {{ nix_cmd }} run .#vanixiets-check -- uncached "$@"
 
+# Usage: just nix would-build
+# just nix would-build --rev <commit> --system aarch64-darwin
+# just nix would-build --no-hydra darwinConfigurations.stibnite.system
+#
+# pkgs/by-name/would-build holds the program and its README.md the rule. It lists the working copy's flake unless --rev names a commit.
+# List what would really be built: the derivations no cache has that have a build step, longest first, with why and the last build's time; scripts, unpackings and downloads are only counted
+[positional-arguments]
+would-build *args:
+    {{ nix_cmd }} run .#would-build -- "$@"
+
 [doc('Print each named module a host or home composes, with its route and importing file (modules/lib/composition.nix), and for a home the systems it is built for')]
 composition name:
     {{ nix_stock }} eval --raw .#lib.renderComposition --apply 'render: render "{{ name }}"'
@@ -57,12 +67,12 @@ home-package-names system="":
 
 # Stock nix-eval-jobs against iets over checks.<system> (modules/apps/nix-eval-jobs-identity.nix)
 # and stock nix against iets' classic mode over every host system, home and the default devShell
-# (modules/apps/nix-classic-identity.nix); both apps are run from rev's commit, not from the
+# (modules/apps/nix-classic-identity.nix). Both apps are run from rev's commit, not from the
 # working copy, and rev must be a local commit (fetch it first). In a jj checkout rev is required,
 # since git's HEAD there is the working-copy commit's parent; a plain git clone defaults it to
 # HEAD. The vanixiets-check driver comes from the current checkout and only resolves the commit
 # and launches the two apps. evaluators=path runs the deployed evaluators from PATH instead of
-# building them from rev. modules/README.md (Evaluators) has the details; an iets bump is merged
+# building them from rev. modules/lib/README.md (Evaluators) has the details; an iets bump is merged
 # only after this passes.
 # Usage: just nix eval-identity "aarch64-darwin" <rev> 2 path
 # Run both iets identity oracles at one commit; any difference fails
@@ -71,7 +81,7 @@ eval-identity systems="x86_64-linux aarch64-darwin" rev="" workers="2" evaluator
     {{ nix_stock }} run .#vanixiets-check -- identity "$@"
 
 # Evaluation cost of one attribute at two commits with stock nix: an untimed warm-up per commit,
-# then `runs` rounds of before, after in fresh processes with NIX_SHOW_STATS; the app writes every
+# then `runs` rounds of before, after in fresh processes with NIX_SHOW_STATS. The app writes every
 # run and its conditions to a .log and a .jsonl file. mode=drv evaluates <attr>.drvPath,
 # mode=keys the attribute names of <attr>. Baselines: docs/notes/development/eval-cost-baselines.md.
 # Pass a jj change by commit id: $(jj log -r <rev> --no-graph -T commit_id)
@@ -101,7 +111,8 @@ update:
 #   just nix update-package ic-wasm-bin 1.0.0
 # Any other package takes no version and runs its updateScript, if it has one:
 #   just nix update-package xsra
-# pkgs/by-name/update-package holds the program; it runs the working copy's flake, not origin/main, since it rewrites the working copy's packages.
+#
+# pkgs/by-name/update-package holds the program. It runs the working copy's flake, not origin/main, since it rewrites the working copy's packages.
 # Update a package: realize-pin for a pinned package, its updateScript otherwise
 [positional-arguments]
 update-package package version="":

@@ -5,20 +5,26 @@
 #   1. the real nix-eval-jobs lock wrapper raises its evaluator to
 #      oom_score_adj 900, and the real greptimedb.service runs its process at
 #      magnetite's evaluated OOMScoreAdjust (500);
-#   2. when three equally growing consumers exhaust memory (one under the
-#      wrapper, one inside greptimedb.service's cgroup at the unit's value, one
-#      at magnetite's evaluated collector OOMScoreAdjust, 300), the kernel kills
-#      them in that order (host-wide OOMs, not cgroup-limit OOMs), systemd
-#      records a kernel OOM kill in each owning unit, and greptimedb.service
-#      fails with result 'oom-kill' under the default OOMPolicy=stop.
+#   2. when three equally growing consumers exhaust memory, the kernel kills
+#      them in this order: one under the wrapper, one inside
+#      greptimedb.service's cgroup at the unit's value, one at magnetite's
+#      evaluated collector OOMScoreAdjust, 300. These are host-wide OOMs, not
+#      cgroup-limit OOMs. In each owning unit systemd records a kernel OOM
+#      kill, and greptimedb.service fails with result 'oom-kill' under the
+#      default OOMPolicy=stop.
 #
-# What it does not establish: the collector's own unit is not the third
-# consumer, because its MemoryMax (512M) makes a hog inside its cgroup die to
-# the cgroup's own OOM before any host-wide OOM, so a stand-in unit carries
-# the collector's evaluated OOMScoreAdjust instead; nothing about magnetite's
-# zram swap (the VM has none) or nixbot's bubblewrap sandbox; nothing about the
-# store's real memory use, which R7.2 measures hourly on magnetite. It lives in
-# the non-gating vmTests lane: on-demand evidence, not pull-request coverage.
+# What it does not establish:
+#   - how the collector's own unit fares. It is not the third consumer, because
+#     its MemoryMax (512M) makes a hog inside its cgroup die to the cgroup's
+#     own OOM before any host-wide OOM. A stand-in unit therefore carries the
+#     collector's evaluated OOMScoreAdjust instead;
+#   - anything about magnetite's zram swap (the VM has none) or nixbot's
+#     bubblewrap sandbox;
+#   - anything about the store's real memory use, which R7.2 measures hourly on
+#     magnetite.
+#
+# The test lives in the non-gating vmTests lane: on-demand evidence, not
+# pull-request coverage.
 { self, ... }:
 {
   perSystem =
@@ -30,7 +36,7 @@
       ...
     }:
     {
-      # Size class: small; modules/README.md records the measured durations.
+      # Size class: small; modules/vm-tests/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         greptimedb-oom-order.class = "small";
       };

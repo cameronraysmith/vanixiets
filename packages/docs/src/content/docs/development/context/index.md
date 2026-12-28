@@ -13,7 +13,7 @@ The context layer considers the context of the system under consideration, inclu
 
 This documentation captures the architecture and operational context for the deferred module composition + clan infrastructure.
 
-**Current state**: Deferred module composition with clan integration managing 8 hosts (4 darwin, 4 nixos) with multi-machine coordination, declarative secrets, and overlay networking.
+**Current state**: Deferred module composition with clan integration managing the darwin and NixOS hosts of `modules/lib/hosts.nix` with multi-machine coordination, declarative secrets, and overlay networking.
 
 ## Context documents
 
@@ -107,14 +107,15 @@ Important terms, abbreviations, synonyms, and descriptions.
 
 ## AMDiRE context layer purpose
 
-The context layer serves to:
+The context layer has these tasks:
 1. Define the problem domain and scope
 2. Identify stakeholders and their interests
 3. Capture goals that requirements will satisfy
 4. Document constraints limiting solution space
 5. Model the domain in which the system operates
 
-This provides the foundation for the requirements layer, which specifies what the system should do (black-box view) without constraining internal implementation.
+The requirements layer builds on the context layer.
+It specifies what the system should do (black-box view) without constraining internal implementation.
 
 ## Using context documentation
 

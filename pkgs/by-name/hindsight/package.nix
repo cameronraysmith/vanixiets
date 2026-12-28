@@ -7,12 +7,12 @@
 #
 # Building from source is possible and was tried first, but it is a poor trade
 # here. hindsight-cli path-depends on hindsight-clients/rust, whose build.rs
-# generates that client's entire API surface with progenitor at build time and
-# locates its OpenAPI input by walking two parents up to
-# hindsight-docs/static/openapi.json. That makes the whole monorepo the build
-# input -- a 219 MB source derivation, most of it documentation -- and upstream
-# gitignores the CLI's Cargo.lock, so the resolution would have to be vendored
-# and regenerated here on every bump. The release assets cost four hashes.
+# generates that client's entire API surface with progenitor at build time. That
+# build.rs locates its OpenAPI input, hindsight-docs/static/openapi.json, by
+# walking two parents up. The whole monorepo is therefore the build input, a
+# 219 MB source derivation, most of it documentation. Upstream also gitignores
+# the CLI's Cargo.lock, so the resolution would have to be vendored and
+# regenerated here on every bump. The release assets cost four hashes.
 #
 # Source: https://github.com/vectorize-io/hindsight
 {

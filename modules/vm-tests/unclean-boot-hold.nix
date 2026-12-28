@@ -1,10 +1,13 @@
 # vmTests.x86_64-linux.unclean-boot-hold: the unclean-boot modules across
 # real boots of one QEMU VM whose disk outlives each boot, holding a
-# socket-activated stand-in for nixbot. Cases: a clean first boot; one crash
-# writes a notice and holds nothing; a second within the window holds the
-# socket and service, whose start then succeeds without running them; the
-# notice's release command starts both; a clean reboot leaves no notice or
-# hold. The notice's post is not judged: the VM reaches no ntfy.
+# socket-activated stand-in for nixbot. Cases:
+#   - a clean first boot;
+#   - one crash writes a notice and holds nothing;
+#   - a second crash within the window holds the socket and service, whose
+#     start then succeeds without running them;
+#   - the notice's release command starts both;
+#   - a clean reboot leaves no notice or hold.
+# The notice's post is not judged: the VM reaches no ntfy.
 { self, ... }:
 {
   perSystem =

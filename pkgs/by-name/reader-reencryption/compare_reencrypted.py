@@ -3,20 +3,20 @@
 Usage: REENCRYPTION_RECOVERY_KEY=<identity> compare-reencrypted <table.tsv> [--root DIR] [--parent REV]
 
 `reencrypt-all`, run with an identity the files lose, never sees a rotated
-file opened. This program is the gate before the result is committed: it
-shows that a reader that stays opens each file's new data key, that sops
-accepts each file's integrity code, and that each rotated file decrypts to the
-bytes its version at the parent commit decrypts to, values, keys, comments
+file opened. This program is the gate before the result is committed. It shows
+that a reader that stays opens each file's new data key and that sops accepts
+each file's integrity code. It also shows that each rotated file decrypts to
+the bytes its version at the parent commit decrypts to, values, keys, comments
 and unencrypted values alike.
 
 The table is the one `apply-public-halves` wrote. For every line the file is
 decrypted with the staying identity alone. For a line that removes or adds a
 reader, the file's version at the parent commit (`git show REV:<file>`, REV
-`HEAD` unless `--parent` names another) is decrypted too, with the identity
-sops finds in its usual sources, which is the leaving one under
-`with-operator-key`, and the two results are compared byte for byte. A line
-that changes no reader names a file written anew, which is opened and not
-compared.
+`HEAD` unless `--parent` names another) is decrypted too, and the two results
+are compared byte for byte. The parent's version is decrypted with the
+identity sops finds in its usual sources, which is the leaving one under
+`with-operator-key`. A line that changes no reader names a file written anew,
+which is opened and not compared.
 
 The two identities:
 
@@ -32,9 +32,9 @@ The two identities:
 Neither sops process sees the other's identity or a key file of the caller's
 home. Decrypted bytes are held in memory, compared and dropped; the output
 is the parent commit, counts, and the names of the files that failed. Exit 0
-when every file opened and every rotated file is identical, 1 when any file
-differs or could not be opened, 2 on usage, a table it cannot read, a missing
-or unfit identity, or a parent commit git does not know.
+when every file opened and every rotated file is identical, and 1 when any
+file differs or could not be opened. Exit 2 on usage, a table it cannot read,
+a missing or unfit identity, or a parent commit git does not know.
 """
 
 import os

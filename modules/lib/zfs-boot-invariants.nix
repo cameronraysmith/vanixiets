@@ -1,7 +1,7 @@
 # flake.lib.zfsBootInvariants.<host>: the ZFS dataset properties a host
-# enforces at boot, one entry per oneshot unit, in unit order:
-#   { unit, dataset, property, value, when }
-# `when` is null (always), "postgresqlBackup" (only with
+# enforces at boot, one entry { unit, dataset, property, value, when } per
+# oneshot unit, in unit order.
+# In an entry, `when` is null (always), "postgresqlBackup" (only with
 # vanixiets.postgresqlBackup.enable) or "omnigraphLocalRoot" (only with
 # vanixiets.omnigraphRootStore = "local"), the conditions under which the
 # dataset exists.
@@ -35,17 +35,10 @@
 
   flake.lib.zfsBootInvariants.magnetite = [
     # Disko's `com.sun:auto-snapshot = "false"` on the reproducible-content
-    # datasets (root/nix, root/docker, root/podman).
+    # datasets (root/nix, root/podman).
     {
       unit = "zfs-assert-root-nix-noautosnap";
       dataset = "zroot/root/nix";
-      property = "com.sun:auto-snapshot";
-      value = "false";
-      when = null;
-    }
-    {
-      unit = "zfs-assert-root-docker-noautosnap";
-      dataset = "zroot/root/docker";
       property = "com.sun:auto-snapshot";
       value = "false";
       when = null;
@@ -91,18 +84,10 @@
       value = "none";
       when = null;
     }
-    # The container engines' ZFS storage drivers create a child dataset per
-    # image layer and container under these datasets. The bound is quota,
-    # which counts descendants, not refquota, which would leave the layers
-    # unbounded, so an image or container runaway fills its 20G and not
-    # the pool.
-    {
-      unit = "zfs-set-root-docker-quota";
-      dataset = "zroot/root/docker";
-      property = "quota";
-      value = "20G";
-      when = null;
-    }
+    # Podman's ZFS storage driver creates a child dataset per image layer and
+    # container under this dataset. The bound is quota, which counts
+    # descendants, not refquota, which would leave the layers unbounded, so an
+    # image or container runaway fills its 20G and not the pool.
     {
       unit = "zfs-set-root-podman-quota";
       dataset = "zroot/root/podman";

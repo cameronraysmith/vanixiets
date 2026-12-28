@@ -2,43 +2,56 @@
 # to end in two QEMU VMs.
 #
 # `deployer` imports flake.modules.nixos.fleet-deployer with its fleet
-# defaults replaced: a local bare repository stands in for the forge, a
-# file:// binary cache for niks3, a recording ntfy-send for ntfy, and three
-# stubs for what needs the real flake and clan: resolveCommand reads the
-# closure a test commit names, varsCheckCommand fails when a commit carries
-# `vars-broken`, and cacheCheckCommand reads the stand-in cache. The deploy
-# step is the request command's own, with no stand-in: it compares the
+# defaults replaced. A local bare repository stands in for the forge, a
+# file:// binary cache for niks3 and a recording ntfy-send for ntfy. Three
+# stubs stand in for what needs the real flake and clan: resolveCommand reads
+# the closure a test commit names, varsCheckCommand fails when a commit
+# carries `vars-broken`, and cacheCheckCommand reads the stand-in cache. The
+# deploy step is the request command's own, with no stand-in: it compares the
 # target's machine key with the commit's sops/machines/<machine>/key.json,
 # then switches over SSH and, once the target is confirmed and healthy, makes
-# the system the one it starts from. `target` imports the
-# deploy record, the rollback watcher and sops-nix with a throwaway machine
-# key; its specialisations are the configurations deployed: `next` (a unit
-# that reads a sops secret), `slow` (an activation that takes 3 s before its
-# deploy record), `half` (an activation that writes its deploy record and
-# exits before relinking /run/current-system), `broken` (a failing unit)
-# and `isolated` (a firewall dropping the deployer's SSH).
+# the system the one it starts from.
+#
+# `target` imports the deploy record, the rollback watcher and sops-nix with a
+# throwaway machine key. Its specialisations are the configurations deployed:
+#   - `next` (a unit that reads a sops secret);
+#   - `slow` (an activation that takes 3 s before its deploy record);
+#   - `half` (an activation that writes its deploy record and exits before
+#     relinking /run/current-system);
+#   - `broken` (a failing unit);
+#   - `isolated` (a firewall dropping the deployer's SSH).
 #
 # Requests arrive through sshd's forced command with nixpkgs' snake-oil key.
-# Cases: a merged commit deployed by a deployer holding no age identity,
-# leaving the target's machine key byte for byte and its modification time
-# as they were, with the secret-reading unit running (0); a target whose
-# key file holds none of the keys the commit names refused and not
-# activated (3); an unmerged commit and a host outside the requester's reach
-# refused before any connection to the target (3), an uncached closure and
-# a failed vars check refused (3), a held host lock (4), a stopped sshd (5,
-# within 15 s, no host lock taken), a target restarted between the arming and
-# the activation (6, not activated), two concurrent requests serialised, a
-# half activation (7), a failed unit (7, kept, not the start-up system), a
-# deploy that cuts SSH rolled back by the target itself and read back on its
-# previous closure, which is not its start-up system either (8), the system
-# profile and GRUB's default after each of these, one notice per request, high
-# priority for 3, 7 and 8, the key check
-# failing on a widened key file, the deployer's classical and post-quantum
-# age identities, the key check over the registry's recipient against each
-# set of identities on disk, a deploy of the deployer itself, reached over
-# loopback, whose switch restarts sshd and replaces the request command while
-# the request runs, and every login of the deployer on a target, which
-# authorizes both of its generated keys, made with the RSA key.
+# Cases, a number in brackets being the request's exit status:
+#   - a merged commit deployed by a deployer holding no age identity, leaving
+#     the target's machine key byte for byte and its modification time as they
+#     were, with the secret-reading unit running (0);
+#   - a target whose key file holds none of the keys the commit names refused
+#     and not activated (3);
+#   - an unmerged commit and a host outside the requester's reach refused
+#     before any connection to the target (3);
+#   - an uncached closure and a failed vars check refused (3);
+#   - a held host lock (4);
+#   - a stopped sshd (5, within 15 s, no host lock taken);
+#   - a target restarted between the arming and the activation (6, not
+#     activated);
+#   - two concurrent requests serialised;
+#   - a half activation (7);
+#   - a failed unit (7, kept, not the start-up system);
+#   - a deploy that cuts SSH rolled back by the target itself and read back on
+#     its previous closure, which is not its start-up system either (8);
+#   - the system profile and GRUB's default after the deploys, the restart, the
+#     failed unit and the rollback;
+#   - one notice per request, high priority for 3, 7 and 8;
+#   - the key check failing on a widened key file;
+#   - the keys unit making the deployer's classical and post-quantum age
+#     identities;
+#   - the key check over the registry's recipient against each set of
+#     identities on disk;
+#   - a deploy of the deployer itself, reached over loopback, whose switch
+#     restarts sshd and replaces the request command while the request runs;
+#   - every login of the deployer on a target, which authorizes both of its
+#     generated keys, made with the RSA key.
 #
 # It establishes nothing about clan, the forge, niks3, ntfy or darwin, which
 # the change's verification observes on the fleet.
@@ -56,9 +69,10 @@
       nodePkgs = fleetPkgs;
       keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
       # Every stand-in needs what clan and nix need from their environment: a
-      # writable HOME and XDG_RUNTIME_DIR (clan's cache) and TMPDIR, and
+      # writable HOME, XDG_RUNTIME_DIR (clan's cache) and TMPDIR. It also
       # records what it got, so the test sees the environment the request
-      # command gives them, including that no sops identity is handed over.
+      # command gives the stand-ins, including that no sops identity is
+      # handed over.
       stub =
         name: text:
         lib.getExe (
@@ -217,11 +231,12 @@
                     # outlasts a whole deploy holding the host lock, so the
                     # serialisation case's queued request is not busy. The
                     # watcher rolls back no sooner than confirmWindow after
-                    # the relink; a deploy that cuts SSH has its probe fail
+                    # the relink. A deploy that cuts SSH has its probe fail
                     # at most 10 s after the cut (last poll 4 s, settle 1 s,
                     # probeTimeout 5 s), and the cut follows the relink by
-                    # the firewall reload, so confirmWindow exceeds that
-                    # interval plus 10 s and the probe fails while SSH is cut.
+                    # the firewall reload. confirmWindow therefore exceeds
+                    # the time from the relink to the cut plus 10 s, and the
+                    # probe fails while SSH is cut.
                     lockWait = 15;
                     slots = 2;
                     probeTimeout = 5;

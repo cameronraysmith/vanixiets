@@ -1,8 +1,8 @@
 # omp's on-demand fastembed runtime (packages/mnemopi/src/core/fastembed-runtime.ts
 # fastembedRuntimeInstallPlan), installed from a pinned bun.lock and patched
-# for x86_64-linux, so the home links a runtime omp finds installed instead of
-# one omp installs, unpinned, from the npm registry at first use. package.json
-# is byte for byte what omp's writeRuntimeManifest writes, and
+# for x86_64-linux. The home thus links a runtime omp finds installed instead
+# of one omp installs, unpinned, from the npm registry at first use.
+# package.json is byte for byte what omp's writeRuntimeManifest writes, and
 # checks.x86_64-linux.omp-fastembed-runtime holds the key, the manifest and the
 # load to the omp the home installs. On other systems this file yields null.
 {

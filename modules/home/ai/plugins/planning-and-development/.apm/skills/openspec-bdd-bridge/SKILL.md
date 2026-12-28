@@ -35,19 +35,27 @@ Not every OpenSpec requirement is behavior-driven, so this skill routes each req
 Gate 1 is the modality decision table in the `atdd-outer-loop` skill, under "Gate 1"; consult it for the row-by-row routing and do not restate its table here.
 
 Only the behavioral rows produce committed feature scenarios: domain lifecycle behavior, invariant rejection, observable effect or coeffect, and observable runtime computation.
-The remaining rows route elsewhere and never enter the feature files: an algebraic-law requirement becomes a property test, a proof obligation routes to refinement-driven-development, a static exhaustiveness requirement is discharged by the type checker, a symbolic-edge requirement routes to CrossHair, and a dependency or import requirement becomes a smoke test.
-Record each requirement's Gate 1 verdict, naming the chosen modality and, where the modality is not BDD, why not, in the change's design.md.
-Record these verdicts as a Gate 1 modality verdict table in design.md carrying one row per requirement with an explicit `modality` column and an explicit `stratum` column; the `modality` column is the machine-checkable field that the pre-apply EST layout and the before-archive reconciliation both read to decide, per requirement, whether an EST witness is expected, and the `stratum` column records the requirement's capability tag from the proposal.
+The remaining rows route elsewhere and never enter the feature files.
+An algebraic-law requirement becomes a property test, a proof obligation routes to refinement-driven-development, and a static exhaustiveness requirement is discharged by the type checker.
+A symbolic-edge requirement routes to CrossHair, and a dependency or import requirement becomes a smoke test.
+
+Record in the change's design.md each requirement's Gate 1 verdict, naming the chosen modality and, where the modality is not BDD, why not.
+Record these verdicts as a Gate 1 modality verdict table in design.md carrying one row per requirement with an explicit `modality` column and an explicit `stratum` column.
+The `modality` column is the machine-checkable field that the pre-apply EST layout and the before-archive reconciliation both read to decide, per requirement, whether an EST witness is expected, and the `stratum` column records the requirement's capability tag from the proposal.
 Because the before-archive reconciliation greps for exact tokens, an EST-routed row must carry the literal `modality` value `est-property`, `est-contract`, or `est-symbolic`, never the corresponding Gate 1 prose name such as `Property test`, which would silently defeat the machine check.
 These tokens map one-to-one from the Gate 1 rows: a general, metamorphic, or model-based property requirement becomes `est-property`; a design-by-contract precondition, postcondition, or invariant becomes `est-contract`; and a symbolic-edge-exploration requirement becomes `est-symbolic`.
 A change with no row in that EST-routed subset carries no EST obligation and behaves exactly as a change without the enrichment.
 The verdict table applies Gate 1's behavioral-surface boundary to the change's own requirements.
 
-The stratum column extends the same table rather than adding a second one beside it, because the stratum is an input to the modality verdict, not a parallel axis: a capability's `world`, `interface`, or `behavioral` tag, set in the proposal per the schema's Capabilities instruction, constrains which modality Gate 1's proposition-class routing can actually reach for that requirement.
-A `behavioral`-stratum requirement is the only stratum eligible for a Gherkin scenario in the usual sense: business-facing ubiquitous-language steps bound through `bdd-step-definitions`, following Gate 1's four behavioral rows unchanged.
+The stratum column extends the same table rather than adding a second one beside it, because the stratum is an input to the modality verdict, not a parallel axis.
+A capability's `world`, `interface`, or `behavioral` tag, set in the proposal per the schema's Capabilities instruction, constrains which modality Gate 1's proposition-class routing can actually reach for that requirement.
+
+`behavioral` is the only stratum eligible for a Gherkin scenario in the usual sense: business-facing ubiquitous-language steps bound through `bdd-step-definitions`, following Gate 1's four behavioral rows unchanged.
 A `world`-stratum requirement never routes to a Gherkin scenario, regardless of what its proposition class alone would suggest.
-Its OpenSpec scenario is already a violation or monitoring condition in the schema's required form, `WHEN <the assumption drifts> THEN <the assumption is void and the requirements relying on it lose their discharge>`, and that condition is the witness: a `world` requirement states what is true regardless of what is built, not a system behavior a stakeholder observes at the surface, so it is recorded in design.md with `modality` set to this violation-condition witness rather than `BDD scenario`.
-An `interface`-stratum requirement that Gate 1's proposition class would otherwise send to a BDD scenario is instead witnessed at the machine boundary: its scenario may mention only phenomena shared between world and machine, per the specification stratum's alphabet restriction, and a step definition binds directly to that interface-level observation rather than through the domain-language mediation `bdd-gherkin-formulation` provides for `behavioral` scenarios.
+Its OpenSpec scenario is already a violation or monitoring condition in the schema's required form, `WHEN <the assumption drifts> THEN <the assumption is void and the requirements relying on it lose their discharge>`, and that condition is the witness.
+A `world` requirement states what is true regardless of what is built, not a system behavior a stakeholder observes at the surface, so it is recorded in design.md with `modality` set to this violation-condition witness rather than `BDD scenario`.
+An `interface`-stratum requirement that Gate 1's proposition class would otherwise send to a BDD scenario is instead witnessed at the machine boundary.
+Its scenario may mention only phenomena shared between world and machine, per the specification stratum's alphabet restriction, and a step definition binds directly to that interface-level observation rather than through the domain-language mediation `bdd-gherkin-formulation` provides for `behavioral` scenarios.
 `preferences-requirements-engineering` owns the world/specification distinction the stratum tag operationalizes per capability; point there for the pentad, not here.
 
 ## Pre-apply alignment
@@ -56,7 +64,8 @@ The pre-apply alignment step is what the carrier's pre-apply gate defers to.
 Before apply-change runs, confirm that the change's delta specs are laid out and that, for the requirements Gate 1 admitted as behavioral, the corresponding `.feature` files are laid out and aligned with those specs.
 The apply-phase test-driven development that follows then includes writing the step definitions that bind these scenarios in the target runner, so the pre-apply step establishes the acceptance surface that apply implements against.
 
-Symmetric to how a behavioral requirement gets its witnessing `.feature` file laid out before apply, a requirement whose design.md `modality` is `est-property`, `est-contract`, or `est-symbolic` gets its EST test artifact laid out in the same pre-apply step: an inferred Hypothesis strategy for an `est-property` verdict, an icontract `@require`/`@ensure` predicate for an `est-contract` verdict, or a CrossHair check for an `est-symbolic` verdict, per the executable-specification-testing skill.
+Symmetric to how a behavioral requirement gets its witnessing `.feature` file laid out before apply, a requirement whose design.md `modality` is `est-property`, `est-contract`, or `est-symbolic` gets its EST test artifact laid out in the same pre-apply step.
+That artifact is an inferred Hypothesis strategy for an `est-property` verdict, an icontract `@require`/`@ensure` predicate for an `est-contract` verdict, or a CrossHair check for an `est-symbolic` verdict, per the executable-specification-testing skill.
 The step additionally emits a corresponding tasks.md entry for each such requirement so the modality-agnostic apply-change executor drives it RED-first during red-green exactly as it drives a bound scenario, without any EST-specific instruction reaching the read-only upstream cycle.
 This is strictly additive: when no requirement's `modality` falls in the EST-routed subset, no EST artifact is laid out and no tasks.md entry is emitted, and the acceptance surface is byte-identical to a change without the enrichment.
 
@@ -81,9 +90,16 @@ Authoring the Gherkin itself is owned by the `bdd-gherkin-formulation` skill, an
 The correspondence is maintained rather than established once.
 The pre-apply step is the initial alignment, apply-phase re-sync keeps specs and features aligned as scenarios are refined mid-development, and a final reconciliation runs before archive.
 The before-archive reconciliation is a soft, guidance-only layer, not a new blocking gate and not a competing mechanism.
-At reconciliation time it overlays agent-driven guidance on top of the existing Scenario Coverage check inside openspec-verify-change — which already iterates every `#### Scenario:` marker, emits a non-blocking warning when a scenario appears uncovered, and does not block archive — without modifying that upstream skill's built-in check; the overlay is advisory, not an edit to openspec-verify-change.
-For a behavioral scenario, the reconciliation confirms that a witnessing `.feature` scenario and a bound step definition exist and that the change's traceability guard test passes; for a scenario Gate 1 routed to a non-behavioral modality, no feature witness is expected, so its absence from the feature files is not a defect.
-For a requirement whose design.md `modality` is EST-routed (`est-property`, `est-contract`, or `est-symbolic`), the same reconciliation additionally confirms — as a WARNING only, never blocking archive — that an EST witness exists for it: a committed property test, icontract contract, or CrossHair check corresponding to the artifact laid out pre-apply, mirroring the `.feature` witness check for behavioral scenarios.
+At reconciliation time it overlays agent-driven guidance on top of the existing Scenario Coverage check inside openspec-verify-change.
+That check already iterates every `#### Scenario:` marker, emits a non-blocking warning when a scenario appears uncovered, and does not block archive.
+The overlay does not modify that upstream skill's built-in check: it is advisory, not an edit to openspec-verify-change.
+
+For a behavioral scenario, the reconciliation confirms that a witnessing `.feature` scenario and a bound step definition exist and that the change's traceability guard test passes.
+For a scenario Gate 1 routed to a non-behavioral modality, no feature witness is expected, so its absence from the feature files is not a defect.
+For a requirement whose design.md `modality` is EST-routed (`est-property`, `est-contract`, or `est-symbolic`), the same reconciliation additionally confirms that an EST witness exists for it.
+This check is a WARNING only; it never blocks archive.
+The witness is a committed property test, icontract contract, or CrossHair check corresponding to the artifact laid out pre-apply.
+This confirmation of an EST witness mirrors the `.feature` witness check for behavioral scenarios.
 When the design.md verdict table carries no EST-routed row this check is N/A and emits nothing, preserving the soft, guidance-only character of the surrounding layer.
 
 ## Cross-references

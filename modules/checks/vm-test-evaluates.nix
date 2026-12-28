@@ -49,6 +49,10 @@
           measured = false;
         };
         vm-test-evaluates-matrix-public-paths.class = "small";
+        vm-test-evaluates-ntfy-restart = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-omnigent-worker-isolation.class = "small";
         vm-test-evaluates-omnigraph-local-root.class = "small";
         vm-test-evaluates-omnigraph-seed.class = "small";
@@ -75,6 +79,7 @@
         vm-test-evaluates-tuwunel-server-name-guard.class = "small";
         vm-test-evaluates-unclean-boot-hold.class = "small";
         vm-test-evaluates-web-reach.class = "small";
+        vm-test-evaluates-zerotier-control-port.class = "small";
         vm-test-evaluates-zerotier-mss-clamp-runtime.class = "small";
         vm-test-evaluates-zerotier-mss-clamp-runtime-nftables.class = "small";
       };

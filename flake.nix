@@ -6,6 +6,12 @@
     flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
 
   inputs = {
+    # An input uses our nixpkgs with `follows`, except where we want its packages
+    # ready-built from its own cache; say at the input which cache it is.
+    # sops-nix, niks3, nix-tarmac, nix-grpc-store, tincr and harmonia follow
+    # although modules/lib/caches.nix names a cache for them: it has their
+    # packages only while both use the same nixpkgs revision.
+
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.xz";
     systems.url = "github:nix-systems/default";
 
@@ -14,8 +20,10 @@
     # nixpkgs-linux-stable.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.xz";
 
     # Only the guest of stibnite's Linux builder, a nixpkgs-unstable release
-    # pinned and moved by hand (modules/README.md, "The Linux builder on
-    # stibnite"): no machine here could build a guest cache.nixos.org lacks.
+    # pinned and moved by hand (modules/clan/services/nix-builders/README.md):
+    # no machine here could build a guest cache.nixos.org lacks.
+    # Held back: moved by hand, so that the guest comes from cache.nixos.org.
+    # Open: nothing. Next: take a release the cache has at a nixpkgs update.
     nixpkgs-linux-builder.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1144026.1e69be93f906/nixexprs.tar.xz";
     nixpkgs-linux-builder.flake = false;
 
@@ -104,6 +112,7 @@
     # package is built with our nixpkgs (pkgs/by-name/comin), so its own
     # nixpkgs stays unredirected and unused; the inputs nothing here uses
     # follow ours or are dropped.
+    # renovate: datasource=github-tags depName=nlewo/comin currentValue=v0.15.0
     comin.url = "github:nlewo/comin/fdc631cb98a9416440f9571205e1a3ce70178c4b";
     comin.inputs.treefmt-nix.follows = "treefmt-nix";
     comin.inputs.flake-compat.follows = "";
@@ -149,6 +158,9 @@
     # dropping the fork stays a one-word owner swap. Never bulk-push tags from a
     # fork clone: it creates upstream tags for versions we have not yet rebased
     # onto, which renovate's github-tags datasource then offers as newest.
+    # Held back: likec4 asks for exactly this version, and nixpkgs is newer.
+    # Open: when a likec4 release asks for a newer one.
+    # Next: at every likec4 update, tag that version in the fork and move this.
     playwright-web-flake.url = "github:cameronraysmith/playwright-web-flake/1.65.1";
     playwright-web-flake.inputs.nixpkgs.follows = "nixpkgs";
 
@@ -157,6 +169,10 @@
     playwright-cli.url = "github:halfwhey/nix-playwright-nightly";
     playwright-cli.inputs.nixpkgs.follows = "nixpkgs";
 
+    # Held back: a fork's branch of November 2024, and upstream has stood still
+    # since. Only pkgs/by-name/atuin-format uses it.
+    # Open: nothing. Next: write that wrapper with nixpkgs, then drop the input
+    # and its overlay.
     nuenv.url = "github:hallettj/nuenv/writeShellApplication";
     nuenv.inputs.nixpkgs.follows = "nixpkgs";
     nuenv.inputs.rust-overlay.follows = "rust-overlay";
@@ -188,8 +204,10 @@
     catppuccin.url = "github:catppuccin/nix";
 
     # Pinned to the revs in catppuccin/nix pkgs/sources.json; bump with catppuccin.
+    # renovate: datasource=git-refs depName=catppuccin/bottom packageName=https://github.com/catppuccin/bottom currentValue=main
     catppuccin-bottom.url = "github:catppuccin/bottom/eadd75acd0ecad4a58ade9a1d6daa3b97ccec07c";
     catppuccin-bottom.flake = false;
+    # renovate: datasource=git-refs depName=catppuccin/starship packageName=https://github.com/catppuccin/starship currentValue=main
     catppuccin-starship.url = "github:catppuccin/starship/5906cc369dd8207e063c0e6e2d27bd0c0b567cb8";
     catppuccin-starship.flake = false;
 

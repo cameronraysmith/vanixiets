@@ -1,7 +1,7 @@
 # nixpkgs' rauthy at the version pin.json names. Delete this directory once
 # nixpkgs has 0.38.5 or later. Until then a person moves the pin, no bot: at
 # once for a security fault or a repair we need, otherwise once a month
-# (modules/README.md, "rauthy"). Linux only, as its one user is; to try
+# (modules/vm-tests/README.md, "rauthy"). Linux only, as its one user is; to try
 # something on a Mac, nixpkgs' own 0.38.3 comes from its cache.
 #
 # update: nix run .#realize-pin -- rauthy <version>

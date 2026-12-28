@@ -1,7 +1,8 @@
 # vanixiets-root: prints the directory that holds vanixiets in the git
-# repository it is run in: the nearest one, from the current directory up to
-# the repository's top, with modules/lib/_fleet-source.nix. Fails where there
-# is none, so that no program works on another repository's files instead.
+# repository it is run in. That is the nearest one with
+# modules/lib/_fleet-source.nix, from the current directory up to the
+# repository's top. Fails where there is none, so that no program works on
+# another repository's files instead.
 #
 # vanixiets-root --own <command>: prints nothing, and fails in <command>'s name
 # where git's top level is not that directory. A command that writes to

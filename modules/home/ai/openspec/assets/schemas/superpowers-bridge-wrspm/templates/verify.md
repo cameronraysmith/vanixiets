@@ -70,7 +70,7 @@ Scenarios of `specs/*.md`:
 ## 5. Implementation Signal
 
 - [ ] No unstaged files in the worktree
-- [ ] All related commits have been pushed
+- [ ] All code changes are committed
 
 **Commit range** (if known): `<from-sha>..<to-sha>`
 
@@ -79,7 +79,7 @@ Scenarios of `specs/*.md`:
 ## 6. Front-Door Routing Leak Detector (warning, non-blocking)
 
 Design output should not land in `docs/superpowers/specs/` (the brainstorm artifact's
-output redirection routes it to the change's resolved brainstorm.md — the `brainstorm`
+output redirection routes it to the change's resolved brainstorm.md: the `brainstorm`
 entry in `artifactPaths` from `openspec status --change "<change-name>" --json`).
 
 Detect:
@@ -123,11 +123,58 @@ rather than a legitimate deferral, and recorded in the retrospective Misses.
 
 ---
 
+## 8. Designation Lint and Discharge Coherence (warning, non-blocking)
+
+These checks are executed by the agent. `openspec validate` checks markdown structure and delta
+well-formedness only, so do not report this section as validation.
+
+**8a. Designation lint**
+
+For each delta spec tagged `behavioral` in the proposal's Capabilities section, resolve the content nouns of its
+requirement statements against the designation table in `openspec/specs/world-assumptions/spec.md`.
+If `world-assumptions` does not yet exist, record that as the finding; a clean report with no designation table is vacuous.
+
+**Unresolved nouns** (if any):
+
+| Noun | Delta spec / requirement | Where it belongs: the designation table, or the requirement in `machine-interface` |
+|---|---|---|
+| — | — | — |
+
+**8b. Discharge coherence**
+
+For every ADDED or MODIFIED requirement in this change, record which interface properties and which world assumptions discharge it:
+
+| Requirement | Discharged by (S) | Under (W) | Status |
+|---|---|---|---|
+| — | — | — | — |
+
+> **Interpretation rules**:
+> - A requirement with no named discharging property is recorded `undischarged` with a follow-up; it is never omitted and never silently accepted
+> - Undischarged rows feed retrospective §6 Promote, where `world-assumption` and `architecture-decision` are valid promotion destinations
+> - The Status of each world assumption names what was observed, and over what window: `configured` (the setting exists), `not violated` (no counter-evidence in the window), or `observed` (the assumption's own claim was seen to hold)
+> - Write `holding` only with an observation of the assumption's own claim
+
+**8c. Alphabet check**
+
+Behavioral requirements must not name interface phenomena, and interface requirements must not reference world state
+the machine cannot observe. Record violations; do not rewrite the spec here.
+
+**Violations** (if any):
+
+| Requirement | Stratum | Violation |
+|---|---|---|
+| — | — | — |
+
+> Does not block on its own. Blocks only when this section is empty and the proposal tagged any capability `world` or `interface`:
+> that means the stratum analysis was skipped, not that it was clean.
+
+---
+
 ## Overall Decision
 
-- [ ] (pass) PASS — may proceed to finishing-a-development-branch and archive
-- [ ] (warn) PASS WITH WARNINGS — may proceed to subsequent steps but note: `<explanation>`
-- [ ] (fail) FAIL — return to the failed artifact, correct it, then re-run verify
+- [ ] (pass) PASS: may proceed to retrospective, archive, then finishing-a-development-branch
+- [ ] (warn) PASS WITH WARNINGS: may proceed to subsequent steps but note: `<explanation>`
+- [ ] (fail) FAIL: return to the failed artifact, correct it, then re-run verify
 
 **Next step**:
 

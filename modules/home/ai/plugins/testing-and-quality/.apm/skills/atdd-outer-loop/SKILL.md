@@ -130,8 +130,9 @@ A step can be free of leakage and still fail the observable-outcome gate, so bot
 2. Write it and see it fail on the unchanged code.
    A reproduction that passes before the repair does not reach the defect.
 3. Make the smallest change that turns it green without breaking the other suites.
-4. Keep the reproduction for good, and ask whether it covers the whole class of the defect or only the input that was reported.
+4. Keep the reproduction permanently, and ask whether it covers the whole class of the defect or only the input that was reported.
 
 ---
 
-The outer loop, the two test streams, the leakage audit, the independent fresh agents and the use of mutation follow ideas of Disciplined Agentic Engineering (MIT, (c) 2026 Miklos) and Robert C. Martin's acceptance tests; the gates follow ideas of the BDD skills in han by the bushido-collective.
+The outer loop, the two test streams, the leakage audit, the independent fresh agents and the use of mutation follow ideas of Disciplined Agentic Engineering (MIT, (c) 2026 Miklos) and Robert C. Martin's acceptance tests.
+The gates follow ideas of the BDD skills in han by the bushido-collective.

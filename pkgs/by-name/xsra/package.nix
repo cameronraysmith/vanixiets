@@ -20,6 +20,7 @@
 }:
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "xsra";
+  # renovate: datasource=github-releases depName=ArcInstitute/xsra extractVersion=^xsra-(?<version>.+)$
   version = "0.2.29";
 
   src = fetchFromGitHub {

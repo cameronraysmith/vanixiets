@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 """
-limit.py  —  the program that Limit.lean specifies, with its guarantees checked at run time.
+limit.py: the program that Limit.lean specifies, with its guarantees checked at run time.
 
 Concrete objective:
 Recover the posterior over the immigration rate lambda of a stochastic
@@ -9,15 +9,15 @@ from a single observed summary statistic, by Approximate Bayesian
 Computation over an exactly-simulated (Gillespie/SSA) likelihood.
 
 With mu = 1 the process is Poisson-stationary with mean lambda, so the
-recovered posterior must concentrate near the truth — which lets the
-program CHECK that it actually did inference, not theatre.
+recovered posterior must concentrate near the truth.  That lets the
+program CHECK that it actually did inference, not theater.
 
 Why this file:
 Every construction the program depends on appears once, is executed, and is
-labelled with the abstraction it instantiates.  Where Python can enforce an
+labeled with the abstraction it instantiates.  Where Python can enforce an
 invariant only at runtime that a richer type system would enforce statically,
-the point is marked `# STATIC-GAP:` — read it as "checked dynamically here;
-static in Limit.lean."  These are four concrete expressiveness gaps (graded
+the point is marked `# STATIC-GAP:`.  Read that mark as "checked dynamically
+here; static in Limit.lean."  These are four concrete expressiveness gaps (graded
 modalities, dependent contexts, exhaustiveness, static effect rows), not a
 defect of the program.
 """
@@ -37,7 +37,7 @@ from typing import Callable, Iterable, Iterator, Protocol, TypeVar
 #     unit) so the handler can ACCUMULATE it; that lawfulness is the only
 #     reason grading is sound rather than decorative.
 #     STATIC-GAP: enforced dynamically here; in Limit.lean this grade is a
-#     TYPE-LEVEL index — a graded modality  <Grade> a  — checked statically.
+#     TYPE-LEVEL index, a graded modality  <Grade> a, checked statically.
 #     Python tracks it as a runtime value, so the grade is observed, not proven.
 # ===========================================================================
 @dataclass(frozen=True)
@@ -109,7 +109,7 @@ class State:                                              # the write model
 @dataclass(frozen=True)
 class Command: dt: float; reaction: str                   # proposed transition
 
-# events — the immutable facts; the log of these IS the source of truth
+# events: the immutable facts; the log of these IS the source of truth
 @dataclass(frozen=True)
 class Dwelt: dt: float; n: int                            # spent dt holding count n
 @dataclass(frozen=True)
@@ -205,8 +205,8 @@ def _check_laws() -> None:
     assert math.isclose(whole.time, parts.time) and \
            math.isclose(whole.integral, parts.integral), "projection not a monoid homomorphism"
 
-    # (b) the read model agrees with the write model — two folds of one
-    #     stream must agree:  ∫n dt from §2's fold == §5's projection
+    # (b) the read model agrees with the write model, as two folds of one
+    #     stream must:  ∫n dt from §2's fold == §5's projection
     assert math.isclose(s.area, project(log).integral), "write/read divergence"
 
     # (c) determinism under replay  (Replay after Stochastic)

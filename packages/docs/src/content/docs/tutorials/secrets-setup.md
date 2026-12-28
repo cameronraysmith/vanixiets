@@ -1,6 +1,6 @@
 ---
 title: "Secrets Setup"
-description: "Learn how secrets management works in this infrastructure, from age key derivation to encrypted secret deployment."
+description: "Learn how secrets management works in this infrastructure, from age key generation to encrypted secret deployment."
 sidebar:
   order: 3
 ---
@@ -10,7 +10,7 @@ You'll understand the two places secrets live, generate your own age key, and se
 
 ## What you will learn
 
-By the end of this tutorial, you will understand:
+After this tutorial, you will understand:
 
 - How clan vars and the legacy sops tree divide the fleet's secrets
 - How age encryption provides the foundation for both
@@ -157,7 +157,8 @@ just activate
 ls -la ~/.config/sops-nix/secrets/   # one file per secret, mode 0400
 ```
 
-On a NixOS host your home key is not in your account: it is generated straight into a bridge file encrypted to the host's machine key ([Changing recipients and rotating keys](/guides/secrets-management#changing-recipients-and-rotating-keys)), and you are added to `hm-sops-bridge` for that host; the host's evaluation fails until the bridge file is encrypted to its machine key.
+On a NixOS host your home key is not in your account: it is generated straight into a bridge file encrypted to the host's machine key ([Changing recipients and rotating keys](/guides/secrets-management#changing-recipients-and-rotating-keys)), and you are added to `hm-sops-bridge` for that host.
+The host's evaluation fails until the bridge file is encrypted to its machine key.
 
 ## What you've learned
 

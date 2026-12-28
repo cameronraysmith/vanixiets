@@ -1,10 +1,18 @@
 # The judge every machine check asserts for each attachment with a zenBrowser
-# opt-in: baseline add-ons kept, a baseline pref decided only by the
-# baseline, the person's record or the pair's overrides, the updater off,
-# the platform's application and profiles.ini handling, the attachment's
-# profile, and no identity, sync or credential pref. A pref's deciders are
-# its highest-priority definitions in vanixiets.zenBrowser.settingsDefinitions;
-# the pair's are those from the _file of a module its overrides merged.
+# opt-in. It requires:
+# - zen-browser imported by the home;
+# - the baseline add-ons kept;
+# - each baseline pref decided only by the baseline, the person's record or
+#   the pair's overrides;
+# - the updater off;
+# - on a Mac no Zen package and no profiles.ini from the home, elsewhere the
+#   zen-beta package;
+# - the default profile at the attachment's profilePath;
+# - no identity, sync or credential pref.
+#
+# A pref's deciders are its highest-priority definitions in
+# vanixiets.zenBrowser.settingsDefinitions; the pair's are those from the
+# _file of a module its overrides merged.
 { config, lib, ... }:
 let
   inherit (config.flake.lib)

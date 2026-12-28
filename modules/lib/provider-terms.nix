@@ -1,13 +1,17 @@
 # flake.lib.providerTerms: each provider a harness module may route a model
 # role to, classed by its data terms, with its sources and their read dates.
-# Classes: "training" (may train on, or let people review, what it is sent),
-# "not-training-unverified" (training unless an unread account setting is
-# off), "not-training-zdr-pinned" (zero retention only with the routing
-# block), "not-used" (disabled; no role may name it), "local" (a place on
-# the host itself that omp's live.endpoint may point at, listed in `hosts`;
-# no model selector may name it). `models` limits a class to those model
-# ids; `acceptedUses` lists the settings that may name a training provider,
-# judged by flake.lib.ompModelRouting.
+# Classes:
+#
+# - "training": may train on, or let people review, what it is sent;
+# - "not-training-unverified": training unless an unread account setting is
+#   off;
+# - "not-training-zdr-pinned": zero retention only with the routing block;
+# - "not-used": disabled; no role may name it;
+# - "local": a place on the host itself that omp's live.endpoint may point at,
+#   listed in `hosts`; no model selector may name it.
+#
+# `models` limits a class to those model ids; `acceptedUses` lists the settings
+# that may name a training provider, judged by flake.lib.ompModelRouting.
 {
   flake.lib.providerTerms = {
     anthropic = {

@@ -11,26 +11,34 @@
 # login, no OIDC provider, no TLS), so every other clause holds here as on
 # magnetite.
 #
-# What it establishes: an unauthenticated request is refused; the
-# provisioned user logs in; the provisioned set is exactly the committed
-# dashboards after a planted view and a restart, and a session opened
-# before that restart, whose user record no provisioning folder holds,
-# still answers whoami after it; dashboard writes are
-# refused; PromQL and SQL reads through the two datasources return data and
-# a caller's database header is overwritten; every query-checked view's
-# query succeeds and each PromQL query returns series, while a view with one
-# query naming an absent series fails that case (the views it does not run
-# are named with their reasons in notQueryChecked); an INSERT through the SQL
-# datasource is refused by the store; the four out-of-pattern routes, sent
-# as written, are refused by Perses before any request is made; a caller's
-# x-greptime-auth carrying the admin credential reaches the store as perses
-# through nginx and sent directly to Perses, and as admin through
-# greptimedb-sql-open sent directly (the negative control), so allowHeaders
-# is what protects the store from a caller that bypasses nginx and the
-# strip works on its own; /metrics is 404 through nginx and 200 directly;
-# /api/config serves the module's frontend.information, the home page text;
-# the fleet-convergence view's servers table reads as expected for a host per
-# case, before the first release too, and the change-flow view links to it.
+# What it establishes:
+#   - an unauthenticated request is refused;
+#   - the provisioned user logs in;
+#   - the provisioned set is exactly the committed dashboards after a planted
+#     view and a restart. A session opened before that restart, whose user
+#     record no provisioning folder holds, still answers whoami after it;
+#   - dashboard writes are refused;
+#   - PromQL and SQL reads through the two datasources return data, and a
+#     caller's database header is overwritten;
+#   - every query-checked view's query succeeds and each PromQL query returns
+#     series, while a view with one query naming an absent series fails that
+#     case (the views it does not run are named with their reasons in
+#     notQueryChecked);
+#   - an INSERT through the SQL datasource is refused by the store;
+#   - the four out-of-pattern routes, sent as written, are refused by Perses
+#     before any request is made;
+#   - a caller's x-greptime-auth carrying the admin credential reaches the
+#     store as perses, both through nginx and sent directly to Perses. Sent
+#     directly through greptimedb-sql-open (the negative control), it reaches
+#     the store as admin. allowHeaders is therefore what protects the store
+#     from a caller that bypasses nginx, and the strip works on its own;
+#   - /metrics is 404 through nginx and 200 directly;
+#   - /api/config serves the module's frontend.information, the home page text;
+#   - the fleet-convergence view's servers table reads as expected for a host
+#     per case, before the first release too, and the change-flow view links to
+#     it;
+#   - the dev-loop view's old address redirects to the change-flow view with
+#     its query string.
 #
 # What it does not establish: Kanidm's refusal and admission, TLS and ACME,
 # R2 storage, OOM behaviour (a container shares the host's kernel), or that
@@ -47,7 +55,7 @@
       ...
     }:
     {
-      # Size class: small; modules/README.md records the measured durations.
+      # Size class: small; modules/vm-tests/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         perses-greptimedb.class = "small";
       };
@@ -565,11 +573,11 @@
                       metric("vanixiets_zfs_dataset_quota_bytes", series(lambda i: 2.5e11, {"dataset": "zroot/root/nix"})),
                       metric("vanixiets_zfs_dataset_snapshots_used_bytes", series(lambda i: 3e9, {"dataset": "zroot/root/nix"})),
                   ]
-                  # omnigraph-probe's series, omnigraph-server's memory and the
-                  # graph backup's stamp, which the omnigraph view reads, go in
-                  # a request of their own: the driver passes each command as
-                  # one argument, which Linux caps at 128 KiB, and one payload
-                  # of every series exceeds it.
+                  # What the omnigraph view reads goes in a request of its own:
+                  # the driver passes each command as one argument, which Linux
+                  # caps at 128 KiB, and one payload of every series exceeds it.
+                  # This request holds omnigraph-probe's series,
+                  # omnigraph-server's memory and the graph backup's stamp.
                   omnigraph_metrics = [
                       metric("vanixiets_unit_memory_current_bytes", series(lambda i: 2e8, {"unit": "omnigraph-server.service"})),
                       metric("vanixiets_unit_memory_peak_bytes", series(lambda i: 3e8, {"unit": "omnigraph-server.service"})),

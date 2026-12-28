@@ -1,9 +1,9 @@
 # checks.x86_64-linux.composition-routes: flake.lib.compositionRoutes
 # (modules/lib/composition.nix) gives each named module in a fixture import
-# tree the route of its nearest named or host ancestor, and the
-# compositionRoutes judge finds one failure each for a named module under an
-# unknown importer, a clan service under a label it does not know, a module of
-# the runtime tests, and a tree without the host's own module. The fixtures are literals.
+# tree the route of its nearest named or host ancestor. The compositionRoutes
+# judge finds one failure each for a named module under an unknown importer, a
+# clan service under a label it does not know, a module of the runtime tests,
+# and a tree without the host's own module. The fixtures are literals.
 { self, lib, ... }:
 {
   perSystem =

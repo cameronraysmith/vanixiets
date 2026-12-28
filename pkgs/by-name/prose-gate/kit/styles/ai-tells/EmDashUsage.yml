@@ -1,0 +1,11 @@
+# The rule of vale-ai-tells, changed: only the em dash, for an en dash joins the ends
+# of a range (3–5). Not in a table cell, not in a heading, where a name may hold one,
+# and not before "verify:", which OpenSpec puts after a task.
+# From https://github.com/tbhb/vale-ai-tells (MIT, copyright 2025-2026 Tony Burns).
+extends: existence
+message: "AI punctuation: a dash as a pause. Use a comma, period, or parentheses instead."
+level: error
+nonword: true
+scope: "~table.header & ~table.cell & ~heading"
+tokens:
+  - '—(?!\s*\**verify\b)'

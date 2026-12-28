@@ -3,6 +3,8 @@
 doc-to-md converts a PDF with local marker only when the invocation passes `--converter marker`.
 These steps replace `datalab.md` in Path B; continue with Phase 3 afterwards.
 
+Contents: set up the environment, convert and check, troubleshooting on macOS Apple Silicon.
+
 ## Set up Python environment for marker
 
 Pin Python 3.12.
@@ -51,23 +53,32 @@ If a supplement PDF exists, run it the same way (background, then commit):
 cd <repo-dir> && uv run marker_single pdfs/<supplement>.pdf --output_dir ./ --output_format markdown
 ```
 
+Then check each result against its PDF; exit status 1 means that something is lost, and 3 that the places and the scanned pages it lists have to be compared with the PDF:
+
+```bash
+mkdir -p /tmp/doc-to-md && pdftotext pdfs/<file>.pdf /tmp/doc-to-md/<file>.txt
+{ pdfinfo -f 1 -l -1 pdfs/<file>.pdf; pdfimages -list pdfs/<file>.pdf; } > /tmp/doc-to-md/<file>.images
+python3 <skill-dir>/scripts/check_pdf_conversion.py --markdown <output-dir>/<file>.md --pdf pdfs/<file>.pdf \
+  --pdf-text /tmp/doc-to-md/<file>.txt --pdf-images /tmp/doc-to-md/<file>.images; echo "check=$?"
+```
+
 ## Marker troubleshooting on macOS Apple Silicon
 
 The `surya-ocr` layout model used by marker can fail with torch tensor index errors on the MPS (Metal Performance Shaders) backend.
 These errors typically manifest as `IndexError` or `RuntimeError` inside `torch/nn/modules/module.py` during the layout recognition step.
 
 If `marker_single` crashes, apply these fallbacks in order, stopping at the first one that succeeds.
-Both `PYTORCH_MPS_DISABLE=1` and `TORCH_DEVICE=cpu` are needed — torch 2.10+ may ignore `PYTORCH_MPS_DISABLE` alone.
-CPU fallbacks are significantly slower (potentially hours for long documents).
+Both `PYTORCH_MPS_DISABLE=1` and `TORCH_DEVICE=cpu` are needed, because torch 2.10+ may ignore `PYTORCH_MPS_DISABLE` alone.
+CPU fallbacks are much slower (potentially hours for long documents).
 Always run these as background jobs too.
 
-**Fallback 1** — force CPU backend (slower but avoids MPS bugs):
+**Fallback 1.** Force CPU backend (slower but avoids MPS bugs):
 
 ```bash
 cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdfs/<file>.pdf --output_dir ./ --output_format markdown
 ```
 
-**Fallback 2** — CPU with reduced batch sizes and no multiprocessing:
+**Fallback 2.** CPU with reduced batch sizes and no multiprocessing:
 
 ```bash
 cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdfs/<file>.pdf \
@@ -78,7 +89,7 @@ cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdf
   --recognition_batch_size 1
 ```
 
-**Fallback 3** — skip the layout model entirely by forcing all pages to be treated as text blocks (fastest, loses layout fidelity for tables and figures):
+**Fallback 3.** Skip the layout model entirely by forcing all pages to be treated as text blocks (fastest, loses layout fidelity for tables and figures):
 
 ```bash
 cd <repo-dir> && PYTORCH_MPS_DISABLE=1 TORCH_DEVICE=cpu uv run marker_single pdfs/<file>.pdf \

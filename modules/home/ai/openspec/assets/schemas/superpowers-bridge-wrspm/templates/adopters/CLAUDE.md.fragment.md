@@ -4,7 +4,7 @@
 
 ## Workflow routing (read on session start)
 
-This repo uses [`superpowers-bridge`](https://github.com/JiangWay/openspec-schemas/tree/main/superpowers-bridge) to bridge OpenSpec and Superpowers. Integration rules (language, artifact paths, PRECHECK) follow that bridge's README; this section is the routing guidance for Claude.
+This repo uses the `superpowers-bridge-wrspm` schema, a fork of [`superpowers-bridge`](https://github.com/JiangWay/openspec-schemas/tree/main/superpowers-bridge), to bridge OpenSpec and Superpowers. Integration rules (language, artifact paths, PRECHECK) follow the README in the fork's own directory; this section is the routing guidance for Claude.
 
 ### Entry routing
 
@@ -28,13 +28,13 @@ Principle: **process ceremony scales with risk**. External contracts / schema / 
 
 All 5 must hold before promoting (any missing → keep brainstorming, **never** write to `docs/superpowers/specs/`):
 
-1. **Scope locked** — one sentence describes what's in / out
-2. **Major design forks resolved** — alternatives weighed; remaining TBDs have an owner and impact-scope statement
-3. **Cross-system dependencies mapped** — ready / mockable / genuinely unknown — pick one per dep
-4. **Acceptance criteria stateable** — concrete pass conditions (e.g., `./mvnw clean verify` passes + N deliverables)
-5. **Conversation converging** — recent turns are confirmations, not new alternatives
+1. **Scope locked**: one sentence describes what's in / out
+2. **Major design forks resolved**: alternatives weighed; remaining TBDs have an owner and impact-scope statement
+3. **Cross-system dependencies mapped**: ready / mockable / unknown even after looking (pick one per dep)
+4. **Acceptance criteria stateable**: concrete pass conditions (e.g., `./mvnw clean verify` passes + N deliverables)
+5. **Conversation converging**: recent turns are confirmations, not new alternatives
 
-When all 5 hold → proactively suggest "ready for the `openspec-propose` skill?" — wait for user ack. Never auto-trigger.
+When all 5 hold → suggest, unprompted, "ready for the `openspec-propose` skill?" and wait for user ack. Never auto-trigger.
 
 ### Front-door anti-patterns (don't do)
 

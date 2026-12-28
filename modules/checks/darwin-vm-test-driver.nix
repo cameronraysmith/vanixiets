@@ -1,9 +1,9 @@
 # checks.aarch64-darwin.darwin-vm-test-driver: the darwin clone tests' runner
-# keeps its promises without a VM. Every darwinVmTests script must compile,
-# and TartMachine, a subclass of an internal class of nixpkgs' test driver,
-# is run in the build sandbox against a stub tart
-# (pkgs/by-name/darwin-vm-test/driver_check.py), so a nixpkgs bump that
-# changes the driver fails a pull request rather than a hand run.
+# keeps its promises without a VM. Every darwinVmTests script must compile.
+# TartMachine, a subclass of an internal class of nixpkgs' test driver, is run
+# in the build sandbox against a stub tart
+# (pkgs/by-name/darwin-vm-test/driver_check.py). A nixpkgs bump that changes
+# the driver therefore fails a pull request rather than a hand run.
 { lib, ... }:
 {
   perSystem =

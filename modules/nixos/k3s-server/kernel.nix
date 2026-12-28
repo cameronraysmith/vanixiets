@@ -12,10 +12,13 @@
     }:
     {
       config = lib.mkIf config.k3s-server.enable {
-        # Use latest kernel to test ARM64 BPF stack delivery fix (nix-2hd)
-        # Default 6.12 LTS has issue where packets sent to BPF "stack" never
-        # reach kernel (ifindex 0, flow 0x0 in cilium monitor). Testing if
-        # 6.18.x resolves this. Remove once root cause confirmed.
+        # Held back: not nixpkgs' default kernel, because on ARM64 with 6.12
+        # packets sent to the BPF "stack" never reached the kernel (ifindex 0,
+        # flow 0x0 in cilium monitor).
+        # Open: whether 6.18, the default now, has the fault. No result was
+        # recorded, and no host enables this module.
+        # Next: delete the module if it stays unused, else repeat the test with
+        # the default kernel and Cilium's bpf.enableTCX on.
         boot.kernelPackages = pkgs.linuxPackages_latest;
 
         # Kernel modules for container networking and CNI operation

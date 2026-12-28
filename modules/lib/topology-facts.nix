@@ -52,28 +52,8 @@
         # modules/nixos/kanidm.nix
         (https "kanidm" [ "accounts.scientistexperience.net" ])
         # modules/nixos/matrix.nix: the homeserver behind nginx, and its
-        # TURN relay and LiveKit SFU, which are opened by port: the relay's
-        # two ports on TCP and UDP with its UDP relay range, the SFU's
-        # signalling port and UDP media range.
+        # LiveKit SFU, whose signalling port and UDP media range are open.
         (https "matrix" [ "matrix.scientistexperience.net" ])
-        {
-          name = "coturn";
-          hostnames = [ ];
-          ports = [
-            3478
-            5349
-          ];
-          udpPorts = [
-            3478
-            5349
-          ];
-          udpPortRanges = [
-            {
-              from = 49152;
-              to = 49999;
-            }
-          ];
-        }
         {
           name = "livekit";
           hostnames = [ ];
@@ -122,6 +102,16 @@
       electrum.services = [ ];
       galena.services = [ ];
       scheelite.services = [ ];
+
+      # Not rented, and declared so that topologyPorts judges its firewall.
+      # clan-core's recommended defaults open multicast DNS on it.
+      pyrite.services = [
+        {
+          name = "multicast-dns";
+          hostnames = [ ];
+          udpPorts = [ 5353 ];
+        }
+      ];
     };
 
   # What a clan service role opens on every interface of each host holding
@@ -133,10 +123,8 @@
       tcp = [ 655 ];
       udp = [ 655 ];
     };
-    zerotier = {
-      tcp = [ 9993 ];
-      udp = [ 9993 ];
-    };
+    # UDP only: modules/nixos/zerotier-control-port.nix closes the TCP port.
+    zerotier.udp = [ 9993 ];
     tor.note = "sshd as an onion service; no port";
   };
 

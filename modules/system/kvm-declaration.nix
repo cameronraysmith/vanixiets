@@ -1,7 +1,7 @@
 # Per-host declaration of whether the machine can run KVM-accelerated builds.
 #
 # NixOS advertises "kvm" in nix.settings.system-features unconditionally
-# (nixos/modules/config/nix.nix, defaultSystemFeatures), which is right on real
+# (nixos/modules/config/nix.nix, defaultSystemFeatures). That is right on real
 # hardware and wrong on every cloud VM in this fleet: those have no /dev/kvm and
 # no nested virtualisation, so the scheduler routes a kvm-requiring derivation to
 # a host that then fails it. Evaluation cannot inspect the target machine's

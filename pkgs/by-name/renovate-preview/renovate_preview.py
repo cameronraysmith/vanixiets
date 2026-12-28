@@ -5,9 +5,9 @@ secrets/shared.yaml through sops) against the GitHub API first, since a bad toke
 lookups return no updates rather than fail; then runs Renovate. DRY_RUN "true" (the
 default) uses the local platform, which cannot write a branch, pull request or issue
 (renovate's lib/modules/platform/local/index.ts), and prints the summary table of its
-JSON log; with LOG_LEVEL set it streams Renovate's own log instead. Any other value runs
-against the real repository after the slug is typed at an interactive terminal. The
-cache is .direnv/renovate under the current directory.
+JSON log. With LOG_LEVEL set, this dry run streams Renovate's own log instead. Any other
+DRY_RUN value runs against the real repository after the slug is typed at an interactive
+terminal. The cache is .direnv/renovate under the current directory.
 
 summary LOG: prints the summary table of a Renovate JSON log.
 
@@ -163,7 +163,7 @@ def credential():
         )
         raise SystemExit(1)
     # A rejected credential must fail here, with its status, not as a warning
-    # buried in renovate's JSON output.
+    # that is easily missed in renovate's JSON output.
     status = output_of(
         [
             "curl",

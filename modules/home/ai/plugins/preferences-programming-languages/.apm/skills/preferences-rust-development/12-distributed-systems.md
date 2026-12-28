@@ -77,9 +77,11 @@ pub async fn handle<C, S, E, R, L: EventLog<C, E>>(
 
 A conflict decides again on the new history; it never saves the old decision again.
 An `append` that fails with a lost connection may still have been saved.
-So that a caller can repeat a command without applying it twice, give each command an id and insert one row for it, under a unique constraint of its own, in the transaction that saves its events.
-The id does not go under a unique constraint on the event rows, where the second event of the same command would violate it.
-Look the id up before deciding, and answer a known one with its stored result.
+So that a caller can repeat a command without applying it twice, give each command a key and insert one row for it, under a unique constraint of its own, in the transaction that saves its events.
+The row holds the caller, the operation, the key, a hash of the command and the stored result (`preferences-distributed-systems`, "The receiver's side").
+The key does not go under a unique constraint on the event rows, where the second event of the same command would violate it.
+Look the key up in every round of the loop, before deciding: answer a known one with its stored result, and refuse it when the hash differs.
+The look-up only saves work and gives the right answer; the constraint is what protects.
 A violation of this constraint means "already done", one of `UNIQUE (stream_id, version)` means "decide again"; tell them apart by the constraint's name, or a repeated command ends as `Contended` although it succeeded.
 
 Test the handler with two overlapping commands of which only one may succeed.
@@ -98,7 +100,8 @@ WHERE NOT EXISTS (SELECT 1 FROM events WHERE stream_id = $1 AND version >= $2);
 A conflict arrives in two forms, and both mean "roll back and decide again":
 
 - No row is inserted, because the other command had already committed.
-  That is no error in SQL, so the code checks after each statement that `rows_affected()` is 1, and rolls back at the first where it is not: when the command has a second event, its own statement can still succeed and would save half a decision.
+  That is no error in SQL, so the code checks after each statement that `rows_affected()` is 1, and rolls back at the first where it is not.
+  The code does so because, when the command has a second event, its own statement can still succeed and would save half a decision.
 - The unique constraint is violated, because the two transactions overlapped.
 
 ## Reactions and sagas
@@ -108,7 +111,7 @@ A conflict arrives in two forms, and both mean "roll back and decide again":
 - When such a loop retries, it retries the one command that met a conflict; running the whole chain again repeats commands that are already saved.
 - fmodel-rust's `EventSourcedOrchestratingAggregate` computes the events of the whole chain and hands them to one `save`, but the versions it fetched do not reach that save either.
 - **Retry a step that failed for a passing reason only if repeating it is harmless**: after a timeout it may already have happened.
-- When a step fails for good, undo every completed step in reverse order.
+- When a step's failure is final, undo every completed step in reverse order.
   A step whose outcome is unknown is settled first: ask, or repeat it with the same key, since a refund can otherwise arrive before the late charge.
   This holds for a validation error as well, once any step has completed.
 - A compensation can fail as well.

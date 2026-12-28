@@ -19,17 +19,15 @@ let
     "texlive"
     "stable-fallbacks"
     "shot-scraper"
-    "opentelemetry-collector"
     "nuenv"
     "nixos-facter"
-    "mactop"
     "gh-stack"
-    "clipboard-jh"
     "channels"
     "bitwarden-cli"
     "apm"
     "aeneas"
     "llm-agents"
+    "ntfy-sh"
   ];
   named = config.nixpkgsOverlaysByName;
   unordered = lib.subtractLists overlayOrder (lib.attrNames named);

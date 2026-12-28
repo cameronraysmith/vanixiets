@@ -22,7 +22,8 @@ A recipe's description is its doc comment, so change the recipe rather than this
 | `just drv-diff-rejudge` | `dir allow=""` | Re-judge a recorded drv-diff run against the current allow-lists without evaluating anything |
 | `just help` |  | Display help |
 | `just lint` |  | Lint nix files |
-| `just prose-gate` | `rev` | Judge the Markdown and comment lines one jj change adds or edits for stock phrases, with the gate as of origin/main |
+| `just prose-findings` | `commit` | Print every finding of the prose gate in the tree of a commit, and their number by area |
+| `just prose-gate` | `rev` | Judge the Markdown and comment lines one jj change adds or edits for stock phrases and long sentences, with the gate as of origin/main |
 | `just publish` | `+args` | Publish a jj change as a pull request, with the publish app as of origin/main |
 | `just rebuild-join` | `+args` | Restack a development join's chains onto main@origin and rebuild the join, with the app as of origin/main |
 | `just release` | `*args` | Release a built main commit, by default the newest proposed one, to every host that follows releases, at once: print what it adds, ask for yes, and sign it with the plugged-in steering key; the app runs as of origin/main |
@@ -179,6 +180,7 @@ Build, check, update and measure the flake: check, check-quick, update-package, 
 | `just nix update` |  | Update nix flake |
 | `just nix update-package` | `package version=""` | Update a package: realize-pin for a pinned package, its updateScript otherwise |
 | `just nix verify` |  | Verify system configuration builds after updates (run before activate) |
+| `just nix would-build` | `*args` | List what would really be built: the derivations no cache has that have a build step, longest first, with why and the last build's time; scripts, unpackings and downloads are only counted |
 
 ## nixidy
 

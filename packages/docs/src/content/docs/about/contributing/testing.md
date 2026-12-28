@@ -45,6 +45,15 @@ Run all checks (`just nix check` or `nix flake check`) before:
 
 For routine development iteration, `just check-fast` runs the same checks with faster feedback by evaluating and building them in parallel against a content-addressed cache.
 
+While you work on one thing, the best choice is usually the one check that covers it: `nix build .#checks.<system>.<name>`.
+
+### The commit hooks
+
+`just lint` runs the commit hooks over the whole tree: treefmt, a gitleaks scan of the staged changes, the comment gate and the prose gate.
+In a checkout that others use too, run `prek run --files <paths>` instead ([Working in a checkout](/about/contributing/working-in-a-checkout/)).
+`modules/formatting.nix` and `modules/prose-gate.nix` declare the hooks.
+The dev shell writes `.pre-commit-config.yaml` from them, so do not edit that file.
+
 ## Infrastructure testing
 
 Infrastructure tests validate the nix flake structure, machine configurations, and deployment safety.

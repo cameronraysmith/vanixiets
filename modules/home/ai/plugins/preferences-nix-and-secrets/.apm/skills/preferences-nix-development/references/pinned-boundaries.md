@@ -37,5 +37,5 @@ Re-recording without reading turns the gate into a check that cannot fail.
 ## What it cannot see
 
 The gate sees recorded text, option values and symbols.
-It misses upstream code that the derivation calls but neither compiles nor includes, a header from outside the recorded directories, and behaviour selected by an unrecorded option.
+It misses upstream code that the derivation calls but neither compiles nor includes, a header from outside the recorded directories, and behavior selected by an unrecorded option.
 Checks on the running system after deployment are what catches those, so they stay part of every upgrade.

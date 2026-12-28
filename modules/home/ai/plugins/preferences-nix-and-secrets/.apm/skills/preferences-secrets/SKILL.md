@@ -19,7 +19,8 @@ description: Secrets management practices for handling API keys, credentials, an
 - On NixOS, nix-darwin and home-manager, use sops-nix.
   Secrets are decrypted at activation, never during evaluation; pass services the `config.sops.secrets.<name>.path`, not the value.
 
-With sops-nix's home-manager defaults on a Mac, home-manager secrets live on a RAM disk under the account's `DARWIN_USER_TEMP_DIR` (`secrets.d`, linked from `~/.config/sops-nix/secrets`), which a restart erases; where a system LaunchDaemon recreates them at boot and each activation restarts the user's LaunchAgent, a dangling link there means neither has run since the restart.
+With sops-nix's home-manager defaults on a Mac, home-manager secrets live on a RAM disk under the account's `DARWIN_USER_TEMP_DIR` (`secrets.d`, linked from `~/.config/sops-nix/secrets`), which a restart erases.
+Where a system LaunchDaemon recreates these secrets at boot and each activation restarts the user's LaunchAgent, a dangling link there means neither has run since the restart.
 
 ## Who can decrypt
 

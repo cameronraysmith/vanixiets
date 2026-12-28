@@ -27,7 +27,7 @@ S1's store and collector, S2's dev-loop collection and S3's alert evaluator run 
 - `fleet-alert.timer` runs `fleet-alert.service` on magnetite every 60 s: it evaluates each alert rule against its own database, `fleet` or, for `PullRequestQueueWaitBurn`, `devloop`, posts a heartbeat to `fleet-heartbeat`, and posts alerts to `fleet-alerts`.
 - `fleet-deadman.timer` runs `fleet-deadman.service` on cinnabar every 5 min: it checks that anonymous publishing to `fleet-heartbeat` is refused, then raises `AlertEvaluatorSilent` when no heartbeat arrived in the last 10 min.
 - `ntfy-sh.service` on cinnabar serves `https://ntfy.vanixiets.internal` through caddy; only the `alerter` user may publish to `fleet-*` topics, every other topic stays open to anonymous publishing, and anyone on the mesh may subscribe.
-- `perses.service` on magnetite runs Perses 0.55.1 from `pkgs.perses-bin` on `127.0.0.1:8095`, behind the nginx vhost `obs.scientistexperience.net`; it logs people in through its own Kanidm client `perses`, reads the store as `perses` and serves the views committed under `modules/nixos/perses/resources/` (see "Reaching the dashboard").
+- `perses.service` on magnetite runs Perses from `pkgs.perses-bin` on `127.0.0.1:8095`, behind the nginx vhost `obs.scientistexperience.net`; it logs people in through its own Kanidm client `perses`, reads the store as `perses` and serves the views committed under `modules/nixos/perses/resources/` (see "Reaching the dashboard").
 - Every NixOS and darwin machine activated since S2 appends one line to `/var/log/deploy-record.jsonl` at each activation, which on NixOS includes the activation at boot; each collecting host's collector copies its own file.
 
 The store holds three databases.
@@ -401,7 +401,7 @@ In `zfs list`, a dataset's USED counts its data, its snapshots, its children and
 On magnetite on 2026-11-26 the pool was 304G with 167G allocated, 54%, while `zroot` showed USED 179G and AVAIL 117G: USED was higher by the 11G of `greptimedb`'s 12G reservation it had not written, and AVAIL was lower than the pool's 137G free by those 11G and the 9.5G of slop.
 A quota caps a dataset and reserves nothing, so datasets each under their quota can still fill the pool together, which only the pool rules see.
 Statfs on a mount also counts only the mounted dataset's own data, not its children or its snapshots, while its quota counts both.
-A container engine's ZFS driver puts every image layer and container in a child dataset, so on magnetite `zroot/root/docker` and `zroot/root/podman` can reach their quotas while their mounts read nearly empty, and a dataset's snapshots count against its quota the same way.
+A container engine's ZFS driver puts every image layer and container in a child dataset, so on magnetite `zroot/root/podman` can reach its quota while its mount reads nearly empty, and a dataset's snapshots count against its quota the same way.
 `ZfsDatasetQuotaFilling` therefore judges USED, which counts both, against the quota of each dataset whose quota is set locally, a handful per host: on magnetite on 2026-11-26 `nix`, `greptimedb`, `omnigraph` and `postgresql-dumps`, 12 series, and 18 once `docker` and `podman` have theirs.
 The OmniGraph view keeps reading `omnigraph-probe`'s `vanixiets_omnigraph_dataset_used_bytes` and `_quota_bytes`, which describe the dataset holding an omnigraph root whether or not it has a quota; on magnetite that dataset has one, so its USED and quota also appear in the quota panel under `dataset="zroot/root/omnigraph"`.
 

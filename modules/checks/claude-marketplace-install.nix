@@ -1,12 +1,12 @@
 # checks.x86_64-linux.claude-marketplace-install: Claude Code, offline and with
 # an isolated configuration directory, validates the committed
 # .claude-plugin/marketplace.json, adds the repository as a directory
-# marketplace, installs every entry, and compares each installed plugin's skill
-# names with the children of its group's .apm/skills.
+# marketplace, and installs every entry. The check compares each installed
+# plugin's skill names with the children of its group's .apm/skills.
 #
-# It fails when validation fails (a skills path without "./"), when an entry
-# does not install (a source naming a missing directory, which validation
-# passes), when a plugin's skills differ from its group's (an entry without
+# It fails when validation fails (a skills path without "./") or an entry does
+# not install (a source naming a missing directory, which validation passes). It
+# also fails when a plugin's skills differ from its group's (an entry without
 # `skills` installs with none), and when the skills installed are fewer or more
 # than the source tree's first-party skill directories (an entry missing from
 # the manifest). The entry shape is undocumented (world assumption A217,

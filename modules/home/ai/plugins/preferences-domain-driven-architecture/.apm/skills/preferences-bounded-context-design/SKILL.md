@@ -46,19 +46,24 @@ An anti-corruption layer is a set of functions from the other system's types to 
 Read as mathematics, the layer is a functor between the two models: it maps types and operations, and keeps their composition and relations.
 Because it may refuse a value, it is a functor into computations that can fail, not into our plain types.
 The use of this reading is a test: an order still belongs to the same customer after translation, and translating the result of an operation gives the same as performing it on the translated input.
+The second part is the law in `refinement-driven-development`, "Stored data", check 3, with the other system's value in place of the stored one.
 
 ## Data contracts
 
-A published language is a schema that belongs to the boundary and not to either side; each side translates between it and its own model.
+A data contract is a contract like any other: a vocabulary, what is assumed and what is guaranteed.
+Its vocabulary is the published language, a schema that belongs to the boundary and not to either side; each side translates between it and its own model.
+It assumes something of the consumer and the surroundings, such as how often the data is read, and guarantees something about the data, such as its units, which values may be missing and how old it may be.
+A new version may take the place of the old one when it assumes no more and guarantees no less, which is the law of contracts (`preferences-theoretical-foundations`, `references/assume-guarantee-contracts.md`).
 
 - Write a data contract for the output of a context once it has two kinds of consumer, or one consumer in another context.
-- Check that the contract is valid and agrees with the tables behind it.
+- Check that the contract is valid and agrees with the tables behind it, and give each guarantee a check that can fail.
 - ODCS and ODPS are formats for publishing the contracts of a context's data and data products.
-  LinkML can hold the schema and generate Pydantic, SQL DDL, JSON Schema, protobuf and TypeScript from it.
+  LinkML is for a format that a partner needs and we do not write: it holds the schema and generates such formats, for example JSON Schema or protobuf, from it.
 - The table behind a contract keeps its one Arrow authority; `preferences-data-modeling` says how that schema may come about.
 - A published contract has a version.
   Before a field is removed, renamed or given another meaning, find its consumers and move them to the new version; removing the old one comes last.
-  Inside a context, where every user of a type changes with it, no compatibility is kept (`preferences-change-management`).
+  Inside a context, where every user of a type changes with it, the code keeps no compatibility (`preferences-change-management`).
+  Rows already stored do not change with the code: they are carried over and keep their meaning, as the law of evolution demands (`refinement-driven-development`, "Stored data", check 4).
 
 ## From canvas to modules
 
@@ -88,6 +93,6 @@ It is a picture of the dependencies in the specification, so change those first.
 One team owns a context, so that it can change the model without another team's agreement.
 Where the teams cannot change, record the boundary that was bent to fit them.
 
-## Neighbours
+## Neighbors
 
 `preferences-event-sourcing` has integration by events and process managers, and `preferences-distributed-systems` what changes when contexts run apart.

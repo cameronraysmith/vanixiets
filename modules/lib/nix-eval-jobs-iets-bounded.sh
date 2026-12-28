@@ -1,10 +1,10 @@
 # nix-eval-jobs over iets (flake.lib.mkNixEvalJobsIetsBounded): iets'
 # nix-eval-jobs with its worker count bounded by NIX_EVAL_JOBS_IETS_WORKERS
 # and, where set, its per-worker memory by NIX_EVAL_JOBS_IETS_MAX_MEMORY_SIZE
-# (MiB): each is the default when the caller gives none and the ceiling when
-# it asks for more. iets cannot bound a worker's memory on macOS
-# (--max-memory-size reads /proc), so there the worker count is the only
-# bound and the memory variable is unset. Every other argument is passed
+# (MiB). Each bound is the default when the caller gives no value and the
+# ceiling when the caller asks for more. iets cannot bound a worker's memory
+# on macOS (--max-memory-size reads /proc), so there the worker count is the
+# only bound and the memory variable is unset. Every other argument is passed
 # through.
 args=()
 workers=""

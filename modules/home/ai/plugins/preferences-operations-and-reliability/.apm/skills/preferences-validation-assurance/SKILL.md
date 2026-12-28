@@ -29,12 +29,19 @@ Ask of every test, before writing it and before trusting it: would it have faile
 A test fixes what the specification requires and nothing more; whatever the specification leaves open stays open for the implementor.
 
 Which kind of test fits a claim is decided by the table at Gate 1 of `atdd-outer-loop`.
-Where several kinds would be severe enough, take the one that leaves the implementation the most freedom, in this order: a type that makes the wrong state impossible, a law or property, a contract test between components, an integration test, an example with fixed values.
+Where several kinds would be severe enough, take the one that leaves the implementation the most freedom, in this order:
+
+1. a type that makes the wrong state impossible,
+2. a law or property,
+3. a contract test between components,
+4. an integration test,
+5. an example with fixed values.
+
 Severity comes first and freedom second.
 This is a guide for one claim and not a scale of maturity: that a user can finish a workflow needs an integration test, however many laws are tested.
 
 That the program meets its specification is one obligation.
-That the specification, together with how the world behaves, fulfils the requirement is another, and belongs to `preferences-requirements-engineering`.
+That the specification, together with how the world behaves, fulfills the requirement is another, and belongs to `preferences-requirements-engineering`.
 
 ## How far to verify a promise
 
@@ -58,7 +65,7 @@ Whether to go further, to a solver, a model checker or a proof, is decided for e
 | What tests cannot reach | Go to |
 |---|---|
 | An attacker, or a mistake nobody foresaw | Make it impossible by construction, or add a second, independent control. One planted fault caught proves little: an attacker picks another |
-| An order of events, a crash between steps, two machines | A model of the design in TLA+, or in Veil where the promise must hold without bounds (`design-model-checking`), and tests that force the bad order in the code |
+| An order of events, a crash between steps, two machines | A model of the design in Veil, checked within bounds, and proved there where the promise must hold without bounds (`design-model-checking`), and tests that force the bad order in the code |
 | Too many inputs to one pure function | A proof about the code itself, for Rust through Charon and Aeneas (`refinement-driven-development`), which cannot take concurrent or unsafe code |
 | Arithmetic limits, or unsafe Rust | A checker that reads the Rust directly, such as Kani, whose searches are usually bounded, or Verus |
 
@@ -73,6 +80,24 @@ Report each promise by its evidence:
 - **Tested:** a comparison with the code, seen to fail on a planted fault, with its inputs stated.
 - **Checked in the design only:** a model or a specification was proved or searched, within its bounds and assumptions. This never marks the promise as kept by the code; only a test or a proof of the code does, and until then an audit reports a finding for the code (`satisfaction-argument-audit`, gate one).
 - **Judged:** everything else.
+
+## Evidence for two parts together
+
+A claim about a whole often rests on two parts whose evidence is not a proof: each part is shown to hold with probability at least `p₁` or `p₂`, and that statement is itself trusted at a confidence `c₁` or `c₂`.
+The law of evidence (L11 in `refinement-driven-development`, `references/the-laws.md`) says how much is left for the whole: both parts hold with probability at least `p₁ + p₂ − 1`, with confidence at least `c₁ + c₂ − 1`, whatever data the two pieces of evidence share.
+If the pieces of evidence are independent, the confidence is at least `c₁ · c₂`, which is never lower; the bound on the probability stays the same.
+Two parts that each hold with probability 0.95 give at least 0.90 for both.
+If each of those statements is trusted at confidence 0.99, the one about both is trusted at 0.98 on shared data and at 0.9801 on independent data.
+A proof counts as 1 for exactly the statement proved, under its assumptions; what ties that statement to the running code is evidence of its own.
+The share of lines that tests cover, or the share of tests that pass, is no such probability.
+
+Both probabilities must be about the same distribution of inputs to the whole; a part tested on other inputs than the whole gives it has no `p` to add here.
+The law joins two parts that must both hold, and not two checks of the same part: more evidence for one part never lowers what is known about it.
+Record with each piece of evidence which data it used, because only evidence known to be independent may use the product.
+Independent here means that the data were drawn separately, not that somebody else wrote the test.
+The law does not say how the size of a numerical error grows over several steps; for that see `preferences-data-modeling`, "What no law settles".
+
+The bound on the probability and the product for independent evidence are those of Vin and others, "ScenicProver", 2025; the bound for shared data follows from the same union bound, applied to the confidences.
 
 ## Evidence quality dimensions
 
@@ -104,7 +129,14 @@ Judge a piece of evidence on five separate questions, and say which of them is w
 - `integration-verified` is worth more the more of the real environment the test includes.
   `preferences-nix-checks-architecture` §"Choosing among integration regulators" chooses between processes, containers and virtual machines.
 
-Demote a claim when a test that passed now fails, an interface it relies on or the specification changed, the environment or a dependency changed in a way the evidence did not cover, the evidence is too old for today's code, or the tests turn out to pass with a wrong implementation.
+Demote a claim when:
+
+- a test that passed now fails,
+- an interface it relies on or the specification changed,
+- the environment or a dependency changed in a way the evidence did not cover,
+- the evidence is too old for today's code, or
+- the tests turn out to pass with a wrong implementation.
+
 In code that changes, demotion and renewed promotion are normal; a claim that is never demoted is probably not being reassessed.
 
 ## Regression harness design

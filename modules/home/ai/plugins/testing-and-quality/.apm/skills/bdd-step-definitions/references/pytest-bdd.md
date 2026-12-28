@@ -91,11 +91,13 @@ There is no World object; state flows through pytest fixtures, and `target_fixtu
 
 `parsers.parse("{amount:d}")` gives typed capture, where `:d` yields an `int` argument; `parsers.re(...)` and `parsers.cfparse(...)` are the escape hatches, and a bare string such as `"no events are emitted"` is an exact match.
 
-Gherkin tags become pytest marks, so register them or a strict warning filter fails the run: one place is the packaged `conftest.py`, where `pytest_configure` calls `config.addinivalue_line("markers", ...)` for each tag, which keeps `filterwarnings = ["error"]` from turning an unregistered mark into a `PytestUnknownMarkWarning` failure, and lets `pytest -m req-decide-invariants` select by requirement.
+Gherkin tags become pytest marks, so register them or a strict warning filter fails the run.
+One place to register them is the packaged `conftest.py`, where `pytest_configure` calls `config.addinivalue_line("markers", ...)` for each tag, which keeps `filterwarnings = ["error"]` from turning an unregistered mark into a `PytestUnknownMarkWarning` failure, and lets `pytest -m req-decide-invariants` select by requirement.
 
-`pytest --generate-missing <feature>` scaffolds step stubs for any unbound step — the unbound-step half of the traceability guard — while the coverage half is a plain test module (`test_traceability.py`) that resolves the shipped features through `importlib.resources` and asserts every scenario carries one `@<spec>` tag plus a known `@req-<slug>` tag and every in-scope requirement is witnessed.
+`pytest --generate-missing <feature>` scaffolds step stubs for any unbound step: this is the unbound-step half of the traceability guard.
+The coverage half is a plain test module (`test_traceability.py`) that resolves the shipped features through `importlib.resources` and asserts every scenario carries one `@<spec>` tag plus a known `@req-<slug>` tag and every in-scope requirement is witnessed.
 
 ## Observable outcome here
 
-Each Then binds the returned `Result` — the public decider surface — and the two that name an outcome assert it against a hand-written literal (`Ok([Deposited(50)])`, `Error(Overdraft())`), an independent oracle that never recomputes `decide(...)`.
+Each Then binds the returned `Result` (the public decider surface), and the two that name an outcome assert it against a hand-written literal (`Ok([Deposited(50)])`, `Error(Overdraft())`), an independent oracle that never recomputes `decide(...)`.
 The full corpus of positive oracles and the labeled anti-patterns (the grade tautology, the clock private-state pierce, the shim smoke test, the weak `is_error()` that hides the domain reason) lives canonically in `bdd-gherkin-formulation/references/observable-outcome-discipline.md`.

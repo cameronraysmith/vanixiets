@@ -1,7 +1,7 @@
 # The omnigraph units' state directory /var/lib/omnigraph across the moves
 # a host makes between its generations and root stores, in one QEMU VM with
 # forced KVM (pyrite). systemd sets the directory up before every start
-# (setup_exec_directory, src/core/exec-invoke.c in systemd 262): a
+# (setup_exec_directory, src/core/exec-invoke.c in systemd 262). A
 # DynamicUser unit keeps it at /var/lib/private/omnigraph behind a symlink,
 # moving a plain directory there by rename(2), and a unit with a static user
 # moves such a private directory back. The omnigraph module runs every unit
@@ -36,21 +36,23 @@
 #      of that deploy);
 #   4. the runbook's preparation of a local root from that state (stop,
 #      remove the symlink and the private directory, mount the dataset,
-#      root-owned) and a switch to `local`: systemd hands the dataset to
+#      root-owned) and a switch to `local`. Then systemd hands the dataset to
 #      `omnigraph`, the bootstrap and seed run on it, and it serves;
 #   5. a switch back to `r2` with the dataset still mounted at
 #      /var/lib/omnigraph: every unit starts and serves from the bucket;
 #   6. a switch to the earlier generation with the dataset still mounted
 #      fails the units' start at the state directory step (EBUSY from
-#      rename(2) of a mountpoint), and once the dataset is unmounted, the
-#      runbook's step for rolling back past the static user, they start and
-#      serve.
+#      rename(2) of a mountpoint). Once the dataset is unmounted, which is the
+#      runbook's step for rolling back past the static user, the units start
+#      and serve.
 #
-# What it does not establish: R2 itself, the generation before the static
-# user exactly (a stand-in that differs from it only in the units' user;
-# activation removes the static user of a later generation, which this
-# test cannot do while switching specialisations), or the disko-declared
-# dataset magnetite mounts at boot.
+# What it does not establish:
+#   - R2 itself;
+#   - the generation before the static user exactly. `earlier` is a stand-in
+#     that differs from it only in the units' user. Activation removes the
+#     static user of a later generation, which this test cannot do while
+#     switching specialisations;
+#   - the disko-declared dataset magnetite mounts at boot.
 { self, ... }:
 {
   perSystem =

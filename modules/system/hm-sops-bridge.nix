@@ -24,10 +24,11 @@
 # its final ownership before any home-manager activation runs and the ordering relative
 # to home-manager is free. srvos would otherwise enable userborn, but its definition in
 # srvos nixos/common/default.nix is guarded by lib.mkIf over a condition that is false
-# whenever any user sets subUidRanges or autoSubUidGidRange, and nixpkgs
-# config/users-groups.nix sets autoSubUidGidRange = mkDefault true for every
-# isNormalUser; each host declares at least one. Removing the normal users, or setting
-# sops.useSystemdActivation, flips the fleet into systemd mode.
+# whenever any user sets subUidRanges or autoSubUidGidRange. That condition is false on
+# every NixOS host: nixpkgs config/users-groups.nix sets autoSubUidGidRange =
+# mkDefault true for every isNormalUser, and each host declares at least one. Removing
+# the normal users, or setting sops.useSystemdActivation, flips the fleet into systemd
+# mode.
 #
 # In systemd mode the ordering is no longer free: sops-nix gives
 # sops-install-secrets.service requiredBy/before sysinit-reactivation.target, while
@@ -37,14 +38,15 @@
 # activation is therefore possible in that mode. It does not exist in ours today.
 #
 # The home view: every home-manager user of a host, bridged or not, gets the
-# home option
-# flake.modules.homeManager.secrets (modules/system/secrets.nix) set to the
-# host's `vanixiets.secrets` entries with a file that user owns, projected to
-# each file's delivered `path` and sops `placeholder`, never its contents. The
-# view is set from a shared home module keyed on `home.username`, because a
-# host-level definition of `home-manager.users` derived from that option's own
-# names would recurse. flake.modules.darwin.hm-sops-bridge carries only the
-# view; nixos.base and darwin.base import the two modules.
+# home option `vanixiets.secrets`, which flake.modules.homeManager.secrets
+# (modules/system/secrets.nix) declares. It is set to the host's
+# `vanixiets.secrets` entries with a file that user
+# owns, projected to each file's delivered `path` and sops `placeholder`,
+# never its contents. The view is set from a shared home module keyed on
+# `home.username`, because a host-level definition of `home-manager.users`
+# derived from that option's own names would recurse.
+# flake.modules.darwin.hm-sops-bridge carries only the view; nixos.base and
+# darwin.base import the two modules.
 #
 # The age-key bridge has no OpenSpec change and no ADR: its introducing commit
 # 5be53d720 carries a subject line and no body, so this header is its entire

@@ -230,11 +230,14 @@ in
       # whole cluster.
       declaredGraphCount = builtins.length (lib.attrNames (cfg.cluster.settings.graphs or { }));
 
-      # Fails the start job within seconds when the server process has
-      # already exited (any boot failure is fatal before the listener binds,
-      # and systemd otherwise waits on a running ExecStartPost for its whole
-      # budget) or when it serves fewer graphs than declared (no runtime
-      # registration, so that never improves without an apply and restart).
+      # Fails the start job within seconds when waiting cannot help:
+      # - the server process has already exited. Any boot failure is fatal
+      #   before the listener binds, and systemd otherwise waits on a running
+      #   ExecStartPost for its whole budget;
+      # - the server finished loading with a blocked graph, or serves fewer
+      #   graphs than declared. It opens graphs only at startup, so neither
+      #   improves without a restart, and missing graphs need an apply first;
+      # - /readyz answers with a body that is not a readiness report.
       readinessProbe = flakeLib.omnigraphReadinessProbe pkgs {
         url = "http://${bindTarget}";
         timeout = cfg.readinessTimeout;
@@ -372,9 +375,10 @@ in
           # The loads run one at a time, in graph id order. Every load is
           # written by the server over the same link to the store as its lease
           # heartbeat, and a store whose requests stall for seconds at a time
-          # would hold all of them in flight together; one after another keeps
-          # at most one commit beside the heartbeat, for a few seconds per
-          # small seed. Ordering only, so a failed load leaves the next to run.
+          # would hold all of them in flight together. Run one after another,
+          # the loads keep at most one commit beside the heartbeat, for a few
+          # seconds per small seed. Ordering only, so a failed load leaves the
+          # next to run.
           after = [
             "omnigraph-server.service"
             "network-online.target"
@@ -1359,18 +1363,18 @@ in
 
         # Every unit runs as this static user, on either store, never as a
         # DynamicUser. It owns a local root's files on disk, so a direct
-        # writer, a backup restore and every unit agree on their owner (a
-        # DynamicUser state directory is an id-mapped mount in systemd 262,
-        # which fails with a dataset mounted beneath it and leaves files owned
-        # by `nobody`). And it keeps the state directory a plain directory
-        # under both stores: a DynamicUser unit moves a plain
-        # /var/lib/omnigraph into /var/lib/private by rename(2), which a
-        # dataset mounted there refuses, so switching a host that served
-        # locally back to an object store would fail every unit
-        # (setup_exec_directory, src/core/exec-invoke.c). A unit started
-        # under DynamicUser before leaves the symlink to
-        # /var/lib/private/omnigraph, which systemd moves back at the static
-        # unit's first start.
+        # writer, a backup restore and every unit agree on their owner. A
+        # DynamicUser would break that: its state directory is an id-mapped
+        # mount in systemd 262, which fails with a dataset mounted beneath it
+        # and leaves files owned by `nobody`. The static user also keeps the
+        # state directory a plain directory under both stores. A DynamicUser
+        # unit moves a plain /var/lib/omnigraph into /var/lib/private by
+        # rename(2), which a dataset mounted there refuses. With a DynamicUser,
+        # switching a host that served locally back to an object store would
+        # therefore fail every unit (setup_exec_directory,
+        # src/core/exec-invoke.c). A unit started under DynamicUser before
+        # leaves the symlink to /var/lib/private/omnigraph, which systemd moves
+        # back at the static unit's first start.
         users.users.${cfg.user} = {
           isSystemUser = true;
           inherit (cfg) group;
@@ -1452,8 +1456,8 @@ in
           # systemd's start rate limiter is a tumbling window opened by the
           # first attempt in it, so the attempt that trips the limit is the
           # (burst + 1)th, arriving one whole burst of cycles in. Anything
-          # shorter — including systemd's 10s default, which is shorter than a
-          # single cycle here — reopens the window first and retries forever.
+          # shorter reopens the window first and retries forever; that includes
+          # systemd's 10s default, which is shorter than a single cycle here.
           # Sizing the window at (burst + 1) cycles leaves a full cycle of
           # margin even when every attempt burns its entire budget.
           unitConfig =

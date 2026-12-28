@@ -7,12 +7,14 @@
 # configuration reads. A path literal (`./some/file`) or `builtins.path` copies
 # only that file and stays stable across unrelated commits.
 #
-# The obligation is a module assertion: on every NixOS and darwin host, over
-# the host's own sops options and those of each home-manager user it embeds;
-# and on every standalone home built by flake.lib.mkHome and on the darwin
-# omnigent worker homes. The nixos-<host>, darwin-<host> and home-manager-<user>
-# checks, which evaluate each toplevel, fail on it, and so does a deploy. It
-# reads values the toplevel already forces, adding no evaluation.
+# The obligation is a module assertion. On every NixOS and darwin host it
+# judges the host's own sops options, and the sops options and file sources of
+# each home-manager user the host embeds. The assertion is also on every
+# standalone home built by flake.lib.mkHome and on the darwin omnigent worker
+# homes. The nixos-<host>,
+# darwin-<host> and home-manager-<user> checks, which evaluate each toplevel,
+# fail on it, and so does a deploy. It reads values the toplevel already
+# forces, adding no evaluation.
 #
 # It covers the consumer classes that have carried the source into a closure:
 # sops.defaultSopsFile, sops.secrets.<n>.sopsFile, and home.file,

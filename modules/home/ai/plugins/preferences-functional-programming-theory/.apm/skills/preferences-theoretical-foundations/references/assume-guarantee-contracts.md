@@ -1,8 +1,9 @@
 # Assume-guarantee contracts
 
 A contract `C = (A, G)` says what a component assumes of its environment and what it guarantees when the assumption holds.
+It also fixes the types of the vocabulary in which `A` and `G` are written; `refinement-driven-development` defines the three terms contract, realization and regulator.
 Contracts compose without asking how each guarantee was established, by a proof, a test or a review, so they say what a system guarantees whose parts are verified in different ways or not at all.
-The word has other meanings in neighbouring skills; `executable-specification-testing` lists them.
+The word has other meanings in neighboring skills; `executable-specification-testing` lists them.
 
 ## Write the guarantee so that it includes its condition
 
@@ -22,6 +23,7 @@ All three are for saturated contracts.
 `C′` refines `C` when it assumes no more and guarantees no less: `A ⇒ A′` and `G′ ⇒ G`.
 Then every component that satisfies `C′` can stand wherever `C` was asked for.
 Check both halves; a new version that guarantees more but also assumes more is not a replacement.
+The law of contracts (L2 in `refinement-driven-development`, `references/the-laws.md`) writes the second half as `A ∧ G′ ⇒ G`, so that it also fits contracts that are not saturated; for saturated ones, under `A ⇒ A′`, the two forms are the same statement.
 The symbol for refinement points in different directions in different texts, so write the word.
 
 **Parallel composition: what do the two guarantee together?**

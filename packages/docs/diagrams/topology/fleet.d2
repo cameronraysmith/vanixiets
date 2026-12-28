@@ -108,9 +108,6 @@ nixos: "NixOS hosts" {
     s_matrix: "matrix\\nmatrix.scientistexperience.net\\nport 80, 443" {
       style.fill: "#FFF4D6"
     }
-    s_coturn: "coturn\\nport 3478, 5349\\nudp 3478, 5349, 49152-49999" {
-      style.fill: "#FFF4D6"
-    }
     s_livekit: "livekit\\nport 7880\\nudp 50000-51000" {
       style.fill: "#FFF4D6"
     }
@@ -151,6 +148,9 @@ nixos: "NixOS hosts" {
     r_vanixiets_peer: "vanixiets/peer"
     r_wifi_default: "wifi/default"
     r_zerotier_peer: "zerotier/peer"
+    s_multicast_dns: "multicast-dns\\nudp 5353" {
+      style.fill: "#FFF4D6"
+    }
   }
   scheelite: "scheelite" {
     grid-columns: 2

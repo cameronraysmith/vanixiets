@@ -2,9 +2,10 @@
 # cinnabar's tuwunel starts (flake.lib.tuwunelServerNameGuard, defined in
 # modules/machines/nixos/cinnabar/matrix.nix). A homeserver's server name
 # cannot change on an existing database, so the guard moves the database
-# aside when the marker in the state directory names another server, or is
-# absent while the directory holds data (a database made before the marker
-# existed), and then writes the configured name into the marker.
+# aside when the marker in the state directory names another server. It does
+# the same when the marker is absent while the directory holds data (a database
+# made before the marker existed). The guard then writes the configured name
+# into the marker.
 #
 # The fixture mimics DynamicUser's layout: the guard is given the real
 # directory private/tuwunel, and a retired database must land beside it.

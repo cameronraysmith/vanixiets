@@ -4,12 +4,12 @@ sidebar:
   order: 2
 ---
 
-This page provides curated reading paths through the documentation organized by goal.
+This page gives selected reading paths through the documentation, organized by goal.
 Each path sequences documents to build understanding progressively, ensuring prerequisites appear before advanced material.
 Use these paths when you want a structured approach rather than browsing individual pages.
 
 To use this page effectively, first identify your goal from the path names below.
-The path overview diagram shows how paths relate, so you can see if foundational paths should be completed first.
+The path overview diagram shows how paths relate, so you can see if your path builds on others that should be completed first.
 Then follow the numbered document list in order, skipping items you already understand.
 
 ## Path overview
@@ -91,7 +91,7 @@ For users working with encrypted secrets and credentials.
 This path covers both operational procedures and the architectural decisions behind the secrets system.
 
 1. [Secrets Management](/guides/secrets-management/) - Operational guide
-2. [Secrets Setup](/tutorials/secrets-setup/) - Foundational understanding
+2. [Secrets Setup](/tutorials/secrets-setup/) - Understanding the foundations
 3. [Clan Integration](/concepts/clan-integration/) - Secrets architecture section
 4. [ADR-0011: SOPS secrets management](/development/architecture/adrs/0011-sops-secrets-management/) - Original sops-nix decision
 5. [ADR-0019: Clan-core orchestration](/development/architecture/adrs/0019-clan-core-orchestration/) - Clan vars migration context
@@ -177,7 +177,7 @@ This path follows the AMDiRE layer structure from context through requirements t
 ## Path 13: Decision archaeology
 
 For users wanting to understand why specific technical decisions were made.
-This path provides both chronological access and thematic clusters of related decisions.
+This path covers all decisions in chronological order and related decisions in thematic clusters.
 
 1. [ADRs Index](/development/architecture/adrs/) - All decisions chronologically
 2. Thematic ADR clusters:

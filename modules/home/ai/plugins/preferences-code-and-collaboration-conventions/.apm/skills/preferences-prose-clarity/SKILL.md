@@ -25,6 +25,8 @@ Where rules conflict, the one that saves this reader more work wins, and any of 
   An editor who can verify a name or a definition adds it, which is not a new claim; one who cannot says what is missing.
 - **Leave out what the reader said or already accepted**, and the story of how the text or the work came about.
   Write about the subject, not about the document, the page or the system that shows it.
+- **Introduce a thing by what it is for**, before you say what it is or how it works.
+  A reader who knows which problem a part serves can judge the rest.
 
 ## A text that asks for a decision or an action
 
@@ -61,6 +63,8 @@ Inside a running exchange, where the reader has the situation in front of them, 
 - **A figure, a quotation or a source stands in the text only as it was found**, never invented or filled in from memory.
 - **The text agrees with itself**: no recommendation goes past a limit it states.
 - **Certainty matches the evidence.** Keep a hedge that carries information ("n = 3", "not checked"), cut one that carries none, and never pile them up.
+- **Write American English** in prose, names, messages and pages: `license`, `color`, `behavior`, `canceled`, `organize`.
+  A quotation, a name that others own and a dated record keep their spelling, and so does an existing interface until it is renamed on purpose.
 
 ## What to take out
 
@@ -97,7 +101,7 @@ An answer.
 Do not: "I traced through the retry logic; timeouts might fall into a category that isn't fully covered, though it's hard to say."
 Do: "No: `fetch_with_backoff` retries only on 5xx, a timeout raises at once, and the caller in `sync.rs:112` does not catch it, so a slow network drops the sync silently."
 
-## Neighbours
+## Neighbors
 
-`preferences-documentation` has the structure of documents, `preferences-style-and-conventions` formatting, names and code comments.
+`preferences-documentation` has the structure of documents and the order in which a project's texts lead from its problem to its parts and back; `preferences-style-and-conventions` has formatting, names and code comments.
 Long-lived and binding texts, such as specifications and AGENTS.md files, get the check above from a reader without any context.

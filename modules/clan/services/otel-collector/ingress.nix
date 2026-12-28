@@ -115,11 +115,16 @@ in
             # receive from.
             connectors.forward = { };
 
-            connectors.routing.table = map (db: {
-              context = "resource";
-              condition = ''attributes["vanixiets.database"] == "${db}"'';
-              pipelines = [ "metrics/${db}" ];
-            }) databaseNames;
+            # A condition that errors refuses the batch, which its sender
+            # retries; the connector's default, ignore, would drop it.
+            connectors.routing = {
+              error_mode = "propagate";
+              table = map (db: {
+                context = "resource";
+                condition = ''attributes["vanixiets.database"] == "${db}"'';
+                pipelines = [ "metrics/${db}" ];
+              }) databaseNames;
+            };
 
             # `agent` also promotes the person an agent session ran for
             # (agent-session-telemetry design D4), which its emitters stamp on
@@ -272,18 +277,21 @@ in
 
         # The logs entry, wherever a logs route exists. `forward` only where
         # a local logs pipeline exports to it, the deploy record's, which
-        # needs the devloop route: since the agent-session pipelines left
+        # needs the devloop route. Since the agent-session pipelines left
         # this collector (agent-session-telemetry design D14), an ingress
-        # with the agent route alone has none, and the collector refuses a
-        # connector no pipeline exports to.
+        # with the agent route alone has no such pipeline, and the collector
+        # refuses a connector no pipeline exports to.
         (lib.mkIf (devloopLogs || agentLogs) {
-          settings.service.pipelines."logs/ingress" = {
-            receivers = lib.optional devloopLogs "forward" ++ [
-              "otlp/mesh"
-              "otlp/mesh-tincr"
-            ];
-            processors = [ "memory_limiter" ];
-            exporters = [ "routing/logs" ];
+          settings = {
+            connectors."routing/logs".error_mode = "propagate";
+            service.pipelines."logs/ingress" = {
+              receivers = lib.optional devloopLogs "forward" ++ [
+                "otlp/mesh"
+                "otlp/mesh-tincr"
+              ];
+              processors = [ "memory_limiter" ];
+              exporters = [ "routing/logs" ];
+            };
           };
         })
 

@@ -62,17 +62,18 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 - **WHEN** the canary, or any later comparison of the two evaluators on one commit, finds an attribute whose derivation, outputs or system differ, or an iets bump changes its parity target
 - **THEN** this assumption is void for that revision, and the `build-service-evaluator` requirement `A change of evaluator keeps every attribute's derivation and cache status` loses its discharge until the difference is explained or the build service reverts to the evaluator it replaced
 
-### Requirement: A153 — The collector's systemd receiver reports no unit memory, and the kernel reports each service's memory and zram's footprint
+### Requirement: A153 — The collector's systemd receiver reports memory for services alone, and the kernel reports each service's memory and zram's footprint
 
-It is true of the OpenTelemetry collector contrib 0.155.0, independent of what this fleet builds, that its `systemd` receiver reports no memory metric; and of magnetite's kernel that each service's cgroup reports its current and peak memory and that zram reports the data it holds and the memory it uses.
+It is true of otelcol-contrib 0.166.0, independent of what this fleet builds, that its `systemd` receiver reports memory for `.service` units and for no slice.
+It is true of magnetite's kernel that each service's cgroup reports its current and peak memory, and zram its data and the memory it uses.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL be treated as losing its discharge once this assumption's violation condition below is observed.
 
-**Evidence**: `open-telemetry/opentelemetry-collector-contrib` `receiver/systemdreceiver/metadata.yaml` at tag `v0.155.0` lists only `systemd.service.cpu.time` and `systemd.service.restarts` (`systemd.unit.state` aside); a later revision (`cd37ea9151`, 2026-10-15) adds `systemd.service.memory.usage` and `systemd.service.memory.usage.max`; magnetite's collector runs `opentelemetry-collector-contrib-0.155.0` and its store held no `systemd_service_memory_*` series on 2026-11-18; magnetite (kernel 6.18.60) exposes `memory.current` and `memory.peak` under `/sys/fs/cgroup/system.slice/<unit>/` for its running services and `/sys/block/zram0/mm_stat` (on 2026-11-18: 4,981,981,184 bytes of data in 552,349,696 bytes of memory).
+**Evidence**: for the receiver, `open-telemetry/opentelemetry-collector-contrib` at tag `v0.166.0`; for the kernel, magnetite (6.18.60) on 2026-11-18. `receiver/systemdreceiver/metadata.yaml` lists `systemd.service.memory.usage` and `systemd.service.memory.usage.max`, both on by default; at tag `v0.155.0` it had neither. `receiver/systemdreceiver/scraper.go:170` reads a cgroup only for a unit whose name ends in `.service`. `memory.current` and `memory.peak` stand under `/sys/fs/cgroup/system.slice/<unit>/` for its running services. `/sys/block/zram0/mm_stat` gave 4,981,981,184 bytes of data in 552,349,696 bytes of memory. This fleet keeps the probe and switches the receiver's two memory metrics off, because the probe also covers `system.slice` and `user.slice`.
 
-#### Scenario: The collector gains unit memory, or the kernel's files change
+#### Scenario: The collector reports slices, or the kernel's files change
 
-- **WHEN** a contrib bump brings `systemd.service.memory.usage` to magnetite's collector, or a kernel change removes or renames `memory.peak` or `mm_stat`'s fields
-- **THEN** this assumption is void, and the `build-service-evaluator` requirement `magnetite's memory budget is measured beside every evaluation` loses the discharge argument for the probe; with the receiver available, the probe's unit series are replaced by the receiver's
+- **WHEN** a contrib bump lets the `systemd` receiver report the memory of `system.slice` and `user.slice`, or a kernel change removes or renames `memory.peak` or `mm_stat`'s fields
+- **THEN** this assumption is void, and the `build-service-evaluator` requirement `magnetite's memory budget is measured beside every evaluation` loses the discharge argument for the probe; a receiver that reports the slices replaces the probe's unit series
 
 ## MODIFIED Requirements
 

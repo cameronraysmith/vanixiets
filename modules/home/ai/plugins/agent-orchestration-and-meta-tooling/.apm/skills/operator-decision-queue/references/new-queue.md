@@ -68,4 +68,5 @@ cp "logs/todo/$session.md" "logs/todo/$session/$(date +%Y%m%d-%H%M%S).md"
 
 The human marks in an editor open beside the session.
 It must reload an unmodified view when the file changes, and offer a comparison instead of saving over a version it has not loaded, as Tern does; with any other editor the human reloads before marking.
-In a rendered view they tick a checkbox or add a line, and do not type into a heading or an item's opening marker, where a keystroke can be saved as an escape such as `&#32;` that the inbox no longer matches.
+In a rendered view they tick a checkbox or add a line.
+In that view they do not type into a heading or an item's opening marker, where a keystroke can be saved as an escape such as `&#32;` that the inbox no longer matches.

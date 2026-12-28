@@ -123,11 +123,68 @@ class Matching(Library):
         self.assertEqual(code, 0)
         self.assertEqual(lines[0][3:], ["noyear", path])
 
-    def test_another_year_does_not_match(self):
-        self.add("Abara 2017 - Invented title with another year.pdf")
-        code, lines, stderr = self.find("Abara", "Invented title with another year", "2018")
-        self.assertEqual((code, lines), (1, []))
-        self.assertIn("Abara 2018", stderr)
+    def test_a_title_that_matches_one_year_off_is_a_candidate(self):
+        path = self.add("Budiu et al. 2022 - DBSP - Automatic incremental view maintenance for rich query languages.pdf")
+        code, lines, _ = self.find("Budiu", "DBSP automatic incremental view maintenance", "2023")
+        self.assertEqual((code, lines), (2, [["candidate", "1", "other", "2022", path]]))
+
+    def test_shared_words_are_a_candidate_where_the_title_does_not_begin_with_them(self):
+        path = self.add("Budiu et al. 2022 - DBSP - Automatic incremental view maintenance for rich query languages.pdf")
+        code, lines, _ = self.find("Budiu", "DBSP automatic incremental view maintenance")
+        self.assertEqual((code, lines), (0, [["main", "1", "other", "2022", path]]))
+        for title in ("Automatic incremental view maintenance", "DBSP incremental view maintenance"):
+            for year in (None, "2022", "2023"):
+                with self.subTest(title=title, year=year):
+                    code, lines, _ = self.find("Budiu", title, year)
+                    self.assertEqual((code, lines), (2, [["candidate", "1", "other", "2022", path]]))
+
+    def test_three_years_off_needs_every_word_of_the_title(self):
+        path = self.add("Abara 2017 - Invented title with another year.pdf")
+        self.add("Abara 2017 - Invented title with another ending.pdf")
+        code, lines, _ = self.find("Abara", "Invented title with another year", "2020")
+        self.assertEqual((code, lines), (2, [["candidate", "1", "other", "2017", path]]))
+
+    def test_a_near_miss_is_reported_one_year_off_and_not_two(self):
+        near = self.add("Tanaka 2018 - Alpha beta gamma delta epsilon.pdf")
+        self.add("Tanaka 2017 - Alpha beta gamma delta epsilon.pdf")
+        code, lines, stderr = self.find("Tanaka", "Alpha beta gamma iota kappa", "2019")
+        self.assertEqual((code, lines), (1, [["weak", "0.60", "2018", near]]))
+        self.assertIn("Tanaka 2019", stderr)
+
+    def test_a_file_of_the_right_year_replaces_a_candidate_of_the_next(self):
+        neighbour = self.add("Abara 2017 - Invented title with another year.pdf")
+        code, lines, _ = self.find("Abara", "Invented title with another year", "2018")
+        self.assertEqual((code, lines), (2, [["candidate", "1", "other", "2017", neighbour]]))
+        right = self.add("Abara 2018 - Invented title with another year.pdf")
+        code, lines, _ = self.find("Abara", "Invented title with another year", "2018")
+        self.assertEqual((code, lines), (0, [["main", "1", "other", "2018", right]]))
+
+    def test_candidates_of_the_right_year_come_first(self):
+        far = self.add("Abara 2014 - Invented title with another year.pdf")
+        neighbour = self.add("Abara 2017 - Invented title with another year.pdf")
+        right = self.add("Abara 2018 - On an invented title with another year.pdf")
+        code, lines, _ = self.find("Abara", "Invented title with another year", "2018")
+        self.assertEqual(code, 2)
+        self.assertEqual([line[-1] for line in lines], [right, neighbour, far])
+
+    def test_a_one_word_title_makes_no_candidates(self):
+        near = [self.add(f"Abara 2017 - {title}.pdf") for title in ("Invented oscillators", "Oscillators in tissue", "Synthetic oscillators")]
+        self.add("Abara 2014 - Noisy oscillators.pdf")
+        code, lines, _ = self.find("Abara", "Oscillators", "2018")
+        self.assertEqual((code, lines), (1, [["weak", "1.00", "2017", path] for path in near]))
+
+    def test_another_author_with_the_same_title_is_no_candidate(self):
+        path = self.add("Abara 2017 - Invented title with another year.pdf")
+        self.add("Bell and Abara 2017 - Invented title with another year.pdf")
+        self.add("Bell 2018 - Invented title with another year.pdf")
+        code, lines, _ = self.find("Abara", "Invented title with another year", "2018")
+        self.assertEqual((code, lines), (2, [["candidate", "1", "other", "2017", path]]))
+
+    def test_a_supplement_is_paired_with_a_candidate_of_another_year(self):
+        main = self.add("Ferro 2022 - Invented noise in transcription.pdf")
+        supplement = self.add("Ferro 2022 - Invented noise in transcription-supplement.pdf")
+        code, lines, _ = self.find("Ferro", "Invented noise in transcription", "2023")
+        self.assertEqual((code, lines), (2, [["candidate", "1", "other", "2022", main], ["supplement", main, supplement]]))
 
     def test_a_published_version_and_a_preprint_are_both_reported(self):
         preprint = self.add(

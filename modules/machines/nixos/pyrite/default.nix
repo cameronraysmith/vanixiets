@@ -199,7 +199,7 @@ in
       # Kept from base as a deliberate decision, not an inheritance (D6): the install
       # touches the pool from the installer environment under a different hostid, so
       # importing without force lands the machine's first boot in an emergency shell.
-      # The standing case is the same one — an unclean shutdown on a laptop would
+      # The standing case is the same one: an unclean shutdown on a laptop would
       # otherwise block boot until someone types zfs_force=1 at the console. Value
       # equals base's, so this restatement conflicts with nothing.
       boot.zfs.forceImportRoot = true;
@@ -208,18 +208,20 @@ in
       # createImportService gives zfs-import-zroot only
       # after = [ systemd-modules-load systemd-ask-password-console ] and no ordering on
       # cryptsetup of any kind, because it is written for pools whose vdevs are ordinary
-      # partitions; here the vdev is /dev/mapper/cryptroot, produced by
-      # systemd-cryptsetup@cryptroot.service. wants (not requires) so a wrong instance name
-      # degrades to the import script's own ~60s poll loop rather than failing the boot.
+      # partitions. Here the vdev is /dev/mapper/cryptroot, produced by
+      # systemd-cryptsetup@cryptroot.service, which `after` names. A wrong instance name
+      # there orders nothing, so the import falls back to its script's own ~60s poll loop
+      # rather than failing the boot. cryptsetup.target is wanted, not required.
       # The container is named cryptroot in disko.nix, which is what fixes this unit name.
+      #
       # boot.initrd.luks.fido2Support is deliberately NOT set: it selects the legacy
       # fido2luks path and luksroot.nix asserts systemd.enable -> !fido2Support, failing
       # eval. crypttabExtraOpts is deliberately NOT set either, and that is the
       # counterintuitive one, because token unlock works without it. An enrolled header is
       # read by the libcryptsetup token-plugin path (systemd 260.2
-      # src/cryptsetup/cryptsetup.c:2691) ahead of the unlock loop, and nixpkgs'
-      # relative-token-path.patch makes that plugin load resolve on the loader search
-      # path, where boot/systemd/fido2.nix:26-30 has already put it in the initrd. Setting
+      # src/cryptsetup/cryptsetup.c:2691) ahead of the unlock loop. nixpkgs'
+      # relative-token-path.patch makes that plugin load resolve on the loader search path,
+      # where boot/systemd/fido2.nix:26-30 has already put the plugin in the initrd. Setting
       # fido2-device=auto would instead route the unlock through determine_token_type
       # (:2551-2560) onto systemd's own FIDO2 path, which is not the path this machine's
       # token unlock and passphrase fallback were verified on. See D24 and D30 in the
@@ -273,7 +275,7 @@ in
       services.mbpfan.aggressive = false;
 
       # Held at "lock": suspend and resume work here (the units below), but suspend
-      # followed by a warm reboot does not — the warm reboot loses the Alpine Ridge
+      # followed by a warm reboot does not. The warm reboot loses the Alpine Ridge
       # Thunderbolt subtree, and dmesg carries "Unable to change power state from D3cold
       # to D0, device inaccessible" on pcieport 0000:00:1c.4 and the 05:0x.0 ports
       # after each resume. A lid close is the most common suspend trigger, so "suspend"
@@ -292,10 +294,11 @@ in
 
       # Bulk PCIe d3cold disable before every sleep (D21, generalized). A live test
       # confirmed the deep-S3 hang is a device under the Apple PCIe switch failing
-      # D3cold->D0 restore on resume: with the whole Alpine Ridge Thunderbolt switch
+      # D3cold->D0 restore on resume. With the whole Alpine Ridge Thunderbolt switch
       # (0000:04:00.0 and its 05:0x.0 bridges) plus the BCM4350 WiFi still at
-      # d3cold_allowed=1, resume wedged; bulk-disabling d3cold on every PCI device let it
-      # resume cleanly. Disabling only the NVMe endpoint (the prior form) was insufficient.
+      # d3cold_allowed=1, resume wedged; bulk-disabling d3cold on every PCI device let the
+      # machine resume cleanly. Disabling only the NVMe endpoint (the prior form) was
+      # insufficient.
       # Iterating the sysfs tree at suspend time (not a fixed address) covers all endpoints
       # and survives PCI renumbering. Best-effort: a node that rejects the write is logged
       # and skipped; the fail-closed guard below, not this unit, refuses an unsafe suspend.
@@ -463,9 +466,9 @@ in
         # (2026-11-16 trials). The BCM4350 that ACPI resets used to leave silent is reset
         # before the reboot by reboot-quiesce-radios instead.
         [ "reboot=acpi" ]
-        # Resume from deep (S3) re-enables the non-boot CPUs one at a time, and onlining
-        # core 1 (CPUs 1 and 3) took 0.5-6 s on every resume and up to 761 s on some, with
-        # the displays, network and userspace still down, so a resume looked like a machine
+        # Resume from deep (S3) re-enables the non-boot CPUs one at a time. Onlining
+        # core 1 (CPUs 1 and 3) took 0.5-6 s on every resume and up to 761 s on some. The
+        # displays, network and userspace were still down then, so a resume looked like a machine
         # that would not wake (boot-clock power:suspend_resume traces, 2026-11-15; the
         # preemption model made no difference). s2idle takes no CPU offline: 8/8 cycles
         # resumed in 63 s. The pre-fix s2idle failure in the archived design (D22) predates
@@ -541,21 +544,20 @@ in
       security.pam.services.dankshell = { };
       services.displayManager.defaultSession = null;
       # Nothing on this machine suspends itself on idle. Resume from suspend fails in roughly
-      # one cycle in five — 7 failures against 30 successes across 14 boots — with no
-      # identified signature: the last journal line before a failure is byte-identical to the
-      # last line before a success (logs/pyrite-resume-failure-diagnosis.md §0, §1.3, §4.4).
-      # disable-lid-wakeup above leaves the power button as the machine's only wake source
-      # (ibid. §5.2), so any failed unattended resume costs a physical trip. This is harm
+      # one cycle in five (7 failures against 30 successes across 14 boots). The failures have
+      # no identified signature: the last journal line before a failure is byte-identical to the
+      # last line before a success. disable-lid-wakeup above leaves the power button as the
+      # machine's only wake source, so any failed unattended resume costs a physical trip. This is harm
       # reduction, not a fix: manual suspend stays available and still carries the risk.
+      #
       # Both halves of each pair are set, and the -type key is the durable one. In
       # gnome-settings-daemon's idle_configure() the watch registration is nested as
       # `if (timeout_sleep != 0) { ... if (action_type != GSD_POWER_ACTION_NOTHING) { ... } }`
-      # (verified at tag 50.1, plugins/power/gsd-power-manager.c:2102 and :2105), so a 0
+      # (verified at tag 50.1, plugins/power/gsd-power-manager.c:2102 and :2105). So a 0
       # timeout and a "nothing" type each independently stop the idle watch from ever being
       # registered; neither merely declines to fire an already-armed watch. The -type keys are
       # kept because they still hold if a nonzero timeout is later written back into the user
-      # database, which is exactly what GNOME Settings did on 2026-09-08
-      # (logs/pyrite-graphical-session-idle-evidence.md §5). idle-delay stays 1800: the panel
+      # database, as GNOME Settings has done on this machine. idle-delay stays 1800: the panel
       # must still blank and lock at 30 minutes; only suspend is disabled.
       # gsd-media-keys intercepts the power key with a block inhibitor, bypassing
       # logind's HandlePowerKey; GNOME needs its own power-button-action = "nothing".
@@ -564,11 +566,11 @@ in
       # out the matching GNOME Settings controls, and a change made there has to win over
       # what is set here. The generated /etc/dconf/profile/user lists user-db:user ahead of
       # the file-db, which is what makes it win. Every integer carries the constructor for
-      # its schema type — "u" for idle-delay, "i" for the sleep timeouts — because
-      # lib.gvariant.mkValue refuses to infer a width from a bare Nix integer and throws
-      # during the keyfile generation rather than at the option's type check. The -type keys
-      # are enum-typed (enum="org.gnome.settings-daemon.GsdPowerActionType", schema default
-      # 'suspend'), so they serialize as GVariant strings and take bare Nix strings; the
+      # its schema type ("u" for idle-delay, "i" for the sleep timeouts), because
+      # lib.gvariant.mkValue refuses to infer a width from a bare Nix integer. Given one, it
+      # throws during the keyfile generation rather than at the option's type check. The -type
+      # keys are enum-typed (enum="org.gnome.settings-daemon.GsdPowerActionType", schema default
+      # 'suspend'), so they serialize as GVariant strings and take bare Nix strings. The
       # compiled keyfile reads sleep-inactive-ac-type='nothing' (verified by reading the
       # generated keyfile out of the store, not from the source).
       programs.dconf.profiles.user.databases = [
@@ -591,9 +593,9 @@ in
 
       # Encrypted-root administration tools, in the closure rather than fetched on demand.
       # The reinstall is the deploy, so a tool absent here is absent on the machine that
-      # comes back, and every post-install check (sgdisk -p, cryptsetup luksDump, the
-      # luksUUID discriminator, the systemd-cryptenroll readback) plus the recurring
-      # `cryptsetup luksHeaderBackup | age -r` lifecycle runs on pyrite itself, whose only
+      # comes back. Every post-install check (sgdisk -p, cryptsetup luksDump, the
+      # luksUUID discriminator, the systemd-cryptenroll readback) and the recurring
+      # `cryptsetup luksHeaderBackup | age -r` lifecycle run on pyrite itself, whose only
       # NIC is the WiFi the install can plausibly have broken. libfido2 supplies
       # fido2-token for identifying the seated token; yubikey-manager is deliberately
       # omitted, since its distinct capabilities (serial, FIDO PIN retries) are vendor
@@ -620,7 +622,7 @@ in
       # the key as a PIN and spends one of its PIN attempts. login (which greetd
       # substacks, so the greeter and the text console) must stay password-only:
       # pam_gnome_keyring there hands whatever was typed to the keyring daemon as the
-      # login password, and after a login that succeeded on the key that text is not the
+      # login password. After a login that succeeded on the key, that text is not the
       # password, so the daemon offers to re-encrypt the login keyring with it. The global
       # u2f switch stays off so no other service gains a key login.
       security.pam.u2f.settings = {
@@ -661,7 +663,7 @@ in
       # nix-daemon and its trusted-user grant come from the nix-builders clan
       # service (modules/clan/inventory/services/nix-builders.nix).
 
-      # Local build concurrency, pyrite's view of ITSELF — distinct from the
+      # Local build concurrency, pyrite's view of ITSELF, distinct from the
       # nix-builders maxJobs = 1, which is how many jobs stibnite
       # dispatches TO this machine. Without these two settings the daemon runs
       # nix's defaults, max-jobs = auto (4 here) and cores = 0 (every thread per
@@ -677,7 +679,7 @@ in
       # the thread count in machines/pyrite/facter.json rather than against
       # these literals, so a retune stays legal and an oversubscription does not.
       #
-      # Measured, not inferred (logs/pyrite-nix-concurrency-report.md): one
+      # Measured, not inferred: one
       # fixed workload of eight from-source builds (re2, fmt, capnproto,
       # ripgrep, fd, hyperfine, yaml-cpp, jq, each salted so nothing
       # substitutes) run at six (max-jobs, cores) points on this machine,
@@ -692,7 +694,7 @@ in
       #
       # No run swapped a page and no run produced an OOM kill. Parallelism is
       # worth one step and no more: 1125 -> 981 s is 13% for the first extra
-      # job. Beyond that the points are NOT flat — 6 x 2 at 1094 s is 15% slower
+      # job. Beyond that the points are NOT flat: 6 x 2 at 1094 s is 15% slower
       # than 2 x 4 at 954 s (1094/954 = 1.147). The default is not faster than
       # 2 x 2 (985 against 981 s) and costs peak load 15.4 against 4.4 and
       # 2.2 GiB of memory low-water (4117 against 6361 MiB). The 27 s (2.8%)
@@ -702,33 +704,37 @@ in
       # Why there is a ceiling at all, stated at the strength the evidence
       # supports. A synthetic allocator probe (N processes x G GiB, touched
       # continuously) with COMPRESSIBLE fill absorbed 6 x 3 = 18 GiB of demand
-      # on a 15.5 GiB box with no OOM and stayed responsive throughout, because
-      # zram compressed those pages 6729/188 = 36:1. The same probe writing
-      # per-page-random data compressed 13417/12731 = 1.05:1 — swapping freed
-      # nothing — and the machine livelocked and left the network. It did not
-      # come back on its own. The kernel OOM killer never fired: journalctl -k
-      # -b -1 matching killed process|out of memory|oom-kill|oom_reaper returns
-      # ZERO lines. The userspace safeguards did not save it either, though both
+      # on a 15.5 GiB box with no OOM and stayed responsive throughout. The box
+      # could do this because zram compressed those pages 6729/188 = 36:1. The
+      # same probe writing per-page-random data compressed 13417/12731 = 1.05:1,
+      # so swapping freed nothing, and the machine livelocked and left the
+      # network. It did not come back on its own.
+      #
+      # The kernel OOM killer never fired: journalctl -k -b -1 matching killed
+      # process|out of memory|oom-kill|oom_reaper returns ZERO lines. The
+      # userspace safeguards did not save the machine either, though both
       # were armed (oom_score_adj = 1000 on every allocator, plus a sampler set
-      # to kill the probe above 11 GiB of swap), and the sampler's own cadence
+      # to kill the probe above 11 GiB of swap). The sampler's own cadence
       # shows why: 30-odd samples per compressible run against 4 and 3 for the
       # two incompressible ones, with a 247 s gap between consecutive samples of
       # a 2 s loop. Userspace, safeguards included, was not being scheduled. The
       # operator rebooted the machine; boot -1 ends in a clean deliberate reboot
-      # at 17:51, filesystems synced, not a self-heal. So past the memory edge
-      # this hardware does not degrade gracefully, and 15.5 GiB of zram is
-      # headroom in proportion to the workload's compressibility, nothing more.
-      # That probe is adversarial and is NOT a model of a nix build — the worst
-      # of the six build points still had 3.5 GiB of MemAvailable left — but it
-      # is why raising max-jobs is a re-measurement rather than an edit.
+      # at 17:51, filesystems synced, not a self-heal.
+      #
+      # So past the memory edge this hardware does not degrade gracefully, and
+      # 15.5 GiB of zram is headroom in proportion to the workload's
+      # compressibility, nothing more.
+      # The allocator probe is adversarial and is NOT a model of a nix build: the
+      # worst of the six build points still had 3.5 GiB of MemAvailable left. But
+      # the probe is why raising max-jobs is a re-measurement rather than an edit.
       #
       # Revisit if the machine is re-RAMed or replaced, or if the workload
       # shifts to derivations with much larger link peaks than these (LLVM,
       # chromium, LTO-heavy Rust): the binding constraint is memory per
-      # concurrent job, not CPU. ARC is deliberately left unbounded here — under
+      # concurrent job, not CPU. ARC is deliberately left unbounded here: under
       # pressure it fell from ~5.5 GiB to 348 MiB, below its own c_min of
-      # ~0.5 GiB, and was never the thing that ran the machine out of memory;
-      # bounding c_max for the KVM guests is a separate change with its own
+      # ~0.5 GiB, and was never the thing that ran the machine out of memory.
+      # Bounding c_max for the KVM guests is a separate change with its own
       # measurement.
       nix.settings = {
         max-jobs = 2;

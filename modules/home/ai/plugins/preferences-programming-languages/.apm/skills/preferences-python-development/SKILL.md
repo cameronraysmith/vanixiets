@@ -10,7 +10,7 @@ description: Python development conventions including type safety with basedpyri
 In new work, domain rules live in Rust, and Python has two jobs:
 
 - **A thin layer over a Rust core**, which offers it to people who work in Python and to PyPI.
-- **The common interface for modelling**, with JAX and BayesFlow in Python and simulations that Julia does well called from it.
+- **The common interface for modeling**, with JAX and BayesFlow in Python and simulations that Julia does well called from it.
   Python arranges the steps, and each language does its own part.
 
 A project that is Python by design stays Python, and the rest of this page applies to it.

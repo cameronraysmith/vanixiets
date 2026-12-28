@@ -1,9 +1,10 @@
-# checks.x86_64-linux.vm-test-forbidden-options: flake.lib.vmTestForbiddenOptions,
-# through which modules/vm-tests/default.nix fails the evaluation of a runtime
-# test, names nothing for a test with the framework's defaults and names each
-# of skipLint, skipTypeCheck, enableDebugHook and sshBackdoor.enable when a
-# test sets it. The debug hook turns the backdoor on by default, so a test
-# setting it is named for both. Evaluation only: no test is built.
+# checks.x86_64-linux.vm-test-forbidden-options: flake.lib.vmTestForbiddenOptions
+# names nothing for a test with the framework's defaults and names each of
+# skipLint, skipTypeCheck, enableDebugHook and sshBackdoor.enable when a test
+# sets it. The debug hook turns the backdoor on by default, so a test setting it
+# is named for both. modules/vm-tests/default.nix uses vmTestForbiddenOptions to
+# fail the evaluation of a runtime test that sets any of the four options.
+# Evaluation only: no test is built.
 { self, lib, ... }:
 {
   perSystem =

@@ -8,8 +8,9 @@
 # off.
 #
 # This program separates the two cases with an initialization marker kept
-# outside the root, so it survives loss of the root: strip trailing slashes
-# from the storage URI, split it into parent and basename, and the marker is
+# outside the root, so the marker survives loss of the root. To name the
+# marker, strip trailing slashes from the storage URI and split it into parent
+# and basename; the marker is
 # `<parent>/_omnigraph-markers/<basename>.initialized`
 # (s3://sciexp/omnigraph/clusters/cookbooks-f17 ->
 # s3://sciexp/omnigraph/clusters/_omnigraph-markers/cookbooks-f17.initialized).
@@ -21,13 +22,13 @@
 # state, and fails with the single diagnostic `state_missing` when it does not;
 # any other outcome is an error:
 #
-#   state found,  marker present  no-op
-#   state found,  marker absent   write the marker (adopt the existing root)
-#   state absent, marker absent   create a local root's directory if it is
-#                                 missing (never for s3://), write a
-#                                 seed-pending marker per seeded graph, run
-#                                 applyProgram, then write the marker
-#   state absent, marker present  refuse: the root was lost; never apply
+#     state found,  marker present  no-op
+#     state found,  marker absent   write the marker (adopt the existing root)
+#     state absent, marker absent   create a local root's directory if it is
+#                                   missing (never for s3://), write a
+#                                   seed-pending marker per seeded graph, run
+#                                   applyProgram, then write the marker
+#     state absent, marker present  refuse: the root was lost; never apply
 #
 # The first creation of a root can be cut off, by a reset of the host for
 # instance. What it leaves was never served: a ledger whose `result_revision`
@@ -41,7 +42,7 @@
 # the lock is not asked, so no direct writer may run on the root meanwhile.
 #
 # A failed status call, an unreadable marker or a failed apply exits 1
-# without writing the marker; systemd surfaces the failure, nothing retries.
+# without writing the marker; systemd reports the failure, nothing retries.
 #
 # Seed-pending markers. Each graph in `seededGraphs` gets
 # `<parent>/_omnigraph-markers/<basename>.<graph>.seed-pending`, written only
@@ -49,12 +50,12 @@
 # branch can stop leaves the marker beside a root that the seed load still
 # has to fill:
 #
-#   stop before the apply converges  no state, no marker: the next start
-#                                    takes this branch again and rewrites the
-#                                    pending marker
-#   stop after the apply converges,  state, no marker: the next start adopts
-#   before the marker is written     the root, and the pending marker written
-#                                    before the apply is still there
+#     stop before the apply converges  no state, no marker: the next start
+#                                      takes this branch again and rewrites the
+#                                      pending marker
+#     stop after the apply converges,  state, no marker: the next start adopts
+#     before the marker is written     the root, and the pending marker written
+#                                      before the apply is still there
 #
 # The adopt and no-op branches never write one, so a root initialized
 # earlier, or by hand, is never seeded. flake.lib.omnigraphSeed loads the seed
@@ -424,37 +425,38 @@ in
   # load is one graph commit, all or nothing, and `append` refuses an id that
   # already exists, so:
   #
-  #   marker absent                         exit 0, nothing sent
-  #   200 with an append commit             delete the marker, exit 0
-  #   409 key_conflict, effects none        the seed is already there (an
-  #                                         earlier attempt committed and its
-  #                                         answer was lost): delete the
-  #                                         marker, exit 0
-  #   a refusal with effects unknown, or    exit 1, keep the marker, and name
-  #   a `@card` violation                   the graph, the marker and the
-  #                                         command that clears it once a
-  #                                         person has checked the graph holds
-  #                                         its seed
-  #   anything else (another status, a      exit 1 and keep the marker; the
-  #   timeout, no connection, a marker      next start retries
-  #   that cannot be read)
+  #     marker absent                         exit 0, nothing sent
+  #     200 with an append commit             delete the marker, exit 0
+  #     409 key_conflict, effects none        the seed is already there (an
+  #                                           earlier attempt committed and its
+  #                                           answer was lost): delete the
+  #                                           marker, exit 0
+  #     a refusal with effects unknown, or    exit 1, keep the marker, and name
+  #     a `@card` violation                   the graph, the marker and the
+  #                                           command that clears it once a
+  #                                           person has checked the graph holds
+  #                                           its seed
+  #     anything else (another status, a      exit 1 and keep the marker; the
+  #     timeout, no connection, a marker      next start retries
+  #     that cannot be read)
   #
   # A replay meets key_conflict only when the server checks keys before
-  # anything else. omnigraph checks edge cardinality first: replaying a
-  # seed that writes edges under a `@card` maximum (at most one edge of a type
-  # per source, say) into a graph that already holds it is refused with
-  # `400 bad_request` and a `@card` violation, with effects `unknown` from
-  # 0.16.0 and `none` from 0.18.1, and the load API takes no idempotency key
-  # that would return the first result instead. The violation reads the same
-  # for a seed that breaks the maximum by itself, so it does not prove that
-  # the graph holds the seed. Such a seed's unit therefore stays
-  # failed after a committed load whose answer was lost, until a person checks
-  # the graph and clears the marker with the command the unit prints:
-  # `<this program> --clear-pending` run through `systemd-run` with the unit's
-  # storage environment, which deletes the marker and loads nothing. The
-  # request timeout keeps that case rare: 600 s, against requests to R2 that
-  # stall for 8 to 20 s (about 50 s under overload) and seed loads that take
-  # well under a second against a local root.
+  # anything else. omnigraph checks edge cardinality first, which matters for
+  # a seed that writes edges under a `@card` maximum (at most one edge of a
+  # type per source, say). Replaying such a seed into a graph that already
+  # holds it is refused with `400 bad_request` and a `@card` violation, with
+  # effects `unknown` from 0.16.0 and `none` from 0.18.1. The load API takes
+  # no idempotency key that would return the first result instead. The
+  # violation reads the same for a seed that breaks the maximum by itself, so
+  # it does not prove that the graph holds the seed. Such a seed's unit
+  # therefore stays failed after a committed load whose answer was lost, until
+  # a person checks the graph and clears the marker with the command the unit
+  # prints. That command is `<this program> --clear-pending`, run through
+  # `systemd-run` with the unit's storage environment; it deletes the marker
+  # and loads nothing. The request timeout keeps that case rare: 600 s,
+  # against requests to R2 that stall for 8 to 20 s (about 50 s under
+  # overload) and seed loads that take well under a second against a local
+  # root.
   #
   # Nothing here deletes, recreates or applies a graph or a root.
   flake.lib.omnigraphSeed =

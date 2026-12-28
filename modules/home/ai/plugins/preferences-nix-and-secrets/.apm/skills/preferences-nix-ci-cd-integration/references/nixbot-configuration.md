@@ -99,7 +99,7 @@ nixbot can serve GitHub, Gitea and GitLab at the same time; each is enabled sepa
 
 Anonymous visitors can read public projects.
 Private repositories and their builds are shown only to users who can access them on the forge, and `privateRepoViewers` extends that to users who log in through OIDC.
-Restarting or cancelling a build needs a login with write access to the repository, or being the author of the pull request.
+Restarting or canceling a build needs a login with write access to the repository, or being the author of the pull request.
 
 ## GitHub App configuration
 

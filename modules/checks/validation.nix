@@ -43,11 +43,11 @@
         resolved != { };
 
       # Reports why a parsed secret file is not sops-encrypted; prints
-      # nothing when it is. A file passes when it is a mapping with a
-      # top-level `sops` object whose `mac` is ENC[...], at least one value
-      # outside `sops` is ENC[...], and, unless the metadata declares partial
-      # encryption (encrypted_suffix, encrypted_regex, unencrypted_regex),
-      # every non-empty scalar outside `sops` is ENC[...] except under keys
+      # nothing when it is. A file passes only when it is a mapping with a
+      # top-level `sops` object whose `mac` is ENC[...], and at least one value
+      # outside `sops` is ENC[...]. Unless the metadata declares partial
+      # encryption (encrypted_suffix, encrypted_regex, unencrypted_regex), every
+      # non-empty scalar outside `sops` must also be ENC[...], except under keys
       # ending in `sops.unencrypted_suffix`.
       sopsEncryptedFilter = pkgs.writeText "sops-encrypted.jq" ''
         def isenc: type == "string" and startswith("ENC[");
@@ -98,7 +98,7 @@
         # (e.g. freeformType injecting keys) also fails the diff.
         home-module-exports =
           let
-            # Primary users only — aliases inherit their target's typed
+            # Primary users only: aliases inherit their target's typed
             # content slot via aliases-fold; they don't author their own
             # `contentPrivate`.
             primaryUsers = builtins.removeAttrs config.flake.users (

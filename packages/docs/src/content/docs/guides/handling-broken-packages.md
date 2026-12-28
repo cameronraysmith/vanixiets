@@ -203,7 +203,8 @@ Steps:
 # URL: https://github.com/upstream/packageName/pull/123.patch
 ```
 
-If the fix is a nixpkgs PR that changes the package expression rather than the package source, port the same change into the overlay's `overrideAttrs` instead of fetching the nixpkgs patch, which applies to the nixpkgs tree and not to the package source.
+If the fix is a nixpkgs PR that changes the package expression rather than the package source, port the same change into the overlay's `overrideAttrs`.
+Do not fetch the nixpkgs patch instead, because it applies to the nixpkgs tree and not to the package source.
 
 2. Create modules/nixpkgs/overlays/packageName.nix with the patch:
 

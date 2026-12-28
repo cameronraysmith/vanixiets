@@ -1,8 +1,8 @@
 # vmTests.<system>.cluster-<name>: the cluster on a server and one agent, taking
-# everything after its network and Flux from a Git branch; the parts' Chainsaw
-# tests against it; HTTPS requests from a third machine that is no node, for
-# GreptimeDB's page and Flux's; and an update of GreptimeDB, which is
-# greptimedb-renumbered first.
+# everything after its network and Flux from a Git branch. The test runs the
+# parts' Chainsaw tests against the cluster, and sends HTTPS requests for
+# GreptimeDB's page and Flux's from a third machine that is no node. It also
+# updates GreptimeDB, which is greptimedb-renumbered first.
 # Stand-ins: those of ../../test-repository.nix, and authority.nix.
 {
   config,

@@ -5,22 +5,26 @@
 #   the r2StorageAdaptiveGroups and r2OperationsAdaptiveGroups schema of
 #   cloudflare-docs src/content/docs/r2/platform/metrics-analytics.mdx, the
 #   query's shape validated against the live schema on 2026-11-20, at
-#   2026-11-20T15:00:00Z into exactly ./r2-usage/expected.prom: each
-#   bucket's latest storage sample and not an older one, idle-archive's
-#   sampled two hours before, exactly storageFreshSeconds, and kept;
-#   deleted-scratch's last sample 2 h 10 min old, so no storage series,
-#   and its operations kept with gone="true"; operations summed by pricing
-#   class from flake.lib.r2Usage.classes, every action type of the live
-#   period of 2026-11-20 among them, with ListBuckets under (account),
-#   DeleteObject and DeleteBucket as free, and DeleteObjects,
-#   GetBucketNotificationConfiguration and GetBucketSippyConfiguration,
-#   which the pricing page does not name, as unclassified; and the billing
-#   period Oct 23 - Nov 23.
-# - Five mutants must each change a named line of that file:
-#   unitConfusion reads the sizes as KiB, classMapping prices ListObjects
-#   as class B, bucketDropped keeps only the rows at the newest sample's
-#   time, which drops idle-archive, noFreshness widens the bound to the
-#   query's whole day, and deleteObjectsFree counts DeleteObjects as free.
+#   2026-11-20T15:00:00Z into exactly ./r2-usage/expected.prom. That file has:
+#   - each bucket's latest storage sample and not an older one;
+#     idle-archive's, sampled two hours before, exactly
+#     storageFreshSeconds, is kept;
+#   - no storage series for deleted-scratch, whose last sample is 2 h 10 min
+#     old, and its operations kept with gone="true";
+#   - operations summed by pricing class from flake.lib.r2Usage.classes,
+#     every action type of the live
+#     period of 2026-11-20 among them, with ListBuckets under (account),
+#     and DeleteObject and DeleteBucket as free. DeleteObjects,
+#     GetBucketNotificationConfiguration and GetBucketSippyConfiguration,
+#     which the pricing page does not name, are unclassified;
+#   - the billing period Oct 23 - Nov 23.
+# - Five mutants must each change a named line of ./r2-usage/expected.prom:
+#   - unitConfusion reads the sizes as KiB;
+#   - classMapping prices ListObjects as class B;
+#   - bucketDropped keeps only the rows at the newest sample's time, which
+#     drops idle-archive;
+#   - noFreshness widens the bound to the query's whole day;
+#   - deleteObjectsFree counts DeleteObjects as free.
 # - The judge of flake.lib.r2UsageObligations accepts the polling host, the
 #   host awaiting its token, and another host with the poller off; it finds
 #   exactly one problem in each mutant: notEnabled, awaitingButEnabled,
@@ -204,7 +208,7 @@ in
               pkgs.runCommand "r2-usage"
                 {
                   passthru = legs;
-                  meta.description = "the R2 usage poller formats a recorded GraphQL response and rejects three mutants; the poller's obligation judge; the dashboard's cost queries";
+                  meta.description = "the R2 usage poller formats a recorded GraphQL response and rejects five mutants; the poller's obligation judge; the dashboard's cost queries";
                 }
                 ''
                   ${lib.concatMapStrings (leg: "test -e ${leg}\n") (lib.attrValues legs)}

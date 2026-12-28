@@ -35,13 +35,13 @@ let
         #
         # nix-direnv 3.2.0 touches every flake-profile-* in the layout on a
         # cached load, the profile's .rc among them, and every shell or agent
-        # in the project watches that .rc: each load makes all the others
-        # reload at their next prompt, and their loads do the same to it, so
-        # `direnv: loading` repeats with no file changed (nix-community/
-        # nix-direnv#786). Upstream removed the refresh after 3.2.0 (94e4fe0);
-        # direnvrc is sourced after nix-direnv, so this definition replaces it.
-        # Delete it with the release that carries 94e4fe0 (deploy-stock-nix
-        # fails then).
+        # in the project watches that .rc. Each load therefore makes all the
+        # other shells and agents reload at their next prompt, and their loads
+        # do the same to it, so `direnv: loading` repeats with no file changed
+        # (nix-community/nix-direnv#786). Upstream removed the refresh after
+        # 3.2.0 (94e4fe0); direnvrc is sourced after nix-direnv, so this
+        # definition replaces it. Delete it with the release that carries
+        # 94e4fe0 (deploy-stock-nix fails then).
         stdlib = ''
           direnv_layout_dir() {
             local hash
@@ -61,7 +61,9 @@ let
               # in the format of whichever started it; keying the runtime dir
               # by shell too keeps fish and zsh in one project apart.
               patches = (old.patches or [ ]) ++ [ ./direnv-instant-per-shell-runtime-dir.patch ];
-              # blocking_envrc_calls_tmux hangs in the darwin nix sandbox under nixpkgs 26.05; no upstream fix or CI exists
+              # Held back: blocking_envrc_calls_tmux hung in the darwin sandbox with nixpkgs 26.05.
+              # Open: whether it still hangs; upstream has no fix and no CI on macOS.
+              # Next: one build on a Mac without the skip.
               checkFlags = (old.checkFlags or [ ]) ++ [
                 "--skip"
                 "blocking_envrc"

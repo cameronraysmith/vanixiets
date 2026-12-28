@@ -4,7 +4,7 @@
 # came from the cache; outputs built on the host another way then never
 # reached the cache. In every build, pull requests, pushes to the default
 # branch and to other branches (gitea-mq's batches) alike, the skipped
-# attributes' outputs, all of them, now go to every uploader in one batch; a
+# attributes' outputs, all of them, now go to every uploader in one batch. A
 # buildDependenciesOnly attribute publishes nothing, and built attributes
 # keep their own upload. Drives build_attributes with a fake orchestrator
 # and uploader; the database, which yields like real I/O, and the forge are

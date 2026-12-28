@@ -106,10 +106,10 @@ def settle(config):
 
 
 def failed_at_arm(config, watch_id):
-    """What fleet-converge-gate found when it armed this watcher: the system
-    the host ran under "running", the failed units under "units" (NixOS), the
-    stopped org.nixos.* jobs and their last exit statuses under "jobs"
-    (darwin); empty without a snapshot for this id."""
+    """What fleet-converge-gate found when it armed this watcher; empty without
+    a snapshot for this id. The system the host ran is under "running". The
+    failed units are under "units" (NixOS), the stopped org.nixos.* jobs and
+    their last exit statuses under "jobs" (darwin)."""
     try:
         with open(config["failedAtArm"]) as f:
             snapshot = json.load(f)
@@ -305,8 +305,8 @@ def restart_needed(config, closure, running, before):
     host still runs the system it ran when the watcher was armed, or None.
 
     comin compares the switch inhibitors of the running system and the
-    release, as switch-to-configuration does before a test or a switch, and
-    where one that both name differs it computes no operation for `test`: it
+    release, as switch-to-configuration does before a test or a switch. Where
+    one that both name differs, comin computes no operation for `test`: it
     activates nothing and records the deployment as done."""
     if config["class"] != "nixos" or running is None or before.get("running") != running:
         return None

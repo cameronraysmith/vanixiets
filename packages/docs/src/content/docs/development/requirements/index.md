@@ -13,12 +13,12 @@ The Requirements layer specifies what the system should do from a black-box pers
 This layer bridges the Context layer (problem space) and the System layer (solution space, when implemented).
 
 All requirements support the deferred module composition + clan architecture, which is now the current operational architecture.
-This documentation reflects the complete migration from nixos-unified, with all eight machines in the fleet operating under the new architecture.
+This documentation reflects the complete migration from nixos-unified, with every machine in the fleet operating under the new architecture.
 
 ## AMDiRE Requirements layer purpose
 
 According to the AMDiRE framework, the Requirements layer comprehends requirements on the system under consideration by taking a black-box view.
-This means specifying requirements from a user's perspective without constraining or even understanding the internal realization of the system.
+In this view, requirements are specified from a user's perspective without constraining or even understanding the internal realization of the system.
 
 **Key characteristics**:
 - **Black-box perspective**: What the system does, not how it does it
@@ -218,8 +218,7 @@ The Requirements layer serves as the contract between stakeholders (Context laye
 **Post-migration stability assessment**:
 1. Validate use cases functional (UC-*)
 2. Measure quality attributes (QR-*)
-3. Monitor risks materialization (R-*)
-4. Document issues encountered for future phases
+3. Document issues encountered for future phases
 
 ### For decision-making
 
@@ -241,13 +240,11 @@ The Requirements layer serves as the contract between stakeholders (Context laye
 
 - **During major changes**: Review before significant system modifications
 - **Routine**: Annual review or on significant change
-- **Continuous**: Update risks as status changes
 
 ### Update triggers
 
 - Discovery of new requirements (user needs, technical needs)
 - Change in constraints (upstream changes, platform updates)
-- Risk materialization or mitigation success
 - Quality requirement violations or achievements
 - Use case modifications (workflow changes)
 
@@ -312,29 +309,16 @@ Each layer provides different views appropriate for different stakeholders and p
 **References**:
 - AMDiRE paper: [arxiv.org/abs/1611.10024](https://arxiv.org/abs/1611.10024)
 
-## Document statistics
-
-- **System vision**: 239 lines (existing, not modified)
-- **Usage model**: 621 lines (7 detailed use cases)
-- **Functional hierarchy**: 819 lines (52 functions across 9 categories)
-- **Quality requirements**: 508 lines (8 quality attributes)
-- **Deployment requirements**: 726 lines (10 deployment scenarios)
-- **System constraints**: 634 lines (10 constraint categories)
-- **Index** (this document): Overview and navigation
-
-**Total**: ~3,500 lines of Requirements layer documentation
-
 ## Summary
 
-The Requirements layer provides a complete black-box specification of infra under the deferred module composition + clan architecture that is now operational across an eight-machine fleet.
+The Requirements layer provides a complete black-box specification of infra under the deferred module composition + clan architecture that is now operational across the fleet.
 
-**Key takeaways**:
+**Main points**:
 - Seven core use cases capture all major workflows
-- 52 user-visible functions organized by purpose
+- User-visible functions organized by purpose
 - Eight quality attributes define system excellence
 - Ten deployment scenarios cover all platforms
 - Ten constraints bound the design space
-- Ten risks identified with mitigation strategies (legacy migration risks now closed)
 - All requirements traceable to Context layer goals
 
 **Current focus**:

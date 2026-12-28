@@ -4,16 +4,16 @@
 # records (finding F34, design D7).
 #
 # A resolver file without a `flags` line inherits configd's global query
-# flags, which on a Mac with no IPv6 default route request A records only, and
-# getaddrinfo with AI_ADDRCONFIG then never asks for the AAAA records that
-# are the mesh zone's only records. configd reads the first `flags` line of
+# flags. On a Mac with no IPv6 default route those flags request A records
+# only, and getaddrinfo with AI_ADDRCONFIG then never asks for the AAAA records
+# that are the mesh zone's only records. configd reads the first `flags` line of
 # the file, case-insensitively, and its words replace those inherited flags
-# (configd-1405.100.8 dnsinfo/dnsinfo_flatfile.c:74,380-394,520-522), so the
-# judge below reads only that line and needs exactly the zone's words in it:
-# `aaaa` for the mesh zone, whose A question would otherwise stall
+# (configd-1405.100.8 dnsinfo/dnsinfo_flatfile.c:74,380-394,520-522). The judge
+# below therefore reads only that line and needs exactly the zone's words in it.
+# The words are `aaaa` for the mesh zone, whose A question would otherwise stall
 # getaddrinfo for 30 s when both resolvers are unreachable, even for names
-# /etc/hosts answers (modules/system/mesh-dns.nix); `a aaaa` for .zt, whose
-# service names have A records on ZeroTier's IPv4.
+# /etc/hosts answers (modules/system/mesh-dns.nix). They are `a aaaa` for .zt,
+# whose service names have A records on ZeroTier's IPv4.
 #
 # The host list is the darwin machines of clan.inventory (static data); the
 # rendered texts are evaluated only when this check is. The judge runs over

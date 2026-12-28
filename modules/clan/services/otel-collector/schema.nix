@@ -158,10 +158,10 @@
 
     # The units magnetite's memory budget reports (CAM-111 design D11), as
     # systemctl patterns: those running there on 2026-11-18 that hold memory
-    # or compete with nixbot's evaluations. The collector's systemd receiver
-    # reports no unit memory at contrib 0.155.0, so a probe reads systemd's
-    # MemoryCurrent and MemoryPeak instead; system.slice and user.slice are
-    # reported beside them as totals.
+    # or compete with nixbot's evaluations. A probe reads systemd's
+    # MemoryCurrent and MemoryPeak; the collector's systemd receiver has unit
+    # memory too since contrib 0.160.0, which agent.nix leaves off.
+    # system.slice and user.slice are reported beside them as totals.
     memoryBudgetUnits = [
       "nixbot.service"
       "nix-daemon.service"
@@ -172,10 +172,8 @@
       "niks3*.service"
       "nginx.service"
       "matrix-synapse.service"
-      "docker.service"
       "kanidm.service"
       "livekit.service"
-      "coturn.service"
       "perses.service"
       "opentelemetry-collector.service"
       "omnigent.service"
@@ -195,8 +193,8 @@
 
     # The collector's own telemetry kept from 127.0.0.1:8888 (design D4;
     # ADR-003 item 26): queue size and capacity, send and enqueue failures,
-    # receiver refusals. At contrib 0.155.0 the counters carry no `_total`
-    # suffix (read live on magnetite on 2026-10-29).
+    # receiver refusals. The counters carry no `_total` suffix (contrib
+    # 0.155.0 and 0.166.0).
     otelcolKeep = [
       "otelcol_exporter_queue_size"
       "otelcol_exporter_queue_capacity"

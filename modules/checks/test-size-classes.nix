@@ -1,16 +1,16 @@
 # checks.<system>.test-size-classes: every check on the pull-request gate and
-# every runtime test carries a declared size class, no entry is orphaned, no
-# check on the gate is enormous, and every large check records its reason
+# every runtime test carries a declared size class, and no entry is orphaned. No
+# check on the gate may be enormous, and every large check must record its reason
 # (openspec/changes/declare-test-size-classes design D5, regulator G4).
 #
 # The gate evaluates the checks of flake.lib.gatedSystems (modules/systems.nix),
 # the only systems the flake publishes checks for, so the check exists on
 # those systems and each compares its own system's check names with its
-# testSizes.checks entries. The x86_64-linux one also compares the vmTests
-# names of x86_64-linux and aarch64-linux with those systems'
-# testSizes.vmTests entries, and the aarch64-darwin one its vmTests names, and
-# the darwinVmTests names with testSizes.darwinVmTests; runtime tests stay off the gate, so an
-# enormous one is allowed.
+# testSizes.checks entries. The x86_64-linux check also compares the vmTests
+# names of x86_64-linux and aarch64-linux with those systems' testSizes.vmTests
+# entries. The aarch64-darwin check also compares its own system's vmTests and
+# darwinVmTests names with testSizes.vmTests and testSizes.darwinVmTests.
+# Runtime tests stay off the gate, so an enormous one is allowed.
 #
 # The findings are computed at evaluation from key sets and the literal
 # entries only, so evaluating the check forces no other check's or test's

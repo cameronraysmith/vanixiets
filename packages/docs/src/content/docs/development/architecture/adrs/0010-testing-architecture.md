@@ -11,7 +11,7 @@ Accepted
 Testing TypeScript applications requires choosing:
 
 **Unit/Component testing:**
-- **Jest** - most popular, slower, comprehensive mocking
+- **Jest** - most popular, slower, extensive mocking
 - **Vitest** - fast, Vite-native, Jest-compatible API
 - **Node test runner** - built-in, minimal features
 - **Mocha/Chai** - classic, more setup needed
@@ -50,7 +50,7 @@ Use **Vitest** for unit/component tests and **Playwright** for E2E tests with **
 ## Rationale
 
 ### Vitest choice
-- **Fast test execution** - significantly faster than Jest
+- **Fast test execution** - much faster than Jest
 - **Vite-native** - works seamlessly with Astro's Vite-based build
 - **Excellent TypeScript support** - no additional configuration needed
 - **Jest-compatible API** - familiar for developers coming from Jest
@@ -89,7 +89,7 @@ Use **Vitest** for unit/component tests and **Playwright** for E2E tests with **
 
 ## Consequences
 
-See [Testing](/about/contributing/testing/) for comprehensive implementation documentation.
+See [Testing](/about/contributing/testing/) for the full implementation documentation.
 
 **Development workflow:**
 ```bash

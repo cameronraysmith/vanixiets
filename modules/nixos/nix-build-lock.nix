@@ -1,5 +1,5 @@
 # nix-build-locked: the host's build lock and memory-pressure ceiling
-# (modules/lib/nix-build-lock.sh; its rules in modules/README.md §Evaluators).
+# (modules/lib/nix-build-lock.sh; its rules in README.md here, The build lock).
 # The lock files sit beside the evaluation lock in /etc/nix as tmpfiles `f`
 # lines at 0444 root: they keep their inodes across activations, no user can
 # truncate or replace them, and every user can flock a read-only descriptor.

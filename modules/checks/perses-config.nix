@@ -1,7 +1,7 @@
 # perses-config - the serving configuration is judged by one predicate.
 #
 # flake.lib.persesServingFailures (modules/nixos/perses.nix) is asserted over
-# magnetite's own values in the module; this check judges the predicate
+# magnetite's own values in the module. This check judges the predicate
 # itself without evaluating a NixOS configuration: a literal valid input,
 # written here independently of the module, must pass, and at least one
 # mutant per clause of design D10 must fail. Each mutant's name carries the

@@ -9,18 +9,23 @@
 # pyrite's series carry. A job's pid is never written (ADR-004:125). A
 # missing `last exit code` line is 0 after a jetsam idle exit, launchd's
 # routine reclaim of an idle job, and -1 otherwise, as for a job killed by a
-# signal. It also runs exactly `sysctl -n kern.memorystatus_vm_pressure_level`,
+# signal.
+#
+# The probe also runs exactly `sysctl -n kern.memorystatus_vm_pressure_level`,
 # `sysctl -n vm.swapusage` and `vm_stat`, and writes the memory pressure
 # level, swap-outs, compressor bytes and swap used, which the darwin memory
 # scraper does not report. launchctl's, sysctl's and vm_stat's text is not
 # API (launchctl(1)); a format change writes no series, which
-# RuleSignalMissing reports. It also runs exactly `launchctl print
-# system/org.nixos.nix-daemon` and `ps -A -o pid=,ppid=,etime=`, and writes
+# RuleSignalMissing reports.
+#
+# The probe also runs exactly `launchctl print system/org.nixos.nix-daemon`
+# and `ps -A -o pid=,ppid=,etime=`, and writes
 # nix_daemon_busy_worker_age_seconds into nix-daemon.prom
-# (flake.lib.nixDaemonWorkers), reading the daemon's pid but never writing
-# it. Each file is written to a
-# temporary name in the textfile directory and renamed, so node_exporter
-# never reads half a file. checks.x86_64-linux.otel-collector-darwin replaces
+# (flake.lib.nixDaemonWorkers), reading the daemon's pid but never writing it.
+#
+# Each file is written to a temporary name in the textfile directory and
+# renamed, so node_exporter never reads half a file.
+# checks.x86_64-linux.otel-collector-darwin replaces
 # each line marked `# mutant: <name>` and requires that mutant's case to fail.
 { config, lib, ... }:
 {

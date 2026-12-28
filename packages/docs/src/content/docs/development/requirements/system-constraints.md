@@ -27,10 +27,10 @@ Constraints are organized by category and include rationale, implications, and m
 - Cannot read files outside of flake directory (except via inputs)
 - Cannot access environment variables during evaluation
 - Time-based evaluation (builtins.currentTime) discouraged
+- Import-from-derivation (IFD) is not allowed: nixbot refuses it when it evaluates the checks, and `just check-ifd` refuses it locally
 
 **Exceptions**:
 - Flake inputs fetched before evaluation (locked in flake.lock)
-- Import-from-derivation (IFD) allows controlled purity breaks (discouraged)
 
 **Mitigation**:
 - All external resources declared as flake inputs
@@ -586,9 +586,9 @@ nix-store --query --tree $(nix eval --raw .#darwinConfigurations.<hostname>.conf
 
 **Deprecated**: nixos-unified removed from active use (November 2024)
 
-**Machine fleet** (8 total):
-- Darwin hosts (3): stibnite, rosegold, argentum; blackphos is a reserved name with no machine, its configuration kept as the template for the next MacBook
-- NixOS hosts (4): cinnabar (permanent VPS), electrum, galena, scheelite (ephemeral VPS)
+**Machine fleet** (`modules/lib/hosts.nix` is the authoritative list):
+- Darwin hosts: stibnite, rosegold, argentum; blackphos is a reserved name with no machine, its configuration kept as the template for the next MacBook
+- NixOS hosts: cinnabar and magnetite (permanent VPS), electrum, galena, scheelite (ephemeral VPS), pyrite (laptop)
 
 **Module organization**:
 - All modules follow deferred module composition (flake-parts modules with deferred evaluation)

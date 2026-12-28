@@ -175,10 +175,10 @@ class NixUpdateHasher(FixedOutputHasher):
     derivation with an empty `outputHash`, then replaces the current hash with
     it in the file it edits.  `--override-filename` points that edit at a
     scratch file holding only the current hash, which is read back.  The
-    scratch file lives in the repository's git directory, outside the working
-    tree: nix-update ends by running `git diff` on the edited file's directory
-    inside the repository and fails on a path outside it, while git status and
-    jj never see the git directory.
+    scratch file lives in the repository's git directory.  It is inside the
+    repository, because nix-update ends by running `git diff` on the edited
+    file's directory and fails on a path outside the repository.  It is outside
+    the working tree, so git status and jj never see it.
     """
 
     root: Path

@@ -251,9 +251,9 @@ export function decideEditWrite(input: EditWriteInput): PolicyDecision {
     }
     case "invalid":
       // Fail open. A probe this policy could not parse says nothing about
-      // whether the mutation is safe, and the two defects that made this arm
-      // fire in practice -- a jj release adding a Hint line, an agent whose
-      // edit tool carries no path field -- were both environmental. Refusing
+      // whether the mutation is safe. The two defects that made this arm fire
+      // in practice were both environmental: a jj release adding a Hint line,
+      // and an agent whose edit tool carries no path field. Refusing
       // on them cost every edit in the affected repositories and prevented no
       // unsafe write. The classification still carries its diagnostic so the
       // probe parsers stay observable to the policy check.
@@ -326,8 +326,8 @@ interface CurrentRecord {
   readonly changeId: string;
   readonly commitId: string;
   readonly conflicted: boolean;
-  // Validated as part of the probe's strict column shape — a non-boolean here
-  // makes the probe malformed — but deliberately never consulted by a decision:
+  // Validated as part of the probe's strict column shape, so a non-boolean here
+  // makes the probe malformed. It is deliberately never consulted by a decision:
   // neither @ nor @- may be required to be empty, and diamond health imposes no
   // working-copy-cleanliness requirement. Not dead code; dropping it would
   // loosen the template's shape check and invite the emptiness gate this policy
@@ -832,8 +832,8 @@ export function createEditWriteToolCallHandler(
     const path = parseToolInput(event.input);
     const target =
       path !== undefined && event.toolName === "write" ? writeTarget(path, context.cwd) : path;
-    // The one refusal that survives an unreadable request rather than an
-    // unrecoverable target: a tool call whose path this policy cannot read is a
+    // This is the one refusal that survives an unreadable request rather than an
+    // unrecoverable target. A tool call whose path this policy cannot read is a
     // call it cannot reason about at all, and letting it through would mean
     // permitting an unexamined mutation rather than an examined one.
     if (target === undefined) return { block: true, reason: MALFORMED_TOOL_INPUT_REASON };

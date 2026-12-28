@@ -1,8 +1,8 @@
 # vmTests.x86_64-linux.caddy-root-from-vars: a caddy whose storage is empty
 # serves ntfy under both its names, ntfy.zt (until ZeroTier's retirement) and
 # ntfy.<fleet domain>, under the root flake.modules.nixos.caddy-local-root
-# configures, and writes no root of its own; the control node "minting", the
-# same caddy without the module, mints a root where the restored node's
+# configures, and writes no root of its own. The control node "minting" is the
+# same caddy without the module: it mints a root where the restored node's
 # storage is probed for one, so the same client refuses it. The values
 # related are the root made here and the chain each caddy serves.
 # Containers: nothing here needs a kernel, boot or a VLAN topology.
@@ -24,13 +24,13 @@ in
       ...
     }:
     let
-      # The root is the same on every build, so its fingerprint is written
-      # here rather than read from the build at evaluation: the key's scalar
-      # is the sha256 of a fixed string, ECDSA signs with RFC 6979's
-      # deterministic nonce, and the serial and validity are fixed (RFC 5280
-      # 4.1.2.5's 99991231235959Z for no expiry). Were openssl to encode the
-      # root differently, the module's recorded-root check fails the node's
-      # build and prints the root's fingerprint.
+      # The root is the same on every build. The key's scalar is the sha256
+      # of a fixed string, ECDSA signs with RFC 6979's deterministic nonce,
+      # and the serial and validity are fixed (RFC 5280 4.1.2.5's
+      # 99991231235959Z for no expiry). The root's fingerprint is therefore
+      # written here rather than read from the build at evaluation. Were
+      # openssl to encode the root differently, the module's recorded-root
+      # check fails the node's build and prints the root's fingerprint.
       fingerprint = "34:B4:37:CE:5C:F2:7B:73:76:DD:33:68:AD:B5:D4:D2:CB:67:31:CF:DB:2D:0D:81:CA:AE:C9:C5:02:82:8D:ED";
       pki = pkgs.runCommand "caddy-root-from-vars-pki" { nativeBuildInputs = [ pkgs.openssl ]; } ''
         mkdir $out

@@ -1,7 +1,7 @@
 # checks.x86_64-linux.secret-rotation-entries-judge: the judge of the fleet
 # obligation secret-rotation-entries (modules/lib/secret-rotation/entries.nix)
 # accepts a host whose every generator is entered whole or by one of its
-# files, and finds exactly one problem when a generator has no entry, when
+# files. It finds exactly one problem when a generator has no entry, when
 # only a longer generator name is entered, and when a file of a longer
 # generator name is entered. The fixtures are literals, so no host is
 # evaluated here.

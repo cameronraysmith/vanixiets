@@ -10,7 +10,7 @@ You'll understand infrastructure provisioning with terranix, deployment orchestr
 
 ## What you will learn
 
-By the end of this tutorial, you will understand:
+After this tutorial, you will understand:
 
 - How terranix translates Nix expressions into Terraform configurations
 - The multi-cloud strategy for Hetzner and GCP deployments
@@ -52,11 +52,12 @@ This model enables:
 
 ### The NixOS fleet
 
-The infrastructure includes four NixOS machines across two cloud providers:
+The infrastructure includes a NixOS laptop, pyrite, and NixOS servers at two cloud providers; `modules/lib/hosts.nix` lists them all:
 
 **Hetzner Cloud:**
 - **cinnabar** - Zerotier controller, always-on coordinator (enabled by default)
 - **electrum** - Zerotier peer, secondary test VM (disabled by default in terranix)
+- **magnetite** - Zerotier peer, build infrastructure server (enabled by default)
 
 **Google Cloud Platform:**
 - **galena** - CPU-only compute node (e2-standard-8, toggle-controlled)
@@ -70,14 +71,15 @@ Cloud VMs cost money when running.
 The infrastructure uses toggle patterns to enable/disable machines:
 
 ```nix
-# In modules/terranix/hetzner.nix or gcp.nix
+# In modules/lib/cloud-machines.nix
 cinnabar.enabled = true;   # Always on - zerotier controller
 electrum.enabled = false;  # Disabled by default - enable when needed
 galena.enabled = false;    # Enable when needed
 scheelite.enabled = false; # Enable when GPU needed
 ```
 
-When `enabled = false`, terraform destroys the resource but preserves the configuration.
+When `enabled = false`, terraform destroys the cloud resources.
+The machine's NixOS configuration, its entry in the clan inventory and its disk layout stay in the repository.
 Enable it again, run terraform, and the machine recreates with the same configuration.
 
 ## Step 1: Understand terranix
@@ -431,11 +433,12 @@ Let's understand the multi-cloud strategy.
 Hetzner provides cost-effective European hosting:
 
 ```nix
-# modules/terranix/hetzner.nix
-resource.hcloud_server.cinnabar = {
-  server_type = "cx22";  # 2 vCPU, 4GB RAM, ~$5/month
-  location = "fsn1";     # Falkenstein, Germany
-  image = "ubuntu-24.04";
+# modules/lib/cloud-machines.nix
+hetzner.cinnabar = {
+  enabled = true;
+  serverType = "cx43";  # 8 vCPU, 16GB RAM
+  location = "fsn1";    # Falkenstein, Germany
+  image = "debian-12";
 };
 ```
 
@@ -449,13 +452,11 @@ Use Hetzner for:
 GCP provides access to GPUs and burst compute:
 
 ```nix
-# modules/terranix/gcp.nix
-resource.google_compute_instance.galena = {
-  machine_type = "e2-standard-8";  # 8 vCPU, 32GB RAM
-  zone = "us-west1-b";
-
-  # Toggle pattern
-  count = var.galena_enabled ? 1 : 0;
+# modules/lib/cloud-machines.nix
+gcp.galena = {
+  enabled = false;  # Toggle pattern
+  machineType = "e2-standard-8";  # 8 vCPU, 32GB RAM
+  zone = "us-central1-b";
 };
 ```
 
@@ -470,7 +471,7 @@ The toggle pattern prevents surprise bills:
 
 ```bash
 # Disable expensive resources when not needed
-# In gcp.nix, set: scheelite.enabled = false
+# In modules/lib/cloud-machines.nix, set: scheelite.enabled = false
 
 # Then plan, review, and apply
 just terraform plan
@@ -478,6 +479,9 @@ just terraform apply
 
 # Resources are destroyed but configuration preserved
 ```
+
+`just terraform run` does the same in one step: it runs `nix run .#terraform`, which plans, asks once, and then applies.
+Both ways apply the configuration that your working tree gives, removals included, so read the plan before you confirm.
 
 To re-enable:
 

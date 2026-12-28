@@ -2,10 +2,10 @@
 
 A request that brings commits into a blobless clone's branches or below a
 removed shallow boundary makes each readable as a diff, up to the history
-limit, with the filter the clone records; a request that brings in nothing walks
-nothing; tags fetched at depth 1 stay unhydrated until a branch reaches them;
-every failure in the history phases, whatever it raises, leaves the request's
-outcome and logs history=failed; a first acquisition fetches nothing more.
+limit, with the filter the clone records. A request that brings in nothing walks
+nothing. Tags fetched at depth 1 stay unhydrated until a branch reaches them.
+Every failure in the history phases, whatever it raises, leaves the request's
+outcome and logs history=failed. A first acquisition fetches nothing more.
 """
 
 import json
@@ -37,11 +37,12 @@ from handler_fixtures import (
 )
 
 # An update of a blobless clone makes every commit it brought in readable as a
-# diff with lazy fetching disabled: a merge whose first-parent diff (h, added on
-# the side branch) and combined diff (g, resolved differently from both parents)
-# both need blobs, then a renamed default branch. gc.autoPackLimit 1 makes the
-# maintenance after each fetch consolidate every pack, the range hydrate's
-# included, so its blobs must survive a gc that prunes at once.
+# diff with lazy fetching disabled. The first update brings in a merge whose
+# first-parent diff (h, added on the side branch) and combined diff (g, resolved
+# differently from both parents) both need blobs; the second follows a renamed
+# default branch. gc.autoPackLimit 1 makes the maintenance after each fetch
+# consolidate every pack, the range hydrate's included, so its blobs must survive
+# a gc that prunes at once.
 h_tree, h_bare, h_clone = lazy_clone_of("history")
 git("fetch", "-q", "--deepen", "2", cwd=h_clone)
 for key, value in (("gc.autoPackLimit", "1"), ("gc.pruneExpire", "now")):
@@ -90,9 +91,9 @@ if (reply["exit"] != 0 or "default branch: master -> main" not in reply["stdout"
     failures.append(f"an update following a renamed default branch must make its new commits readable: "
                     f"{commits} unreadable {unreadable(h_clone, commits)}, {reply}")
 
-# An update of a full clone, or one that brings in nothing, walks no history; the
-# full clone's tag v-full, which upstream moved, moves, its annotated tag a-full,
-# which upstream re-made at the same commit, follows, and the reply names both.
+# An update of a full clone, or one that brings in nothing, walks no history. The
+# full clone's tag v-full, which upstream moved, moves. Its annotated tag a-full,
+# which upstream re-made at the same commit, follows. The reply names both tags.
 n_tree, n_bare = upstream("history-full")
 git("tag", "v-full", cwd=n_tree)
 git("tag", "-a", "-m", "first", "a-full", cwd=n_tree)
@@ -272,9 +273,9 @@ def recorded_calls(path):
 # A deepen also moves the remote-tracking branch to the commits upstream gained
 # since the last update: those, and the deepened ones but the new deepest, are
 # readable as diffs. The clone also holds a shallow boundary for each of 200
-# root commits fetched at depth 1, which the walk excludes: no git the handler
-# starts gets one of them as an argument, and the walk's git log reads them on
-# standard input, so their number is bounded by no argument list.
+# root commits fetched at depth 1, which the walk excludes. No git the handler
+# starts gets one of these boundaries as an argument, and the walk's git log reads
+# them on standard input, so their number is bounded by no argument list.
 t_tree, t_bare = upstream("history-deepen-tip")
 git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=t_bare)
 marks = os.path.join(work, "history-deepen-tip-marks")
@@ -430,11 +431,11 @@ for case, move in (("a force-reset to an ancestor", ["push", "-q", "--force", "u
     if reply["exit"] != 0 or not moved or history_lines(reply) or history_token(reply) or walked:
         failures.append(f"{case} brings in nothing and must walk nothing: moved {moved}, walked {walked}, {reply}")
 
-# Nothing in the history phases fails a request: a remote-tracking ref whose
-# name is not UTF-8, held packed, is read like any other; an exception raised
-# while reading the refs before the fetch, or while walking after it, ends as
-# history=failed naming the phase and the exception's type alone, with the
-# update done and no traceback.
+# Nothing in the history phases fails a request. A remote-tracking ref whose name
+# is not UTF-8, held packed, is read like any other. An exception raised while
+# reading the refs before the fetch, or while walking after it, ends as
+# history=failed naming the phase and the exception's type alone, with the update
+# done and no traceback.
 x_tree, x_bare = upstream("history-guarded")
 x_clones = {name: clone_of(x_bare, name) for name in ("history-latin1", "history-snapshot-error", "history-walk-error")}
 with open(os.path.join(x_clones["history-latin1"], ".git", "packed-refs"), "ab") as handle:
@@ -479,11 +480,12 @@ if reply["exit"] != 0 or unreadable(y_clone, ["HEAD", "t-merged"]):
     failures.append(f"once a branch commit the update brings in reaches a tag's commit, it must be hydrated: "
                     f"unreadable {unreadable(y_clone, ['HEAD', 't-merged'])}, {reply}")
 
-# A boundary present when a request begins counts as held, though the record,
-# written by the walk before a tag fetch at depth 1 added it, does not name it:
-# once upstream's master moves onto that tag's commit, the next update, whose
-# fast-forward onto a depth-1 boundary fails while origin/master moves, walks
-# nothing, rather than listing the commit's whole tree as a root commit's.
+# A boundary present when a request begins counts as held, though the record does
+# not name it: the record was written before a tag fetch at depth 1 added that
+# boundary. Once upstream's master moves onto that tag's commit, the next update
+# walks nothing, rather than listing the commit's whole tree as a root commit's.
+# That update's fast-forward onto a depth-1 boundary fails, but origin/master
+# still moves.
 b_tree, _, b_clone = lazy_clone_of("history-start-boundary")
 ask({"action": "get", "target": "github.com/o/history-start-boundary", "update": True}, file_cfg)
 git("checkout", "-q", "-b", "far", cwd=b_tree)
@@ -504,18 +506,21 @@ elif history_lines(reply) or history_token(reply):
     failures.append(f"a branch moving onto a boundary present when the request began must walk nothing: {reply}")
 
 # Every commit an update brings in reads as `git show` reads it, merges included,
-# with rename detection on, as lazygit's --find-renames=50% has it: on a merge it
+# with rename detection on, as lazygit's --find-renames=50% has it. On a merge git
 # diffs the merge against each parent and reads the blobs of the paths added or
 # deleted there. The files gone, big and big3 enter history before the copies
 # are cloned, and master deletes them, so no checkout fetches their blobs and no
-# first-parent diff in the update names them; same holds gone's content, so that
-# blob is present. master merges side, whose side of the diff still holds big
-# (a file the first parent's side deleted), then side2b and side3 at once, whose
-# third parent alone holds big3; other merges side2, whose side lacks x, which
-# other added before the copies were cloned and no checkout of master fetched (a
-# file added only on the mainline side). The update leaves four blobs to fetch:
-# those of s2, big, big3 and x. A limit of 3 must then fetch none and say so, as
-# for any range past it; a limit of 4 hydrates every one.
+# first-parent diff in the update names them. The file same holds gone's content,
+# so that blob is present. The branch master merges side, whose side of the diff
+# still holds big (a file the first parent's side deleted). It then merges side2b
+# and side3 at once, and the third parent of that merge alone holds big3. The
+# branch other merges side2, whose side lacks x (a file added only on the mainline
+# side). The branch other added x before the copies were cloned, and no checkout
+# of master fetched it.
+#
+# The update leaves four blobs to fetch: those of s2, big, big3 and x. A limit of
+# 3 must then fetch none and say so, as for any range past it; a limit of 4
+# hydrates every one.
 def lines(name):
     return "".join(f"{name} line {i}\n" for i in range(20))
 
@@ -666,9 +671,9 @@ for name, failing in (("history-left-timeout", timed_out), ("history-left-refuse
 # the copy holds then, so a request killed with SIGKILL between its fetch and its
 # history fetch leaves its commits to the next request. A request that brings
 # nothing in leaves the record as it is. A record naming a commit the copy no
-# longer holds is read without it: git's gc keeps the commits of a promisor pack,
-# so a force-push and a gc do not remove one, and the case writes an id no
-# object has into the record instead.
+# longer holds is read without it. The case writes an id no object has into the
+# record, because git's gc keeps the commits of a promisor pack, so a force-push
+# and a gc do not remove one.
 killing = "import os, signal\ndef walk_history(*args):\n    os.kill(os.getpid(), signal.SIGKILL)\nhandler.walk_history = walk_history\n"
 k_tree, _, k_clone = lazy_clone_of("history-killed")
 held_refs = current_refs(k_clone)

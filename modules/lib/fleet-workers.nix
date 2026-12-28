@@ -1,13 +1,17 @@
 # The Omnigent worker relation: flake.fleet.workers.<owner> declares, once,
 # the hosts that run a person's Omnigent worker, the worker account's uid on
 # each NixOS host and the owner's Linear labels.
-# Generated from it: the omnigent clan instance's host settings
-# (clan/inventory/services/omnigent.nix), the fleet deployer's requesters
-# (lib/fleet-deployer.nix), each NixOS host's worker accounts and groups
-# (clan/inventory/services/users/omnigent-workers.nix) and, through
-# flake.lib.workerAccountsOn, the worker accounts among each host's
-# shared-reference-tree participants. A uid is an allocation already on the
-# host's disk, so it is written here rather than derived.
+# Generated from it:
+# - the omnigent clan instance's host settings
+#   (clan/inventory/services/omnigent.nix);
+# - the fleet deployer's requesters (lib/fleet-deployer.nix);
+# - each NixOS host's worker accounts and groups
+#   (clan/inventory/services/users/omnigent-workers.nix);
+# - through flake.lib.workerAccountsOn, the worker accounts among each host's
+#   shared-reference-tree participants.
+#
+# A uid is an allocation already on the host's disk, so it is written here
+# rather than derived.
 # expectedOwners (lib/omnigent-fleet-obligations.nix), hostMatrix and
 # serverMatrix (checks/omnigent-workers.nix) and omnigent-acp-spawn-env's host
 # list stay literal: they are what the generated inventory is judged against.

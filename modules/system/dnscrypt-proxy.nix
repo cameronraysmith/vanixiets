@@ -24,7 +24,7 @@
 # so switching between Wi-Fi and wired adapters keeps DNS encrypted.
 #
 # NixOS sends every name to the local listener through systemd-resolved's
-# global server (Domains=~.) and stops both NetworkManager and
+# global server (Domains=~.). NixOS also stops both NetworkManager and
 # systemd-networkd handing resolved the DNS servers and search domains that
 # each network's DHCP or router advertisements offer, so no interface,
 # whenever attached, has a DNS server of its own to leak to. Plaintext
@@ -34,17 +34,24 @@
 #   Portal auth needs the network's own DNS.
 #   darwin: stop the pinning daemon so it does not re-pin, then hand the
 #   portal's service back to DHCP-supplied DNS:
+#
 #     sudo launchctl bootout system/org.nixos.dnscrypt-pin-dns
 #     sudo networksetup -setdnsservers Wi-Fi empty
+#
 #   Complete portal login, then restart the daemon, which re-pins every service:
+#
 #     sudo launchctl bootstrap system /Library/LaunchDaemons/org.nixos.dnscrypt-pin-dns.plist
+#
 #   NixOS: give the portal's link the DNS server its DHCP lease offered, make
 #   it a default route, and route every name to it alongside the global ~.
 #   (a link DNS server alone is never consulted):
+#
 #     sudo resolvectl dns wlp2s0 "$(nmcli -g IP4.DNS device show wlp2s0 | cut -d'|' -f1)"
 #     sudo resolvectl default-route wlp2s0 true
 #     sudo resolvectl domain wlp2s0 '~.'
+#
 #   Complete portal login, then drop all three again:
+#
 #     sudo resolvectl revert wlp2s0
 { config, lib, ... }:
 let

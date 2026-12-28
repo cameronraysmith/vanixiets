@@ -52,9 +52,9 @@
           readonly all_libraries=(theory experiment philosophy)
 
           # A library removal in calibre deletes a book's format files, its
-          # cover, metadata.opf and its directories: a handful of files per
-          # book. 100 per library admits a session of a few dozen removals,
-          # yet stops a sync from an emptied or mistyped Drive folder from
+          # cover, metadata.opf and its directories: a few files per book.
+          # 100 per library admits a session of a few dozen removals, yet
+          # stops a sync from an emptied or mistyped Drive folder from
           # erasing a library of ~1000-2500 files.
           readonly max_delete=100
 

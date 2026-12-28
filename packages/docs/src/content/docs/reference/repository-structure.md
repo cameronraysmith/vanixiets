@@ -68,18 +68,25 @@ vanixiets/
 │       ├── markdown-tree-parser/
 │       └── starship-jj/
 ├── vars/                # Clan vars (generated secrets)
-│   └── per-machine/     # Machine-specific vars
+│   ├── per-machine/     # Vars of one machine
+│   └── shared/          # Vars that several machines read
+├── sops/                # clan's keys: users, groups, machines, and the secrets that clan stores
 ├── secrets/             # sops-nix secrets (manual)
+│   ├── bridge/          # Keys that a NixOS host hands to a home
+│   ├── clusters/        # Secrets of the local test cluster
+│   ├── home-manager/    # Secrets of each person's home
 │   ├── hosts/           # Host-specific secrets
-│   └── users/           # User-specific secrets
-├── lib/                 # Shared library functions
-│   └── default.nix      # → flake.lib
+│   └── services/        # Secrets of single services
+├── terraform/           # Encrypted OpenTofu state, and files made from modules/terranix/
+├── openspec/            # Change proposals and specifications
 ├── packages/            # Standalone packages
 │   └── docs/            # Starlight documentation site
 ├── scripts/             # Maintenance and utility scripts
-├── docs/                # Symlink to packages/docs/src/content/docs
+├── docs/                # Links to the folders of this site, and working notes
 └── .github/             # GitHub Actions workflows
 ```
+
+Shared Nix helpers live in `modules/lib/`, never in a folder beside `modules/`.
 
 ## Machine fleet
 
@@ -204,7 +211,7 @@ An overlay module, internal or from a flake input:
 Its name is then added to `overlayOrder`.
 Evaluation fails with `nixpkgsOverlaysByName: flakeInput missing from overlayOrder in modules/nixpkgs/compose.nix` when it is not, and with `overlayOrder in modules/nixpkgs/compose.nix names <name>, which no file under modules/nixpkgs/overlays/ defines` when the list names an overlay no file registers.
 
-This pattern enables both internal overlays (pure functions) and external overlays (from flake inputs) to be composed together without hardcoding input selection at the point of composition.
+With this pattern, both internal overlays (pure functions) and external overlays (from flake inputs) can be composed together without hardcoding input selection at the point of composition.
 
 ### Custom packages
 

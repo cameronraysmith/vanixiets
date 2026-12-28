@@ -1,9 +1,9 @@
-# How this fleet deploys the telemetry store (flake.modules.nixos.greptimedb,
-# which stays free of `vanixiets.secrets` so the runtime tests can import it with their
-# own credentials): the store accounts' and the R2 credentials' secrets,
-# the store's object storage, the credentials greptimedb, greptimedb-schema,
-# greptimedb-envelope and devloop-reconcile load, and the dataset facts
-# greptimedb-envelope checks, read from the host's ZFS boot invariants
+# How this fleet deploys the telemetry store, flake.modules.nixos.greptimedb. That
+# module stays free of `vanixiets.secrets` so the runtime tests can import it with
+# their own credentials. This one sets the store accounts' and the R2 credentials'
+# secrets, the store's object storage, and the credentials greptimedb,
+# greptimedb-schema, greptimedb-envelope and devloop-reconcile load. It also sets the
+# dataset facts greptimedb-envelope checks, read from the host's ZFS boot invariants
 # (flake.lib.zfsBootInvariants, modules/lib/zfs-boot-invariants.nix). Which
 # units may load each store secret is asserted by the host
 # (machines/nixos/magnetite/default.nix), which sees every unit.

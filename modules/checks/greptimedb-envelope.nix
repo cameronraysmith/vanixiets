@@ -33,12 +33,13 @@
       # Runtime regulators treat absent evidence as failure (5.2; F3). The
       # envelope's every query goes through self.lib.greptimedbSql, so this
       # builds that function the way modules/nixos/greptimedb.nix does and
-      # runs it against recorded GreptimeDB v1.2.1 /v1/sql answers served by a
-      # loopback stub (curl reaches it through http_proxy, as in
-      # omnigraph-readiness-rehearsal.nix). Shapes: GreptimedbV1Response and
-      # HttpRecordsOutput (src/servers/src/http/result/greptime_result_v1.rs:30-39,
-      # src/servers/src/http.rs:331-400), ErrorResponse
-      # (src/servers/src/http/result/error_result.rs:25-30); TableNotFound is
+      # runs it against recorded GreptimeDB v1.2.1 /v1/sql answers. A loopback
+      # stub serves the answers, and curl reaches the stub through http_proxy,
+      # as in omnigraph-readiness-rehearsal.nix. The answers have the shapes
+      # GreptimedbV1Response and HttpRecordsOutput
+      # (src/servers/src/http/result/greptime_result_v1.rs:30-39,
+      # src/servers/src/http.rs:331-400), and ErrorResponse
+      # (src/servers/src/http/result/error_result.rs:25-30). TableNotFound is
       # code 4001 answered as HTTP 400 (src/servers/src/error.rs:933-957), with
       # the message tests/cases/standalone/common/catalog/schema.result:135
       # records. The renamed-table row is the mutant: the regulator queries a
@@ -359,9 +360,8 @@
           '';
 
       # R7.2 (review F2) over cgroup files recorded on magnetite on 2026-10-17
-      # (memory.stat through `hugetlb`;
-      # logs/s1-evidence/review-a-f2-recorded-cgroup-*.log): memory.peak
-      # counts page cache and never falls within an invocation, so the
+      # (memory.stat through `hugetlb`): memory.peak counts page cache and never
+      # falls within an invocation. So the
       # regulator reads throttling (memory.events `high`) and anonymous memory
       # (memory.stat `anon`) instead. Rows run in order against one state
       # directory, so each row's baseline is the previous row's run.

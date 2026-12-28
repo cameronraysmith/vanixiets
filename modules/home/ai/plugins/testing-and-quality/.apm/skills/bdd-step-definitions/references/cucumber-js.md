@@ -1,6 +1,6 @@
 # cucumber-js
 
-cucumber-js (`@cucumber/cucumber`, 13.x) binds features to support code discovered by glob, and a scenario's state is the `this` of each step — a fresh World instance per scenario.
+cucumber-js (`@cucumber/cucumber`, 13.x) binds features to support code discovered by glob, and a scenario's state is the `this` of each step, a fresh World instance per scenario.
 The example below re-anchors the ledger narrative of `pytest-bdd.md` in TypeScript; the domain surface is illustrative.
 
 ## Minimal feature
@@ -66,7 +66,8 @@ npx cucumber-js
 
 ## Runner-unique idioms
 
-The World is the `this` of each step, a fresh instance of the class registered through `setWorldConstructor` and discarded when the scenario concludes even on a retry; use a regular `function` rather than an arrow so `this` binds, or import the `world` handle to reach it from an arrow function.
+The World is the `this` of each step, a fresh instance of the class registered through `setWorldConstructor` and discarded when the scenario concludes even on a retry.
+Use a regular `function` rather than an arrow so `this` binds, or import the `world` handle to reach the World from an arrow function.
 
 Match with Cucumber Expressions (`{int}`, `{string}`, `{word}`) or a `RegExp`, and a step body may be synchronous, take a trailing `callback`, or return a `Promise`, with the step ending when the promise settles.
 

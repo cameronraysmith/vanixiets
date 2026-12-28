@@ -1,11 +1,11 @@
-# checks.x86_64-linux.omp-role-ids: omp's MODEL_ROLE_IDS and KIND_ROLE_IDS,
-# read in the build from pkgs.llm-agents.omp.src (a fixed-output fetch of
-# omp's release tag, so not import-from-derivation), equal the builtinRoles
-# and kindRoles of flake.lib.ompModelRouting, so a role a later omp adds
-# fails here at the bump rather than taking an unseen catalog default. The
-# negative controls run the comparison on a copy with one role added to each
-# list and on a missing file, and each must fail. The source does not depend
-# on the build system, so the check runs on x86_64-linux only.
+# checks.x86_64-linux.omp-role-ids: omp's MODEL_ROLE_IDS and KIND_ROLE_IDS
+# equal the builtinRoles and kindRoles of flake.lib.ompModelRouting, so a role
+# a later omp adds fails here at the bump rather than taking an unseen catalog
+# default. omp's two lists are read in the build from pkgs.llm-agents.omp.src
+# (a fixed-output fetch of omp's release tag, so not import-from-derivation).
+# The negative controls run the comparison on a copy with one role added to
+# each list and on a missing file, and each must fail. The source does not
+# depend on the build system, so the check runs on x86_64-linux only.
 { self, lib, ... }:
 let
   routing = self.lib.ompModelRouting;

@@ -2,10 +2,10 @@
 # (modules/home/core/secret-file-modes.sh) against fixture homes.
 #
 # One home holds the hand-placed files as they were found on the fleet: a 0644
-# age key and 0644 ssh private keys in 0755 directories, beside public keys,
-# known_hosts, authorized_keys, a file named like a key that is not one, and
-# symlinks into a stand-in store. A second home lacks every path, and a third
-# reaches ~/.config/sops through a symlink.
+# age key and 0644 ssh private keys in 0755 directories. Beside them it holds
+# public keys, known_hosts, authorized_keys, a file named like a key that is not
+# one, and symlinks into a stand-in store. A second home lacks every path, and a
+# third reaches ~/.config/sops through a symlink.
 #
 # The mutant detects private keys by filename, the plausible shortcut the
 # program must not take; it runs only the fixture key whose name gives nothing

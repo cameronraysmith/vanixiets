@@ -2,7 +2,7 @@
 #
 # Composes nixidy-build and nixidy-push by invoking them sequentially
 # via their published bin names (both exposed as runtimeInputs). Running
-# the sidecars directly—rather than going through `nix run .#...`—means
+# the sidecars directly, rather than going through `nix run .#...`, means
 # the sync app is self-contained and does not need `nix` on PATH.
 { ... }:
 {

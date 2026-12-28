@@ -716,8 +716,8 @@ def through_local_ssh(command: str) -> str:
     """COMMAND as root through `sudo -n` in an sshd session as admin on the guest's own loopback.
 
     A command the guest agent runs has no Full Disk Access, so macOS denies it
-    some writes, /etc/fstab among them, and no script can grant that access
-    with System Integrity Protection on; an sshd session holds it while Remote
+    some writes, /etc/fstab among them. No script can grant that access with
+    System Integrity Protection on, but an sshd session holds it while Remote
     Login is on. Loopback is outside Local Network privacy, so stibnite never
     opens an ssh connection after the first contact.
     """
@@ -917,12 +917,16 @@ def install_nix(
 ) -> int:
     """Install NIX from this host's store as the multi-user Nix of the guest, without an installer.
 
-    An APFS volume "Nix Store" at /nix (synthetic.conf, its own container of
-    at least STORE_FLOOR bytes, fstab, a mount daemon for boot), the build
-    group and users at the ids nix-darwin expects, Nix's closure unpacked
-    through `tart exec -i` and registered with `nix-store --load-db`,
-    nix.conf, the default profile and the nix-daemon. Return the store
-    container's size in bytes.
+    The guest gets:
+
+    - an APFS volume "Nix Store" at /nix (synthetic.conf, its own container of
+      at least STORE_FLOOR bytes, fstab, a mount daemon for boot);
+    - the build group and users at the ids nix-darwin expects;
+    - Nix's closure, unpacked through `tart exec -i` and registered with
+      `nix-store --load-db`;
+    - nix.conf, the default profile and the nix-daemon.
+
+    Return the store container's size in bytes.
     """
     store_bytes = make_store_volume(machine, store_floor)
     with machine.nested("adding the build group and users"):

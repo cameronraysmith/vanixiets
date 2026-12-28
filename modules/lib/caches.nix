@@ -1,11 +1,12 @@
 # flake.lib.caches: the fleet's binary caches and their keys. Must equal
 # flake.nix's nixConfig as sets; checks.x86_64-linux.nix-config-caches enforces it.
 {
-  # A third-party cache stays while it serves something cache.nixos.org lacks
-  # and that would otherwise build from source, either to CI's builders
-  # (nixbot on magnetite and the darwin builder on stibnite) or to a host or
-  # role the fleet declares, whether or not that host is running. Hosts
-  # receive what CI builds from the fleet's own cache.
+  # A third-party cache stays while it serves something that cache.nixos.org
+  # lacks and that would otherwise build from source, to either of:
+  # - CI's builders (nixbot on magnetite and the darwin builder on stibnite);
+  # - a host or role the fleet declares, whether or not that host is running.
+  #
+  # Hosts receive what CI builds from the fleet's own cache.
   flake.lib.caches.substituters = [
     "https://cache.nixos.org"
     # sops-install-secrets, python3.14-onnxruntime, nix-index-database and
@@ -19,12 +20,13 @@
     "https://cache.numtide.com?priority=42"
     "https://cache.clan.lol?priority=42"
     "https://cache.scientistexperience.net?priority=45"
-    # The NixOS CUDA team's cache of CUDA-enabled builds, which cache.nixos.org
-    # does not carry because they are unfree: the CUDA libraries, NCCL, magma
-    # and triton-cuda that torch with cudaSupport (modules/nixos/nvidia.nix)
-    # needs, so a GPU host such as scheelite substitutes them instead of
-    # building. Advertises priority 50, behind cache.nixos.org's 40, so it
-    # needs no explicit priority.
+    # The NixOS CUDA team's cache of CUDA-enabled builds, which
+    # cache.nixos.org does not carry because they are unfree. This cache
+    # serves the CUDA libraries, NCCL, magma and triton-cuda that torch with
+    # cudaSupport (modules/nixos/nvidia.nix) needs. A GPU host such as
+    # scheelite therefore substitutes them instead of building. The cache
+    # advertises priority 50, behind cache.nixos.org's 40, so it needs no
+    # explicit priority.
     "https://cache.nixos-cuda.org"
     # Serves harmonia. Its module builds harmonia with the host's pkgs, so a hit
     # depends on our nixpkgs matching the one this cache built from, not on the

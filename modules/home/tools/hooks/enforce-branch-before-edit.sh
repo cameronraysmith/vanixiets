@@ -19,7 +19,7 @@ fi
 # Allow list: always permit edits to these paths. `/.worktrees/` is the
 # git-native isolation convention described in
 # ~/.claude/skills/preferences-git-version-control/01-git-native-mode.md, where
-# the branch checked out in the worktree carries the ID-descriptor name; the
+# the branch checked out in the worktree carries the ID-descriptor name. The
 # path allowance covers editing such a tree from a session whose own cwd is the
 # primary. The harness places its own worktrees under `.claude/worktrees/`,
 # already covered by `/.claude/`.

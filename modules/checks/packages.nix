@@ -186,6 +186,10 @@
               class = "medium";
               measured = false;
             };
+            package-prose-findings = {
+              class = "medium";
+              measured = false;
+            };
             package-prose-gate = {
               class = "medium";
               measured = false;
@@ -255,6 +259,11 @@
               class = "medium";
               measured = false;
             };
+            package-turso = {
+              class = "large";
+              reason = packageBuild;
+              measured = false;
+            };
             package-uncomment-bin.class = "small";
             package-unclean-boot-guard = {
               class = "medium";
@@ -268,6 +277,11 @@
             package-vanixiets-docs-payload.class = "small";
             package-vanixiets-publish.class = "small";
             package-vanixiets-secrets.class = "small";
+            package-veil = {
+              class = "large";
+              reason = packageBuild;
+              measured = false;
+            };
             package-web-reach-probe = {
               class = "medium";
               measured = false;
@@ -275,6 +289,10 @@
             package-wifi-link-watchdog.class = "small";
             package-with-sops-identity.class = "small";
             package-worktrunk-bin.class = "small";
+            package-would-build = {
+              class = "medium";
+              measured = false;
+            };
             package-xsra.class = "medium";
             package-zen-profile-guard.class = "small";
           };
@@ -407,6 +425,10 @@
               class = "medium";
               measured = false;
             };
+            package-prose-findings = {
+              class = "medium";
+              measured = false;
+            };
             package-prose-gate = {
               class = "medium";
               measured = false;
@@ -465,6 +487,11 @@
               class = "medium";
               measured = false;
             };
+            package-turso = {
+              class = "large";
+              reason = packageBuild;
+              measured = false;
+            };
             package-uncomment-bin.class = "small";
             package-update-package.class = "small";
             package-vanixiets-activate.class = "small";
@@ -481,6 +508,10 @@
             package-wifi-link-watchdog.class = "small";
             package-with-sops-identity.class = "small";
             package-worktrunk-bin.class = "medium";
+            package-would-build = {
+              class = "medium";
+              measured = false;
+            };
             package-xsra = {
               class = "large";
               reason = packageBuild;

@@ -35,11 +35,11 @@ in
       lazygitFile = pkgs.writeText "lazygit.yml" flakeConfig.flake.lib.sharedReferenceTreeLazygitConfig;
       # The writer owns the root and the log's directory, so it can put a link, a
       # directory or a FIFO at either path between any test and any change by
-      # path. Each step therefore works through a descriptor: the log is opened
+      # path. Each step therefore works through a descriptor. The log is opened
       # once, refusing a symbolic link, created if absent, and tested and changed
-      # through that descriptor; .lazygit.yml is written under a new name in the
-      # root opened as a directory, given its owner and mode through the new
-      # file's descriptor, and renamed over whatever stands at its name, which
+      # through that descriptor. The file .lazygit.yml is written under a new name
+      # in the root opened as a directory, given its owner and mode through the new
+      # file's descriptor, and renamed over whatever stands at its name. The rename
       # replaces a link rather than writing where it points.
       setLogMode = pkgs.writeScript "ghq-writer-log-mode" ''
         #!${pkgs.python3}/bin/python3
@@ -273,8 +273,8 @@ in
         # the rename cannot replace it.
         #
         # launchd creates the writer's log 0644 at its first connection, and
-        # newsyslog gives it mode 640 only when it rotates, so activation creates
-        # it 0640 first and corrects an existing one through setLogMode, which
+        # newsyslog gives it mode 640 only when it rotates. Activation therefore
+        # creates it 0640 first and corrects an existing one through setLogMode, which
         # leaves alone and reports a log that is not a regular file with one link.
         system.activationScripts.launchd.text = lib.mkOrder flakeConfig.flake.lib.activationOrder.launchd.sharedReferenceTree ''
           /usr/bin/install -d -m 0750 -o ${cfg.writer} -g ${cfg.writer} ${logDir}

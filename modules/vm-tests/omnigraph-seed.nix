@@ -5,15 +5,16 @@
 # The node runs services.omnigraph with magnetite's cluster configuration
 # (all its graphs, its policies, the cookbooks' schemas and queries, the
 # cluster actor) and magnetite's seed declarations for two of its graphs,
-# cookbook-beads and cookbook-company-brain, on a fresh local root under the
-# StateDirectory instead of R2, with test bearer tokens.
+# cookbook-beads and cookbook-company-brain. The node's cluster root is a
+# fresh local one under the StateDirectory instead of R2, and its bearer
+# tokens are test tokens.
 #
 # What this establishes:
 #   1. on a fresh root the bootstrap marks the seed of each seeded graph
 #      pending, and omnigraph-seed-<graph> loads each cookbook's seed through
 #      the running server as the seed actor, under magnetite's graph policy,
-#      and deletes its pending marker; the second load starts only once the
-#      first has finished; each graph then answers a featured question of its
+#      and deletes its pending marker. The second load starts only once the
+#      first has finished. Each graph then answers a featured question of its
 #      cookbook as its seed.md documents;
 #   2. run again with no pending marker, a unit sends nothing and its graph
 #      does not change, also when a server restart starts it;
@@ -22,16 +23,18 @@
 #      deletes the marker and the graph does not change;
 #   4. with the marker of cookbook-company-brain put back over its seeded
 #      graph, whose seed writes edges under a `@card` maximum, the load is
-#      refused as a `@card` violation; the unit fails, keeps the marker and
-#      prints the command that clears it, the graph does not change, and that
-#      command deletes the marker;
+#      refused as a `@card` violation. The unit fails, keeps the marker and
+#      prints the command that clears it, and the graph does not change. The
+#      printed command then deletes the marker;
 #   5. the seed actor's token reads nothing.
 #
-# What it does not establish: anything about R2 (the S3 marker requests are
-# covered by checks.omnigraph-bootstrap-rehearsal), activation's handling
-# of changed units, which follows from switch-to-configuration's source, or
-# the units' sandbox (ProtectSystem=strict and their other namespacing),
-# which the container runs but this test does not probe.
+# What it does not establish:
+#   - anything about R2 (the S3 marker requests are covered by
+#     checks.omnigraph-bootstrap-rehearsal);
+#   - activation's handling of changed units, which follows from
+#     switch-to-configuration's source;
+#   - the units' sandbox (ProtectSystem=strict and their other namespacing),
+#     which the container runs but this test does not probe.
 { self, ... }:
 {
   perSystem =

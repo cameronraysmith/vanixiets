@@ -3,8 +3,8 @@
 #
 # cinnabar and magnetite run the tincr clan service and the fleet's resolver
 # modules (flake.modules.nixos."mesh-dns/<name>"); pyrite and electrum run the
-# service, systemd-resolved with both resolvers as their name servers, and
-# the fleet's flake.modules.nixos.mesh-hosts. All four are on one vlan and
+# service, the fleet's flake.modules.nixos.mesh-hosts, and systemd-resolved
+# with both resolvers as their name servers. All four are on one vlan and
 # every peer has an endpoint, so pyrite and electrum hold their own meta
 # connection. After both resolvers crash, pyrite and electrum still
 # resolve each other's `<name>.vanixiets.internal` and a service name through

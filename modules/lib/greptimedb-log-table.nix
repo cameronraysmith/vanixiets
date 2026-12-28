@@ -30,8 +30,7 @@
 { lib, ... }:
 let
   # Every identifier is double-quoted: `status` is a reserved word in
-  # GreptimeDB 1.2.1's parser (logs/s2/spike-dedup.md, DDL), and quoting all
-  # of them removes the class.
+  # GreptimeDB 1.2.1's parser, and quoting all of them removes the class.
   quote = name: ''"${name}"'';
 
   storeType = {
@@ -84,13 +83,14 @@ in
         ]
       );
 
-      # CREATE TABLE IF NOT EXISTS changes nothing once the table exists, and
-      # with auto_create_table=false 1.2.1 refuses a pipeline's write of a
-      # column the table lacks ("unknown columns", the whole request), so
-      # each nullable column outside the primary key is also added to an
-      # existing table, with its full-text index, every run: ADD COLUMN IF
-      # NOT EXISTS does nothing to a column that is there, and 1.2.1 takes no
-      # index inside ADD COLUMN (src/sql/src/parsers/alter_parser.rs:697-724).
+      # CREATE TABLE IF NOT EXISTS changes nothing once the table exists. With
+      # auto_create_table=false, 1.2.1 refuses a pipeline's write of a column
+      # the table lacks ("unknown columns", the whole request). Each nullable
+      # column outside the primary key is therefore also added to an existing
+      # table, with its full-text index, every run, since ADD COLUMN IF NOT
+      # EXISTS does nothing to a column that is there. The index has a
+      # statement of its own, because 1.2.1 takes no index inside ADD COLUMN
+      # (src/sql/src/parsers/alter_parser.rs:697-724).
       alters = lib.concatMap (
         column:
         [
@@ -103,9 +103,10 @@ in
       fromResource = lib.any (column: column ? source.resource) table.columns;
 
       # One VRL assignment per allow-listed column, after the event is
-      # replaced by an empty object: "" and an absent attribute become null
-      # before any coercion, because to_int and to_bool turn null into 0 and
-      # false (vectordotdev/vrl@v0.33.1:src/stdlib/to_int.rs:12,
+      # replaced by an empty object. An empty attribute ("") and an absent
+      # one become null before any coercion, because to_int and to_bool turn
+      # null into 0 and false
+      # (vectordotdev/vrl@v0.33.1:src/stdlib/to_int.rs:12,
       # src/stdlib/to_bool.rs:11). VRL takes no `if` as an object-literal
       # value, so the fields are assigned one by one.
       vrlAssignment =

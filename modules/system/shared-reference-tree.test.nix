@@ -10,7 +10,7 @@
 # An include whose condition can hold for a repository reached by a root form or
 # by the link must set neither protocol.<name>.allow nor a protocol.allow other
 # than never, in any case of the section and variable names and in every shape
-# Home Manager writes; an include given only as a path, and one under a
+# Home Manager writes. An include given only as a path, and one under a
 # directory that neither encloses nor lies beneath any of those paths, in any
 # letter case of either, are not judged. The settings are read as one attribute
 # set, as a list of them, and as programs.git.iniContent; a configuration with

@@ -53,9 +53,10 @@ Constraints are non-negotiable restrictions arising from business context, laws,
 
 ### Hardware constraints
 
-**Existing hosts**:
-- Three darwin hosts: stibnite, rosegold, argentum (all aarch64-darwin); the name blackphos is reserved for the next MacBook and has no machine
-- Four NixOS VPS hosts: cinnabar, electrum (Hetzner), galena, scheelite (GCP) (all x86_64-linux)
+**Existing hosts** (`modules/lib/hosts.nix` is the authoritative list):
+- Darwin hosts: stibnite, rosegold, argentum (all aarch64-darwin); the name blackphos is reserved for the next MacBook and has no machine
+- NixOS VPS hosts: cinnabar, electrum, magnetite (Hetzner), galena, scheelite (GCP) (all x86_64-linux)
+- NixOS laptop: pyrite (x86_64-linux)
 - Cannot change existing hardware architecture
 - Reason: Physical hardware availability
 
@@ -81,7 +82,8 @@ Constraints are non-negotiable restrictions arising from business context, laws,
 **Disk encryption**:
 - Workstations encrypt their disks: pyrite with LUKS, unlocked at its own keyboard, and the Macs with FileVault
 - Rented hosts run unencrypted roots
-- Reason: the provider can read a running rented host's disk and memory whatever its disk encryption, so encryption there would guard only a copy of a stopped disk, and a host that waited after each reboot for a person to unlock it would stop CI and alerting until someone did
+- Reason: the provider can read a running rented host's disk and memory whatever its disk encryption, so encryption there would guard only a copy of a stopped disk.
+  A host that waited after each reboot for a person to unlock it would also stop CI and alerting until someone did.
 
 ### Licensing constraints
 
@@ -178,7 +180,7 @@ When deferred module composition patterns and clan requirements conflict, apply 
 - Condition: Can deviate from pure deferred module composition if required for clan compatibility
 
 **Dependency management**:
-- Pin all flake inputs with `follows` where appropriate
+- Let an input use our nixpkgs with `follows`, except where we want its packages ready-built from that input's own cache; say at the input which cache it is
 - Use multi-channel pattern for stable fallbacks
 - Prefer stable packages when possible, unstable when needed
 - Document reasons for unstable channel usage
@@ -255,7 +257,7 @@ When rules must be broken, document:
 **Review process**:
 - Evaluate whether constraints still apply
 - Assess whether rules improve or hinder development
-- Document changes as ADRs when rules modified significantly
+- Document significant changes to the rules as ADRs
 - Update this document to reflect current state
 
 ## References

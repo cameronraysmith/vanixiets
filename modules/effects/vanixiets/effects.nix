@@ -5,10 +5,11 @@
 # main and the pull request contributes data only. pullRequest sets no nixbot
 # `when.permission`: bots such as renovate report no permission though their
 # head branches live here, and `when` cannot express "same repository or a
-# writer", so the program applies that rule itself; approval of an outside
-# pull request is sticky across later pushes, and a preview publishes its
-# content with our token. pullRequestClosed tears the pull request's Preview
-# down; it shares the per-pull-request lock ({pr} is nixbot's expansion to the
+# writer". The program therefore applies that rule itself. It needs the rule
+# because approval of an outside pull request is sticky across later pushes,
+# and a preview publishes the pull request's content with our token.
+# pullRequestClosed tears the pull request's Preview down; it shares the
+# per-pull-request lock ({pr} is nixbot's expansion to the
 # number) so teardown waits for an in-flight upload rather than racing it.
 #
 # release-packages publishes from main with the release PAT. Its pullRequest
@@ -20,21 +21,27 @@
 # browser-evidence uploads the docs browser report nixbot built into R2 under
 # per-run temporary credentials, keyed by the report's attribute and output
 # path so each tier receives a report once. It runs once per settled pull
-# request build: nixbot delivers pull_request after every succeeded build,
+# request build. nixbot delivers pull_request after every succeeded build,
 # fresh or reused for a head with an identical tree, and build_finished only
-# when a build finishes, so pullRequest serves succeeded builds and
+# when a build finishes. pullRequest therefore serves succeeded builds, and
 # buildFinished, filtered to failed, serves failed ones (and failed builds
-# outside a pull request). Most failed builds stop before the report (their
-# evaluation, the report or a dependency of it failed), and nixbot's `when`
-# cannot select on an attribute's status, so the program itself declines
-# such a build: it publishes nothing, exits 0, and supersedes a current
-# comment. A reused failed build delivers neither, so a head
-# that reuses a failed build gets no evidence run: a known gap. Neither
-# trigger sets `when.permission`, which max(actor, author) satisfies and bots
-# such as renovate fail; trust is nixbot's CI approval, which holds an
-# outside pull request until approved, and the run executes main's code on
-# the built report, never the pull request's. A pull request whose report
-# main already published (probed read-only in ttl-90d) uploads and comments
+# outside a pull request).
+#
+# Most failed builds stop before the report: their evaluation, the report or a
+# dependency of it failed. nixbot's `when` cannot select on an attribute's
+# status, so the program itself declines a build that stopped before the
+# report: it publishes nothing, exits 0, and supersedes a current comment. A
+# reused failed build delivers neither event, so a head that reuses a failed
+# build gets no evidence run: a known gap.
+#
+# Neither pullRequest nor buildFinished sets `when.permission`, which
+# max(actor, author) satisfies and bots such as renovate fail. Trust is
+# nixbot's CI approval, which holds an outside pull request until a maintainer
+# approves it. The run executes main's code on the built report, never the
+# pull request's code.
+#
+# A pull request whose report main already published (probed read-only in
+# ttl-90d) uploads and comments
 # nothing, superseding any earlier comment; otherwise it uploads to ttl-30d,
 # writable only there, and comments. All three runs share one lock, so a
 # pull request's failed and later succeeded builds never upload or comment
@@ -50,18 +57,21 @@
 # one with daylight saving. nixbot does not apply `lock` to scheduled
 # effects: the `lock` lines below serialize nothing, and a run that overruns
 # the hour overlaps the next.
-# nixbot runs each effect from the default branch's tip in a checkout of it;
-# run one by hand with `nbo schedule run flake-update flake-update -f` or
+#
+# nixbot runs flake-update and flake-update-nixpkgs each from the default
+# branch's tip, in a checkout of it; run one by hand with
+# `nbo schedule run flake-update flake-update -f` or
 # `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`. Both
-# write as the GitHub App vanixiets-flake-updater: the program signs a JWT
+# write as the GitHub App vanixiets-flake-updater. The program signs a JWT
 # with the App's key, looks up the App's installation on this repository and
-# mints a one-hour installation token narrowed to it with contents and
-# pull_requests write, which it revokes on exit. The key is in the run's
-# sandbox for the whole run, in nixbot's read-only secrets file even after
-# the program drops its own copies, and nixbot scopes secrets per
-# repository, not per effect, so any effect declared on main could name
-# these two secrets; these `secrets` lists are a convention that review
-# enforces.
+# mints a one-hour installation token, which it revokes on exit. That token is
+# narrowed to this repository with contents and pull_requests write.
+#
+# The App's key is in the run's sandbox for the whole run: nixbot's read-only
+# secrets file holds it even after the program drops its own copies. nixbot
+# scopes secrets per repository, not per effect, so any effect declared on
+# main could name the two secrets these effects hold. Their `secrets` lists
+# are a convention that review enforces.
 #
 # pull-request-notes notes each commit a push to main added with the pull
 # request that landed it, under refs/notes/pull-requests

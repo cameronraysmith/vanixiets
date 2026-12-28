@@ -1,5 +1,6 @@
 {
   lib,
+  fetchFromGitHub,
   writeShellApplication,
   uv,
 }:
@@ -29,7 +30,16 @@ writeShellApplication {
     exec uvx --isolated --python '>=3.12' --from "ouroboros-ai[mcp,claude-cli,tui]==${version}" ouroboros "$@"
   '';
 
-  passthru = { inherit pin pinPlan; };
+  passthru = {
+    inherit pin pinPlan;
+    # The Claude Code plugin (agent-plugins-ouroboros), from the release's tag.
+    pluginSrc = fetchFromGitHub (
+      (pinPlan version).artifacts.pluginSrc.sourceBuild.fetchFromGitHub
+      // {
+        inherit (pin.artifacts.pluginSrc.sourceBuild) hash;
+      }
+    );
+  };
 
   meta = {
     description = "Specification-first agentic loop with MCP, Claude, and TUI integration";

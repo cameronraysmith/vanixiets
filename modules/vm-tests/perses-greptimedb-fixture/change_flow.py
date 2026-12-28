@@ -12,30 +12,39 @@ DAY = 86400
 def change_flow_fixture(base):
     """The SQL statements writing the fixture into devloop, as collector.
 
-    The rows tell the view's joins apart: pull-request numbers (50xx),
-    batch numbers (70x) and build ids (9x to 12x) come from disjoint
-    ranges; an ironstar build carries 5001, a vanixiets pull-request
-    number, at an earlier time; batch 701 lands two pull requests together and
-    batch 702 is bisected, landing 5003 and then 5004 and ejecting 5005;
-    5006 is queued twice, 5007 is held back blocked, and 5008's only build
-    carries no number and is found through its queued head; build 115, a
-    merge-queue build, builds 5005's queued head. alpha deploys batch
-    701's commit after 5003 landed, never 5003's own, then batch 703's;
-    beta converges, and later rolls back to a closure it had activated
-    without attribution and converges on it; nu converges on batch 701's
-    commit only, so 5003 to 5008 are not on every converging host; gamma
-    deploys a commit no landing announced, a released hold and an expired
-    one; delta activates alpha's closure without a hold of its own and
-    then records a convergence on it without a commit. zeta to mu, and
-    beta's rollback, carry the change-failure cases.
+    The rows tell the view's joins apart:
+
+    - pull-request numbers (50xx), batch numbers (70x) and build ids (9x to
+      12x) come from disjoint ranges;
+    - an ironstar build carries 5001, a vanixiets pull-request number, at an
+      earlier time;
+    - batch 701 lands two pull requests together, and batch 702 is bisected,
+      landing 5003 and then 5004 and ejecting 5005;
+    - 5006 is queued twice, 5007 is held back blocked, and 5008's only build
+      carries no number and is found through its queued head;
+    - build 115, a merge-queue build, builds 5005's queued head.
+
+    The rows by host:
+
+    - alpha deploys batch 701's commit after 5003 landed, never 5003's own,
+      then batch 703's;
+    - beta converges, and later rolls back to a closure it had activated
+      without attribution and converges on it;
+    - nu converges on batch 701's commit only, so 5003 to 5008 are not on
+      every converging host;
+    - gamma deploys a commit no landing announced, a released hold and an
+      expired one;
+    - delta activates alpha's closure without a hold of its own and then
+      records a convergence on it without a commit;
+    - zeta to mu, and beta's rollback, carry the change-failure cases.
 
     Builds 102 and 108 are stored as before ci_build carried commit_sha
     and merged_pr_number: devloop-classify-builds fills 102's
     merged_pr_number and 108's commit from their attribute rows. Build 103
     carries 5003 only as merged_pr_number, as nixbot leaves a build a push
     took over, and its rerun row carries no number, as after another pull
-    request's event cleared both; 109's commit is no queued head, so its
-    pr_number alone puts it in the pull-request lane.
+    request's event cleared both. The commit of 109 is no queued head, so
+    109's pr_number alone puts it in the pull-request lane.
     """
 
     def t(h):

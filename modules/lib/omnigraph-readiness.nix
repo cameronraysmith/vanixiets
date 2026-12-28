@@ -5,7 +5,7 @@
 # all of them have finished loading. A boot failure (missing or unapplied
 # state, a held admission lock, a strict --require-all-graphs refusal, every
 # graph failing) exits the process: there is no retry loop. systemd still
-# waits for a running ExecStartPost after the main process has died, so a
+# waits for a running ExecStartPost after the main process has died. So a
 # probe that only polls the endpoint holds the start job open for its whole
 # timeout (the 15-minute switch stall a fresh storage root used to cause).
 # This probe instead stops at the first conclusive answer:

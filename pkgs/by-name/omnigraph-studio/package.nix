@@ -1,8 +1,8 @@
-# Upstream release binaries rather than a source build: a source build compiles
-# Zed's crates on every update, and on macOS it yields a bare executable with no
-# app bundle, so `omnigraph studio`, which opens the app by its bundle identifier,
-# could not hand a link to it. The macOS bundle is the signed and notarized one
-# from the release.
+# Upstream release binaries rather than a source build, which compiles Zed's
+# crates on every update. On macOS a source build also yields a bare executable
+# with no app bundle, so `omnigraph studio`, which opens the app by its bundle
+# identifier, could not hand a link to it. The macOS bundle is the signed and
+# notarized one from the release.
 {
   lib,
   stdenv,

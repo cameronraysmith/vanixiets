@@ -5,32 +5,30 @@
 # against a stub of clan's generator option that keeps whatever it receives,
 # and a stub of sops-nix's placeholder option, which like sops-nix's own
 # defaults to `{ }`:
-#   everyField         every writable field set once reaches the stub as set;
-#   onlySecret         an entry setting only files.<f>.secret reaches it as
-#                      that one field, with no null and no empty list;
-#   provided           a provided entry adds nothing to the generator the stub
-#                      (standing in for a clan service) declares, and its
-#                      declared file reads that generator's value;
-#   providedWritable   a provided entry that sets a writable field fails;
-#   providedAbsent     a provided entry whose generator the backend lacks
-#                      fails when its file is read;
-#   readBack           a declared file's path, value, exists and placeholder
-#                      are the backend's, the placeholder under the sops name
-#                      vars/<rel_dir>/<file>;
-#   placeholderAbsent  a declared file sops-nix has no placeholder for (a
-#                      host without sops.templates, or a file that is no sops
-#                      secret) reads a null placeholder;
-#   homeView           on such a host, a home's whole view, set by the
-#                      hm-sops-bridge view module, evaluates and holds the
-#                      owned file's path and a null placeholder;
-#   resolvedBack       `resolved` is the backend's generator in the option's
-#                      field names, the backend's defaults included (a file's
-#                      owner the entry left null reads as the backend's
-#                      "root"), and without the backend's own fields (a
-#                      file's rel_dir, a prompt's name);
-#   noBackend          without the stub options the module defines nothing
-#                      outside `vanixiets`, and every read-only field and
-#                      `resolved` are null.
+# - everyField: every writable field set once reaches the stub as set;
+# - onlySecret: an entry setting only files.<f>.secret reaches the stub as that
+#   one field, with no null and no empty list;
+# - provided: a provided entry adds nothing to the generator the stub (standing
+#   in for a clan service) declares, and its declared file reads that
+#   generator's value;
+# - providedWritable: a provided entry that sets a writable field fails;
+# - providedAbsent: a provided entry whose generator the backend lacks fails
+#   when its file is read;
+# - readBack: a declared file's path, value, exists and placeholder are the
+#   backend's, the placeholder under the sops name vars/<rel_dir>/<file>;
+# - placeholderAbsent: a declared file sops-nix has no placeholder for (a host
+#   without sops.templates, or a file that is no sops secret) reads a null
+#   placeholder;
+# - homeView: on such a host, a home's whole view, set by the hm-sops-bridge
+#   view module, evaluates and holds the owned file's path and a null
+#   placeholder;
+# - resolvedBack: `resolved` is the backend's generator in the option's field
+#   names, the backend's defaults included (a file's owner the entry left null
+#   reads as the backend's "root"), and without the backend's own fields (a
+#   file's rel_dir, a prompt's name);
+# - noBackend: without the stub options the module defines nothing outside
+#   `vanixiets`, and every read-only field and `resolved` are null.
+#
 # No host is evaluated; the fixtures are literal, so the check runs on
 # x86_64-linux only.
 { self, lib, ... }:

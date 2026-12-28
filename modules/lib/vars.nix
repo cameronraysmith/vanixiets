@@ -17,11 +17,10 @@
 # modules/checks/secrets-seam-confinement.nix spell clan vars or the committed
 # layout, each for the reason given there.
 #
-# Among the files of that list, the independent judge in
-# modules/checks/sops-correspondence.nix, the literal fixtures of
-# modules/checks/fleet-deployer-obligations.nix and
+# Among the files of that list, these spell the committed layout: the
+# independent judge in modules/checks/sops-correspondence.nix, and
 # modules/checks/langfuse-query.nix, which interpolates encrypted files on
-# purpose, spell the committed layout; modules/checks/commit-signing-key.nix
+# purpose. The list also has modules/checks/commit-signing-key.nix, which
 # spells a delivered key path (/run/secrets/vars/shared/…) in a fixture home,
 # not the committed layout. modules/home/ai/omnigent/credentials.nix is not
 # on the list: it builds the committed ciphertext's path from the backend's

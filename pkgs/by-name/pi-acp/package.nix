@@ -32,7 +32,7 @@
   lib,
   buildNpmPackage,
   fetchFromGitHub,
-  nodejs_22,
+  nodejs,
   runCommand,
   writableTmpDirAsHomeHook,
 }:
@@ -63,7 +63,6 @@ buildNpmPackage (finalAttrs: {
 
   patches = [ ./atomic-sqlite-sessions.patch ];
 
-  nodejs = nodejs_22;
   npmDepsHash = sourceBuild.depsHash.npm.hash;
 
   doCheck = true;

@@ -1,12 +1,20 @@
 # nix-unit cases for flake.lib.mkFleetTopology (modules/lib/fleet-topology.nix)
 # over a literal four-machine fixture, so a defect in the function cannot
-# move the expectation with it. Each case pins one failure mode the
-# freshness check (modules/checks/fleet-topology.nix) cannot isolate: user
-# tag resolution, the `all` tag, a role naming a machine outside the
-# inventory, a tag nobody carries, tincr devices declared inside nested
-# deferred-module imports, ZeroTier external members matched by address, an
-# unmatched address, an unknown facts key, the `on every host` legend, the
-# line-per-entry fleet.json, the public-hostname edges, the table row and the opened ports.
+# move the expectation with it. Each case pins one failure mode the freshness
+# check (modules/checks/fleet-topology.nix) cannot isolate:
+# - user tag resolution;
+# - the `all` tag;
+# - a role naming a machine outside the inventory;
+# - a tag nobody carries;
+# - tincr devices declared inside nested deferred-module imports;
+# - ZeroTier external members matched by address;
+# - an unmatched address;
+# - an unknown facts key;
+# - the `on every host` legend;
+# - the line-per-entry fleet.json;
+# - the public-hostname edges;
+# - the table row;
+# - the opened ports.
 { config, ... }:
 {
   perSystem =

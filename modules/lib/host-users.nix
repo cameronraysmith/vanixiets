@@ -1,11 +1,15 @@
 # Host-user attachments: flake.fleet.hosts.<host>.users.<account>, one record
 # per account a person holds on a host, declared here once for every host.
 # The option merges into lib/hosts.nix's host submodule. From these records
-# are generated: the clan user instances' machine lists (hostsOfAccount),
-# each host's primaryUser (lib/hosts.nix), nix-darwin's admin account and the
-# darwin uids, the secret bridge and the homes (system/home-manager-
-# integration.nix), the home checks' user lists (checks/home.nix) and the
-# omnigraph-access client role (clan/inventory/services/omnigraph-access.nix).
+# are generated:
+# - the clan user instances' machine lists (hostsOfAccount);
+# - each host's primaryUser (lib/hosts.nix);
+# - nix-darwin's admin account and the darwin uids, the secret bridge and the
+#   homes (system/home-manager-integration.nix);
+# - the home checks' user lists (checks/home.nix);
+# - the omnigraph-access client role
+#   (clan/inventory/services/omnigraph-access.nix).
+#
 # Omnigent worker accounts have no attachment: they belong to the worker
 # relation (lib/fleet-workers.nix) and the omnigent-host modules.
 #

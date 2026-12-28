@@ -6,7 +6,7 @@ sidebar:
 ---
 
 Nix evaluation is portable and nix building is not.
-Magnetite, which carries both CI services, is x86_64-linux, so it can evaluate an aarch64-darwin derivation and cannot build one.
+Magnetite, which runs the fleet's CI build service, is x86_64-linux, so it can evaluate an aarch64-darwin derivation and cannot build one.
 Remote building is declared once for the whole fleet by the `nix-builders` clan service (`modules/clan/services/nix-builders/`, instance in `modules/clan/inventory/services/nix-builders.nix`), which gives each machine a `builder` role, a `dispatcher` role, or both.
 Stibnite is the primary aarch64-darwin builder, and rosegold and argentum are opportunistic ones: laptops that take darwin work when they are awake and on the mesh.
 No dispatcher sends work to rosegold or argentum yet; their builder side is in place, and each dispatcher excludes them.
@@ -22,8 +22,9 @@ That is what a caller wants when the verdict is wanted locally: a CI service tha
 
 A remote store build is `--store ssh-ng://…`, or `--eval-store` for the mirror-image split.
 Evaluation stays with the caller and the entire build happens inside the builder's store: the derivation and its source inputs are copied there, while the output closure is not copied back.
-That is what a caller wants when its own store is empty and stays empty — an ephemeral CI runner, a fresh container, an installer image — where a remote builder would spend the job populating a store that is about to be discarded.
-Nothing lands locally, so a caller that needs the output path locally wants the builder instead.
+That is what a caller wants when its own store is empty and stays empty: an ephemeral CI runner, a fresh container, an installer image.
+For such a caller, a remote builder would spend the job populating a store that is about to be discarded.
+With a remote store build nothing lands locally, so a caller that needs the output path locally wants the builder instead.
 
 | | Remote builder | Remote store |
 |---|---|---|
@@ -35,7 +36,8 @@ Nothing lands locally, so a caller that needs the output path locally wants the 
 
 The service configures only the remote builder.
 Each dispatcher's entry names the builder as `grpc://[<builder's mesh address>]:50051?ca-cert=/run/nix-grpc-store/ca.crt&connect-timeout=5`, the address being the builder's `address` in the host registry, and the `nix-builders-wiring` check pins that URI and every other field of the entry.
-The client key that URI needs is mode `0400`, owned by root, or by `nix-grpc-daemon` on a machine that also builds, because the dispatcher's build hook runs as root inside its nix daemon; a user's own `nix` therefore cannot open a `grpc://` store, and a remote store build goes over that user's ssh login instead.
+The client key that URI needs is mode `0400`, owned by root, or by `nix-grpc-daemon` on a machine that also builds, because the dispatcher's build hook runs as root inside its nix daemon.
+A user's own `nix` therefore cannot open a `grpc://` store, and a remote store build goes over that user's ssh login instead.
 
 ## Who dispatches to whom
 
@@ -114,6 +116,6 @@ The `nixbot-wiring` check pins CI's system scope and that no darwin check carrie
 
 ## Related
 
-- [Build service topology](/concepts/build-service-topology/) — the CI service kept separate from these development builders
-- [Clan Integration](/concepts/clan-integration/) — how `clan machines update` deploys these ends
-- [Secrets management](/guides/secrets-management/) — how `clan.core.vars` credentials reach a service
+- [Build service topology](/concepts/build-service-topology/): the CI service kept separate from these development builders
+- [Clan Integration](/concepts/clan-integration/): how `clan machines update` deploys these ends
+- [Secrets management](/guides/secrets-management/): how `clan.core.vars` credentials reach a service

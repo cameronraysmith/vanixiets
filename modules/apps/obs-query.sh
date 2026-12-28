@@ -30,9 +30,10 @@ die_usage() {
 }
 
 # Runs on magnetite under `bash -s`, read from the same stdin that then
-# carries the request: bash reads a script from a pipe one byte at a time, so
-# `read` and curl in main consume exactly the lines after the line that calls
-# it. That line also exits, so request lines are never executed as commands.
+# carries the request. This works because bash reads a script from a pipe one
+# byte at a time, so `read` and curl in main consume exactly the lines after
+# the line that calls main. That line also exits, so request lines are never
+# executed as commands.
 # The request is five lines (kind, database, start, end, step) and then the
 # query text up to end of input, which curl URL-encodes from stdin; the
 # password goes to curl through a file descriptor, never an argument.

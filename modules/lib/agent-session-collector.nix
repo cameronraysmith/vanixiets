@@ -22,11 +22,11 @@ let
   waitSeconds = 10;
 in
 {
-  # The ingress host's agent-session collector hands its output to that
-  # host's collector on this loopback address, whose agent_span queue takes
+  # The ingress host's agent-session collector hands its output to that host's
+  # collector on this loopback address. That collector's agent_span queue takes
   # each span request whole or not at all (agent-session-telemetry design
   # D14, D15); 12 MiB holds 15 min of three agent-telemetry hosts' assumed
-  # spans, and the span exporter's batch is a quarter of it
+  # spans. The span exporter's batch is a quarter of that queue
   # (darwin-agent-session-telemetry design D7).
   flake.lib.agentSessionHandoff = {
     address = "127.0.0.1:4321";
@@ -89,11 +89,13 @@ in
       };
     };
 
-  # Every filter and transform but the prompt copy propagates its errors, so
-  # a statement that cannot run refuses the batch rather than passing it on;
-  # the prompt copy ignores its own, since the span allow-list after it drops
-  # what it would have read. The collector exports over mTLS: on the ingress
-  # host to its loopback receiver otlp/loopback, elsewhere to otlp/mesh.
+  # Every filter and transform but the prompt copy and Langfuse's propagates
+  # its errors, so a statement that cannot run refuses the batch rather than
+  # passing it on. The prompt copy ignores its own, since the span allow-list
+  # after it drops what it would have read. filter/langfuse and
+  # transform/langfuse ignore theirs too. The collector exports over mTLS: on
+  # the ingress host to its loopback receiver otlp/loopback, elsewhere to
+  # otlp/mesh. Given Langfuse's keys, it also sends the spans to Langfuse Cloud.
   flake.lib.agentSessionCollector =
     {
       hostName,
@@ -104,8 +106,9 @@ in
       keyFile,
       # The file_storage directory of the exporters' persistent queues.
       queueDirectory,
-      # One exporter per signal, each with its own persistent queue: 24 h of
-      # agent metrics, 8 h of agent events and 3 h of spans at schema.nix's
+      # One exporter per signal, each with its own persistent queue. The
+      # queues hold 24 h of agent metrics, 8 h of agent events and 3 h of
+      # spans at schema.nix's
       # rates while the ingress is unreachable (design D10, D14, D15);
       # flake.lib.agentSessionAssertions judges them. The span queue is the
       # host-table row's agentSpanQueueMiB: 44 on the NixOS hosts, larger on
@@ -128,8 +131,8 @@ in
       # The ceiling (ADR-003 envelope as amended, design D14): omp's chat
       # spans arrive several MiB at a time and are decoded at ten to
       # fourteen times their size, so the collector gets the ingress's 512M
-      # and 384 MiB limiter, and the Go runtime collects at 80 % of the
-      # ceiling rather than letting garbage reach it.
+      # and 384 MiB limiter. The Go runtime collects at 80 % of the ceiling
+      # rather than letting garbage reach it.
       ceilingMib = 512;
       goMemLimitMib = ceilingMib * 4 / 5;
       limiterMib = 384;
@@ -191,9 +194,10 @@ in
         ]
         ++ extra;
 
-      # The ingress queues each span request whole in its agent_span queue,
-      # so a larger one could never be queued and, retried forever, would
-      # hold the hand-off: the span exporter sends one request at a time,
+      # The ingress queues each span request whole in its agent_span queue.
+      # A request larger than that queue could never be queued and, retried
+      # forever, would hold the hand-off. The span exporter therefore sends
+      # one request at a time,
       # split to a quarter of that queue (design D15).
       handoffBatch = {
         sizer = "bytes";
@@ -371,14 +375,16 @@ in
           # newest message, when that is a user text message, becomes
           # `last_user_message`, and the allow-list below drops the
           # attribute itself. The copy runs only on a chat span at step
-          # 0 of a top-level run (no agent identity: no advisor or
-          # subagent), not a oneshot, with native tools (an in-band
-          # dialect sends tool results as user messages and lists no
-          # tools), so a tool result is never the message copied
+          # 0 of a top-level run, not a oneshot, with native tools, so a
+          # tool result is never the message copied
           # (design D15). Only the attribute's last 64 KiB is searched
           # and only the matched text is parsed: parsing the whole
           # history, often several MiB, held about ten times its size
           # on the heap. A newest message longer than that yields none.
+          # A top-level run has no agent identity: no advisor or
+          # subagent. Native tools are required because an in-band
+          # dialect sends tool results as user messages; it lists no
+          # tools.
           "transform/agent-session-prompt" =
             let
               source = ''span.attributes["${session.spans.promptSource}"]'';
@@ -422,14 +428,13 @@ in
           };
           # Links are never stored (design D14, D15), but the span is:
           # Claude's `llm_request` carries one on a direct Anthropic
-          # connection. OTTL 0.155.0 has no value to clear them with;
-          # assigning the links to themselves does, because its setter
-          # empties the span's slice, which is the value it then copies
-          # (pkg/ottl contexts/internal/ctxspan/span.go:524-540; pdata
-          # 1.61.0 SpanLinkSlice.CopyTo returns on the same slice).
+          # connection. `nil` empties the slice. Assigning the links to
+          # themselves does nothing, and `clear(span.links)` panics at
+          # 0.166.0 (pkg/ottl contexts/internal/ctxutil/slice.go:173-184;
+          # ottlfuncs/func_clear.go:38-70).
           "transform/agent-session-span-links" = {
             error_mode = "propagate";
-            trace_statements = [ "set(span.links, span.links)" ];
+            trace_statements = [ "set(span.links, nil)" ];
           };
           # Fail-closed behind it: a span still carrying links is
           # dropped whole, since the store would write their attributes.
@@ -681,10 +686,11 @@ in
           message = "otel-collector agent on ${hostName}: every exporter of the agent-session collector must serve one pipeline and queue in file_storage by bytes, every one but ${langfuseExporter} with unlimited retry, otlp_http/ingress-metrics must hold 24 h at agentMetricsBytesPerMinute, otlp_http/ingress-agent 8 h at agentEventBytesPerMinute and otlp_http/ingress-traces 3 h at agentSpanBytesPerMinute, the queues must sum below 512 MiB, and its limiter must be below GOMEMLIMIT and GOMEMLIMIT below any memory ceiling (ADR-003 envelope; agent-session-telemetry design D10, D14, D16); queues ${builtins.toJSON (lib.genAttrs exporterNames size)}, limiter ${toString limit}, GOMEMLIMIT ${builtins.toJSON goMemLimitMib} MiB, ceiling ${builtins.toJSON ceilingMib} MiB.";
         }
       )
-      # Langfuse's exporter gives up after retryMinutes and, while Langfuse
-      # is down, drains drainMultiple times faster than spans arrive, into a
-      # queue holding twice one retry window's arrivals, in requests under
-      # Langfuse's limit; so its queue does not fill and the fan-out never
+      # Langfuse's exporter gives up after retryMinutes. While Langfuse is
+      # down, the exporter drains drainMultiple times faster than spans
+      # arrive. The exporter's queue holds twice one retry window's
+      # arrivals, and its requests stay under Langfuse's limit. With these
+      # settings its queue does not fill and the fan-out never
       # refuses (design D16). Nothing else exports there, and nothing in its
       # pipeline can refuse.
       (

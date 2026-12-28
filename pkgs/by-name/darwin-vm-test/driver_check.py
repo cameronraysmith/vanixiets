@@ -2,10 +2,10 @@
 
 Run as `python driver_check.py CONFIG` with darwin_vm_test importable.
 Each case drives TartMachine, the refusals, the class timer, the row writer,
-the closure transfer or the base's manifest against a stub tart written here,
-which answers from a scenario and refuses any guest command not sent in the
+the closure transfer or the base's manifest against a stub tart written here.
+The stub answers from a scenario and refuses any guest command not sent in the
 form TartMachine promises: root's PATH and HOME, the directory /, and
-`set -euo pipefail`; like macOS, it also refuses a write to /etc/fstab that
+`set -euo pipefail`. Like macOS, it also refuses a write to /etc/fstab that
 does not go through the guest-local ssh. The transfer cases add a stub
 nix-store and a stub harmonia. A failing case names itself.
 """

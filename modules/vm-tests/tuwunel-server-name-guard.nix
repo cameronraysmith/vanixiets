@@ -6,12 +6,15 @@
 # included; the script's own cases are in
 # checks.x86_64-linux.matrix-server-name-reset.
 #
-# Cases, in one start of the container and in order: no state directory
-# (first start), a marker naming the configured server (kept, on the marker
-# the first start wrote), data without a marker (a database made before the
-# marker), and a marker naming another server; each later case stops tuwunel
-# and lays down its own data first. Each retirement lands beside the state
-# directory and tuwunel then starts on an empty one.
+# Cases, in one start of the container and in order:
+#   - no state directory (first start);
+#   - a marker naming the configured server (kept, on the marker the first
+#     start wrote);
+#   - data without a marker (a database made before the marker);
+#   - a marker naming another server.
+# Each case after the first stops tuwunel and lays down its own data first.
+# Each retirement lands beside the state directory and tuwunel then starts on
+# an empty one.
 #
 # Containers: the units need an init system and its sandbox, not a kernel,
 # boot or a network.

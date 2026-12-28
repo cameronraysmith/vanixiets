@@ -1,13 +1,14 @@
 # Builds two apps from the sandbox-setup.sh and sandbox-setup-finish.sh
-# sidecars: `claude-sandbox-setup` sets up the claude-sandbox profile as root
-# in a Claude Code cloud environment, and `sandbox-setup` sets up the profile of
+# sidecars. `claude-sandbox-setup` sets up the claude-sandbox profile as root
+# in a Claude Code cloud environment. `sandbox-setup` sets up the profile of
 # `flake.lib.sandboxSetupProfiles` that SANDBOX_PROFILE names, else antigravity
-# in an Antigravity environment, else the one named as the invoking user,
-# doing nothing when none is named. Every command the apps call comes from
-# runtimeInputs, except the system's sudo and the dev shell warm-up's nix,
-# which is the environment's own, and the preamble passes the caches and keys
-# from lib/caches.nix explicitly, whatever nix.conf says; the warm-up instead
-# accepts the clone's flake configuration, as the person's own entry would.
+# in an Antigravity environment, else the one named as the invoking user. When
+# none is named, it does nothing.
+# Every command the apps call comes from runtimeInputs, except the system's
+# sudo and the dev shell warm-up's nix, which is the environment's own. The
+# preamble passes the caches and keys from modules/lib/caches.nix explicitly, whatever
+# nix.conf says. The warm-up instead accepts the clone's flake configuration,
+# as the person's own entry would.
 { config, lib, ... }:
 let
   inherit (config.flake.lib.sandboxCaches) hosts substituters publicKeys;
@@ -63,17 +64,22 @@ let
   '';
 in
 {
-  # Each profile the setup step can activate: its activating user and home,
-  # the log directory holding setup.log and run.log, which is also the
-  # profile's `vanixiets.sandbox.bootstrapReport.directory` (the
-  # `claude-sandbox-setup-script` check holds all three to the profile), the
-  # files its platform takes PATH from, whose PATH= line sandbox-setup
-  # rewrites to name the profile, the dev shells setup warms in the clone the
-  # install step names, the Claude Code settings file whose SessionStart
-  # hook setup points at its notice when it activates nothing, null where the
-  # install step tells the session instead, and whether setup composes the
-  # checkout's AGENTS.md before it returns, false where the session's own hook
-  # does.
+  # Each profile the setup step can activate, with these fields:
+  # - `user` and `home`: its activating user and home;
+  # - `logDirectory`: the log directory holding setup.log and run.log, which is
+  #   also the profile's `vanixiets.sandbox.bootstrapReport.directory`;
+  # - `platformPathFiles`: the files its platform takes PATH from, whose PATH=
+  #   line sandbox-setup rewrites to name the profile;
+  # - `devShells`: the dev shells setup warms in the clone the install step
+  #   names;
+  # - `sessionStartSettings`: the Claude Code settings file whose SessionStart
+  #   hook setup points at its notice when it activates nothing, null where the
+  #   install step tells the session instead;
+  # - `repositoryContext`: whether setup composes the checkout's AGENTS.md
+  #   before it returns, false where the session's own hook does.
+  #
+  # The `claude-sandbox-setup-script` check holds `user`, `home` and
+  # `logDirectory` to the profile.
   flake.lib.sandboxSetupProfiles = {
     claude-sandbox = {
       user = "root";

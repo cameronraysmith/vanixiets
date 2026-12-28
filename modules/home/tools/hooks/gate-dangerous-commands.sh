@@ -199,10 +199,10 @@ notify_permitted() {
 # refspec names main, master, or the resolved default ref; a delete refspec in
 # either the `:branch` or the `-d/--delete` form; and --mirror/--all, since
 # --mirror deletes remote refs that are absent locally.
-# Everything else auto-permits, including --force-with-lease to a task branch --
-# the rebase-then-push flow every agent worker runs, where an "ask" is a hard
-# stall -- and ordinary pushes to the default ref, which the repository's own
-# merge helper performs to fast-forward main.
+# Everything else auto-permits, including --force-with-lease to a task branch
+# and ordinary pushes to the default ref. The first is the rebase-then-push flow
+# every agent worker runs, where an "ask" is a hard stall; the repository's own
+# merge helper performs the second to fast-forward main.
 # A force-flavored push carrying no refspec is not escalated: which ref it
 # rewrites depends on push.default and the checked-out branch, neither of which
 # this hook can see.

@@ -3,8 +3,8 @@
 # overrides above both. A home takes it through its attachment's zenBrowser
 # field. On darwin the zen cask is the application and Zen selects its
 # profile through installs.ini, so the home installs none, leaves
-# profiles.ini to Zen and refuses a profile Zen does not open; on Linux the
-# flake's wrapped zen-beta and home-manager's profiles.ini select it.
+# profiles.ini to Zen and refuses a profile Zen does not open. On Linux the
+# flake's wrapped zen-beta and home-manager's profiles.ini select the profile.
 {
   config,
   inputs,

@@ -6,18 +6,18 @@ sidebar:
 ---
 
 The Nix module system implements a sophisticated configuration composition mechanism that can be understood through its core algebraic primitives.
-This document provides three-tier explanations (intuitive, computational, and formal) for each primitive to illuminate both practical usage and mathematical structure.
+Each primitive is explained in three tiers (intuitive, computational, and formal), which show both its practical usage and its mathematical structure.
 
 Understanding these primitives is essential for working with Nix at scale because they explain why the module system supports complex patterns like conditional imports, priority overrides, and recursive submodules while maintaining predictable semantics.
 The algebraic foundations are the reason NixOS configurations compose reliably.
 
 ### Where this fits
 
-This document provides the foundational understanding of Nix module system primitives.
+The Nix module system primitives explained here are the basis for the pages listed below.
 After mastering these concepts, see:
 
-- [Flake-parts and the module system](/concepts/flake-parts-module-system/) — How flake-parts wraps these primitives for flake integration
-- [Deferred module composition](/concepts/deferred-module-composition/) — Organizational patterns built on these primitives
+- [Flake-parts and the module system](/concepts/flake-parts-module-system/): How flake-parts wraps these primitives for flake integration
+- [Deferred module composition](/concepts/deferred-module-composition/): Organizational patterns built on these primitives
 
 ## deferredModule
 
@@ -26,11 +26,11 @@ After mastering these concepts, see:
 ### Intuitive explanation
 
 A deferred module is a module definition that hasn't been evaluated yet because it needs to wait for the final configuration to be computed.
-Think of it as a recipe that says "once you know what the final meal looks like, I'll tell you what ingredients I need."
+It is like a recipe that says "once you know what the final meal looks like, I'll tell you what ingredients I need."
 This is the fundamental mechanism that allows modules to reference the final configuration value without creating infinite loops.
 
 The most common form is a function taking `{ config, ... }` arguments, where `config` refers to the fully-merged configuration after all modules have been combined.
-This enables conditional logic like "if some other option is enabled, then enable this feature too" without the evaluator getting stuck in circular dependencies.
+A module can therefore hold conditional logic like "if some other option is enabled, then enable this feature too" without the evaluator getting stuck in circular dependencies.
 
 ### Computational explanation
 
@@ -66,7 +66,7 @@ deferredModuleWith = { staticModules ? [] }: mkOptionType {
 };
 ```
 
-The `merge` function doesn't evaluate the modules—it just collects them into an `imports` list.
+The `merge` function doesn't evaluate the modules; it just collects them into an `imports` list.
 The actual evaluation happens later in `evalModules` via the fixpoint computation.
 
 **Type vs value**: `deferredModule` is an option *type* (specifically `types.deferredModuleWith`), not a value. When you write `flake.modules.homeManager.foo = { ... }: { ... }`, you're assigning a *value* of type deferredModule to an option. The type's merge function defines how multiple such values compose.
@@ -76,13 +76,13 @@ The actual evaluation happens later in `evalModules` via the fixpoint computatio
 The term "deferred" in module system context is frequently misunderstood:
 
 **NOT deferred (happens immediately during collection)**:
-- Module function calls — `applyModuleArgs` invokes functions eagerly
-- Import resolution — paths are imported and processed during collection
-- Structural normalization — modules converted to canonical form
+- Module function calls: `applyModuleArgs` invokes functions eagerly
+- Import resolution: paths are imported and processed during collection
+- Structural normalization: modules converted to canonical form
 
 **IS deferred (resolved later)**:
-- Config value evaluation — thunks referencing `config` resolve on demand during fixpoint computation
-- deferredModule-typed option consumption — values stored in options like `flake.modules.*` are only evaluated when a consumer imports them into their own `evalModules` call
+- Config value evaluation: thunks referencing `config` resolve on demand during fixpoint computation
+- deferredModule-typed option consumption: values stored in options like `flake.modules.*` are only evaluated when a consumer imports them into their own `evalModules` call
 
 The circularity in `{ config, ... }: { foo = config.bar; }` works NOT because the function call is deferred, but because `config` is a lazy reference to the fixpoint result.
 The function executes immediately and returns an attrset containing an unevaluated thunk (`config.bar`).
@@ -102,7 +102,7 @@ $$
 where $\text{Args}$ includes the final configuration as `config`:
 
 :::note[Terminology]
-"Least fixpoint" is domain-theoretic (mathematical object). "Fixpoint" or "lazy fixpoint" describes the computational mechanism. Nix does not compute via Kleene iteration—it uses demand-driven thunk evaluation.
+"Least fixpoint" is domain-theoretic (mathematical object). "Fixpoint" or "lazy fixpoint" describes the computational mechanism. Nix does not compute via Kleene iteration; it uses demand-driven thunk evaluation.
 :::
 
 $$
@@ -113,7 +113,9 @@ where $\mu$ denotes the least fixpoint in the definedness order (see evalModules
 
 Modules combine at two stages:
 
-1. **Module collection** (monoid): deferredModule values form a monoid under concatenation of imports lists—identity is the empty list `[]`, operation is list concatenation `++`—and collection happens before any option value is evaluated
+1. **Module collection** (monoid): deferredModule values form a monoid under concatenation of imports lists.
+   Its identity is the empty list `[]`, and its operation is list concatenation `++`.
+   Collection happens before any option value is evaluated
 2. **Definition merging** (type-dependent): each option's definitions are filtered by priority and folded by the type's merge, a semilattice for some types and an order-dependent monoid for others
 
 ### Connecting formalism to implementation
@@ -148,7 +150,7 @@ When evaluation later demands `config.paths.processed`, the thunk reads the fina
 While this demonstrates the fixpoint mechanism, `paths.base` must still be defined by another module or have a default value.
 The module system resolves the reference to the final merged value, but doesn't create values from nothing.
 If `paths.base` is undefined, evaluation will fail with "The option `paths.base' was accessed but has no value defined. Try setting the option."
-This is not a limitation of the fixpoint—it's the correct behavior: the module declares it *needs* a base path but doesn't *provide* one.
+This is the correct behavior, not a limitation of the fixpoint: the module declares it *needs* a base path but doesn't *provide* one.
 
 ## evalModules
 
@@ -164,7 +166,7 @@ This is not a limitation of the fixpoint—it's the correct behavior: the module
 5. Merging all definitions according to option types and priorities
 6. Checking that all definitions match declared options
 
-It's the "main" function of the module system—the evaluator that turns a collection of module fragments into a coherent configuration.
+It's the "main" function of the module system: the evaluator that turns a collection of module fragments into a coherent configuration.
 
 The fixpoint computation is what enables powerful patterns like "enable this service if that service is enabled" without falling into infinite recursion, because all references to `config` are accessing the same final value.
 
@@ -194,7 +196,7 @@ in if declaredConfig._module.freeformType == null
    else recursiveUpdate freeformConfig declaredConfig;
 ```
 
-The fixpoint is implicit in Nix's lazy evaluation: when a module function is called with `config`, it receives a thunk that will eventually evaluate to the merged result—which may include values produced by that same function.
+The fixpoint is implicit in Nix's lazy evaluation: when a module function is called with `config`, it receives a thunk that will eventually evaluate to the merged result, which may include values produced by that same function.
 Nix's laziness ensures this only works if there are no strict cycles (e.g., `a = a + 1` fails, but `a = if b then x else y; b = someCondition` works).
 
 The key implementation detail:
@@ -284,7 +286,7 @@ The module system provides several primitives to control this:
 
 **`mkOverride`** (and its aliases `mkDefault`, `mkForce`): Attach a priority to a value.
 Lower numeric priorities win.
-This enables the pattern where modules can set sensible defaults (`mkDefault`) that users can override without conflicts.
+Modules can therefore set sensible defaults (`mkDefault`) that users can override without conflicts.
 
 **`mkIf`**: Conditionally include a value.
 The module system pushes the condition into each definition it wraps, so the module's attribute set keeps the same structure whatever the condition, and computing that structure does not force `config`.
@@ -578,7 +580,7 @@ $$
 $$
 
 returning either the merged value or a type error.
-This enables fine-grained error messages pointing to specific problematic definitions.
+Error messages can therefore be fine-grained and point to specific problematic definitions.
 
 **Why types matter for composition**: Types give:
 1. **Local type checking**: Each module's definitions can be checked independently against declared types
@@ -659,7 +661,7 @@ As long as the chain of demands terminates before cycling back, lazy evaluation 
 
 **Terminology note**: When describing the computational mechanism, we use "fixpoint" or "lazy fixpoint" to emphasize self-referential binding with demand-driven evaluation.
 "Least fixpoint" is appropriate only in formal domain-theoretic contexts (like this section) where we characterize the mathematical object.
-Nix does not compute via Kleene iteration `⊥, f(⊥), f²(⊥), ...`—it uses `let x = f x in x` with lazy thunk resolution.
+Nix does not compute via Kleene iteration `⊥, f(⊥), f²(⊥), ...`; it uses `let x = f x in x` with lazy thunk resolution.
 
 The fixpoint computation implements a **domain-theoretic least fixpoint** via Nix's lazy evaluation strategy.
 
@@ -704,7 +706,7 @@ $$
 
 meaning the demanded values are reached in finitely many steps, while the rest of the configuration stays unevaluated.
 
-**Thunk semantics**: A thunk is a suspended computation—an unevaluated expression whose value lies in the domain $\mathcal{D}$. An unevaluated thunk is not $\bot$: its value may be $\bot$ or defined, and forcing it either produces a value or another thunk (in case of lazy chains). The partiality aspect comes from non-termination: a thunk that loops forever never produces a value, and its value is $\bot$.
+**Thunk semantics**: A thunk is a suspended computation, that is, an unevaluated expression whose value lies in the domain $\mathcal{D}$. An unevaluated thunk is not $\bot$: its value may be $\bot$ or defined, and forcing it either produces a value or another thunk (in case of lazy chains). The partiality aspect comes from non-termination: a thunk that loops forever never produces a value, and its value is $\bot$.
 
 **Infinite recursion as non-termination**: A strict cycle is still a continuous function; its least fixpoint is $\bot$:
 $$
@@ -741,11 +743,11 @@ Understanding these foundations explains why the module system supports complex 
 
 ### Related documentation
 
-- [Flake-parts and the module system](/concepts/flake-parts-module-system/) — How flake-parts wraps evalModules for flake composition
-- [Deferred module composition](/concepts/deferred-module-composition/) — Aspect-based organizational patterns using these primitives
+- [Flake-parts and the module system](/concepts/flake-parts-module-system/): How flake-parts wraps evalModules for flake composition
+- [Deferred module composition](/concepts/deferred-module-composition/): Aspect-based organizational patterns using these primitives
 
 ### External resources
 
-- [nix.dev module system tutorial](https://nix.dev/tutorials/module-system/index.html) — Official introduction to module system concepts
-- [nixpkgs lib/modules.nix](https://github.com/NixOS/nixpkgs/blob/nixos-25.11/lib/modules.nix) — evalModules implementation
-- [nixpkgs lib/types.nix](https://github.com/NixOS/nixpkgs/blob/nixos-25.11/lib/types.nix) — Type system implementation including deferredModule
+- [nix.dev module system tutorial](https://nix.dev/tutorials/module-system/index.html): Official introduction to module system concepts
+- [nixpkgs lib/modules.nix](https://github.com/NixOS/nixpkgs/blob/nixos-25.11/lib/modules.nix): evalModules implementation
+- [nixpkgs lib/types.nix](https://github.com/NixOS/nixpkgs/blob/nixos-25.11/lib/types.nix): Type system implementation including deferredModule

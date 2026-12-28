@@ -3,14 +3,15 @@
 # against nixbot's own schema (the pinned input's migrations) holding
 # ./cache-completeness/fixture.sql, and a fixture cache served on loopback.
 # Its first run only records since and passes. With since 10 hours back it
-# must fail naming exactly missing-1, the one output in its window that the
-# fixture cache answers 404 for, from a pull request's build reused for the
-# default branch: not those of the build still settling, the one from before
-# since, the pull request that has not landed, the push to another branch or
-# the build still running, nor the failed attribute or the one without an
-# output; and served-1 once although two builds recorded it. Capped at one
-# output it must say so and check the newest. Once the fixture serves
-# missing-1 too, it must pass.
+# must fail naming exactly missing-1. That is the one output in its window that
+# the fixture cache answers 404 for, and it is from a pull request's build
+# reused for the default branch. The probe must leave out the outputs of the
+# build still settling, the one from before since, the pull request that has
+# not landed, the push to another branch and the build still running. It must
+# also leave out the failed attribute and the one without an output, and count
+# served-1 once although two builds recorded it. Capped at one output it must
+# say so and check the newest. Once the fixture serves missing-1 too, it must
+# pass.
 { self, inputs, ... }:
 {
   perSystem =

@@ -1,6 +1,6 @@
 # checks.x86_64-linux.deploy-stock-nix: what a host, a cluster or a gate
 # consumes is evaluated by the fleet's stock Nix even where `nix` is iets'
-# classic mode (lib/nix-classic.nix). Two lists, one place:
+# classic mode (modules/lib/nix-classic.nix). Two lists, one place:
 # - `programs`: each entry point and the program in it that runs `nix` from
 #   PATH (nh before activation, nixidy rendering manifests). The check builds
 #   the PATH the entry point gives the program (an app's exported prefix, the
@@ -17,13 +17,17 @@
 # so a failure is this check's message rather than an evaluation error.
 # And a home's direnvrc, sourced after that nix-direnv as direnv does, must
 # leave the layout's watched flake-profile .rc alone on a cached load, or each
-# shell's load makes every other shell in the project reload; once
+# shell's load makes every other shell in the project reload. Once
 # nix-direnv's use_flake stops refreshing gcroots, the direnvrc's override is
 # dead and the check says to delete it.
-# Mutants, seen failing: pkgs.nh in place of flake.lib.withFleetNix in
-# modules/darwin/app.nix; pkgs.nix dropped from the k3d-full app; nixDirenv without its patch;
-# .envrc requiring a newer nix-direnv; .envrc without its version guard; the
-# home direnvrc without its `_nix_refresh_gcroots`.
+# Mutants, seen failing:
+# - pkgs.nh in place of flake.lib.withFleetNix in modules/darwin/app.nix;
+# - pkgs.nix dropped from the k3d-full app;
+# - nixDirenv without its patch;
+# - .envrc requiring a newer nix-direnv;
+# - .envrc without its version guard;
+# - the home direnvrc without its `_nix_refresh_gcroots`.
+#
 # One system: the apps and the devShell are the same expression on every system.
 { config, ... }:
 let

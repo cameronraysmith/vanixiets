@@ -9,10 +9,10 @@
 # The package and test names are declared here rather than read from
 # self'.packages, so the check names are static: computing them never
 # evaluates a package. Every check's value asserts that the declaration
-# matches the passthru.tests of every package outside the packages.nix-shaped
-# blacklist (entries already exposed under another check name or intentional
-# effect-input-wires), so adding, removing or renaming a test fails each
-# package test until this list is updated.
+# matches the passthru.tests of every package outside the blacklist, so adding,
+# removing or renaming a test fails each package test until this declaration is
+# updated. The packages.nix-shaped blacklist holds entries already exposed
+# under another check name or intentional effect-input-wires.
 { lib, ... }:
 {
   perSystem =
@@ -72,9 +72,13 @@
         vanixiets-publish = [ "self-test" ];
         with-sops-identity = [ "integration" ];
       }
-      # pkgs/by-name/renovate is packaged for x86_64-linux only.
+      # pkgs/by-name/renovate and veil are packaged for x86_64-linux only.
       // lib.optionalAttrs (system == "x86_64-linux") {
         renovate = [ "version" ];
+        veil = [
+          "example"
+          "mutants"
+        ];
       }
       # pkgs/by-name/tart-guest-agent is packaged for aarch64-darwin only.
       // lib.optionalAttrs (system == "aarch64-darwin") {
@@ -202,6 +206,14 @@
             package-vanixiets-docs-test-typecheck.class = "small";
             package-vanixiets-docs-test-unit.class = "small";
             package-vanixiets-publish-test-self-test.class = "medium";
+            package-veil-test-example = {
+              class = "medium";
+              measured = false;
+            };
+            package-veil-test-mutants = {
+              class = "medium";
+              measured = false;
+            };
             package-with-sops-identity-test-integration.class = "small";
           };
           aarch64-darwin = {

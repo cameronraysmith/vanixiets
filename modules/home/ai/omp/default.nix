@@ -12,11 +12,14 @@
 # deleting these declarations and adding one imports line.
 #
 # Three files omp writes at runtime are nix-owned, all at user scope:
-# config.yml from the /settings, /model, and /theme screens, WATCHDOG.yml
-# whole from the /advisor editor (src/modes/components/advisor-config.ts), and
-# models.yml, whose providerIcons the provider-icon picker writes
-# (src/config/provider-icons.ts). A runtime change to a key not listed in
-# appOwned lasts until the next activation.
+# - config.yml, written from the /settings, /model, and /theme screens;
+# - WATCHDOG.yml, written whole from the /advisor editor
+#   (src/modes/components/advisor-config.ts);
+# - models.yml, whose providerIcons the provider-icon picker writes
+#   (src/config/provider-icons.ts).
+#
+# A runtime change to a key not listed in appOwned lasts until the next
+# activation.
 # WATCHDOG.yml is discovered at ${configDir}/WATCHDOG.yml and combined with any
 # project-level roster rather than overridden by it (src/advisor/watchdog.ts
 # collectConfigCandidates), so what is declared here is the fleet-wide baseline.
@@ -40,10 +43,10 @@
 #
 # Outside the configuration directory, programs.omp.browserRelay.extension
 # copies omp's browser relay Chrome extension to a fixed real directory for
-# Helium to load unpacked, and programs.omp.browserRelay.nativeHost links the
-# native messaging host manifest that extension connects to into Helium's
-# NativeMessagingHosts directory; README.md beside this file covers the manual
-# step.
+# Helium to load unpacked. Also outside the configuration directory,
+# programs.omp.browserRelay.nativeHost links the native messaging host manifest
+# that this extension connects to into Helium's NativeMessagingHosts directory.
+# README.md beside this file covers the manual step.
 { config, ... }:
 let
   managedConfigsModule = config.flake.modules.homeManager.managedConfigs;
@@ -298,8 +301,8 @@ let
             theme.dark = lib.mkDefault "dark-catppuccin";
 
             # 180000 rather than upstream's 30000: a clone's first export has to
-            # realise the flake devshell, 7.4s here against a populated nix store
-            # and minutes when the closure must be built, and overrunning the
+            # realise the flake devshell, which takes 7.4s here against a populated
+            # nix store and minutes when the closure must be built. Overrunning the
             # budget runs the command without the devshell rather than failing.
             # direnv is pinned at its own default so a change to that default
             # shows up as a diff here.
@@ -310,9 +313,9 @@ let
             };
             todo.reminders = lib.mkDefault false;
             # Roles are assigned by what consumes them (src/config/model-roles.ts
-            # names the nine built-ins; the greps below locate each consumer),
-            # which is how this stays comparable to the atomic and claude-code
-            # splits without pretending the three agents share a role vocabulary.
+            # names the nine built-ins). This keeps the split comparable to the atomic
+            # and claude-code ones without pretending the three agents share a role
+            # vocabulary.
             #
             # Opus 5.6 runs the session, planning and delegated work, and
             # Fable 5.2 reviews and advises. Every chat role names its model
@@ -366,11 +369,11 @@ let
             # session at low `sonic` and the Fable reviewer would run at low
             # whatever their roles say.
             task.capEffortAtParent = lib.mkDefault false;
-            # Each chat role has its own list. Neon through google-ai-ultra,
-            # a training provider the terms table (modules/lib/provider-terms.nix)
-            # accepts only as the last entry of the lists named there, is the
-            # cross-provider backstop; the list keyed by the Neon model is
-            # empty, so a session on Neon goes no further. High-volume roles
+            # Each chat role has its own list. The cross-provider backstop is Neon
+            # through google-ai-ultra, a training provider that the terms table
+            # (modules/lib/provider-terms.nix) accepts in a fallback list only as
+            # the last entry of the lists named there. The list keyed by the Neon
+            # model is empty, so a session on Neon goes no further. High-volume roles
             # never fall back to Fable.
             retry.fallbackChains = {
               default = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
@@ -445,9 +448,9 @@ let
             compaction.thresholdPercent = lib.mkDefault 54;
 
             # Idle shake runs only before the first prompt to a session left
-            # idle past compaction.idleTimeoutSeconds or with an expired cache,
-            # trimming it toward compaction.spotlightTargetTokens (a budget
-            # only; shake calls no service) and spilling what it cuts to
+            # idle past compaction.idleTimeoutSeconds or with an expired cache.
+            # It trims the session toward compaction.spotlightTargetTokens (a budget
+            # only; shake calls no service) and spills what it cuts to
             # local:// files. Omnigent worker homes turn it off.
             compaction.idleEnabled = lib.mkDefault true;
             compaction.idleMethodOrder = lib.mkDefault [ "shake" ];
@@ -478,19 +481,19 @@ let
             ovnfs = lib.mkIf cfg.ovnfs.enable {
               path = lib.getExe cfg.ovnfs.package;
             };
-            # Mnemopi is omp's local memory backend: a SQLite store the agent
-            # opens in-process (src/mnemopi/state.ts hands the Mnemopi library a
-            # dbPath and a bank), with no service, no token and no network hop
+            # Mnemopi is omp's local memory backend, a SQLite store the agent
+            # opens in-process: src/mnemopi/state.ts hands the Mnemopi library a
+            # dbPath and a bank. There is no service, no token and no network hop
             # on either the retain or the recall path. Only backend and scoping
-            # change behaviour; the rest restate the schema defaults omp carries
-            # at 18.0.3 (the mnemopi.* block of src/config/settings-schema.ts),
-            # declared so an upstream default change surfaces as a diff here
+            # change behaviour. The rest restate the schema defaults omp carries
+            # at 18.0.3 (the mnemopi.* block of src/config/settings-schema.ts).
+            # They are declared so an upstream default change shows as a diff here
             # rather than as a silent shift in what the fleet retains.
             #
             # dbPath and bank are omitted rather than restated, because both
-            # default to undefined and what matters is what they resolve to:
+            # default to undefined and what matters is what they resolve to.
             # dbPath becomes ~/.omp/agent/memories/mnemopi/mnemopi.db
-            # (src/mnemopi/config.ts), and under the scoping chosen below bank
+            # (src/mnemopi/config.ts). Under the scoping chosen below, bank
             # resolves to the single shared bank `default`.
             memory.backend = lib.mkDefault "mnemopi";
             mnemopi = {
@@ -501,10 +504,10 @@ let
               # projectBankSegment), so every disposable worktree of a
               # repository is a bank of its own whose memories die with the
               # checkout, and this fleet works out of pooled worktrees.
-              # per-project-tagged does not rescue it: despite sharing a name
-              # with the hindsight key this replaces it is not one bank with
-              # project tags, it writes the per-project bank and reads the shared
-              # one alongside it, and nothing writes that shared bank, so it
+              # per-project-tagged does not rescue it. Despite sharing a name
+              # with the hindsight key this replaces, the mode is not one bank with
+              # project tags: it writes the per-project bank and reads the shared
+              # one alongside it. Nothing writes that shared bank, so it
               # stays empty. `global` is the only mode that accumulates one
               # corpus across repositories, which is what the hindsight setup
               # bought by leaving bankId unset. Provenance survives the move:
@@ -726,8 +729,9 @@ in
       # Neon is on a training provider the terms table
       # (modules/lib/provider-terms.nix) accepts as the review role's own
       # value and as an allow-list entry, so "@review" written elsewhere is
-      # still refused; the role's list is empty, so a session on it falls
-      # back no further. Homes without this block keep omp's default "off".
+      # still refused. The review role's fallback list is empty, so a session on
+      # that role falls back no further. Homes without this block keep omp's
+      # default "off".
       programs.omp.settings.task.perCallModel = lib.mkDefault "on";
       programs.omp.settings.task.perCallModelAllow = lib.mkDefault [
         "anthropic/claude-fable-5-2"

@@ -45,7 +45,8 @@ It is made by the command itself, with no key in reach and by the person or an a
 replace-keys-and-reencrypt --make-directory
 ```
 
-That makes the directory, `public` and `private`, each for this account alone, touches nothing already in them, and on a Mac marks the directory as left out of Time Machine (`tmutil addexclusion`), which otherwise copies the home, and the two private halves in it, into a backup every hour.
+That makes the directory, `public` and `private`, each for this account alone, and touches nothing already in them.
+On a Mac it also marks the directory as left out of Time Machine (`tmutil addexclusion`), which otherwise copies the home, and the two private halves in it, into a backup every hour.
 On Linux there is nothing to mark, and it says so.
 The re-encryption refuses to start, naming that command, when the directory is missing, when it or `public` belongs to another account or can be written by one, and on a Mac when Time Machine does not leave it out (`tmutil isexcluded`).
 
@@ -61,7 +62,7 @@ Each step is named before it runs and followed by `ok <step>` and what it did.
 
 | step | what it does | what it writes |
 |---|---|---|
-| 1 start checks | refuses unless the run can be completed and resumed; among the checks, the identity in reach opens every stored key file that is read, and sops encrypts a trial value, which is thrown away, to the readers every stored key gets, so a reader sops cannot encrypt to is found before any key is made | nothing |
+| 1 start checks | refuses unless the run can be completed and resumed. Among the checks are that the identity in reach opens every stored key file that is read, and that sops encrypts a trial value, which is thrown away, to the readers every stored key gets. So a reader sops cannot encrypt to is found before any key is made | nothing |
 | 2 new keys stored alone | a new identity for each machine that is switched off | `sops/secrets/<machine>-age.key/secret`, `public/<machine>` |
 | 3 new keys stored ahead of the earlier key | for each machine that is running, a file with the new identity first and the earlier one after it, so a rollback still decrypts | the same |
 | 4 new keys stored for other new keys to read | the home key the NixOS machines hold, readable by their new keys | `secrets/bridge/crs58-age-key.enc`, `public/crs58-home-nixos` |
@@ -74,7 +75,7 @@ Each step is named before it runs and followed by `ok <step>` and what it did.
 A new identity is held in memory until it is stored.
 Its public half is in `public` as `<name>.new` before the private half is stored and as `<name>` after, so a public half under its final name always has a stored private half.
 
-Step 1 also names two things it leaves alone: the private files still in `private`, and a directory `with-sops-identity.*` in the temporary directory, which a killed `with-operator-key` leaves with the identity it derived, together with the `rm -rf` that removes it.
+Step 1 also names two things it leaves alone: the private files still in `private`, and a directory `with-sops-identity.*` in the temporary directory, which a killed `with-operator-key` or `with-root-key` leaves with the identity it derived, together with the `rm -rf` that removes it.
 
 ### The recovery key
 
@@ -135,7 +136,8 @@ The command reads the installed key file from standard input before it prints an
 It holds the key in memory and gives it, as `SOPS_AGE_KEY`, only to the sops processes that open a file it rotates or a version at COMMIT, in an environment with no other identity source and an empty `HOME`.
 `DIR` is made beforehand with `--make-directory DIR` and holds only this run's public half and tables.
 
-`--expect` names the prepared change's commit, which must be the commit under the working copy or one of its ancestors; every file the run writes must be the same there as under the working copy, so the change that receives the result holds what the run started from.
+`--expect` names the prepared change's commit, which must be the commit under the working copy or one of its ancestors.
+Every file the run writes must be the same at that commit as under the working copy, so the change that receives the result holds what the run started from.
 The current key is the one `sops/machines/NAME/key.json` names at that commit, the piped file must hold its identity, and the stored file there must not already have the readers a new key gets.
 
 | step | what it does |
@@ -149,7 +151,9 @@ The current key is the one `sops/machines/NAME/key.json` names at that commit, t
 | 7 installed key | `/var/lib/sops-nix/key.txt` (`--installed` names another file) read through `sudo`, and the step refuses, writing nothing, unless it holds the current key; then the stored file's contents written there with mode 400, as clan's upload writes it, and its public halves read back |
 
 The new identity is in memory from step 2 to the end of the run.
-A run that finds the key stored by an earlier run cannot open the stored file with the machine's key, so it opens it with the caller's own identity and says to run the same command under `with-root-key`, one touch; it never makes the key again.
+A run that finds the key stored by an earlier run cannot open the stored file with the machine's key, so it opens it with the caller's own identity.
+When that identity does not open it either, the run stops and says to run the same command under `with-root-key`, one touch.
+A run that finds the key stored never makes it again.
 The command writes nothing outside the repository, `DIR` and the installed key file, runs no jj command and commits nothing.
 
 ### On another machine, over ssh
@@ -165,7 +169,8 @@ ssh cameron@argentum.vanixiets.internal sudo -n cat /var/lib/sops-nix/key.txt \
 ```
 
 Each machine's run takes its own `DIR`, since the directory's tables belong to one run.
-Runs for several machines follow one another on the same working copy with the same `--expect`: a file two of them read is rotated by each in turn, and each run's comparison opens the version at COMMIT with its own current key.
+Runs for several machines follow one another on the same working copy with the same `--expect`.
+A file that two of the machines read is rotated by each of those two machines' runs in turn, and each run's comparison opens the version at COMMIT with that run's own current key.
 A squash into the prepared change between two runs rewrites its commit, so the next run names the new one.
 
 ## Removing a leaf from several files

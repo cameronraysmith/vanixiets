@@ -12,7 +12,7 @@
 # - version: wrapNixEvalJobsWithLock requires it (modules/lib/nix-eval-lock.nix);
 # - nix: the stock evaluator's nix, grafted on, because nixbot puts
 #   packages.nix-eval-jobs.nix on its unit PATH and links its own package
-#   against it; with the stock's derivation the nix CLI and the nixbot
+#   against it. With the stock's derivation the nix CLI and the nixbot
 #   package stay as they are, and the lock's isWrapped comparison holds;
 # - evaluator "iets": the name nixbot's evaluation records carry
 #   (NIXBOT_EVALUATOR, modules/nixos/nixbot.nix).

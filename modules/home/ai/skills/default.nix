@@ -7,24 +7,24 @@
 # apm-deps) are composed offline into a single flat marketplace tree by
 # aiSkills.composed (see compose.nix). Skills are enumerated from the compose's
 # committed name index (aiSkills.composed.skillNames, drift-guarded inside its
-# build) and point into its
-# .claude/skills/ subtree, so each skill deploys under its flat leaf name (the
-# package name never appears in the deployed path) and every skill is all-agent: the
-# historical src/core vs src/claude split is dissolved, so all harnesses receive the
-# same set uniformly. Additional third-party skills arrive via aiSkills.extraSkills
-# as name -> skill directory (usually a store path string, not a Nix path), so
+# build). They point into the compose's .claude/skills/ subtree, so each skill
+# deploys under its flat leaf name (the package name never appears in the
+# deployed path). Every skill is all-agent: the historical src/core vs
+# src/claude split is dissolved, so all harnesses receive the same set
+# uniformly. Additional third-party skills arrive via aiSkills.extraSkills as
+# name -> skill directory (usually a store path string, not a Nix path), so
 # modules that check lib.isPath need home.file entries instead of skills options.
 #
 # Claude Code and OpenCode receive the one real-file tree agentsSkillsTree
 # through their programs.*.skills directory form, rather than one link
 # derivation per skill and harness. Codex, Droid, and hermes-agent lack recursive
-# symlink support in their modules, so skills are symlinked directly
-# via home.file. For hermes-agent, skills are delivered into
-# ~/.hermes/skills/ (SKILLS_DIR) directly rather than ~/.hermes/external-skills/
-# to work around an upstream bug in agent/skill_commands.py:_load_skill_payload
-# where the normalize at line 65 fails for paths outside SKILLS_DIR, causing
-# slash-command invocation of external skills to fail with "Failed to load
-# skill" while discovery (via bare names) still works.
+# symlink support in their modules, so home.file symlinks their skills directly.
+# For hermes-agent, skills are delivered into ~/.hermes/skills/ (SKILLS_DIR)
+# directly rather than ~/.hermes/external-skills/ to work around an upstream bug:
+# in agent/skill_commands.py:_load_skill_payload the normalize at line 65 fails
+# for paths outside SKILLS_DIR. Slash-command invocation of external skills then
+# fails with "Failed to load skill", while discovery (via bare names) still
+# works.
 #
 # Antigravity (the app and agy) reads no ~/.agents/skills, so its personal
 # discovery manifest ~/.gemini/config/skills.json names that real-file tree by
@@ -52,10 +52,9 @@ let
       # ${composed}/.claude/settings.json or any hooks/ that upstream dependencies
       # contribute (design.md D6 / hooks risk note).
       #
-      # mattpocock/skills is adopted whole-plugin, and two of its bare-named skills
-      # shadow first-party ecosystems at model-selection time, so they are withheld
-      # from delivery here. The compose still builds them; only the harness symlink
-      # is dropped. Remove a name to re-include it.
+      # mattpocock/skills is adopted whole-plugin, and five of its skills are
+      # withheld from delivery here. The compose still builds them; only the
+      # harness symlink is dropped. Remove a name to re-include it.
       #
       # `tdd` shadows our atdd-outer-loop -> test-driven-development ecosystem and
       # would bypass ATDD routing.
@@ -65,6 +64,18 @@ let
       # editing AGENTS.md and CLAUDE.md, so it became model-invocable in territory
       # meta-skill-creator, preferences-documentation and preferences-prose-clarity
       # already own. Same routing-bypass class as `tdd`, no name collision.
+      #
+      # `implement-spec` opens a pull request when the issue tracker closes work
+      # through them. It gives each implementer subagent a worktree and a branch
+      # of its own, resets them and removes them. It asks the person for none of
+      # this.
+      #
+      # `pr` is model-invocable for every pull-request body and prescribes its
+      # sections. preferences-prose-clarity and each repository's publishing
+      # command own that territory. Same routing-bypass class as `tdd`.
+      #
+      # `retro` calls `writing-for-agents`, which is withheld above. It proposes
+      # edits to CLAUDE.md and AGENTS.md, which home-manager and apm generate.
       #
       # `linear-cli` is declared in planning-and-development/apm.yml for marketplace
       # consumers (openspec-linear-sync drives it). Nix users receive it from
@@ -83,6 +94,9 @@ let
       excludedUpstreamSkills = [
         "tdd"
         "writing-for-agents"
+        "implement-spec"
+        "pr"
+        "retro"
         "linear-cli"
         "openspec"
       ];

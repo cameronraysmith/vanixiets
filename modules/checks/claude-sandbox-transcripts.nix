@@ -1,8 +1,8 @@
 # Holds the claude-sandbox transcript hook
 # (modules/home/users/claude-sandbox/transcript-publish.sh) to publishing only
-# from a checkout of vanixiets itself, to vanixiets' own address, and its
-# gitleaks configuration (transcript-gitleaks.toml beside it) to what the hook
-# needs from it, on synthesised transcript records:
+# from a checkout of vanixiets itself, to vanixiets' own address. Holds its
+# gitleaks configuration (transcript-gitleaks.toml beside the hook) to what the
+# hook needs from it. Both run on synthesised transcript records:
 #
 # - the harness metadata gitleaks' generic-api-key rule misread in real cloud
 #   transcripts on 2026-11-22 (the GitHub scope notice, the anthropic-beta list,
@@ -11,7 +11,9 @@
 #   allowlist would hide real secrets that share a line with that metadata.
 #
 # The build runs gitleaks with the config; it fails on any finding in the
-# metadata fixture and on a canary fixture with no finding.
+# metadata fixture and on a canary fixture with no finding. It then runs the
+# hook itself in three checkouts, and fails unless the one that is vanixiets
+# itself pushes and the other two do not.
 { lib, ... }:
 {
   perSystem =

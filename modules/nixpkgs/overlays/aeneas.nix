@@ -1,4 +1,4 @@
-# aeneas + the rust charon frontend, surfaced as top-level packages.
+# aeneas + the rust charon frontend, as top-level packages.
 #
 # These install the upstream AeneasVerif/aeneas PREBUILT release bundle rather than
 # building charon/aeneas from source. The per-platform `aeneas-*.tar.gz` release asset
@@ -9,11 +9,11 @@
 # own `lean-toolchain`.
 #
 # Version bump procedure (all four values live where noted):
-#   1. `tag` below            — the release tag (github:AeneasVerif/aeneas releases).
-#   2. `assets.<system>.hash` — the three per-platform tarball sha256 (hex); a wrong
+#   1. `tag` below:             the release tag (github:AeneasVerif/aeneas releases).
+#   2. `assets.<system>.hash`:  the three per-platform tarball sha256 (hex); a wrong
 #                               value fails the fetch loudly. Confirm via
 #                               `gh release view <tag> -R AeneasVerif/aeneas --json assets`.
-#   3. ./rust-toolchain       — the committed nightly-channel marker beside this file
+#   3. ./rust-toolchain:        the committed nightly-channel marker beside this file
 #                               (must equal the channel in the bundle's own `rust-toolchain`);
 #                               its `channel` seeds the slim host toolchain whose
 #                               librustc_driver must match charon-driver byte-for-byte.
@@ -33,9 +33,9 @@
 #     autoPatchelfHook resolves them from the toolchain.
 #
 # The slim toolchain is host-only: charon-driver only links the host librustc_driver and
-# the runtime `cargo miri setup` only needs the host target, so a host-only nightly is
-# byte-identical for what gets linked while dropping the ~9 GiB of cross-target std/
-# rustc-dev the bundle's own 8-target marker would otherwise pull. The channel is read
+# the runtime `cargo miri setup` only needs the host target. A host-only nightly is
+# therefore byte-identical for what gets linked, and it drops the ~9 GiB of cross-target
+# std/rustc-dev the bundle's own 8-target marker would otherwise pull. The channel is read
 # from the committed ./rust-toolchain marker (the source-build overlay read charon's own
 # rust-toolchain file, which disappears with the removed aeneas flake input).
 { inputs, ... }:
@@ -46,6 +46,7 @@
       let
         lib = prev.lib;
 
+        # renovate: datasource=github-releases depName=AeneasVerif/aeneas versioning=regex:^nightly-(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)-[0-9a-f]+$
         tag = "nightly-2026.12.22-6aaefc2";
         assets = {
           aarch64-darwin = {

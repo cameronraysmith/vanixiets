@@ -37,7 +37,7 @@ process-compose.dev-platform.settings.processes.test = {
 
 It can show start order through `depends_on`, bound ports, probe results, and services in several languages talking to each other over loopback.
 
-It cannot show systemd ordering or resource limits, NixOS module behaviour, secrets activation, the boot sequence, kernel features, or several machines, which collapse to processes on one loopback.
+It cannot show systemd ordering or resource limits, NixOS module behavior, secrets activation, the boot sequence, kernel features, or several machines, which collapse to processes on one loopback.
 A fault in any of these passes here and fails in production, so a smoke test kept in process-compose for a system deployed on NixOS needs a container test beside it.
 
 When the claim is that telemetry flows through a collector into a store, and the deployed system is NixOS, use a container test; use a VM only for capture in the kernel.

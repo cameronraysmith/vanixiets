@@ -5,7 +5,7 @@ sidebar:
 ---
 
 This guide covers onboarding a new host to this infrastructure.
-The workflow differs significantly between darwin (macOS) and NixOS platforms.
+The workflow differs considerably between darwin (macOS) and NixOS platforms.
 
 ## Platform overview
 
@@ -47,9 +47,12 @@ Every other list that names hosts is one of three kinds, and the table says what
 | `.sops.yaml` | hand-written, checked | the machine's anchor and its place in the creation rules; `checks.x86_64-linux.sops-correspondence` fails until it matches `sops/machines/<host>/key.json` |
 | `flake.lib.darwinHostKeys` (`modules/lib/darwin-host-keys.nix`) | hand-written, checked | for a Mac, its `/etc/ssh/ssh_host_ed25519_key.pub`, once its clan machine key is committed; `host-list-keys` fails on an enrolled darwin host without a key, and on a key for any other name |
 | `ztRecords` (`modules/machines/nixos/cinnabar/zt-dns.nix`) | left | the host's `.zt` name, joined by hand; no check fails when it is missing, and the list goes with ZeroTier |
-| the evaluator table in `modules/README.md` | left | a row; no check reads it |
+| the evaluator table in `modules/lib/README.md` | left | a row; no check reads it |
 
-Counted as files outside `modules/lib/hosts.nix` and the host's own directory, a new host's name is written by hand in 9: the six checked rows above (cloud table, observability table, ssh logins, `structure-fleet`, `testSizes`, `.sops.yaml`), `modules/lib/host-users.nix` when the host carries accounts, and two kept by convention only, `ztRecords` and the evaluator table in `modules/README.md`; a Mac's is also written in `flake.lib.darwinHostKeys`.
+Outside `modules/lib/hosts.nix` and the host's own directory, a new host's name is written by hand in 9 files.
+Six are the files of these checked rows in the table above: cloud table, observability table, ssh logins, `structure-fleet`, `testSizes` and `.sops.yaml`.
+The others are `modules/lib/host-users.nix`, when the host carries accounts, and two kept by convention only: `ztRecords` and the evaluator table in `modules/lib/README.md`.
+A Mac's name is also written in `flake.lib.darwinHostKeys`.
 
 `host-list-keys` reports a missing or extra host as `"<list>": { "<host>": false }` in its diff, where `<list>` is `cloudMachines`, `observabilityHosts`, `sshLogins` or `darwinHostKeys`.
 
@@ -299,7 +302,10 @@ What it costs: no FSEvents watcher sees changes under `/nix`, Finder windows and
 To turn it off on one host, set `vanixiets.nixStoreFsevents.ignore = false;` in that host's file, activate and restart: activation removes the marker, and with the option off it writes nothing on a Mac that has no marker.
 Removing the module alone leaves the marker in place.
 
-What it does not cure: Finder relisting another large directory it has shown, which is not on the Nix store volume; Nix build directories under `/private/tmp`, which are on the system's data volume; and fseventsd problems of its own, such as a runaway in memory.
+What it does not cure:
+- Finder relisting another large directory it has shown, which is not on the Nix store volume;
+- Nix build directories under `/private/tmp`, which are on the system's data volume;
+- fseventsd problems of its own, such as a runaway in memory.
 
 ### Darwin onboarding complete
 
@@ -390,11 +396,12 @@ This generates:
 - Zerotier network identity
 - Other machine-specific secrets
 
-Generated secrets are stored in `vars/<hostname>/` encrypted with age.
+Generated secrets are stored encrypted with age.
+The machine's own are in `vars/per-machine/<hostname>/`, and those of a generator marked as shared, such as the Zerotier identity, are in `vars/shared/`.
 
 #### Machine age keys (critical distinction)
 
-**Important**: Machine age keys are NOT derived from SSH host keys.
+**Machine age keys are NOT derived from SSH host keys.**
 Understanding this distinction prevents a common configuration mistake.
 
 **Two separate key types**:
@@ -490,7 +497,7 @@ sudo zerotier-cli listpeers
 
 Zerotier roles are defined in `modules/clan/inventory/services/zerotier.nix`:
 - **Controller**: cinnabar (authorizes peers)
-- **Peers**: the NixOS machines tagged `peer`; darwin hosts and phones run no clan zerotier service and join as external members, which the controller admits by the ZeroTier address each has in the host registry, so blackphos, a reserved name with no machine and no address, is not a member
+- **Peers**: the NixOS machines tagged `peer`. Darwin hosts and phones run no clan zerotier service and join as external members, which the controller admits by the ZeroTier address each has in the host registry. So blackphos, a reserved name with no machine and no address, is not a member
 
 ### Step 8: Verify deployment
 
@@ -721,20 +728,17 @@ Shared features are defined in aspect-based modules (`darwin/`, `nixos/`, `home/
 
 Each host's record in `modules/lib/hosts.nix` is the source of its clan machine: `modules/clan/machines.nix` builds `flake.clan.machines.<host>` from the record's `system` and imports `modules/machines/<class>/<host>/default.nix`, and `modules/clan/inventory/machines.nix` builds the inventory machine from the record's tags and description; neither file names a host.
 
-Service instances assign machines to roles:
+Service instances assign machines to roles, by name or, as here, by the tags of those records:
 
 ```nix
 # modules/clan/inventory/services/zerotier.nix
 inventory.instances.zerotier = {
-  roles.controller.machines."cinnabar" = { };
-  roles.peer.machines = {
-    "electrum" = { };
-    "stibnite" = { };
-  };
+  roles.controller.tags.controller = { };
+  roles.peer.tags."peer" = { };
 };
 ```
 
-This enables coordinated multi-machine deployments and service discovery.
+These role assignments enable coordinated multi-machine deployments and service discovery.
 
 ---
 
@@ -781,7 +785,7 @@ yq '.sops.age[].recipient' secrets/home-manager/users/<username>/secrets.yaml
 ssh root@<ip> 'echo ok'
 
 # Check clan vars generated
-ls vars/<hostname>/
+ls vars/per-machine/<hostname>/
 ```
 
 **Common causes**:

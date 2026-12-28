@@ -8,7 +8,7 @@ description: Use when evaluating the ubiquitous language in a codebase - produce
 ## Overview
 
 The ubiquitous language is the shared vocabulary a team uses
-for domain concepts — in conversation, code, tests, and docs.
+for domain concepts, in conversation, code, tests, and docs.
 When the language is consistent, the code communicates clearly.
 When it drifts, misunderstandings hide in plain sight.
 
@@ -17,7 +17,7 @@ commentary on the health of the language.
 
 ## When to Use
 
-- Onboarding to a codebase — to understand the domain
+- Onboarding to a codebase, to understand the domain
 - After significant refactoring or feature work
 - When naming debates keep recurring
 - When new team members are confused by terms
@@ -37,28 +37,28 @@ in order of authority:
 | **Commands / Use cases** | Application layer, command handler | The verbs — what users can do |
 | **CLI surface** | CLI commands, flags, help text | How users encounter the language |
 | **Feature files** | See detailed guidance below | The richest source of natural-language domain terms |
-| **Other tests** | Unit test names, integration test names | How developers talk about behaviour |
+| **Other tests** | Unit test names, integration test names | How developers talk about behavior |
 | **Documentation** | README, ADRs, design docs | How the team explains the system |
 
 #### Reading Feature Files
 
 Feature files deserve special attention. They are
-scenarios written in natural language — the closest thing
+scenarios written in natural language, the closest thing
 to how the team *talks* about the domain. Read them
 carefully, extracting terms from:
 
-- **Rule names** — these state business rules and often
+- **Rule names**: these state business rules and often
   name domain distinctions that have no type in the code.
   A rule like "reserved fields cannot be overwritten"
   reveals the concept "reserved field" even though the code
   only has constants and a validation function.
-- **Scenario names** — name specific instances and may
+- **Scenario names**: these name specific instances and may
   reveal subcategories of a concept.
-- **Given/When/Then step phrasing** — the steps *are* the
+- **Given/When/Then step phrasing**: the steps are the
   ubiquitous language in sentence form. Terms that appear
   in steps but have no type in the code are candidates for
   missing abstractions.
-- **Feature-level descriptions** — often name high-level
+- **Feature-level descriptions**: these often name high-level
   concepts or provide context for why a group of rules
   exists.
 
@@ -69,7 +69,7 @@ validation rules, or feature file Rules. "Reserved field"
 vs "custom field" is a classification *within* the Field
 concept. These boundaries matter.
 
-Look for "negative space" terms — concepts the team uses
+Look for "negative space" terms: concepts the team uses
 in conversation that have no name in the code. If a
 feature file says "reserved fields" but the code has no
 `ReservedField` type or even a comment using that phrase,
@@ -77,7 +77,7 @@ that's a gap worth flagging.
 
 #### Judging Feature File Quality
 
-Feature files should use **declarative** style — they
+Feature files should use **declarative** style: they
 describe *what* the system does using domain language, not
 *how* the user interacts with the UI or implementation.
 
@@ -104,15 +104,15 @@ Signs of imperative Gherkin:
 | Smell | What it looks like | Why it's bad |
 |-------|--------------------|-------------|
 | **Shell commands in steps** | `When I run "orders create ..."` | Steps are coupled to CLI implementation, not domain |
-| **Output parsing** | `Then the output contains "..."` | Tests the rendering, not the behaviour |
-| **Multi-step mechanics** | Many steps to set up one domain state | Business rule is buried in noise |
+| **Output parsing** | `Then the output contains "..."` | Tests the rendering, not the behavior |
+| **Multi-step mechanics** | Many steps to set up one domain state | Business rule is hard to find among the setup steps |
 | **UI/CLI navigation** | "I type", "I press", "I see" | Not domain language |
 | **No domain nouns** | Steps use generic terms like "output", "command", "result" | The ubiquitous language is absent |
 
 When reviewing feature files for this glossary, flag:
 
 - Steps that use implementation language instead of domain
-  language — these are missed opportunities to exercise
+  language: these are missed opportunities to exercise
   the ubiquitous language.
 - Rules or scenarios that reveal domain concepts not
   reflected in the code's type system.
@@ -141,11 +141,11 @@ For each term, record:
 - **Stratum**: Whether that phenomenon is world-only or
   shared with the machine
 
-These two columns turn a definition into a designation: they
+These two fields turn a definition into a designation: they
 force each term to name the phenomenon in the world it stands
 for, not just how the codebase spells it.
 A term with two candidate phenomena is a term the project is
-using in two senses — exactly the inconsistency this skill
+using in two senses. That is exactly the inconsistency this skill
 exists to surface, so the added columns make its existing job
 more sensitive rather than adding a new one.
 
@@ -162,7 +162,7 @@ wonder whether the two words mean subtly different things.
 Same word meaning different things in different contexts.
 Example: "state" meaning both "order lifecycle state" and
 "application state". Flag these even if the context usually
-disambiguates — they trip up newcomers.
+disambiguates, because they trip up newcomers.
 
 #### Technical Leak
 Implementation terms in the domain layer. The domain model
@@ -192,7 +192,7 @@ alongside a vague `update` event that covers many things.
 Gherkin steps that describe *how* (shell commands, output
 parsing, UI mechanics) instead of *what* (domain operations
 and outcomes). Imperative steps bypass the ubiquitous
-language — they test the implementation without exercising
+language: they test the implementation without exercising
 the vocabulary. Flag specific steps and suggest declarative
 rewrites using domain terms.
 
@@ -208,7 +208,7 @@ For example, if the concept "Yak" appears as `YakView`,
 `YakEntry`, `YakSnapshot`, `YakTreeNode`, and `YakChildView`,
 list all five. Explain: `YakView` is the read-model DTO,
 `YakEntry` is the aggregate's internal state, `YakSnapshot`
-is used for compaction, etc. This is the inventory — no
+is used for compaction, etc. This is the inventory: no
 smoothing over, no "the code calls this a Yak".
 
 Ask for each representation:
@@ -299,7 +299,7 @@ A healthy ubiquitous language has these properties:
 - It does not rename anything. It produces a glossary and
   commentary. Renaming is a separate decision.
 - It does not judge architectural choices. "Event sourcing"
-  is a valid implementation term in infrastructure — the
+  is a valid implementation term in infrastructure; the
   issue is only when it leaks into domain language.
 - It does not require perfection. Every codebase has some
   inconsistency. The goal is awareness, not zero issues.
@@ -308,13 +308,13 @@ A healthy ubiquitous language has these properties:
 
 - Eric Evans: "Domain-Driven Design" (2003), Chapter 2
 - Vaughn Vernon: "Implementing Domain-Driven Design" (2013)
-- Alberto Brandolini: "Introducing EventStorming" — the
-  shared language emerges from collaborative modelling
+- Alberto Brandolini: "Introducing EventStorming" (the
+  shared language emerges from collaborative modeling)
 - "Declarative vs Imperative Gherkin Scenarios"
-  (itsadeliverything.com) — why steps should express
+  (itsadeliverything.com): why steps should express
   business intent, not implementation mechanics
 - Cucumber docs: "Writing Better Gherkin"
-  (cucumber.io/docs/bdd/better-gherkin/) — the litmus
+  (cucumber.io/docs/bdd/better-gherkin/), the litmus
   test: "will this wording need to change if the
   implementation does?"
 

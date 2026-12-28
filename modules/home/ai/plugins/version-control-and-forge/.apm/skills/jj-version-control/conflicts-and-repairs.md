@@ -103,4 +103,4 @@ A conflict in `@` afterwards means that both had different content.
 
 ## Trying something out
 
-Whether a jj command is safe is settled in a scratch repository with a small join, not in the shared checkout, where a neighbour's command can be the cause of what you see.
+Whether a jj command is safe is settled in a scratch repository with a small join, not in the shared checkout, where a neighbor's command can be the cause of what you see.

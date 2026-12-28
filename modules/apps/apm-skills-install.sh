@@ -76,7 +76,7 @@ EOF
 # populates via home.file holds a SKILL.md symlink into home-manager's
 # generation tree. home-manager links every home.file entry through one
 # derivation it always names "home-manager-files" (runCommandLocal in
-# home-manager's modules/files.nix), and programs.claude-code.skills,
+# home-manager's modules/files.nix). programs.claude-code.skills,
 # programs.opencode.skills and the .factory/.hermes home.file entries all
 # deploy SKILL.md as such a link. A clone, a manual copy, or another tool
 # produces regular files or links elsewhere, so the test does not fire
@@ -182,7 +182,7 @@ else
   #
   # Relock starts from an empty apm_modules/ cache. In apm 0.32.0, an existing
   # install path under --update is re-fetched only for semver refs
-  # (should_force_ref_recheck, src/apm_cli/drift.py:174-193): a literal commit
+  # (should_force_ref_recheck, src/apm_cli/drift.py:174-193). A literal commit
   # pin that changed in a dependency's own manifest reuses the cached checkout
   # and writes the old resolved_commit back. Plain install catches that drift;
   # --update does not. Observed when version-control-and-forge/apm.yml moved

@@ -16,7 +16,7 @@
 #
 # Renovate commits a postUpgradeTasks write only when the file matches the
 # task's fileFilters (execute-post-upgrade-commands.ts) and drops the rest
-# silently, so each custom.jsonata rule's fileFilters must cover every path
+# silently. So each custom.jsonata rule's fileFilters must cover every path
 # the realizer may write (design D5) for each pin the rule applies to, by its
 # matchDatasources: each pin's pkgs/by-name/<name>/pin.json and each companion
 # `path`, apmRef and fixedOutputHash alike. The paths are matched with

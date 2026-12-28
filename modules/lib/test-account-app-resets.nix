@@ -2,7 +2,7 @@
 # (pkgs/by-name/test-account-reset) removes from a test account to bring the
 # application back to a fresh start. Each entry is declared beside its
 # feature, as Raycast's is in home/mac-defaults/raycast-reset.nix. A path is
-# relative to the account's home and names something below it: a path with
+# relative to the account's home and names something below it. A path with
 # an empty, `.` or `..` component (so also "" and an absolute path), a
 # newline or another control character throws when the table is read, naming
 # the entry and the path.

@@ -39,7 +39,7 @@ If you're new to this infrastructure, follow this sequence:
 
 ### 1. Bootstrap to Activation
 
-**[Bootstrap to Activation](/tutorials/bootstrap-to-activation)** — Start here.
+**[Bootstrap to Activation](/tutorials/bootstrap-to-activation)**: Start here.
 
 Learn how to set up a machine from scratch.
 You'll understand Nix flakes, the deferred module composition pattern, direnv integration, and the activation process.
@@ -50,13 +50,13 @@ You'll understand Nix flakes, the deferred module composition pattern, direnv in
 
 ### 2. Secrets Setup
 
-**[Secrets Setup](/tutorials/secrets-setup)** — Essential for any real use.
+**[Secrets Setup](/tutorials/secrets-setup)**: Essential for any real use.
 
 Learn how secrets management works.
-You'll understand how clan vars and the legacy sops tree divide the fleet's secrets, derive your age key from your Bitwarden SSH key, and set up encrypted secrets that deploy with your configuration.
+You'll understand how clan vars and the legacy sops tree divide the fleet's secrets, generate your own age key, and set up encrypted secrets that deploy with your configuration.
 
 - **Prerequisites**: Completed Bootstrap to Activation
-- **Teaches**: Age encryption, sops-nix, Bitwarden integration
+- **Teaches**: Age encryption, sops-nix
 - **Estimated time**: 30-45 minutes
 
 ### 3. Platform-specific deployment
@@ -65,7 +65,7 @@ Choose based on your target platform:
 
 #### For macOS users
 
-**[Darwin Deployment](/tutorials/darwin-deployment)** — Complete macOS setup.
+**[Darwin Deployment](/tutorials/darwin-deployment)**: Complete macOS setup.
 
 Learn the full darwin deployment workflow including zerotier mesh networking.
 You'll understand how nix-darwin differs from NixOS and the practical implications.
@@ -76,7 +76,7 @@ You'll understand how nix-darwin differs from NixOS and the practical implicatio
 
 #### For server administrators
 
-**[NixOS Deployment](/tutorials/nixos-deployment)** — Cloud server deployment.
+**[NixOS Deployment](/tutorials/nixos-deployment)**: Cloud server deployment.
 
 Learn how to provision infrastructure and deploy NixOS servers.
 You'll understand terranix, clan orchestration, and multi-cloud patterns.
@@ -105,11 +105,11 @@ Secure credential management from first principles.
 
 **What you'll learn:**
 - How clan vars (machine secrets) and the legacy sops tree (user secrets) divide the work
-- Age key derivation from SSH keys
+- Generating and recording your workstation's age key
 - Creating and managing encrypted secrets
 - Platform differences (darwin vs NixOS)
 
-**Prerequisites:** Completed Bootstrap to Activation, SSH key in Bitwarden
+**Prerequisites:** Completed Bootstrap to Activation
 
 ### [Darwin Deployment](/tutorials/darwin-deployment)
 
@@ -142,23 +142,23 @@ Once you've worked through the relevant tutorials, you're ready to:
 ### Use the guides
 
 The [Guides](/guides/) section provides task-oriented procedures:
-- [Getting Started](/guides/getting-started) — Quick command reference
-- [Host Onboarding](/guides/host-onboarding) — Adding new machines
-- [Secrets Management](/guides/secrets-management) — Secret operations
+- [Getting Started](/guides/getting-started): Quick command reference
+- [Host Onboarding](/guides/host-onboarding): Adding new machines
+- [Secrets Management](/guides/secrets-management): Secret operations
 
 ### Deepen your understanding
 
 The [Concepts](/concepts/) section explains the architecture:
-- [Deferred Module Composition](/concepts/deferred-module-composition) — Module organization pattern
-- [Clan Machine Management](/concepts/clan-integration) — Multi-machine coordination
-- [System-user Integration](/concepts/system-user-integration) — User configuration approaches
+- [Deferred Module Composition](/concepts/deferred-module-composition): Module organization pattern
+- [Clan Machine Management](/concepts/clan-integration): Multi-machine coordination
+- [System-user Integration](/concepts/system-user-integration): User configuration approaches
 
 ### Reference the CLI
 
 The [Reference](/reference/) section documents tools:
-- [justfile recipes](/reference/justfile-recipes) — Task runner commands
-- [nix flake apps](/reference/flake-apps) — Nix-wrapped activation commands
-- [CI jobs](/reference/ci-jobs) — Continuous integration reference
+- [justfile recipes](/reference/justfile-recipes): Task runner commands
+- [nix flake apps](/reference/flake-apps): Nix-wrapped activation commands
+- [CI jobs](/reference/ci-jobs): Continuous integration reference
 
 ## Getting help
 

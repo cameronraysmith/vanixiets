@@ -206,7 +206,6 @@ in
       "${shared}#CLOUDFLARE_ACCOUNT_ID" = identifier "cloudflare";
       "${shared}#FAST_FORWARD_PAT" = issued "github-cameron" "forge-token" // {
         ends = "unknown";
-        mirrors = [ "outside:actions-FAST_FORWARD_PAT" ];
       };
       "${shared}#FLAKE_UPDATER_APP_ID" = identifier "github-cameron";
       "${shared}#FLAKE_UPDATER_PRIVATE_KEY" = issued "github-cameron" "app-key" // {
@@ -252,15 +251,6 @@ in
         procedure = "reissue-actions";
         class = "third-party-key";
         mirrors = [ "${shared}#CACHIX_AUTH_TOKEN" ];
-      };
-      "outside:actions-FAST_FORWARD_PAT" = {
-        select = "GitHub Actions secret FAST_FORWARD_PAT of this repository";
-        origin = "issued";
-        place = "github-cameron";
-        procedure = "reissue-actions";
-        class = "forge-token";
-        ends = "unknown";
-        mirrors = [ "${shared}#FAST_FORWARD_PAT" ];
       };
       "outside:actions-SOPS_AGE_KEY" = {
         select = "GitHub Actions secret SOPS_AGE_KEY of this repository: the k3d-local reader's identity";
@@ -393,12 +383,13 @@ in
       # The Mac that held the name blackphos was erased; the vault item
       # sops-blackphos-ssh still holds its host key, and ssh-to-age of that
       # key is the retired `&blackphos` reader. It unlocks no reader today,
-      # but it opens every revision that reader could read: secrets/shared.yaml
-      # and secrets/test.yaml until the narrowing that retired `&dev`, the two
-      # step-ca files of secrets/clusters/local/ until they were re-encrypted
-      # without it, and earlier files since removed. Those values stay due as held
-      # by a removed reader that is not destroyed. Once the item is deleted,
-      # this entry goes and the reader key joins destroyedReaders.
+      # but it opens every revision that reader could read. Those are the
+      # revisions of secrets/shared.yaml and secrets/test.yaml until the
+      # narrowing that retired `&dev`, of the two step-ca files of
+      # secrets/clusters/local/ until they were re-encrypted without the
+      # `&blackphos` reader, and of earlier files since removed. Those values
+      # stay due as held by a removed reader that is not destroyed. Once the item
+      # is deleted, this entry goes and the reader key joins destroyedReaders.
       "outside:ssh-host-key-blackphos" = darwinHostKey "blackphos" // {
         select = "The SSH host key of the Mac that held the name blackphos, erased with that Mac and kept only as the Bitwarden item sops-blackphos-ssh; it unlocks no current reader but opens every revision the retired &blackphos reader could read";
         origin = "imported";

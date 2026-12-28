@@ -1,0 +1,24 @@
+# Of the word list of vale-ai-tells only the words that say nothing here and that
+# Prose.Overused does not have. The others are exact: dynamic linking, ubiquitous
+# language, cache granularity, a holistic review, a significant decision.
+# From https://github.com/tbhb/vale-ai-tells (MIT, copyright 2025-2026 Tony Burns).
+extends: existence
+message: "AI vocabulary: '%s'. Replace with a more specific or common word."
+level: error
+ignorecase: true
+tokens:
+  - foundational
+  - genuine
+  - genuinely
+  - proactively
+  - impactful
+  - actionable
+  - significantly
+  - delve
+  - delves
+  - delving
+  - groundbreaking
+  - next-generation
+  - unparalleled
+  - best-in-class
+  - world-class

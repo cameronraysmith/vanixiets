@@ -1,9 +1,9 @@
 # flake.lib.sharedVarsObligations: every shared clan var a host's
 # configuration deploys as a secret must list that host as a recipient under
 # vars/shared/<generator>/<file>/machines/<host>. A host deploying a shared
-# secret it cannot decrypt activates halfway: sops-install-secrets fails
-# ("0 successful groups required, got 0") after the new generation is linked,
-# as rosegold did at main cd1ab0e when it entered the otel-collector role
+# secret it cannot decrypt activates halfway: sops-install-secrets fails ("0
+# successful groups required, got 0") after the new generation is linked. That
+# happened to rosegold at main cd1ab0e when it entered the otel-collector role
 # without being a recipient of the shared ntfy-alerter token (CAM-113 F58).
 #
 # The obligation is a module assertion on every NixOS and darwin host, so the

@@ -8,14 +8,17 @@
 # names the wrong CA, a CN rule for the wrong machine, or a port opened beyond
 # the mesh interfaces builds and activates and is wrong in the one way that matters.
 #
-# It also pins what each dispatcher actually schedules (the entries and the
-# store URI each one names), that the grpc:// plugin is loaded where it
-# dispatches and finds the dispatcher's certificate, key and CA linked at its
-# default lookup path, that the build accounts and dispatch keys of the
-# retired ssh transport stay gone, and that a Linux builder's own nix settings
-# give it uid-range exactly when it advertises uid-range, and that a darwin
-# builder's launchd job waits for the store and polls, bounded, for every
-# daemon argument under /run before it execs the daemon.
+# It also pins:
+# - what each dispatcher actually schedules (the entries and the store URI each
+#   one names);
+# - that the grpc:// plugin is loaded where it dispatches and finds the
+#   dispatcher's certificate, key and CA linked at its default lookup path;
+# - that the build accounts and dispatch keys of the retired ssh transport stay
+#   gone;
+# - that a Linux builder's own nix settings give it uid-range exactly when it
+#   advertises uid-range;
+# - that a darwin builder's launchd job waits for the store and polls, bounded,
+#   for every daemon argument under /run before it execs the daemon.
 {
   self,
   lib,
@@ -224,11 +227,11 @@
                 "cgroups"
               ];
           # launchd starts the darwin daemon with no ordering against
-          # sops-install-secrets, so `sh -c` must poll, bounded, for every
-          # daemon argument under /run, which macOS empties at boot, before it
-          # execs the daemon with the arguments that follow `sh`, its stderr
-          # into the fifo logger reads, and use /bin/wait4path, which only a
-          # mount wakes, for the store alone.
+          # sops-install-secrets, and macOS empties /run at boot. So `sh -c`
+          # must poll, bounded, for every daemon argument under /run before it
+          # execs the daemon. It must exec the daemon with the arguments that
+          # follow `sh`, its stdout and stderr into the fifo logger reads. Only a mount
+          # wakes /bin/wait4path, so `sh -c` must use it for the store alone.
           start =
             if isDarwin machine then
               let

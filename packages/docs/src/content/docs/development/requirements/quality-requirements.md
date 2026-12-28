@@ -184,7 +184,7 @@ Aligns with G-S04: Modular architecture for scalability and ADR-0014 principle 1
 - Eliminate all specialArgs (complete migration to deferred module composition)
 - Every module composed via typed flake.modules.* imports
 - Features composable without inheritance patterns
-- Clan services fully integrated across 8-machine fleet
+- Clan services fully integrated across the fleet
 - Cross-cutting concerns maintainable in single files
 
 **Validation**:
@@ -428,14 +428,15 @@ Supports ADR-0014 principle 2 (Template duality): forces us to use what we build
 
 ## Measurement approach
 
-Fleet configuration: 3 darwin machines (stibnite, rosegold, argentum), a darwin configuration under the reserved name blackphos with no machine, kept as the template for the next MacBook, and 4 nixos machines (cinnabar, electrum, galena, scheelite).
+Fleet configuration: the hosts of the registry, `modules/lib/hosts.nix`.
+Among them blackphos is a reserved name with no machine; its darwin configuration is kept as the template for the next MacBook.
 
 ### Reproducibility metrics
 
 ```bash
 # Verify identical builds across fleet
-# Darwin: stibnite, blackphos, rosegold, argentum
-# NixOS: cinnabar, electrum, galena, scheelite
+# <hostname>: each darwin host in modules/lib/hosts.nix
+# For a NixOS host: .#nixosConfigurations.<hostname>.config.system.build.toplevel
 nix build .#darwinConfigurations.<hostname>.system
 hash1=$(nix path-info .#darwinConfigurations.<hostname>.system)
 nix flake update --commit-lock-file
@@ -447,10 +448,10 @@ hash2=$(nix path-info .#darwinConfigurations.<hostname>.system)
 nix flake check --no-allow-import-from-derivation
 ```
 
-The `--no-allow-import-from-derivation` form scopes this purity measurement to the flake's IFD-free evaluation surface, with one accepted, documented exception.
-`modules/home/ai/skills/default.nix` deliberately consumes the `apm-skills-compose` derivation output via `builtins.readDir` (import-from-derivation), so evaluating the home configurations realizes that derivation.
-This single IFD boundary is intentional, and the IFD-free purity measurement above is understood to exclude it.
-The actual CI evaluation path permits IFD — no `allow-import-from-derivation = false` is set anywhere in the flake, justfile, GitHub workflows, or machine `nix.settings` — so the boundary does not affect fleet builds.
+The `--no-allow-import-from-derivation` form makes the evaluation fail wherever it needs import-from-derivation (IFD), which this repository forbids.
+`modules/home/ai/skills/default.nix` takes its skill names from the committed index of `apm-skills-compose`, so evaluating a home configuration does not build that derivation.
+nixbot evaluates the checks with `allow-import-from-derivation = false`, which `modules/nixos/nixbot.nix` sets for its unit, and `just check-ifd` refuses IFD locally in the same way.
+`flake.nix` leaves the option unset on purpose, because a value there would override nixbot's.
 
 ### Type safety metrics
 

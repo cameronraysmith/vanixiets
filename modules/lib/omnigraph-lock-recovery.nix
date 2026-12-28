@@ -6,31 +6,33 @@
 # behind, and every later start refuses with `state_lock_held` until
 # `omnigraph cluster force-unlock <lock_id>` runs. A local lock has no lease
 # and no stale-holder detection, and force-unlock checks only that the id
-# matches: it removes a live server's lock as readily as a dead one's
-# (omnigraph 0.16.0, docs/user/operations/storage-failures.md; crates/
-# omnigraph-cluster/src/store.rs force_unlock). So the program itself proves
-# the lock stale before it unlocks, and clears it only when all of these
-# hold, in this order:
+# matches. The command therefore removes a live server's lock as readily as a
+# dead one's (omnigraph 0.16.0, docs/user/operations/storage-failures.md;
+# crates/omnigraph-cluster/src/store.rs force_unlock). So the program itself
+# proves the lock stale before it unlocks. It takes these steps in this order,
+# ends at the first when there is no lock, and clears a lock only when every
+# later step holds:
 #   1. no lock file: exit 0, nothing run;
 #   2. the process table can be read: it lists, and every process with a
 #      command line has a readable executable and, where the next step needs
-#      it, a readable owner; a process with an empty command line (a kernel
+#      it, a readable owner. A process with an empty command line (a kernel
 #      thread or a zombie) has no executable and holds no file, and is
 #      skipped;
-#   3. no process that may write the root has an argument naming it: one
-#      whose executable is named `omnigraph` or `omnigraph-server` and is
-#      either an omnigraph package's in the Nix store, from any version, or
-#      run by root or `writerUser` (a direct writer run as root included,
-#      which the server's sandbox would hide from it); an executable of that
+#   3. no process that may write the root has an argument naming it. A process
+#      counts as one that may write the root when its executable is named
+#      `omnigraph` or `omnigraph-server` and is either an omnigraph package's
+#      in the Nix store, from any version, or run by root or `writerUser`.
+#      That includes a direct writer run as root, which the server's sandbox
+#      would hide from this program if it ran inside it. An executable of that
 #      name elsewhere, run by another user, is not omnigraph's, and counting
-#      it would let any user hold the server down. Each argument and the
-#      root are compared normalised lexically, without reading the file
-#      system: runs of slashes collapsed, `.` segments dropped, a `..`
-#      segment taking away the one before it, and a trailing slash removed,
-#      so that `/var/lib/omnigraph//clusters/x/../<root>/` and
-#      `file:///var/lib/omnigraph/clusters/<root>` name the root too; a
-#      symbolic link in an argument's path is not followed, so a writer
-#      naming the root through a link is not counted by this step;
+#      it would let any user hold the server down. Each argument and the root
+#      are compared normalised lexically, without reading the file system.
+#      Normalising collapses runs of slashes, drops `.` segments, lets a `..`
+#      segment take away the one before it, and removes a trailing slash. So
+#      `/var/lib/omnigraph//clusters/x/../<root>/` and
+#      `file:///var/lib/omnigraph/clusters/<root>` name the root too. A
+#      symbolic link in an argument's path is not followed, so a writer naming
+#      the root through a link is not counted by this step;
 #   4. the record is OmniGraph's held-lock shape (version 1, string lock_id,
 #      operation and created_at, positive integer pid), its created_at is a
 #      date, and `omnigraph cluster status --json` reports the same lock_id;
@@ -41,24 +43,27 @@
 #      `omnigraph-server`, whatever the boot time says: a server the scan
 #      missed (another argument form) after a forward clock step would
 #      otherwise look like one from an earlier boot;
-#   8. its pid is not running, or the lock was taken before this boot: the
+#   8. its pid is not running, or the lock was taken before this boot. The
 #      record has no boot id, so a running pid is only another program when
-#      the boot changed;
-# then it runs `omnigraph --target <root> cluster force-unlock <lock_id>
-# --json`, requires `"unlocked": true`, adds one to the integer in
-# `counterFile` (0 when absent), which omnigraph-probe publishes, and posts a
-# low-priority notice to fleet-alerts through ntfy-send, whose failure does
-# not fail the start; a counter that cannot be written is logged, named in
-# the notice, and does not fail the start either. Any other case, an
-# unguarded step that fails included (an ERR trap catches it and names the
-# step), leaves lock.json as it is, prints the reason and the manual step,
-# posts both to fleet-alerts in one notice of default priority, and exits 1,
-# so the start fails visibly; a failed post is logged and changes nothing
-# else. The notice carries the reason and the manual step, which may name
-# the lock's id, operation, pid and creation time and a process's pid and
-# executable name; never a line of the lock file and never a process's
-# arguments, which only the journal gets. An unlock that does not report the
-# lock removed also posts a notice and exits 1.
+#      the boot changed.
+#
+# The program then runs `omnigraph --target <root> cluster force-unlock
+# <lock_id> --json`, requires `"unlocked": true`, and adds one to the integer
+# in `counterFile` (0 when absent), which omnigraph-probe publishes. It also
+# posts a low-priority notice to fleet-alerts through ntfy-send; a failed post
+# does not fail the start. A counter that cannot be written is logged, named
+# in the notice, and does not fail the start either.
+#
+# In every other case the program leaves lock.json as it is, prints the reason
+# and the manual step, posts both to fleet-alerts in one notice of default
+# priority, and exits 1. The start then fails visibly. This includes an
+# unguarded step that fails: an ERR trap catches it and names the step. A
+# failed post is logged and changes nothing else. The notice carries the
+# reason and the manual step, which may name the lock's id, operation, pid and
+# creation time and a process's pid and executable name. The notice never
+# carries a line of the lock file and never a process's arguments, which only
+# the journal gets. An unlock that does not report the lock removed also posts
+# a notice and exits 1.
 #
 # A server in another pid namespace (a container) passes steps 7 and 8:
 # its record's pid is the namespace's, which on the host is absent or
@@ -152,12 +157,11 @@
         # mutant: errTrapRemoved
         trap 'on_error "$?" "$LINENO" "$BASH_COMMAND"' ERR
 
-        # Sets `normalised` to $1 normalised lexically: what precedes its
+        # Sets `normalised` to $1 normalised lexically. What precedes its
         # first slash (a relative path's first segment, `file:`, `--x=`) is
-        # kept, and the rest is an absolute path whose runs of slashes are
-        # collapsed, whose `.` segments are dropped, whose `..` segments take
-        # away the segment before them (none at the top), and which has no
-        # trailing slash.
+        # kept. The rest is an absolute path without a trailing slash: runs
+        # of slashes are collapsed, `.` segments are dropped, and each `..`
+        # segment takes away the segment before it (none at the top).
         normalise() {
           local p=$1 prefix rest segment
           local -a kept=()
