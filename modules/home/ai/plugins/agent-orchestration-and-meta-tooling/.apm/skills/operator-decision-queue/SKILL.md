@@ -112,6 +112,8 @@ The line stays the item: it names the page and its revision (`r2`), says what `[
 The page records nothing; the human marks the line or replies by question, `D12 r2: Q1 a; Q2 something else: wait a week`.
 A reply to an older revision is not applied: say what changed since, and ask again.
 Raise the revision, in page and line together, whenever a question, an option, a recommendation or a stated consequence changes.
+Where an act has several steps, the page begins with one numbered list of all of them, one line each.
+Each step says in half a sentence why only the person can do it, and the details follow under the same numbers.
 
 ## Sessions
 
