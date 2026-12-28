@@ -1,9 +1,9 @@
 # The weekly runtime-test run on pyrite (declare-test-size-classes design
 # D11). enormous-tests.timer starts enormous-tests.service on Sundays at
 # 03:00 pyrite time, and at boot after a missed Sunday. The service fetches
-# main once, evaluates every vmTests.x86_64-linux test of that revision under
-# the host evaluation lock, and builds them one at a time with `--builders ''`,
-# the enormous ones first. It appends one result record per test to
+# main once, trying for two to four hours while it cannot. It evaluates every
+# vmTests.x86_64-linux test of that revision under the host evaluation lock,
+# and builds them one at a time with `--builders ''`, the enormous ones first. It appends one result record per test to
 # /var/log/runtime-test-result.jsonl (modules/nixos/enormous-tests/run.sh).
 # The collector ships the file into devloop.runtime_test_result through
 # vanixiets.otelCollector.devloopRecordFiles, where fleet-alert's
@@ -32,8 +32,10 @@ let
   # The script, for a host name fixed at evaluation; `nix` and `nix-eval-jobs`
   # come from the caller's PATH. A test that finds too little memory looks
   # `tries` times, `pause` seconds apart; a run that has waited `maxWaits`
-  # seconds in all starts nothing more. `body` is run.sh; the
-  # check passes its mutants, and a `proc` of its own.
+  # seconds in all starts nothing more. The fetch of main is tried
+  # `fetchTries` times, `fetchPause` seconds apart; without a network each try
+  # takes about another minute. `body` is run.sh; the check passes its mutants,
+  # and a `proc` of its own.
   runner =
     pkgs:
     {
@@ -41,6 +43,8 @@ let
       tries ? 20,
       pause ? 30,
       maxWaits ? 7200,
+      fetchTries ? 120,
+      fetchPause ? 60,
       proc ? "/proc",
       body ? builtins.readFile ./enormous-tests/run.sh,
     }:
@@ -58,6 +62,8 @@ let
         tries=${toString tries}
         pause=${toString pause}
         max_waits=${toString maxWaits}
+        fetch_tries=${toString fetchTries}
+        fetch_pause=${toString fetchPause}
         proc=${lib.escapeShellArg proc}
       ''
       + body;
@@ -106,7 +112,7 @@ in
           Type = "oneshot";
           ExecStart = lib.getExe (runner pkgs { hostName = config.networking.hostName; });
           RuntimeDirectory = "enormous-tests";
-          TimeoutStartSec = "8h";
+          TimeoutStartSec = "12h";
         };
       };
 
