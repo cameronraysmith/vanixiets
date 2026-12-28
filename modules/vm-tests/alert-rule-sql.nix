@@ -1705,6 +1705,7 @@ in
                     told = f"'{subject}', 'ada'" if subject else "NULL, NULL"
                     events = [f"('{project}', 'moved', '{commit * 40}', {told}, '{at(pushed * HOUR)}', NULL, NULL, NULL, NULL, NULL, '{at(pushed * HOUR)}')"]
                     if verdict:
+                        assert judged is not None, "a verdict needs its time"
                         names = f"'{failing}'" if failing else "NULL"
                         events.append(
                             f"('{project}', 'judged', '{commit * 40}', {told}, '{at(pushed * HOUR)}', '{verdict}', 7, 80, {failed}, {names}, '{at(judged * HOUR)}')"
