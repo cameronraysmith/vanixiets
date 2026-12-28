@@ -301,13 +301,6 @@
       "automerge": false
     },
     {
-      "description": "tlx is held for operator approval: it releases every few days, each release costs about 7.5 minutes of build on each gated system, and its source diff is read before its verdicts are relied on (pkgs/by-name/tlx/README.md).",
-      "matchManagers": ["custom.jsonata"],
-      "matchDepNames": ["tlx"],
-      "dependencyDashboardApproval": true,
-      "automerge": false
-    },
-    {
       "description": "veil is held for operator approval: each release brings another release of Lean, an archive of about 600 MB, and a build of the package and its libraries, and every model in the repository is checked again with it (pkgs/by-name/veil/README.md).",
       "matchManagers": ["custom.jsonata"],
       "matchDepNames": ["veil"],
