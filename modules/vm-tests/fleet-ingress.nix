@@ -2579,6 +2579,7 @@
                         sinkPort
                         langfuseTestRetry
                         ;
+                      inherit (self.lib.otelCollectorSchema) otelcolKeep;
                       toolResultWithheld = self.lib.otelCollectorSchema.agentSession.spans.toolResult.withheld;
                       credentialPatternNames = builtins.attrNames self.lib.otelCollectorSchema.agentSession.credentialPatterns;
                       deployRecord = self.lib.deployRecordScript {

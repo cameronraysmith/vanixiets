@@ -232,6 +232,8 @@ The times of its script:
 - 260.23 s on 2026-12-23 with `releaseRecord`.
 
 The script of `devloop-ingest` stands close to its 300 s limit (266.01 s on 2026-12-24), so a further case goes into another test.
+No case of it reads one journal line twice, as a restart of the collector can.
+That the second copy overwrites the first follows from the tables' primary keys and has not been tested.
 
 `devloop-ingest-reconcile` runs `firstStart`, its readiness precondition, then `reconcile`, an enormous run.
 Its script took 1,549.93 s on Pyrite on 2026-12-02 with the C9 and C10 leg.
@@ -296,6 +298,8 @@ Together the two tests establish that:
 
 The container's loopback stands in for Magnetite's ZeroTier address, and the test generates its own certificates.
 It therefore establishes nothing about the real address, the `zt+` firewall opening, the deployed certificates or the refusal over the mesh, which are observed at deployment.
+The set-up creates the tables of the collectors' own counters before the first case, as a running fleet's store has them.
+So neither test shows the store refusing a first metric write that meets another one with other labels, which GreptimeDB 1.2.1 does.
 
 `fleet-ingress-login-fingerprint-uncaptured`, a medium test not yet measured as a class, runs `loginRecord` alone with Electrum's `journald/sshd-login` operators missing the fingerprint capture.
 It passes only when `loginRecord` fails on Electrum's rows.
