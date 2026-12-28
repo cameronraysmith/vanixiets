@@ -63,7 +63,7 @@ The exceptions are registries and pure functions (`lib/`), clan glue (`clan/`), 
 - `lib/`: registries, relations and helper functions shared across modules.
 - `machines/`: per-machine composition, binding aspects to hosts.
 - `nixos/`: NixOS system aspects.
-- `nixpkgs/`: channel selection and the overlay stack.
+- `nixpkgs/`: channel selection and the overlay stack. There is one instance of nixpkgs for each system, and every host and home uses it, because each further one is evaluated again.
 - `system/`: aspects defined for more than one class.
 - `terranix/`: cloud resource definitions rendered to OpenTofu.
 - `clusters/`: Kubernetes clusters, one directory each, and the module class `kubernetes` they are made of (`clusters/default.nix`).
@@ -96,6 +96,8 @@ Top-level files configure the flake itself: `flake-modules.nix`, `formatting.nix
 | Command people or agents run | its logic in a package under `pkgs/by-name/<name>/`, a `writeShellApplication` listing every command it runs in `runtimeInputs` or a `writers.writePython3Bin`, made an app in `apps/`. Its recipe in the justfile is only a name for it: at most three lines, each one command with no shell control. The recipe runs the app as `.#<app>`, or as `git+file://$PWD?rev=$(git rev-parse origin/main)#<app>` when the package acts on a forge, a remote host, a secret file or the shared jj state or judges the change under review. A command of the dev shell with literal arguments needs no package. `checks/justfile-entry-points.nix` fails on a recipe that holds logic | `pkgs/by-name/clan-update-ask/`, `apps/clan-update-ask.nix` and the `clan-update-ask` recipe |
 | Derivation used by an app, the devshell, a check or a host | a package in `pkgs/by-name/<name>/package.nix`, with any script beside it read by the package, consumed as `config.packages.<name>` in apps (`lib.getExe`) and `self'.packages.<name>` in the devshell. A new package generates the check `checks.<system>.package-<name>` (`checks/packages.nix`). That check needs a size-class entry on both gated systems, `x86_64-linux` and `aarch64-darwin`, unless the package file yields null on the systems it does not support (`pkgs/by-name/greptimedb-bin`; `meta.platforms` alone leaves the package and its check on every system). A new package also enters every host's package set through the overlay (`nixpkgs/compose.nix`) and shadows an upstream package of the same name unless listed in `customPackageExcludes` | `pkgs/by-name/vanixiets-docs/`, consumed by `devshells/docs.nix` and `checks/docs-evidence-cache.nix`, with its size classes in `checks/packages.nix`; `nixos/renovate.nix` lists `renovate` in `customPackageExcludes` |
 
+A new app, check or host configuration uses packages from `pkgs/by-name/` and defines no program of its own.
+Several packages there replace a version that a flake input supplies, and do so on purpose.
 The `structure-aspect-parts` check fails a class-wide part missing from its class's `base` list, and the `compositionRoutes` fleet obligation fails a named module that reaches a host by none of the routes `modules/lib/composition.nix` names.
 
 ### A service described apart from its host

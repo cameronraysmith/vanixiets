@@ -6,7 +6,13 @@ created: 2026-11-27
 ## Flake checks
 
 Every file here defines outputs under `checks.<system>`, which nixbot builds on every pull request for `x86_64-linux` and `aarch64-darwin`, the systems of `flake.lib.gatedSystems` (`systems.nix`); the flake publishes no `checks` for any other system, so a check a module defines for another system is never seen.
-A fact is checked on the cheapest rung that can observe its failure, and a check that a cheaper rung could replace without losing a failure mode is moved there.
+A check costs time even when nothing it reads has changed: nixbot evaluates every check on both systems for every pull request, cached or not.
+Evaluating, not building, is what limits CI here.
+So a fact is checked on the cheapest rung that can observe its failure, and a check that a cheaper rung could replace without losing a failure mode is moved there.
+
+The skill `preferences-nix-checks-architecture` has two files that anyone changing a check needs.
+`references/check-vacuity.md` shows how to tell whether a check can fail at all.
+`references/evaluation-cost.md` says how to measure an evaluation, and how to compare derivation paths before and after; a change to how checks are evaluated must pass that comparison.
 
 ## The ladder
 
