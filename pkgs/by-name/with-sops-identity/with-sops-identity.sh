@@ -142,7 +142,8 @@ root_install() {
 # root_update COMMAND ARGS...: succeeds when COMMAND ARGS is the update
 # clan-update-ask runs, `clan machines update <machine> --flake <dir>
 # --target-host <target>`, optionally followed by `--build-host localhost`,
-# with <machine> one of root_update_hosts and <dir> an existing directory.
+# with <machine> one of root_update_hosts and <dir> an existing directory,
+# given as its path or as path:<path>.
 # Only with-root-key --alone runs it, so that sops reads the root identity
 # alone, never the caller's own key files. Any other option, form or word,
 # or any command in front of it, stays refused.
@@ -155,7 +156,7 @@ root_update() {
     [[ "$3" != "$h" ]] || listed=true
   done
   [[ "$listed" == true ]] || return 1
-  [[ "${4:-}" == --flake && -n "${5:-}" && "$5" != -* && -d "$5" ]] || return 1
+  [[ "${4:-}" == --flake && -n "${5:-}" && "$5" != -* && -d "${5#path:}" ]] || return 1
   [[ "${6:-}" == --target-host && -n "${7:-}" && "$7" != -* ]] || return 1
   [[ $# -eq 7 ]] || [[ $# -eq 9 && "$8" == --build-host && "$9" == localhost ]]
 }

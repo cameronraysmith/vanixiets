@@ -57,8 +57,11 @@ if ! git -C "$clone" merge-base --is-ancestor "$floor" "$rev"; then
   exit 1
 fi
 git -C "$clone" checkout -q --detach "$rev"
+# Of a plain path or a git reference clan evaluates the flake at the
+# repository's top, whatever directory it names, so a flake in a directory is
+# handed over as path:. At the top path: would copy .git into the source too.
 flake=$clone
-[[ $CLAN_UPDATE_ASK_DIRECTORY == . ]] || flake=$clone/$CLAN_UPDATE_ASK_DIRECTORY
+[[ $CLAN_UPDATE_ASK_DIRECTORY == . ]] || flake=path:$clone/$CLAN_UPDATE_ASK_DIRECTORY
 if [[ -n $from_main ]]; then
   echo "clan-update-ask: running clan-update-ask of ${rev:0:12}, main as just fetched"
   nix --accept-flake-config run "$flake#clan-update-ask" -- "$host"

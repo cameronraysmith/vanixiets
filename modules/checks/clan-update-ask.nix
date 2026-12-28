@@ -87,7 +87,7 @@
                 # The tree clan takes vars/ and sops/ from is its --flake.
                 flake= prev=
                 for a in "$@"; do
-                  [ "$prev" != --flake ] || flake=$a
+                  [ "$prev" != --flake ] || flake=''${a#path:}
                   prev=$a
                 done
                 echo "tree $(git -C "$flake" rev-parse HEAD) $(git -C "$flake" status --porcelain --untracked-files=all | wc -l) $(cat "$flake/vars/recorded") $(test -e "$flake/vars/stale" && echo stale || echo clean)" >>"$FIXTURE/log"
@@ -249,7 +249,7 @@
               case $1 in
                 fetch-fails | mutant-fallback | recipe-fetch-fails | recipe-mutant-fallback) CLAN_UPDATE_ASK_ADDRESS=$TMPDIR/absent.git ;;
                 below-floor | mutant-floor | recipe-below-floor) CLAN_UPDATE_ASK_ADDRESS=$TMPDIR/old.git ;;
-                directory | mutant-directory) CLAN_UPDATE_ASK_DIRECTORY=fleet/flake ;;
+                directory | mutant-directory | mutant-plain-directory) CLAN_UPDATE_ASK_DIRECTORY=fleet/flake ;;
                 local)
                   echo alpha >"$t/node"
                   echo cameron >"$t/account"
@@ -375,10 +375,11 @@
             [ "$(refs)" = "$refs_before" ] || fail stale-ref "the checkout's refs changed: $(refs)"
 
             # The flake in a directory of the repository: evaluated there, and
-            # handed to clan as that directory of the clone.
+            # handed to clan as path: and that directory of the clone, since
+            # clan drops the directory of any other local reference.
             in_directory() {
               [ "$status" = 0 ] && grep -qx "tree $rev 0 in-directory clean" "$t/log" \
-                && grep -q '^update .* --flake [^ ]*/fleet/flake ' "$t/log"
+                && grep -q '^update .* --flake path:/[^ ]*/fleet/flake ' "$t/log"
             }
             run directory beta y
             in_directory || fail directory "exit $status, not updated from the directory: $(cat "$t/log" "$t/out")"
@@ -708,8 +709,11 @@
             if mutant mutant-tree 's/--flake "\$flake" "\''${update/--flake "$repo" "''${update/' beta; then
               ! grep -qx "tree $rev 0 recorded clean" "$t/log" || fail mutant-tree "a program that updates from the checkout passes the recorded tree"
             fi
-            if mutant mutant-directory 's/ || flake=\$clone\/\$CLAN_UPDATE_ASK_DIRECTORY$/ || true/' beta; then
+            if mutant mutant-directory 's/ || flake=path:\$clone\/\$CLAN_UPDATE_ASK_DIRECTORY$/ || true/' beta; then
               ! in_directory || fail mutant-directory "a program that takes the repository's top passes the directory case"
+            fi
+            if mutant mutant-plain-directory 's/ || flake=path:/ || flake=/' beta; then
+              ! in_directory || fail mutant-plain-directory "a program that hands clan a plain path passes the directory case"
             fi
             if mutant mutant-session 's/^    if \[\[ \$manager != Aqua \]\]; then$/    if false; then/' beta; then
               ! { [ "$status" = 1 ] && ! updated; } || fail mutant-session "a program that ignores the session passes the logged-out case"

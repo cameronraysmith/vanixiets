@@ -364,6 +364,7 @@ install_near_misses=(
 # with-root-key without --alone and with-operator-key refuse each.
 root_update_forms=(
   "clan machines update magnetite --flake $work/clone --target-host root@magnetite.example"
+  "clan machines update magnetite --flake path:$work/clone --target-host root@magnetite.example"
   "clan machines update argentum --flake $work/clone --target-host op@localhost --build-host localhost"
   "$work/stubs/clan machines update magnetite --flake $work/clone --target-host root@magnetite.example"
   "bash -c clan~machines~update~magnetite~--flake~$work/clone~--target-host~root@magnetite.example"
@@ -376,6 +377,9 @@ update_near_misses=(
   "clan machines update magnetite --target-host root@magnetite.example"
   "clan machines update magnetite --flake $work/clone-file --target-host root@magnetite.example"
   "clan machines update magnetite --flake $work/absent --target-host root@magnetite.example"
+  "clan machines update magnetite --flake path:$work/absent --target-host root@magnetite.example"
+  "clan machines update magnetite --flake path: --target-host root@magnetite.example"
+  "clan machines update magnetite --flake git+file://$work/clone --target-host root@magnetite.example"
   "clan machines update magnetite --flake=$work/clone --target-host root@magnetite.example"
   "clan machines update magnetite --flake $work/clone"
   "clan machines update magnetite --flake $work/clone --target-host root@magnetite.example extra"
@@ -695,7 +699,7 @@ expect_mutant_fails update-no-alone-marker check_refusal \
 expect_mutant_fails update-any-host check_refusal \
   --replace-fail '[[ "$listed" == true ]] || return 1' ':'
 expect_mutant_fails update-flake-not-directory check_refusal \
-  --replace-fail '"$5" != -* && -d "$5" ]]' '"$5" != -* ]]'
+  --replace-fail '"$5" != -* && -d "${5#path:}" ]]' '"$5" != -* ]]'
 expect_mutant_fails update-any-option check_refusal \
   --replace-fail '[[ $# -eq 9 && "$8" == --build-host && "$9" == localhost ]]' '[[ $# -ge 9 ]]'
 expect_mutant_fails update-reaches-home-key check_update_identity \
