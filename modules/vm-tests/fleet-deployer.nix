@@ -43,7 +43,8 @@
 #   - the system profile and GRUB's default after the deploys, the restart, the
 #     failed unit and the rollback;
 #   - one notice per request, high priority for 3, 7 and 8;
-#   - the key check failing on a widened key file;
+#   - the key check failing on a widened key file, and in a switch when a key
+#     does not match, which fails the switch;
 #   - the keys unit making the deployer's classical and post-quantum age
 #     identities;
 #   - the key check over the registry's recipient against each set of
@@ -736,6 +737,26 @@
                 print(f"key check without its recipient variable: fails: {said.strip()}")
                 deployer.succeed(
                     f"rm {dropin}/unset.conf && systemctl daemon-reload && systemctl reset-failed fleet-deployer-keycheck.service"
+                    " && systemctl start fleet-deployer-keycheck.service"
+                )
+
+            with subtest("a switch runs the key check, and fails on a key that does not match"):
+                switch = "/run/current-system/bin/switch-to-configuration test 2>&1"
+                before = deployer.succeed("systemctl show -p InvocationID --value fleet-deployer-keycheck.service").strip()
+                status, said = deployer.execute(switch)
+                assert status == 0, (status, said)
+                matching = deployer.succeed("systemctl show -p InvocationID --value fleet-deployer-keycheck.service").strip()
+                assert matching != before, "the switch did not run the key check"
+                deployer.succeed(
+                    f"mkdir -p {dropin} && printf '[Service]\\nEnvironment=FLEET_DEPLOYER_AGE_RECIPIENT=%s\\n'"
+                    f" $(age-keygen -y /root/age/wrong/age.key) > {dropin}/registry.conf"
+                )
+                status, said = deployer.execute(switch)
+                print(f"switch with a key that does not match: status {status}: {said}")
+                # 4 is the status for a unit that failed in the switch.
+                assert status == 4 and "fleet-deployer-keycheck.service" in said, (status, said)
+                deployer.succeed(
+                    f"rm {dropin}/registry.conf && systemctl daemon-reload && systemctl reset-failed fleet-deployer-keycheck.service"
                     " && systemctl start fleet-deployer-keycheck.service"
                 )
 
