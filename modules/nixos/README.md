@@ -75,3 +75,29 @@ The program sends no message.
 It also says how long the disk lasts at the rate of the last three hours.
 An alert rule reads these series beside the disk's own.
 `checks.x86_64-linux.nix-store-relief` runs the program against a stand-in disk, with a mutant for each rule.
+
+## Alerts for agents
+
+Some alerts are for the agents that work on the fleet and do not go to a person's phone: those of a rule with `audience = "agents"` in `nixos/fleet-alert/rules.nix`.
+`fleet-alert.service` on magnetite judges all alert rules every minute.
+When such a rule fires, it posts nothing and records the alert in the table `devloop.alert_event` of the telemetry store.
+This command shows them:
+
+```sh
+just obs agent-alerts
+```
+
+It lists every open alert for agents, the oldest first, and then those that ended in the last day.
+The first agent that works on the fleet in the morning runs it before anything else, and every agent runs it after a deploy.
+Take the open alerts in turn: find the cause, then repair it or record it as work to do, and check later that the alert has ended.
+There is nothing to acknowledge or close, because an alert ends when its condition is gone.
+
+An alert for agents is also posted to a person, once, when one of these is true:
+
+- it has been open for the rule's `tellPersonAfter`, 24 hours unless the rule sets another time;
+- the rule has a second query, `tellNow`, and it returns a result;
+- it has ended and begun again so often that it began more than six times within `tellPersonAfter`;
+- its row is still missing from the table 15 minutes after it began, most often because the store did not answer.
+
+`told_person_at` is the time of that post.
+It is empty when there was none, and also in rows written before the column existed, where it means not known.

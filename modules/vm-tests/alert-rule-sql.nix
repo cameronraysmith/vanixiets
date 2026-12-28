@@ -1275,6 +1275,31 @@ in
                 got = [row for row in rows(RECORDED) if row[0] in ("Kept", "Replaced", "Unlabelled")]
                 assert sorted(got) == [["Kept", "host_name=alpha", int(NOW - 300)], ["Unlabelled", "", int(NOW - 300)]], got
 
+            with subtest("the list of alerts for agents has the open ones and those that ended in the last day"):
+                AGENT_ALERTS = ${builtins.toJSON (builtins.readFile ../nixos/fleet-alert/agent-alerts.sql)}
+                day = 86400
+                for rule, audience, state, fired, told, ago in (
+                    ("Open", "agents", "fired", 2 * day, None, 2 * day),
+                    ("Open", "agents", "told", 2 * day, day, day),
+                    ("Back", "agents", "fired", 3000, None, 3000),
+                    ("Back", "agents", "resolved", 3000, None, 2000),
+                    ("Back", "agents", "fired", 3000, None, 1000),
+                    ("Ended", "agents", "fired", 7000, None, 7000),
+                    ("Ended", "agents", "resolved", 7000, None, 6000),
+                    ("Long over", "agents", "fired", 4 * day, None, 4 * day),
+                    ("Long over", "agents", "resolved", 4 * day, None, 3 * day),
+                    ("Person", "person", "fired", 500, None, 500),
+                ):
+                    sql(
+                        "admin",
+                        'INSERT INTO "alert_event" ("rule", "instance", "severity", "state", "fired_at", "audience", "told_person_at", "ts") '
+                        f"VALUES ('{rule}', 'host_name=alpha', 'warning', '{state}', '{at(fired)}', '{audience}', "
+                        + ("NULL" if told is None else f"'{at(told)}'")
+                        + f", '{at(ago)}')",
+                    )
+                got = [(row[0], row[1], row[5] is not None, row[6] is not None) for row in rows(AGENT_ALERTS)]
+                assert got == [("open", "Open", True, False), ("open", "Back", False, False), ("ended", "Ended", False, True)], got
+
             with subtest("LaunchdJobFailed is answered before any Mac has told when it was activated"):
                 JOB_FAILED = json.loads(${
                   builtins.toJSON (

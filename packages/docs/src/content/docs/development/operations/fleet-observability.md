@@ -345,6 +345,7 @@ Its priority follows the rule's severity: `high` for `critical`, `default` for `
 
 Some alerts are for the agents that work on the fleet and do not go to a person's phone: those of a rule with `audience = "agents"` in `modules/nixos/fleet-alert/rules.nix`.
 When such a rule fires, nothing is posted; the alert is a row in the table `devloop.alert_event`.
+`just obs agent-alerts` lists these alerts (`modules/nixos/README.md`, "Alerts for agents").
 It is posted to a person once, when it has been open for the rule's `tellPersonAfter`, 24 hours unless the rule sets another time, or as soon as the rule's second query, `tellNow`, returns a result.
 It is also posted when it has ended and begun again so often that it began more than six times within `tellPersonAfter`.
 The same holds when its row is still missing from the table 15 minutes after it began, because then no agent can see it.
