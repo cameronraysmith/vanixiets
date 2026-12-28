@@ -97,6 +97,8 @@ For a text that asks for a decision, ask also what is asked, what a yes and a no
 A guess is a defect of the text, and so is a sentence that tells this reader nothing.
 A term of the reader's field is neither: where the test reader did not know it, explain it, and never delete it.
 
+`preferences-documentation` has the order in which a README, a chapter or a specification is made.
+
 ## Two examples
 
 A question.
