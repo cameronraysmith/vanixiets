@@ -9,7 +9,6 @@ import datetime as dt
 import json
 import re
 import shlex
-import zoneinfo
 
 COLLECTOR = "opentelemetry-collector"
 DEPLOY_RECORD = "/var/log/deploy-record.jsonl"
