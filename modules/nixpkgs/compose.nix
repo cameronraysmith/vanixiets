@@ -32,6 +32,7 @@ let
     "debugpy"
     "geos"
     "zig_0_15"
+    "wezterm"
   ];
   named = config.nixpkgsOverlaysByName;
   unordered = lib.subtractLists overlayOrder (lib.attrNames named);
