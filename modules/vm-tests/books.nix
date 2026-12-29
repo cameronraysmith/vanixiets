@@ -4,7 +4,7 @@
 { config, lib, ... }:
 let
   inherit (config.flake.lib) books mesh;
-  inherit (config.flake.modules.nixos) books-front;
+  inherit (config.flake.modules.nixos) base-web-reach books-front;
   serving = config.flake.modules.nixos.books;
   addressOf = mesh.addressOf mesh.instance;
   onMesh = name: {
@@ -65,9 +65,13 @@ in
           containers = {
             magnetite = {
               imports = [
+                base-web-reach
                 serving
                 (onMesh "magnetite")
               ];
+              # The host's name would bring magnetite's mesh services, which
+              # need certificates.
+              vanixiets.webReach.meshOnly = { };
               networking.firewall.allowedTCPPorts = [ books.port ];
               # Stands in for the apps' own servers on the same port.
               services.nginx.virtualHosts."ironstar.${books.zone}" = {
