@@ -58,6 +58,7 @@
         "harmoniaGcObligations"
         "hermesAgentObligations"
         "hetznerBootLoader"
+        "kanidmSecrets"
         "loginEnvelope"
         "loginKeyFloor"
         "meshHostFilesObligations"

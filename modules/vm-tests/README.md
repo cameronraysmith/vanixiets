@@ -54,6 +54,7 @@ nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.ntfy-restart                 # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.gitea-mq-reach               # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.gitea-sign-in                # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.zerotier-control-port        # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
@@ -394,6 +395,22 @@ It establishes that:
 The requests that must get the refusal also go to three weakened copies of it, and the test fails unless they get through there.
 Run it before merging a change to `nixos/gitea-mq.nix` or `nixos/web-reach.nix`, or a new gitea-mq.
 It reaches no GitHub, so it establishes nothing about real deliveries.
+
+### `gitea-sign-in`
+
+`gitea-sign-in`, a medium test not yet measured as a class, runs Gitea and Kanidm as `flake.modules.nixos.gitea` and `flake.modules.nixos.kanidm` configure them in one systemd-nspawn container, with a real browser.
+It establishes that:
+- a person reaches an account through Kanidm only after linking the two while signed in;
+- the card on Kanidm's page of applications ends signed in to that account;
+- a person outside `gitea_users` is refused by Kanidm, and a member without a Gitea account gets none;
+- a token and an SSH key made before the source was added go on working, also while Kanidm is down;
+- a new client secret takes effect at a restart of both services;
+- the secret is absent from every process's arguments and from the journal;
+- the GitHub source can be deleted once no account is linked to it.
+
+Run it before merging a change to `nixos/gitea.nix` or `nixos/kanidm.nix`, or a new Gitea or Kanidm.
+The test signs in with the account's password instead of GitHub, and the container makes the secrets itself.
+It therefore establishes nothing about GitHub, passkeys, public certificates or how the secrets reach the host.
 
 ### `alert-rule-sql`
 

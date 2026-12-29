@@ -330,7 +330,7 @@ Log in as both administrators first, as in the [Kanidm runbook](/development/ope
    ```
 
    Revoking the `jws_es256` key ends your own login too. Log in again as both, and go on with the keys that are left.
-2. Revoke each client's keys in the same way, for `synapse`, `omnigent`, `perses` and the gateway's client, which `kanidm system oauth2 list --name idm_admin` names. `rotate-cryptographic-keys` is not enough, because it keeps the former keys valid:
+2. Revoke the keys of each client in `kanidm system oauth2 list --name idm_admin`. `rotate-cryptographic-keys` is not enough, because it keeps the former keys valid:
 
    ```bash
    kanidm system oauth2 get <client> --name idm_admin | grep key_internal_data
@@ -340,13 +340,13 @@ Log in as both administrators first, as in the [Kanidm runbook](/development/ope
 3. Make new client secrets. They come from clan vars, which Kanidm takes in at its start, so do not use `reset-basic-secret`. The deploy restarts Kanidm and the app that holds the secret:
 
    ```bash
-   for name in synapse omnigent perses sso; do
+   for name in synapse omnigent perses gitea sso; do
      clan vars generate magnetite --generator kanidm-oauth2-$name --regenerate
    done
    ```
 
 4. In the same deploy, make new passwords for the two administrators, `--generator kanidm-admin-password` and `--generator kanidm-idm-admin-password`. Their hashes are of long random passphrases, so this is a precaution.
-5. End the sessions the apps keep themselves, because they outlast Kanidm's: a new `sso-cookie-secret`, by the same command, ends the gateway's; Matrix, Omnigent and Perses each have their own.
+5. End the apps' sessions, which outlast Kanidm's: the gateway's (a new `sso-cookie-secret`), Matrix's, Omnigent's, Perses' and Gitea's.
 6. Look for what the finder may have done meanwhile: `kanidm person list`, the members of each group, and each person's credentials, `kanidm person credential status <person>`.
 7. A person who has a password in Kanidm changes it, one with one-time codes sets them up anew, and a RADIUS secret is made anew. The household's people have passkeys only.
 

@@ -28,10 +28,11 @@
 # operational.
 {
   config,
-  inputs,
+  lib,
   ...
 }:
 let
+  inherit (config.flake.lib) vars;
   brandLogo = config.flake.brand.logo;
 in
 {
@@ -171,6 +172,25 @@ in
         '';
       };
 
+      # The Gitea client secret, read by Kanidm's provisioning and loaded by
+      # gitea.service, which writes it to its database at each start.
+      vanixiets.secrets.kanidm-oauth2-gitea = {
+        files.secret = {
+          secret = true;
+          owner = "kanidm";
+          group = "kanidm";
+          mode = "0400";
+          restartUnits = [
+            "kanidm.service"
+            "gitea.service"
+          ];
+        };
+        runtimeInputs = [ pkgs.openssl ];
+        script = ''
+          printf '%s' "$(openssl rand -hex 32)" > "$out/secret"
+        '';
+      };
+
       services.kanidm = {
         package = pkgs.kanidmWithSecretProvisioning_1_12;
 
@@ -248,6 +268,10 @@ in
               members = [ ];
               overwriteMembers = false;
             };
+            gitea_users = {
+              members = [ ];
+              overwriteMembers = false;
+            };
           };
 
           systems.oauth2.synapse = {
@@ -320,6 +344,28 @@ in
               "email"
             ];
             basicSecretFile = config.vanixiets.secrets.kanidm-oauth2-perses.files.secret.path;
+          };
+
+          # `openid` alone: Gitea knows a linked person by the subject, and
+          # needs neither name nor mail address from Kanidm. The tile starts
+          # the sign-in. Kanidm takes originLanding as a second redirect
+          # address beside originUrl, so both are Gitea's.
+          systems.oauth2.gitea = {
+            displayName = "Gitea";
+            originUrl = "https://git.scientistexperience.net/user/oauth2/kanidm/callback";
+            originLanding = "https://git.scientistexperience.net/user/oauth2/kanidm";
+            # assets/logo.svg at the v28.5.0 commit.
+            imageFile = pkgs.fetchurl {
+              url = "https://raw.githubusercontent.com/go-gitea/gitea/e8593fc0200c32cf9a6511de73fe87d93f8fceb2/assets/logo.svg";
+              hash = "sha256-RsC3Uwh+bWh9LKLVJn2aY15dIoWOWpnXZzkgGZxyJvM=";
+            };
+            preferShortUsername = true;
+            # Gitea does not send a PKCE challenge when it signs people in through
+            # another provider, and Kanidm refuses a request without one. The
+            # client secret and the `state` value still protect the exchange.
+            allowInsecureClientDisablePkce = true;
+            scopeMaps.gitea_users = [ "openid" ];
+            basicSecretFile = config.vanixiets.secrets.kanidm-oauth2-gitea.files.secret.path;
           };
         };
       };
@@ -404,6 +450,26 @@ in
       };
     };
 
+  # A secret that is declared but not committed evaluates all the same. Kanidm's
+  # provisioning then fails on the missing file, and nobody signs in to any app.
+  fleetObligations.kanidmSecrets = {
+    classes = [ "nixos" ];
+    failures =
+      machine: hostConfig:
+      lib.concatLists (
+        lib.mapAttrsToList (
+          generator: secret:
+          lib.optional
+            (
+              hostConfig.services.kanidm.provision.enable
+              && lib.hasPrefix "kanidm-" generator
+              && !lib.all (file: vars.exists { inherit machine generator file; }) (lib.attrNames secret.files)
+            )
+            "`${generator}` is not in the repository; `clan vars generate ${machine} --generator ${generator}` makes it"
+        ) hostConfig.vanixiets.secrets
+      );
+  };
+
   # accounts.scientistexperience.net is public, and each value below is
   # accepted there: the admin logins and the OAuth2 client secrets.
   flake.secretRotation.secrets = {
@@ -415,6 +481,13 @@ in
       risk = "outside";
     };
     "vars:kanidm-idm-admin-password" = {
+      origin = "generated";
+      place = "clan";
+      procedure = "regenerate";
+      class = "service-shared";
+      risk = "outside";
+    };
+    "vars:kanidm-oauth2-gitea" = {
       origin = "generated";
       place = "clan";
       procedure = "regenerate";
