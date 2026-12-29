@@ -16,6 +16,10 @@
 # that another plugin passes straight to vim.notify is not seen. LazyVim holds
 # those back and noice.nvim takes them over, at moments that vary.
 #
+# The probe also reads every query of every installed treesitter parser. A
+# query can name a node that its parser lacks when the two come from different
+# versions of nvim-treesitter. Then noice.nvim, for one, fails at each ":".
+#
 # lazy.nvim clones the plugins that lazyvim-nix does not provide at run time.
 # Offline those clones fail, and the errors that follow are not judged.
 #
@@ -100,6 +104,27 @@
                 vim.schedule(function()
                   local lualine = Config.plugins["lualine.nvim"]
                   local out = io.stdout
+                  local languages, queries, unread = {}, {}, {}
+                  for _, path in ipairs(vim.api.nvim_get_runtime_file("parser/*", true)) do
+                    languages[vim.fn.fnamemodify(path, ":t:r")] = true
+                  end
+                  for lang in pairs(languages) do
+                    for _, path in ipairs(vim.api.nvim_get_runtime_file("queries/" .. lang .. "/*.scm", true)) do
+                      queries[lang .. " " .. vim.fn.fnamemodify(path, ":t:r")] = true
+                    end
+                  end
+                  for query in pairs(queries) do
+                    local lang, name = query:match("^(%S+) (%S+)$")
+                    local read, err = pcall(vim.treesitter.query.get, lang, name)
+                    if not read then
+                      table.insert(unread, query .. ": " .. tostring(err))
+                    end
+                  end
+                  table.sort(unread)
+                  out:write(("\ntreesitter parsers: %d, queries: %d\n"):format(vim.tbl_count(languages), vim.tbl_count(queries)))
+                  for _, line in ipairs(unread) do
+                    out:write("unread query: " .. line .. "\n")
+                  end
                   table.sort(unmapped)
                   out:write(("\ndev plugins mapped back to their spec: %d\n"):format(mapped))
                   for _, line in ipairs(unmapped) do
@@ -111,7 +136,13 @@
                   if not (lualine and lualine._.loaded) then
                     out:write("lualine.nvim did not load on VeryLazy\n")
                   end
-                  local ok = mapped > 0 and #unmapped == 0 and #failures == 0 and lualine and lualine._.loaded ~= nil
+                  local ok = mapped > 0
+                    and #unmapped == 0
+                    and #failures == 0
+                    and next(queries) ~= nil
+                    and #unread == 0
+                    and lualine
+                    and lualine._.loaded ~= nil
                   out:write(ok and "lazyvim-startup: ok\n" or "lazyvim-startup: failed\n")
                   vim.cmd(ok and "qa!" or "cq!")
                 end)
@@ -138,7 +169,7 @@
             echo "lazyvim-startup: nvim exited $status" >&2
             exit 1
           fi
-          grep -E '^(dev plugins|lazyvim-startup)' log
+          grep -E '^(dev plugins|treesitter parsers|lazyvim-startup)' log
           touch $out
         '';
     };
