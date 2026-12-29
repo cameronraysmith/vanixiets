@@ -167,10 +167,13 @@
             # and lazyvim-nix names that folder after the repository, "nvim".
             # Under any other name require("catppuccin...") returns the module
             # without loading the plugin, so its setup() and opts never run.
+            # lazy.nvim also guesses the module whose setup() it calls from
+            # that name, and "nvim" matches none, so main says which.
             catppuccin = ''
               return {
                 "catppuccin/nvim",
                 name = "nvim",
+                main = "catppuccin",
               }
             '';
 
