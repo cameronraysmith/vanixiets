@@ -150,10 +150,10 @@ This prevents a subsequent authorization grant; it does not revoke an already is
 
 ### Gitea
 
-`gitea_users` admits a person to Gitea's sign-in, but does not create or link an account there.
+`perses_users`, the group of the dashboards, also admits a person to Gitea's sign-in, but does not create or link an account there.
 The forge's administrator creates the account, and its holder links it once:
 
-1. Add the person: `nix develop -c kanidm group add-members gitea_users <account> --name idm_admin`.
+1. Add a person who is not in the group yet: `nix develop -c kanidm group add-members perses_users <account> --name idm_admin`.
 2. The holder signs in to `https://git.scientistexperience.net` the way they did before, by GitHub or with a password.
 3. There they open Settings > Security and choose `kanidm` under Link Account, which leads through Kanidm.
 4. From then on the card "Gitea" signs them in.
@@ -168,9 +168,10 @@ Gitea refuses the deletion while an account is still linked.
 
 ### Cards that only lead to a service
 
-nixbot, the merge queue and ntfy have cards on `https://accounts.scientistexperience.net/ui/apps` too, for the members of `perses_users`.
+The list of all sites, nixbot, the merge queue and ntfy have cards on `https://accounts.scientistexperience.net/ui/apps` too, for the members of `perses_users`.
 Their sign-in is their own and Kanidm takes no part in it: each card is a public OAuth2 client that no program uses (`linkCard` in `modules/nixos/kanidm.nix`).
-The merge queue and ntfy answer only members of the mesh, so outside it those cards end at a refusal or at no page.
+The list, the merge queue and ntfy answer only members of the mesh.
+Outside it those cards end at a refusal or at no page.
 
 ### App tile and login verification
 

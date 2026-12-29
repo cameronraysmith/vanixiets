@@ -69,7 +69,7 @@ let
             IRONSTAR_BUNDLED_DATASETS = "true";
           }
           // lib.optionalAttrs config.madeUpData {
-            IRONSTAR_NOTICE = "This is the trial copy, with invented data. What is entered here can be deleted at any time.";
+            IRONSTAR_NOTICE = "This is the staging copy, with invented data. What is entered here can be deleted at any time.";
           }
           // lib.optionalAttrs (config.worker != null) {
             IRONSTAR_WORKER = lib.getExe config.worker;

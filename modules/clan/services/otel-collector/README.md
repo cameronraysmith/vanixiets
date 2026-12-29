@@ -41,6 +41,14 @@ On magnetite a third receiver, `otlp/loopback` on `127.0.0.1:4321` with the same
 The clan ingress role opens TCP 4318 on the mesh interfaces only (`flake.lib.meshInterfaces`).
 magnetite sets `net.ipv6.ip_nonlocal_bind = 1`, so the receiver binds its address even before `zerotierone` holds it.
 
+## Web apps
+
+`vanixiets.otelCollector.apps.<name>` on the ingress host gives a web app a receiver of its own, `otlp/app-<name>`, on a loopback port, over HTTP and without a client certificate.
+The collector writes the entry's `environment` into `deployment.environment.name`, and `vanixiets.build`, if the app sends it, into `service.version`.
+Measurements go through `routing` into the database `app`, one table for each, and spans into the table `span` there.
+`otel-envelope` does not count what these receivers refuse or these exporters cannot send as a loss, so a faulty app calls nobody.
+ironstar's stage sends there (`modules/machines/nixos/magnetite/ironstar-stage.nix`).
+
 ## What each agent collects
 
 Every agent runs `host_metrics/memory`, `host_metrics/process`, the `systemd` receiver over `schema.systemdUnits`, and a `prometheus` receiver that scrapes loopback targets every 60 s.

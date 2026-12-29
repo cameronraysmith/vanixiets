@@ -409,6 +409,9 @@
       fleet = "30d";
       devloop = "365d";
       agent = "30d";
+      # Web apps, apart from the fleet's tables, so that no alert rule and no
+      # budget of the fleet reads what an untried build sends.
+      app = "30d";
     };
 
     # The devloop allow-list (design D3; ADR-004 as amended by charter v22):

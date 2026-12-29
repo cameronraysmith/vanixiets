@@ -94,7 +94,7 @@ With `madeUpData = true`, and only then, the module SHALL give the program the n
 
 ### Requirement: A trial copy reaches nothing but its sign-in server
 
-With `reachesOnly` the unit SHALL be able to open connections only to port 443 of the given address and to its own port, and SHALL see nothing in `/run` but its own. No instance SHALL see a process but its own, a device beyond the pseudo-devices, or the socket of the Nix daemon.
+With `reachesOnly` the unit SHALL be able to open connections only to port 443 of the given address, to its own port and to the port of its `collector`, and SHALL see nothing in `/run` but its own. No instance SHALL see a process but its own, a device beyond the pseudo-devices, or the socket of the Nix daemon.
 
 **Trust boundary**: whatever else answers at that address and port can be reached too.
 
@@ -116,6 +116,15 @@ An instance with `followsLink` SHALL need `madeUpData` and `reachesOnly`, and SH
 
 - **WHEN** the link leads to another build of ironstar
 - **THEN** the server starts again on it within about five minutes, with the data it had
+
+### Requirement: Telemetry names app, environment and build
+
+What an instance with `collector` sends SHALL reach the store with `service.name`, with the environment that its receiver on the host names, and with the hash of ironstar's store path as `service.version`. It SHALL reach no database but `app`.
+
+#### Scenario: a trial copy goes to a new build
+
+- **WHEN** a trial copy starts on another build and somebody asks it for a page
+- **THEN** spans and measurements arrive in `app` with `staging` and the hash of that build
 
 ### Requirement: Starting and stopping are bounded
 

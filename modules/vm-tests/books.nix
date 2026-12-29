@@ -42,6 +42,7 @@ in
           ln -s ${private} $out/folder-link
         '';
       whole = book "site" "whole";
+      portal = book "site-portal" "all sites";
       first = book "site-alpha" "first";
       # As long as the first, so that only the text tells the two apart.
       second = book "site-alpha" "newer";
@@ -130,6 +131,7 @@ in
             magnetite.succeed(
                 f"mkdir -p {roots}",
                 f"ln -s ${whole} {roots}/checks.x86_64-linux.site",
+                f"ln -s ${portal} {roots}/checks.x86_64-linux.site-portal",
                 f"ln -s ${first} {roots}/checks.x86_64-linux.site-alpha",
                 f"ln -s ${private} {roots}/checks.x86_64-linux.secret",
                 f"ln -s ${private} {roots}/checks.x86_64-linux.site-source",
@@ -143,6 +145,7 @@ in
                 assert get(f"docs.alpha.{zone}") == ("200", "first"), get(f"docs.alpha.{zone}")
                 assert get(f"docs.alpha.{zone}", "/chapter/") == ("200", "chapter")
                 assert get(f"docs.{zone}") == ("200", "whole")
+                assert get(f"portal.{zone}") == ("200", "all sites")
 
             with subtest("the book's own page answers for a page it lacks, and Markdown is text"):
                 assert get(f"docs.alpha.{zone}", "/nowhere") == ("404", "no such page")
@@ -198,7 +201,7 @@ in
                     assert get(name)[0] == "000", name
                 made = cinnabar.succeed(f"ls {certificates}").split()
                 assert sorted(made) == sorted(
-                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"ironstar.{zone}", "listed.test"]
+                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"portal.{zone}", f"ironstar.{zone}", "listed.test"]
                 ), made
 
             with subtest("Caddy's question to magnetite is not passed on for a reader"):

@@ -119,7 +119,11 @@ What shapes the design:
 ### D7: Telemetry
 
 - **Choice**: `collector` is the address of an OpenTelemetry collector, and nothing is sent while it is unset. `service.name` is `ironstar` for every instance, and `service.instance.id` is `ironstar-<name>`.
-- **The fleet's collectors do not take it.** They serve hosts and agents' sessions, and what comes from another service they drop without a word. A way for our own services has to be added there before a host sets `collector`.
+- **A receiver for each app** on the ingress collector, `vanixiets.otelCollector.apps`, on a loopback port. The other receivers demand a client certificate or drop every service that is no agent. It writes `deployment.environment.name` itself, so that a program cannot claim another environment.
+- **A database of its own**, `app`, holds the measurements and the spans (table `span`), so that no alert rule and no budget of the fleet reads what an untried build sends. `otel-envelope` leaves out the receivers and exporters of apps, because a faulty app would otherwise call a person.
+- **The build**: `service.version` is the hash of ironstar's store path. ironstar sets that attribute to its own version, `0.0.0` between releases, so the unit names the build in `vanixiets.build` and the collector writes it into `service.version`.
+- **What it does not bound**: an app that sends without end fills the store up to its retention of 30 days, and shares the collector's memory limit with the fleet's metrics.
+- ironstar sends spans and measurements, and no messages. They stay in the journal, because an error can repeat a part of a query.
 - What ironstar sends holds no id of a person and nothing people wrote; its own test `telemetry` holds it to that.
 
 ### D8: The runtime test
@@ -147,7 +151,7 @@ What shapes the design:
 
 ### D12: What the program can reach
 
-- **`reachesOnly`** names the sign-in server's address, and the program can then open connections to nothing but port 443 there. An nftables rule for the unit's user does this, loaded before each start; without it the server does not start. The stage sets it, because nobody has signed for its code and other services of the host answer everybody on loopback.
+- **`reachesOnly`** names the sign-in server's address, and the program can then open connections to nothing but port 443 there and the port of its `collector` on loopback. An nftables rule for the unit's user does this, loaded before each start; without it the server does not start. The stage sets it, because nobody has signed for its code and other services of the host answer everybody on loopback.
 - **A rule for the user, not a network of its own**: the nginx in front of Rauthy judges by the address who may come in, and the stage keeps the host's address this way.
 - **What stays open**: port 443 of that address is all that nginx serves there, not Rauthy alone. The program can also read `/etc` and the whole store.
 - With it the program sees an empty `/run`, because the rule does not hold for sockets that are files. Every instance, with or without it, sees no processes but its own, no devices and no socket of the Nix daemon.
@@ -157,7 +161,7 @@ What shapes the design:
 - **Choice**: `followsLink` in place of `package` names a link, and the unit runs `bin/ironstar` behind it. So the stage is the newest merged version, without a deploy for each. The link is the one that nixbot keeps for the last good build of `stage-ironstar`.
 - **Nobody has signed for that code**, so assertions demand `madeUpData` and `reachesOnly` (D12), and the instance has no nightly copy and no command, which would run its code outside of its unit.
 - **What such code can still do**: read `/etc` and the whole store, in which a build server also keeps other builds and their sources, and ask every site at port 443 of the sign-in server's address.
-- **One timer starts it and notices a new build**, three minutes after the timer starts and then every five minutes. A switch of the system does not start the server, because a unit that fails in a switch takes the whole system back. Without a build nothing starts and nothing fails.
+- **One timer starts it and notices a new build**, three minutes after the timer starts and then every five minutes. A switch of the system does not start the server, because a unit that fails in a switch takes the whole system back. Without a build nothing starts and nothing fails. The journal of `ironstar-<name>-follow` has a line with the path for each start on a build.
 - A version that cannot read an older one's data gets an empty state directory.
 
 ## Risks / Trade-offs
