@@ -34,8 +34,9 @@
 # config unless `--no-global` is also given (lib/config-validator.ts). Our file
 # is repo config, so auto-detection is the honest invocation.
 #
-# Evaluation also holds the rule that sets minimumReleaseAge to exactly the
-# pinned packages (pkgs/by-name/*/pin.json) the default dev shell lists.
+# Evaluation also holds that no pinned package (pkgs/by-name/*/pin.json) merges by
+# itself before its release is three days old: those in the default dev shell run
+# from a checkout of main as soon as it is entered, before any activation.
 #
 # And it holds the flake inputs that the nix manager leaves alone: each is an
 # input, and each input pinned to a version is among them, since the manager
@@ -45,21 +46,49 @@
   perSystem =
     {
       pkgs,
-      self',
       system,
       ...
     }:
     let
       byName = ../../pkgs/by-name;
-      shell = map (drv: drv.outPath or null) self'.devShells.default.nativeBuildInputs;
-      shellPins = lib.filter (
-        name:
-        builtins.pathExists (byName + "/${name}/pin.json")
-        && lib.elem (self'.packages.${name}.outPath or "") shell
-      ) (lib.attrNames (builtins.readDir byName));
-      aged = lib.concatMap (rule: rule.matchDepNames) (
-        lib.filter (rule: rule ? minimumReleaseAge) (lib.importJSON ../lib/renovate-rules.json).packageRules
+      rules = (lib.importJSON ../lib/renovate-rules.json).packageRules;
+      pins = lib.filter (name: builtins.pathExists (byName + "/${name}/pin.json")) (
+        lib.attrNames (builtins.readDir byName)
       );
+      # Names with a "!" say what a rule is not for.
+      admits =
+        one: names:
+        if lib.any (lib.hasPrefix "!") names then !lib.elem "!${one}" names else lib.elem one names;
+      # What the rules for pins add up to for one of them, as Renovate joins them:
+      # the later wins.
+      ruledFor =
+        rules: name:
+        let
+          inherit (lib.importJSON (byName + "/${name}/pin.json")) source;
+          datasource = if source ? gitCommit then "git-refs" else "custom.${name}";
+        in
+        lib.foldl' (sum: rule: sum // rule) { automerge = true; } (
+          lib.filter (
+            rule:
+            rule.matchManagers or [ ] == [ "custom.jsonata" ]
+            && lib.elem name (rule.matchDepNames or [ name ])
+            && admits datasource (rule.matchDatasources or [ datasource ])
+            && !(rule ? matchUpdateTypes)
+          ) rules
+        );
+      unaged =
+        rules:
+        lib.filter (
+          name:
+          let
+            ruled = ruledFor rules name;
+          in
+          ruled.automerge
+          && (
+            ruled.minimumReleaseAge or null != "3 days"
+            || ruled.minimumReleaseAgeBehaviour or "timestamp-required" != "timestamp-required"
+          )
+        ) pins;
       public = lib.importJSON ../../.github/renovate.json;
 
       lock = lib.importJSON ../../flake.lock;
@@ -72,9 +101,7 @@
           != null
       ) (lib.attrNames inputs);
       leftAlone = lib.concatMap (rule: rule.matchDepNames) (
-        lib.filter (
-          rule: rule.matchManagers or [ ] == [ "nix" ] && !(rule.enabled or true)
-        ) (lib.importJSON ../lib/renovate-rules.json).packageRules
+        lib.filter (rule: rule.matchManagers or [ ] == [ "nix" ] && !(rule.enabled or true)) rules
       );
       unheld = names: {
         missing = lib.subtractLists names pinned;
@@ -93,8 +120,20 @@
         }
         .${system} or { };
       checks.renovate-config =
-        assert lib.assertMsg (lib.sort lib.lessThan aged == shellPins)
-          "renovate-config: modules/lib/renovate-rules.json ages ${toString aged}, but the dev shell's pinned packages are ${toString shellPins}";
+        assert lib.assertMsg (unaged rules == [ ])
+          "renovate-config: modules/lib/renovate-rules.json lets these merge by themselves before they are three days old: ${toString (unaged rules)}";
+        assert lib.assertMsg (
+          unaged (
+            rules
+            ++ [
+              {
+                matchManagers = [ "custom.jsonata" ];
+                matchDepNames = [ "likec4" ];
+                minimumReleaseAge = null;
+              }
+            ]
+          ) == [ "likec4" ]
+        ) "renovate-config: a pinned package that loses its three days is not seen";
         assert lib.assertMsg
           (
             unheld leftAlone == {
