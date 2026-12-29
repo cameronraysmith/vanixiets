@@ -99,7 +99,7 @@ In both:
 - **On Workers, prefer D1**, up to its limit of 10 GB for one database.
 - **PostgreSQL** where its types, its planner or an existing database are needed.
   Connect through Hyperdrive, which pools the connections, and give it the provider's direct connection string and not that of the provider's own pooler.
-- Each table's one Arrow schema stays the authority for its columns (`preferences-data-modeling`), and a check compares the Drizzle schema with it.
+- A table's Arrow schema, where it has one, stays the authority; a check compares the Drizzle schema with it (`preferences-data-modeling`).
 - `drizzle-kit generate` writes the migrations, and one tool applies them.
   Drizzle's own runner and `d1 migrations apply` keep separate lists of what has been applied, so using both applies a migration twice.
 - `d1 execute --file` records nothing in either list; do not apply migrations with it.

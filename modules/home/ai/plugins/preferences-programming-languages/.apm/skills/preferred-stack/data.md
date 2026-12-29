@@ -55,6 +55,6 @@ None of these is the choice for new work; each stays documented for projects tha
 
 | Role | Choice | Skill |
 |---|---|---|
-| The authority over a table's schema | One Arrow schema for each table, written by hand, never generated from the specification or from a schema language | `preferences-data-modeling` |
+| The authority over a table's schema | One Arrow schema, written by hand, for each table that a second program reads or whose rows are exported. It is never generated from the specification or from a schema language. A table of one program has the script that creates it instead | `preferences-data-modeling` |
 | Passing tables between languages | The Arrow C Data Interface inside a process, Arrow IPC between processes | `preferences-data-modeling` |
 | Querying JSON files at a shell | jaq, or DuckDB | `preferences-json-querying` |

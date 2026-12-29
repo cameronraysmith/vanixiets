@@ -1,6 +1,6 @@
 ---
 name: preferences-schema-versioning
-description: Rules for database migrations and the code generated from them, covering which file is the authority (a table's one Arrow schema for its shape, the migration files for the steps), the order of safe steps, what may be destroyed, how a table in Turso or in Lance is changed, and the check on old rows. As documented alternatives it has PostgreSQL with Atlas and sqlc, SQLMesh, and migrations that must also run on DuckDB. Load when planning or writing schema migrations, or generating query code from a schema.
+description: Rules for database migrations and the code generated from them, covering which file is the authority (for a table's shape its Arrow schema, or the script that creates a table only one program uses; the migration files for the steps), the order of safe steps, what may be destroyed, how a table in Turso or in Lance is changed, and the check on old rows. As documented alternatives it has PostgreSQL with Atlas and sqlc, SQLMesh, and migrations that must also run on DuckDB. Load when planning or writing schema migrations, or generating query code from a schema.
 ---
 
 # Schema versioning
@@ -14,8 +14,10 @@ Changed event types are in `preferences-event-sourcing`, "Changing event types".
 - **How a stored table gets there**, the steps, their order and how existing rows are carried over: the migration files.
   They are also the authority for what exists only in the database, such as indexes.
 
+Where only one program reads and writes a table, the script that creates it takes the Arrow schema's place (`preferences-data-modeling`).
+
 A change of the domain begins in the specification, one that touches only the storage in the table's schema; the migration that brings the stored table to it comes last.
-A check applies all migrations to an empty database and compares the resulting tables with the Arrow schemas.
+A check applies all migrations to an empty database and compares the resulting tables with the Arrow schemas of those that have one.
 Another applies the newest migration to old rows, one for each alternative and each missing value, and reads them with the new code.
 This check passes when each row has the meaning it had, or the one that the new specification names for it, and the operations that are kept give the same before and after (`refinement-driven-development`, "Stored data", check 4).
 Types generated from the migrations are derived, and are checked against the Arrow schema like every other row type.
