@@ -73,17 +73,28 @@ Whenever it proposes an update of the Playwright flake input, the same commit SH
 - **WHEN** the npm Playwright packages gain a release before the Playwright flake input does
 - **THEN** no update pull request moves the npm Playwright pin, and the pin moves only with the flake input
 
-### Requirement: Merge authorization stays with people
+### Requirement: Updates merge by themselves only where the repository's rules allow it
 
-The dependency updater SHALL NOT give merge authorization for its own update pull requests, and SHALL hold no bypass of the repository's required checks or branch rules.
-An update pull request SHALL land only after a person gives merge authorization and the merge queue's required checks pass.
+The dependency updater SHALL give merge authorization only for the update pull requests that the repository's rules let merge by themselves; every other one SHALL wait for a person's.
+Each update pull request SHALL land only through the merge queue and only after every required check has passed.
+The updater SHALL hold no bypass of the repository's required checks or branch rules.
 
-**Discharged by**: `dependency-update-interface` requirements `The forge application holds a fixed permission set over the served repositories alone` and `The updater neither labels for the queue nor enables auto-merge`.
+**Discharged by**: `dependency-update-interface` requirements `The forge application holds a fixed permission set over the served repositories alone` and `The rules name every update that waits for a person, and the updater never labels for the queue`.
 
 #### Scenario: An update pull request passes its checks
 
-- **WHEN** an update pull request's required check runs all pass
+- **WHEN** the required check runs of an update pull request that may merge by itself all pass
+- **THEN** the merge queue takes it up and lands it without a person's act
+
+#### Scenario: An update that waits for a person passes its checks
+
+- **WHEN** the required check runs of any other update pull request all pass
 - **THEN** it stays open and unqueued until a person gives merge authorization
+
+#### Scenario: An update pull request fails a check
+
+- **WHEN** a required check run of an update pull request fails
+- **THEN** it does not land, whether it may merge by itself or not
 
 ### Requirement: Each dependency has exactly one updater, and one Renovate instance writes to the repository
 

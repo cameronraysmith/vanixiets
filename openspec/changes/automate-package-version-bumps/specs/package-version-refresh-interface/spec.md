@@ -123,9 +123,10 @@ Each `vendorJson` or `vendorText` source SHALL have a `customDatasources.<name>`
 
 ### Requirement: The pin rule fixes the branch, the task and the update window
 
-A `packageRules` entry matching `matchManagers: ["custom.jsonata"]` SHALL fix the branch name, the commit topic, the update window, the limits and the single post-upgrade task of every package update, and SHALL add no merge authorization.
+A `packageRules` entry matching `matchManagers: ["custom.jsonata"]` SHALL fix the branch name, the commit topic, the update window, the limits and the single post-upgrade task of every package update, and SHALL set `automerge` to false.
 
-**In detail**: the rule sets no `automerge`, no `ignoreUnstable: false` and no queue label, and leaves every existing rule, including the lazyvim-nix `allowedVersions` rule, unchanged in content and order.
+**In detail**: the rule sets no `ignoreUnstable: false` and no queue label, and leaves every existing rule, including the lazyvim-nix `allowedVersions` rule, unchanged in content and order.
+A later rule sets `automerge` to true for the packages it names.
 
 #### Scenario: The rule's branch, window and limits are read
 

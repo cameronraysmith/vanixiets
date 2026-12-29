@@ -105,13 +105,15 @@ The update window SHALL share no hour with the flake-input updater's runs, on Sa
 - **WHEN** ten packages with package pins have new stable releases at the start of a window
 - **THEN** at most two of their update pull requests are opened per clock hour, and no more than six are open at any time
 
-### Requirement: Merge authorization for package updates stays with people
+### Requirement: Only named package updates merge by themselves
 
-The dependency updater SHALL NOT give merge authorization for any package update pull request; each one SHALL wait for a person to give it before the merge queue lands it.
+The dependency updater SHALL give merge authorization only for the updates of packages that the repository's rules name as running as no service, signing nothing and being given no login, and only once the release is three days old.
+Every other package update pull request SHALL wait for a person's.
+Each one SHALL land only after every required check has passed.
 
-**Discharged by**: the `package-version-refresh-interface` requirement `The pin rule fixes the branch, the task and the update window`, which sets no automerge and no queue label, and the `dependency-update-interface` requirement `The updater neither labels for the queue nor enables auto-merge`.
+**Discharged by**: the `package-version-refresh-interface` requirement `The pin rule fixes the branch, the task and the update window`, which holds each package update for a person unless a later rule names the package, and the `dependency-update-interface` requirement `The rules name every update that waits for a person, and the updater never labels for the queue`.
 
 #### Scenario: A package update pull request is opened
 
 - **WHEN** the dependency updater opens or updates a package's update pull request
-- **THEN** it carries no merge authorization unless a person gave it
+- **THEN** it carries merge authorization only if the rules name the package as one that merges by itself, or a person gave it

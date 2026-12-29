@@ -25,8 +25,8 @@ Stakeholders: the operator, who creates the App, populates its key, disables the
 
 **Non-Goals:**
 
-- Branch-tracking flake inputs and `.github/workflows/update-flake-inputs.yaml`, with its `FLAKE_UPDATER_*` secrets and the `vanixiets-flake-updater` App; all belong to the separate change `move-flake-input-updates-to-nixbot` (CAM-108), which deletes the workflow and keeps the App for nixbot's `flakeUpdate` effect. Auto-merge of any Renovate pull request; every one is enqueued by a person.
-- Auto-enqueueing Renovate pull requests into gitea-mq; enqueueing remains an operator act.
+- Branch-tracking flake inputs and `.github/workflows/update-flake-inputs.yaml`, with its `FLAKE_UPDATER_*` secrets and the `vanixiets-flake-updater` App; all belong to the separate change `move-flake-input-updates-to-nixbot` (CAM-108), which deletes the workflow and keeps the App for nixbot's `flakeUpdate` effect.
+- Putting Renovate pull requests past the required checks. At first a person enqueued every one; since then those that the repository's rules let through switch auto-merge on and merge by themselves once every required check has passed.
 - Any change to nixbot, gitea-mq, buildbot, their Apps or the default-branch rulesets.
 - A second repository, webhook-driven runs (design D10), Merge Confidence API rules.
 
@@ -154,7 +154,7 @@ Where a scenario has no task that observes it, the row says so rather than namin
 | The updater acts under its own forge identity with expiring credentials | `dependency-update-service` | behavioral | smoke (forge, host), build gate (`nix eval`) and content search | tasks 1.2, 1.4, 2.1, 2.3, 4.2, 4.4, 9.1; the scenario "An update task tries to read the application key" by task 5.5, which reads the key as the unit's dynamic user on magnetite and expects a refusal |
 | Every pushed update commit is a consistent commit | `dependency-update-service` | behavioral | build gate (flake checks, negative control), dry run and smoke (forge) | tasks 3.1, 3.2, 4.3, 5.3, 9.1, 9.2 |
 | The npm Playwright pin is derived from the Playwright flake input | `dependency-update-service` | behavioral | dry run and smoke (forge) | tasks 5.3, 7.1, 9.3; both observations depend on an upstream Playwright release occurring, and 9.3 records "pending" otherwise |
-| Merge authorization stays with people | `dependency-update-service` | behavioral | smoke (forge) | tasks 1.5, 9.5 |
+| Updates merge by themselves only where the repository's rules allow it | `dependency-update-service` | behavioral | smoke (forge) | tasks 1.5, 9.5 |
 | Each dependency has exactly one updater, and one Renovate instance writes to the repository | `dependency-update-service` | behavioral | operator procedure, build gate (`jq`) and smoke (forge) | tasks 6.1, 6.2, 6.3, 7.6, 7.8, 9.4, 9.8 |
 | The fleet's updater is observed in a dry run before it first writes | `dependency-update-service` | behavioral | dry run (journal) | tasks 5.1, 5.3 |
 | The updater runs on a fixed schedule within a bounded envelope | `dependency-update-interface` | interface | build gate (`nix eval`), smoke (deployment) and world assumption | tasks 4.1, 4.5, 5.2; the scenario "The timer fires during a run" by world assumption A115, not by a task |
@@ -163,7 +163,7 @@ Where a scenario has no task that observes it, the row says so rather than namin
 | Update tasks are attached per dependency kind in the repository's configuration | `dependency-update-interface` | interface | build gate (flake checks) and `jq` order and grouping checks | tasks 7.1 (rule order and the ban on grouping bun and flake-reference updates into one branch), 7.2 |
 | Update task commands are admitted by the allowlist, and a check ties the repository's commands to it | `dependency-update-interface` | interface | build gate (flake check, negative controls) | tasks 3.1, 3.2, 4.1 |
 | The tools on the updater's path match the repository's declarations | `dependency-update-interface` | interface | build gate (`nix eval`, negative control) | task 4.3 |
-| The updater neither labels for the queue nor enables auto-merge | `dependency-update-interface` | interface | smoke (forge) | task 9.5 |
+| The rules name every update that waits for a person, and the updater never labels for the queue | `dependency-update-interface` | interface | smoke (forge) | task 9.5 |
 | A full dry run writes nothing to the forge and records each would-be commit | `dependency-update-interface` | interface | dry run (journal and forge) | task 5.3 |
 | This capability states its own trust boundary | `dependency-update-interface` | interface | capability text and documentation | specs text, task 7.5 |
 | A107 — A GitHub App installation token expires an hour after issue and reaches only the installation's repositories | `world-assumptions` | world | violation-condition witness | its own scenario |

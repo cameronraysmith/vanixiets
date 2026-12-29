@@ -104,14 +104,30 @@ magnetite's evaluated Renovate settings SHALL admit exactly six anchored task co
 - **WHEN** the unit's path is read from magnetite's evaluated configuration
 - **THEN** it contains nix at the daemon's version, bun at `packageManager`'s version, `bash` and `cargo`
 
-### Requirement: The updater neither labels for the queue nor enables auto-merge
+### Requirement: The rules name every update that waits for a person, and the updater never labels for the queue
 
-Neither the module's global settings nor `.github/renovate.json` SHALL set `automerge` to true, or any `addLabels` or `labels` value naming the merge queue's label `merge-queue`.
+`modules/lib/renovate-rules.json` SHALL set `automerge` to true for the repository as a whole and to false for each update that waits for a person.
+Neither those rules nor the module's global settings SHALL name the merge queue's label `merge-queue` in `addLabels` or `labels`.
+
+#### Scenario: The updates that wait for a person are read
+
+- **WHEN** the rules are read in their order, in which a later rule wins
+- **THEN** `automerge` is false for every update that writes `bun.lock`, for the Playwright flake input, for the flake input `nixbot`, for `comin`, for the Rust nightly channel, for versions written by hand under `modules/`, `pkgs/` and `scripts/`, and for every package pin that the rules do not name as merging by itself
+
+#### Scenario: A package pin that merges by itself is read
+
+- **WHEN** the rules let a package pin merge by itself
+- **THEN** its release must be three days old by a date that its supplier cannot write, and `checks.<system>.renovate-config` fails otherwise
+
+#### Scenario: Another served repository's rules are read
+
+- **WHEN** the rules of `sciexp/ironstar` are read
+- **THEN** `automerge` is false for the repository as a whole and true only for the one pull request that carries its crates
 
 #### Scenario: Update pull requests are read after a run
 
 - **WHEN** the update pull requests opened by a run are read through the forge's API
-- **THEN** none carries the `merge-queue` label or a native auto-merge request that the updater set
+- **THEN** none carries the `merge-queue` label, and the updater has switched native auto-merge on only for those whose rules set `automerge` to true
 
 ### Requirement: A full dry run writes nothing to the forge and records each would-be commit
 
@@ -130,7 +146,7 @@ This capability SHALL state what its properties guarantee and what they do not, 
 #### Scenario: The properties above are read as a set
 
 - **WHEN** the properties of this capability are read as a set
-- **THEN** what they establish is that the updater on magnetite is configured for named repositories on a fixed schedule within a bounded envelope, that its application key is reachable only from a privileged pre-start step and its token only from its own process tree for at most one run, that the App holds a fixed permission set over those repositories with no bypass, that the repository asks for task chains per dependency kind which the allowlist admits, that the tools on its path match the repository's declarations, that it sets no merge authorization, and that a full dry run writes nothing
+- **THEN** what they establish is that the updater on magnetite is configured for named repositories on a fixed schedule within a bounded envelope, that its application key is reachable only from a privileged pre-start step and its token only from its own process tree for at most one run, that the App holds a fixed permission set over those repositories with no bypass, that the repository asks for task chains per dependency kind which the allowlist admits, that the tools on its path match the repository's declarations, that it gives merge authorization only where the rules allow it, and that a full dry run writes nothing
 
 #### Scenario: What lies outside the boundary is read
 
