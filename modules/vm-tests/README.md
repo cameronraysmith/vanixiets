@@ -41,6 +41,7 @@ nix build .#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dum
 nix build .#vmTests.x86_64-linux.rauthy-backup-restore        # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.ironstar                     # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
@@ -172,6 +173,12 @@ The lines stay on the host; anybody there can add one under the tag, and only ro
 `link` refuses without a terminal, and the others then name accounts by number only, because an agent's commands and their output go into the telemetry.
 That guards against accident only: a pseudo-terminal gets past it.
 The unit reads the password policy only when it starts: a policy changed on a running server is found at the next start, which can be weeks away.
+
+### `ironstar`
+
+`ironstar`, a large test on Pyrite or Magnetite (`uid-range`), runs two instances of `flake.modules.nixos.ironstar` with a real Rauthy, a caddy on another host and people who use a headless Chromium with virtual passkeys, in three systemd-nspawn containers.
+Run it on every change to `services/ironstar/`, and before the deploy on every new version of ironstar or Rauthy: it alone shows that Rauthy's tokens still satisfy what ironstar demands before it changes a right, and that a copy can be restored.
+What it establishes: the header of `modules/vm-tests/ironstar.nix` and its cases.
 
 ### `rauthy-backup-restore`
 
