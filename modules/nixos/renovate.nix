@@ -19,8 +19,10 @@
 #
 # The key stays at the default root ownership. Only the privileged (`+`)
 # ExecStartPre reads it, to mint a one-hour installation token per run into
-# the unit's RuntimeDirectory; the main script moves the token into
-# RENOVATE_TOKEN and deletes the file before Renovate starts. The module's
+# the unit's RuntimeDirectory, from which the main script puts it into
+# RENOVATE_TOKEN and the helper of `tokenlessGit` hands it to git. Post-upgrade
+# tasks run under Renovate's uid and could read it there, as they could read
+# it in the clone's .git/config, where Renovate otherwise writes it. The module's
 # own `credentials` option is not used: LoadCredential is read at unit start,
 # before any ExecStartPre, so it could carry only the key itself, and every
 # post-upgrade task child, which runs repository code under Renovate's uid,
@@ -48,12 +50,20 @@
 # one the default dev shell carries), asserted equal to package.json's
 # packageManager, since a different bun can rewrite bun.lock differently.
 #
-# Token on argv: Renovate before 44.258.1 hands the token to `nix` as a
-# command-line argument, readable by every local user through
-# /proc/<pid>/cmdline, so an assertion refuses any older package. The service
-# runs pkgs/by-name/renovate, which follows upstream releases through its pin
-# and is withheld from the fleet overlay so no other consumer of
-# pkgs.renovate moves with it.
+# Token on argv: every local user can read a command line through
+# /proc/<pid>/cmdline, so the token must be on none. Renovate before 44.258.1
+# hands it to `nix` as an argument, so an assertion refuses any older package.
+# To git, Renovate hands it inside the URL, in two ways. In the clone's own URL,
+# which gitUrl = "ssh" avoids: that URL holds no token, and git turns it into an
+# HTTPS one. And in rules that Renovate puts into the environment of git, by
+# which git writes the token into every URL of github.com, those that cargo
+# fetches included: `tokenlessGit` takes them out. The credential helper then
+# gives git the token over a pipe. vmTests.x86_64-linux.renovate-token looks for
+# a planted token from another account, with and without this.
+#
+# The service runs pkgs/by-name/renovate, which follows upstream releases
+# through its pin and is withheld from the fleet overlay so no other consumer
+# of pkgs.renovate moves with it.
 #
 # Hazard if the key is ever removed: `clan machines update` runs every
 # missing generator for every machine before deploying anything, and this
@@ -94,6 +104,22 @@ in
           chown --reference=/run/renovate /run/renovate/token
         '';
       };
+      gitCredential = pkgs.writeShellScript "renovate-git-credential" ''
+        [ "$1" = get ] || exit 0
+        printf 'username=x-access-token\npassword=%s\n' "$(</run/renovate/token)"
+      '';
+      gitConfig = pkgs.writeText "renovate-gitconfig" ''
+        [url "https://github.com/"]
+          insteadOf = git@github.com:
+          insteadOf = ssh://git@github.com/
+        [credential "https://github.com"]
+          helper = ${gitCredential}
+      '';
+      tokenlessGit = pkgs.writeShellScriptBin "git" ''
+        unset GIT_CONFIG_COUNT "''${!GIT_CONFIG_KEY_@}" "''${!GIT_CONFIG_VALUE_@}"
+        export GIT_CONFIG_SYSTEM=${gitConfig}
+        exec ${lib.getExe pkgs.git} "$@"
+      '';
       repoBun = withSystem pkgs.stdenv.hostPlatform.system ({ pkgs, ... }: pkgs.bun);
       serviceRenovate = withSystem pkgs.stdenv.hostPlatform.system (
         { config, ... }: config.packages.renovate
@@ -122,6 +148,7 @@ in
         ];
         settings = {
           platform = "github";
+          gitUrl = "ssh";
           repositories = [
             "sciexp/ironstar"
             "sciexp/vanixiets"
@@ -152,10 +179,11 @@ in
       ];
 
       systemd.services.renovate = lib.mkIf cfg.enable {
+        # Before the module's own git.
+        path = lib.mkBefore [ tokenlessGit ];
         script = lib.mkBefore ''
           RENOVATE_TOKEN="$(< /run/renovate/token)"
           export RENOVATE_TOKEN
-          rm -f /run/renovate/token
         '';
         serviceConfig = {
           ExecStartPre = [ "+${lib.getExe mintToken}" ];
