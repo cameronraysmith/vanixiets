@@ -1,8 +1,14 @@
-# Self-hosted Renovate for cameronraysmith/vanixiets on magnetite
-# (openspec change stand-up-renovate-on-magnetite).
+# Self-hosted Renovate for the public repositories sciexp/ironstar and
+# sciexp/vanixiets on magnetite (openspec change stand-up-renovate-on-magnetite).
 #
-# Off: this repository's Git history is written from another one, so a branch
-# or a merge of Renovate's here would part the two.
+# Off until three things stand: what is merged there is brought back into
+# sciexp/orbifold, from which both are written; a required check judges what a
+# robot may change; and a GitHub App is installed at sciexp (installationId
+# below). Each repository also switches it off itself, in .github/renovate.json,
+# and holds its rules in modules/lib/renovate-rules.json.
+#
+# One run serves both, since one installation's token opens every repository
+# that the App is installed on there.
 #
 # Credential generator catalog:
 #   - renovate-github-app-secret-key/key.pem: manual `clan vars set` (GitHub App PEM)
@@ -69,10 +75,10 @@ in
     let
       cfg = config.services.renovate;
       gen = config.vanixiets.secrets;
-      # GitHub App vanixiets-renovate and its installation on
-      # cameronraysmith/vanixiets. Identifiers, not secrets.
+      # GitHub App vanixiets-renovate and its installation at sciexp, null until
+      # there is one. Identifiers, not secrets.
       appId = 5795103;
-      installationId = 182811092;
+      installationId = null;
       mintToken = pkgs.writeShellApplication {
         name = "renovate-mint-token";
         runtimeInputs = [
@@ -111,10 +117,15 @@ in
           config.nix.package
           repoBun
           pkgs.bash
+          # Renovate itself runs `cargo update` for ironstar's Cargo.lock.
+          pkgs.cargo
         ];
         settings = {
           platform = "github";
-          repositories = [ "cameronraysmith/vanixiets" ];
+          repositories = [
+            "sciexp/ironstar"
+            "sciexp/vanixiets"
+          ];
           autodiscover = false;
           onboarding = false;
           requireConfig = "required";
@@ -126,6 +137,10 @@ in
       };
 
       assertions = lib.mkIf cfg.enable [
+        {
+          assertion = installationId != null;
+          message = "renovate: installationId is null; install the App at sciexp, on the repositories above alone, and put the installation's number here";
+        }
         {
           assertion = repoBun.version == packageManagerBun;
           message = "renovate: task bun ${repoBun.version} differs from package.json packageManager bun@${packageManagerBun}; a different bun can rewrite bun.lock";

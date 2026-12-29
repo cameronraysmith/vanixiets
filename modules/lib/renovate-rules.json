@@ -3,7 +3,7 @@
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "rangeStrategy": "bump",
   "nix": {
-    "enabled": false
+    "enabled": true
   },
   "labels": ["dependencies"],
   "automerge": true,
@@ -96,10 +96,47 @@
   },
   "packageRules": [
     {
-      "description": "Disable nix manager for playwright-web-flake to avoid conflict with custom regex manager",
+      "description": "Inputs that sciexp/orbifold raises in the locks of all its projects at once, this one's included, so that they stay at one revision. A check there holds this list.",
       "matchManagers": ["nix"],
-      "matchPackageNames": ["playwright-web-flake"],
+      "matchDepNames": [
+        "bun2nix",
+        "flake-parts",
+        "git-hooks",
+        "hercules-ci-effects",
+        "import-tree",
+        "llm-agents",
+        "nixpkgs",
+        "pkgs-by-name-for-flake-parts",
+        "rust-overlay",
+        "treefmt-nix"
+      ],
       "enabled": false
+    },
+    {
+      "description": "Inputs pinned to a version, whose tag the first custom manager raises in flake.nix; and two that are held back, nixpkgs-linux-builder and nuenv, for the reasons flake.nix gives. checks.<system>.renovate-config holds this list.",
+      "matchManagers": ["nix"],
+      "matchDepNames": [
+        "argocd-helm-src",
+        "argocd-src",
+        "cilium-src",
+        "dms-src",
+        "gateway-api-src",
+        "lazyvim-nix",
+        "nixpkgs-linux-builder",
+        "nuenv",
+        "playwright-web-flake",
+        "sops-secrets-operator-src"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "This repository's other inputs are raised once a week, each in a pull request of its own, on Saturday from 7:00 UTC on. The window lasts to the end of the day because a run pushes at most four commits and there is one run an hour.",
+      "matchManagers": ["nix"],
+      "schedule": ["* 7-23 * * 6"],
+      "updateNotScheduled": false,
+      "prHourlyLimit": 0,
+      "prConcurrentLimit": 0,
+      "branchConcurrentLimit": 0
     },
     {
       "description": "argo-helm tags every chart in one repository, so the argo-cd chart's tags read argo-cd-9.3.4 rather than 9.3.4. Under the default semver versioning that string is not a version at all, so the dependency would be extracted and then silently skipped. This regex versioning makes the whole tag the version: non-argo-cd tags in the same repository fail to parse and are discarded, and getNewValue returns the datasource's tag verbatim (lib/modules/versioning/generic.ts), so the prefix is preserved when the ref is rewritten.",
@@ -177,8 +214,7 @@
     },
     {
       "description": "comin evaluates and activates every converging host, so a person reads its changes first.",
-      "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["nlewo/comin"],
+      "matchPackageNames": ["nlewo/comin", "https://github.com/nlewo/comin"],
       "dependencyDashboardApproval": true,
       "automerge": false
     },

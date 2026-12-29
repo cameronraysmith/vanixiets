@@ -36,6 +36,10 @@
 #
 # Evaluation also holds the rule that sets minimumReleaseAge to exactly the
 # pinned packages (pkgs/by-name/*/pin.json) the default dev shell lists.
+#
+# And it holds the flake inputs that the nix manager leaves alone: each is an
+# input, and each input pinned to a version is among them, since the manager
+# would ask again and again for a commit that `nix flake update` never takes.
 { lib, ... }:
 {
   perSystem =
@@ -57,6 +61,25 @@
         lib.filter (rule: rule ? minimumReleaseAge) (lib.importJSON ../lib/renovate-rules.json).packageRules
       );
       public = lib.importJSON ../../.github/renovate.json;
+
+      lock = lib.importJSON ../../flake.lock;
+      inputs = lock.nodes.${lock.root}.inputs;
+      pinned = lib.filter (
+        name:
+        builtins.isString inputs.${name}
+        &&
+          builtins.match "(v|argo-cd-)?[0-9]+[.][0-9]+.*" (lock.nodes.${inputs.${name}}.original.ref or "")
+          != null
+      ) (lib.attrNames inputs);
+      leftAlone = lib.concatMap (rule: rule.matchDepNames) (
+        lib.filter (
+          rule: rule.matchManagers or [ ] == [ "nix" ] && !(rule.enabled or true)
+        ) (lib.importJSON ../lib/renovate-rules.json).packageRules
+      );
+      unheld = names: {
+        missing = lib.subtractLists names pinned;
+        unknown = lib.subtractLists (lib.attrNames inputs) names;
+      };
     in
     {
       testSizes.checks =
@@ -72,6 +95,20 @@
       checks.renovate-config =
         assert lib.assertMsg (lib.sort lib.lessThan aged == shellPins)
           "renovate-config: modules/lib/renovate-rules.json ages ${toString aged}, but the dev shell's pinned packages are ${toString shellPins}";
+        assert lib.assertMsg
+          (
+            unheld leftAlone == {
+              missing = [ ];
+              unknown = [ ];
+            }
+          )
+          "renovate-config: modules/lib/renovate-rules.json has the nix manager raise inputs pinned to a version, or names what is no input: ${builtins.toJSON (unheld leftAlone)}";
+        assert lib.assertMsg (
+          unheld (lib.remove "cilium-src" leftAlone ++ [ "planted" ]) == {
+            missing = [ "cilium-src" ];
+            unknown = [ "planted" ];
+          }
+        ) "renovate-config: a pinned input left out of the list, or a name that is no input, is not seen";
         assert lib.assertMsg
           (
             removeAttrs public [
