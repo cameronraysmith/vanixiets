@@ -181,7 +181,8 @@ It establishes that:
 - a copy whose list is missing or old is uploaded all the same;
 - no name of an account can be read in the snapshot without the key;
 - a bad copy, and a list that is missing or old, each fail the run with the server's name and stop only that server's recorded time;
-- the restored server has its former account, signing keys and list of deletions.
+- the restored server has its former account, signing keys and list of deletions;
+- the same run takes files that stand in for ironstar's copy and tables, waits for a copy that is being made, and fails for it alone when the tables are old.
 
 The uploaded copy opens with each of three keys and not with a machine's.
 These are throwaway keys, two of the YubiKey root keys' kind in software, so the test does not establish that the real ones open a copy.

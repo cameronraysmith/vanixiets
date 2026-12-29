@@ -1,9 +1,9 @@
 ---
 title: PostgreSQL backups
-description: "How magnetite's PostgreSQL databases and the accounts of Kanidm and Rauthy reach R2 every night, what PostgresqlBackupStale means and what to do about it, how to restore one database, all of them, Kanidm or Rauthy, the off-host drill, and the checklist for turning the backup on."
+description: "How magnetite's PostgreSQL databases, the accounts of Kanidm and Rauthy and what people wrote in ironstar reach R2 every night, what PostgresqlBackupStale means and what to do about it, how to restore one database, all of them, Kanidm, Rauthy or ironstar, the off-host drill, and the checklist for turning the backup on."
 ---
 
-This runbook covers the nightly off-host backup of a host's PostgreSQL databases, its Kanidm server and its Rauthy servers, `flake.modules.nixos.postgresql-backup` in `modules/nixos/postgresql-backup.nix` (openspec change `back-up-postgresql-off-host`).
+This runbook covers the nightly off-host backup of a host's PostgreSQL databases, its Kanidm server, its Rauthy servers and its ironstar servers, `flake.modules.nixos.postgresql-backup` in `modules/nixos/postgresql-backup.nix` (openspec change `back-up-postgresql-off-host`).
 Today magnetite is the only host running PostgreSQL, and the only one running Kanidm or Rauthy, whose one server there is `rauthy-main`.
 
 ## What is and is not backed up
@@ -12,9 +12,11 @@ Backed up, every night:
 - every database in `services.postgresql.ensureDatabases` except those of parked services (`vanixiets.postgresqlCollation.parkedDatabases`). On magnetite these are gitea, gitea-mq, matrix-synapse, niks3, nixbot and omnigent;
 - the roles and their password hashes, as `globals.sql`;
 - Kanidm's newest online backup: its people, groups, memberships and OAuth2 clients, with their credentials;
-- `rauthy-main`'s newest nightly copy: its people with their passkeys, its apps, its settings and its signing keys, and `deletions.txt`, the accounts deleted so far by number.
+- `rauthy-main`'s newest nightly copy: its people with their passkeys, its apps, its settings and its signing keys, and `deletions.txt`, the accounts deleted so far by number;
+- where the host runs one, each ironstar's newest nightly copy, `ironstar-<name>`, with all its tables; an instance with made-up data (`madeUpData`) is left out.
 
-Each of these two services' copies goes into one file, `/var/lib/<service>-backup/copy.tar.age`, encrypted with age. Beside it stands a one-line file in plain text, `version`, with the service's version and the copy's name. `<service>` is `kanidm` or `rauthy-main`.
+Each of these services' copies goes into one file, `/var/lib/<service>-backup/copy.tar.age`, encrypted with age. Beside it stands a one-line file in plain text, `version`, with the service's version and the copy's name. `<service>` is `kanidm`, `rauthy-main` or `ironstar-<name>`.
+Of ironstar, everything said below about Rauthy's copy holds, except that its folder `tables` stands in the place of the list of deletions, and that nothing in it is encrypted a second time.
 
 Not backed up:
 - gitea's repositories and LFS objects;
@@ -399,6 +401,19 @@ As root on the host:
 
 A copy written by an older Rauthy is brought up to date at its first start; `restic-postgresql dump --path /var/lib/rauthy-main-backup/version latest /var/lib/rauthy-main-backup/version` prints the version.
 One written by a newer Rauthy needs that version: deploy the commit whose `pkgs/by-name/rauthy/pin.json` names it.
+
+## Restoring ironstar
+
+While the host's disk lives, its own copies of the last three days are in `/var/lib/ironstar-<name>/backups`.
+Otherwise make `/root/i` on the host and decrypt the copy from the bucket as in "Decrypting a service's copy from the bucket", with `service=ironstar-<name> into=/root/i`.
+The database and its tables then lie side by side there, and one command restores both:
+
+```bash
+ironstar-<name> restore /root/i/ironstar_<time>.db
+rm -rf /root/i
+```
+
+What the command does and what remains to be done is in [ironstar's own runbook](/development/operations/ironstar/).
 
 ## Restoring without magnetite
 

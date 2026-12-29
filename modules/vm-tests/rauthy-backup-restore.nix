@@ -5,6 +5,10 @@
 # Nobody signs in: vmTests.x86_64-linux.rauthy shows that after a restore. A
 # server is the former one when the administrator's one-time link, which names
 # the account, is the same and an app's token from before is still valid.
+#
+# The same job carries ironstar's copy and the folder of tables beside it. Files
+# made here stand in for them, so ironstar itself, its copying and its restore are
+# not tried.
 { self, ... }:
 {
   perSystem =
@@ -65,6 +69,34 @@
           ];
         };
       };
+      # What the job reads of ironstar's service, and a unit that makes copies.
+      ironstar = {
+        options.vanixiets.ironstar = lib.mkOption { type = lib.types.raw; };
+        config = {
+          vanixiets.ironstar.example = rec {
+            package.version = "1.2.3";
+            madeUpData = false;
+            backupDirectory = "/var/lib/ironstar-example/backups";
+            backupPaths = [
+              backupDirectory
+              "${backupDirectory}/tables"
+            ];
+          };
+          # The job leaves it out, so nothing of it needs to exist.
+          vanixiets.ironstar.stage.madeUpData = true;
+          systemd.services.ironstar-example-copy = {
+            path = [ pkgs.sqlite ];
+            script = ''
+              cd /var/lib/ironstar-example
+              sleep "$(cat wait)"
+              sqlite3 made "CREATE TABLE said (words); INSERT INTO said VALUES ('planted-name')"
+              mv made "backups/ironstar_$(date +%s).db"
+              touch backups/tables
+            '';
+            serviceConfig.Type = "oneshot";
+          };
+        };
+      };
     in
     {
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
@@ -88,6 +120,7 @@
               self.modules.nixos.postgresql-collation
               self.modules.nixos.postgresql-backup
               self.modules.nixos.rauthy
+              ironstar
             ];
             system.stateVersion = lib.trivial.release;
             networking.hosts."127.0.0.1" = map domainOf names;
@@ -141,7 +174,13 @@
             BACKUPS = f"{STATE}/state_machine/backups"
             VERSION_FILE = "${versionFile "rauthy-example"}"
             ENCRYPTED = "${encryptedCopy "rauthy-example"}"
-            OTHER = ["${versionFile "rauthy-other"}", "${encryptedCopy "rauthy-other"}"]
+            IRONSTAR = "/var/lib/ironstar-example"
+            OTHER = [
+                "${versionFile "rauthy-other"}",
+                "${encryptedCopy "rauthy-other"}",
+                "${versionFile "ironstar-example"}",
+                "${encryptedCopy "ironstar-example"}",
+            ]
             KEYS = "${material}"
             DECRYPT = "age -d -i ${material}/root-1"
             BROKEN = {"failing": "${keys.broken.failing}", "empty": "${keys.broken.empty}"}
@@ -183,9 +222,9 @@
                 return status == 0, snapshot["id"], sorted(snapshot["paths"])
 
 
-            def contents(snapshot: str) -> list[str]:
-                """The files in the snapshot's encrypted copy."""
-                return idp.succeed(f"restic-postgresql dump {snapshot} {ENCRYPTED} | {DECRYPT} | tar -t").split()
+            def contents(snapshot: str, copy: str = ENCRYPTED) -> list[str]:
+                """The files in one encrypted copy of the snapshot."""
+                return idp.succeed(f"restic-postgresql dump {snapshot} {copy} | {DECRYPT} | tar -t").split()
 
 
             def times() -> dict[str, int]:
@@ -217,6 +256,15 @@
                 idp.succeed("systemctl stop rauthy-example.service rauthy-other.service")
                 idp.succeed(f"cp -a {BACKUPS} /root/backups")
 
+            with subtest("ironstar has a copy, and a table older than a day"):
+                tables = f"{IRONSTAR}/backups/tables"
+                idp.succeed(
+                    f"mkdir -p {tables}/old.lance/data",
+                    f"echo row > {tables}/old.lance/data/1 && touch -d '9 days ago' {tables}/old.lance/data/1",
+                    f"echo 0 > {IRONSTAR}/wait",
+                    "systemctl start ironstar-example-copy",
+                )
+
             with subtest("the job uploads PostgreSQL's copy, both servers' newest and their versions"):
                 seeded = times()
                 succeeded, good, paths = run_job()
@@ -228,14 +276,33 @@
                 line = idp.succeed(f"cat {VERSION_FILE}").split()
                 assert line == ["${fleetPkgs.rauthy.version}", copy.rsplit("/", 1)[1]], line
                 recorded = times()
-                assert recorded.keys() == {"postgresql", "rauthy-example", "rauthy-other"}, recorded
+                assert recorded.keys() == {"postgresql", "rauthy-example", "rauthy-other", "ironstar-example"}, recorded
                 assert all(recorded[part] > seeded[part] for part in recorded), f"{seeded}, then {recorded}"
+
+            with subtest("the job waits for a copy of ironstar's that is being made, and takes the tables with it"):
+                idp.succeed(f"echo 15 > {IRONSTAR}/wait", "systemctl start --no-block ironstar-example-copy")
+                idp.wait_until_succeeds("[ $(systemctl show ironstar-example-copy -P ActiveState) = activating ]")
+                succeeded, snapshot, _ = run_job()
+                assert succeeded
+                made = idp.succeed(f"ls -d {IRONSTAR}/backups/*.db | sort | tail -n 1").strip().rsplit("/", 1)[1]
+                assert len(idp.succeed(f"ls -d {IRONSTAR}/backups/*.db").split()) == 2
+                held = contents(snapshot, "${encryptedCopy "ironstar-example"}")
+                assert held == [made, "tables/", "tables/old.lance/", "tables/old.lance/data/", "tables/old.lance/data/1"], held
+
+            with subtest("with old tables the database is uploaded all the same, and the run fails for ironstar alone"):
+                idp.succeed(f"touch -d '25 hours ago' {tables}")
+                before = times()
+                succeeded, snapshot, _ = run_job()
+                assert not succeeded and made in contents(snapshot, "${encryptedCopy "ironstar-example"}")
+                after = times()
+                assert {part for part in after if after[part] == before[part]} == {"ironstar-example"}, f"{before}, {after}"
+                idp.succeed(f"touch {tables}")
 
             with subtest("nothing in the snapshot shows a name, and no plain copy is left on the host"):
                 idp.succeed(f"restic-postgresql restore {good} --target /root/all")
                 files = idp.succeed("find /root/all ! -type d -printf '/%P\\n'").split()
                 assert sorted(files) == paths, files
-                places = "/root/all /var/lib/rauthy-example-backup /var/lib/rauthy-other-backup /tmp"
+                places = "/root/all /var/lib/*-backup /tmp"
                 idp.fail(f"grep -r planted-name {places}")
                 # The search finds the name where it stands in the clear.
                 idp.succeed(f"grep -q planted-name {copy}")
