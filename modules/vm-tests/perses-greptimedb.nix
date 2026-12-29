@@ -486,7 +486,7 @@
                                       status == 200
                                       and json.loads(body).get("status") == "success"
                                       and len(json.loads(body)["data"]["result"]) > 0
-                                      and all(s["value"][1] != "-1" for s in json.loads(body)["data"]["result"])
+                                      and all(float(s["value"][1]) != -1 for s in json.loads(body)["data"]["result"])
                                   )
                               else:
                                   status, body = curl(
@@ -998,6 +998,10 @@
                   key = "tile-deploy/0"
                   got = delivery_rows(key, queries[key], *UNLINKED_HOURS)
                   assert got[0][1] == -1.0, f"a merge whose deployment nothing records reads as {got}"
+                  got = delivery_rows(key, queries[key], *UNDEPLOYED_HOURS)
+                  assert got[0][1] == -2.0, f"a merge that no server runs reads as {got}"
+                  got = delivery_rows("recent-changes/0", queries["recent-changes/0"], *UNDEPLOYED_HOURS)
+                  assert [row[2:3] + row[7:10] for row in got] == [["vanixiets #5012", "not yet", "not yet", 0]], got
                   store_sql(two_repositories_link(BASE), "devloop", netrc="collector")
                   got = delivery_rows("recent-changes/0", queries["recent-changes/0"], *TWO_REPOSITORIES_EXPECTED["recent-changes/0"][0])
                   assert got[:4] == both["recent-changes/0"][:4], got

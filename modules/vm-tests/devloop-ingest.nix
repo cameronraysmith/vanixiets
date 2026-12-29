@@ -2171,7 +2171,7 @@
                 "attributionAnyHost": ("recent-changes/0", "h.\"host\" = a.\"host\" AND h.\"kind\" = 'hold'", "h.\"kind\" = 'hold'"),
                 "attributionAfterRelease": ("recent-changes/0", 'x."ts" <= a."ts"', 'x."ts" < h."ts"'),
                 "attributionAfterExpiry": ("recent-changes/0", ' AND a."ts" < h."until"', ""),
-                "sameLandingOnly": ("recent-changes/0", 'l."ts" >= p."landed_at"', 'l."sha" = p."sha"'),
+                "sameLandingOnly": ("recent-changes/0", 'l."ts" >= p."landed_at"', 'l."ts" = p."landed_at"'),
                 "windowPlusOneSecond": ("change-failure-rate/0", "<= 7200000000", "<= 7201000000"),
             }
             for name, (key, old, new) in MUTANTS.items():
