@@ -25,6 +25,11 @@
         };
       };
 
+      # The plan shows it: a zone takes one ruleset for each phase, and one made
+      # by hand is not in the state.
+      data.cloudflare_rulesets.scientistexperience.zone_id = config.data.cloudflare_zone.scientistexperience "id";
+      output.zone-rulesets.value = "\${[for r in data.cloudflare_rulesets.scientistexperience.rulesets : \"\${r.phase}: \${r.name}\" if r.kind == \"zone\"]}";
+
       # R2 bucket for nix binary cache (niks3)
       resource.cloudflare_r2_bucket.sciexp-nix-cache = {
         account_id = config.data.cloudflare_zone.scientistexperience "account.id";
