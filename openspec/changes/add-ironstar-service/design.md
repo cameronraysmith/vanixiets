@@ -109,6 +109,8 @@ What shapes the design:
   6. start the server, and wait until it answers;
   7. keep what was there before as the folder `replaced`, and say what remains.
 
+  While a new build waits for its release (D14) the command refuses, because step 5 would give the data the later form.
+
   Without a folder `tables` beside the file it restores the database alone and says so.
 - **Database and tables go together**, because a server that starts without a table of a bundled dataset brings it in again as a new version, and the old name then belongs to nothing.
 - **When the program does not take the copy**, for instance because a newer version made it, the command puts everything back, starts the server on it, says which of the two runs, and fails. Without a former database the server stays stopped.
@@ -163,6 +165,22 @@ What shapes the design:
 - **What such code can still do**: read `/etc` and the whole store, in which a build server also keeps other builds and their sources, and ask every site at port 443 of the sign-in server's address.
 - **One timer starts it and notices a new build**, three minutes after the timer starts and then every five minutes. A switch of the system does not start the server, because a unit that fails in a switch takes the whole system back. Without a build nothing starts and nothing fails. The journal of `ironstar-<name>-follow` has a line with the path for each start on a build.
 - A version that cannot read an older one's data gets an empty state directory.
+
+### D14: A new build comes to the data
+
+- **Choice**: an instance with `package` starts through `ironstar-instance serve`. A build that has the data already starts at once. For another one, while no server runs:
+  1. it copies database and tables into `versions/kept/<form>`, where the form is the number in the database that a build raises when an older one could not work with the data any more;
+  2. it runs `ironstar try` on a copy of that copy; when that fails, the unit fails, and the data are untouched;
+  3. when the trial raised the form, it waits until a restart of the host would bring this service;
+  4. it writes down that this build has the data, and becomes the program.
+- **Why it waits**: the host rejects a release when any unit of it fails, and returns to the former system. It does the same after a power cut, until the boot loader's file names the new one. The former ironstar refuses data of a later form, so without the wait ironstar would stay down. While it waits, the unit counts as started, because otherwise its own waiting would have the release rejected.
+- **What a restart brings** is GRUB's first entry and not the system profile, which names a new system before that file does. Only root reads the file, so `modules/nixos/start-up-system.nix` writes the entry to `/run/start-up-system/path`. The step asks whether the system there has this very service, by the store path of its description.
+- **Going back** to a build that had the data in an earlier form: the unit counts as started and serves nothing. The journal names the command that puts the kept copy back, which loses what was entered since. A unit that failed here would have the host reject the release that goes back, so nobody could.
+- **Copies by bytes** and not links as in D6, because a build that nobody has tried may write into a file that is there. The two latest forms are kept.
+- **What it costs**: ironstar is away until the release is accepted, and only for a build that gives the data a later form.
+- **Alternatives considered**: opening the data once the trial went well, after which any other failing unit leaves ironstar down; putting the copy back by itself, which loses entries without a word; waiting for the host's verdict alone, which a power cut before the boot loader's file is written undoes.
+- **Left out**: a build that passes the trial and fails on the data themselves, and a way back by more than one form at once, for which the unit fails and the release is rejected.
+- **Shown by** `checks.x86_64-linux.ironstar-instance-serve`, which goes through the orders of events with a stand-in, and `vmTests.x86_64-linux.ironstar-new-build` on a machine.
 
 ## Risks / Trade-offs
 

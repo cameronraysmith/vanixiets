@@ -152,6 +152,9 @@
                 # Without `forward`, which the collector's half for the host itself feeds.
                 service.pipelines."metrics/ingress".receivers = lib.mkForce [ "otlp/mesh" ];
               };
+              # A container has no boot loader. No build here changes the form of the
+              # data, so none waits for the system that the host starts from.
+              vanixiets.startUpSystem.enable = lib.mkForce false;
               vanixiets.ironstar = {
                 example = {
                   inherit package worker;

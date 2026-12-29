@@ -42,6 +42,7 @@ nix build .#vmTests.x86_64-linux.rauthy-backup-restore        # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ironstar                     # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.ironstar-new-build           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.totum-stage                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
@@ -181,6 +182,12 @@ The unit reads the password policy only when it starts: a policy changed on a ru
 `ironstar`, a large test on Pyrite or Magnetite (`uid-range`), runs two instances of `flake.modules.nixos.ironstar` with a real Rauthy, a caddy on another host and people who use a headless Chromium with virtual passkeys, in three systemd-nspawn containers.
 Run it on every change to `services/ironstar/`, and before the deploy on every new version of ironstar or Rauthy: it alone shows that Rauthy's tokens still satisfy what ironstar demands before it changes a right, and that a copy can be restored.
 What it establishes: the header of `modules/vm-tests/ironstar.nix` and its cases.
+
+### `ironstar-new-build`
+
+`ironstar-new-build`, a medium test on Pyrite (`kvm`), takes a virtual machine through releases of `flake.modules.nixos.ironstar` with programs that stand in for ironstar.
+Run it on a change to `ironstar-instance serve` or `restore`, or to `nixos/start-up-system.nix`.
+What it establishes: the header of `modules/vm-tests/ironstar-new-build.nix` and its cases.
 
 ### `rauthy-backup-restore`
 

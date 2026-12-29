@@ -39,6 +39,11 @@
                   };
                 };
                 systemd.package = fleetPkgs.systemd;
+                boot.loader.grub = {
+                  enable = true;
+                  default = "0";
+                  extraEntriesBeforeNixOS = false;
+                };
               };
             }
             host
@@ -110,7 +115,8 @@
         instances:
         let
           config = ironstars instances;
-          unit = config.systemd.services;
+          # The other one is the host's own, once for all of them.
+          unit = removeAttrs config.systemd.services [ "start-up-system" ];
         in
         {
           units = lib.attrNames unit;

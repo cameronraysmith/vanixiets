@@ -133,6 +133,7 @@ let
           stateDirectory = toString instance.stateDirectory;
           inherit (instance) backupDirectory;
           health = "http://127.0.0.1:${toString instance.port}${instance.health}";
+          startUpSystem = "${config.vanixiets.startUpSystem.directory}/path";
         };
       helper = lib.getExe pkgs.ironstar-instance;
 
@@ -181,7 +182,10 @@ let
     in
     {
       # Declares vanixiets.secrets on a host without the NixOS base.
-      imports = [ modules.nixos.secrets ];
+      imports = [
+        modules.nixos.secrets
+        modules.nixos.start-up-system
+      ];
 
       options.vanixiets.ironstar = mkOption {
         type = types.attrsOf (
@@ -275,6 +279,9 @@ let
           }
         );
 
+        # A new build may change the data only once a restart of the host brings it.
+        vanixiets.startUpSystem.enable = lib.mkIf (withCommands != { }) true;
+
         users.users = perInstance (
           name: _: {
             ${unitOf name} = {
@@ -318,13 +325,18 @@ let
               wantedBy = lib.optional (instance.followsLink == null) "multi-user.target";
               restartIfChanged = instance.followsLink == null;
               startLimitIntervalSec = lib.mkIf (instance.followsLink != null) 0;
-              after = [ "network.target" ];
+              after = [
+                "network.target"
+              ]
+              ++ lib.optional (instance.followsLink == null) "start-up-system.service";
+              wants = lib.optional (instance.followsLink == null) "start-up-system.service";
               inherit environment;
               serviceConfig =
                 hardening
                 // {
                   ExecStart = lib.concatStringsSep " " (
-                    lib.optional (instance.collector != null) startWithBuild
+                    lib.optional (instance.followsLink == null) "${helper} serve ${descriptionOf name instance}"
+                    ++ lib.optional (instance.collector != null) startWithBuild
                     ++ [ (programOf name instance) ]
                     ++ arguments
                   );
@@ -345,6 +357,8 @@ let
                   SocketBindAllow = "ipv4:tcp:${toString instance.port}";
                   Restart = "always";
                   RestartSec = 5;
+                  # A new build is tried on a copy of the data first.
+                  TimeoutStartSec = 300;
                   TimeoutStopSec = instance.stopSeconds;
                   MemoryMax = "${toString instance.memoryMiB}M";
                 }
@@ -352,6 +366,9 @@ let
                   ExecStartPre = "+${lib.getExe pkgs.nftables} -f ${connectionRules name instance}";
                   # The rules do not hold for sockets that are files.
                   TemporaryFileSystem = "/run";
+                  BindReadOnlyPaths = lib.optional (
+                    instance.followsLink == null
+                  ) config.vanixiets.startUpSystem.directory;
                 }
                 // (
                   if instance.signIn == null then
