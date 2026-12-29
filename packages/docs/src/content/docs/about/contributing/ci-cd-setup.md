@@ -137,9 +137,10 @@ It is not a required context and never blocks a merge.
 
 ### Fork pull requests
 
-nixbot's `prApproval` (configured in `modules/nixos/nixbot.nix`) is enabled and holds pull requests from authors outside the `OWNER`, `MEMBER`, and `COLLABORATOR` associations until a maintainer approves CI for them.
+nixbot's `prApproval` (configured in `modules/nixos/nixbot.nix`) is enabled and holds pull requests from authors outside the `OWNER`, `MEMBER`, and `COLLABORATOR` associations until somebody approves CI for them.
 Pull requests whose head branch lives in this repository are always trusted, bots included, since pushing that branch already required write access.
-A held pull request is approved with its check run's button.
+**Never press Approve on one: the approval holds for all later commits of the pull request, not only for the one you read.**
+Read the commit, and bring it into `sciexp/orbifold`, the repository that vanixiets is written from, where the checks run on what was read.
 
 ## Landing
 
@@ -190,7 +191,7 @@ One interpreter, `modules/effects/vanixiets/registry.nix`, turns each trigger in
 A `schedule` trigger carries its UTC `when` (`minute`, `hour`, `dayOfWeek`, `dayOfMonth`) and whether the run gets nixbot's pushable checkout of `main` (`checkout`); nixbot registers schedules after a green non-pull-request build of `main` and runs each occurrence from `main`'s tip, and `nbo schedule run <name> <name> -f` starts one by hand.
 A `buildFinished` trigger also carries nixbot's delivery conditions (`when`), such as the build statuses it is delivered for.
 These conditions select builds rather than authorize anyone.
-The trust gate for pull request builds is nixbot's CI approval (`prApproval` in `modules/nixos/nixbot.nix`), which holds a pull request from outside the repository until a maintainer approves it.
+The trust gate for pull request builds is nixbot's CI approval (`prApproval` in `modules/nixos/nixbot.nix`), which holds a pull request from outside the repository; nobody approves one ([Fork pull requests](#fork-pull-requests)).
 The script the interpreter generates for each trigger does three things, in order:
 
 1. for `main` triggers, runs the fail-closed guard (`mainOnlyGuard` from `modules/lib/effect-run-context.nix`), which asks nixbot for an identity token and refuses to run unless the token says the event is a push to `refs/heads/main`.

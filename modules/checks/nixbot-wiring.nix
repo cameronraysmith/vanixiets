@@ -17,7 +17,8 @@
 #   signing secret whose holder effect is not yet declared, which the check's
 #   output names on every build;
 # - that nixbot holds a pull request from a stranger's fork, and evaluates and
-#   builds nothing of it (modules/nixos/nixbot.nix says why nobody approves one);
+#   builds nothing of it unless somebody approves the request. Nobody does: the word holds for
+#   all later commits of the request;
 # - that nixbot evaluates and builds exactly the systems the flake publishes
 #   checks for;
 # - that darwin checks are required like every other check, with their
