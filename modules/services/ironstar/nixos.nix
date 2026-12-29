@@ -59,7 +59,7 @@ let
               type = types.nullOr types.str;
               default = null;
               example = "192.0.2.1";
-              description = "The address of the sign-in server, when the program shall be able to open a connection to nothing else than port 443 there, not even on loopback. Whatever else that address serves at this port stays open to it. The name of the sign-in server has to be in /etc/hosts, because the program then reaches no name server.";
+              description = "The address of the sign-in server, when the program shall be able to open a connection to nothing else than port 443 there and its `collector`, not even on loopback. Whatever else that address serves at this port stays open to it. The name of the sign-in server has to be in /etc/hosts, because the program then reaches no name server.";
             };
             signIn = mkOption {
               type = types.nullOr (
@@ -134,6 +134,23 @@ let
         };
       helper = lib.getExe pkgs.ironstar-instance;
 
+      # ironstar has no version of its own between releases, so the hash of its
+      # store path stands for the build. Behind a link it is known at the start.
+      startWithBuild = pkgs.writeShellScript "ironstar-with-build" ''
+        program=$(${lib.getExe' pkgs.coreutils "realpath"} "$1") && shift
+        build=''${program#/nix/store/}
+        export OTEL_RESOURCE_ATTRIBUTES="$OTEL_RESOURCE_ATTRIBUTES,vanixiets.build=''${build%%-*}"
+        exec "$program" "$@"
+      '';
+
+      # The port of `collector`, or null where that is not on 127.0.0.1.
+      collectorPort =
+        instance:
+        let
+          found = builtins.match "http://127\\.0\\.0\\.1:([0-9]+)" instance.collector;
+        in
+        if found == null then null else lib.head found;
+
       # By the user, because the unit shares the host's network: a sign-in server
       # may judge by the address who may come in. Answers to whoever opened the
       # connection are let through, and so is the question of `ExecStartPost`.
@@ -155,6 +172,9 @@ let
               ct state established,related accept
               ${family} daddr ${instance.reachesOnly} tcp dport 443 accept
               ip daddr 127.0.0.1 tcp dport ${toString instance.port} accept
+              ${lib.optionalString (
+                instance.collector != null
+              ) "ip daddr 127.0.0.1 tcp dport ${collectorPort instance} accept"}
               reject
             }
           }
@@ -225,6 +245,13 @@ let
               lib.all (instance: instance.reachesOnly == null) instances
               || !(config.networking.nftables.enable && config.networking.nftables.flushRuleset);
             message = "vanixiets.ironstar: `reachesOnly` does not hold with `networking.nftables.flushRuleset`, which deletes the rule at each reload of the firewall.";
+          }
+          {
+            assertion = lib.all (
+              instance:
+              instance.reachesOnly == null || instance.collector == null || collectorPort instance != null
+            ) instances;
+            message = "vanixiets.ironstar: with `reachesOnly` a `collector` has to be written as http://127.0.0.1:<port>, so that the program can reach it.";
           }
           {
             assertion = lib.allUnique (map (instance: instance.port) instances);
@@ -332,7 +359,11 @@ let
               serviceConfig =
                 hardening
                 // {
-                  ExecStart = lib.concatStringsSep " " ([ (programOf name instance) ] ++ arguments);
+                  ExecStart = lib.concatStringsSep " " (
+                    lib.optional (instance.collector != null) startWithBuild
+                    ++ [ (programOf name instance) ]
+                    ++ arguments
+                  );
                   # The program does not tell systemd when it is ready.
                   ExecStartPost = "${helper} started ${descriptionOf name instance}";
                   User = unit;
@@ -381,7 +412,9 @@ let
               script = ''
                 wanted=$(realpath -e ${programOf name instance}) || exit 0
                 runs=$(realpath "/proc/$(systemctl show -P MainPID ${unit})/exe") || true
-                [ "$wanted" = "$runs" ] || systemctl restart --no-block ${unit}
+                [ "$wanted" = "$runs" ] && exit 0
+                echo "${unit} goes to $wanted"
+                systemctl restart --no-block ${unit}
               '';
             };
           }

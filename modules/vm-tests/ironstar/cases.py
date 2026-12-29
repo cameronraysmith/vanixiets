@@ -179,13 +179,17 @@ with subtest("12. it stops in time while a page is open, and fits its memory"):
     browse("root.watch_list()")
     stops_within(5)
 
-with subtest("13. the code of a trial copy reaches Rauthy's port, and neither the host's other services nor another host"):
+with subtest("13. the code of a trial copy reaches Rauthy and its collector, and neither the telemetry store, the host's other services nor another host"):
     trial_is_shut_in()
 
 with subtest("14. the trial copy goes on with a new build and its data, and only then starts again"):
     before = trial_pid()
     follow(BUILD)
     assert trial_pid() == before, "the trial copy was restarted on the build it had"
+    telemetry_arrives(BUILD)
     follow(NEW_BUILD)
+    telemetry_arrives(NEW_BUILD)
+    said = server.succeed("journalctl -o cat -u ironstar-trial-follow").splitlines()
+    assert [line.split()[-1].split("/bin/")[0] for line in said if " goes to " in line] == [BUILD, NEW_BUILD], said
     browse(f"root.enter(press=None, at={TRIAL!r})")
     assert "on trial" in browse(f"root.list(at={TRIAL!r})")

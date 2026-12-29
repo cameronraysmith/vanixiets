@@ -1,13 +1,16 @@
 # On-demand test of flake.modules.nixos.ironstar with a real Rauthy on the same
 # host and people who use a browser; each case in ./ironstar/cases.py and below
 # says what it establishes. One ironstar is behind the module's own nginx, and a
-# trial copy, which follows a link and may reach only Rauthy, behind caddy on another host. Run it on every change to the module
-# and, before the deploy, on every new version of ironstar or Rauthy.
+# trial copy behind caddy on another host. The trial copy follows a link, sends
+# its telemetry to the fleet's collector on the same host, and may reach only
+# that and Rauthy. Run it on every change to the module and, before the deploy,
+# on every new version of ironstar or Rauthy.
 #
 # It does not establish: a real certificate or passkey; another browser; the
 # server on another host than ironstar; the real proxy in front of a trial copy;
 # the copy's timer and its way off the host; load; the timer that looks at the
-# link, whose unit is started by hand; a switch of the system.
+# link, whose unit is started by hand; a switch of the system; the telemetry
+# store itself, for which a program stands in that writes down what it gets.
 { self, ... }:
 {
   perSystem =
@@ -126,7 +129,19 @@
                 common
                 self.modules.nixos.ironstar
                 self.modules.nixos.rauthy
+                self.modules.nixos.otel-collector-ingress
               ];
+              vanixiets.otelCollector = {
+                caFile = "${material}/ca.crt";
+                apps.ironstar-trial = {
+                  port = 4322;
+                  environment = "staging";
+                };
+              };
+              services.opentelemetry-collector.settings.receivers = {
+                "otlp/mesh".protocols.http.endpoint = lib.mkForce "127.0.0.1:4319";
+                "otlp/mesh-tincr".protocols.http.endpoint = lib.mkForce "127.0.0.1:4320";
+              };
               vanixiets.ironstar = {
                 example = {
                   inherit package worker;
@@ -139,6 +154,7 @@
                 trial = {
                   followsLink = "/var/lib/builds/ironstar";
                   port = 8172;
+                  collector = "http://127.0.0.1:4322";
                   madeUpData = true;
                   reachesOnly = containers.server.networking.primaryIPAddress;
                   signIn = {
@@ -183,11 +199,17 @@
                 };
               };
               systemd.services = {
-                # Stands in for whatever else listens on the host.
+                opentelemetry-collector.serviceConfig.LoadCredential = [
+                  "otel-cert:${material}/tls.crt"
+                  "otel-key:${material}/tls.key"
+                  "collector-password:${material}/secrets/client"
+                ];
+                ironstar-trial.environment.OTEL_METRIC_EXPORT_INTERVAL = "1000";
                 planted = {
                   wantedBy = [ "multi-user.target" ];
-                  script = "exec ${lib.getExe pkgs.python3} -m http.server --directory /var/empty 4000";
+                  script = "exec ${lib.getExe pkgs.python3} ${./ironstar/store.py} /var/lib/stored";
                 };
+                # Stands in for whatever else listens on the host.
                 planted-6 = {
                   wantedBy = [ "multi-user.target" ];
                   script = "exec ${lib.getExe pkgs.python3} -m http.server --bind ::1 --directory /var/empty 4001";
@@ -359,10 +381,24 @@
                 return f"nsenter -t {pid} -m -- ${pkgs.util-linux}/bin/setpriv {user} ${pkgs.runtimeShell} -c {shlex.quote(command)}"
 
 
+            def telemetry_arrives(build: str) -> None:
+                """In the store's database for apps, each with app, environment and build."""
+                version = build.removeprefix("/nix/store/").split("-")[0]
+                for signal in ("traces", "metrics"):
+                    server.wait_until_succeeds(
+                        f"grep '^/v1/otlp/v1/{signal} app ' /var/lib/stored | grep -F 'service.name'"
+                        f" | grep -F 'deployment.environment.name' | grep -wF staging | grep -F {version}",
+                        timeout=60,
+                    )
+
+
             def trial_is_shut_in() -> None:
                 curl = "${lib.getExe pkgs.curl} -sk -o /dev/null --max-time 5"
                 own = server.succeed("getent ahostsv4 auth.example.org").split()[0]
-                server.succeed(in_trial(f"{curl} -f https://auth.example.org/auth/v1/health"))
+                server.succeed(
+                    in_trial(f"{curl} -f https://auth.example.org/auth/v1/health"),
+                    in_trial(f"{curl} -f -H 'Content-Type: application/json' -d '{{}}' http://127.0.0.1:4322/v1/traces"),
+                )
                 closed = (
                     "http://127.0.0.1:4000",
                     "http://[::1]:4001",
@@ -483,7 +519,7 @@
             people.wait_for_open_port(7000)
             front.wait_for_open_port(443)
             server.wait_for_unit("nginx.service")
-            for name in ("rauthy-example", "${unit}", "planted", "planted-6"):
+            for name in ("rauthy-example", "${unit}", "planted", "planted-6", "opentelemetry-collector"):
                 server.wait_for_unit(f"{name}.service")
 
             ${builtins.readFile ./ironstar/cases.py}

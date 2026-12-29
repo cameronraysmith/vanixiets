@@ -16,6 +16,7 @@ in
     { config, lib, ... }:
     let
       databaseNames = lib.attrNames schema.databases;
+      inherit (config.vanixiets.otelCollector) apps;
       storeDatabaseNames = lib.attrNames config.services.greptimedb.databases;
       devloopTables = lib.attrNames schema.devloop.tables;
       # The logs routes write through the store's devloop_<table> pipelines,
@@ -173,6 +174,71 @@ in
             };
           };
         }
+
+        # Web apps on this host (option `apps`), which cannot present a client
+        # certificate. Of a new version of ironstar nobody has tried what it
+        # sends, so it gets a database of its own, and the receiver decides the
+        # environment. An app that cannot say its version names its build.
+        (lib.mkIf (apps != { }) {
+          settings = {
+            receivers = lib.mapAttrs' (
+              name: app:
+              lib.nameValuePair "otlp/app-${name}" { protocols.http.endpoint = "127.0.0.1:${toString app.port}"; }
+            ) apps;
+            processors = lib.mapAttrs' (
+              name: app:
+              lib.nameValuePair "resource/app-${name}" {
+                attributes = [
+                  {
+                    key = "vanixiets.database";
+                    value = "app";
+                    action = "upsert";
+                  }
+                  {
+                    key = "deployment.environment.name";
+                    value = app.environment;
+                    action = "upsert";
+                  }
+                  {
+                    key = "service.version";
+                    from_attribute = "vanixiets.build";
+                    action = "upsert";
+                  }
+                  {
+                    key = "vanixiets.build";
+                    action = "delete";
+                  }
+                ];
+              }
+            ) apps;
+            exporters."otlp_http/app_span" = storeExporter {
+              "x-greptime-db-name" = "app";
+              "x-greptime-trace-table-name" = "span";
+              "x-greptime-pipeline-name" = "greptime_trace_v1";
+              # The store would split the table into 16 otherwise.
+              "x-greptime-hints" = "trace_table_partitions=1";
+            } queueBytes.app_span;
+            service.pipelines = lib.concatMapAttrs (name: _: {
+              "metrics/app-${name}" = {
+                receivers = [ "otlp/app-${name}" ];
+                processors = [
+                  "memory_limiter"
+                  "resource/app-${name}"
+                ];
+                exporters = [ "routing" ];
+              };
+              "traces/app-${name}" = {
+                receivers = [ "otlp/app-${name}" ];
+                processors = [
+                  "memory_limiter"
+                  "resource/app-${name}"
+                  "resource/strip-database"
+                ];
+                exporters = [ "otlp_http/app_span" ];
+              };
+            }) apps;
+          };
+        })
 
         # A second routing instance carries logs: one instance's logs router
         # resolves every route as a logs pipeline
