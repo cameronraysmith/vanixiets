@@ -1,0 +1,342 @@
+# checks.x86_64-linux.ironstar-instances: two instances of
+# flake.modules.nixos.ironstar share nothing on a host, and the module refuses
+# those that would; one signs people in at a Rauthy on the same host, which
+# takes ironstar's own description of its client; settings that must have no
+# spelling are refused, each beside a legal twin. The modules are evaluated
+# beside stubs of the options they write.
+{ self, lib, ... }:
+{
+  perSystem =
+    {
+      pkgs,
+      system,
+      fleetPkgs,
+      ...
+    }:
+    let
+      evaluate =
+        host:
+        (lib.evalModules {
+          specialArgs.pkgs = fleetPkgs;
+          modules = [
+            self.modules.nixos.ironstar
+            self.modules.nixos.rauthy
+            {
+              options.assertions = lib.mkOption { type = lib.types.listOf lib.types.raw; };
+              options.services.nginx = lib.mkOption {
+                type = lib.types.submodule {
+                  freeformType = lib.types.lazyAttrsOf lib.types.anything;
+                  options.commonHttpConfig = lib.mkOption { type = lib.types.lines; };
+                };
+              };
+              config = {
+                _module.freeformType = lib.types.lazyAttrsOf lib.types.anything;
+                networking.hostName = "stub";
+                systemd.package = fleetPkgs.systemd;
+              };
+            }
+            host
+          ];
+        }).config;
+
+      # Any program: the check reads what is written about it, never runs it.
+      package = fleetPkgs.hello;
+      elsewhere = {
+        inherit package;
+        signIn = {
+          domain = "ironstar.example.net";
+          issuer = "https://auth.example.net/auth/v1/";
+        };
+      };
+      alone = {
+        inherit package;
+        port = 8171;
+      };
+      ironstars = instances: evaluate { vanixiets.ironstar = instances; };
+
+      # Two ironstars and their Rauthy on a host: the host names each client's
+      # entry once, and the client is declared where ironstar is. One is behind
+      # a proxy that this host does not run.
+      together = evaluate (
+        { config, ... }:
+        {
+          vanixiets.rauthy.main = {
+            domain = "auth.example.org";
+            administrator = "ada@example.org";
+            clients = {
+              ironstar = config.vanixiets.ironstar.main.registration;
+              ironstar-trial = config.vanixiets.ironstar.trial.registration;
+            };
+          };
+          vanixiets.ironstar = {
+            main = {
+              inherit package;
+              signIn = {
+                domain = "ironstar.example.org";
+                issuer = "https://auth.example.org/auth/v1/";
+                clientSecret = "rauthy-main-client-ironstar";
+                admin = "abc123";
+              };
+            };
+            trial = {
+              inherit package;
+              port = 8172;
+              madeUpData = true;
+              signIn = {
+                domain = "ironstar.example.internal";
+                issuer = "https://auth.example.org/auth/v1/";
+                client = "ironstar-trial";
+                clientSecret = "rauthy-main-client-ironstar-trial";
+                nginx = false;
+              };
+            };
+          };
+        }
+      );
+      failed = config: map (a: a.message) (lib.filter (a: !a.assertion) config.assertions);
+      registered = together.vanixiets.rauthy.main.clients;
+      environment = together.systemd.services.ironstar-main.environment;
+      trialEnvironment = together.systemd.services.ironstar-trial.environment;
+
+      # What an instance occupies on its host, as names.
+      occupied =
+        instances:
+        let
+          config = ironstars instances;
+          unit = config.systemd.services;
+        in
+        {
+          units = lib.attrNames unit;
+          accounts = lib.attrNames config.users.users;
+          directories = lib.concatMap lib.attrNames (lib.attrValues config.systemd.tmpfiles.settings);
+          sockets = lib.catAttrs "SocketBindAllow" (lib.catAttrs "serviceConfig" (lib.attrValues unit));
+        };
+      other = elsewhere // {
+        port = 8172;
+      };
+      both = occupied { inherit elsewhere alone; };
+      apart = lib.zipAttrs [
+        (occupied { inherit elsewhere; })
+        (occupied { inherit alone; })
+      ];
+      mixed = lib.filterAttrs (
+        kind: sides:
+        lib.intersectLists (lib.head sides) (lib.last sides) != [ ]
+        || lib.sort lib.lessThan (lib.concatLists sides) != lib.sort lib.lessThan both.${kind}
+      ) apart;
+
+      judge = case: failed (ironstars case.instances);
+      case = problems: change: {
+        inherit problems;
+        instances = {
+          inherit elsewhere;
+          other =
+            other
+            // {
+              signIn = other.signIn // {
+                domain = "other.example.net";
+                client = "other";
+              };
+            }
+            // change;
+        };
+      };
+
+      # Each `bad` fails to evaluate, and its twin, which differs in that one
+      # thing, does not.
+      evaluates =
+        change:
+        let
+          instance = (ironstars { one = elsewhere // change; }).vanixiets.ironstar.one;
+        in
+        (builtins.tryEval (
+          builtins.deepSeq [
+            instance.signIn
+            instance.collector
+            instance.package.name
+          ] true
+        )).success;
+      signIn = change: { signIn = elsewhere.signIn // change; };
+      illegal = {
+        signInWithoutServer = {
+          bad.signIn = removeAttrs elsewhere.signIn [ "issuer" ];
+          good.signIn = elsewhere.signIn;
+        };
+        signInWithoutName = {
+          bad.signIn = removeAttrs elsewhere.signIn [ "domain" ];
+          good.signIn = null;
+        };
+        nameWithScheme = {
+          bad = signIn { domain = "https://ironstar.example.net"; };
+          good = signIn { domain = "ironstar.example.net"; };
+        };
+        serverWithoutEncryption = {
+          bad = signIn { issuer = "http://auth.example.net/auth/v1/"; };
+          good = signIn { issuer = "https://auth.example.net/auth/v1/"; };
+        };
+        nobodyByEmptyName = {
+          bad = signIn { admin = ""; };
+          good = signIn { admin = null; };
+        };
+        encryptedCollector = {
+          bad.collector = "https://collector.example.org:4320";
+          good.collector = "http://collector.example.org:4320";
+        };
+      };
+      spelled = lib.filterAttrs (_: case: evaluates case.bad || !evaluates case.good) illegal;
+      withoutPackage =
+        (builtins.tryEval
+          (ironstars { one = removeAttrs elsewhere [ "package" ]; }).vanixiets.ironstar.one.package.name
+        ).success;
+    in
+    lib.optionalAttrs (system == "x86_64-linux") {
+      testSizes.checks.ironstar-instances = {
+        class = "medium";
+        measured = false;
+      };
+      checks.ironstar-instances = self.lib.judgeCases {
+        name = "ironstar-instances";
+        inherit judge;
+        cases = {
+          apart = case 0 { };
+          samePort = case 1 { port = 8170; };
+          sameDirectory = case 1 { stateDirectory = "/var/lib/ironstar-elsewhere"; };
+          sameDomain = case 1 {
+            signIn = elsewhere.signIn // {
+              client = "other";
+            };
+          };
+          sameClient = case 1 {
+            signIn = elsewhere.signIn // {
+              domain = "other.example.net";
+            };
+          };
+          undeclaredSecret = case 1 {
+            signIn = elsewhere.signIn // {
+              domain = "other.example.net";
+              client = "other";
+              clientSecret = "rauthy-main-client-ironstar";
+            };
+          };
+          longName = {
+            problems = 1;
+            instances.abcdefghijklmnop = elsewhere;
+          };
+        };
+        assertions = [
+          {
+            assertion = spelled == { };
+            message = "accepted although illegal, or refused although legal: ${toString (lib.attrNames spelled)}";
+          }
+          {
+            assertion = !withoutPackage;
+            message = "an instance without a package evaluates";
+          }
+          {
+            assertion = mixed == { };
+            message = "two instances share something, or one lacks its own: ${toString (lib.attrNames mixed)}";
+          }
+          {
+            assertion =
+              let
+                withoutSignIn = ironstars { inherit alone; };
+              in
+              !(withoutSignIn.services ? nginx.virtualHosts)
+              && lib.hasSuffix " --local" withoutSignIn.systemd.services.ironstar-alone.serviceConfig.ExecStart;
+            message = "an instance without sign-in has a virtual host, or the program is not told to do without";
+          }
+          {
+            assertion =
+              together.services.nginx.virtualHosts ? "ironstar.example.org"
+              && !(together.services.nginx.virtualHosts ? "ironstar.example.internal");
+            message = "`signIn.nginx` does not decide whether there is a virtual host";
+          }
+          {
+            assertion = failed together == [ ];
+            message = "two ironstars and one Rauthy on a host: ${toString (failed together)}";
+          }
+          {
+            assertion =
+              lib.all
+                (
+                  { client, address }:
+                  registered.${client}.redirect_uris == [ "${address}/callback" ]
+                  && registered.${client}.backchannel_logout_uri == "${address}/sign-out/server"
+                  && registered.${client}.force_mfa
+                  && registered.${client}.confidential
+                )
+                [
+                  {
+                    client = "ironstar";
+                    address = "https://ironstar.example.org";
+                  }
+                  {
+                    client = "ironstar-trial";
+                    address = "https://ironstar.example.internal";
+                  }
+                ];
+            message = "Rauthy does not get each ironstar's client as ironstar describes it";
+          }
+          {
+            assertion =
+              let
+                restarts =
+                  client:
+                  lib.naturalSort together.vanixiets.secrets."rauthy-main-client-${client}".files.secret.restartUnits;
+              in
+              restarts "ironstar" == [
+                "ironstar-main.service"
+                "rauthy-main.service"
+              ]
+              &&
+                restarts "ironstar-trial" == [
+                  "ironstar-trial.service"
+                  "rauthy-main.service"
+                ];
+            message = "a new client secret does not restart Rauthy and the one ironstar that has it";
+          }
+          {
+            assertion = trialEnvironment ? IRONSTAR_NOTICE && !(environment ? IRONSTAR_NOTICE);
+            message = "`madeUpData` does not decide whether the pages say that this is a trial copy";
+          }
+          {
+            assertion =
+              !(together.vanixiets.secrets ? ironstar-main-client)
+              && (ironstars { inherit elsewhere; }).vanixiets.secrets.ironstar-elsewhere-client.prompts ? secret;
+            message = "the client's secret is not declared exactly once";
+          }
+          {
+            assertion =
+              environment.IRONSTAR_SIGN_IN_ADMIN == "abc123"
+              && environment.IRONSTAR_ADDRESS == "https://ironstar.example.org"
+              && environment.IRONSTAR_SIGN_IN_SECRET_FILE == "%d/client";
+            message = "the program does not get the settings for signing in";
+          }
+          {
+            assertion =
+              !(environment ? IRONSTAR_WORKER)
+              &&
+                (ironstars {
+                  one = alone // {
+                    worker = package;
+                  };
+                }).systemd.services.ironstar-one.environment.IRONSTAR_WORKER == lib.getExe package;
+            message = "the worker is not optional, or the program is not told of it";
+          }
+          {
+            assertion =
+              environment.IRONSTAR_BUNDLED_DATASETS == "true"
+              && !(
+                (ironstars {
+                  one = alone // {
+                    bundledDatasets = false;
+                  };
+                }).systemd.services.ironstar-one.environment
+                  ? IRONSTAR_BUNDLED_DATASETS
+              );
+            message = "the datasets that come with ironstar are not brought in, or cannot be left out";
+          }
+        ];
+      } (pkgs.runCommand "ironstar-instances" { } "touch $out");
+    };
+}

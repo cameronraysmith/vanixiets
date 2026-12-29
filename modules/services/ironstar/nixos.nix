@@ -1,0 +1,378 @@
+# Renders ./instance.nix for a NixOS host, `vanixiets.ironstar.<name>`: unit,
+# user, directory, the client's secret, nginx where this host answers browsers,
+# the nightly copy and the command `ironstar-<name>`.
+{ config, ... }:
+let
+  inherit (config.flake) modules;
+  unitOf = name: "ironstar-${name}";
+
+  module =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      inherit (lib) mkOption types;
+      cfg = config.vanixiets.ironstar;
+      json = pkgs.formats.json { };
+
+      hostOptions =
+        { name, config, ... }:
+        {
+          options = {
+            port = mkOption {
+              type = types.port;
+              default = 8170;
+              description = "Loopback port of the program.";
+            };
+            stateDirectory = mkOption {
+              type = types.path;
+              default = "/var/lib/${unitOf name}";
+              defaultText = lib.literalExpression ''"/var/lib/ironstar-<name>"'';
+              description = "The one directory with its state: the database, which no other program may open while it runs, `sqlite3` included, and the folder `tables`, in which nothing may be changed by hand.";
+            };
+            backupDirectory = mkOption {
+              type = types.str;
+              readOnly = true;
+              default = "${toString config.stateDirectory}/backups";
+              defaultText = lib.literalMD "a directory in `stateDirectory`";
+              description = "Where the nightly copies are, for the host's backup to take in a job that begins when `ironstar-<name>-copy` has ended: `ironstar_<unix time>.db`, for three days, and the folder `tables`, which belongs to each of them. A copy has its name only once it is whole. They hold everything people wrote, unencrypted.";
+            };
+            backupPaths = mkOption {
+              type = types.listOf types.str;
+              readOnly = true;
+              default = [
+                config.backupDirectory
+                "${config.backupDirectory}/tables"
+              ];
+              defaultText = lib.literalMD "`backupDirectory` and the folder `tables` in it";
+              description = "The directory of the copies, and the folder in it that belongs to each copy, for a job that takes one copy and has to be told what goes along.";
+            };
+            signIn = mkOption {
+              type = types.nullOr (
+                types.submodule {
+                  options = {
+                    clientSecret = mkOption {
+                      type = types.nullOr types.str;
+                      default = null;
+                      example = "rauthy-example-client-ironstar";
+                      description = "The `vanixiets.secrets` entry with the client's secret in its file `secret`, where this host has one already because the sign-in server runs on it. Null declares `ironstar-<name>-client`, which a person enters.";
+                    };
+                    nginx = mkOption {
+                      type = types.bool;
+                      default = true;
+                      description = "Whether this host's nginx answers browsers at `domain`, with a certificate. The host then needs an entry `flake.fleet.webServices.<domain>`, whose `reach` says who may reach it. With false something else has to end TLS and pass requests on to `port`, with the browser's `Host`, without holding answers back, and without `/health`, which answers everybody.";
+                    };
+                  };
+                }
+              );
+            };
+          };
+        };
+
+      secretOf =
+        name: instance:
+        if instance.signIn.clientSecret != null then
+          instance.signIn.clientSecret
+        else
+          "${unitOf name}-client";
+      withSignIn = lib.filterAttrs (_: instance: instance.signIn != null) cfg;
+      withNginx = lib.filterAttrs (_: instance: instance.signIn.nginx) withSignIn;
+
+      renderFor =
+        name: instance:
+        instance.render {
+          name = unitOf name;
+          address = "127.0.0.1";
+          inherit (instance) port;
+          stateDirectory = toString instance.stateDirectory;
+          tablesDirectory = "${toString instance.stateDirectory}/tables";
+          # The unit's credentials.
+          secretsDirectory = "%d";
+        };
+      # The program's commands take the server's settings.
+      commandEnvironment =
+        name: instance:
+        lib.filterAttrs (
+          setting: _:
+          lib.elem setting [
+            "IRONSTAR_DATABASE"
+            "IRONSTAR_DATA_DIR"
+            "RUST_LOG"
+          ]
+        ) (renderFor name instance).environment;
+      descriptionOf =
+        name: instance:
+        json.generate "${unitOf name}.json" {
+          unit = unitOf name;
+          program = lib.getExe instance.package;
+          environment = commandEnvironment name instance;
+          stateDirectory = toString instance.stateDirectory;
+          inherit (instance) backupDirectory;
+          health = "http://127.0.0.1:${toString instance.port}${instance.health}";
+        };
+      helper = lib.getExe pkgs.ironstar-instance;
+
+      hardening = {
+        CapabilityBoundingSet = "";
+        LockPersonality = true;
+        MemoryDenyWriteExecute = true;
+        NoNewPrivileges = true;
+        PrivateDevices = true;
+        PrivateTmp = true;
+        ProcSubset = "pid";
+        ProtectClock = true;
+        ProtectControlGroups = true;
+        ProtectHome = true;
+        ProtectHostname = true;
+        ProtectKernelLogs = true;
+        ProtectKernelModules = true;
+        ProtectKernelTunables = true;
+        ProtectProc = "invisible";
+        ProtectSystem = "strict";
+        RemoveIPC = true;
+        RestrictNamespaces = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        SystemCallArchitectures = "native";
+        SystemCallFilter = [
+          "@system-service"
+          "~@privileged @resources"
+        ];
+        SystemCallErrorNumber = "EPERM";
+        UMask = "0077";
+      };
+
+      perInstance = f: lib.mkMerge (lib.mapAttrsToList f cfg);
+      perSignIn = f: lib.mkMerge (lib.mapAttrsToList f withSignIn);
+      instances = lib.attrValues cfg;
+    in
+    {
+      # Declares vanixiets.secrets on a host without the NixOS base.
+      imports = [ modules.nixos.secrets ];
+
+      options.vanixiets.ironstar = mkOption {
+        type = types.attrsOf (
+          types.submoduleWith {
+            class = "service";
+            modules = [
+              modules.service.ironstar
+              hostOptions
+            ];
+          }
+        );
+        default = { };
+        description = "ironstar servers, each with its own user, state directory, port and people. The command `ironstar-<name> restore <file>`, for root, puts a copy in the place of the database and its tables.";
+      };
+
+      config = lib.mkIf (cfg != { }) {
+        assertions = [
+          {
+            assertion = lib.all (name: builtins.match "[a-z][a-z0-9]{0,14}" name != null) (lib.attrNames cfg);
+            message = "vanixiets.ironstar: an instance's name is at most 15 lower-case letters and digits: ${toString (lib.attrNames cfg)}.";
+          }
+          {
+            assertion = lib.allUnique (map (instance: instance.port) instances);
+            message = "vanixiets.ironstar: two instances share a `port`.";
+          }
+          {
+            assertion = lib.allUnique (map (instance: toString instance.stateDirectory) instances);
+            message = "vanixiets.ironstar: two instances share a `stateDirectory`.";
+          }
+          {
+            assertion = lib.allUnique (map (instance: instance.signIn.domain) (lib.attrValues withSignIn));
+            message = "vanixiets.ironstar: two instances share a `signIn.domain`.";
+          }
+          {
+            assertion = lib.allUnique (map (instance: instance.signIn.client) (lib.attrValues withSignIn));
+            message = "vanixiets.ironstar: two instances share a `signIn.client`.";
+          }
+        ]
+        ++ lib.mapAttrsToList (
+          name: instance:
+          let
+            entry = config.vanixiets.secrets.${secretOf name instance};
+          in
+          {
+            # This module adds only a restart to an entry it is given, and that
+            # alone would make an entry without a value.
+            assertion = entry.provided || entry.script != null || entry.prompts != { };
+            message = "vanixiets.ironstar.${name}: `signIn.clientSecret` names ${secretOf name instance}, which nothing on this host declares.";
+          }
+        ) withSignIn;
+
+        vanixiets.secrets = perSignIn (
+          name: instance: {
+            ${secretOf name instance} = {
+              files.secret.restartUnits = [ "${unitOf name}.service" ];
+            }
+            // lib.optionalAttrs (instance.signIn.clientSecret == null) {
+              prompts.secret = {
+                description = instance.secrets.client.purpose;
+                type = "hidden";
+                persist = true;
+              };
+            };
+          }
+        );
+
+        users.users = perInstance (
+          name: _: {
+            ${unitOf name} = {
+              isSystemUser = true;
+              group = unitOf name;
+            };
+          }
+        );
+        users.groups = perInstance (name: _: { ${unitOf name} = { }; });
+
+        systemd.tmpfiles.settings = perInstance (
+          name: instance: {
+            ${unitOf name} =
+              lib.genAttrs
+                [
+                  (toString instance.stateDirectory)
+                  "${toString instance.stateDirectory}/tables"
+                  instance.backupDirectory
+                ]
+                (_: {
+                  d = {
+                    user = unitOf name;
+                    group = unitOf name;
+                    mode = "0700";
+                  };
+                });
+          }
+        );
+
+        systemd.services = perInstance (
+          name: instance:
+          let
+            unit = unitOf name;
+            inherit (renderFor name instance) arguments environment;
+          in
+          {
+            ${unit} = {
+              description = "ironstar ${if instance.signIn == null then name else instance.signIn.domain}";
+              wantedBy = [ "multi-user.target" ];
+              after = [ "network.target" ];
+              inherit environment;
+              serviceConfig =
+                hardening
+                // {
+                  ExecStart = lib.concatStringsSep " " ([ (lib.getExe instance.package) ] ++ arguments);
+                  # The program does not tell systemd when it is ready.
+                  ExecStartPost = "${helper} started ${descriptionOf name instance}";
+                  User = unit;
+                  Group = unit;
+                  WorkingDirectory = instance.stateDirectory;
+                  ReadWritePaths = [ instance.stateDirectory ];
+                  # A worker may compile code while it runs.
+                  MemoryDenyWriteExecute = instance.worker == null;
+                  RestrictAddressFamilies = [
+                    "AF_INET"
+                    "AF_INET6"
+                    "AF_UNIX"
+                  ];
+                  SocketBindDeny = "any";
+                  SocketBindAllow = "ipv4:tcp:${toString instance.port}";
+                  Restart = "always";
+                  RestartSec = 5;
+                  TimeoutStopSec = instance.stopSeconds;
+                  MemoryMax = "${toString instance.memoryMiB}M";
+                }
+                // (
+                  if instance.signIn == null then
+                    {
+                      IPAddressDeny = "any";
+                      IPAddressAllow = "localhost";
+                    }
+                  else
+                    {
+                      LoadCredential = [
+                        "client:${config.vanixiets.secrets.${secretOf name instance}.files.secret.path}"
+                      ];
+                    }
+                );
+            };
+
+            "${unit}-copy" = {
+              description = "Copy the database and the tables of ${unit} for the host's backup";
+              startAt = "*-*-* 02:00:00 UTC";
+              # The server makes the copy. Without it the program would open the
+              # database itself, and keep a server that starts from doing so.
+              requisite = [ "${unit}.service" ];
+              after = [ "${unit}.service" ];
+              environment = commandEnvironment name instance;
+              serviceConfig = hardening // {
+                Type = "oneshot";
+                ExecStart = "${helper} copy ${descriptionOf name instance}";
+                User = unit;
+                Group = unit;
+                ReadWritePaths = [ instance.stateDirectory ];
+                # The socket beside the database, on which the server is asked.
+                RestrictAddressFamilies = "AF_UNIX";
+                PrivateNetwork = true;
+              };
+            };
+          }
+        );
+
+        environment.systemPackages = lib.mapAttrsToList (
+          name: instance:
+          pkgs.writeShellApplication {
+            name = unitOf name;
+            runtimeInputs = [
+              config.systemd.package
+              pkgs.gnutar
+            ];
+            text = ''
+              if [ "$#-''${1-}" = 2-restore ]; then
+                exec ${helper} restore ${descriptionOf name instance} "$2"
+              fi
+              echo "usage: ${unitOf name} restore <file>" >&2
+              exit 2
+            '';
+          }
+        ) cfg;
+
+        services.nginx = lib.mkIf (withNginx != { }) {
+          enable = true;
+          virtualHosts = lib.mapAttrs' (
+            _: instance:
+            lib.nameValuePair instance.signIn.domain {
+              enableACME = lib.mkDefault true;
+              forceSSL = lib.mkDefault true;
+              # It answers everybody, and says which version runs.
+              locations."/health".return = "404";
+              locations."/" = {
+                proxyPass = "http://127.0.0.1:${toString instance.port}";
+                recommendedProxySettings = false;
+                extraConfig = ''
+                  # nginx hands a name it does not know to its first host, and
+                  # ironstar itself would accept `localhost`.
+                  if ($host != ${instance.signIn.domain}) {
+                    return 421;
+                  }
+                  proxy_http_version 1.1;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Forwarded-For $remote_addr;
+                  proxy_set_header Forwarded "";
+                  # An open page is one long answer, of which each part counts
+                  # at once. ironstar sends something every 15 seconds.
+                  proxy_buffering off;
+                  proxy_read_timeout 60s;
+                  gzip off;
+                '';
+              };
+            }
+          ) withNginx;
+        };
+      };
+    };
+in
+{
+  flake.modules.nixos.ironstar = module;
+}
