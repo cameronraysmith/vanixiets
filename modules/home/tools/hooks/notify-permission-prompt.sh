@@ -3,7 +3,10 @@
 # Enables awareness of blocked agents from mobile or remote contexts.
 # Notification:permission_prompt (async) -- reads JSON context from stdin.
 
-set -euo pipefail
+# Without pipefail, which the packaged script starts with. grep -q and head
+# leave once they have their answer. On a command longer than a pipe holds,
+# the writer in front of them then fails, and a match would count as none.
+set -eu +o pipefail
 
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
 
