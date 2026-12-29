@@ -399,7 +399,8 @@ The two enormous tests run weekly on Pyrite, and any other run of them is on dem
   It holds `devloop-reconcile` and its mutant legs, split out of `devloop-ingest`.
 
 Pyrite's `enormous-tests.timer` starts `enormous-tests.service` on Sundays at 03:00 America/New_York (at boot after a missed Sunday).
-The service fetches `main` once, evaluates every `vmTests.x86_64-linux` test under the host evaluation lock, builds each with `--builders ''`, the enormous ones first, and writes one result per test into the telemetry store's `devloop.runtime_test_result`.
+The service fetches `main` once, and tries again for two to four hours while it cannot, as on a laptop without a network.
+It then evaluates every `vmTests.x86_64-linux` test under the host evaluation lock, builds each with `--builders ''`, the enormous ones first, and writes one result per test into the telemetry store's `devloop.runtime_test_result`.
 A failed, timed-out, unevaluated or not run test fails the unit, which posts a failure notice.
 Each test's result is one of these:
 - `passed`, with the driver's script time;

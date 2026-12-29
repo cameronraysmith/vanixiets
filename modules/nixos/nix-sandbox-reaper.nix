@@ -90,6 +90,7 @@
           };
           nix-sandbox-reaper = {
             description = "Remove Nix build directories whose building process is gone";
+            restartIfChanged = false;
             startAt = "*:0/10";
             unitConfig.RequiresMountsFor = [ dir ];
             serviceConfig = hardening // {

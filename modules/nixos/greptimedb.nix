@@ -381,6 +381,7 @@ in
         # visible (no PrivateDevices) for `zfs get`, and systemd-journal lets
         # the run read the unit's OOM records.
         systemd.services.greptimedb-envelope = {
+          restartIfChanged = false;
           description = "GreptimeDB runtime envelope";
           after = [ "greptimedb.service" ];
           environment = {

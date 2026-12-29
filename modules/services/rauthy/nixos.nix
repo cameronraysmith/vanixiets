@@ -338,6 +338,7 @@ let
             };
 
             "${unit}-deletions" = {
+              restartIfChanged = false;
               description = "Add the day's deleted accounts of ${instance.domain} to the list beside its backups, reading the host's journal as the server's user";
               # After the copy of 02:00 and before the host's encrypted run.
               startAt = "*-*-* 02:15:00 UTC";

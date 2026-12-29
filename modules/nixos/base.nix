@@ -16,6 +16,7 @@
     "postgresql-collation"
     "zpool-probe"
     "nix-daemon-probe"
+    "start-up-probe"
     "base-nixpkgs"
     "base-admins"
     "base-caches"
@@ -45,6 +46,7 @@
     "base-root-key"
     "memory-pressure-guards"
     "base-web-reach"
+    "base-timed-job-restarts"
   ];
   flake.modules.nixos.base.imports = map (
     name: config.flake.modules.nixos.${name}

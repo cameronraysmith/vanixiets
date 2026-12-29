@@ -44,9 +44,8 @@
 #   and flake-update every other input but playwright-web-flake. No onPush or
 #   onEvent kind has either effect.
 #
-# What nixbot is given is read from the flake's herculesCI output: on a push to
-# main advance-deploy alone, and nothing on an event or a schedule. A tag push
-# gives nothing either, since nixbot would run every onPush effect for it.
+# What nixbot is given is read from the flake's herculesCI output: nothing, on a
+# push to main or of a tag, on an event or on a schedule.
 #
 # Rows passing nixbot's NIXBOT_API_URL/NIXBOT_API_TOKEN show the rendered script
 # leaves them in the program's environment.
@@ -427,7 +426,7 @@ in
           pull_request_closed = [ ];
         };
         liveSchedules = [ ];
-        liveMainNames = [ "advance-deploy" ];
+        liveMainNames = [ ];
         liveTagMainNames = [ ];
       };
 

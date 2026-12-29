@@ -25,6 +25,7 @@ in
         wants = [ "network-online.target" ];
         serviceConfig = {
           Type = "oneshot";
+          TimeoutStartSec = "1min";
           DynamicUser = true;
           ExecStart = lib.getExe (
             flakeLib.caddyRootCheck pkgs {

@@ -406,6 +406,14 @@ It says which limit is closer, the dataset's own quota or the size of the pool, 
 It is sent once and stays open until the disk is at 80 % or less.
 When more than three clean-ups helped within a day, `NixStoreReliefOften` fires, which is an alert for agents.
 
+`RestartChangesSystem` fires when, for 20 minutes, a NixOS host has run another system than its system profile names.
+A restart would then change what the host runs, so do not restart it.
+`start-up-probe` writes `vanixiets_restart_changes_system` every minute, and writes 0 while a hold is active or a rollback watcher runs.
+It does not read the boot loader's entry.
+Compare `readlink -f /run/current-system` with `readlink -f /nix/var/nix/profiles/system`.
+Then read `/var/log/deploy-record.jsonl` and the log of the last watcher, `journalctl -u 'fleet-deploy-watch-*'`.
+If the running system is right, the next release puts this in order, or run `just host update-ask <host>`.
+
 When more than 3 instances of one rule fire or end at once, they share one post.
 Its title ends with their number, as in `[FIRING] SystemdUnitFailed magnetite (7)`, and its text has the first 5, or for a `critical` rule all names that fit.
 When ntfy refuses the text of an alert 3 times, a post that names only the rule takes its place.

@@ -377,6 +377,7 @@ in
           environment.FLEET_DEPLOYER_AGE_RECIPIENT = if cfg.keys == null then "none" else cfg.keys.age;
           serviceConfig = {
             Type = "oneshot";
+            TimeoutStartSec = "1min";
             ExecStart = lib.getExe keycheck;
           };
         };

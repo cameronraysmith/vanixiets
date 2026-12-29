@@ -1,13 +1,14 @@
 # shellcheck shell=bash
 # Body of enormous-tests.service (declare-test-size-classes design D11). The
 # Nix side (modules/nixos/enormous-tests.nix) prepends `host`, `proc`,
-# `tries`, `pause` and `max_waits`; the unit sets
+# `tries`, `pause`, `max_waits`, `fetch_tries` and `fetch_pause`; the unit sets
 # ENORMOUS_TESTS_FLAKE, ENORMOUS_TESTS_RECORD and ENORMOUS_TESTS_ROOTS and puts
 # `nix`, `nix-build-locked` and the host's lock-wrapped `nix-eval-jobs` on PATH, which
 # checks.x86_64-linux.enormous-tests replaces with stubs.
 #
-# One run fetches the flake reference once into the store and reads that
-# revision's lib.runtimeTestSizes. It evaluates every vmTests.x86_64-linux test
+# One run fetches the flake reference once into the store, trying again while
+# that fails, since a laptop can start the run before it has a network.
+# It reads that revision's lib.runtimeTestSizes. It evaluates every vmTests.x86_64-linux test
 # once, under the host evaluation lock. Then, one test at a time, the enormous
 # ones first, it records one result per test:
 # - present: the test's output was already in the store, or the build succeeded
@@ -41,7 +42,14 @@ work=$(mktemp -d "${RUNTIME_DIRECTORY:-${TMPDIR:-/tmp}}/run.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 # The source and the .drv files stay rooted under $work for the run only.
-nix flake prefetch --json --out-link "$work/source" "$flake" >"$work/prefetch.json" || unreadable "$flake"
+for ((try = 1; ; try++)); do
+  if nix flake prefetch --json --out-link "$work/source" "$flake" >"$work/prefetch.json"; then
+    break
+  fi
+  [ "$try" -lt "$fetch_tries" ] || unreadable "$flake in $try tries"
+  say "cannot read $flake yet; next try in ${fetch_pause}s"
+  sleep "$fetch_pause"
+done
 src=$(readlink -f "$work/source")
 revision=$(jq -r '.locked.rev // .locked.narHash // ""' "$work/prefetch.json")
 nix eval --json "path:$src#lib.runtimeTestSizes" >"$work/sizes.json" || unreadable "lib.runtimeTestSizes of $flake at $revision"

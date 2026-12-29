@@ -74,6 +74,7 @@ let
       # node_exporter's own user writes into the directory node_exporter
       # reads, as ./zpool-probe.nix's does.
       systemd.services.nix-daemon-probe = lib.mkIf active {
+        restartIfChanged = false;
         description = "The age of the oldest busy nix-daemon worker for node_exporter's textfile collector";
         serviceConfig = {
           Type = "oneshot";
