@@ -239,6 +239,7 @@ in
           ];
           # The omnigraph desktop client, on a workstation used at a display.
           programs.omnigraph.studio.enable = true;
+          vanixiets.awsCredentials.enable = true;
         };
     };
     stibnite.users.crs58 = {
@@ -264,6 +265,7 @@ in
           # clusters in Colima.
           incus.k3sProfiles.k3s-dev.ip = "192.100.0.10";
           programs.omnigraph.studio.enable = true;
+          vanixiets.awsCredentials.enable = true;
           vanixiets.ternCarly = {
             enable = true;
             repository = "projects/personal-system";
