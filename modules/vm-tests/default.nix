@@ -18,8 +18,9 @@
 #
 # So does a test whose script pipes into `grep -q`, `grep -m` or `head`. These
 # leave before their input ends, and the driver runs each command under
-# pipefail. On a long journal `succeed` then fails although the text is there,
-# and `fail` passes. `grep TEXT >/dev/null` and `sed -n 1p` read to the end.
+# pipefail. In a container a long journal then ends the pipe with 141 although
+# the text is there: `succeed` fails and `fail` passes. A QEMU machine's shell
+# ignores SIGPIPE, and there it depends on the program. `grep TEXT >/dev/null` and `sed -n 1p` read to the end.
 # The rule searches for the usual spellings and proves nothing: `|grep -q`
 # without a space passes, and so does `| grep -s -q`.
 #
