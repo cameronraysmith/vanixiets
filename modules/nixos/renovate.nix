@@ -173,6 +173,10 @@ in
           message = "renovate: task bun ${repoBun.version} differs from package.json packageManager bun@${packageManagerBun}; a different bun can rewrite bun.lock";
         }
         {
+          assertion = lib.versionAtLeast pkgs.cargo.version "1.100";
+          message = "renovate: cargo ${pkgs.cargo.version} takes the crates that only come along at any age; it holds them to minimumReleaseAge from 1.100 on";
+        }
+        {
           assertion = lib.versionAtLeast cfg.package.version "44.258.1";
           message = "renovate: ${cfg.package.version} passes the GitHub token to nix on the command line; the service needs 44.258.1 or later";
         }
