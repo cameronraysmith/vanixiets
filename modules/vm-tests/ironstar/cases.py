@@ -4,7 +4,7 @@
 
 MAIN = "https://ironstar.example.org"
 TRIAL = "https://ironstar.example.internal"
-NOTICE = "This is the trial copy, with invented data. What is entered here can be deleted at any time."
+NOTICE = "This is the staging copy, with invented data. What is entered here can be deleted at any time."
 DATASETS = ("chemostat", "algae", "disturb")
 
 with subtest("0. a trial copy does not start with the system, and a missing build is no failure"):

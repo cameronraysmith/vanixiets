@@ -220,6 +220,13 @@ let
             message = "vanixiets.ironstar: an instance's name is at most 15 lower-case letters and digits: ${toString (lib.attrNames cfg)}.";
           }
           {
+            # A reload of such a firewall deletes every table that it did not make.
+            assertion =
+              lib.all (instance: instance.reachesOnly == null) instances
+              || !(config.networking.nftables.enable && config.networking.nftables.flushRuleset);
+            message = "vanixiets.ironstar: `reachesOnly` does not hold with `networking.nftables.flushRuleset`, which deletes the rule at each reload of the firewall.";
+          }
+          {
             assertion = lib.allUnique (map (instance: instance.port) instances);
             message = "vanixiets.ironstar: two instances share a `port`.";
           }
