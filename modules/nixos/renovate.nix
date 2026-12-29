@@ -1,11 +1,13 @@
 # Self-hosted Renovate for the public repositories sciexp/ironstar and
 # sciexp/vanixiets on magnetite (openspec change stand-up-renovate-on-magnetite).
 #
-# Off until three things stand: what is merged there is brought back into
-# sciexp/orbifold, from which both are written; a required check judges what a
-# robot may change; and a GitHub App is installed at sciexp (installationId
-# below). Each repository also switches it off itself, in .github/renovate.json,
-# and holds its rules in modules/lib/renovate-rules.json.
+# Off until two things stand: what is merged there is brought back into
+# sciexp/orbifold, from which both are written and where a person's session
+# judges it; and a GitHub App is installed at sciexp (installationId below).
+# Where its rules let a request merge by itself, Renovate's token is in effect
+# the right to write that public main, so nothing else runs under its user.
+# Each repository also switches it off itself, in .github/renovate.json, and
+# holds its rules in modules/lib/renovate-rules.json.
 #
 # One run serves both, since one installation's token opens every repository
 # that the App is installed on there.

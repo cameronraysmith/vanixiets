@@ -338,6 +338,11 @@ in
         # PrApproved), so whatever its author pushes afterwards is built without
         # a question. A person reads the commit and brings it into
         # sciexp/orbifold, where the checks run on what was read.
+        #
+        # A project can switch the question off in its nixbot.toml. That is read
+        # from the default branch, so no pull request can (default_branch_repo_config
+        # in nixbot/nixbot/orchestrator.py). Members and collaborators of the
+        # owner's organization are built without a question.
         prApproval = {
           enable = true;
           trustedAssociations = [
