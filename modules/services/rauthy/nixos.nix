@@ -98,6 +98,29 @@ let
               defaultText = lib.literalExpression ''"/var/lib/rauthy-<name>"'';
               description = "The one directory with the server's state.";
             };
+            look = mkOption {
+              default = null;
+              description = "The marks, as SVG files, and with them our colors on the pages of the server. Without it they look as Rauthy makes them.";
+              type = types.nullOr (
+                types.submodule {
+                  options = {
+                    onLight = mkOption {
+                      type = types.path;
+                      description = "The organisation's mark on a light page, for every app without its own.";
+                    };
+                    onDark = mkOption {
+                      type = types.path;
+                      description = "The same on a dark page; also the icon in the browser's tab.";
+                    };
+                    clients = mkOption {
+                      type = types.attrsOf types.path;
+                      default = { };
+                      description = "An app's own mark, by its id.";
+                    };
+                  };
+                }
+              );
+            };
             backupDirectory = mkOption {
               type = types.str;
               readOnly = true;
@@ -107,6 +130,41 @@ let
             };
           };
         };
+
+      # Rauthy keeps logos and colors in its database, where only an
+      # administrator's session puts them, so nginx answers for it at the
+      # addresses its pages ask. They are Rauthy's own and an update can move
+      # them: vmTests.x86_64-linux.rauthy-mesh reads them from its pages. nginx
+      # answers GET and HEAD alone, so uploading a logo or saving colors on the
+      # administration page changes nothing that people see.
+      lookLocations =
+        look:
+        let
+          file = type: path: {
+            alias = "${path}";
+            extraConfig = ''
+              types { }
+              default_type ${type};
+              # The files of the store all carry the same date.
+              if_modified_since off;
+              add_header Last-Modified "";
+              add_header Cache-Control no-store always;
+              add_header X-Content-Type-Options nosniff always;
+              add_header Content-Security-Policy "connect-src 'none'; script-src 'none'; frame-ancestors 'none'; object-src 'none';" always;
+            '';
+          };
+          image = file "image/svg+xml";
+        in
+        {
+          # The number is the time of the last change in the database.
+          "~ ^/auth/v1/theme/[^/]+/[0-9]+$" = file "text/css" ./look/theme.css;
+          # The first is also the icon in the browser's tab.
+          "= /auth/v1/assets/rauthy_light.svg" = image look.onDark;
+          "= /auth/v1/assets/rauthy_dark.svg" = image look.onLight;
+        }
+        // lib.mapAttrs' (
+          client: path: lib.nameValuePair "= /auth/v1/clients/${client}/logo" (image path)
+        ) look.clients;
 
       renderFor =
         name: instance:
@@ -400,23 +458,25 @@ let
                   error_log stderr crit;
                   access_log syslog:server=unix:/dev/log,nohostname,tag=${deletedTag name} ${deletedTag name} if=${"$"}${deletedTag name};
                 '';
-                locations."/" = {
-                  proxyPass = "http://127.0.0.1:${toString instance.port}";
-                  recommendedProxySettings = false;
-                  extraConfig = ''
-                    proxy_set_header Host $host;
-                    proxy_set_header X-Forwarded-Proto $scheme;
-                    # Rauthy limits, blocks and binds sessions by this address,
-                    # so nothing the client sent may reach it.
-                    proxy_set_header X-Real-IP $remote_addr;
-                    proxy_set_header X-Forwarded-For $remote_addr;
-                    proxy_set_header X-Forwarded-Host "";
-                    proxy_set_header X-Forwarded-Port "";
-                    proxy_set_header X-Forwarded-Server "";
-                    proxy_set_header Forwarded "";
-                    # The page of events is one long answer.
-                    proxy_buffering off;
-                  '';
+                locations = lib.optionalAttrs (instance.look != null) (lookLocations instance.look) // {
+                  "/" = {
+                    proxyPass = "http://127.0.0.1:${toString instance.port}";
+                    recommendedProxySettings = false;
+                    extraConfig = ''
+                      proxy_set_header Host $host;
+                      proxy_set_header X-Forwarded-Proto $scheme;
+                      # Rauthy limits, blocks and binds sessions by this address,
+                      # so nothing the client sent may reach it.
+                      proxy_set_header X-Real-IP $remote_addr;
+                      proxy_set_header X-Forwarded-For $remote_addr;
+                      proxy_set_header X-Forwarded-Host "";
+                      proxy_set_header X-Forwarded-Port "";
+                      proxy_set_header X-Forwarded-Server "";
+                      proxy_set_header Forwarded "";
+                      # The page of events is one long answer.
+                      proxy_buffering off;
+                    '';
+                  };
                 };
               };
 

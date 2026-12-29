@@ -338,6 +338,16 @@ class Person:
         """Whether the app itself still has this browser signed in."""
         return self.page.goto(f"{at(client)}/me").status == 200
 
+    def shown_at(self, url):
+        """The addresses of colors, tab icon and mark that Rauthy's sign-in page at `url` asks for."""
+        self.page.goto(url)
+        self.page.wait_for_selector(".logo img")
+        return self.page.evaluate("""() => ({
+            colors: document.querySelector('link[rel=stylesheet][href*="/theme/"]').href,
+            icon: document.querySelector('link[rel=icon]').href,
+            mark: document.querySelector('.logo img').src,
+        })""")
+
     def open(self, url):
         answer = self.page.goto(url)
         return [answer.status, self.text()]
