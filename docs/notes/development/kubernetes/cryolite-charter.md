@@ -47,7 +47,7 @@ Numbered assumptions live in `openspec/changes/k3s-nixos-vm-tests/specs/world-as
 | A15 | A Gateway becomes `Programmed` only once an address is assigned to it | verified (Gateway API) |
 | A742 | Flux refuses a branch whose newest commit no listed key has signed | read in Flux's documentation and source; not tried |
 | A743 | k3s applies the files in its manifests directory when the server starts | observed in a trial, 23 December 2026 |
-| A744 | Our binary cache deletes a closure 30 days after its last reference unless it is pinned | read in the cache software's NixOS module |
+| A744 | Our binary cache deletes a closure 14 days after its last push unless it is pinned | set in `modules/nixos/niks3.nix` |
 | A17 | cluster-api-k3s defaults the cloud provider to `external` | verified (read in source) |
 | A18 | Cilium ClusterMesh requires non-overlapping PodCIDRs and a covering native-routing CIDR | verified (Cilium documentation) |
 | A19 | Hetzner Cloud offers no image-upload API | believed (CAPH documentation; not confirmed against the hcloud API reference) |
