@@ -69,11 +69,12 @@ buildNpmPackage (finalAttrs: {
   nativeCheckInputs = [ writableTmpDirAsHomeHook ];
   # Upstream's `npm test`, minus the two session-path tests: their fake pi
   # launcher is a `#!/usr/bin/env node` script, and the build sandbox has no
-  # /usr/bin/env.
+  # /usr/bin/env. The locked tsx calls module.register(), which Node 26
+  # deprecates (DEP0205), and the stderr test takes that warning for output.
   checkPhase = ''
     runHook preCheck
     npm run typecheck
-    node --import tsx --test --test-skip-pattern='session paths? intact' 'test/**/*.test.ts'
+    node --disable-warning=DEP0205 --import tsx --test --test-skip-pattern='session paths? intact' 'test/**/*.test.ts'
     runHook postCheck
   '';
 

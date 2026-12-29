@@ -108,11 +108,6 @@
             package-comin.class = "small";
             package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";
-            package-d2 = {
-              class = "large";
-              reason = packageBuild;
-              measured = false;
-            };
             package-dbt-fusion.class = "small";
             package-deno-fmt.class = "small";
             package-dependency-sources.class = "small";
@@ -369,11 +364,6 @@
             package-comin.class = "medium";
             package-comin-idle-wait.class = "small";
             package-comment-gate.class = "small";
-            package-d2 = {
-              class = "large";
-              reason = packageBuild;
-              measured = false;
-            };
             package-darwin-vm-test.class = "medium";
             package-dbt-fusion.class = "medium";
             package-deno-fmt.class = "small";

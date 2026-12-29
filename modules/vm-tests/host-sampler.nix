@@ -112,7 +112,11 @@
                 r = boots()[-1]
                 assert r["previous"] == old and r["end"] == "unclean" and r["samples"], r
                 assert r["echoAfterSample"] < 5, r
-                assert status()["silent"] is False
+                # The receiver records a boot at once, but writes its status
+                # file once a second.
+                receiver.wait_until_succeeds(
+                    "grep -q '\"silent\": false' /run/host-sampler/sampled.json", timeout=10
+                )
                 receiver.wait_until_succeeds("pgrep -f 'host-sampler-post.*ended without a clean stop'", timeout=10)
 
             with subtest("a clean reboot is recorded clean"):

@@ -1,17 +1,18 @@
-# Multi-architecture container builds using nix2container with pkgsCross
+# Multi-architecture container builds using nix2container
 #
 # Architecture:
-# - pkgsCross for cross-compilation (auto-optimizes to native when host == target)
+# - each image holds the packages nixpkgs builds natively for its architecture,
+#   fetched from cache.nixos.org, so no host compiles for another architecture
 # - nix2container builds JSON manifests with pre-computed layer digests
 # - skopeo pushes via nix: transport, crane creates manifest lists
 #
 # Platform behavior:
-# - x86_64-linux host: x86_64 native, aarch64 cross-compiled
-# - aarch64-linux host: aarch64 native, x86_64 cross-compiled
+# - Linux hosts: either image is assembled on the host; a package of the other
+#   architecture that the cache lacks needs a builder of that architecture
 # - aarch64-darwin host: the x86_64-linux images, built on its remote builders;
 #   push and manifest apps run natively
 #
-# Performance: cross-compilation at native speed (no QEMU), push skips unchanged layers
+# Performance: push skips unchanged layers
 {
   config,
   inputs,
@@ -53,17 +54,18 @@ in
       nix2container = inputs.nix2container.packages.${system}.nix2container;
       skopeo-nix2container = inputs.nix2container.packages.${system}.skopeo-nix2container; # has nix: transport
       mkMultiArchManifest = config.flake.lib.mkMultiArchManifest pkgs;
+      pkgsFor = target: if target == system then pkgs else withSystem target ({ pkgs, ... }: pkgs);
 
-      # Target architectures: system name, pkgsCross instance, OCI arch label
+      # Target architectures: system name, its package set, OCI arch label
       allTargets = {
         x86_64 = {
           system = "x86_64-linux";
-          crossPkgs = pkgs.pkgsCross.gnu64;
+          targetPkgs = pkgsFor "x86_64-linux";
           arch = "amd64";
         };
         aarch64 = {
           system = "aarch64-linux";
-          crossPkgs = pkgs.pkgsCross.aarch64-multiplatform;
+          targetPkgs = pkgsFor "aarch64-linux";
           arch = "arm64";
         };
       };
@@ -74,8 +76,8 @@ in
         target:
         nix2container.buildLayer {
           deps = [
-            target.crossPkgs.bashInteractive
-            target.crossPkgs.coreutils
+            target.targetPkgs.bashInteractive
+            target.targetPkgs.coreutils
           ];
         };
 
@@ -89,8 +91,8 @@ in
           tag ? "latest",
         }:
         let
-          resolvedPackages = map (pkgName: target.crossPkgs.${pkgName}) packages;
-          entrypointPackage = target.crossPkgs.${builtins.head packages};
+          resolvedPackages = map (pkgName: target.targetPkgs.${pkgName}) packages;
+          entrypointPackage = target.targetPkgs.${builtins.head packages};
           baseLayer = mkBaseLayerForTarget target;
           packagePaths = lib.concatMapStringsSep ":" (pkg: "${pkg}/bin") resolvedPackages;
         in
@@ -98,7 +100,7 @@ in
           inherit name tag;
           arch = target.arch;
           layers = [ baseLayer ];
-          copyToRoot = target.crossPkgs.buildEnv {
+          copyToRoot = pkgs.buildEnv {
             # strips /nix/store prefix
             name = "root";
             paths = resolvedPackages;
@@ -108,7 +110,7 @@ in
           config = {
             entrypoint = [ "${entrypointPackage}/bin/${entrypoint}" ];
             Env = [
-              "PATH=${packagePaths}:${target.crossPkgs.coreutils}/bin:${target.crossPkgs.bashInteractive}/bin"
+              "PATH=${packagePaths}:${target.targetPkgs.coreutils}/bin:${target.targetPkgs.bashInteractive}/bin"
             ];
             Labels = {
               "org.opencontainers.image.description" =
@@ -138,8 +140,8 @@ in
         )
       );
 
-      # pkgsCross from darwin pkgs is a darwin-hosted cross toolchain that no
-      # Linux builder can take, so darwin uses the x86_64-linux definitions.
+      # An image is assembled by programs of the host's system, so darwin uses
+      # the x86_64-linux definitions, which a Linux builder can take.
       # Only attribute names are read here; the darwin definitions stay unforced.
       # nix2container's copy apps are passthru of the image, built for the
       # image's system, so they are rebound to darwin's skopeo to run here.

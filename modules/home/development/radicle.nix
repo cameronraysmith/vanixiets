@@ -19,11 +19,6 @@ in
         "--force"
       ];
       nodeEnv.RAD_HOME = radHome;
-      # radicle-node 1.10.3 spins a core on any peer that resets or half-closes
-      # its connection, until the stale-peer reaper drops that peer about two
-      # minutes later. The node therefore runs only on other versions; the fix,
-      # heartwood commit 2f930e3561, is in no release yet.
-      nodeRuns = pkgs.radicle-node.version != "1.10.3";
     in
     {
       sops.secrets.radicle-key.path = "${radHome}/keys/radicle";
@@ -73,7 +68,7 @@ in
       # clean `rad node stop` exits zero and stays stopped. --force clears a
       # control socket left by a node that did not shut down cleanly, which
       # the supervisor's single instance makes safe.
-      launchd.agents.radicle-node = lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && nodeRuns) {
+      launchd.agents.radicle-node = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
         enable = true;
         domain = "user";
         config = {
@@ -88,7 +83,7 @@ in
         };
       };
 
-      systemd.user.services.radicle-node = lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && nodeRuns) {
+      systemd.user.services.radicle-node = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
         Unit = {
           Description = "Radicle node";
           After = [ "sops-nix.service" ];

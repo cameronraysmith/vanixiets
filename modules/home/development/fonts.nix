@@ -8,7 +8,7 @@
         fira-code
         cascadia-code
         monaspace
-        nerd-fonts.monaspace
+        nerd-fonts.monaspice
         inconsolata
         nerd-fonts.inconsolata
       ];

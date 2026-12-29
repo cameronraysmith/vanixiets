@@ -9,14 +9,6 @@ in
       pkgs,
       ...
     }:
-    let
-      # radicle-node 1.10.3 spins a core on any peer that resets or half-closes
-      # its connection, until the stale-peer reaper drops that peer about two
-      # minutes later (fixed by heartwood commit 2f930e3561, in no release yet).
-      # Only the units are dropped: services.radicle stays enabled because it
-      # creates the radicle user that owns the vars key below.
-      nodeRuns = config.services.radicle.package.version != "1.10.3";
-    in
     {
       # Key for radicle node identity
       vanixiets.secrets.radicle = {
@@ -73,8 +65,15 @@ in
         };
       };
 
-      systemd.services.radicle-node.enable = nodeRuns;
-      systemd.services.radicle-httpd.enable = nodeRuns;
+      # The node and its HTTP daemon stay off: they went off because
+      # radicle-node 1.10.3 used a full core after a peer reset a connection.
+      # 1.11.0 repairs that (heartwood commit 2f930e3561), but an update of
+      # nixpkgs starts no service by itself, so a person decides when they run
+      # again. Then these two lines go, and flake.lib.topologyFacts declares
+      # radicle instead of topologyNotStarted. services.radicle stays enabled
+      # because it creates the radicle user that owns the vars key above.
+      systemd.services.radicle-node.enable = false;
+      systemd.services.radicle-httpd.enable = false;
     };
 
   flake.secretRotation.secrets."vars:radicle" = {

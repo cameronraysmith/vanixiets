@@ -411,6 +411,7 @@ let
                     proxy_set_header X-Forwarded-For $remote_addr;
                     proxy_set_header X-Forwarded-Host "";
                     proxy_set_header X-Forwarded-Port "";
+                    proxy_set_header X-Forwarded-Server "";
                     proxy_set_header Forwarded "";
                     # The page of events is one long answer.
                     proxy_buffering off;

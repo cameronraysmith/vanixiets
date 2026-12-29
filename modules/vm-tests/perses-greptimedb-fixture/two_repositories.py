@@ -1,0 +1,151 @@
+# The delivery view with the builds of two repositories, whose pull requests
+# go through one merge queue and share numbers and check names. The rows lie
+# in the day before BASE. They are written after the cases of delivery.py,
+# whose rows of the three days after BASE they leave as they are.
+
+O = "sciexp/orbifold"
+
+
+def two_repositories_fixture(base):
+    """The SQL statements writing the second repository's rows, as collector.
+
+    - orbifold's 5001 merges at -18, and vanixiets merges its own 5001 at 5.5;
+    - orbifold queues a 5009 three minutes before the batch of vanixiets' 5009
+      is formed, and never merges it;
+    - checks.a fails in both and later passes in orbifold alone;
+    - after orbifold's merge, omega converges on a vanixiets merge, and no
+      deployment record names an orbifold commit;
+    - no build carries a commit of 5011 or its batch; psi converges on its
+      merge commit.
+    """
+
+    def insert(table, columns, rows):
+        def cell(column, v):
+            if column == "ts" or column.endswith("_at"):
+                return f"to_timestamp({base + round(v * 3600)})"
+            return "NULL" if v is None else str(v) if isinstance(v, int) else f"'{v}'"
+
+        names = columns.split()
+        values = ", ".join("(" + ", ".join(map(cell, names, row)) + ")" for row in rows)
+        return f'INSERT INTO "{table}" (' + ", ".join(f'"{name}"' for name in names) + f") VALUES {values}"
+
+    return [
+        insert(
+            "ci_build",
+            "build_id project commit_sha branch pr_number merged_pr_number status created_at started_at finished_at",
+            [
+                (205, O, "o5009", "pr/5009", 5009, None, "succeeded", -21, -20.9, -20.8),
+                (201, O, "o5001", "main", 5001, 5001, "failed", -20, -19.9, -19.5),
+                (202, O, "b801", "gitea-mq/batch/801", None, None, "succeeded", -18.8, -18.7, -18.5),
+                (204, O, "O801", "main", None, 5001, "succeeded", -17.9, -17.8, -17),
+                (203, V, "v5009", "main", None, 5009, "failed", -16, -15.9, -15.5),
+                (206, V, "b802", "gitea-mq/batch/802", None, None, "succeeded", -14.8, -14.7, -14.5),
+            ],
+        ),
+        insert(
+            "ci_attribute",
+            "build_id project commit_sha attr status finished_at",
+            [
+                (201, O, "o5001", "checks.a", "failed", -19.5),
+                (204, O, "O801", "checks.a", "succeeded", -17),
+                (203, V, "v5009", "checks.a", "failed", -15.5),
+            ],
+        ),
+        insert(
+            "mq_event",
+            "pr msg head batch reason ts",
+            [
+                (5001, "enqueued PR", "o5001", None, None, -19),
+                (5001, "pr batched", None, 801, None, -18.9),
+                (5001, "pr dequeued", None, 801, "merged", -18),
+                (5009, "enqueued PR", "v5009", None, None, -15),
+                (5009, "enqueued PR", "o5009", None, None, -14.95),
+                (5009, "pr batched", None, 802, None, -14.9),
+                (5009, "pr dequeued", None, 802, "merged", -14),
+                (5011, "enqueued PR", "n5011", None, None, -6 - 50 / 60),
+                (5011, "pr batched", None, 803, None, -6 - 49 / 60),
+                (5011, "pr dequeued", None, 803, "merged", -6),
+            ],
+        ),
+        insert(
+            "batch_event",
+            "batch msg sha ts",
+            [
+                (801, "batch formed", None, -18.9),
+                (801, "batch built", "b801", -18.5),
+                (801, "batch landed", "O801", -18),
+                (802, "batch formed", None, -14.9),
+                (802, "batch built", "b802", -14.5),
+                (802, "batch landed", "V802", -14),
+                (803, "batch formed", None, -6 - 49 / 60),
+                (803, "batch landed", "N803", -6),
+            ],
+        ),
+        insert(
+            "deploy_record",
+            "host kind closure commit ts",
+            [("omega", "converged", "cO1", "V802", -13), ("psi", "converged", "cP1", "N803", -5)],
+        ),
+    ]
+
+
+def two_repositories_link(base):
+    """A record that omega converged on orbifold's merge commit."""
+    return f"""INSERT INTO "deploy_record" ("host", "kind", "closure", "commit", "ts") VALUES ('omega', 'converged', 'cO2', 'O801', to_timestamp({base - 12 * 3600}))"""
+
+
+# The range of each query, in hours after BASE, and its rows in the encoding
+# of delivery-expected.json. In the day before BASE omega deploys vanixiets'
+# 5009 after 1 hour, and nu, alpha and beta after 20.2, 23 and 24. The merge
+# of 5011 reaches psi after 1 hour. The table's range also holds the first
+# day's merges up to 6.
+TWO_REPOSITORIES_EXPECTED = {
+    "recent-changes/0": (
+        (-24, 6),
+        [
+            [{"at": 5.5}, 0, "vanixiets #5001", {"ny": 1}, {"ny": 3}, {"ny": 5.5}, "L701", {"ny": 6.2}, {"ny": 10}, 3, {"to": "ms"}],
+            [{"at": 5.5}, 0, "vanixiets #5002", {"ny": 1.5}, {"ny": 3.1}, {"ny": 5.5}, "L701", {"ny": 6.2}, {"ny": 10}, 3, {"to": "ms"}],
+            [{"at": -6}, 0, "#5011", "not recorded", {"ny": -6.8333333}, {"ny": -6}, "N803", {"ny": -5}, {"ny": -5}, 1, {"to": "ms"}],
+            [{"at": -14}, 0, "vanixiets #5009", {"ny": -16}, {"ny": -15}, {"ny": -14}, "V802", {"ny": -13}, {"ny": 10}, 4, {"to": "ms"}],
+            [{"at": -18}, 0, "orbifold #5001", {"ny": -20}, {"ny": -19}, {"ny": -18}, "O801", "not recorded", "not recorded", None, {"to": "ms"}],
+        ],
+    ),
+    "failing-checks/0": (
+        (-24, 0),
+        [
+            [0, "checks.a", "vanixiets", "failed", 1, {"ny": -15.5}, "no", {"to": "ms"}],
+            [0, "checks.a", "orbifold", "failed", 1, {"ny": -19.5}, "yes", {"to": "ms"}],
+        ],
+    ),
+    "lead-build-to-land/1": ((-24, 0), [[{"day": -1}, 2.0]]),
+    "lead-enqueue-to-land/0": ((-24, 0), [[{"day": -1}, 60.0]]),
+    "merge-queue-wait/0": ((-24, 0), [[{"day": -1}, 6.0]]),
+    "requeues/0": ((-24, 0), [[{"day": -1}, 0]]),
+    "lead-land-to-deploy/0": ((-24, 0), [[{"day": -1}, 20.2]]),
+    "lead-land-to-converged/0": ((-24, 0), [[{"day": -1}, 1.0]]),
+    "tile-build/0": ((-16, 0), [[{"to": "ms"}, 7200.0]]),
+    "tile-deploy/0": ((-24, 0), [[{"to": "ms"}, 72720.0]]),
+}
+# Hours in which only orbifold's 5001 merged: its deployment is unknown, not
+# missing.
+UNLINKED_HOURS = (-24, -16)
+
+TWO_REPOSITORIES_MUTANTS = {
+    "firstBuildByNumber": ("recent-changes/0", ' AND b."project" = p."project"', ""),
+    "queuedByNumber": ("recent-changes/0", ' AND e."project" = p."project"', ""),
+    "deployedByNumber": ("recent-changes/0", ' AND h."project" = p."project"', ""),
+    "deployedByAnyMerge": ("recent-changes/0", '(l."project" = p."project" OR ', "(true OR "),
+    "ownBatchLeftOut": ("recent-changes/0", ' OR l."batch" = p."batch"', ""),
+    "unlinkedNotYet": ("recent-changes/0", "THEN 'not recorded' ELSE", "THEN 'not yet' ELSE"),
+    "checksOfBoth": ("failing-checks/0", 'PARTITION BY a."project", a."attr"', 'PARTITION BY a."attr"'),
+    "checkByName": ("failing-checks/0", ' AND m."project" = f."project"', ""),
+    "leadByNumber": ("lead-build-to-land/1", ' AND b."project" = p."project"', ""),
+    "enqueueByNumber": ("lead-enqueue-to-land/0", ' AND e."project" = p."project"', ""),
+    "waitByNumber": ("merge-queue-wait/0", ' AND e."project" = b."project"', ""),
+    "requeuedByNumber": ("requeues/0", 'DESC), \'\') AS "project"', 'DESC), \'\') = \'\' AS "project"'),
+    "deployLeadAnyMerge": ("lead-land-to-deploy/0", '(l."project" = p."project" OR ', "(true OR "),
+    "convergedAnyMerge": ("lead-land-to-converged/0", '(l."project" = p."project" OR ', "(true OR "),
+    "tileBuildByNumber": ("tile-build/0", ' AND b."project" = p."project"', ""),
+    "tileDeployAnyMerge": ("tile-deploy/0", '(l."project" = p."project" OR ', "(true OR "),
+    "tileOwnBatchLeftOut": ("tile-deploy/0", ' OR l."batch" = p."batch"', ""),
+}

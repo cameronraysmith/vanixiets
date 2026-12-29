@@ -79,9 +79,15 @@ let
     # root (compromised eMudhra intermediates, upstream #11203). The version floor
     # has no effect here: nixpkgs certifi serves nixpkgs cacert's bundle, and
     # omnigent prefers the OpenSSL default bundle over certifi in any case.
+    #
+    # python-dateutil<3: omnigent uses only dateutil.rrule, private parts
+    # included. What it calls there works the same in 4.0, except that
+    # rrulestr ignores an unknown part that begins with X- instead of refusing
+    # the rule.
     pythonRelaxDeps = [
       "certifi"
       "openai"
+      "python-dateutil"
       "websockets"
     ];
     # omnigent imports openai-agents only inside its OpenAI Agents SDK

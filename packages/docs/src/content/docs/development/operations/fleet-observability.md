@@ -75,6 +75,15 @@ The views are in the project `fleet`:
     That is `unknown` when no such build in the range ran the check.
   - "CI evaluation memory and time" shows the iets evaluator, with a line at nixbot's 20 GiB throttle level.
 
+  The page keeps the pull requests and the checks of two repositories apart, also where they share a number or a name.
+  The repository of a merge is that of the commits built for its batch, or else that of the head queued last under its number.
+  A batch holds pull requests of one repository.
+
+  The deployment records name commits of the repository that the servers follow.
+  That can be the public copy of a repository where the pull requests are merged.
+  The store does not hold which merge a commit of the copy came from, so the deployment of those merges reads `not recorded`.
+  The panels on the time from merge to deployment leave them out.
+
   A day without an event has the value 0 in a chart that counts, and no bar in the others.
   A table or tile with nothing to show says so, and says `unknown` when its source holds no row in the range.
 
@@ -103,6 +112,10 @@ The views are in the project `fleet`:
     No program writes such rows yet, so a deployment without an alert counts under "No data".
   - "comin status" shows the last steps of comin, the program that takes releases on each server.
     A fetch reads as succeeded even when the branch comin follows no longer exists; only `ConvergenceBehind` shows that.
+
+  A release can leave a server's system unchanged.
+  The server then activates nothing and records only that it converged on the release.
+  It counts as running that release, and "Since" is earlier than the release.
 
   Before anything was recorded, the numbers and tables say `unknown`, or "No data" where they list deployments.
   The view is static, so the servers are written in its queries, and the description of "Servers" names the hosts of the plan that take no releases yet.

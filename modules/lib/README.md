@@ -216,6 +216,13 @@ The rule that tells a build from an unpacking is in `pkgs/by-name/would-build/RE
 
 A bump whose diff calls for no further check deploys like any other change, and a host that misbehaves after it rolls back to its previous generation.
 
+A package of nixpkgs that has already failed on Hydra most likely fails here too.
+Read its result before the first build of a `nixpkgs` bump, at `https://hydra.nixos.org/job/nixpkgs/trunk/<attribute>.<system>`.
+Check its date too: a result from before the change that matters, such as a new compiler, says nothing about the bump.
+"Failed" means that the package's own build breaks: repair it, or take the repair from upstream, in a commit before the one that changes the lock.
+"Dependency failed" means that Hydra did not try the package, because something it needs failed: repair that one instead.
+In neither case does waiting for the cache help.
+
 A bump of the `iets` flake input is merged on nixbot's checks like any other input.
 nixbot evaluates a pull request with the iets in magnetite's deployed configuration, not the one the pull request brings, so the merge changes no host's evaluator.
 The new iets starts evaluating by three routes:
