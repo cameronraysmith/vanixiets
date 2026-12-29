@@ -1,7 +1,9 @@
-# Records what the kernel does while memory is reclaimed. It writes only once
-# most attempts have freed nothing for two seconds, keeps at most five files of
-# about 4 MB in /var/lib/reclaim-recorder, one an hour, and then ends. Files
-# with the verdict "other" are counted apart, at most five more.
+# Records what the kernel does while memory is reclaimed, in files of up to
+# about 4 MB in /var/lib/reclaim-recorder. When most attempts have freed
+# nothing for 5 seconds, it writes unfinished-*.txt, and again every 10 seconds.
+# A host that never recovers leaves its last one. Once the state is over,
+# capture-*.txt replaces it, or other-*.txt with the verdict "other", at most
+# one an hour. It keeps the newest five of each kind.
 {
   flake.modules.nixos.reclaim-recorder =
     { lib, pkgs, ... }:
