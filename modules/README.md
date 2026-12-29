@@ -129,6 +129,9 @@ Where a host runs both, the host joins them: ironstar's description gives its cl
 The host must leave `force_mfa` in `registration` as it is: ironstar takes `mfa` in a token for a passkey, which holds only while the server admits nobody to this client without one.
 `checks.x86_64-linux.ironstar-instances` evaluates such a host.
 
+`machines/nixos/magnetite/totum-stage.nix` is a stage in one file, for an app that has only made-up data here and therefore no nightly copy.
+What it shares with ironstar's stage is in `lib/stages.nix`: confinement, connection rules, the timer that follows the build and the virtual host.
+
 ## Where order is written
 
 Most definitions merge without an order that matters; where order matters it is written in one place:

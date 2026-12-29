@@ -204,7 +204,10 @@ A line written before `kind` existed is an activation. Readers take the newest l
 
 Every virtual host that nginx serves with a certificate has an entry in `flake.fleet.webServices` (`lib/web-services.nix`), whose `reach` has no default.
 The word covers what nginx serves with a certificate and nothing else: a virtual host without one, or another program's port, is outside it.
-`everyone` changes nothing in nginx.
+`everyone` changes nothing in the service's virtual host.
+
+`base-web-reach` also makes every nginx of the fleet answer with `Content-Security-Policy: frame-ancestors 'self'`, so that no page of another origin can show a service in a frame and have a signed-in person click there unseen.
+A service that sends `frame-ancestors` or `X-Frame-Options: DENY` itself keeps its own answer.
 `mesh` makes `flake.modules.nixos.base-web-reach` (`nixos/web-reach.nix`), which every NixOS host imports, write the refusal into the virtual host, ahead of every location; the service's module writes only its locations.
 
 `publicRequests` in the entry lists the requests a `mesh` service answers from everywhere, each a method and a path that must match exactly as the client wrote them, because nginx forwards the client's own spelling of the path.
@@ -228,6 +231,7 @@ A reload soon after turning the private network on can still be refused, because
 The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligations`) fails a host's machine check when any of these is true:
 - a virtual host with a certificate has no entry;
 - a mesh service's virtual host lacks the refusal, or nginx the list of who is outside;
+- nginx lacks the frame policy;
 - another virtual host that does not refuse strangers proxies to a mesh service's backend.
 
 While a `mesh` service exists, cinnabar's `web-reach-probe` asks each one every minute by its server's public IPv4 and IPv6 addresses and by the mesh, and compares its public record with the server's addresses.

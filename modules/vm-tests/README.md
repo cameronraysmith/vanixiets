@@ -42,6 +42,7 @@ nix build .#vmTests.x86_64-linux.rauthy-backup-restore        # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ironstar                     # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.totum-stage                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
@@ -386,6 +387,8 @@ It establishes that the member gets the service, and that the stranger gets the 
 - on an open service's HTTP/2 connection.
 
 The ACME challenge on port 80 stays open to the stranger, and a connection he sends on the public side with a source address from the mesh's range gets no answer.
+Every location of `mq.`, `nixbot.`, `obs.` and `omni.scientistexperience.net`, taken from magnetite's configuration with a stub behind it, answers with the frame policy, and so do nginx's own error pages; two weakened copies of the configuration lose it.
+A stub stands in for the services, so the test does not show how their pages behave with the policy.
 The test also establishes that `web-reach-probe` tells the refusing service from the open one and finds a public record that names another server.
 Run it before merging a change to `nixos/web-reach.nix`, to `pkgs/by-name/web-reach-probe`, or to how nixpkgs renders nginx virtual hosts.
 It stands a second VLAN in for the mesh, so it establishes nothing about tincr, real certificates, or how a Mac or a phone resolves the name.
@@ -421,6 +424,12 @@ It establishes that:
 Run it before merging a change to `nixos/gitea.nix` or `nixos/kanidm.nix`, or a new Gitea or Kanidm.
 The test signs in with the account's password instead of GitHub, and the container makes the secrets itself.
 It therefore establishes nothing about GitHub, passkeys, public certificates or how the secrets reach the host.
+
+### `totum-stage`
+
+`totum-stage`, a medium test not yet measured, runs three systemd-nspawn containers: `flake.modules.nixos.totum-stage` with a stand-in for totum, cinnabar's address and another member's.
+What it establishes: the header of `modules/vm-tests/totum-stage.nix`.
+Run it before merging a change to `machines/nixos/magnetite/totum-stage.nix` or `lib/stages.nix`, which ironstar's stage uses too.
 
 ### `alert-rule-sql`
 

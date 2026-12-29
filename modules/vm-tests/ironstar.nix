@@ -146,9 +146,11 @@
                   environment = "staging";
                 };
               };
-              services.opentelemetry-collector.settings.receivers = {
-                "otlp/mesh".protocols.http.endpoint = lib.mkForce "127.0.0.1:4319";
-                "otlp/mesh-tincr".protocols.http.endpoint = lib.mkForce "127.0.0.1:4320";
+              services.opentelemetry-collector.settings = {
+                receivers."otlp/mesh".protocols.http.endpoint = lib.mkForce "127.0.0.1:4319";
+                receivers."otlp/mesh-tincr".protocols.http.endpoint = lib.mkForce "127.0.0.1:4320";
+                # Without `forward`, which the collector's half for the host itself feeds.
+                service.pipelines."metrics/ingress".receivers = lib.mkForce [ "otlp/mesh" ];
               };
               vanixiets.ironstar = {
                 example = {
@@ -390,12 +392,13 @@
 
 
             def telemetry_arrives(build: str) -> None:
-                """In the store's database for apps, each with app, environment and build."""
+                """In the store's database for apps, each with app, environment, build and start."""
                 version = build.removeprefix("/nix/store/").split("-")[0]
+                start = server.succeed("systemctl show -P InvocationID ironstar-trial").strip()
                 for signal in ("traces", "metrics"):
                     server.wait_until_succeeds(
                         f"grep '^/v1/otlp/v1/{signal} app ' /var/lib/stored | grep -F 'service.name'"
-                        f" | grep -F 'deployment.environment.name' | grep -wF staging | grep -F {version}",
+                        f" | grep -F 'deployment.environment.name' | grep -wF staging | grep -F {version} | grep -F {start}",
                         timeout=60,
                     )
 

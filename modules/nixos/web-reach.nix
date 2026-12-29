@@ -17,6 +17,9 @@
 # free text, which the check requires, because an earlier `return` would
 # answer a stranger. A request nginx cannot read gets nginx's own error page
 # and never reaches the service.
+#
+# The same module writes framePolicy into nginx on every host, for services of
+# either reach.
 { config, lib, ... }:
 let
   inherit (config.flake.lib) mesh meshWebServices webServices;
@@ -59,6 +62,22 @@ let
       default 1;
       ${mesh.prefixOf mesh.instance} 0;
     }
+  '';
+
+  # Every response refuses to be framed by another origin, nginx's own error
+  # pages included. A service that sends `frame-ancestors`, or an
+  # `X-Frame-Options: DENY`, which browsers ignore beside `frame-ancestors`,
+  # keeps its own answer; any other policy it sends applies beside this one.
+  # `merge` keeps the header where a server or location has an add_header of
+  # its own, which would otherwise drop it.
+  framePolicy = ''
+    map "$sent_http_x_frame_options;$sent_http_content_security_policy" $vanixiets_frame_policy {
+      default "frame-ancestors 'self'";
+      "~*^deny;" "";
+      "~*[;,]\s*frame-ancestors([\s;,]|$)" "";
+    }
+    add_header Content-Security-Policy $vanixiets_frame_policy always;
+    add_header_inherit merge;
   '';
 
   # The local or remote server a proxy target names, without scheme and path,
@@ -116,6 +135,9 @@ let
       meshNames = lib.filter isMesh (lib.attrNames services);
     in
     lib.optional (
+      !lib.hasInfix framePolicy httpConfig
+    ) "nginx's configuration lets pages of other origins show its services in a frame"
+    ++ lib.optional (
       meshNames != [ ] && !lib.hasInfix outsideMesh httpConfig
     ) "nginx's configuration does not say which connections come from outside the mesh"
     ++ lib.concatMap (
@@ -146,6 +168,7 @@ in
 {
   flake.lib.webReach = {
     inherit
+      framePolicy
       guardFor
       outsideMesh
       problems
@@ -180,8 +203,8 @@ in
         description = "The virtual hosts that refuse connections from outside the mesh, each with its publicRequests. Only a runtime test sets it; a service is declared in flake.fleet.webServices.";
       };
 
-      config.services.nginx = lib.mkIf (meshOnly != { }) {
-        appendHttpConfig = outsideMesh;
+      config.services.nginx = {
+        appendHttpConfig = framePolicy + lib.optionalString (meshOnly != { }) outsideMesh;
         virtualHosts = lib.mapAttrs (name: publicRequests: {
           enableACME = true;
           forceSSL = !config.services.nginx.virtualHosts.${name}.onlySSL;

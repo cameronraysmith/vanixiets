@@ -77,7 +77,6 @@ let
           // lib.optionalAttrs (config.collector != null) {
             OTEL_EXPORTER_OTLP_ENDPOINT = config.collector;
             OTEL_SERVICE_NAME = "ironstar";
-            OTEL_RESOURCE_ATTRIBUTES = "service.instance.id=${place.name}";
           }
           // lib.optionalAttrs signsIn (
             {
@@ -166,7 +165,7 @@ let
                 null
               else
                 {
-                  name = config.signIn.client;
+                  name = if config.madeUpData then "ironstar (staging)" else "ironstar";
                   client_uri = address;
                   confidential = true;
                   redirect_uris = [ "${address}/callback" ];

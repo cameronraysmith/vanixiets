@@ -217,8 +217,8 @@
     nixhelm.url = "github:farcaller/nixhelm";
     nixhelm.inputs.nixpkgs.follows = "nixpkgs";
 
-    # CI doesn't evaluate it (its manifests need IFD), so the k3d run in
-    # test-cluster.yaml is the only check of its module API after a bump.
+    # CI doesn't evaluate it (its manifests need IFD), so `just k3d integration`
+    # on a workstation is the only check of its module API after a bump.
     easykubenix.url = "github:nixidae/easykubenix";
     easykubenix.flake = false;
 
