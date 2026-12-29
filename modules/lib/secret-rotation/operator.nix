@@ -36,9 +36,9 @@ in
       recipient = "age1pq1myzffmxg58up42699yrmgnryyqe6cpvn3sgsye79ctrrfwe8msxgmd4ce5x8clnwry06qyz0k695a5s9c6d3zdfr2zcwhmr928mhp8dtq4p2hdrnkq797frjpgayt0jpv9nuz9z6hsykp7q96nz3dm05pnr3jw0cyj3dy65k4saknrzyz93g2nkwz3frc3ktx6y9pgrft5m2drcmaj6lqcf85h4t4fwpw74v99tdtq7fszs0xmy4ehchpxte3xuq55x0pqcjgwse9x2n8f5a09g7nz9klwt7uz6rn4mtcn0ggm8wwztch2yhtjpkfvaj274v5rrwzqpudycvzgztuwa4gzj6dys76jyhf7urxpj8wf3ge3lwzj934nylm2cxe2guv7s6w8f7x3q4j46nqajnyhmze5wee5rjkktepdcvhjwyg6yt4vn6jdsz9jvxfyns673484aqdy5sewmz2yu85fpy9yt0ww63eq0s9t6ptqcux3kzd5zvmfm9mug28qd4jnemqqrftf99dl3tpz4krsutjwplatret22hhcup37lxdcgc50kn9qc7ewuwvjcfuchc8jprqjaq2mrudsnaza6v09e8ycg3glw9xx6c0wee4et8cw7eyzqyvafdx4rs0422v6u9q3v448l3fyl6wqng55dzg2jj9u8efaapzmv0d289ajc59q4jhd0pt6lwdx4ss39eh2665eyq7kpjfhy34nqr5d3n875sfgnxvzw6x8099ql09r8wfs6aec3ggn6ynjg5sal2mzxmcug5ac3vhr06wvee9whsy7j7spekc8ac3yy5skd8watv2wa9k45n7hyzhle9jlg42qwhkl93m4r6dnfzr4vtes0q549ufnytwe6v8dy40zern5mvws8q7py6ha709zqehnlz4kxgcs3ynxam03szv6eptv68nk4vj4mg2x39ak6t3mr6xqt62zc2gdgcny3s23sfmksckqxe3xq3nywp5kkz2epk0dmxuha4zvqaprmfk9jf9kdflfvznn08sunxcvwy63d0ev9zzst9g5fthrzzrg2k4w9hzpfagqayfkmg80fgyscpu7qhhgq6xdf8awk5p6njyvynwcdy8ucyhzmg7u3f3vvpjhdkzy9xhpj2se6ndgg35zzcyv2c4gvdgfce5n43n6vhr9zn3fzh4vv0yxjvtlqp9pvfxr7zff7uesu7v224wyd62h4psarjkv8q22gca632swfqketny2tw5m7dsk0syly4nte5hvhcrmkgdjcwdx3gpyfun93yssn5s0tmcmx23s63cqwxvu2grs0kej2he08u4wtqeysjnrtrfwd55rm4k2ea4x66jq9qjp5mz8vzz6kz50zr7u8h5w29v5sz69smr7075lg66w7sd4ahfwpjv30khtqkpwtx6s082544f7aendw5ysrxgfxdp0y4s0rfs9dm45l626mfwmyh9d923lyfzemq0y5upqseyf43pf0tsycrkls99tls948n2688njpelr9ujt9ry7ug9fmfyvlzqfnxtgu6hvxvm9srxsvgww3n2uv0p37xh452s7ck5yjg2cmrssqp63etz2qgdfshddhrssp37rx5v4gwvy9gc0lgx2vde3cwlzs43pyt5g4zn0n2d6p3wry07jk0q4zpgpcnx9jndep8yryk6e48d94wducre758zwxly0jfjy0rpudve4u8uzhenm86g2v0pzljeqagq2kfvrgqpedn9sep27m5xwrddqypqamej3zddvvthzj77kylpswgwtl8qxysdq9xsjvw2a7pl9yeynue2gm5ed6gz6dq87aeh2hkgp2f65fwlm2rv8dna3d0nhr0n7js8mrkc9k64axj4nhmjv8y6ccy8najfan3xtrhc8ll2f4vc9qgff0mfvv388cu8evl0ytptz72";
       type = "mlkem768-x25519";
       custody = [ "password-manager" ];
-      holder = "GitHub Actions";
+      holder = "local k3d cluster";
       roles = [ "ci" ];
-      description = "The key the local k3d cluster's sops-secrets-operator decrypts with, in a workflow run and on a workstation alike. The identity is an item in crs58's Bitwarden vault and the GitHub Actions secret SOPS_AGE_KEY, a custody the list does not name.";
+      description = "The key the local k3d cluster's sops-secrets-operator decrypts with. The identity is an item in crs58's Bitwarden vault.";
     };
     root-stibnite-32720546 = rootKey "32720546" "stibnite";
     root-pyrite-32720759 = rootKey "32720759" "pyrite";
@@ -191,9 +191,7 @@ in
       };
     in
     {
-      "${shared}#CACHIX_AUTH_TOKEN" = issued "cachix" "third-party-key" // {
-        mirrors = [ "outside:actions-CACHIX_AUTH_TOKEN" ];
-      };
+      "${shared}#CACHIX_AUTH_TOKEN" = issued "cachix" "third-party-key";
       "${shared}#CACHIX_CACHE_NAME" = identifier "cachix";
       "${shared}#GITHUB_TOKEN" = issued "github-cameron" "forge-token" // {
         ends = "unknown";
@@ -244,23 +242,6 @@ in
       "legacy:secrets/test.yaml#test_key" = fixture;
       "legacy:secrets/test.yaml#another_key" = fixture;
 
-      "outside:actions-CACHIX_AUTH_TOKEN" = {
-        select = "GitHub Actions secret CACHIX_AUTH_TOKEN of this repository";
-        origin = "issued";
-        place = "github-cameron";
-        procedure = "reissue-actions";
-        class = "third-party-key";
-        mirrors = [ "${shared}#CACHIX_AUTH_TOKEN" ];
-      };
-      "outside:actions-SOPS_AGE_KEY" = {
-        select = "GitHub Actions secret SOPS_AGE_KEY of this repository: the k3d-local reader's identity";
-        origin = "imported";
-        place = "github-cameron";
-        procedure = "reissue-actions";
-        class = "recipient-key";
-        unlocks = [ "k3d-local" ];
-        mirrors = [ "outside:reader-k3d-local" ];
-      };
       "outside:cloud-environment-SOPS_AGE_KEY" = {
         select = "SOPS_AGE_KEY variable of the Claude Code cloud environment: the claude-sandbox reader's identity";
         origin = "imported";
@@ -271,9 +252,7 @@ in
         mirrors = [ "outside:reader-claude-sandbox" ];
       };
 
-      "outside:reader-k3d-local" = reader "keystore" "k3d-local" // {
-        mirrors = [ "outside:actions-SOPS_AGE_KEY" ];
-      };
+      "outside:reader-k3d-local" = reader "keystore" "k3d-local";
       "outside:reader-root-stibnite-32720546" = reader "yubikey" "root-stibnite-32720546";
       "outside:reader-root-pyrite-32720759" = reader "yubikey" "root-pyrite-32720759";
       "outside:reader-recovery" = reader "keystore" "recovery" // {

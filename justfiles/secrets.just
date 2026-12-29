@@ -40,6 +40,10 @@ validate:
 keys:
     {{ nix_cmd }} run .#key-table -- logs/keys.md
 
+# This repository's Actions secrets (CACHIX_AUTH_TOKEN, FAST_FORWARD_PAT,
+# FLAKE_UPDATER_APP_ID, FLAKE_UPDATER_PRIVATE_KEY, SOPS_AGE_KEY) were deleted at
+# GitHub on purpose. Running this uploads the first again.
+#
 # Update github secrets for repo from environment variables
 [positional-arguments]
 ghsecrets repo=github_repo:

@@ -17,7 +17,8 @@
 #     - Local dev:      SOPS_AGE_KEY exported from the k3d-local identity
 #                       kept in the person's Bitwarden vault
 #     - GHA env:        job-level `env:` block populates SOPS_AGE_KEY from
-#                       repo secrets (.github/workflows/test-cluster.yaml)
+#                       repo secrets (.github/workflows/test-cluster.yaml),
+#                       where it is not set
 #
 # NB: this file intentionally has no top-level `${SOPS_AGE_KEY:?…}`
 # enforcement; k3d-bootstrap-secrets.sh fails fast when the key is absent

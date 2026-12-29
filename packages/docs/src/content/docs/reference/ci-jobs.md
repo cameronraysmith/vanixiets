@@ -299,16 +299,19 @@ See [CI/CD Setup](/about/contributing/ci-cd-setup/#package-pins) for the pin rul
 ## GitHub Actions workflows
 
 Both remaining workflows run on manual dispatch only; no ruleset requires them.
+The repository has none of the secrets they name.
 
 ### Test Cluster (`test-cluster.yaml`)
 
 The `integration` job runs the k3d integration tests on a clean Ubuntu runner (locally `nix develop .#kubernetes -c just k3d integration-ci`).
 It uses per-job content-addressed caching; see [ADR-0016](/development/architecture/adrs/0016-per-job-content-addressed-caching/).
 To force re-execution, dispatch with `force_run: true`.
+It stops before the cluster gets its secrets until `SOPS_AGE_KEY`, the `&k3d-local` identity of `.sops.yaml`, is set as a secret of the repository; the local run takes it from the environment.
 
 ### Container Images (`containers.yaml`)
 
 Discovers the container images from the flake, builds each for every target (locally `nix build .#<container>Container-<target>`), and pushes the manifests when dispatched with `push: true`.
+Without `CACHIX_AUTH_TOKEN` it reads the binary cache and writes nothing to it.
 
 ## Running CI locally
 
