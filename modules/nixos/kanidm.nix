@@ -289,11 +289,9 @@ in
               members = [ ];
               overwriteMembers = false;
             };
+            # Its members see the dashboards and the link cards, and may start
+            # Gitea's sign-in, which opens an account only by its holder's link.
             perses_users = {
-              members = [ ];
-              overwriteMembers = false;
-            };
-            gitea_users = {
               members = [ ];
               overwriteMembers = false;
             };
@@ -385,7 +383,7 @@ in
             # another provider, and Kanidm refuses a request without one. The
             # client secret and the `state` value still protect the exchange.
             allowInsecureClientDisablePkce = true;
-            scopeMaps.gitea_users = [ "openid" ];
+            scopeMaps.perses_users = [ "openid" ];
             basicSecretFile = config.vanixiets.secrets.kanidm-oauth2-gitea.files.secret.path;
           };
 

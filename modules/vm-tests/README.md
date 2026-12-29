@@ -402,7 +402,7 @@ It reaches no GitHub, so it establishes nothing about real deliveries.
 It establishes that:
 - a person reaches an account through Kanidm only after linking the two while signed in;
 - the card on Kanidm's page of applications ends signed in to that account;
-- a person outside `gitea_users` is refused by Kanidm, and a member without a Gitea account gets none;
+- a person outside `perses_users` is refused by Kanidm, and a member without a Gitea account gets none;
 - a token and an SSH key made before the source was added go on working, also while Kanidm is down;
 - a new client secret takes effect at a restart of both services;
 - the secret is absent from every process's arguments and from the journal;

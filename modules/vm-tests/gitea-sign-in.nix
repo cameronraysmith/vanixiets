@@ -360,7 +360,7 @@ in
                         f"| jq -r .output > /root/passwords/{person}"
                     )
                 for person in ("ada", "guest"):
-                    server.succeed(f"kanidm group add-members gitea_users {person}")
+                    server.succeed(f"kanidm group add-members perses_users {person}")
 
             with subtest("before the link, Kanidm opens no account, although the person may sign in"):
                 got = browse("ada", "button")
@@ -385,13 +385,11 @@ in
             with subtest("the card has Gitea's logo, and a click on it ends signed in to that account"):
                 logo = server.succeed("sha256sum ${fleetPkgs.gitea.src}/assets/logo.svg").split()[0]
                 got = browse("ada", "cards")
-                assert got == {
-                    "Gitea": {
-                        "picture": "/ui/images/oauth2/gitea",
-                        "sha256": logo,
-                        "drawn": True,
-                        "goes to": f"{GITEA}/user/oauth2/kanidm",
-                    }
+                assert got["Gitea"] == {
+                    "picture": "/ui/images/oauth2/gitea",
+                    "sha256": logo,
+                    "drawn": True,
+                    "goes to": f"{GITEA}/user/oauth2/kanidm",
                 }, got
                 server.succeed("rm /root/ada.json")
                 got = browse("ada", "card")
@@ -414,17 +412,17 @@ in
                 assert (people(), links()) == ([OWNER], f"{OWNER} kanidm"), (people(), links())
 
             with subtest("the page of applications holds one card for each service, and none for a stranger"):
-                for group in ("matrix_users", "omnigent_users", "perses_users", "gitea_users"):
+                for group in ("matrix_users", "omnigent_users", "perses_users"):
                     server.succeed(f"kanidm group add-members {group} reader")
                 got = browse("reader", "cards")
                 assert {name: card["goes to"] for name, card in got.items()} == CARDS, got
                 assert all(card["drawn"] for card in got.values()), got
                 general = [name for name, card in got.items() if not card["picture"].startswith("/ui/images/")]
                 assert general == ["Merge queue"], got
-                # Of the four groups, the link cards need the one alone.
+                # Of the three groups, Gitea and the link cards need the one alone.
                 server.succeed("kanidm group remove-members perses_users reader", "rm /root/reader.json")
                 hidden = CARDS.keys() - browse("reader", "cards").keys()
-                assert hidden == {"Merge queue", "nixbot", "ntfy", "Observability"}, hidden
+                assert hidden == {"Gitea", "Merge queue", "nixbot", "ntfy", "Observability"}, hidden
                 server.succeed("kanidm group add-members perses_users reader", "rm /root/reader.json")
                 assert browse("stranger", "cards") == {}
 
