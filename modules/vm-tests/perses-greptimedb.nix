@@ -63,9 +63,9 @@
       ...
     }:
     {
-      # Size class: small; modules/vm-tests/README.md records the measured durations.
+      # Size class: medium; modules/vm-tests/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
-        perses-greptimedb.class = "small";
+        perses-greptimedb.class = "medium";
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         perses-greptimedb =
@@ -116,6 +116,19 @@
                 lib.filter (d: lib.elem d.metadata.name queryChecked) provisioned
               )
             );
+            # The delivery view as a server serves it when nixbot builds
+            # orbifold and vanixiets.
+            deliveryOfTwo = builtins.fromJSON (
+              self.lib.persesViewText (
+                self.lib.nixbotBuilds.onlyIn "cameronraysmith/vanixiets" self.lib.fleetConvergence
+                // {
+                  built = {
+                    slug = "sciexp/orbifold";
+                    attrPrefix = "";
+                  };
+                }
+              ) (builtins.readFile (resourcesDir + "/dashboard-delivery.json"))
+            );
             # The rows each delivery query returns over the fixture; a
             # query without an entry, or an entry without a query, fails
             # evaluation.
@@ -142,6 +155,7 @@
                   "never"
                   "new"
                   "other"
+                  "same"
                   "silent"
                   "turn"
                 ];
@@ -315,6 +329,7 @@
               DOMAIN = "${domain}"
               PROMOTE = "${lib.concatStringsSep ";" schema.promotedResourceAttributes}"
               DASHBOARDS = json.loads(${builtins.toJSON (builtins.toJSON dashboards)})
+              DELIVERY_OF_TWO = json.loads(${builtins.toJSON (builtins.toJSON deliveryOfTwo)})
               DEPLOYMENT_SERVERS = json.loads(${builtins.toJSON (builtins.toJSON deploymentServers)})
               DELIVERY_EXPECTED = json.loads(${builtins.toJSON (builtins.toJSON deliveryExpected)})
               # Every fleet dashboard the module provisions, from its resource files.
@@ -681,6 +696,9 @@
               ${builtins.readFile ./perses-greptimedb-fixture/delivery.py}
 
 
+              ${builtins.readFile ./perses-greptimedb-fixture/two_repositories.py}
+
+
               ${builtins.readFile ./perses-greptimedb-fixture/host_deployments.py}
 
 
@@ -702,11 +720,11 @@
                   return json.loads(body)["output"][0]["records"]["rows"]
 
 
-              def queries_of(view):
+              def queries_of(view, dashboards=DASHBOARDS):
                   """The view's SQL queries by <panel>/<index>."""
                   return {
                       f"{panel_name}/{index}": query["spec"]["plugin"]["spec"]["query"]
-                      for panel_name, panel in DASHBOARDS[view]["spec"]["panels"].items()
+                      for panel_name, panel in dashboards[view]["spec"]["panels"].items()
                       for index, query in enumerate(panel["spec"]["queries"])
                       if query["spec"]["plugin"]["kind"] == "GreptimeDBTimeSeriesQuery"
                   }
@@ -955,6 +973,39 @@
                       got = delivery_rows(key, queries[key], first, last)
                       assert rows_equal(got, want), (key, got, want)
                   ok("over hours without a merge or a build of this repository the tables and tiles say so")
+                  for statement in two_repositories_fixture(BASE):
+                      store_sql(statement, "devloop", netrc="collector")
+                  # The view of vanixiets' builds alone gives orbifold's merge
+                  # no first build.
+                  key = "tile-build/0"
+                  only = " WHERE b.\"project\" = 'cameronraysmith/vanixiets') AS k"
+                  assert only in queries[key], queries[key]
+                  got = delivery_rows(key, queries[key], *UNLINKED_HOURS)
+                  assert got[0][1] == -2.0, got
+                  got = delivery_rows(key, queries[key].replace(only, ") AS k"), *UNLINKED_HOURS)
+                  assert got[0][1] != -2.0, f"mutant firstBuildAnyProject accepted: {got}"
+                  queries = queries_of("delivery", {"delivery": DELIVERY_OF_TWO})
+                  both = {}
+                  for key, ((first, last), encoded) in TWO_REPOSITORIES_EXPECTED.items():
+                      both[key] = delivery_expected({key: encoded}, BASE, BASE + last * 3600)[key]
+                      got = delivery_rows(key, queries[key], first, last)
+                      assert rows_equal(got, both[key]), (key, got, both[key])
+                  for name, (key, old, new) in TWO_REPOSITORIES_MUTANTS.items():
+                      assert old in queries[key], f"mutant {name} finds nothing to replace in {key}"
+                      got = delivery_rows(key, queries[key].replace(old, new), *TWO_REPOSITORIES_EXPECTED[key][0])
+                      assert not rows_equal(got, both[key]), f"mutant {name} accepted: {key} returns {got}"
+                      print(f"mutant {name} rejected: {key} returns {got}")
+                  key = "tile-deploy/0"
+                  got = delivery_rows(key, queries[key], *UNLINKED_HOURS)
+                  assert got[0][1] == -1.0, f"a merge whose deployment nothing records reads as {got}"
+                  store_sql(two_repositories_link(BASE), "devloop", netrc="collector")
+                  got = delivery_rows("recent-changes/0", queries["recent-changes/0"], *TWO_REPOSITORIES_EXPECTED["recent-changes/0"][0])
+                  assert got[:4] == both["recent-changes/0"][:4], got
+                  taken = new_york(BASE - 12 * 3600)
+                  assert got[4][7:10] == [taken, taken, 1], got[4]
+                  got = delivery_rows(key, queries[key], *UNLINKED_HOURS)
+                  assert rows_equal(got, [[(BASE + UNLINKED_HOURS[1] * 3600) * 1000, 6 * 3600.0]]), got
+                  ok("two repositories with the same pull request numbers and check names stay apart, and a record that names a merge commit gives its deployment")
 
               with subtest("17: the old address of each renamed view redirects to its new one"):
                   for old, new in MOVED_VIEWS.items():

@@ -288,7 +288,15 @@ in
               is-active) [ ! -e "$r/collector-down" ] ;;
               show)
                 shown=$r/units/''${!#}
-                [ ! -e "$r/back" ] || [ ! -e "$shown.back" ] || shown=$shown.back
+                # A unit with a .back file recovers one second after the health
+                # check first looks at it, however late a busy host starts it.
+                if [ -e "$shown.back" ]; then
+                  if [ -e "$r/back" ]; then
+                    shown=$shown.back
+                  elif mkdir "$r/looked" 2>/dev/null; then
+                    (sleep 1 && touch "$r/back") >/dev/null 2>&1 &
+                  fi
+                fi
                 # @<n>@ stands for the time n seconds ago.
                 while IFS= read -r line; do
                   if [[ $line =~ ^(.*)@([0-9]+)@$ ]]; then
@@ -606,7 +614,6 @@ in
               unit net.target active success 1
               unit anew.service active success $((since + 3000))
               unit slow.service.back active success $((since + 9000))
-              late=$r/back
               judge
               passes
               grep -q 'failed in the switch and work again: a.x2db.socket, net.target, post.service, slow.service; their stop failed and they stopped or started anew since: anew.service, gone.service$' "$r/health.log" || fail "$case" "wrong units: $(cat "$r/health.log")"

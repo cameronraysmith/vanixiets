@@ -93,6 +93,11 @@ in
 
       networking.search = [ ];
 
+      # srvos names Cloudflare's servers here. nginx would ask them only for a
+      # proxy_pass with a variable, and magnetite has none. For one, name
+      # systemd-resolved's 127.0.0.53.
+      services.nginx.resolver.addresses = lib.mkForce [ ];
+
       # Hetzner CX53 with no nested virtualisation, so no /dev/kvm.
       declaredKvm.present = false;
 

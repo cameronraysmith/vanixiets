@@ -4,7 +4,7 @@ sidebar:
   order: 10
 ---
 
-This configuration builds multi-architecture (x86_64-linux and aarch64-linux) container images using nix2container with pkgsCross for cross-compilation.
+This configuration builds multi-architecture (x86_64-linux and aarch64-linux) container images using nix2container.
 
 ## Architecture
 
@@ -13,8 +13,8 @@ The container build system uses a modern Nix-native approach that eliminates the
 **nix2container** builds container images as JSON manifests with pre-computed layer digests instead of traditional tarballs.
 Images can therefore be pushed directly to registries via the nix: transport, without first being loaded into a Docker daemon.
 
-**pkgsCross** provides cross-compilation at native speed.
-An x86_64 host can build aarch64 binaries through cross-compilation rather than emulation, making multi-architecture builds practical on standard CI runners.
+**Native packages** fill each image: fd, ripgrep, bash and coreutils as nixpkgs builds them for the image's architecture.
+They come from cache.nixos.org, so an x86_64 host assembles an aarch64 image without a cross compiler or emulation, which keeps multi-architecture builds practical on standard CI runners.
 
 **skopeo** with nix: transport pushes images directly from the Nix store to container registries without creating intermediate tarballs or loading into Docker.
 
@@ -26,11 +26,11 @@ The containerMatrix flake output provides structured data for CI to discover whi
 
 The system adapts to the host platform:
 
-On x86_64-linux hosts, x86_64 containers build natively while aarch64 containers are cross-compiled.
-On aarch64-linux hosts, aarch64 containers build natively while x86_64 containers are cross-compiled.
+A Linux host assembles the images of both architectures itself, from packages that nixpkgs builds for each.
+A package of the other architecture that the cache lacks needs a builder of that architecture.
 On aarch64-darwin hosts, both architectures build on the fleet's x86_64-linux remote builders (see Darwin hosts below).
 
-CI uses ubuntu-latest (x86_64) runners and builds both architectures through a combination of native and cross-compilation.
+CI uses ubuntu-latest (x86_64) runners and assembles the images of both architectures there.
 
 ## Building containers locally
 
@@ -161,7 +161,7 @@ The workflow consists of three jobs that run sequentially:
 
 **discover** evaluates `nix eval .#containerMatrix` to generate dynamic job matrices without hardcoding container names or architectures in the workflow file.
 
-**build** runs a matrix job for each container × target combination (fd × x86_64, fd × aarch64, rg × x86_64, rg × aarch64, etc) using a single ubuntu-latest runner with pkgsCross for cross-compilation.
+**build** runs a matrix job for each container × target combination (fd × x86_64, fd × aarch64, rg × x86_64, rg × aarch64, etc) using a single ubuntu-latest runner.
 
 **manifest** runs a matrix job for each container to push multi-architecture manifest lists, but only when the push input is true.
 
@@ -186,13 +186,13 @@ No workflow file changes are needed.
 ## Darwin hosts
 
 On aarch64-darwin, the container outputs are the x86_64-linux definitions, exposed under `legacyPackages.aarch64-darwin`.
-The x86_64 image builds natively for x86_64-linux and the aarch64 image cross-compiles through `pkgsCross.aarch64-multiplatform`, so every image derivation has `system = "x86_64-linux"`.
+Both the x86_64 and the aarch64 image are assembled by x86_64-linux programs, so every image derivation has `system = "x86_64-linux"`.
 Nix dispatches those derivations to the fleet's x86_64-linux remote builders, magnetite and pyrite, which the `nix-builders` clan service configures as `grpc://` stores; most of their inputs substitute from the binary cache.
-Defining the images from darwin's own package set would instead produce a darwin-hosted cross toolchain that no Linux builder can build.
+Defining the images from darwin's own package set would instead assemble them with darwin programs, which no Linux builder can run.
 
 The manifest apps (`fdManifest`, `rgManifest`, and their single-arch variants) and each image's `copyToDockerDaemon`, `copyToRegistry`, `copyToPodman`, and `copyTo` apps are darwin derivations, so skopeo and crane run natively while pushing the Linux-built images.
 
-Linux hosts, including CI runners, build containers directly with pkgsCross and need no remote builder.
+Linux hosts, including CI runners, build containers directly and need no remote builder.
 
 ### Running images locally with Colima or OrbStack
 
@@ -220,14 +220,10 @@ Each container includes:
 
 The two-layer strategy optimizes for registry caching since the base layer rarely changes while application layers vary per container.
 
-### Cross-compilation strategy
+### Packages per architecture
 
-The pkgsCross mechanism selects the appropriate cross-compilation toolchain:
-
-- `pkgsCross.gnu64` for x86_64-linux targets
-- `pkgsCross.aarch64-multiplatform` for aarch64-linux targets
-
-When the host system matches the target system, Nix automatically optimizes to native compilation instead of cross-compilation.
+`modules/containers/default.nix` takes the contents of an image from the package set of the image's own architecture, and the tool that joins them (`buildEnv`) from the host's.
+A package added to an image should therefore be in cache.nixos.org for both architectures.
 
 ### Manifest list creation
 

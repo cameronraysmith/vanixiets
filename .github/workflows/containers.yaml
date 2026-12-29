@@ -81,7 +81,7 @@ jobs:
           echo "manifest=$MANIFEST" >> $GITHUB_OUTPUT
 
   # Job 2: Build containers (parallel matrix over container × target)
-  # Uses single ubuntu-latest runner with pkgsCross for all architectures
+  # One ubuntu-latest runner assembles the images of both architectures
   build:
     needs: discover
     runs-on: ubuntu-latest
@@ -105,7 +105,6 @@ jobs:
       - name: Build ${{ matrix.container }} for ${{ matrix.target }}
         run: |
           echo "Building ${{ matrix.container }}Container-${{ matrix.target }}"
-          echo "Using pkgsCross (x86_64 native, aarch64 cross-compiled)"
           nix build ".#${{ matrix.container }}Container-${{ matrix.target }}" -L
 
       - name: Verify architecture metadata
