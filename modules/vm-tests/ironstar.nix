@@ -392,12 +392,13 @@
 
 
             def telemetry_arrives(build: str) -> None:
-                """In the store's database for apps, each with app, environment and build."""
+                """In the store's database for apps, each with app, environment, build and start."""
                 version = build.removeprefix("/nix/store/").split("-")[0]
+                start = server.succeed("systemctl show -P InvocationID ironstar-trial").strip()
                 for signal in ("traces", "metrics"):
                     server.wait_until_succeeds(
                         f"grep '^/v1/otlp/v1/{signal} app ' /var/lib/stored | grep -F 'service.name'"
-                        f" | grep -F 'deployment.environment.name' | grep -wF staging | grep -F {version}",
+                        f" | grep -F 'deployment.environment.name' | grep -wF staging | grep -F {version} | grep -F {start}",
                         timeout=60,
                     )
 

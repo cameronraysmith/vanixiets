@@ -141,7 +141,8 @@ let
       startWithBuild = pkgs.writeShellScript "ironstar-with-build" ''
         program=$(${lib.getExe' pkgs.coreutils "realpath"} "$1") && shift
         build=''${program#/nix/store/}
-        export OTEL_RESOURCE_ATTRIBUTES="$OTEL_RESOURCE_ATTRIBUTES,vanixiets.build=''${build%%-*}"
+        # Totals begin at zero with each start, so each start is an instance.
+        export OTEL_RESOURCE_ATTRIBUTES="service.instance.id=$INVOCATION_ID,vanixiets.build=''${build%%-*}"
         exec "$program" "$@"
       '';
 

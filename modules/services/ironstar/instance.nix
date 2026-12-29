@@ -77,7 +77,6 @@ let
           // lib.optionalAttrs (config.collector != null) {
             OTEL_EXPORTER_OTLP_ENDPOINT = config.collector;
             OTEL_SERVICE_NAME = "ironstar";
-            OTEL_RESOURCE_ATTRIBUTES = "service.instance.id=${place.name}";
           }
           // lib.optionalAttrs signsIn (
             {
