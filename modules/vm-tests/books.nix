@@ -92,7 +92,10 @@ in
                   respond "listed"
                 '';
               };
-              networking.firewall.allowedTCPPorts = [ 443 ];
+              networking.firewall.allowedTCPPorts = [
+                80
+                443
+              ];
             };
             member =
               { pkgs, ... }:
@@ -150,6 +153,13 @@ in
 
             with subtest("a site that is named keeps its own certificate"):
                 assert get("listed.test") == ("200", "listed")
+
+            with subtest("http leads to https and shows nothing itself"):
+                for name in ("listed.test", f"ironstar.{zone}", f"docs.alpha.{zone}"):
+                    out = member.succeed(
+                        f"curl -s -w '%{{http_code}} %{{redirect_url}}' --resolve '{name}:80:{front}' 'http://{name}/chapter.md?a=b'"
+                    )
+                    assert out == f"308 https://{name}/chapter.md?a=b", (name, out)
 
             with subtest("ironstar gets its own name, and its health pages stay inside"):
                 assert get(f"ironstar.{zone}", "/anything") == ("200", f"ironstar.{zone}")
