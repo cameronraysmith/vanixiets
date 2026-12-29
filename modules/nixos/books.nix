@@ -141,30 +141,38 @@ in
             ask http://${upstream}/known
           }
         '';
-        # ironstar's stage. magnetite serves it by its name on the same port.
-        virtualHosts."ironstar.${books.zone}" = {
-          listenAddresses = [ cinnabar.address ];
-          extraConfig = ''
-            tls internal
-            respond /health* 404
-            reverse_proxy ${upstream} {
-              flush_interval -1
-            }
-          '';
-        };
-        # Caddy finds no certificate for a site named docs.*.<zone>, whose
-        # wildcard is not the first label, so this one has no name and takes
-        # what no other site does.
-        virtualHosts."https://" = {
-          listenAddresses = [ cinnabar.address ];
-          extraConfig = ''
-            tls internal {
-              on_demand
-            }
-            respond /known 404
-            reverse_proxy ${upstream}
-          '';
-        };
+        virtualHosts = {
+          # Caddy finds no certificate for a site named docs.*.<zone>, whose
+          # wildcard is not the first label, so this one has no name and takes
+          # what no other site does.
+          "https://" = {
+            listenAddresses = [ cinnabar.address ];
+            extraConfig = ''
+              tls internal {
+                on_demand
+              }
+              respond /known 404
+              reverse_proxy ${upstream}
+            '';
+          };
+        }
+        # The stages. magnetite serves each by its name on the same port.
+        //
+          lib.genAttrs
+            (map (app: "${app}.${books.zone}") [
+              "ironstar"
+              "totum"
+            ])
+            (_: {
+              listenAddresses = [ cinnabar.address ];
+              extraConfig = ''
+                tls internal
+                respond /health* 404
+                reverse_proxy ${upstream} {
+                  flush_interval -1
+                }
+              '';
+            });
       };
     };
 }
