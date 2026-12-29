@@ -4,6 +4,8 @@
 # (exit status, stub calls, stdout) differs from bootstrap-scripts/expected,
 # run directly and through make. The aarch64-darwin check runs the rows that
 # touch no host path under /bin/bash, the bash 3.2 a bare Mac runs them with.
+# scripts/bootstrap.sh is a copy, tested where it comes from; here the rows
+# test only what its callers do before and after it.
 { lib, ... }:
 let
   src = lib.fileset.toSource {
@@ -11,6 +13,7 @@ let
     fileset = lib.fileset.unions [
       ../../Makefile
       ../../scripts/bootstrap
+      ../../scripts/bootstrap.sh
     ];
   };
   dir = ./bootstrap-scripts;
@@ -126,21 +129,6 @@ in
                 rows new "$PWD/mutant-src" "$PWD/mutant" "$PWD/work-mutant" verify-flake-invalid-direnv-absent
                 compare "$PWD/mutant" >findings-mutant
                 expectFailure findings-mutant 'row verify-flake-invalid-direnv-absent: the recording differs from expected/verify-flake-invalid-direnv-absent.rec'
-              ''
-              + lib.optionalString linux ''
-                sed -i 's|releases/download/|releases/latest/download/|' mutant-src/scripts/bootstrap/install-nix.sh
-                rows new "$PWD/mutant-src" "$PWD/mutant-url" "$PWD/work-mutant-url" install-nix-darwin-arm64
-                compare "$PWD/mutant-url" >findings-mutant-url
-                expectFailure findings-mutant-url 'row install-nix-darwin-arm64: the recording differs from expected/install-nix-darwin-arm64.rec'
-
-                cp -r ${src} mutant-path-src
-                chmod -R u+w mutant-path-src
-                sed -i 's|^installer=\$installer_dir/nix-installer$|installer=/tmp/nix-installer|' mutant-path-src/scripts/bootstrap/install-nix.sh
-                ! cmp -s ${src}/scripts/bootstrap/install-nix.sh mutant-path-src/scripts/bootstrap/install-nix.sh \
-                  || fail "the fixed-path mutant changed nothing"
-                rows new "$PWD/mutant-path-src" "$PWD/mutant-path" "$PWD/work-mutant-path" install-nix-hostile-tmp
-                compare "$PWD/mutant-path" >findings-mutant-path
-                expectFailure findings-mutant-path 'row install-nix-hostile-tmp: the recording differs from expected/install-nix-hostile-tmp.rec'
               ''
               + ''
                 touch $out

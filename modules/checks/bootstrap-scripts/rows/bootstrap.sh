@@ -1,20 +1,19 @@
 # shellcheck shell=bash
+nix_there() {
+  stub nix '--version' 0 'nix (Nix) 2.35.4'
+  stub mktemp '-d *' 0 @mktemp
+}
+
 row bootstrap-installed bootstrap any
-stub nix
+nix_there
 stub direnv
 run
 
-row bootstrap-fresh-darwin bootstrap linux
-platform Darwin arm64
-stub mktemp '-d *' 0 @mktemp
-stub curl '*-o *' 0 @installer
-fixture profile
+row bootstrap-installs-direnv bootstrap any
+nix_there
 run
 
-row bootstrap-install-nix-fails bootstrap linux
-platform Linux x86_64
-fixture systemd
+row bootstrap-no-installer bootstrap linux
+platform Linux riscv64
 stub mktemp '-d *' 0 @mktemp
-stub curl '*' 22 ''
-stub sleep
 run

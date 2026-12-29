@@ -1,7 +1,7 @@
 status 1
 --- calls
 nix [--version]
-nix [flake] [--help]
+nix [config] [show] [experimental-features]
 nix [flake] [metadata] [.]
 --- stdout
 

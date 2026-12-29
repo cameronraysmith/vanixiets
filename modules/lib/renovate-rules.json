@@ -42,14 +42,6 @@
       "currentValueTemplate": "{{#if (equals depName 'srid/agency')}}master{{else}}main{{/if}}"
     },
     {
-      "description": "The Nix installer the bootstrap scripts use.",
-      "customType": "regex",
-      "managerFilePatterns": ["scripts/bootstrap/nix-installer-version"],
-      "matchStrings": ["(?<currentValue>[0-9.]+)"],
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "NixOS/nix-installer"
-    },
-    {
       "description": "Radicle Desktop on macOS: the custom datasource radicle-desktop names the newest version. An update changes only the version, and the build fails until the hash is changed by hand.",
       "customType": "regex",
       "managerFilePatterns": ["pkgs/by-name/radicle-desktop/srcs.json"],

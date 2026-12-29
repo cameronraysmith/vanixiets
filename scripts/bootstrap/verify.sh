@@ -19,12 +19,13 @@ else
 fi
 
 printf "\nChecking nix flakes support: "
-if nix flake --help >/dev/null 2>&1; then
-  printf "● flakes enabled\n"
-else
-  printf "⊘ flakes not enabled\n"
-  exit 1
-fi
+case " $(nix config show experimental-features 2>/dev/null || true) " in
+  *" flakes "*) printf "● flakes enabled\n" ;;
+  *)
+    printf "⊘ flakes not enabled\n"
+    exit 1
+    ;;
+esac
 
 printf "\nChecking direnv installation: "
 if command -v direnv >/dev/null 2>&1; then

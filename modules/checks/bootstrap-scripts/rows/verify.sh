@@ -1,6 +1,11 @@
 # shellcheck shell=bash
-nix_ok() {
+nix_version() {
   stub nix '--version' 0 'nix (Nix) 2.35.4'
+}
+
+nix_ok() {
+  nix_version
+  stub nix 'config show experimental-features' 0 'fetch-tree flakes nix-command'
   stub nix 'eval --raw --impure --expr builtins.currentSystem' 0 'x86_64-linux'
 }
 
@@ -12,8 +17,8 @@ stub nix '--version' 4 ''
 run
 
 row verify-flakes-disabled verify any
-nix_ok
-stub nix 'flake --help' 1 ''
+nix_version
+stub nix 'config show experimental-features' 0 'nix-command'
 run
 
 row verify-flake-invalid-direnv-absent verify any

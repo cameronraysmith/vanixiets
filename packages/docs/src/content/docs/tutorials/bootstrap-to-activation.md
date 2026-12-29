@@ -127,12 +127,10 @@ make bootstrap
 
 This command:
 
-1. Checks if Nix is installed, installs it via the Determinate Systems installer if not
-2. Installs direnv for automatic development shell activation
-3. Configures your shell to use direnv
+1. Runs `bash scripts/bootstrap.sh`, which installs Nix with the installer of the NixOS project where there is no Nix yet
+2. Installs direnv for automatic development shell activation, and adds its line to the start file of your shell
 
-**Why the Determinate Systems installer?**
-It provides a cleaner installation with better macOS integration than the official installer, particularly for multi-user setups and Apple Silicon Macs.
+Where that file is kept by something else, home-manager for example, the script prints the line instead.
 
 **Why direnv?**
 When you enter a directory with a `.envrc` file, direnv automatically activates the appropriate environment.
