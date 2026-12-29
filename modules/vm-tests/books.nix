@@ -4,7 +4,7 @@
 { config, lib, ... }:
 let
   inherit (config.flake.lib) books mesh;
-  inherit (config.flake.modules.nixos) books-front;
+  inherit (config.flake.modules.nixos) base-web-reach books-front;
   serving = config.flake.modules.nixos.books;
   addressOf = mesh.addressOf mesh.instance;
   onMesh = name: {
@@ -65,12 +65,17 @@ in
           containers = {
             magnetite = {
               imports = [
+                base-web-reach
                 serving
                 (onMesh "magnetite")
               ];
+              # The host's name would bring magnetite's mesh services, which
+              # need certificates.
+              vanixiets.webReach.meshOnly = { };
               networking.firewall.allowedTCPPorts = [ books.port ];
-              # Stands in for ironstar's own server on the same port.
+              # Stands in for the apps' own servers on the same port.
               services.nginx.virtualHosts."ironstar.${books.zone}" = {
+                serverAliases = [ "totum.${books.zone}" ];
                 listen = [
                   {
                     addr = "[::]";
@@ -164,10 +169,11 @@ in
                     )
                     assert out == f"308 https://{name}/chapter.md?a=b", (name, out)
 
-            with subtest("ironstar gets its own name, and its health pages stay inside"):
-                assert get(f"ironstar.{zone}", "/anything") == ("200", f"ironstar.{zone}")
-                for path in ("/health", "/health/ready", "/health/live"):
-                    assert get(f"ironstar.{zone}", path) == ("404", ""), path
+            with subtest("a stage gets its own name, and its health pages stay inside"):
+                for app in ("ironstar", "totum"):
+                    assert get(f"{app}.{zone}", "/anything") == ("200", f"{app}.{zone}")
+                    for path in ("/health", "/health/ready", "/health/live"):
+                        assert get(f"{app}.{zone}", path) == ("404", ""), (app, path)
 
             with subtest("a link inside a book is refused"):
                 for path in ("/file-link.html", "/folder-link/", "/folder-link/index.html"):
@@ -201,7 +207,7 @@ in
                     assert get(name)[0] == "000", name
                 made = cinnabar.succeed(f"ls {certificates}").split()
                 assert sorted(made) == sorted(
-                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"portal.{zone}", f"ironstar.{zone}", "listed.test"]
+                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"portal.{zone}", f"ironstar.{zone}", f"totum.{zone}", "listed.test"]
                 ), made
 
             with subtest("Caddy's question to magnetite is not passed on for a reader"):

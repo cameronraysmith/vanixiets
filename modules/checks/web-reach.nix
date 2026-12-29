@@ -130,7 +130,7 @@
           judge =
             {
               virtualHosts,
-              httpConfig ? self.lib.webReach.outsideMesh,
+              httpConfig ? self.lib.webReach.framePolicy + self.lib.webReach.outsideMesh,
               ...
             }:
             self.lib.webReach.problems { inherit services virtualHosts httpConfig; };
@@ -163,7 +163,13 @@
             };
             outsideUndefined = {
               virtualHosts = valid;
-              httpConfig = "geo $realip_remote_addr $vanixiets_outside_mesh { default 0; }";
+              httpConfig =
+                self.lib.webReach.framePolicy + "geo $realip_remote_addr $vanixiets_outside_mesh { default 0; }";
+              problems = 1;
+            };
+            framePolicyMissing = {
+              virtualHosts = valid;
+              httpConfig = self.lib.webReach.outsideMesh;
               problems = 1;
             };
             certificateWithoutEntry = {

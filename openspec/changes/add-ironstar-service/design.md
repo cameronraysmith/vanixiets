@@ -118,7 +118,7 @@ What shapes the design:
 
 ### D7: Telemetry
 
-- **Choice**: `collector` is the address of an OpenTelemetry collector, and nothing is sent while it is unset. `service.name` is `ironstar` for every instance, and `service.instance.id` is `ironstar-<name>`.
+- **Choice**: `collector` is the address of an OpenTelemetry collector, and nothing is sent while it is unset. `service.name` is `ironstar` for every instance, and `service.instance.id` is systemd's id of the start, `INVOCATION_ID`, because all totals begin at zero again with each start.
 - **A receiver for each app** on the ingress collector, `vanixiets.otelCollector.apps`, on a loopback port. The other receivers demand a client certificate or drop every service that is no agent. It writes `deployment.environment.name` itself, so that a program cannot claim another environment.
 - **A database of its own**, `app`, holds the measurements and the spans (table `span`), so that no alert rule and no budget of the fleet reads what an untried build sends. `otel-envelope` leaves out the receivers and exporters of apps, because a faulty app would otherwise call a person.
 - **The build**: `service.version` is the hash of ironstar's store path. ironstar sets that attribute to its own version, `0.0.0` between releases, so the unit names the build in `vanixiets.build` and the collector writes it into `service.version`.

@@ -124,7 +124,7 @@ The vanixiets repository maintains age keys in `.sops.yaml` with distinct key cl
 
 | Key class | Purpose | Kubernetes usage |
 |-----------|---------|------------------|
-| `&k3d-local` | The local k3d cluster, in the `test-cluster` workflow (`SOPS_AGE_KEY`) and on a workstation | Cluster decryption key for `secrets/clusters/local` |
+| `&k3d-local` | The local k3d cluster | Cluster decryption key for `secrets/clusters/local` |
 | `&root-…`, `&recovery` | The two YubiKey root keys and the recovery key | The person encrypts and maintains cluster secrets with one of them |
 | `&<user>-home-<host>` | Home keys | Not used in Kubernetes |
 | machine keys | Clan machine keys | Not used in Kubernetes |

@@ -4,6 +4,8 @@
 { config, ... }:
 let
   inherit (config.flake) modules;
+  inherit (config.flake.lib) stages;
+  inherit (stages) hardening;
   unitOf = name: "ironstar-${name}";
 
   module =
@@ -139,7 +141,8 @@ let
       startWithBuild = pkgs.writeShellScript "ironstar-with-build" ''
         program=$(${lib.getExe' pkgs.coreutils "realpath"} "$1") && shift
         build=''${program#/nix/store/}
-        export OTEL_RESOURCE_ATTRIBUTES="$OTEL_RESOURCE_ATTRIBUTES,vanixiets.build=''${build%%-*}"
+        # Totals begin at zero with each start, so each start is an instance.
+        export OTEL_RESOURCE_ATTRIBUTES="service.instance.id=$INVOCATION_ID,vanixiets.build=''${build%%-*}"
         exec "$program" "$@"
       '';
 
@@ -151,65 +154,26 @@ let
         in
         if found == null then null else lib.head found;
 
-      # By the user, because the unit shares the host's network: a sign-in server
-      # may judge by the address who may come in. Answers to whoever opened the
-      # connection are let through, and so is the question of `ExecStartPost`.
+      # They let the question of `ExecStartPost` through too.
       connectionRules =
         name: instance:
-        let
-          unit = unitOf name;
-          family = if lib.hasInfix ":" instance.reachesOnly then "ip6" else "ip";
-        in
-        pkgs.writeText "${unit}.nft" ''
-          table inet ${unit}
-          delete table inet ${unit}
-          table inet ${unit} {
-            chain output {
-              type filter hook output priority filter;
-              meta skuid "${unit}" jump limited
-            }
-            chain limited {
-              ct state established,related accept
-              ${family} daddr ${instance.reachesOnly} tcp dport 443 accept
-              ip daddr 127.0.0.1 tcp dport ${toString instance.port} accept
-              ${lib.optionalString (
-                instance.collector != null
-              ) "ip daddr 127.0.0.1 tcp dport ${collectorPort instance} accept"}
-              reject
-            }
+        pkgs.writeText "${unitOf name}.nft" (
+          stages.connectionRules {
+            unit = unitOf name;
+            address = instance.reachesOnly;
+            loopbackPorts = [
+              instance.port
+            ]
+            ++ lib.optional (instance.collector != null) (collectorPort instance);
           }
-        '';
-
-      hardening = {
-        CapabilityBoundingSet = "";
-        LockPersonality = true;
-        MemoryDenyWriteExecute = true;
-        NoNewPrivileges = true;
-        InaccessiblePaths = "-/nix/var/nix/daemon-socket";
-        PrivateDevices = true;
-        PrivateTmp = true;
-        ProcSubset = "pid";
-        ProtectClock = true;
-        ProtectControlGroups = true;
-        ProtectHome = true;
-        ProtectHostname = true;
-        ProtectKernelLogs = true;
-        ProtectKernelModules = true;
-        ProtectKernelTunables = true;
-        ProtectProc = "invisible";
-        ProtectSystem = "strict";
-        RemoveIPC = true;
-        RestrictNamespaces = true;
-        RestrictRealtime = true;
-        RestrictSUIDSGID = true;
-        SystemCallArchitectures = "native";
-        SystemCallFilter = [
-          "@system-service"
-          "~@privileged @resources"
-        ];
-        SystemCallErrorNumber = "EPERM";
-        UMask = "0077";
-      };
+        );
+      followOf =
+        name: instance:
+        stages.follow {
+          unit = unitOf name;
+          link = instance.followsLink;
+          program = programOf name instance;
+        };
 
       perInstance = f: lib.mkMerge (lib.mapAttrsToList f cfg);
       perSignIn = f: lib.mkMerge (lib.mapAttrsToList f withSignIn);
@@ -405,18 +369,7 @@ let
             };
           }
           // lib.optionalAttrs (instance.followsLink != null) {
-            "${unit}-follow" = {
-              description = "Start ${unit} on the build that ${instance.followsLink} leads to";
-              restartIfChanged = false;
-              serviceConfig.Type = "oneshot";
-              script = ''
-                wanted=$(realpath -e ${programOf name instance}) || exit 0
-                runs=$(realpath "/proc/$(systemctl show -P MainPID ${unit})/exe") || true
-                [ "$wanted" = "$runs" ] && exit 0
-                echo "${unit} goes to $wanted"
-                systemctl restart --no-block ${unit}
-              '';
-            };
+            "${unit}-follow" = (followOf name instance).service;
           }
           // lib.optionalAttrs (instance.followsLink == null) {
             "${unit}-copy" = {
@@ -445,13 +398,7 @@ let
         systemd.timers = perInstance (
           name: instance:
           lib.optionalAttrs (instance.followsLink != null) {
-            "${unitOf name}-follow" = {
-              wantedBy = [ "timers.target" ];
-              timerConfig = {
-                OnActiveSec = "3min";
-                OnUnitActiveSec = "5min";
-              };
-            };
+            "${unitOf name}-follow" = (followOf name instance).timer;
           }
         );
 

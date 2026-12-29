@@ -25,7 +25,8 @@
 #                     in the person's Bitwarden vault
 #     - GHA env:      `env:` block with SOPS_AGE_KEY from repo secrets in
 #                     .github/workflows/test-cluster.yaml, reached through
-#                     the transitive caller (k3d-integration-ci)
+#                     the transitive caller (k3d-integration-ci). The
+#                     repository has no such secret, so the workflow stops here.
 set -euo pipefail
 
 case "${1:-}" in
@@ -41,9 +42,8 @@ cluster.
 
 Key source:
   SOPS_AGE_KEY   environment variable holding the &k3d-local identity of
-                 .sops.yaml and nothing else (CI: the repository secret;
-                 locally: the same identity, kept in the person's Bitwarden
-                 vault). No key file is read.
+                 .sops.yaml and nothing else, kept in the person's
+                 Bitwarden vault. No key file is read.
 EOF
     exit 0
     ;;

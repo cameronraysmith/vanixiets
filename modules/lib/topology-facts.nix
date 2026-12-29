@@ -88,6 +88,9 @@
         (https "rauthy" [ "auth.scientistexperience.net" ])
         # modules/nixos/renovate.nix, a timer-started job.
         (meshOnly "renovate")
+        # modules/machines/nixos/magnetite/totum-stage.nix, reached through
+        # cinnabar's caddy.
+        (meshOnly "totum-stage")
       ];
 
       # The mesh sites cinnabar's caddy serves for services that run on
