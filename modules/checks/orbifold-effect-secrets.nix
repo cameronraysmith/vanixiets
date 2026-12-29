@@ -26,7 +26,10 @@
           unit = config.systemd.services.nixbot-secrets-orbifold.serviceConfig;
           arguments = lib.tail (lib.splitString " " unit.ExecStart);
 
-          generators = lib.filterAttrs (name: _: lib.hasPrefix "projection-" name) config.vanixiets.secrets;
+          book = "public-sites-bucket";
+          generators = lib.filterAttrs (
+            name: _: lib.hasPrefix "projection-" name || name == book
+          ) config.vanixiets.secrets;
           # A generator's dependencies before it.
           ordered =
             (lib.toposort (a: b: lib.elem a generators.${b}.dependencies) (lib.attrNames generators)).result;
@@ -50,6 +53,13 @@
           }
           ''
             in=$PWD/made
+            prompts=$PWD/typed
+            mkdir typed
+            id=$(printf 'id' | sha256sum | cut -c1-32)
+            secret=$(printf 'secret' | sha256sum | cut -c1-64)
+            # A pasted value can bring the end of its line along.
+            echo "$id" >typed/access-key-id
+            printf '%s' "$secret" >typed/secret-access-key
             ${lib.concatMapStrings (name: ''
               mkdir -p "$in/${name}"
               (
@@ -66,7 +76,7 @@
             }
 
             names=$(jq -r 'keys | join(" ")' joined.json)
-            [ "$names" = "${toString (lib.attrNames expected)}" ] || {
+            [ "$names" = "${toString (lib.naturalSort (lib.attrNames expected ++ [ book ]))}" ] || {
               echo "the joined file has the entries: $names"
               exit 1
             }
@@ -80,6 +90,21 @@
                 }
               '') expected
             )}
+            jq -e --arg id "$id" --arg secret "$secret" '."${book}" == {
+              condition: "isDefaultBranch",
+              data: { accessKeyId: $id, secretAccessKey: $secret }
+            }' joined.json >/dev/null || {
+              echo "${book} is not what was typed"
+              exit 1
+            }
+            # The two values swapped, which is the mistake a page with both invites.
+            mv typed/access-key-id typed/other
+            mv typed/secret-access-key typed/access-key-id
+            mv typed/other typed/secret-access-key
+            if (out=$(mktemp -d); ${generators.${book}.script}) 2>/dev/null; then
+              echo "${book} takes the two values in each other's place"
+              exit 1
+            fi
             touch $out
           '';
     };
