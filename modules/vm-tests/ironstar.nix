@@ -23,8 +23,10 @@
     }:
     let
       # The program is in the repository that this directory is a part of, and the
-      # public copy of this directory has neither it nor the test.
-      isThere = system == "x86_64-linux" && builtins.pathExists ../../../../apps/ironstar/flake.nix;
+      # public copy of this directory lacks it. The test has to be declared there
+      # all the same: magnetite's alerts list every check, and a server takes only
+      # the system that the build server made from the other repository.
+      isThere = builtins.pathExists ../../../../apps/ironstar/flake.nix;
       lock = builtins.readFile ../../../../apps/ironstar/flake.lock;
       # The evaluator that nixbot uses has no getFlake for a directory in a tree.
       ironstar = import ../../../../modules/_call-flake.nix lock {
@@ -33,7 +35,13 @@
           dir = "apps/ironstar";
         };
       } builtins.fetchTree;
-      package = ironstar.packages.${system}.ironstar-release;
+      package =
+        if isThere then
+          ironstar.packages.${system}.ironstar-release
+        else
+          pkgs.runCommand "ironstar-is-not-here" {
+            meta.mainProgram = "ironstar";
+          } "echo 'ironstar is not beside this repository' >&2; exit 1";
       # A second build, as a build server makes it of a new version.
       newBuild = pkgs.runCommand "ironstar-new" { } "cp -r --no-preserve=ownership ${package} $out";
       unit = "ironstar-example";
@@ -100,20 +108,20 @@
         };
     in
     {
-      testSizes.checks = lib.optionalAttrs isThere {
+      testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         vm-test-evaluates-ironstar = {
           class = "medium";
           measured = false;
         };
       };
-      testSizes.vmTests = lib.optionalAttrs isThere {
+      testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         ironstar = {
           class = "large";
           measured = false;
           reason = "three containers; a browser signs in several times and the server starts more than a dozen times";
         };
       };
-      vmTests = lib.optionalAttrs isThere {
+      vmTests = lib.optionalAttrs (system == "x86_64-linux") {
         ironstar = pkgs.testers.runNixOSTest {
           name = "ironstar";
           requiredFeatures = {
