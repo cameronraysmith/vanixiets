@@ -233,6 +233,14 @@
       # Reviving it takes a CNAME (unproxied, so ACME issuance works) for the
       # name it is given then (modules/machines/nixos/magnetite/default.nix).
 
+      # For every name that Cloudflare itself answers. Requests to renew a
+      # certificate are not redirected.
+      resource.cloudflare_zone_setting.always-https = {
+        zone_id = config.data.cloudflare_zone.scientistexperience "id";
+        setting_id = "always_use_https";
+        value = "on";
+      };
+
       # R2 custom domain for public cache access (Cloudflare auto-manages DNS CNAME)
       resource.cloudflare_r2_custom_domain.nix-cache = {
         account_id = config.data.cloudflare_zone.scientistexperience "account.id";

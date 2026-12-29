@@ -28,6 +28,23 @@ in
     # The port for everything that magnetite serves behind cinnabar's Caddy.
     port = 8093;
     roots = "/nix/var/nix/gcroots/per-user/nixbot/github/sciexp/orbifold";
+    # What a browser may do with a page of a book, here and at a public address.
+    headers.X-Content-Type-Options = "nosniff";
+    headers.Referrer-Policy = "no-referrer";
+    # mdBook writes scripts and styles into its pages, hence 'unsafe-inline'.
+    # Nothing is fetched from another host.
+    headers.Content-Security-Policy = lib.concatStringsSep "; " [
+      "default-src 'none'"
+      "script-src 'self' 'unsafe-inline'"
+      "style-src 'self' 'unsafe-inline'"
+      "img-src 'self' data:"
+      "font-src 'self'"
+      "connect-src 'self'"
+      "frame-src 'self'"
+      "frame-ancestors 'self'"
+      "base-uri 'self'"
+      "form-action 'self'"
+    ];
   };
 
   flake.modules.nixos.books =
@@ -40,20 +57,6 @@ in
         }
       ];
       zone = lib.escapeRegex books.zone;
-      # mdBook writes scripts and styles into its pages, hence 'unsafe-inline'.
-      # Nothing is fetched from another host.
-      policy = lib.concatStringsSep "; " [
-        "default-src 'none'"
-        "script-src 'self' 'unsafe-inline'"
-        "style-src 'self' 'unsafe-inline'"
-        "img-src 'self' data:"
-        "font-src 'self'"
-        "connect-src 'self'"
-        "frame-src 'self'"
-        "frame-ancestors 'self'"
-        "base-uri 'self'"
-        "form-action 'self'"
-      ];
       # The check that a host name stands for, empty for any other name.
       checkOf = from: to: ''
         map ${from} ${to} {
@@ -112,9 +115,11 @@ in
                 if_modified_since off;
                 add_header Last-Modified "";
                 add_header Cache-Control no-store always;
-                add_header X-Content-Type-Options nosniff always;
-                add_header Referrer-Policy no-referrer always;
-                add_header Content-Security-Policy "${policy}" always;
+                ${lib.concatStrings (
+                  lib.mapAttrsToList (name: value: ''
+                    add_header ${name} "${value}" always;
+                  '') books.headers
+                )}
               '';
             };
             # Caddy's question, /known?domain=<host name>.
