@@ -139,6 +139,17 @@ in
             ask http://${upstream}/known
           }
         '';
+        # ironstar's stage. magnetite serves it by its name on the same port.
+        virtualHosts."ironstar.${books.zone}" = {
+          listenAddresses = [ cinnabar.address ];
+          extraConfig = ''
+            tls internal
+            respond /health* 404
+            reverse_proxy ${upstream} {
+              flush_interval -1
+            }
+          '';
+        };
         # Caddy finds no certificate for a site named docs.*.<zone>, whose
         # wildcard is not the first label, so this one has no name and takes
         # what no other site does.

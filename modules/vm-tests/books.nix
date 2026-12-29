@@ -68,6 +68,16 @@ in
                 (onMesh "magnetite")
               ];
               networking.firewall.allowedTCPPorts = [ books.port ];
+              # Stands in for ironstar's own server on the same port.
+              services.nginx.virtualHosts."ironstar.${books.zone}" = {
+                listen = [
+                  {
+                    addr = "[::]";
+                    inherit (books) port;
+                  }
+                ];
+                locations."/".return = "200 $host";
+              };
             };
             cinnabar = {
               imports = [
@@ -141,6 +151,11 @@ in
             with subtest("a site that is named keeps its own certificate"):
                 assert get("listed.test") == ("200", "listed")
 
+            with subtest("ironstar gets its own name, and its health pages stay inside"):
+                assert get(f"ironstar.{zone}", "/anything") == ("200", f"ironstar.{zone}")
+                for path in ("/health", "/health/ready", "/health/live"):
+                    assert get(f"ironstar.{zone}", path) == ("404", ""), path
+
             with subtest("a link inside a book is refused"):
                 for path in ("/file-link.html", "/folder-link/", "/folder-link/index.html"):
                     status, body = get(f"docs.alpha.{zone}", path)
@@ -173,7 +188,7 @@ in
                     assert get(name)[0] == "000", name
                 made = cinnabar.succeed(f"ls {certificates}").split()
                 assert sorted(made) == sorted(
-                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", "listed.test"]
+                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"ironstar.{zone}", "listed.test"]
                 ), made
 
             with subtest("Caddy's question to magnetite is not passed on for a reader"):
