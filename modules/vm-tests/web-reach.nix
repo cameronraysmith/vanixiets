@@ -2,8 +2,15 @@
 # service app.test beside an open one. VLAN 1 is the public network; VLAN 2
 # stands in for the tincr mesh with addresses from its real prefix, so
 # nothing here shows that tincr delivers only members' packets
-# (vmTests.x86_64-linux.tincr-mesh does).
-{ config, lib, ... }:
+# (vmTests.x86_64-linux.tincr-mesh does). The frame policy is also asked for
+# at every location of magnetite's services that send none themselves, with a
+# stub behind them.
+{
+  config,
+  lib,
+  self,
+  ...
+}:
 let
   inherit (config.flake.lib) mesh webReach webReachProbe;
   inherit (config.flake.modules.nixos) base-web-reach;
@@ -38,6 +45,32 @@ in
           { config, ... }:
           let
             server = config.containers.server.networking;
+            stub = "http://127.0.0.1:9000";
+            # magnetite's locations, each in front of the stub.
+            framedHosts =
+              lib.mapAttrs
+                (_: vhost: {
+                  enableACME = true;
+                  forceSSL = true;
+                  locations = lib.mapAttrs (_: location: {
+                    inherit (location) return alias extraConfig;
+                    proxyPass = lib.mapNullable (_: stub) location.proxyPass;
+                  }) vhost.locations;
+                })
+                (
+                  lib.getAttrs [
+                    "mq.scientistexperience.net"
+                    "nixbot.scientistexperience.net"
+                    "obs.scientistexperience.net"
+                    "omni.scientistexperience.net"
+                  ] self.nixosConfigurations.magnetite.config.services.nginx.virtualHosts
+                );
+            framedPaths = lib.mapAttrs (
+              _: vhost:
+              map (path: if lib.hasPrefix "~ ^/metrics" path then "/metrics" else lib.removePrefix "= " path) (
+                lib.attrNames vhost.locations
+              )
+            ) framedHosts;
             public4 = server.primaryIPAddress;
             public6 = server.primaryIPv6Address;
             probeConfig = pkgs.writeText "web-reach-probe.json" (
@@ -84,10 +117,11 @@ in
                 services.nginx = {
                   enable = true;
                   recommendedProxySettings = true;
-                  virtualHosts = {
+                  virtualHosts = framedHosts // {
                     "app.test".locations = {
                       "/".proxyPass = "http://127.0.0.1:9000";
                       "/returns".return = "200 returned";
+                      "/down".proxyPass = "http://127.0.0.1:9";
                       "/allows" = {
                         proxyPass = "http://127.0.0.1:9000";
                         extraConfig = "allow all;";
@@ -105,7 +139,19 @@ in
                           port = 9000;
                         }
                       ];
-                      locations."/".return = "200 app";
+                      # The stub answers as a service without the frame policy.
+                      extraConfig = "add_header_inherit off;";
+                      locations = {
+                        "/".return = "200 app";
+                        "/own".extraConfig = ''
+                          add_header Content-Security-Policy "frame-ancestors 'none'";
+                          return 200 own;
+                        '';
+                        "/deny".extraConfig = ''
+                          add_header X-Frame-Options DENY;
+                          return 200 deny;
+                        '';
+                      };
                     };
                   };
                 };
@@ -164,6 +210,14 @@ in
                   )
                   body, _, status = out.rpartition("\n")
                   return status.strip(), body
+
+
+              def policies(node, address, path="/", name="app.test"):
+                  """The Content-Security-Policy headers of one answer, one to a line."""
+                  return node.succeed(
+                      f"curl -sk --max-time 5 -o /dev/null -D - --resolve '{name}:443:{address}' "
+                      f"'https://{name}{path}' | tr -d '\r' | sed -n 's/^content-security-policy: //Ip'"
+                  ).strip()
 
 
               def refused(answer):
@@ -226,6 +280,22 @@ in
                       got = get(stranger, public6, name=name, options=f"--interface {forged}")
                       assert got[0] == "000", got
 
+              frame = "frame-ancestors 'self'"
+              framed = ${builtins.toJSON framedPaths}
+
+              with subtest("no answer of magnetite's services, and none nginx gives itself, can be framed"):
+                  for name, paths in framed.items():
+                      assert len(paths) > 1, (name, paths)
+                      for path in paths:
+                          assert policies(member, overlay, path, name) == frame, (name, path)
+                  assert policies(stranger, public4) == frame
+                  assert get(member, overlay, "/down")[0] == "502"
+                  assert policies(member, overlay, "/down") == frame
+
+              with subtest("a service's own refusal to be framed stays as it is"):
+                  assert policies(member, overlay, "/own") == "frame-ancestors 'none'"
+                  assert policies(member, overlay, "/deny") == ""
+
               with subtest("the probe tells a refusing service from an open one"):
                   ca = server.succeed("cat /var/lib/acme/.minica/cert.pem")
                   member.succeed(
@@ -247,6 +317,23 @@ in
                           'vanixiets_web_reach_record{site="open.test",record="other"} 1',
                       ]
                   ), series
+
+              with subtest("without the policy no answer has it, without its inheritance the refusal lacks it"):
+                  conf = server.succeed(
+                      "systemctl show nginx -p ExecStart --value | grep -o '/[^ ;]*nginx.conf' | sed -n 1p"
+                  ).strip()
+                  server.succeed("systemctl stop nginx.service")
+                  for line, kept in (("add_header Content-Security-Policy [$]", ""), ("add_header_inherit merge", frame)):
+                      server.succeed(
+                          f"grep '{line}' {conf}",
+                          f"sed '/{line}/d' {conf} > /tmp/mutant.conf",
+                          "systemd-run --unit mutant -p RuntimeDirectory=nginx ${lib.getExe pkgs.nginx} -c /tmp/mutant.conf",
+                      )
+                      server.wait_for_open_port(443)
+                      for name in framed:
+                          assert policies(member, overlay, name=name) == kept, (line, name)
+                      assert policies(stranger, public4) == "", line
+                      server.succeed("systemctl stop mutant.service")
             '';
           }
         );
