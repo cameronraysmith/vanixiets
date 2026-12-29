@@ -12,8 +12,9 @@ variables that could name a credential, and its git reads no git configuration a
 credential helper. Without a token GitHub answers no question about tags and releases,
 so Renovate looks none of them up; the summary says how many it left out.
 
-FILE may hold a fine-grained GitHub token that can only read public repositories. Any
-other kind is refused, since it could write. The token goes to api.github.com in a
+The token in FILE must be fine-grained and must be able to read public repositories
+only. Its first letters prove the first, and any other kind is refused. Nothing here
+proves the second: that is up to whoever makes it. It goes to api.github.com in a
 request header. Renovate must not get it as GITHUB_COM_TOKEN: it gives that to git as a
 URL, and git writes the URL into the arguments of its own child, which every account on
 the machine can read. A rule for each GitHub lookup keeps it from git (lib/util/git/auth.ts).
@@ -30,7 +31,7 @@ import subprocess
 import sys
 import tempfile
 
-READ_ONLY_KIND = "github_pat_"
+FINE_GRAINED = "github_pat_"
 NO_TOKEN = "github-token-required"
 # Renovate's names for its lookups at GitHub's API.
 GITHUB_LOOKUPS = ("github-digest", "github-release-attachments", "github-releases", "github-tags")
@@ -180,9 +181,9 @@ def token_from(path):
         refuse(f"error: {path}: {error.strerror}.")
     if shared:
         refuse(f"error: other accounts have access to {path}; chmod 600 it first.")
-    if not token.startswith(READ_ONLY_KIND) or len(token.split()) != 1:
+    if not token.startswith(FINE_GRAINED) or len(token.split()) != 1:
         refuse(
-            f"error: {path} does not hold a fine-grained GitHub token ({READ_ONLY_KIND}...).",
+            f"error: {path} does not hold a fine-grained GitHub token ({FINE_GRAINED}...).",
             "       Make one that can only read public repositories, with no further",
             "       permission: https://github.com/settings/personal-access-tokens/new",
             "       The token of 'gh auth login' can write, so it is not taken.",
@@ -225,7 +226,7 @@ def run(token_file):
         settings = environment(home, cache_dir, token)
         err(
             "Dry run: renovate --platform=local, which cannot write branches, pull requests or issues.",
-            f"GitHub: {'the read-only token of ' + token_file if token else 'no token, so its tags and releases are not looked up'}.",
+            f"GitHub: {'the token in ' + token_file + ', which must be read-only; that is not checked' if token else 'no token, so its tags and releases are not looked up'}.",
             f"Cache: {cache_dir} (gitignored).",
         )
         log_level = os.environ.get("LOG_LEVEL", "")
@@ -250,7 +251,7 @@ def main():
     run_parser.add_argument(
         "--token-file",
         metavar="FILE",
-        help="a file with a fine-grained GitHub token that can only read public repositories",
+        help="a file with a GitHub token; it must be fine-grained, which is checked, and read-only for public repositories, which is not",
     )
     summary_parser = commands.add_parser("summary", help="print the summary table of a renovate JSON log")
     summary_parser.add_argument("log")

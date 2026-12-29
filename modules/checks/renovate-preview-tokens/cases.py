@@ -133,7 +133,7 @@ MUTANTS = [
     (no_login, "json.dumps(GIT_ALONE)", '"{}"'),
     (read_only_token, 'result["RENOVATE_HOST_RULES"] =', 'result["GITHUB_COM_TOKEN"] = token\n        result["RENOVATE_HOST_RULES"] ='),
     (read_only_token, '"hostType": lookup', '"hostType": "github"'),
-    (other_kinds, "if not token.startswith(READ_ONLY_KIND) or", "if"),
+    (other_kinds, "if not token.startswith(FINE_GRAINED) or", "if"),
     (other_kinds, "if shared:", "if False:"),
 ]
 

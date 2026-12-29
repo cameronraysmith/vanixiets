@@ -8,7 +8,8 @@ list:
     @just --list ci
 
 # It uses no login. Without a token GitHub's tags and releases are not looked up; a file
-# with a fine-grained token that can only read public repositories adds them.
+# with a GitHub token adds them. It must be fine-grained, which is checked, and able to
+# read public repositories only, which is not.
 # LOG_LEVEL set streams renovate's own log instead of the summary table.
 # Usage: pkgs/by-name/renovate-preview/renovate_preview.py.
 [arg('token_file', long='token-file')]
