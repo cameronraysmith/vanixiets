@@ -80,9 +80,10 @@ let
   # The services of a host that write their own copies.
   # - file: extended regular expression of a copy's name; the names sort by
   #   age and hold neither a space nor a slash;
-  # - also: files beside the copy that go into the encrypted file with it;
+  # - also: files and folders beside the copy that go into the encrypted file with it;
   #   without one, or with an old one, the copy is uploaded all the same, and
   #   the run fails;
+  # - after: the unit that makes the copy, so that the check waits for it;
   # - disabled: why the service writes none; without it, it writes them;
   # - check: shell text over `$newest`, the newest copy; it calls
   #   `refuse <reason>` or sets `version`.
@@ -139,7 +140,25 @@ let
         [ "$(printf '%s\n' "$version" ${rauthy.package.version} | sort -V | tail -n 1)" = ${rauthy.package.version} ] ||
           refuse "$newest was written by Rauthy $version, and this host runs ${rauthy.package.version}"
       '';
-    }) (hostConfig.vanixiets.rauthy or { });
+    }) (hostConfig.vanixiets.rauthy or { })
+    # One with made-up data loses nothing that anybody needs.
+    ++ lib.mapAttrsToList (instance: ironstar: {
+      name = "ironstar-${instance}";
+      title = "ironstar ${instance}";
+      directory = ironstar.backupDirectory;
+      file = "ironstar_[0-9]+[.]db";
+      # The tables, without which the database is not whole.
+      also = map (lib.removePrefix "${ironstar.backupDirectory}/") (
+        lib.remove ironstar.backupDirectory ironstar.backupPaths
+      );
+      after = "ironstar-${instance}-copy.service";
+      tools = pkgs: [ pkgs.sqlite ];
+      check = ''
+        [ "$(sqlite3 -readonly "file:$newest?immutable=1" 'PRAGMA integrity_check' 2>/dev/null || true)" = ok ] ||
+          refuse "$newest is incomplete"
+        version=${lib.getVersion ironstar.package}
+      '';
+    }) (lib.filterAttrs (_: ironstar: !ironstar.madeUpData) (hostConfig.vanixiets.ironstar or { }));
   ownCopyMaxAgeSeconds = 24 * 60 * 60;
   checkUnit = name: "${name}-backup-check";
   versionFile = name: "/var/lib/${name}-backup/version";
@@ -575,15 +594,16 @@ let
                     pkgs.gnutar
                   ]
                   ++ copy.tools pkgs;
+                  after = lib.optional (copy ? after) copy.after;
                   script = ''
                     set -o pipefail
                     refuse() {
                       echo "${copy.title}'s backup is left out of this run: $1" >&2
                       exit 1
                     }
-                    fault() { # <file>: what is wrong with it, if anything
+                    fault() { # <file or folder>: what is wrong with it, if anything
                       # A link could name a file its owner may not read.
-                      if [ ! -f "$1" ] || [ -L "$1" ]; then
+                      if [ -L "$1" ] || { [ ! -f "$1" ] && [ ! -d "$1" ]; }; then
                         echo "$1 is missing"
                         return
                       fi
@@ -603,7 +623,7 @@ let
                         echo "${copy.title}'s backup is not complete: $found" >&2
                         failed=1
                       fi
-                      if [ -f ${copy.directory}/"$also" ] && [ ! -L ${copy.directory}/"$also" ]; then files+=("$also"); fi
+                      if [ -e ${copy.directory}/"$also" ] && [ ! -L ${copy.directory}/"$also" ]; then files+=("$also"); fi
                     done
                     # A pipe, so that no second plain copy reaches the disk.
                     tar -C ${copy.directory} -cf - -- "''${files[@]}" |

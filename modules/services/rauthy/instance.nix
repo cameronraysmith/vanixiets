@@ -414,6 +414,11 @@ let
           type = types.str;
           description = "E-mail address of the administrator the first start creates. `rauthy-<name> link` then prints the link to register a passkey.";
         };
+        administratorId = mkOption {
+          type = types.nullOr types.nonEmptyStr;
+          default = null;
+          description = "Id of that administrator's account, the `sub` in every sign-in. Rauthy makes it with the account and never changes it. The server does not read it here: it is for apps that must know their first administrator.";
+        };
         encryptionKey = mkOption {
           type = keyNumber;
           default = "1";
@@ -440,7 +445,7 @@ let
           type = types.submodule { freeformType = toml.type; };
           default = { };
           apply = refuseTaken;
-          description = "Everything else of Rauthy's config.toml; config.toml in its repository explains every key. A key that this module or another option sets is refused. The store is readable by everybody: no secret belongs here.";
+          description = "Everything else of Rauthy's config.toml; config.toml in its repository explains every key. A key that this module or another option sets is refused. The store is readable by everybody: no secret belongs here. A root in `http_client.root_ca_bundle` counts for every server Rauthy calls, not for one name: whoever holds that root's key could pose to it as any of them, a provider that signs people in included.";
         };
         package = lib.mkPackageOption pkgs "rauthy" { };
 

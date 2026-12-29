@@ -1,11 +1,16 @@
 # Gitea self-hosted git forge for magnetite
 #
 # Declares `vanixiets.secrets` entries for Gitea credentials and configures
-# the Gitea service with GitHub OAuth2 authentication, PostgreSQL database,
-# and nginx reverse proxy.
+# the Gitea service with sign-in through Kanidm and GitHub, PostgreSQL
+# database, and nginx reverse proxy.
 # Generators define the credential slots; values are populated via:
 #   - gitea-github-oauth: manual `clan vars set` (OAuth client credentials from GitHub)
 #   - gitea-admin-password: auto-generated (initial admin account password)
+#   - kanidm-oauth2-gitea: auto-generated, declared in ./kanidm.nix
+#
+# A sign-in through a source reaches an existing account only once the two are
+# linked. The account's holder links them while signed in, in Settings >
+# Security > Manage Linked Accounts. Names and addresses play no part.
 {
   config,
   inputs,
@@ -23,6 +28,9 @@ in
       lib,
       ...
     }:
+    let
+      giteaExe = lib.getExe config.services.gitea.package;
+    in
     {
       imports = [ giteaSshdKeys ];
 
@@ -55,6 +63,23 @@ in
       services.gitea = {
         enable = true;
 
+        # Gitea's own change that adds `--secret-file`, which keeps a client
+        # secret out of the command's arguments, where every local account
+        # reads it. Gitea 29.0.0 has it, and the assertion below ends this
+        # override there.
+        package = pkgs.gitea.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [
+            (pkgs.fetchpatch {
+              url = "https://github.com/go-gitea/gitea/commit/c7f2314009e7d65b5f2a0535dc5689a3dba147ea.patch";
+              includes = [
+                "cmd/admin_auth_oauth.go"
+                "cmd/helper.go"
+              ];
+              hash = "sha256-zY1bqMFCsgqjmiQqtOzBvI3NwmKtSESRLvoFvmsYaR8=";
+            })
+          ];
+        });
+
         # PostgreSQL database (shared instance with nixbot and niks3)
         database = {
           type = "postgres";
@@ -78,18 +103,19 @@ in
           # Minimal logging
           log.LEVEL = "Error";
 
-          # The administrator creates the forge's accounts; GitHub signs in to
-          # those linked to it. Gitea's automatic registration does not read
-          # DISABLE_REGISTRATION, so both are set.
+          # The administrator creates the forge's accounts; Kanidm and GitHub
+          # sign in to those linked to them. Gitea's automatic registration
+          # does not read DISABLE_REGISTRATION, so both are set.
           service.DISABLE_REGISTRATION = true;
 
-          # OAuth2 client settings (Gitea as OAuth2 consumer via GitHub)
+          # OAuth2 client settings (Gitea as OAuth2 consumer via Kanidm and GitHub)
           oauth2_client = {
             ENABLE_AUTO_REGISTRATION = false;
+            ACCOUNT_LINKING = "login";
             USERNAME = "nickname";
           };
 
-          # Disable OpenID (not needed with GitHub OAuth)
+          # Disable OpenID (the older protocol, not OpenID Connect)
           openid = {
             ENABLE_OPENID_SIGNIN = false;
             ENABLE_OPENID_SIGNUP = false;
@@ -106,6 +132,13 @@ in
         };
       };
 
+      assertions = [
+        {
+          assertion = lib.versionOlder pkgs.gitea.version "29";
+          message = "gitea.nix: Gitea ${pkgs.gitea.version} has `--secret-file` of its own; remove the patch in services.gitea.package";
+        }
+      ];
+
       # nginx reverse proxy with ACME TLS
       services.nginx.virtualHosts."git.scientistexperience.net" = {
         forceSSL = true;
@@ -119,10 +152,41 @@ in
         // flakeLib.nginxMetricsLocation config.services.nginx.virtualHosts."git.scientistexperience.net";
       };
 
+      # Write the Kanidm source before Gitea reads its sources, so that a new
+      # client secret takes effect at a start. Gitea fetches Kanidm's metadata
+      # to store the source, and keeps the former one when that fails. The forge
+      # must start all the same, also when Kanidm accepts a connection and never
+      # answers.
+      systemd.services.gitea = {
+        after = [
+          "kanidm.service"
+          "nginx.service"
+        ];
+        path = [ pkgs.gawk ];
+        serviceConfig.LoadCredential = [
+          "kanidm-client-secret:${config.vanixiets.secrets.kanidm-oauth2-gitea.files.secret.path}"
+        ];
+        preStart = lib.mkAfter ''
+          kanidm_source() {
+            local id action=(add-oauth)
+            id=$(timeout 30 ${giteaExe} admin auth list | awk '$2 == "kanidm" { print $1 }')
+            if [ -n "$id" ]; then
+              action=(update-oauth --id "$id")
+            fi
+            timeout 30 ${giteaExe} admin auth "''${action[@]}" \
+              --name kanidm \
+              --provider openidConnect \
+              --key gitea \
+              --secret-file "$CREDENTIALS_DIRECTORY/kanidm-client-secret" \
+              --auto-discover-url https://accounts.scientistexperience.net/oauth2/openid/gitea/.well-known/openid-configuration
+          }
+          kanidm_source || echo "the Kanidm sign-in source was not written; it stays as it was" >&2
+        '';
+      };
+
       # Post-start: create admin user and GitHub OAuth auth source (idempotent)
       systemd.services.gitea.serviceConfig.ExecStartPost =
         let
-          exe = lib.getExe config.services.gitea.package;
           clientIdFile = config.vanixiets.secrets.gitea-github-oauth.files."client-id".path;
           clientSecretFile = config.vanixiets.secrets.gitea-github-oauth.files."client-secret".path;
           adminPasswordFile = config.vanixiets.secrets.gitea-admin-password.files."password".path;
@@ -131,13 +195,13 @@ in
           (pkgs.writeShellScript "gitea-setup" ''
             # Wait for Gitea to be ready (up to 30 seconds)
             for i in $(seq 1 30); do
-              ${exe} admin auth list 2>/dev/null && break
+              ${giteaExe} admin auth list 2>/dev/null && break
               sleep 1
             done
 
             # Create admin user if not exists
-            if ! ${exe} admin user list | grep -q 'cameronraysmith'; then
-              ${exe} admin user create \
+            if ! ${giteaExe} admin user list | grep -q 'cameronraysmith'; then
+              ${giteaExe} admin user create \
                 --username cameronraysmith \
                 --email cameron.ray.smith@gmail.com \
                 --password "$(cat ${adminPasswordFile})" \
@@ -146,12 +210,12 @@ in
             fi
 
             # Create GitHub OAuth auth source if not exists
-            if ! ${exe} admin auth list | grep -q 'github'; then
-              ${exe} admin auth add-oauth \
+            if ! ${giteaExe} admin auth list | grep -q 'github'; then
+              ${giteaExe} admin auth add-oauth \
                 --name github \
                 --provider github \
                 --key "$(cat ${clientIdFile})" \
-                --secret "$(cat ${clientSecretFile})"
+                --secret-file ${clientSecretFile}
             fi
           '')
         ];

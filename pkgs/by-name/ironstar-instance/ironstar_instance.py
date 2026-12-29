@@ -1,0 +1,248 @@
+"""Run beside one ironstar; every subcommand takes the instance's JSON file.
+
+../rauthy-instance/rauthy_instance.py does the same for Rauthy: look there for a fault found here.
+
+started  after each start, as the server's user: wait until the server answers.
+         It is part of the start, so its failure stops the server
+copy     each night, as the server's user and with its settings: have the
+         server copy its database into the backup directory, give that copy the
+         tables, and delete copies older than three days
+restore  as root: put a copy in the place of the database, and the folder
+         `tables` beside the copy, if there is one, in the place of the tables.
+         Only the server may open the database while it runs, so nothing here does:
+         1. copy both into `restoring` and read the database there through, while
+            the server runs; a bad file ends it here, with nothing changed
+         2. stop the server
+         3. move what is there now into `before-restore`
+         4. move the checked copy into its place
+         5. have the program end every session in it, which also brings an older
+            copy up to date
+         6. start the server
+         7. rename `before-restore` to `replaced`; or, when the server does not
+            take the copy, move everything back and start the server on it
+"""
+
+import contextlib
+import json
+import os
+import pathlib
+import pwd
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.request
+
+COPY_NAME = re.compile(r"ironstar_(\d+)\.db(\.unfinished.*)?")
+KEEP_SECONDS = 3 * 24 * 3600
+DATABASE = "ironstar.db"
+JOURNAL = f"{DATABASE}-wal"
+TABLES = "tables"
+LIST = "__manifest"
+
+
+def remove(path):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def move(source, target, names):
+    for name in names:
+        if (source / name).exists():
+            (source / name).rename(target / name)
+
+
+def started(instance, seconds=80):
+    """Ends early when the server's process is gone, so that a restore soon goes back."""
+    # Unset when the process is gone already.
+    server = os.environ.get("MAINPID", "gone")
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            with urllib.request.urlopen(instance["health"], timeout=5):
+                return
+        except OSError as error:
+            if not pathlib.Path("/proc", server).exists():
+                sys.exit("the server ended before it answered")
+            if time.monotonic() > deadline:
+                sys.exit(f"{instance['health']} did not answer within {seconds} s: {error}")
+            time.sleep(0.2)
+
+
+def copy(instance):
+    directory = pathlib.Path(instance["backupDirectory"])
+    now = int(time.time())
+    subprocess.run([instance["program"], "copy", str(directory / f"ironstar_{now}.db")], check=True)
+    copy_tables(pathlib.Path(instance["stateDirectory"], TABLES), directory / TABLES)
+    for file in directory.iterdir():
+        match = COPY_NAME.fullmatch(file.name)
+        if match and (match[2] or int(match[1]) < now - KEEP_SECONDS):
+            file.unlink()
+
+
+def copy_tables(source, target):
+    """Link the files of the tables, which the server writes once and never changes.
+
+    The server may be making a table meanwhile. It writes the files of a table before it puts the
+    table on the list, and the parts of a version of the list before the file in `_versions` that
+    names them. So in this order nothing is missing that the linked list names. The database was
+    copied before, and names no table that is not on the list yet.
+    """
+    new = target.with_name(f"{target.name}.unfinished")
+    remove(new)
+    versions = source / LIST / "_versions"
+    if versions.is_dir():
+        shutil.copytree(versions, new / LIST / "_versions", copy_function=os.link)
+        others = shutil.ignore_patterns("_versions")
+        shutil.copytree(source / LIST, new / LIST, copy_function=os.link, ignore=others, dirs_exist_ok=True)
+    others = shutil.ignore_patterns(LIST)
+    shutil.copytree(source, new, copy_function=os.link, ignore=others, dirs_exist_ok=True)
+    # The folder has the time of its source; whoever backs it up asks how old the copy is.
+    os.utime(new)
+    remove(target)
+    new.rename(target)
+
+
+@contextlib.contextmanager
+def as_server(user):
+    """The server's user, so that root follows no link that somebody put into its directory."""
+    if os.geteuid() != 0:
+        yield
+        return
+    groups = os.getgroups()
+    os.setgroups([])
+    os.setegid(user.pw_gid)
+    os.seteuid(user.pw_uid)
+    try:
+        yield
+    finally:
+        os.seteuid(0)
+        os.setegid(0)
+        os.setgroups(groups)
+
+
+def take(source, target, user):
+    """Copy a database with the journal beside it, bring both into one file, and read it through.
+
+    By bytes: SQLite would write beside the source, which can lie where nobody writes.
+    """
+    pairs = [(source, DATABASE), (source.with_name(f"{source.name}-wal"), JOURNAL)]
+    opened = [(name, file.open("rb")) for file, name in pairs if file.exists()]
+    with as_server(user):
+        for name, old in opened:
+            place = os.open(target / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with old, os.fdopen(place, "wb") as new:
+                shutil.copyfileobj(old, new)
+        with contextlib.closing(sqlite3.connect(target / DATABASE)) as new:
+            said = new.execute("PRAGMA integrity_check").fetchone()[0]
+            if said != "ok":
+                raise sqlite3.DatabaseError(said)
+            return new.execute("SELECT count(*) FROM events").fetchone()[0]
+
+
+def as_user(user):
+    """For a program that is started as the server's user."""
+    return {"user": user.pw_uid, "group": user.pw_gid, "extra_groups": []} if os.geteuid() == 0 else {}
+
+
+def take_tables(source, target, user):
+    """Read by root, because the copy can lie where only root reads, and written by the server's user."""
+    with as_server(user):
+        target.mkdir(mode=0o700)
+    with subprocess.Popen(["tar", "-C", source, "-c", "."], stdout=subprocess.PIPE) as reading:
+        subprocess.run(["tar", "-C", target, "-x"], stdin=reading.stdout, check=True, **as_user(user))
+    if reading.returncode != 0:
+        raise subprocess.CalledProcessError(reading.returncode, reading.args)
+
+
+def end_sessions(instance, user):
+    """The program's own command, as the server's user."""
+    return subprocess.run(
+        [instance["program"], "end-sessions"], env=instance["environment"], umask=0o077, **as_user(user)
+    ).returncode
+
+
+def restore(instance, file):
+    source = pathlib.Path(file)
+    if not source.is_file():
+        sys.exit(f"{file} is not a file")
+    unit = instance["unit"]
+    user = pwd.getpwnam(unit)
+    state = pathlib.Path(instance["stateDirectory"])
+    database = state / DATABASE
+    staged = state / "restoring"
+    former = state / "before-restore"
+    replaced = state / "replaced"
+    if database.exists() and source.samefile(database):
+        sys.exit(f"{file} is the database itself, which only the server may open.")
+    if former.exists():
+        sys.exit(f"{former} holds what was there before a restore that was cut off. Move it elsewhere first.")
+    tables = source.parent / TABLES
+    with_tables = (tables / LIST).is_dir()
+    names = (DATABASE, JOURNAL, TABLES) if with_tables else (DATABASE, JOURNAL)
+
+    # The directories may be gone, and the server does not start without them.
+    subprocess.run(["systemd-tmpfiles", "--create", f"--prefix={state}"], check=True)
+    with as_server(user):
+        remove(staged)
+        staged.mkdir(mode=0o700)
+    try:
+        events = take(source, staged, user)
+        if with_tables:
+            take_tables(tables, staged / TABLES, user)
+    except (sqlite3.Error, subprocess.CalledProcessError) as error:
+        with as_server(user):
+            remove(staged)
+        sys.exit(f"{file} is no whole copy of ironstar's database and tables, and nothing was changed: {error}")
+
+    subprocess.run(["systemctl", "stop", f"{unit}.service"], check=True)
+    had = database.exists()
+    with as_server(user):
+        former.mkdir(mode=0o700)
+        move(state, former, names)
+        move(staged, state, names)
+        remove(staged)
+    # Whoever has signed out since the copy was made would be signed in again.
+    # Beside a running server the program refuses to end the sessions.
+    # The start returns once the server answers.
+    if not (
+        end_sessions(instance, user) == 0
+        and subprocess.run(["systemctl", "start", f"{unit}.service"]).returncode == 0
+    ):
+        subprocess.run(["systemctl", "stop", f"{unit}.service"], check=True)
+        with as_server(user):
+            for name in names:
+                remove(state / name)
+            move(former, state, names)
+            former.rmdir()
+        failed = f"ironstar does not run with {file}; the lines above or `journalctl -u {unit}` say why."
+        if not had:
+            sys.exit(f"{failed} There was no database before, so there is none now, and the server is stopped.")
+        subprocess.run(["systemctl", "start", f"{unit}.service"], check=True)
+        sys.exit(f"{failed} It runs again on what it had before.")
+    with as_server(user):
+        kept = had or any((former / TABLES).glob("*"))
+        if kept:
+            remove(replaced)
+            former.rename(replaced)
+        else:
+            remove(former)
+
+    print(f"Restored {file}, with {events} events. Everything is as it was when the copy was made, but nobody is signed in.")
+    print("What remains:")
+    print("- Rights that were taken away since then are back: look through /people and take them away again.")
+    if not with_tables:
+        print(f"- No tables lay beside the copy, so those in {state / TABLES} are as they were.")
+    if kept:
+        print(f"- What was there before is in {replaced}. Restore {replaced / DATABASE} to go back, or delete the folder.")
+
+
+COMMANDS = {"started": started, "copy": copy, "restore": restore}
+
+if __name__ == "__main__":
+    command, description, *rest = sys.argv[1:]
+    COMMANDS[command](json.loads(pathlib.Path(description).read_text()), *rest)

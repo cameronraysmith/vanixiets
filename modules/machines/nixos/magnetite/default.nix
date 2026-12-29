@@ -72,6 +72,8 @@ in
         postgresql-backup
         r2-usage
         rauthy-main
+        ironstar-stage
+        ironstar-stage-address
         perses-server
         books
         fleet-alert-server
