@@ -1,4 +1,4 @@
-# nix run .#renovate-preview -- run [true|false]
+# nix run .#renovate-preview -- run [--token-file FILE]
 # nix run .#renovate-preview -- summary <renovate JSON log>
 { ... }:
 {
@@ -8,7 +8,7 @@
       apps.renovate-preview = {
         type = "app";
         program = lib.getExe config.packages.renovate-preview;
-        meta.description = "Check a GitHub credential and preview Renovate's decisions on the working tree";
+        meta.description = "Preview Renovate's decisions on the working tree, without a login";
       };
     };
 }

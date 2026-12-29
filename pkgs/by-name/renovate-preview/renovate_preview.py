@@ -1,31 +1,56 @@
-"""Preview Renovate's decisions for the repository in the current directory.
+"""Preview Renovate's decisions for the working tree in the current directory.
 
-run [DRY_RUN]: checks a GitHub credential (`gh auth token`, else GITHUB_TOKEN from
-secrets/shared.yaml through sops) against the GitHub API first, since a bad token makes
-lookups return no updates rather than fail; then runs Renovate. DRY_RUN "true" (the
-default) uses the local platform, which cannot write a branch, pull request or issue
-(renovate's lib/modules/platform/local/index.ts), and prints the summary table of its
-JSON log. With LOG_LEVEL set, this dry run streams Renovate's own log instead. Any other
-DRY_RUN value runs against the real repository after the slug is typed at an interactive
-terminal. The cache is .direnv/renovate under the current directory.
+run [--token-file FILE]: runs Renovate on its local platform, which cannot write a
+branch, pull request or issue (renovate's lib/modules/platform/local/index.ts), and
+prints the summary table of its JSON log. With LOG_LEVEL set, it streams Renovate's
+own log instead. The cache is .direnv/renovate under the current directory.
+
+An empty FILE counts as none.
+
+It uses no login of yours. Renovate starts with an empty HOME and with none of your
+variables that could name a credential, and its git reads no git configuration and no
+credential helper. Without a token GitHub answers no question about tags and releases,
+so Renovate looks none of them up; the summary says how many it left out.
+
+FILE may hold a fine-grained GitHub token that can only read public repositories. Any
+other kind is refused, since it could write. The token goes to api.github.com in a
+request header. Renovate must not get it as GITHUB_COM_TOKEN: it gives that to git as a
+URL, and git writes the URL into the arguments of its own child, which every account on
+the machine can read. A rule for each GitHub lookup keeps it from git (lib/util/git/auth.ts).
 
 summary LOG: prints the summary table of a Renovate JSON log.
-
-The credential is never put on an argument list: curl reads it from stdin, Renovate
-from its environment. Renovate deletes a bare GITHUB_TOKEN
-(lib/workers/global/config/parse/env.ts), so lookups get GITHUB_COM_TOKEN and the
-platform RENOVATE_TOKEN.
 """
 
 import argparse
 import json
 import os
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 
-REPO = "cameronraysmith/vanixiets"
-SECRETS = "secrets/shared.yaml"
+READ_ONLY_KIND = "github_pat_"
+NO_TOKEN = "github-token-required"
+# Renovate's names for its lookups at GitHub's API.
+GITHUB_LOOKUPS = ("github-digest", "github-release-attachments", "github-releases", "github-tags")
+# All that Renovate gets of the caller's environment.
+PASSED_ON = (
+    "PATH",
+    "TMPDIR",
+    "LANG",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "SSL_CERT_FILE",
+    "NODE_EXTRA_CA_CERTS",
+)
+# Renovate drops these on the way to git unless they are its customEnvVariables.
+GIT_ALONE = {
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_TERMINAL_PROMPT": "0",
+}
 
 
 def err(*lines):
@@ -69,8 +94,10 @@ def proposed(updates):
 
 
 def rows_from_log(path):
-    """(manager, depName, currentValue, proposed) of every dependency Renovate did not skip."""
+    """(manager, depName, currentValue, proposed) of every dependency Renovate did not
+    skip, and the number it skipped for want of a token."""
     rows = []
+    unasked = 0
     with open(path, encoding="utf-8") as log:
         for number, line in enumerate(log, 1):
             if not line.strip():
@@ -85,6 +112,7 @@ def rows_from_log(path):
                 for package_file in package_files:
                     for dep in package_file["deps"]:
                         if dep.get("skipReason") is not None:
+                            unasked += dep["skipReason"] == NO_TOKEN
                             continue
                         rows.append(
                             tuple(
@@ -97,10 +125,10 @@ def rows_from_log(path):
                                 )
                             )
                         )
-    return rows
+    return rows, unasked
 
 
-def table(rows):
+def table(rows, unasked):
     dep_width = max(len(row[1]) for row in rows)
     current_width = max(len(row[2]) for row in rows)
 
@@ -113,165 +141,122 @@ def table(rows):
         lines += [line(row[1], row[2], row[3]) for row in rows if row[0] == manager]
     updated = sum(1 for row in rows if row[3] != "-")
     lines += ["", f"{len(rows)} versioned dependencies, {updated} with a proposed update."]
+    if unasked:
+        lines += [f"{unasked} more were not looked up, because GitHub needs a token for them (--token-file)."]
     return "\n".join(lines)
 
 
+def switched_off(path):
+    """Whether the log says that the repository's configuration disables Renovate."""
+    with open(path, encoding="utf-8") as log:
+        return any('"disabled-by-config"' in line for line in log)
+
+
 def summary(path):
-    rows = rows_from_log(path)
+    rows, unasked = rows_from_log(path)
+    if not rows and switched_off(path):
+        err("error: this repository's own configuration switches Renovate off, so there is nothing to preview.")
+        raise SystemExit(1)
     if not rows:
         err(
             "error: renovate produced no 'packageFiles with updates' record.",
             f"       The run may have failed; inspect {path}.",
         )
         raise SystemExit(1)
-    print(table(rows), flush=True)
+    print(table(rows, unasked), flush=True)
 
 
-def output_of(command, stdin=None):
-    """A command's stdout without trailing newlines, whatever its exit status; "" if it cannot start."""
+def refuse(*lines):
+    err(*lines, "       renovate was not started and nothing was written.")
+    raise SystemExit(1)
+
+
+def token_from(path):
     try:
-        result = subprocess.run(
-            command,
-            input=stdin,
-            stdout=subprocess.PIPE,
-            stderr=None if stdin is not None else subprocess.DEVNULL,
-            text=True,
-            check=False,
+        with open(path, encoding="utf-8") as file:
+            shared = os.fstat(file.fileno()).st_mode & (stat.S_IRWXG | stat.S_IRWXO)
+            token = file.read().strip()
+    except OSError as error:
+        refuse(f"error: {path}: {error.strerror}.")
+    if shared:
+        refuse(f"error: other accounts have access to {path}; chmod 600 it first.")
+    if not token.startswith(READ_ONLY_KIND) or len(token.split()) != 1:
+        refuse(
+            f"error: {path} does not hold a fine-grained GitHub token ({READ_ONLY_KIND}...).",
+            "       Make one that can only read public repositories, with no further",
+            "       permission: https://github.com/settings/personal-access-tokens/new",
+            "       The token of 'gh auth login' can write, so it is not taken.",
         )
-    except FileNotFoundError:
-        return ""
-    return result.stdout.rstrip("\n")
-
-
-def credential():
-    token = ""
-    source = ""
-    if subprocess.run(["gh", "auth", "status"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0:
-        token = output_of(["gh", "auth", "token"])
-        source = "gh auth token"
-    if not token:
-        token = output_of(["sops", "exec-env", SECRETS, 'printf %s "${GITHUB_TOKEN:-}"'])
-        source = f"GITHUB_TOKEN from {SECRETS}"
-    if not token:
-        err(
-            "error: no GitHub credential available.",
-            f"       Tried 'gh auth token', then GITHUB_TOKEN in {SECRETS}.",
-            "       Fix either one: run 'gh auth login', or restore sops access --",
-            "       sops cannot decrypt the file (no age key on this machine) or the",
-            "       key is missing from it; verify with 'just secrets check'.",
-            "       renovate was not started and nothing was written.",
-        )
-        raise SystemExit(1)
-    # A rejected credential must fail here, with its status, not as a warning
-    # that is easily missed in renovate's JSON output.
-    status = output_of(
-        [
-            "curl",
-            "--silent",
-            "--show-error",
-            "--config",
-            "-",
-            "--output",
-            "/dev/null",
-            "--write-out",
-            "%{http_code}",
-            "https://api.github.com/user",
-        ],
-        stdin=f'header = "Authorization: Bearer {token}"\n',
-    )
-    if status != "200":
-        err(
-            f"error: this credential is rejected by GitHub (HTTP {status or 'none'}).",
-            f"       Source: {source}.",
-            "       Remedies: run 'gh auth login' to refresh the gh session, or fix",
-            f"       GITHUB_TOKEN in {SECRETS} -- its stored value is a gho_",
-            "       OAuth App token, which dies when gh re-authenticates or revokes.",
-            "       renovate was not started and nothing was written.",
-        )
-        raise SystemExit(1)
-    err(f"Credential: {source}; accepted by GitHub (HTTP 200). Value not shown.")
     return token
 
 
-def renovate(arguments, environment, stdout=None):
-    status = subprocess.run(
-        ["renovate", *arguments], env={**os.environ, **environment}, stdout=stdout, check=False
-    ).returncode
+def environment(home, cache_dir, token):
+    """The whole environment of Renovate."""
+    result = {name: os.environ[name] for name in PASSED_ON if name in os.environ}
+    result |= GIT_ALONE | {
+        "HOME": home,
+        "RENOVATE_CACHE_DIR": cache_dir,
+        "RENOVATE_CUSTOM_ENV_VARIABLES": json.dumps(GIT_ALONE),
+    }
+    if token:
+        result["RENOVATE_HOST_RULES"] = json.dumps(
+            [
+                {"hostType": lookup, "matchHost": "https://api.github.com/", "token": token}
+                for lookup in GITHUB_LOOKUPS
+            ]
+        )
+        # It looks for a `github` rule alone and would skip the lookups for want of one.
+        result["RENOVATE_GITHUB_TOKEN_WARN"] = "false"
+    return result
+
+
+def renovate(settings, stdout=None):
+    status = subprocess.run(["renovate", "--platform=local"], env=settings, stdout=stdout, check=False).returncode
     if status != 0:
         raise SystemExit(status)
 
 
-def run(dry_run):
-    token = credential()
+def run(token_file):
+    token = token_from(token_file) if token_file else None
     cache_dir = os.path.join(os.getcwd(), ".direnv", "renovate")
     os.makedirs(cache_dir, exist_ok=True)
-    if dry_run == "true":
+    home = tempfile.mkdtemp(prefix="renovate-home.")
+    try:
+        settings = environment(home, cache_dir, token)
         err(
-            "Dry run: renovate --platform=local -- lookups only; this platform cannot",
-            "create branches, commits, PRs or issues. Token is read authority only.",
+            "Dry run: renovate --platform=local, which cannot write branches, pull requests or issues.",
+            f"GitHub: {'the read-only token of ' + token_file if token else 'no token, so its tags and releases are not looked up'}.",
             f"Cache: {cache_dir} (gitignored).",
         )
         log_level = os.environ.get("LOG_LEVEL", "")
         if log_level:
             err(f"LOG_LEVEL={log_level} is set: streaming renovate's raw log.")
-            renovate(
-                ["--platform=local"],
-                {"GITHUB_COM_TOKEN": token, "RENOVATE_CACHE_DIR": cache_dir, "LOG_LEVEL": log_level},
-            )
+            renovate(settings | {"LOG_LEVEL": log_level})
             return
         handle, raw = tempfile.mkstemp(prefix="renovate-run.")
         err(f"Raw log: {raw} (re-run with LOG_LEVEL=debug to stream it instead).")
         with os.fdopen(handle, "w") as log:
-            renovate(
-                ["--platform=local"],
-                {
-                    "GITHUB_COM_TOKEN": token,
-                    "RENOVATE_CACHE_DIR": cache_dir,
-                    "LOG_LEVEL": "debug",
-                    "LOG_FORMAT": "json",
-                },
-                stdout=log,
-            )
-        summary(raw)
-        print("Nothing was written to the repository.")
-        return
-    if not sys.stdin.isatty():
-        err(
-            "error: a real run requires an interactive terminal for confirmation.",
-            "       Refusing to run non-interactively. Nothing was done.",
-        )
-        raise SystemExit(1)
-    err(
-        f"REAL RUN against {REPO} as the owner of the credential above.",
-        "This PUSHES BRANCHES, opens/updates/closes PULL REQUESTS and edits the",
-        "dependency dashboard issue on the real repository. The hosted Renovate",
-        "app normally owns this; a local run competes with it.",
-    )
-    print("Type the repository slug to proceed (anything else aborts): ", end="", file=sys.stderr, flush=True)
-    confirmation = sys.stdin.readline()
-    if not confirmation:
-        raise SystemExit(1)
-    if confirmation.strip(" \t\n") != REPO:
-        err("Aborted; renovate was not started and nothing was written.")
-        raise SystemExit(1)
-    renovate(["--platform=github", REPO], {"RENOVATE_TOKEN": token, "RENOVATE_CACHE_DIR": cache_dir})
+            renovate(settings | {"LOG_LEVEL": "debug", "LOG_FORMAT": "json"}, stdout=log)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+    summary(raw)
+    print("Nothing was written to the repository.")
 
 
 def main():
     parser = argparse.ArgumentParser(prog="renovate-preview", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    run_parser = commands.add_parser("run", help="check the credential and run renovate")
+    run_parser = commands.add_parser("run", help="run renovate on the working tree and print the summary table")
     run_parser.add_argument(
-        "dry_run",
-        nargs="?",
-        default="true",
-        help='"true" (default): local platform and summary table; anything else: the real repository',
+        "--token-file",
+        metavar="FILE",
+        help="a file with a fine-grained GitHub token that can only read public repositories",
     )
     summary_parser = commands.add_parser("summary", help="print the summary table of a renovate JSON log")
     summary_parser.add_argument("log")
     arguments = parser.parse_args()
     if arguments.command == "run":
-        run(arguments.dry_run)
+        run(arguments.token_file)
     else:
         summary(arguments.log)
 

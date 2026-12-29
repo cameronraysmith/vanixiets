@@ -5,6 +5,10 @@
 # Negative control: a log whose only record lists skipped dependencies must fail
 # with the no-record error.
 #
+# And that `renovate-preview run` lets no token reach the arguments or the
+# environment of a git child (./renovate-preview-tokens/cases.py): a stand-in
+# renovate hands a planted one on as Renovate does. Seven mutants are refused.
+#
 # One system: the table does not depend on the platform.
 { lib, ... }:
 {
@@ -27,7 +31,7 @@
           pkgs.runCommand "renovate-preview-summary"
             {
               nativeBuildInputs = [ self'.packages.renovate-preview.unwrapped ];
-              passthru.meta.description = "renovate-preview prints the summary table of a Renovate JSON log";
+              passthru.meta.description = "renovate-preview prints the summary table of a Renovate JSON log and gives git no token";
             }
             ''
               renovate-preview summary ${fixtures}/renovate.jsonl > table.txt
@@ -44,6 +48,7 @@
                 cat no-record.err >&2
                 exit 1
               fi
+              ${lib.getExe pkgs.python3} ${./renovate-preview-tokens/cases.py} "$(type -P renovate-preview)"
               touch "$out"
             '';
       };
