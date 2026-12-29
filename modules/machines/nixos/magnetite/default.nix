@@ -41,6 +41,7 @@ in
         deploy-record
         kvm-declaration
         magnetite-user-slice-guard
+        mglru-off
         nix-store-relief
         niks3
         ssh-known-hosts
@@ -460,8 +461,8 @@ in
       # `just check-fast` evaluation OOM-killed this host twice (2026-09-27,
       # 2026-10-01). The evaluation lock serialises every nix-eval-jobs here
       # (nixbot, ssh users) and makes the running evaluator the OOM
-      # killer's first choice; MGLRU thrash protection turns a working-set
-      # collapse into an OOM kill. Rationale: modules/nixos/nix-eval-lock.nix,
+      # killer's first choice; MGLRU's thrash protection has no effect while
+      # mglru-off is imported. Rationale: modules/nixos/nix-eval-lock.nix,
       # modules/nixos/memory-pressure-guards.nix.
       services.nixEvalLock.enable = true;
 
