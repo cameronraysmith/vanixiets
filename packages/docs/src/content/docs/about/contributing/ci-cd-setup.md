@@ -444,7 +444,7 @@ A person enqueues these:
 |--------|-----|
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
 | Pinned GitHub Actions | The test-cluster workflow runs them with the key that opens the repository's secrets |
-| The `nixbot` flake input | It holds the script that the next weekly run executes with the updater's token; its source diff is read before it is enqueued |
+| The `nixbot` flake input | nixbot builds everything here and holds the keys that publish; its source diff is read before it is enqueued |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
 
 The pinned packages of the developer shell run from a checkout of `main` as soon as it is entered, before any activation, so Renovate proposes their releases only when they are three days old, and never one without a date.

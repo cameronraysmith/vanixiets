@@ -213,6 +213,12 @@
       "automerge": false
     },
     {
+      "description": "nixbot builds everything here and holds the keys that publish, so a person reads its changes before they merge.",
+      "matchManagers": ["nix"],
+      "matchDepNames": ["nixbot"],
+      "automerge": false
+    },
+    {
       "description": "comin evaluates and activates every converging host, so a person reads its changes first.",
       "matchPackageNames": ["nlewo/comin", "https://github.com/nlewo/comin"],
       "dependencyDashboardApproval": true,
