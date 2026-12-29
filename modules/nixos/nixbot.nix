@@ -331,9 +331,13 @@ in
         # gates them too. Pull requests whose head branch lives in the base
         # repository, renovate's and the flake updater's included, are always
         # trusted, since pushing that branch already needed write access
-        # (nixbot/nixbot/approval.py:31-38). A held pull request is approved
-        # with its check run's button or
-        # `POST /api/repos/github/<owner>/<repo>/pulls/<N>/approve`.
+        # (nixbot/nixbot/approval.py:31-38).
+        #
+        # Never approve a stranger's: the approval is kept for the pull request
+        # and not for the commit that was read (nixbot/queries/approvals.sql,
+        # PrApproved), so whatever its author pushes afterwards is built without
+        # a question. A person reads the commit and brings it into
+        # sciexp/orbifold, where the checks run on what was read.
         prApproval = {
           enable = true;
           trustedAssociations = [

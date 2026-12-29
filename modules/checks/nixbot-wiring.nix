@@ -16,8 +16,8 @@
 # - that every declared effect secret is read by some trigger unless it is a
 #   signing secret whose holder effect is not yet declared, which the check's
 #   output names on every build;
-# - that a pull request from a stranger's fork waits for a person before
-#   anything of it is evaluated or built;
+# - that nixbot holds a pull request from a stranger's fork, and evaluates and
+#   builds nothing of it (modules/nixos/nixbot.nix says why nobody approves one);
 # - that nixbot evaluates and builds exactly the systems the flake publishes
 #   checks for;
 # - that darwin checks are required like every other check, with their
