@@ -120,6 +120,7 @@
       committed =
         (evaluateWith
           (import ../services/rauthy/nixos.nix {
+            inherit lib;
             config.flake = {
               inherit (self) modules;
               lib.vars = self.lib.vars // {

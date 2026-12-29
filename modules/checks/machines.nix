@@ -69,6 +69,7 @@
         "perUserMacDefaults"
         "postgresqlBackupObligations"
         "r2UsageObligations"
+        "rauthySecrets"
         "resolverReloadObligations"
         "secret-rotation-entries"
         "sopsBootInstallObligations"
