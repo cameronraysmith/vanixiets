@@ -51,6 +51,9 @@
         (https "gitea-mq" [ "mq.scientistexperience.net" ])
         # modules/nixos/greptimedb.nix
         (meshOnly "greptimedb")
+        # modules/machines/nixos/magnetite/ironstar-stage.nix, reached through
+        # cinnabar's caddy.
+        (meshOnly "ironstar-stage")
         # modules/nixos/kanidm.nix
         (https "kanidm" [ "accounts.scientistexperience.net" ])
         # modules/nixos/matrix.nix: the homeserver behind nginx, and its
