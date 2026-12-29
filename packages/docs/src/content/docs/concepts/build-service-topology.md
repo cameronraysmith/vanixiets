@@ -34,7 +34,7 @@ It is set by hand on the forge and is not something the machine can assert or re
 Its default, `build-with-buildbot`, performs a one-shot import of every repository carrying that topic against an empty database.
 
 `services.nixbot.github.repoAllowlist` names the repositories explicitly.
-`sciexp/ironstar` and `cameronraysmith/vanixiets` are on it, but nixbot does not build them: they are written from `sciexp/orbifold`, whose builds cover them.
+`sciexp/ironstar` and `cameronraysmith/vanixiets`, the latter also as `sciexp/vanixiets`, are on it, but nixbot does not build them: they are written from `sciexp/orbifold`, whose builds cover them.
 Their projects are disabled in nixbot's database at every start of the service (`flake.lib.nixbotProjects`), and stay listed because nixbot deletes a disabled project it no longer finds, with its builds and logs.
 
 ## Verdicts and the merge queue

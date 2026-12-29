@@ -208,9 +208,10 @@
               readUndeclared = secretRuleCase [ ] { release = readingOnMain [ "GITHUB_TOKEN" ]; };
             };
 
-            # Admitted is not built: both projects are disabled
+            # Admitted is not built: these projects are disabled
             # (flake.lib.nixbotProjects) and keep their record by staying listed.
             nixbotAdmitsVanixiets = nixbotAdmits "cameronraysmith/vanixiets";
+            nixbotAdmitsVanixietsAtSciexp = nixbotAdmits "sciexp/vanixiets";
             nixbotAdmitsIronstar = nixbotAdmits "sciexp/ironstar";
 
             # Binary-cache upload is nixbot's uploader set since upstream's
@@ -305,6 +306,7 @@
               };
             };
             nixbotAdmitsVanixiets = true;
+            nixbotAdmitsVanixietsAtSciexp = true;
             nixbotAdmitsIronstar = true;
             uploadsSomewhere = true;
             uploaderNames = [ "niks3" ];

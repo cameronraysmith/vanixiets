@@ -125,7 +125,10 @@ in
   flake.lib.nixbotProjects = [
     {
       id = "807284872";
-      names = [ "cameronraysmith/vanixiets" ];
+      names = [
+        "cameronraysmith/vanixiets"
+        "sciexp/vanixiets"
+      ];
       enabled = false;
     }
     {
@@ -300,6 +303,7 @@ in
             "cameronraysmith/vanixiets"
             "sciexp/ironstar"
             "sciexp/orbifold"
+            "sciexp/vanixiets"
           ];
         };
 
