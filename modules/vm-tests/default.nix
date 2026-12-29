@@ -20,6 +20,8 @@
 # leave before their input ends, and the driver runs each command under
 # pipefail. On a long journal `succeed` then fails although the text is there,
 # and `fail` passes. `grep TEXT >/dev/null` and `sed -n 1p` read to the end.
+# The rule searches for the usual spellings and proves nothing: `|grep -q`
+# without a space passes, and so does `| grep -s -q`.
 #
 # On a Mac the driver runs as an ordinary program. nix-daemon is a Background
 # job there with low-priority I/O, which every process of a build inherits.
