@@ -82,6 +82,9 @@ So `secret_scan.py` reads git's diff itself and gives gitleaks plain files, each
 A missing token fails the scan, whether gitleaks skipped the file or the configuration silences the token's rule, unless `.gitleaks.toml` or gitleaks' defaults allow the file's path; such a file is named.
 A path pattern beginning with `^` allows nothing, because the scan puts a directory before each path.
 
+gitleaks' defaults allow lock files, images and some others by their names.
+The hook reads the added lines of such a file once more without its name, unless `.gitleaks.toml` itself allows the path.
+
 A false finding is allowed by `gitleaks:allow` on its line or by an entry in `.gitleaks.toml`.
 `.gitleaksignore` does not count here, on purpose, unlike in the flake's `gitleaks` check: a renamed file adds all its lines, so an old finding listed only there is reported again, and the remedy is the mark on its line.
 `secret_scan.py --tree <directory>` is that check's scan (`modules/checks/security.nix`): every file of the directory, with its `.gitleaks.toml` and, there only, the `path:rule:line` entries of its `.gitleaksignore`.
