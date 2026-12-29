@@ -36,7 +36,7 @@ Renovate already finds releases and manages update pull requests on magnetite, s
 - Impact: `package.nix` of a migrated package reads and validates `pin.json`, so a malformed pin fails evaluation before it can merge.
 
 **When per-package pull requests fire**
-- To: one weekly pull request, on Saturday from 07:00 to 23:59 UTC, for the packages whose updates wait for a person; a pull request of its own at any hour for each package that merges by itself or is held for approval. At most 4 open per clock hour, with no limit on how many are open.
+- To: one weekly pull request, on Saturday from 07:00 to 23:59 UTC, for the packages whose updates wait for a person; a pull request of its own at any hour for each package that merges by itself or is held for approval. At most 4 are opened per clock hour, with no limit on how many are open.
 - Reason: a person reads the updates together once a week, and the others need nobody.
 
 **Cutover, staged**

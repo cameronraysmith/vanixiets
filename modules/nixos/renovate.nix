@@ -3,7 +3,8 @@
 #
 # Off until two things stand: what is merged there is brought back into
 # sciexp/orbifold, from which both are written and where a person's session
-# judges it; and the GitHub App is installed at sciexp (installationId below).
+# judges it; and the GitHub App is installed at sciexp on `repositories` alone,
+# since the token of a run opens every repository that the App is installed on.
 # Where its rules let a request merge by itself, Renovate's token is in effect
 # the right to write that public main, so nothing else runs under its user.
 # Each repository also switches it off itself, in .github/renovate.json, and
@@ -89,9 +90,9 @@ in
       cfg = config.services.renovate;
       gen = config.vanixiets.secrets;
       # GitHub App sciexp-renovate, which belongs to sciexp, and its installation
-      # there, null until there is one. Identifiers, not secrets.
+      # there. Identifiers, not secrets.
       appId = 6452596;
-      installationId = null;
+      installationId = 199089851;
       mintToken = pkgs.writeShellApplication {
         name = "renovate-mint-token";
         runtimeInputs = [
