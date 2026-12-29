@@ -5,6 +5,13 @@
 # quad9, since a phone's tincapp makes the resolver its only one while the VPN
 # is up. Port 53 is opened on flake.lib.meshInterfaces only.
 #
+# Under flake.lib.fleet.siteDomain it forwards nothing: every name there without
+# a record of its own gets the address of flake.lib.fleet.siteHost. A record
+# under that domain wins, because dnsmasq takes the longest domain that
+# matches. Once machines have names there, a mistyped one leads to that host
+# instead of failing; look at the wildcard again then.
+# checks.x86_64-linux.mesh-dns-sites asks a dnsmasq with these settings.
+#
 # services.dnsmasq runs one instance per host. On a resolver that already runs
 # dnsmasq (cinnabar's .zt zone, machines/nixos/cinnabar/zt-dns.nix) this module
 # therefore adds its listen address and records to that instance's lists. The
@@ -17,12 +24,27 @@
 { config, lib, ... }:
 let
   inherit (config.flake.lib)
+    fleet
     hosts
     mesh
     meshInterfaces
     meshRecords
     meshWebRecords
     ;
+
+  # The settings that answer names, for `records` and for `webRecords`, those
+  # of them that also have a public record.
+  answers =
+    { records, webRecords }:
+    {
+      address = map (record: "/${record.name}/${record.address}") records ++ [
+        "/${fleet.siteDomain}/${hosts.${fleet.siteHost}.address}"
+      ];
+      # dnsmasq forwards the A question of a name whose `address` is IPv6 only.
+      # A mesh web service's public record would answer it with the address
+      # that refuses, and a site's name would leave the mesh.
+      local = map (record: "/${record.name}/") webRecords ++ [ "/${fleet.siteDomain}/" ];
+    };
 
   resolverModule =
     name:
@@ -40,13 +62,10 @@ let
             "9.9.9.9"
             "149.112.112.112"
           ];
-          address = map (record: "/${record.name}/${record.address}") meshRecords;
         }
-        // lib.optionalAttrs (meshWebRecords != [ ]) {
-          # dnsmasq forwards the A question of a name whose `address` is IPv6
-          # only, and a mesh web service's public record would answer it with
-          # the address that refuses.
-          local = map (record: "/${record.name}/") meshWebRecords;
+        // answers {
+          records = meshRecords;
+          webRecords = meshWebRecords;
         };
       };
 
@@ -57,6 +76,8 @@ let
     };
 in
 {
+  flake.lib.meshDnsAnswers = answers;
+
   flake.modules.nixos = lib.listToAttrs (
     lib.concatMap (name: [
       (lib.nameValuePair "mesh-dns/${name}" (resolverModule name))
