@@ -128,7 +128,7 @@ let
       probe = "hidutil property --get UserKeyMapping";
     }
     {
-      name = "DNS: dnscrypt-proxy as resolver, /etc/resolver/zt, /etc/resolver/vanixiets.internal, host entries";
+      name = "DNS: dnscrypt-proxy as resolver, /etc/resolver/zt, /etc/resolver/vanixiets.internal, /etc/resolver/sciexp.internal, host entries";
       source = "dnscrypt-proxy, base-mesh-dns, base-etc-hosts";
       handling = "residual";
       probe = "scutil --dns | grep -E 'domain|nameserver' | sort -u; ls /etc/resolver; grep -v '^#' /etc/hosts";

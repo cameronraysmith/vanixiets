@@ -27,6 +27,7 @@ in
           caddy-root-ca
           caddy-root-check
           caddy
+          books-front
         ])
         ++ [
           inputs.srvos.nixosModules.server

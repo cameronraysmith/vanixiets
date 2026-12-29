@@ -1,0 +1,168 @@
+# The books inside the mesh, docs.<name>.<zone> and docs.<zone>: folders of
+# plain files, open to every member without a sign-in.
+#
+# magnetite (`books`) shows the root link that nixbot keeps for its last
+# successful build of the check site-<name> on orbifold's main. A book is
+# therefore listed nowhere: its name exists while its check does. cinnabar's
+# Caddy (`books-front`) ends TLS under the fleet's own root and asks magnetite
+# before it makes a certificate for a name.
+#
+# The store holds the sources of private repositories, so what nginx may hand
+# out is bounded: a name is letters, digits and hyphens and gets the prefix
+# `site-`; the link has to lead to a build of that same name; a link inside a
+# book is refused; only cinnabar may ask.
+{ config, lib, ... }:
+let
+  inherit (config.flake.lib)
+    books
+    fleet
+    hosts
+    mesh
+    ;
+  inherit (hosts) cinnabar magnetite;
+in
+{
+  flake.lib.books = {
+    zone = fleet.siteDomain;
+    # The port for everything that magnetite serves behind cinnabar's Caddy.
+    port = 8093;
+    roots = "/nix/var/nix/gcroots/per-user/nixbot/github/sciexp/orbifold";
+  };
+
+  flake.modules.nixos.books =
+    { config, ... }:
+    let
+      listen = [
+        {
+          addr = "[::]";
+          inherit (books) port;
+        }
+      ];
+      zone = lib.escapeRegex books.zone;
+      # mdBook writes scripts and styles into its pages, hence 'unsafe-inline'.
+      # Nothing is fetched from another host.
+      policy = lib.concatStringsSep "; " [
+        "default-src 'none'"
+        "script-src 'self' 'unsafe-inline'"
+        "style-src 'self' 'unsafe-inline'"
+        "img-src 'self' data:"
+        "font-src 'self'"
+        "connect-src 'self'"
+        "frame-src 'self'"
+        "frame-ancestors 'self'"
+        "base-uri 'self'"
+        "form-action 'self'"
+      ];
+      # The check that a host name stands for, empty for any other name.
+      checkOf = from: to: ''
+        map ${from} ${to} {
+          default "";
+          "docs.${books.zone}" "site";
+          "~^docs\.(?<name>[a-z0-9-]+)\.${zone}$" "site-$name";
+        }
+      '';
+      cinnabarOnly = ''
+        allow ${cinnabar.address};
+        deny all;
+      '';
+    in
+    {
+      # nixbot keeps a root link for builds of the default branch, never for a
+      # pull request, and for a further branch only by such a rule.
+      assertions = [
+        {
+          assertion = lib.all (rule: !rule.registerGCRoots) (
+            lib.attrValues (config.services.nixbot.branches or { })
+          );
+          message = "a rule in services.nixbot.branches registers GC roots, so a branch nobody has judged could replace a book that magnetite shows";
+        }
+      ];
+
+      services.nginx = {
+        enable = true;
+        appendHttpConfig =
+          checkOf "$host" "$vanixiets_book"
+          + checkOf "$arg_domain" "$vanixiets_asked_book"
+          + ''
+            map "$vanixiets_book $realpath_root" $vanixiets_within {
+              default "/.no-book";
+              "~^(?<check>site[a-z0-9-]*) /nix/store/[a-z0-9]{32}-\k<check>$" "";
+            }
+          '';
+        virtualHosts.books = {
+          default = true;
+          inherit listen;
+          extraConfig = cinnabarOnly;
+          locations = {
+            "/" = {
+              root = "${books.roots}/checks.x86_64-linux.$vanixiets_book";
+              # A link that leads to no build of that name gives a prefix that no
+              # build has, so nothing is found there.
+              tryFiles = "$vanixiets_within$uri $vanixiets_within\${uri}index.html =404";
+              # Every file of the store has the same date, so a browser could
+              # not tell a new page from the one it keeps.
+              extraConfig = ''
+                disable_symlinks on from=$document_root;
+                error_page 404 /404.html;
+                charset utf-8;
+                charset_types text/plain text/css text/markdown application/javascript;
+                etag off;
+                if_modified_since off;
+                add_header Last-Modified "";
+                add_header Cache-Control no-store always;
+                add_header X-Content-Type-Options nosniff always;
+                add_header Referrer-Policy no-referrer always;
+                add_header Content-Security-Policy "${policy}" always;
+              '';
+            };
+            # Caddy's question, /known?domain=<host name>.
+            "= /known" = {
+              root = books.roots;
+              tryFiles = "/checks.x86_64-linux.$vanixiets_asked_book/index.html =404";
+            };
+          };
+        };
+      };
+
+      networking.firewall.interfaces.${mesh.interface.nixos}.allowedTCPPorts = [ books.port ];
+    };
+
+  flake.modules.nixos.books-front =
+    let
+      upstream = "[${magnetite.address}]:${toString books.port}";
+    in
+    {
+      services.caddy = {
+        enable = true;
+        globalConfig = ''
+          on_demand_tls {
+            ask http://${upstream}/known
+          }
+        '';
+        # ironstar's stage. magnetite serves it by its name on the same port.
+        virtualHosts."ironstar.${books.zone}" = {
+          listenAddresses = [ cinnabar.address ];
+          extraConfig = ''
+            tls internal
+            respond /health* 404
+            reverse_proxy ${upstream} {
+              flush_interval -1
+            }
+          '';
+        };
+        # Caddy finds no certificate for a site named docs.*.<zone>, whose
+        # wildcard is not the first label, so this one has no name and takes
+        # what no other site does.
+        virtualHosts."https://" = {
+          listenAddresses = [ cinnabar.address ];
+          extraConfig = ''
+            tls internal {
+              on_demand
+            }
+            respond /known 404
+            reverse_proxy ${upstream}
+          '';
+        };
+      };
+    };
+}

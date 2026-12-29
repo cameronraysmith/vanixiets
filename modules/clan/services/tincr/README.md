@@ -41,6 +41,14 @@ The service also pins the link's MTU to 1377 against PMTU black holes over doubl
 tincr's own DNS stub stays off: the zone is answered by the name services built from `flake.lib.meshRecords`.
 Every NixOS and darwin peer also answers the zone from its own `/etc/hosts`, generated from the same records (`modules/system/mesh-hosts.nix`), so peers name each other while neither name service is reachable.
 
+The organization's apps and books have names under a second domain, `sciexp.internal` (`flake.lib.fleet.siteDomain`), which peers route to the same two name services.
+These answer the domain and every name under it with the mesh address of one host, cinnabar (`flake.lib.fleet.siteHost`), so a new site needs no entry here, and they forward no question about it.
+A record of its own in `flake.lib.meshRecords` wins over that wildcard.
+A name nobody serves therefore also leads to cinnabar, whose web server has to refuse it.
+The hosts files leave these names out on purpose.
+When both name services are away, a site's name does not resolve; cinnabar, one of the two, is then away itself, and its sites with it.
+When only magnetite is away, cinnabar goes on answering.
+
 On NixOS the service also installs two invitation hooks, both computing the invitee's address with the same slicing of sha256 as `flake.lib.mesh.addressOf`.
 With `invitation-created`, `tinc -n <instance> invite <device>` run as the `tincr` user hands the device its address as `Subnet = <address>/128`.
 The other hook, `invitation-accepted`, writes the same `Subnet` into the inviter's runtime copy of the device's host file, because tincd writes that copy with only the key and the copy hides the declared file.

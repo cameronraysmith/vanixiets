@@ -31,6 +31,7 @@
     {
       testSizes.checks = lib.optionalAttrs (system == "x86_64-linux") {
         vm-test-evaluates-alert-rule-sql.class = "small";
+        vm-test-evaluates-books.class = "small";
         vm-test-evaluates-caddy-root-from-vars.class = "small";
         vm-test-evaluates-devloop-ingest.class = "small";
         vm-test-evaluates-devloop-ingest-flow.class = "small";
