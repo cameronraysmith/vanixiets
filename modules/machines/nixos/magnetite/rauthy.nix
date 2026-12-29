@@ -24,6 +24,9 @@ in
   };
 
   flake.secretRotation.secrets = rauthy.secretRotation lib "main" {
-    confidentialClients = [ "ironstar-stage" ];
+    confidentialClients = [
+      "ironstar-stage"
+      "totum-stage"
+    ];
   };
 }

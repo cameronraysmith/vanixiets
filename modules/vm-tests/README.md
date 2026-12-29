@@ -42,6 +42,7 @@ nix build .#vmTests.x86_64-linux.rauthy-backup-restore        # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ironstar                     # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.totum-stage                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest-flow          # Pyrite or Magnetite, uid-range
@@ -421,6 +422,12 @@ It establishes that:
 Run it before merging a change to `nixos/gitea.nix` or `nixos/kanidm.nix`, or a new Gitea or Kanidm.
 The test signs in with the account's password instead of GitHub, and the container makes the secrets itself.
 It therefore establishes nothing about GitHub, passkeys, public certificates or how the secrets reach the host.
+
+### `totum-stage`
+
+`totum-stage`, a medium test not yet measured, runs three systemd-nspawn containers: `flake.modules.nixos.totum-stage` with a stand-in for totum, cinnabar's address and another member's.
+What it establishes: the header of `modules/vm-tests/totum-stage.nix`.
+Run it before merging a change to `machines/nixos/magnetite/totum-stage.nix` or `lib/stages.nix`, which ironstar's stage uses too.
 
 ### `alert-rule-sql`
 

@@ -74,6 +74,7 @@ in
         rauthy-main
         ironstar-stage
         ironstar-stage-address
+        totum-stage
         perses-server
         books
         fleet-alert-server
