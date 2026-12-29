@@ -421,7 +421,10 @@ What follows describes it as it runs when `services.renovate.enable` is true and
 That file now says only that Renovate is off for this repository, so no other Renovate acts on it either.
 
 [Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads its repository configuration from `.github/renovate.json`.
-It serves two public repositories, `sciexp/vanixiets` and `sciexp/ironstar`, each by the rules it holds itself, and acts as a GitHub App of its own, installed on these two only.
+It serves `sciexp/ironstar`, and `sciexp/vanixiets` once that repository exists, each by the rules it holds itself.
+It acts as the GitHub App `sciexp-renovate`, which belongs to `sciexp` and is installed on these repositories only.
+The App may write contents, pull requests and issues, and read metadata, commit statuses and checks.
+It has no right to change a workflow, so the rules leave the pinned GitHub Actions to a person, and none to read GitHub's security alerts, so Renovate doesn't ask for them.
 Each run's privileged `ExecStartPre` mints a one-hour installation token from the App's private key, the `renovate-github-app-secret-key` clan vars generator on magnetite, and the key itself never reaches Renovate's process; `RuntimeMaxSec` stops a run at 55 minutes, before the token expires.
 To replace the key, generate a new one on the App's settings page, store it with `clan vars set magnetite renovate-github-app-secret-key/key.pem`, delete the old one on GitHub, and redeploy magnetite.
 
@@ -444,7 +447,6 @@ A person enqueues these:
 | Update | Why |
 |--------|-----|
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
-| Pinned GitHub Actions | The test-cluster workflow runs them with the key that opens the repository's secrets |
 | The `nixbot` flake input | nixbot builds everything here and holds the keys that publish; its source diff is read before it is enqueued |
 | [Pinned packages](#package-pins), in one pull request a week, on Saturday from 7:00 UTC on | They run as a service, sign, are given a login, or nobody has said yet that they don't; a person reads what changed |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |

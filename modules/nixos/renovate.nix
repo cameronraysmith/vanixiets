@@ -1,16 +1,17 @@
-# Self-hosted Renovate for the public repositories sciexp/ironstar and
-# sciexp/vanixiets on magnetite (openspec change stand-up-renovate-on-magnetite).
+# Self-hosted Renovate for the public repositories sciexp/ironstar and, once it
+# lies there, sciexp/vanixiets on magnetite (openspec change stand-up-renovate-on-magnetite).
 #
 # Off until two things stand: what is merged there is brought back into
 # sciexp/orbifold, from which both are written and where a person's session
-# judges it; and a GitHub App is installed at sciexp (installationId below).
+# judges it; and the GitHub App is installed at sciexp (installationId below).
 # Where its rules let a request merge by itself, Renovate's token is in effect
 # the right to write that public main, so nothing else runs under its user.
 # Each repository also switches it off itself, in .github/renovate.json, and
 # holds its rules in modules/lib/renovate-rules.json.
 #
-# One run serves both, since one installation's token opens every repository
-# that the App is installed on there.
+# One run can serve both, since one installation's token opens every repository
+# that the App is installed on there. vanixiets joins `repositories` below when
+# it lies at sciexp and the App is installed on it too.
 #
 # Credential generator catalog:
 #   - renovate-github-app-secret-key/key.pem: manual `clan vars set` (GitHub App PEM)
@@ -87,9 +88,9 @@ in
     let
       cfg = config.services.renovate;
       gen = config.vanixiets.secrets;
-      # GitHub App vanixiets-renovate and its installation at sciexp, null until
-      # there is one. Identifiers, not secrets.
-      appId = 5795103;
+      # GitHub App sciexp-renovate, which belongs to sciexp, and its installation
+      # there, null until there is one. Identifiers, not secrets.
+      appId = 6452596;
       installationId = null;
       mintToken = pkgs.writeShellApplication {
         name = "renovate-mint-token";
@@ -151,10 +152,7 @@ in
         settings = {
           platform = "github";
           gitUrl = "ssh";
-          repositories = [
-            "sciexp/ironstar"
-            "sciexp/vanixiets"
-          ];
+          repositories = [ "sciexp/ironstar" ];
           autodiscover = false;
           onboarding = false;
           requireConfig = "required";

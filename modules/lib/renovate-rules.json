@@ -1,9 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "extends": ["config:recommended"],
   "rangeStrategy": "bump",
   "nix": {
     "enabled": true
+  },
+  "github-actions": {
+    "description": "A person raises the actions: Renovate's App has no right to change a workflow, and GitHub refuses a push that does.",
+    "enabled": false
+  },
+  "vulnerabilityAlerts": {
+    "description": "Renovate's App has no right to read GitHub's alerts, so asking for them would only warn at every run.",
+    "enabled": false
   },
   "statusCheckNames": {
     "artifactError": null,
@@ -402,11 +410,6 @@
     {
       "description": "Green updates merge by themselves (automerge above), but a person enqueues every update that writes bun.lock: the site's deploy and the package releases run from it on each push to main, with the Cloudflare and GitHub tokens. The playwright rule above holds its own.",
       "matchFileNames": ["bun.lock"],
-      "automerge": false
-    },
-    {
-      "description": "A person enqueues every pinned action: the test-cluster workflow runs them with the key that opens the repository's secrets.",
-      "matchManagers": ["github-actions"],
       "automerge": false
     }
   ]
