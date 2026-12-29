@@ -151,6 +151,14 @@ in
     \endif
   '';
 
+  # Of the names in effects.perRepoSecretFiles, those that are not one
+  # repository's. nixbot also takes `<forge>:<owner>/*`, and then hands the
+  # owner's secrets to every repository of theirs that is switched on
+  # (nixbot/effects.py, resolve_effects_secret).
+  flake.lib.nixbotSharedSecretHolders = builtins.filter (
+    holder: builtins.match "[^:/*]+:[^/*]+/[^/*]+" holder == null
+  );
+
   flake.modules.nixos.nixbot =
     {
       config,
@@ -459,6 +467,12 @@ in
             lib.concatMap (project: project.names) flakeLib.nixbotProjects
           );
           message = "nixbot: every name in flake.lib.nixbotProjects must stay on repoAllowlist, or nixbot deletes a disabled project with its builds and logs.";
+        }
+        {
+          assertion =
+            flakeLib.nixbotSharedSecretHolders (lib.attrNames config.services.nixbot.effects.perRepoSecretFiles)
+            == [ ];
+          message = "nixbot: effects.perRepoSecretFiles must name one repository each, <forge>:<owner>/<name>; for a whole owner, every repository that somebody switches on would get the secrets.";
         }
       ];
 
