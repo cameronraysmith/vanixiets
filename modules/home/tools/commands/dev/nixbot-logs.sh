@@ -67,7 +67,6 @@ Options:
   --repo OWNER/NAME  Repository (default: cameronraysmith/vanixiets)
   --url URL          nixbot instance (default: the deployed instance)
   --forge FORGE      Forge segment of the API path (default: github)
-  --token TOKEN      Bearer token; only needed for private repositories
   --tail N           Last N lines only (log, effect, failures)
   --drv DRV          Restrict an attribute log to one derivation
   --ansi             Keep ANSI colour escapes instead of stripping them
@@ -149,10 +148,6 @@ while [ "$#" -gt 0 ]; do
       ;;
     --forge)
       forge="${2:?--forge needs a value}"
-      shift 2
-      ;;
-    --token)
-      token="${2:?--token needs a value}"
       shift 2
       ;;
     --tail)
@@ -250,10 +245,15 @@ fi
 url="${url%/}"
 
 curl_opts=(-sS --connect-timeout 10 --max-time 900)
-[ -n "$token" ] && curl_opts+=(-H "Authorization: Bearer $token")
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+
+# In a file, since every account can read curl's arguments.
+if [ -n "$token" ]; then
+  printf 'Authorization: Bearer %s\n' "$token" >"$tmp/authorization"
+  curl_opts+=(-H "@$tmp/authorization")
+fi
 
 # Percent-encode the characters that would otherwise change the meaning of a
 # path segment. '/' is deliberately preserved: nixbot's log routes use a
