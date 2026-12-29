@@ -12,8 +12,10 @@ Decisions tagged `D<n>` are in `design.md`.
 - **The client at Rauthy declared once** (D5), as a value of ironstar's description that a host with both hands to Rauthy.
 - **A nightly copy of database and tables, and a restore command** (D6).
 - **Options for the bundled datasets, for the analysis program and for a trial copy with made-up data** (D10), and for the telemetry collector (D7).
+- **A runtime test** with a real Rauthy and a browser with virtual passkeys (D8).
+- **The stage on magnetite**, an instance with made-up data that runs the last good build and reaches only Rauthy (D9, D12, D13). magnetite does not import it yet.
 
-Not part of this change: the program's package, which comes as a flake input once ironstar's public repository has this version (D11); the proxy on another host; DNS and certificates; the job that takes the nightly copies off the host.
+Not part of this change: the proxy on another host; DNS and certificates; the job that takes the nightly copies off the host.
 
 ## Capabilities
 

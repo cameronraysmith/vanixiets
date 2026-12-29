@@ -95,8 +95,9 @@ let
     {
       options = {
         package = mkOption {
-          type = types.package;
-          description = "The program. It has no default because nixpkgs has none.";
+          type = types.nullOr types.package;
+          default = null;
+          description = "The program. Null where the place it runs in finds the program itself.";
         };
         worker = mkOption {
           type = types.nullOr types.package;
@@ -147,7 +148,7 @@ let
             (requestSeconds + 10);
         memoryMiB =
           value types.ints.positive
-            "Memory it needs: queries share 1024 MiB, which a single function call on a large value can exceed."
+            "Memory it needs: queries share 1024 MiB, which a single function call on a large value can exceed. The rest was chosen for two workers at a time, and up to five compute at once; an instance with `worker` may need more."
             2048;
         secrets =
           value (types.attrsOf types.raw)

@@ -124,24 +124,41 @@ What shapes the design:
 
 ### D8: The runtime test
 
-- It needs the program (D11), so it is not in the repository yet.
+- **Choice**: `vmTests.x86_64-linux.ironstar`, three systemd-nspawn containers. One runs a real Rauthy and two ironstars, one of them a trial copy; one runs caddy, which ends TLS for the trial copy as the proxy of another host does; one has Chromium with virtual passkeys. The certificates come from an authority made for the test.
+- `modules/vm-tests/ironstar/cases.py` names the cases. The worker is a stand-in that counts the rows it gets.
 
 ### D9: The address
 
-- No host has one yet.
+- `ironstar.sciexp.internal` is the stage on magnetite, with made-up data. cinnabar's Caddy ends TLS with the fleet's own root. `flake.modules.nixos.ironstar-stage` is the instance; magnetite imports it together with its client at Rauthy.
+- `ironstar.scientistexperience.net` is meant for the real one, on magnetite with its own nginx and an ordinary certificate, for the mesh only. This change makes no DNS record. Today a site at Cloudflare answers under that name.
 
 ### D10: Bundled datasets and the analysis program
 
-- **`bundledDatasets`**, on by default, sets `IRONSTAR_BUNDLED_DATASETS`: the start brings in the datasets that the dashboards show. A version of ironstar that does not know the setting ignores it, and its dashboards are empty behind a sign-in.
+- **`bundledDatasets`**, on by default, sets `IRONSTAR_BUNDLED_DATASETS`: the start brings in the datasets that the dashboards show. The server answers before they are there, and its pages say so.
 - **`madeUpData`**, off by default, marks a trial copy: it sets `IRONSTAR_NOTICE` to a sentence that stands on top of every page. A host can run such a copy beside the real one, under another name, port and client, and leave it out of its backup.
 - **`worker` is optional.** Without it a run can only count rows. ironstar starts the program as its own child with an empty environment, so the unit's user, memory and system calls hold for it too, and it can read what the server can read, the database included. It may compile code while it runs, so an instance with `worker` has no `MemoryDenyWriteExecute`.
 - **A run goes on after the server was killed.** systemd ends the worker with the server, and the next server makes the attempt again.
 
 ### D11: The package
 
-- **Choice**: ironstar becomes a flake input, `github:sciexp/ironstar`, and an instance takes `packages.<system>.ironstar-release` from it, as `iets`, `niks3` and `hermes-agent` are taken from theirs. Its nixpkgs is not redirected with `follows`, because ironstar's own checks ran with the nixpkgs in its lock.
-- **When**: once ironstar's public repository holds a version with the settings that this module writes. An input before that would name a program that does not start.
+- **Choice**: `package` has no default, and this repository has no flake input for ironstar. The stage follows a link (D13). An instance with `package` can later take `packages.<system>.ironstar-release` from ironstar's public flake, without `follows` on its nixpkgs, because ironstar's own checks ran with the nixpkgs in its lock.
+- The runtime test takes the program from the directory of ironstar in the same repository, and does not exist where that is missing.
 - **Alternative considered**: a package in `pkgs/by-name/` with a pin, as for Rauthy. It would repeat ironstar's build of its frontend and of each crate.
+
+### D12: What the program can reach
+
+- **`reachesOnly`** names the sign-in server's address, and the program can then open connections to nothing but port 443 there. An nftables rule for the unit's user does this, loaded before each start; without it the server does not start. The stage sets it, because nobody has signed for its code and other services of the host answer everybody on loopback.
+- **A rule for the user, not a network of its own**: the nginx in front of Rauthy judges by the address who may come in, and the stage keeps the host's address this way.
+- **What stays open**: port 443 of that address is all that nginx serves there, not Rauthy alone. The program can also read `/etc` and the whole store.
+- With it the program sees an empty `/run`, because the rule does not hold for sockets that are files. Every instance, with or without it, sees no processes but its own, no devices and no socket of the Nix daemon.
+
+### D13: A trial copy that follows a link
+
+- **Choice**: `followsLink` in place of `package` names a link, and the unit runs `bin/ironstar` behind it. So the stage is the newest merged version, without a deploy for each. The link is the one that nixbot keeps for the last good build of `stage-ironstar`.
+- **Nobody has signed for that code**, so assertions demand `madeUpData` and `reachesOnly` (D12), and the instance has no nightly copy and no command, which would run its code outside of its unit.
+- **What such code can still do**: read `/etc` and the whole store, in which a build server also keeps other builds and their sources, and ask every site at port 443 of the sign-in server's address.
+- **One timer starts it and notices a new build**, three minutes after the timer starts and then every five minutes. A switch of the system does not start the server, because a unit that fails in a switch takes the whole system back. Without a build nothing starts and nothing fails.
+- A version that cannot read an older one's data gets an empty state directory.
 
 ## Risks / Trade-offs
 
@@ -152,7 +169,7 @@ What shapes the design:
 
 ## Migration Plan
 
-N/A: no host imports the module in this change. A host that does needs, in this order: the published package; the runtime test in the repository and passed; what stands in front, with name and certificate; the instance with `admin = null`, the client at Rauthy and its secret; the first account and its id as `admin`; an encrypted backup job for `backupDirectory`; and one restore tried on that host.
+N/A: magnetite does not import the stage in this change. A host that does needs, in this order: the published package; the runtime test in the repository and passed; what stands in front, with name and certificate; the instance with `admin = null`, the client at Rauthy and its secret; the first account and its id as `admin`; an encrypted backup job for `backupDirectory`; and one restore tried on that host.
 
 ## Open Questions
 

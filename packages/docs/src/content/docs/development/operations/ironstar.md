@@ -85,3 +85,23 @@ Everything is as it was when the copy was made, except that nobody is signed in:
 ```bash
 ironstar-<name> restore /var/lib/ironstar-<name>/replaced/ironstar.db
 ```
+
+## A trial copy that follows a link
+
+An instance with `followsLink` runs the build that a link leads to, and has neither copies nor the command `ironstar-<name>`.
+`ironstar-<name>-follow.timer` starts the server three minutes after the timer itself was started, and looks for a new build every five minutes.
+After a switch of the system it is therefore normal that the server does not run yet, or still runs with its former settings.
+To look at once, as root:
+
+```bash
+systemctl start ironstar-<name>-follow
+```
+
+A new secret or a changed setting counts from the next start: `systemctl restart ironstar-<name>`.
+To stop such a server for longer, stop the timer too:
+
+```bash
+systemctl stop ironstar-<name>-follow.timer ironstar-<name>
+```
+
+If a new version does not start on the data of an older one, throw the made-up data away: stop both as above, delete `/var/lib/ironstar-<name>`, run `systemd-tmpfiles --create`, and start the timer again.

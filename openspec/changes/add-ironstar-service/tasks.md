@@ -11,9 +11,9 @@
 - [x] 2.1 `modules/README.md`: ironstar as the second service described apart from its host.
 - [x] 2.2 The runbook `packages/docs/src/content/docs/development/operations/ironstar.md`.
 
-## 3. Once the program is published
+## 3. The program and the runtime test
 
-- [ ] 3.1 The flake input (D11).
+- [x] 3.1 The build that the stage follows (D13).
 - [ ] 3.2 `modules/vm-tests/ironstar.nix` with its scripts, the size-class entries of the test and of its evaluation check, and its section in `modules/vm-tests/README.md` (D8). Run it on Pyrite and declare its class from the measured time.
 
 ## 4. Before a host depends on it

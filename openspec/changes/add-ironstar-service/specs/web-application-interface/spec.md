@@ -20,7 +20,7 @@
 
 ### Requirement: Sign-in is absent or complete
 
-`signIn` SHALL be null or hold the public name and the issuer. Evaluation SHALL fail for a sign-in without either, a public name with a scheme, an issuer without `https://`, an empty id of the first administrator, a collector with `https://`, and an instance without a package. `signIn.admin` SHALL be allowed to be null.
+`signIn` SHALL be null or hold the public name and the issuer. Evaluation SHALL fail for a sign-in without either, a public name with a scheme, an issuer without `https://`, an empty id of the first administrator, and a collector with `https://`. An assertion SHALL refuse an instance with neither or both of `package` and `followsLink`. `signIn.admin` SHALL be allowed to be null.
 
 #### Scenario: each beside its legal twin
 
@@ -91,6 +91,31 @@ With `madeUpData = true`, and only then, the module SHALL give the program the n
 
 - **WHEN** `checks.x86_64-linux.ironstar-instances` evaluates one instance with `madeUpData` and one without
 - **THEN** only the first gets `IRONSTAR_NOTICE`
+
+### Requirement: A trial copy reaches nothing but its sign-in server
+
+With `reachesOnly` the unit SHALL be able to open connections only to port 443 of the given address and to its own port, and SHALL see nothing in `/run` but its own. No instance SHALL see a process but its own, a device beyond the pseudo-devices, or the socket of the Nix daemon.
+
+**Trust boundary**: whatever else answers at that address and port can be reached too.
+
+#### Scenario: another server on the host
+
+- **WHEN** the code of such an instance asks a server on the loopback interface, at another port of the sign-in server's address, or at port 443 of another address
+- **THEN** the connection is refused, while the sign-in server answers it
+
+### Requirement: A trial copy can follow a link to its build
+
+An instance with `followsLink` SHALL need `madeUpData` and `reachesOnly`, and SHALL have neither the nightly copy nor the command. No switch of the system SHALL start it or wait for it.
+
+#### Scenario: no build yet
+
+- **WHEN** the link leads nowhere
+- **THEN** the server does not start, and no unit fails
+
+#### Scenario: a new build
+
+- **WHEN** the link leads to another build of ironstar
+- **THEN** the server starts again on it within about five minutes, with the data it had
 
 ### Requirement: Starting and stopping are bounded
 

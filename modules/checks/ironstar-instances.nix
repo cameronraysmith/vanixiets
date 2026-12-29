@@ -79,7 +79,7 @@
               };
             };
             trial = {
-              inherit package;
+              followsLink = "/var/lib/builds/trial";
               port = 8172;
               madeUpData = true;
               reachesOnly = "192.0.2.1";
@@ -126,6 +126,11 @@
         || lib.sort lib.lessThan (lib.concatLists sides) != lib.sort lib.lessThan both.${kind}
       ) apart;
 
+      followed = {
+        package = null;
+        madeUpData = true;
+        inherit (together.vanixiets.ironstar.trial) followsLink reachesOnly;
+      };
       judge = case: failed (ironstars case.instances);
       case = problems: change: {
         inherit problems;
@@ -185,10 +190,6 @@
         };
       };
       spelled = lib.filterAttrs (_: case: evaluates case.bad || !evaluates case.good) illegal;
-      withoutPackage =
-        (builtins.tryEval
-          (ironstars { one = removeAttrs elsewhere [ "package" ]; }).vanixiets.ironstar.one.package.name
-        ).success;
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks.ironstar-instances = {
@@ -219,6 +220,9 @@
               clientSecret = "rauthy-main-client-ironstar";
             };
           };
+          neitherPackageNorLink = case 1 { package = null; };
+          linkWithRealData = case 1 (followed // { madeUpData = false; });
+          onlyLink = case 0 followed;
           longName = {
             problems = 1;
             instances.abcdefghijklmnop = elsewhere;
@@ -228,10 +232,6 @@
           {
             assertion = spelled == { };
             message = "accepted although illegal, or refused although legal: ${toString (lib.attrNames spelled)}";
-          }
-          {
-            assertion = !withoutPackage;
-            message = "an instance without a package evaluates";
           }
           {
             assertion = mixed == { };
@@ -289,18 +289,8 @@
                 "ironstar-main.service"
                 "rauthy-main.service"
               ]
-              &&
-                restarts "ironstar-trial" == [
-                  "ironstar-trial.service"
-                  "rauthy-main.service"
-                ];
-            message = "a new client secret does not restart Rauthy and the one ironstar that has it";
-          }
-          {
-            assertion =
-              together.systemd.services.ironstar-trial.serviceConfig ? ExecStartPre
-              && !(together.systemd.services.ironstar-main.serviceConfig ? ExecStartPre);
-            message = "`reachesOnly` does not decide whether the program is shut in";
+              && restarts "ironstar-trial" == [ "rauthy-main.service" ];
+            message = "a new client secret does not restart Rauthy and the ironstar that has it, or a switch would start one that follows a link";
           }
           {
             assertion = trialEnvironment ? IRONSTAR_NOTICE && !(environment ? IRONSTAR_NOTICE);

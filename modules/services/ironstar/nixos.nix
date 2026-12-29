@@ -22,6 +22,11 @@ let
         { name, config, ... }:
         {
           options = {
+            followsLink = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              description = "In place of `package`: run the build of ironstar that this link leads to, and go on with a new one within five minutes, for a trial copy that is always the newest version. Nobody has signed for that code, so such an instance needs `madeUpData` and `reachesOnly`, and has neither the nightly copy nor the command. A timer starts it, not a switch of the system.";
+            };
             port = mkOption {
               type = types.port;
               default = 8170;
@@ -85,6 +90,8 @@ let
         else
           "${unitOf name}-client";
       withSignIn = lib.filterAttrs (_: instance: instance.signIn != null) cfg;
+      # What follows a link would run outside of its unit there.
+      withCommands = lib.filterAttrs (_: instance: instance.followsLink == null) cfg;
       withNginx = lib.filterAttrs (_: instance: instance.signIn.nginx) withSignIn;
 
       renderFor =
@@ -109,11 +116,17 @@ let
             "RUST_LOG"
           ]
         ) (renderFor name instance).environment;
+      programOf =
+        name: instance:
+        if instance.followsLink == null then
+          lib.getExe instance.package
+        else
+          "${instance.followsLink}/bin/ironstar";
       descriptionOf =
         name: instance:
         json.generate "${unitOf name}.json" {
           unit = unitOf name;
-          program = lib.getExe instance.package;
+          program = programOf name instance;
           environment = commandEnvironment name instance;
           stateDirectory = toString instance.stateDirectory;
           inherit (instance) backupDirectory;
@@ -222,6 +235,18 @@ let
             assertion = lib.allUnique (map (instance: instance.signIn.client) (lib.attrValues withSignIn));
             message = "vanixiets.ironstar: two instances share a `signIn.client`.";
           }
+          {
+            assertion = lib.all (
+              instance: (instance.package == null) != (instance.followsLink == null)
+            ) instances;
+            message = "vanixiets.ironstar: an instance needs either `package` or `followsLink`, and not both.";
+          }
+          {
+            assertion = lib.all (
+              instance: instance.followsLink == null || (instance.madeUpData && instance.reachesOnly != null)
+            ) instances;
+            message = "vanixiets.ironstar: an instance with `followsLink` runs code that nobody has signed for, so it needs `madeUpData` and `reachesOnly`.";
+          }
         ]
         ++ lib.mapAttrsToList (
           name: instance:
@@ -239,7 +264,8 @@ let
         vanixiets.secrets = perSignIn (
           name: instance: {
             ${secretOf name instance} = {
-              files.secret.restartUnits = [ "${unitOf name}.service" ];
+              # A restart by the switch would start one that follows a link.
+              files.secret.restartUnits = lib.optional (instance.followsLink == null) "${unitOf name}.service";
             }
             // lib.optionalAttrs (instance.signIn.clientSecret == null) {
               prompts.secret = {
@@ -289,13 +315,17 @@ let
           {
             ${unit} = {
               description = "ironstar ${if instance.signIn == null then name else instance.signIn.domain}";
-              wantedBy = [ "multi-user.target" ];
+              # A switch that starts a unit which then fails takes the whole system
+              # back, and nobody has tried the code behind a link.
+              wantedBy = lib.optional (instance.followsLink == null) "multi-user.target";
+              restartIfChanged = instance.followsLink == null;
+              startLimitIntervalSec = lib.mkIf (instance.followsLink != null) 0;
               after = [ "network.target" ];
               inherit environment;
               serviceConfig =
                 hardening
                 // {
-                  ExecStart = lib.concatStringsSep " " ([ (lib.getExe instance.package) ] ++ arguments);
+                  ExecStart = lib.concatStringsSep " " ([ (programOf name instance) ] ++ arguments);
                   # The program does not tell systemd when it is ready.
                   ExecStartPost = "${helper} started ${descriptionOf name instance}";
                   User = unit;
@@ -335,7 +365,20 @@ let
                     }
                 );
             };
-
+          }
+          // lib.optionalAttrs (instance.followsLink != null) {
+            "${unit}-follow" = {
+              description = "Start ${unit} on the build that ${instance.followsLink} leads to";
+              restartIfChanged = false;
+              serviceConfig.Type = "oneshot";
+              script = ''
+                wanted=$(realpath -e ${programOf name instance}) || exit 0
+                runs=$(realpath "/proc/$(systemctl show -P MainPID ${unit})/exe") || true
+                [ "$wanted" = "$runs" ] || systemctl restart --no-block ${unit}
+              '';
+            };
+          }
+          // lib.optionalAttrs (instance.followsLink == null) {
             "${unit}-copy" = {
               description = "Copy the database and the tables of ${unit} for the host's backup";
               startAt = "*-*-* 02:00:00 UTC";
@@ -359,6 +402,19 @@ let
           }
         );
 
+        systemd.timers = perInstance (
+          name: instance:
+          lib.optionalAttrs (instance.followsLink != null) {
+            "${unitOf name}-follow" = {
+              wantedBy = [ "timers.target" ];
+              timerConfig = {
+                OnActiveSec = "3min";
+                OnUnitActiveSec = "5min";
+              };
+            };
+          }
+        );
+
         environment.systemPackages = lib.mapAttrsToList (
           name: instance:
           pkgs.writeShellApplication {
@@ -375,7 +431,7 @@ let
               exit 2
             '';
           }
-        ) cfg;
+        ) withCommands;
 
         services.nginx = lib.mkIf (withNginx != { }) {
           enable = true;
