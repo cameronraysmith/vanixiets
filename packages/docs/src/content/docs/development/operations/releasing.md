@@ -91,6 +91,8 @@ Posts from the other servers may be lost while cinnabar switches, because it run
 After it takes a release, a server checks itself for about a minute: no newly failed unit, telemetry running, GitHub and the binary cache reachable.
 A unit that failed only for a moment while the release was switched to does not fail the check, if it works again within a minute and a half after that.
 It counts as working once it has run for 15 seconds without failing again.
+Somebody who logs out of the server during the switch does not fail the check either.
+
 If the check fails, it goes back to the system it ran before.
 If it restarts before the check has passed, it also starts the earlier system.
 A release that succeeds posts nothing.

@@ -156,6 +156,18 @@ UNITS_LISTED = re.compile(
     r"|the following new units were started): .*"
 )
 SUSPICIOUS = re.compile(r"warning:|.*(?:failed|error)", re.IGNORECASE)
+# What the switch prints of a user whose manager had closed its bus and was
+# ending while /run/user/<uid> still existed: the activation as that user ends
+# at its first step, before it read or changed a unit.
+USER_ENDING = re.compile(
+    r"^reloading user units for (\S+)\.\.\.\n"
+    r"Error: Failed to open dbus connection\n"
+    r"\n?"
+    r"Caused by:\n"
+    r" *Failed to connect to socket /run/user/(\d+)/bus: Connection refused\n"
+    r"warning: user activation for \1 failed$",
+    re.MULTILINE,
+)
 SUPPRESSED = "a596d6fe7bfa4994828e72309e95d61e"  # journald's message id for a rate limit
 
 
@@ -214,6 +226,26 @@ def read_switch(lines):
     return stopping, failed, other
 
 
+def without_ended_users(lines, since):
+    """The lines without those of a user whose manager was ending in the
+    switch and has ended, and the names of these users. The manager is looked
+    up here, after the switch: it is gone, or a later login started one, which
+    read the release's units. A user whose manager runs on since before the
+    switch kept the old units, and those lines stay."""
+    ended = []
+
+    def drop(m):
+        state = unit_state(f"user@{m[2]}.service")
+        gone = state.get("ActiveState") == "inactive"
+        anew = state.get("ActiveState") == "active" and at_us(state, "ActiveEnterTimestampMonotonic") > since
+        if not (gone or anew):
+            return m[0]
+        ended.append(m[1])
+        return f"reloading user units for {m[1]}..."
+
+    return USER_ENDING.sub(drop, "\n".join(lines)).split("\n"), ended
+
+
 def unit_state(unit):
     shown = run("systemctl", "show", "-p", "LoadState,ActiveState,Result,ActiveEnterTimestampMonotonic,ExecMainStartTimestampMonotonic", "--", unit)
     return dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
@@ -253,11 +285,12 @@ def not_stopped(unit, since):
 
 
 def switch_problem(config, error, closure, before):
-    """Why a switch that comin records as failed rejects the release, or None
-    when units alone failed in it and each works now. A unit still starting,
-    waiting for its automatic restart or not yet up for `steady` seconds has
-    until `recover` seconds from here; one that had failed when the watcher
-    was armed does not count."""
+    """Why a switch that comin records as failed rejects the release, or None.
+    It is None when units alone failed in it and each works now. The ending
+    session of a user is no failure either (without_ended_users). A unit has
+    until `recover` seconds from here when it is still starting, waits for
+    its automatic restart or is not yet up for `steady` seconds. One that had
+    failed when the watcher was armed does not count."""
     refused = deployment_problem("failed", error)
     if config["class"] != "nixos" or closure is None or not re.fullmatch(
         re.escape(f"command {closure}/bin/switch-to-configuration ") + r"\S+ fails with exit status 4", error or ""
@@ -267,11 +300,12 @@ def switch_problem(config, error, closure, before):
     if output is None:
         return f"{refused}; the journal does not show what the switch printed"
     lines, since = output
+    lines, ended = without_ended_users(lines, since)
     stopping, failed, other = read_switch(lines)
     if other:
         return f"{refused}; the switch said: {'; '.join(dict.fromkeys(other))}"
     named = stopping | failed
-    if all(unit.endswith(".target") for unit in named):
+    if all(unit.endswith(".target") for unit in named) and (named or not ended):
         return f"{refused}; the switch names no failed unit" + (f" but {', '.join(sorted(named))}" if named else "")
     left = sorted(unit for unit in stopping if not_stopped(unit, since))
     if left:
@@ -288,6 +322,8 @@ def switch_problem(config, error, closure, before):
         said += f"; their stop failed and they stopped or started anew since: {', '.join(sorted(stopping))}"
     if known:
         said += f"; left out, since they had failed before: {', '.join(sorted(known))}"
+    if ended:
+        said += f"; the session of these users was ending in the switch and has ended: {', '.join(ended)}"
     print(f"fleet-converge-health: {config['host']}: {said}")
     return None
 

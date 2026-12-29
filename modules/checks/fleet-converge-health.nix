@@ -27,14 +27,16 @@
 # the running system, is rejected with the command that takes it. A deployment
 # comin records as failed because units failed in the switch passes only when
 # the switch's output, read from the journal, names those units alone and each
-# works again within `recover`. The output's texts are held against the source
-# of switch-to-configuration. The mutants startUpFirst,
+# works again within `recover`. It passes too when the switch met the ending
+# session of a user who has logged out since. The output's texts are held
+# against the source of switch-to-configuration. The mutants startUpFirst,
 # lineBeforeStartUp, refusalIgnored, lineAfterFailure, unbounded,
 # inhibitorsUnread, everyUnchanged, fromAnySystem, withoutCredential,
 # defaultAgent, unitsNeverRecover, statusAlone, brokenUnread, unknownIgnored,
 # listsJudged, statusJudged, statusHidesAll, suppressedUnread, olderSwitch,
 # neverRan, oldRunCounts, targetsHaveVersions, targetsSuffice, loopCounts,
-# stopsWaited, goneCounts, noWait, anyExit and failedBeforeCounts each fail
+# stopsWaited, goneCounts, noWait, anyExit, failedBeforeCounts, endedUnread,
+# anySession and anyUserError each fail
 # their case. So does the program itself in a unit whose PATH lacks nix-env
 # (unitWithoutNixEnv).
 # It also builds ./_fleet-converge-signers.nix, the restart of comin for what
@@ -177,8 +179,8 @@ in
             "";
         targetsSuffice =
           mutant "targetsSuffice" "fleet_converge_health"
-            "if all(unit.endswith(\".target\") for unit in named):"
-            "if not named:";
+            "if all(unit.endswith(\".target\") for unit in named) and (named or not ended):"
+            "if not (named or ended):";
         stopsWaited = mutant "stopsWaited" "fleet_converge_health" "    if left:\n" "    if False:\n";
         goneCounts =
           mutant "goneCounts" "fleet_converge_health"
@@ -191,6 +193,16 @@ in
         failedBeforeCounts =
           mutant "failedBeforeCounts" "fleet_converge_health" "judged = waiting = failed - known"
             "judged = waiting = failed";
+        endedUnread =
+          mutant "endedUnread" "fleet_converge_health"
+            "    lines, ended = without_ended_users(lines, since)\n"
+            "    ended = []\n";
+        anySession =
+          mutant "anySession" "fleet_converge_health" "        if not (gone or anew):\n"
+            "        if False:\n";
+        anyUserError =
+          mutant "anyUserError" "fleet_converge_health" "    stopping, failed, other = read_switch(lines)\n"
+            "    stopping, failed, other = read_switch([line for line in lines if not line.startswith((\"Error:\", \"warning: user\"))])\n";
         defaultAgent =
           mutant "defaultAgent" "fleet_converge_health"
             ", headers={\"User-Agent\": \"fleet-converge-health\"}"
@@ -256,6 +268,12 @@ in
             sed -n '/^fn do_system_switch/,$p' "$switch" >"$TMPDIR/switch.rs"
             [ "$(grep -c 'exit_code = 2;' "$TMPDIR/switch.rs") $(grep -c 'exit_code = 4;' "$TMPDIR/switch.rs")" = "1 9" ] \
               || fail switch "switch-to-configuration sets its exit status in other places; read them against BROKEN, UNIT_FAILED and UNITS_FAILED"
+            # A user's activation opens the bus before it reads or changes a
+            # unit, and prints this text when it cannot.
+            sed -n '/^fn do_user_switch/,/^}/p' "$switch" >"$TMPDIR/user-switch.rs"
+            [ "$(grep -nE 'systemd1_proxy|new_session\(\)\.context\("Failed to open dbus connection"\)' "$TMPDIR/user-switch.rs" | head -n 1 | grep -c new_session)" = 1 ] \
+              || fail switch "a user's activation no longer opens the bus first, or says it in other words; read it against USER_ENDING"
+            grep -qF '"reloading user units for {name}..."' "$TMPDIR/switch.rs" || fail switch "the switch names a user in other words; read it against USER_ENDING"
             # The list of failed units is its last text of its own.
             [ "$(sed '/^}/q' "$TMPDIR/switch.rs" | sed -n '/the following units failed/,$p' | grep -cE 'print(ln)?!')" = 0 ] \
               || fail switch "switch-to-configuration prints something after its list of failed units"
@@ -685,6 +703,57 @@ in
             activationScriptFailed() { switchSays "Failed to run activate script" "the switch said: Failed to run activate script"; }
             reloadFailed() { switchSays "Failed to reload web.service" "the switch said: Failed to reload web.service"; }
             userActivationFailed() { switchSays "warning: user activation for op failed" "the switch said: warning: user activation for op failed"; }
+            # The switch met the user manager of op as it ended: its bus was
+            # closed and its directory still there.
+            ending=("reloading user units for op..." "Error: Failed to open dbus connection" "" "Caused by:"
+              "    Failed to connect to socket /run/user/998/bus: Connection refused" "warning: user activation for op failed")
+            sessionEnded() {
+              unitsFailed "the session of a user was ending"
+              switched "''${ending[@]}" "restarting sysinit-reactivation.target"
+              unit user@998.service inactive success 0
+              judge
+              passes
+              grep -q 'work again: none; the session of these users was ending in the switch and has ended: op$' "$r/health.log" || fail "$case" "wrong users: $(cat "$r/health.log")"
+            }
+            # The user logged in again after the switch began.
+            sessionAnew() {
+              unitsFailed "the user logged in again"
+              switched "''${ending[@]}"
+              unit user@998.service active success $((since + 1000))
+              judge
+              passes
+            }
+            # sessionLeft <case> <ActiveState> <line>...: the same text of a
+            # user whose manager runs since before the switch or has not
+            # ended, or another text of one that has.
+            sessionLeft() {
+              unitsFailed "$1"
+              switched "''${@:3}" "Failed to start post.service"
+              unit post.service inactive success $((since + 60000))
+              unit user@998.service "$2" success 1
+              judge
+              fails "exit status 4 (comin's log names the step); the switch said: "
+            }
+            sessionLives() { sessionLeft "the user is still logged in" active "''${ending[@]}"; }
+            sessionStillEnds() { sessionLeft "the user manager has not ended" deactivating "''${ending[@]}"; }
+            sessionEndedAnotherError() {
+              sessionLeft "another error of a user who logged out" inactive "''${ending[0]}" \
+                "Error: Failed to subscribe to systemd dbus messages" "''${ending[5]}"
+            }
+            sessionEndedOfAnother() {
+              sessionLeft "another user's activation failed too" inactive "''${ending[@]}" "warning: user activation for ada failed"
+            }
+            # The activation script failed beside it.
+            sessionEndedAndMore() { sessionLeft "a session ended and the script failed" inactive "Failed to run activate script" "''${ending[@]}"; }
+            # A target named alone is no less a failure beside it.
+            sessionEndedAndTarget() {
+              unitsFailed "a session ended and a target failed"
+              switched "''${ending[@]}" "Failed to start net.target"
+              unit user@998.service inactive success 0
+              unit net.target active success $((since + 1000))
+              judge
+              fails "the switch names no failed unit but net.target"
+            }
             noUnitNamed() {
               unitsFailed "no unit named"
               switched "restarting sysinit-reactivation.target"
@@ -950,6 +1019,7 @@ in
               darwinFailedSinceTheArm darwinExitStatusChangedSinceTheArm darwinRunningJobFailedBefore \
               failedAndRecovered restartsForever neverStarted stillTheOldRun failsAfterStarting goneButRunning unknownWarning unknownError \
               brokenAfterTheStatus messagesSuppressed stopFailed targetAlone activationScriptFailed reloadFailed userActivationFailed \
+              sessionEnded sessionAnew sessionLives sessionStillEnds sessionEndedAnotherError sessionEndedOfAnother sessionEndedAndMore sessionEndedAndTarget \
               noUnitNamed noJournal activationStatus failedAgain needsRestart sameInhibitors ranElsewhere; do
               apart "$run"
             done
@@ -979,6 +1049,9 @@ in
             apart mutantFails noWait ${mutants.noWait} "not working again: slow.service" failedAndRecovered
             apart mutantFails anyExit ${mutants.anyExit} "the watcher did not return the host" activationStatus
             apart mutantFails failedBeforeCounts ${mutants.failedBeforeCounts} "not working again: old.service" failedAgain
+            apart mutantFails endedUnread ${mutants.endedUnread} "the switch said: Error: Failed to open dbus connection" sessionEnded
+            apart mutantFails anySession ${mutants.anySession} "the watcher did not return the host" sessionLives
+            apart mutantFails anyUserError ${mutants.anyUserError} "the watcher did not return the host" sessionEndedAnotherError
             apart mutantFails withoutCredential ${mutants.withoutCredential} "the forge (${movedSource.source.address}) does not answer" privateForge
             apart mutantFails defaultAgent ${mutants.defaultAgent} "the cache" cacheRefusesTheDefaultAgent
             withoutNixEnv() { unit=$TMPDIR/unit-without-nix-env passing; }
