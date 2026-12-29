@@ -561,6 +561,13 @@ in
                   targets = flakeLib.otelEnvelopeTargets config.services.opentelemetry-collector.settings.receivers;
                   exporters = builtins.attrNames config.services.opentelemetry-collector.settings.exporters;
                   budget = config.vanixiets.otelCollector.envelopeBudget;
+                  # What a web app sends wrongly or too fast is not a loss of
+                  # the fleet's telemetry, and calls nobody.
+                  sendFailedExempt = lib.optionals (config.vanixiets.otelCollector.apps != { }) [
+                    "otlp_http/app"
+                    "otlp_http/app_span"
+                  ];
+                  refusedExempt = map (name: "otlp/app-${name}") (lib.attrNames config.vanixiets.otelCollector.apps);
                 }
               );
             };

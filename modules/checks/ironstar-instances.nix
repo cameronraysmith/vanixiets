@@ -31,7 +31,13 @@
               };
               config = {
                 _module.freeformType = lib.types.lazyAttrsOf lib.types.anything;
-                networking.hostName = "stub";
+                networking = {
+                  hostName = "stub";
+                  nftables = {
+                    enable = lib.mkDefault false;
+                    flushRuleset = true;
+                  };
+                };
                 systemd.package = fleetPkgs.systemd;
               };
             }
@@ -131,7 +137,12 @@
         madeUpData = true;
         inherit (together.vanixiets.ironstar.trial) followsLink reachesOnly;
       };
-      judge = case: failed (ironstars case.instances);
+      judge =
+        case:
+        failed (evaluate {
+          vanixiets.ironstar = case.instances;
+          networking.nftables.enable = case.flushes or false;
+        });
       case = problems: change: {
         inherit problems;
         instances = {
@@ -223,6 +234,12 @@
           neitherPackageNorLink = case 1 { package = null; };
           linkWithRealData = case 1 (followed // { madeUpData = false; });
           onlyLink = case 0 followed;
+          deletedRule = case 1 followed // {
+            flushes = true;
+          };
+          noRuleToDelete = case 0 { } // {
+            flushes = true;
+          };
           longName = {
             problems = 1;
             instances.abcdefghijklmnop = elsewhere;

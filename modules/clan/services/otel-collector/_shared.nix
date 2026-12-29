@@ -48,6 +48,9 @@ let
     # the hand-off as retryable, so each host's agent-session collector then
     # holds the rest in its own queue.
     agent_span = flakeLib.agentSessionHandoff.spanQueueBytes;
+    # Of one app without visitors these hold hours.
+    app = mib 2;
+    app_span = mib 2;
     devloop_ci_attribute = mib 32;
     devloop_ci_build = mib 4;
     devloop_batch_event = mib 4;
@@ -148,6 +151,31 @@ let
                 a short finite retry. Set by the clan agent role from the
                 host's flake.lib.observabilityHosts row; requires
                 agentTelemetry.
+              '';
+            };
+            apps = lib.mkOption {
+              type = lib.types.attrsOf (
+                lib.types.submodule {
+                  options = {
+                    port = lib.mkOption {
+                      type = lib.types.port;
+                      description = "Loopback port on which the collector takes this app's spans and measurements, over HTTP.";
+                    };
+                    environment = lib.mkOption {
+                      type = lib.types.enum [
+                        "staging"
+                        "production"
+                      ];
+                      description = "What the collector writes into `deployment.environment.name`, whatever the app says of itself.";
+                    };
+                  };
+                }
+              );
+              default = { };
+              description = ''
+                Web apps on the ingress host whose telemetry goes into the
+                store's database `app`, each through a receiver of its own.
+                Everything on the host may send there.
               '';
             };
             agentSessionSettings = lib.mkOption {

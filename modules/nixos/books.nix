@@ -1,5 +1,6 @@
-# The books inside the mesh, docs.<name>.<zone> and docs.<zone>: folders of
-# plain files, open to every member without a sign-in.
+# The books inside the mesh, docs.<name>.<zone> and docs.<zone>, and
+# portal.<zone>, the page of all sites: folders of plain files, open to every
+# member without a sign-in.
 #
 # magnetite (`books`) shows the root link that nixbot keeps for its last
 # successful build of the check site-<name> on orbifold's main. A book is
@@ -58,6 +59,7 @@ in
         map ${from} ${to} {
           default "";
           "docs.${books.zone}" "site";
+          "portal.${books.zone}" "site-portal";
           "~^docs\.(?<name>[a-z0-9-]+)\.${zone}$" "site-$name";
         }
       '';

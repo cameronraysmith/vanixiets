@@ -1,6 +1,7 @@
 # Starts crs58's LazyVim headless from the Neovim files his home generates,
 # offline, and fails when lazy.nvim cannot map a Nix-linked plugin back to its
-# spec or reports a failed init or config while the start-up plugins load.
+# spec or anything reports an error through lazy.nvim while the start-up
+# plugins load.
 #
 # lazy.nvim loads a lazy plugin on require() only when Plugin.find, which
 # names a plugin by the directory before /lua/, finds its spec. lazyvim-nix
@@ -11,12 +12,16 @@
 #
 # The probe asserts that mapping for every dev plugin with Lua modules. It
 # fires VeryLazy as a UI start does (lualine loads on it), and fails on any
-# report from lazy.nvim that begins with "Failed to". Plugins lazyvim-nix does
-# not provide are cloned by lazy.nvim at run time; offline those clones fail
-# and lazy.nvim reports "Too many rounds of missing plugins", which is not
-# judged. Until lazyvim-nix v16.0.2 the generated init.lua bootstraps lazy.nvim
-# from stdpath("data")/lazy/lazy.nvim, so that path links the lazy.nvim the
-# home already ships, as a used machine has.
+# error-level report of lazy.nvim, whose reporter LazyVim uses too. An error
+# that another plugin passes straight to vim.notify is not seen. LazyVim holds
+# those back and noice.nvim takes them over, at moments that vary.
+#
+# lazy.nvim clones the plugins that lazyvim-nix does not provide at run time.
+# Offline those clones fail, and the errors that follow are not judged.
+#
+# Before lazyvim-nix v16.0.2 the generated init.lua bootstraps lazy.nvim from
+# lazy/lazy.nvim in the data directory. The check links the lazy.nvim of the
+# home there, as a used machine has.
 { self, lib, ... }:
 {
   perSystem =
@@ -45,24 +50,40 @@
               )
           );
           probe = pkgs.writeText "lazyvim-startup.lua" ''
+            local failures = {}
+            -- What lazy.nvim says of plugins it could not clone. A dev plugin is
+            -- never cloned, so one that is not installed is a failure.
+            local function clone_failed(msg)
+              local name = msg:match("^Plugin (.+) is not installed$")
+              local plugin = name and require("lazy.core.config").plugins[name]
+              return msg == "Too many rounds of missing plugins" or (plugin and not plugin.dev)
+            end
+            -- LazyPlugins fires first when lazy.nvim has read the specs, before it
+            -- loads a plugin. LazyVim and noice.nvim replace vim.notify, so record
+            -- the report in lazy.nvim itself.
+            vim.api.nvim_create_autocmd("User", {
+              pattern = "LazyPlugins",
+              once = true,
+              callback = function()
+                local Util = require("lazy.core.util")
+                local lazy_notify = Util.notify
+                Util.notify = function(msg, opts)
+                  -- In a fast event lazy.nvim schedules a second call.
+                  if opts and opts.level == vim.log.levels.ERROR and not vim.in_fast_event() then
+                    local text = type(msg) == "table" and table.concat(msg, "\n") or tostring(msg)
+                    if not clone_failed(text) then
+                      table.insert(failures, text)
+                    end
+                  end
+                  return lazy_notify(msg, opts)
+                end
+              end,
+            })
             vim.api.nvim_create_autocmd("VimEnter", {
               once = true,
               callback = function()
                 local Config = require("lazy.core.config")
                 local Plugin = require("lazy.core.plugin")
-                local Util = require("lazy.core.util")
-                -- lazy.nvim reports a failed init or config from a scheduled
-                -- callback through Util.error, and LazyVim and noice.nvim replace
-                -- vim.notify, so record the report itself. Reports scheduled
-                -- during start-up run after this autocmd.
-                local failures = {}
-                local lazy_error = Util.error
-                Util.error = function(msg, opts)
-                  if type(msg) == "string" and msg:match("^Failed to ") then
-                    table.insert(failures, msg)
-                  end
-                  return lazy_error(msg, opts)
-                end
                 local unmapped, mapped = {}, 0
                 for name, plugin in pairs(Config.plugins) do
                   if plugin.dev and vim.fn.isdirectory(plugin.dir .. "/lua") == 1 then
@@ -74,7 +95,8 @@
                   end
                 end
                 vim.api.nvim_exec_autocmds("User", { pattern = "VeryLazy", modeline = false })
-                -- Queued after the reports of the plugins VeryLazy loaded.
+                -- lazy.nvim schedules its report of a failed init or config; this
+                -- is queued after those of the plugins VeryLazy loaded.
                 vim.schedule(function()
                   local lualine = Config.plugins["lualine.nvim"]
                   local out = io.stdout

@@ -538,8 +538,22 @@
             ++ [
               "otlp_http/agent_session_event"
               "otlp_http/agent_span"
+              "otlp_http/app_span"
             ];
-          tracesPipelineNames = builtins.filter (lib.hasPrefix "traces") (builtins.attrNames pipelines);
+          # A web app's spans, from its own receiver into the database `app`,
+          # are no content of an agent session.
+          isAppTraces =
+            name:
+            let
+              app = lib.removePrefix "traces/app-" name;
+            in
+            lib.hasPrefix "traces/app-" name
+            && pipelines.${name}.receivers == [ "otlp/app-${app}" ]
+            && pipelines.${name}.exporters == [ "otlp_http/app_span" ]
+            && (e."otlp_http/app_span".headers."x-greptime-db-name" or null) == "app";
+          tracesPipelineNames = builtins.filter (name: lib.hasPrefix "traces" name && !isAppTraces name) (
+            builtins.attrNames pipelines
+          );
           agentTracesPipelineNames = builtins.filter (lib.hasPrefix "traces") (
             builtins.attrNames agentPipelines
           );

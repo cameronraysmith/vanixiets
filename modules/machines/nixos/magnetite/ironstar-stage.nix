@@ -9,14 +9,20 @@ let
   ironstar = config.flake.modules.nixos.ironstar;
 in
 {
-  flake.modules.nixos.ironstar-stage = {
+  flake.modules.nixos.ironstar-stage = { config, ... }: {
     imports = [ ironstar ];
+
+    vanixiets.otelCollector.apps.ironstar-staging = {
+      port = 4322;
+      environment = "staging";
+    };
 
     vanixiets.ironstar.stage = {
       # The root link that the build server keeps for the last good build of this
       # check on the main branch, never for one of a pull request.
       followsLink = "${books.roots}/checks.x86_64-linux.stage-ironstar";
       port = 8172;
+      collector = "http://127.0.0.1:${toString config.vanixiets.otelCollector.apps.ironstar-staging.port}";
       madeUpData = true;
       # Rauthy's nginx. The other sites of this address answer it too.
       reachesOnly = hosts.magnetite.address;

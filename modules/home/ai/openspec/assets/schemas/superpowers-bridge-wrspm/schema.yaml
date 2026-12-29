@@ -128,7 +128,8 @@ artifacts:
       - The repository keeps a Lean map, and the change adds or alters something the map shows: change the map first, as `spec-anchored-architecture` describes.
       - The repository has no map and has not recorded why, and the change decides how types, modules or effects fit together: open `spec-anchored-architecture`, and record the answer for the whole repository in its development documentation. Later designs cite that line and do not argue it again.
       - The change is correct only if steps happen in some order, survive a crash or restart, or are shared by several processes or machines: `design-model-checking`. Check the design before choosing it, and check a remedy like the first design.
-      - Neither applies: say so in one sentence under Context, so that a reader can see the question was asked.
+      - The change stores something that cannot be computed again, or changes its form: open `refinement-driven-development`, "Stored data". Record for each such thing what may never happen to it, what refuses that, and what a value written before this change means after it.
+      - None applies: say so in one sentence under Context, so that a reader can see the question was asked.
     requires:
       - brainstorm
 
@@ -214,6 +215,7 @@ artifacts:
       - When a task deploys to a host, its verification reads every alert or notice posted since the deploy started from the logs of whatever evaluates and delivers alerts, and records each post with its cause; a post that no record explains is a finding nobody followed up.
       - When the change adds a migration flag or a one-shot conditional, a close-out task lists each such branch and removes the ones that can no longer apply; left in place, they outlive the migration as dead configuration that readers take for live behavior.
       - When design.md changed a Lean map or rests on a checked model, one task runs the check that ties it to the code, with a fault planted on purpose to show that the check can fail. `refinement-driven-development` says how for a specification, `design-model-checking` for a model.
+      - For each stored thing in design.md, one task tries through the real store: values read back as they were; every way in which the store can write is tried against what may never happen; and rows written before the change are read.
       - Close with an `## Integration Verification` group asserting the broader system behavior the individual tasks do not reach
       - Tasks should be small enough to complete in one session
       - Order tasks by dependency (what must be done first?)

@@ -14,7 +14,8 @@
 ## 3. The program and the runtime test
 
 - [x] 3.1 The build that the stage follows (D13).
-- [ ] 3.2 `modules/vm-tests/ironstar.nix` with its scripts, the size-class entries of the test and of its evaluation check, and its section in `modules/vm-tests/README.md` (D8). Run it on Pyrite and declare its class from the measured time.
+- [x] 3.2 `modules/vm-tests/ironstar.nix` with its scripts, the size-class entries of the test and of its evaluation check, and its section in `modules/vm-tests/README.md` (D8). All cases passed on Pyrite on 2026-12-29, in 81 seconds.
+- [ ] 3.3 Declare the measured class of both.
 
 ## 4. Before a host depends on it
 

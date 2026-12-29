@@ -2,7 +2,7 @@
 # endpoint every five minutes (ADR-003 R3.2; S4 design D7).
 #
 # flake.lib.otelEnvelope pkgs { hostName; telemetryUrl; targets; exporters;
-# ingress; budget; darwinMemory; sendFailedExempt; } is otel-envelope.service's
+# ingress; budget; darwinMemory; sendFailedExempt; refusedExempt; } is otel-envelope.service's
 # ExecStart, and on darwin the program of the otel-envelope launchd job.
 # `targets` is a
 # list of { job; url; credential ? null; }, the collector's own scrape
@@ -34,8 +34,9 @@
 #   is exempt: the agent-session collector's Langfuse exporter, whose sends
 #   fail whenever Langfuse is down or its quota blocks ingestion
 #   (agent-session-telemetry design D16). Its enqueue failures still are:
-#   they mean the fan-out refused spans at otlp/local. The lines are
-#   rendered only where the list is non-empty.
+#   they mean the fan-out refused spans at otlp/local. `refusedExempt` does
+#   the same for the refusals of the receivers it names, those of web apps.
+#   The lines are rendered only where the lists are non-empty.
 # - C5 memory (darwin, with `darwinMemory` = { launchctl; top; limits; }):
 #   launchd bounds no memory. The clause therefore reads the physical
 #   footprint of each label of `limits` whose job prints a pid in
@@ -415,6 +416,7 @@ in
       budget ? null,
       darwinMemory ? null,
       sendFailedExempt ? [ ],
+      refusedExempt ? [ ],
     }:
     pkgs.writeShellApplication {
       name = "otel-envelope";
@@ -575,6 +577,12 @@ in
                     # mutant: sendFailedExemptAnySignal
                     [[ $series == otelcol_exporter_send_failed_* ]]; then continue; fi''
               ) sendFailedExempt
+            }${
+              lib.concatMapStrings (
+                receiver:
+                "\n"
+                + ''if [[ $series == otelcol_receiver_refused_*'receiver="${receiver}"'* ]]; then continue; fi''
+              ) refusedExempt
             }
             key=$(printf '%s' "$series" | normalise)
             was=$(prev "$key")
