@@ -65,10 +65,15 @@
       # The fixture's floor: commit A of the origin the rev check builds, whose
       # id is fixed by its content, author and date.
       floor = "6eb5073ef6322abda6a5b6879b33fd5726113ecb";
+      # The floors of the package: a commit the fixture lacks, then its own.
+      floors = [
+        "2222222222222222222222222222222222222222"
+        floor
+      ];
       activateRev = pkgs.callPackage ../../pkgs/by-name/vanixiets-activate/package.nix {
         inherit vanixiets-root;
         nix = appNix;
-        activationFloor = floor;
+        activationFloors = floors;
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
@@ -159,8 +164,8 @@
       # commit, the commit and whether it is on main are printed, the clone is
       # removed and the working copy is unchanged. A refusal passes when the program
       # exits with its message and runs neither the app nor Homebrew. Mutants that
-      # resolve names from local refs, skip the floor or activate an unmerged commit
-      # unasked must fail.
+      # resolve names from local refs, skip the floor, know only the first floor or
+      # activate an unmerged commit unasked must fail.
       checks.vanixiets-activate-rev =
         pkgs.runCommand "vanixiets-activate-rev"
           {
@@ -182,7 +187,7 @@
             export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
             git config --global init.defaultBranch main
             git config --global advice.detachedHead false
-            export VANIXIETS_ACTIVATE_FLOOR=${floor}
+            export VANIXIETS_ACTIVATE_FLOOR=${lib.escapeShellArg (lib.concatStringsSep " " floors)}
 
             export STUB_LOG=$TMPDIR/calls.log
             cat > brew <<EOF
@@ -374,7 +379,7 @@
               echo "FAIL: floor-absent: accepted"
               exit 1
             fi
-            grep -q 'the floor 1111111111111111111111111111111111111111 is not in this repository' err ||
+            grep -q 'does not descend from the floor 1111111111111111111111111111111111111111' err ||
               { echo "FAIL: floor-absent: $(cat err)"; exit 1; }
             [ ! -s "$STUB_LOG" ] || { echo "FAIL: floor-absent: ran $(cat "$STUB_LOG")"; exit 1; }
             echo "the program passes every case"
@@ -395,7 +400,8 @@
               echo "$1: fails $failures cases"
             }
             mutant mutant-local-refs 's/ls-remote origin/ls-remote ./'
-            mutant mutant-no-floor 's/if ! git -C "\$repo" merge-base --is-ancestor "\$floor" "\$commit"; then/if false; then/'
+            mutant mutant-no-floor 's/if \[ "\$above" = false \]; then/if false; then/'
+            mutant mutant-first-floor-only 's/for id in "''${floors\[@\]}"; do/for id in "$floors"; do/'
             mutant mutant-unmerged-unasked 's/elif \[ "\$unmerged" = true \]; then/elif true; then/'
             mutant mutant-no-warning 's/NOT on main: unmerged/on main/'
 
