@@ -168,9 +168,10 @@ Gitea refuses the deletion while an account is still linked.
 
 ### Cards that only lead to a service
 
-nixbot, the merge queue and ntfy have cards on `https://accounts.scientistexperience.net/ui/apps` too, for the members of `perses_users`.
+The list of all sites, nixbot, the merge queue and ntfy have cards on `https://accounts.scientistexperience.net/ui/apps` too, for the members of `perses_users`.
 Their sign-in is their own and Kanidm takes no part in it: each card is a public OAuth2 client that no program uses (`linkCard` in `modules/nixos/kanidm.nix`).
-The merge queue and ntfy answer only members of the mesh, so outside it those cards end at a refusal or at no page.
+The list, the merge queue and ntfy answer only members of the mesh.
+Outside it those cards end at a refusal or at no page.
 
 ### App tile and login verification
 

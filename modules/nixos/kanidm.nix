@@ -34,7 +34,7 @@
 let
   inherit (config.flake.lib) vars;
   brandLogo = config.flake.brand.logo;
-  fleetDomain = config.flake.lib.fleet.domain;
+  inherit (config.flake.lib) fleet;
 
   # A card on Kanidm's page of applications for a service that keeps its own
   # sign-in. Kanidm lists only OAuth2 clients, so the card is an unused one. A
@@ -387,6 +387,12 @@ in
             basicSecretFile = config.vanixiets.secrets.kanidm-oauth2-gitea.files.secret.path;
           };
 
+          systems.oauth2.portal-card = linkCard {
+            displayName = "All sites";
+            url = "https://portal.${fleet.siteDomain}/";
+            imageFile = ./kanidm/portal.svg;
+          };
+
           systems.oauth2.nixbot-card = linkCard {
             displayName = "nixbot";
             url = "https://nixbot.scientistexperience.net/";
@@ -409,7 +415,7 @@ in
           # shows the topics open to read, of which this is the alerts' one.
           systems.oauth2.ntfy-card = linkCard {
             displayName = "ntfy";
-            url = "https://ntfy.${fleetDomain}/fleet-alerts";
+            url = "https://ntfy.${fleet.domain}/fleet-alerts";
             # web/src/img/ntfy.svg at the v2.39.0 commit.
             imageFile = pkgs.fetchurl {
               url = "https://raw.githubusercontent.com/binwiederhier/ntfy/052c966959cb0706943aed8359a0e627c2535d3e/web/src/img/ntfy.svg";

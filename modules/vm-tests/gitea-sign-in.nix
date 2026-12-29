@@ -248,6 +248,7 @@ in
             CALLBACK = f"{GITEA}/user/oauth2/kanidm/callback"
             # The cards of a person in every app's group, and where each goes.
             CARDS = {
+                "All sites": "https://portal.${self.lib.fleet.siteDomain}/",
                 "Gitea": f"{GITEA}/user/oauth2/kanidm",
                 "Matrix": "https://app.cinny.in/login/matrix.scientistexperience.net",
                 "Merge queue": "https://mq.scientistexperience.net/",
@@ -422,7 +423,7 @@ in
                 # Of the three groups, Gitea and the link cards need the one alone.
                 server.succeed("kanidm group remove-members perses_users reader", "rm /root/reader.json")
                 hidden = CARDS.keys() - browse("reader", "cards").keys()
-                assert hidden == {"Gitea", "Merge queue", "nixbot", "ntfy", "Observability"}, hidden
+                assert hidden == {"All sites", "Gitea", "Merge queue", "nixbot", "ntfy", "Observability"}, hidden
                 server.succeed("kanidm group add-members perses_users reader", "rm /root/reader.json")
                 assert browse("stranger", "cards") == {}
 
@@ -445,6 +446,7 @@ in
                     ({"code_challenge": None, "code_challenge_method": None}, "error"),
                 ]
                 for client, name in {
+                    "portal-card": "All sites",
                     "nixbot-card": "nixbot",
                     "merge-queue-card": "Merge queue",
                     "ntfy-card": "ntfy",
