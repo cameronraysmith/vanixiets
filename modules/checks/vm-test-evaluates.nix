@@ -57,6 +57,10 @@
           measured = false;
         };
         vm-test-evaluates-matrix-public-paths.class = "small";
+        vm-test-evaluates-mglru-off = {
+          class = "small";
+          measured = false;
+        };
         vm-test-evaluates-ntfy-restart = {
           class = "medium";
           measured = false;

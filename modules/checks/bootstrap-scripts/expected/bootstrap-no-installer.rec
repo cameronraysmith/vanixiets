@@ -1,9 +1,9 @@
 status 1
 --- calls
+mktemp [-d] [/tmp/nix-bootstrap.XXXXXX]
 uname [-s]
 uname [-m]
 uname [-s]
 uname [-m]
 --- stdout
-Uninstalling Nix...
-Unsupported platform: Linux-riscv64
+--- tmp

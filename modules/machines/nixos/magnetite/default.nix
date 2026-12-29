@@ -41,6 +41,7 @@ in
         deploy-record
         kvm-declaration
         magnetite-user-slice-guard
+        mglru-off
         nix-store-relief
         niks3
         ssh-known-hosts
@@ -434,30 +435,25 @@ in
       # srvos's server profile arms the hardware watchdog at 15 s. The
       # kernel's own stall detectors report at about 20 s (soft lockup, twice
       # watchdog_thresh's 10 s) and 21 s (RCU stall), so a shorter watchdog
-      # can reset the host before the kernel has written anything to the
-      # console record below. 90 s is past both detectors whether the device
-      # resets at its first or its second expiry, at the cost that a hard hang
-      # takes up to about 3 minutes to end. The reboot and kexec watchdogs
-      # keep srvos's values. A panic reboots through the base kernel.panic.
+      # can reset the host before the kernel has reported anything. 90 s is
+      # past both detectors at the device's first and second expiry. The cost:
+      # a hard hang takes up to about 3 minutes to end. The reboot and kexec
+      # watchdogs keep srvos's values. A panic reboots through the base
+      # kernel.panic.
       systemd.settings.Manager.RuntimeWatchdogSec = "90s";
 
-      # A panic or oops, and the kernel console's tail, are written to a RAM
-      # region that a warm reset of the VM is expected to leave in place (not
-      # yet shown on this host), so the next boot can read them: reserve_mem
-      # labels 4 MiB as `oops` early in boot,
-      # ramoops (built as a module, so loaded in the initrd, before
-      # systemd-pstore runs) keeps 64 KiB dump records and a 256 KiB console
-      # record there with ECC, and systemd-pstore moves each record from
-      # /sys/fs/pstore into /var/lib/systemd/pstore. reserve_mem is best
-      # effort: the region moves if the kernel or the memory map changes, and
-      # nothing survives a power cycle of the VM. The kernel parameters take
-      # effect at the next boot.
+      # ramoops keeps the kernel log of a panic or oops in a RAM region that
+      # reserve_mem sets aside. At the next boot systemd-pstore moves it to
+      # /var/lib/systemd/pstore. ramoops is a module, so the initrd loads it,
+      # before systemd-pstore runs. A warm reset of the VM is expected to keep
+      # the region, which is not shown yet. A power cycle clears it, and another
+      # kernel or memory map can move it. Only a panic or oops leaves a record,
+      # because nixpkgs builds the kernel without CONFIG_PSTORE_CONSOLE.
       boot.initrd.kernelModules = [ "ramoops" ];
       boot.kernelParams = [
         "reserve_mem=4M:4096:oops"
         "ramoops.mem_name=oops"
         "ramoops.record_size=65536"
-        "ramoops.console_size=262144"
         "ramoops.ecc=1"
       ];
 
@@ -465,8 +461,8 @@ in
       # `just check-fast` evaluation OOM-killed this host twice (2026-09-27,
       # 2026-10-01). The evaluation lock serialises every nix-eval-jobs here
       # (nixbot, ssh users) and makes the running evaluator the OOM
-      # killer's first choice; MGLRU thrash protection turns a working-set
-      # collapse into an OOM kill. Rationale: modules/nixos/nix-eval-lock.nix,
+      # killer's first choice; MGLRU's thrash protection has no effect while
+      # mglru-off is imported. Rationale: modules/nixos/nix-eval-lock.nix,
       # modules/nixos/memory-pressure-guards.nix.
       services.nixEvalLock.enable = true;
 

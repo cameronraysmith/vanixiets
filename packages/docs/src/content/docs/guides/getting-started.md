@@ -46,14 +46,14 @@ make bootstrap && exec $SHELL
 
 **What this does:**
 
-- Installs Nix using the [NixOS nix-installer](https://github.com/NixOS/nix-installer) (fork of the [Determinate Systems nix-installer](https://github.com/DeterminateSystems/nix-installer))
-- Configures Nix with these settings:
+- Runs `bash scripts/bootstrap.sh`, which installs Nix with a pinned release of the [NixOS nix-installer](https://github.com/NixOS/nix-installer), checked against its SHA-256, where there is no Nix yet; it says what it will change and asks first
+- That Nix has these settings in `/etc/nix/nix.conf`, until the first activation replaces them:
   - Enables flakes and nix-command experimental features
-  - Disables store optimization (auto-optimise-store=false) to prevent corruption on Darwin
+  - Trusts root, and after a yes to the script's first question the accounts that may use `sudo`, so that they can use the binary caches of this flake; a program that they run can then become root through Nix
   - Enables parallel builds (max-jobs=auto)
   - Allows binary cache substitution for all derivations (always-allow-substitutes)
   - Configures legacy NIX_PATH compatibility (extra-nix-path)
-- Installs direnv for automatic environment activation
+- Installs direnv for automatic environment activation, and adds its line to the start file of your shell
 
 ### Step 3: Allow direnv
 

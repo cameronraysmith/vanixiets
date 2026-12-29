@@ -83,7 +83,7 @@ It logs in nowhere: it writes the machine key into `<dir>/key.txt`, from which a
 stibnite's machine key is open only to the root keys and the recovery key, and stibnite cannot reach its own mesh address over SSH, so this is how stibnite installs its own key (`packages/docs/src/content/docs/guides/secrets-management.md`, "Installing a darwin host's machine key").
 
 The third, under `with-root-key --alone` only, is `clan machines update <machine> --flake <dir> --target-host <target>`, optionally followed by `--build-host localhost`: the form `clan-update-ask` runs, with nothing else.
-`<machine>` is one of the hosts `package.nix` lists in `updateHosts` (cinnabar, magnetite, pyrite, argentum and rosegold), and `<dir>` an existing directory.
+`<machine>` is one of the hosts `package.nix` lists in `updateHosts` (cinnabar, magnetite, pyrite, argentum and rosegold), and `<dir>` an existing directory, given as its path or as `path:<path>`.
 Only the root keys and the recovery key open those hosts' stored machine keys, which `clan machines update` decrypts to upload, so a person's hand deploy needs a root key; the fleet deployer opens none of them and uploads nothing.
 It needs `--alone` so that sops sees the root identity and nothing else: not the account's key file under `~/.config/sops/age`, `~/.ssh/id_ed25519` or a `SOPS_AGE_*` variable.
 ssh still works there, because it finds its configuration, keys and known hosts through the account's entry in the password database, not through `HOME`.

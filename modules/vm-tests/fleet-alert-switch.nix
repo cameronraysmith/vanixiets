@@ -89,7 +89,7 @@ in
                 return machine.succeed(f"cat /var/lib/{unit}/runs").splitlines()
 
             def begun(unit, program):
-                machine.wait_until_succeeds(f"tail -n 1 /var/lib/{unit}/runs | grep -qx '{program} began'", timeout=90)
+                machine.wait_until_succeeds(f"tail -n 1 /var/lib/{unit}/runs | grep -x '{program} began' >/dev/null", timeout=90)
 
             def switch_during(program, target):
                 """Switch to target once both units run program, and return each unit's runs so far."""
@@ -104,7 +104,7 @@ in
                 for unit in UNITS:
                     assert "new began" not in before[unit], (unit, before)
                     machine.wait_until_succeeds(f"grep -qx 'old ended' /var/lib/{unit}/runs", timeout=30)
-                    machine.wait_until_succeeds(f"systemctl show -P Result {unit}.service | grep -qx success", timeout=10)
+                    machine.wait_until_succeeds(f"systemctl show -P Result {unit}.service | grep -x success >/dev/null", timeout=10)
                     machine.fail(f"journalctl -b -u {unit}.service | grep -E 'status=15|Failed with result'")
             with subtest("the next run of each is the new program"):
                 machine.wait_until_succeeds("grep -qx 'new began' /var/lib/fleet-alert/runs", timeout=90)

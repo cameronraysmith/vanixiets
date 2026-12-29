@@ -110,7 +110,7 @@ in
             # The driver runs a command under errexit, so curl's exit code is
             # read from execute rather than echoed after it.
             def get(host, name):
-                rc, code = client.execute(f"curl -s -o /dev/null -w '%{{http_code}}' --cacert {ca} --resolve {name}:443:$(getent ahostsv4 {host} | head -n 1 | cut -d' ' -f1) https://{name}/")
+                rc, code = client.execute(f"curl -s -o /dev/null -w '%{{http_code}}' --cacert {ca} --resolve {name}:443:$(getent ahostsv4 {host} | sed -n 1p | cut -d' ' -f1) https://{name}/")
                 got = f"{code.strip()} rc={rc}"
                 print(f"{host} {name}: {got}")
                 return got

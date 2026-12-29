@@ -189,7 +189,7 @@ in
               def in_logs(text: str) -> bool:
                   server.succeed("journalctl --sync")
                   quoted = shlex.quote(text)
-                  return server.execute(f"journalctl -o cat | grep -qF {quoted} || grep -rqsF {quoted} /var/log/nginx")[0] == 0
+                  return server.execute(f"journalctl -o cat | grep -F {quoted} >/dev/null || grep -rqsF {quoted} /var/log/nginx")[0] == 0
 
 
               start_all()

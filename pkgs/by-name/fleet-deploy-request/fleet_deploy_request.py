@@ -1083,9 +1083,10 @@ class Deployer:
 
         tree = tempfile.mkdtemp(prefix="deploy-", dir=self.state / "trees")
         run(["git", "-C", str(self.mirror), "worktree", "add", "--quiet", "--detach", tree, commit], check=True)
-        # One reference for every step, so the resolve, the cache check, clan's
-        # vars check, the deploy and the running-system check see one closure.
-        ref = flake_ref(tree, commit, self.config["source"]["directory"])
+        # One reference for every step but clan's vars check, so the resolve,
+        # the cache check, the deploy and the running-system check see one closure.
+        directory = self.config["source"]["directory"]
+        ref = flake_ref(tree, commit, directory)
         try:
             # Evaluation and the deploy each hold one of the slots, which bound
             # cinnabar's memory; the target is probed before its lock is taken.
@@ -1098,7 +1099,7 @@ class Deployer:
             say(f"closure {closure}, target {target}")
             if self.config["targets"][machine]["class"] == "nixos" and not self.cached(closure):
                 raise Outcome("refused", f"{closure} is not in {self.config['cacheStore']}: CI has not built it")
-            self.vars_check(ref)
+            self.vars_check(clan_ref(tree, commit, directory))
             slot.close()
             # The host can drop off during evaluation, and the commit names
             # the address the deploy uses, so the resolved target is probed again.
@@ -1176,11 +1177,21 @@ def flake_ref(tree: str, commit: str, directory: str) -> str:
     A git reference takes only tracked files, so it yields the source, and the
     closures, that nixbot builds and the deployer deploys. A path: reference
     would also copy the worktree's .git file, giving every NixOS closure a
-    hash that CI never built. clan vars check reads the vars tree from
-    the worktree it names (clan_lib/flake/flake.py takes the path from the
-    reference's file:// URL, without the directory).
+    hash that CI never built.
     """
     return f"git+file://{tree}?rev={commit}" + ("" if directory == "." else f"&dir={directory}")
+
+
+def clan_ref(tree: str, commit: str, directory: str) -> str:
+    """The reference of the same flake for clan, which reads the vars tree
+    from the path it names.
+
+    clan drops the directory of a git reference and evaluates the flake at
+    the repository's top (clan_lib/flake/flake.py), so a flake in a directory
+    is named by its path. The vars check builds nothing, so the closure is
+    still the one flake_ref gives. A varsCheckCommand receives this one too.
+    """
+    return flake_ref(tree, commit, directory) if directory == "." else f"path:{tree}/{directory}"
 
 
 def resolve_closure(ref: str, cls: str, machine: str) -> dict:

@@ -80,7 +80,7 @@ request() {
   local method=$1 url="${GITHUB_API_URL:-https://api.github.com}/repos/$repo/$2" response
   response="$(
     curl --fail-with-body -sS --retry 3 -X "$method" "$url" \
-      -H "Authorization: Bearer $GITHUB_FORGE_TOKEN" \
+      -H @<(printf 'Authorization: Bearer %s\n' "$GITHUB_FORGE_TOKEN") \
       -H 'Accept: application/vnd.github+json' \
       -H 'X-GitHub-Api-Version: 2022-11-28' \
       -H 'Content-Type: application/json' \

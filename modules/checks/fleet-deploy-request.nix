@@ -211,6 +211,10 @@ in
         case $tree in *"&dir="*) directory=''${tree##*&dir=} ;; esac
         echo "{\"closure\": \"$(cat "''${tree%%\?*}/$directory/closure")\", \"targetHost\": \"root@alpha\"}"
       '';
+      # clan reads the vars of the directory a path: reference names.
+      varsInDirectory = pkgs.writeShellScript "vars-in-directory" ''
+        case $1 in path:/*) grep -qxF ${deployedClosure} "''${1#path:}/closure" ;; *) exit 1 ;; esac
+      '';
       # name -> { the text replaced; its replacement; the outcome it ends in }.
       sourceMutants = {
         withoutCredential = {
@@ -227,6 +231,16 @@ in
           from = ''posixpath.join(self.config["source"]["directory"], "sops/machines"'';
           to = ''posixpath.join("sops/machines"'';
           ends = ''.outcome == "refused" and (.reason | contains("not a key sops/machines/alpha/key.json names"))'';
+        };
+        varsOfTop = {
+          from = ''f"path:{tree}/{directory}"'';
+          to = ''f"path:{tree}"'';
+          ends = ''.outcome == "refused" and (.reason | contains("clan vars check failed"))'';
+        };
+        varsByGit = {
+          from = "self.vars_check(clan_ref(tree, commit, directory))";
+          to = "self.vars_check(ref)";
+          ends = ''.outcome == "refused" and (.reason | contains("clan vars check failed"))'';
         };
       };
       # name -> { the forge's branch `deploy`; the commit requested, "" for
@@ -2135,7 +2149,7 @@ in
               mkdir -p "$t"
               ${target { host = "alpha"; }}
               jq --arg c "$c" --argjson source ${lib.escapeShellArg (builtins.toJSON movedSource.deployer.requestConfig.source)} '
-                .stateDir = $c + "/state" | .runDir = $c + "/run" | .source = $source | .resolveCommand = "${resolveInTree}"
+                .stateDir = $c + "/state" | .runDir = $c + "/run" | .source = $source | .resolveCommand = "${resolveInTree}" | .varsCheckCommand = "${varsInDirectory}"
               ' "$TMPDIR/deploy-config.json" >"$c/config.json"
               FLEET_DEPLOY_CONFIG=$c/config.json SSH_ORIGINAL_COMMAND="deploy alpha" ${fixtureTarget.clock} "$2" op >"$c/out" 2>&1 || true
               line=$(tail -n 1 "$c/state/requests.jsonl")

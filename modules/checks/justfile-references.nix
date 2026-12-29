@@ -118,7 +118,11 @@
             ];
           # justfile-reference only reads the justfile with `just --dump` to
           # generate the recipe reference page, and runs no recipe.
+          #
+          # release-deploy runs a recipe of another justfile. In a folder of a larger
+          # repository it runs the release recipe of that repository.
           justRuntimeInputs = [
+            "modules/apps/release-deploy.nix"
             "pkgs/by-name/justfile-reference/package.nix"
           ];
           source = lib.fileset.toSource {

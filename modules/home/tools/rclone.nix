@@ -7,6 +7,10 @@
       pkgs,
       ...
     }:
+    let
+      # Null in a home that is not given the file, which then has no r2 remote.
+      awsCredentialsFile = config.sops.secrets.aws-credentials.path or null;
+    in
     {
       programs.rclone = {
         enable = true;
@@ -18,16 +22,18 @@
             type = "google cloud storage";
             env_auth = true;
           };
-          r2.config = {
-            type = "s3";
-            provider = "Cloudflare";
-            env_auth = true;
-            profile = "r2";
-            shared_credentials_file = "${config.home.homeDirectory}/.aws/credentials";
-            endpoint = "https://1ece4a9a8f092f8cbdd679d22b9ecb1f.r2.cloudflarestorage.com";
-            region = "auto";
-            no_check_bucket = true;
-            acl = "private";
+          r2 = lib.mkIf (awsCredentialsFile != null) {
+            config = {
+              type = "s3";
+              provider = "Cloudflare";
+              env_auth = true;
+              profile = "r2";
+              shared_credentials_file = awsCredentialsFile;
+              endpoint = "https://1ece4a9a8f092f8cbdd679d22b9ecb1f.r2.cloudflarestorage.com";
+              region = "auto";
+              no_check_bucket = true;
+              acl = "private";
+            };
           };
         };
       };

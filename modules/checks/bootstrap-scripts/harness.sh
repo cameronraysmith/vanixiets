@@ -8,7 +8,7 @@
 # fixtures. Scope linux needs that root; any needs neither. A stub mktemp makes its
 # directories in the row's tmp/, whose remains each recording lists.
 
-RECORDED_VARS='CI CONFIRM NIX_INSTALLER_VERSION SYSTEMD_RUNTIME_DIR BOOTSTRAP_PROFILE_SOURCED'
+RECORDED_VARS='CI CONFIRM'
 
 recorder_template() {
   cat <<'EOF'
@@ -30,17 +30,6 @@ if [ -f "$rules" ]; then
     case "$*" in
       $glob)
         status=$st
-        case "$st" in
-          *,*)
-            n=0
-            if [ -f "$rules.count" ]; then n=$(<"$rules.count"); fi
-            echo $((n + 1)) >"$rules.count"
-            IFS=, read -r -a sts <<<"$st"
-            last=$((${#sts[@]} - 1))
-            if [ "$n" -gt "$last" ]; then n=$last; fi
-            status=${sts[n]}
-            ;;
-        esac
         case "$action" in
           '') ;;
           @mktemp)
@@ -53,18 +42,6 @@ if [ -f "$rules" ]; then
             mkdir "@DIR@/tmp/$name.$n"
             printf '%s\n' "@DIR@/tmp/$name.$n"
             ;;
-          @interrupt) kill -INT "$PPID" ;;
-          @installer)
-            prev=
-            for a in "$@"; do
-              if [ "$prev" = -o ]; then target=$a; fi
-              prev=$a
-            done
-            p=@
-            t=$(<'@TEMPLATE@')
-            t=${t//"${p}LABEL${p}"/$target}
-            printf '%s\n' "${t//"${p}RULES${p}"/@DIR@/rules/${target//\//_}}" >"$target"
-            ;;
           *) printf '%b\n' "$action" ;;
         esac
         break
@@ -76,15 +53,13 @@ exit "$status"
 EOF
 }
 
-# The template keeps @LABEL@ and @RULES@ so a stub can write further
-# recorders, as curl writes the installer it downloads.
+# The template keeps @LABEL@ and @RULES@ for recorder to fill in.
 write_template() {
   local t
   t=$(recorder_template)
   t=${t//@STUB_SH@/$STUB_SH}
   t=${t//@RECORDED_VARS@/$RECORDED_VARS}
   t=${t//@LOG@/$rowdir/calls}
-  t=${t//@TEMPLATE@/$rowdir/template}
   t=${t//@DIR@/$rowdir}
   printf '%s\n' "$t" >"$rowdir/template"
 }
@@ -109,11 +84,9 @@ row() {
 }
 
 # rule LABEL GLOB STATUS [ACTION]: a call of LABEL whose arguments match
-# GLOB exits STATUS after ACTION. For a comma list as STATUS, the nth match
-# exits with the nth entry, the last repeating. ACTION is text to print,
-# @mktemp to make a directory in the row's tmp/ and print it, @interrupt to
-# send the caller SIGINT, or @installer to write a recorder at the -o path.
-# Unmatched calls exit 0; the first match wins.
+# GLOB exits STATUS after ACTION, which is text to print, or @mktemp to make
+# a directory in the row's tmp/ and print it. Unmatched calls exit 0; the
+# first match wins.
 rule() {
   printf '%s|%s|%s\n' "$2" "$3" "${4:-}" >>"$rowdir/rules/${1//\//_}"
 }
@@ -149,18 +122,6 @@ fixture() {
     installer)
       recorder "$rowdir/nix-installer" /nix/nix-installer
       binds+=(--ro-bind "$rowdir/nix-installer" /nix/nix-installer)
-      ;;
-    profile)
-      mkdir -p "$rowdir/profile-bin"
-      recorder "$rowdir/profile-bin/nix" nix
-      # shellcheck disable=SC2016 # $PATH expands when the profile is sourced
-      printf 'export BOOTSTRAP_PROFILE_SOURCED=1\nexport PATH="%s:$PATH"\n' "$rowdir/profile-bin" >"$rowdir/nix-daemon.sh"
-      binds+=(--ro-bind "$rowdir/nix-daemon.sh" /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh)
-      ;;
-    systemd) binds+=(--dir /run/systemd/system) ;;
-    hostile)
-      recorder "$rowdir/hostile" /tmp/nix-installer
-      binds+=(--ro-bind "$rowdir/hostile" /tmp/nix-installer)
       ;;
     nixconf)
       echo 'experimental-features = nix-command flakes' >"$rowdir/nix.conf"
@@ -202,5 +163,6 @@ run() {
       echo "--- tmp"
       ls -A "$rowdir/tmp"
     fi
-  } | sed "s|$WORK|@WORK@|g" >"$OUT/$name.rec"
+    # scripts/bootstrap.sh pins nixpkgs, and raising the pin changes no caller.
+  } | sed -e "s|$WORK|@WORK@|g" -e 's|\(\[github:NixOS/nixpkgs/\)[^]#]*#|\1@PIN@#|' >"$OUT/$name.rec"
 }

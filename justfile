@@ -145,7 +145,7 @@ comment-gate rev:
 [group('agents')]
 [positional-arguments]
 prose-gate rev:
-    {{ nix_cmd }} run "git+file://$PWD?rev=$(git rev-parse origin/main)#prose-gate" -- --rev "$1"
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#prose-gate" -- --rev "$1"
 
 # It takes a few minutes and is no gate.
 # Usage: just prose-findings main > found.txt

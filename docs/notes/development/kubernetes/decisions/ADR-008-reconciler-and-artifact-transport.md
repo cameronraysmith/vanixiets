@@ -156,7 +156,7 @@ Superseded (24 December 2026): we build no images. Our programs run from fixed s
 `dockerTools.buildLayeredImage` is the baseline for anything that fits none of the three; it is not forbidden, but every new image names which of the three consumers it serves.
 
 Every `nix:0` image that a `cryolite` manifest references is pinned in niks3 through `POST /api/pins/{name}` (Mic92/niks3 `server/server.go:684-686` at `2bbb03e`).
-nix-snapshotter realises the store path from the binary cache when a node pulls the image, and niks3 drops a closure 30 days after its last reference (`gc.olderThan` defaults to `720h`, `nix/nixosModules/niks3.nix:679-681` at the same revision), so an unpinned image can disappear while a manifest still runs it.
+nix-snapshotter realises the store path from the binary cache when a node pulls the image, and niks3 drops a closure 14 days after its last push (`gc.olderThan` is `336h` in `modules/nixos/niks3.nix`), so an unpinned image can disappear while a manifest still runs it.
 
 ### D8.6: VM leaves seed an in-guest registry from the OCI layout, offline
 

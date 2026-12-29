@@ -354,7 +354,7 @@
             # The deployer offers the RSA key; the targets authorize it and the
             # Ed25519 key beside it, as every target does while both are declared.
             deployer.succeed("test \"$(stat -c '%a %U' /var/lib/fleet-deployer/keys/id_rsa)\" = '400 fleet-deployer'")
-            deployer.succeed("ssh-keygen -l -f /var/lib/fleet-deployer/keys/id_rsa.pub | grep -q '^4096 .* (RSA)$'")
+            deployer.succeed("ssh-keygen -l -f /var/lib/fleet-deployer/keys/id_rsa.pub | grep '^4096 .* (RSA)$' >/dev/null")
             offered = deployer.succeed("ssh-keygen -l -E sha256 -f /var/lib/fleet-deployer/keys/id_rsa.pub").split()[1]
 
             pubs = [deployer.succeed(f"cat /var/lib/fleet-deployer/keys/{f}.pub").strip() for f in ("id_rsa", "id_ed25519")]
@@ -476,7 +476,7 @@
                 assert machine_key() == key_before
                 # An earlier deploy's watcher may still be ending; the refused
                 # request armed none of its own and started no switch.
-                target.fail(f"journalctl --no-pager | grep -q -e 'fleet-deploy-watch {refused['id']}' -e 'fleet-deploy-switch-{refused['id']}'")
+                target.fail(f"journalctl --no-pager | grep -e 'fleet-deploy-watch {refused['id']}' -e 'fleet-deploy-switch-{refused['id']}' >/dev/null")
 
             with subtest("the keys unit makes a classical and a post-quantum age identity"):
                 for f in ("age.key", "age-pq.key", "age-pq.pub", "age-keys.txt"):
@@ -496,10 +496,10 @@
                 commit("again", {"closure": "${spec "next"}", "again": "1"})
                 request("deploy target", 0)
                 target.wait_until_succeeds(
-                    "! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep -q .",
+                    "! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep . >/dev/null",
                     timeout=10,
                 )
-                target.succeed("journalctl --no-pager -t fleet-deploy-watch | grep -q 'confirmed; the system did not change'")
+                target.succeed("journalctl --no-pager -t fleet-deploy-watch | grep 'confirmed; the system did not change' >/dev/null")
                 assert current() == "${spec "next"}"
 
             with subtest("a request in a hostile inherited environment still deploys"):
@@ -559,7 +559,7 @@
                     timeout=30,
                 )
                 deployer.wait_for_file("/tmp/paused/arrived", timeout=60)
-                target.succeed("systemctl list-units --no-legend --state=active 'fleet-deploy-watch-*' | grep -q .", timeout=30)
+                target.succeed("systemctl list-units --no-legend --state=active 'fleet-deploy-watch-*' | grep . >/dev/null", timeout=30)
                 # A power cut, and a start of the system GRUB starts by
                 # default: QEMU loads the kernel itself, and the initrd
                 # follows the last init= it is given.
@@ -578,8 +578,8 @@
                 failed = records()[-1]
                 assert f"fleet-deploy-watch-{failed['id']} no longer runs on root@target" in failed["reason"], failed
                 target.succeed(f"grep -q '\"release\":\"{failed['hold']}\"' /var/log/deploy-record.jsonl", timeout=30)
-                target.fail(f"journalctl --no-pager | grep -q 'fleet-deploy-switch-{failed['id']}'", timeout=30)
-                target.fail("grep '\"kind\":\"activation\"' /var/log/deploy-record.jsonl | grep -q '\"closure\":\"${spec "slow"}\"'", timeout=30)
+                target.fail(f"journalctl --no-pager | grep 'fleet-deploy-switch-{failed['id']}' >/dev/null", timeout=30)
+                target.fail("grep '\"kind\":\"activation\"' /var/log/deploy-record.jsonl | grep '\"closure\":\"${spec "slow"}\"' >/dev/null", timeout=30)
                 assert current() == starts_from() == "${spec "next"}"
 
             with subtest("two concurrent requests are serialised"):
@@ -630,7 +630,7 @@
                 # watcher ends confirmed; unconfirmed, it would end only after
                 # returning the target to its previous closure.
                 target.wait_until_succeeds(
-                    "! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep -q .",
+                    "! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep . >/dev/null",
                     timeout=30,
                 )
                 assert current() == "${spec "broken"}", "an unhealthy deploy was rolled back"
@@ -694,7 +694,7 @@
                     # keys.age; a start limit or a crash is not one.
                     invocation = deployer.succeed("systemctl show -p InvocationID --value fleet-deployer-keycheck.service").strip()
                     deployer.wait_until_succeeds(
-                        f"journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID={invocation} | grep -qF 'has flake.lib.fleetDeployer.keys.age'",
+                        f"journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID={invocation} | grep -F 'has flake.lib.fleetDeployer.keys.age' >/dev/null",
                         timeout=10,
                     )
                     return False

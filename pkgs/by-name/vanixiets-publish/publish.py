@@ -18,8 +18,8 @@ import time
 
 import secret_scan
 
-OWN_REPOSITORY = "cameronraysmith/vanixiets"
-OWN_REMOTE = re.compile(rf"github\.com[:/]{OWN_REPOSITORY}(?:\.git)?/?\Z", re.I)
+OWN_REPOSITORIES = ("cameronraysmith/vanixiets", "sciexp/vanixiets")
+OWN_REMOTE = re.compile(rf"github\.com[:/](?:{'|'.join(OWN_REPOSITORIES)})(?:\.git)?/?\Z", re.I)
 MAIN = "main@origin"
 CONFIG_NOTE = f"This pull request changes `{secret_scan.CONFIG}`, which decides what the secret scan lets through."
 WAIT_SECONDS = 60
@@ -168,7 +168,7 @@ def foreign_references(label, text):
     for line in _lines(text):
         repositories = [m.group(1) for m in SHORT_REFERENCE.finditer(line)]
         repositories += [m.group(1) for m in LINK_REFERENCE.finditer(line)]
-        if any(r.lower() != OWN_REPOSITORY for r in repositories):
+        if any(r.lower() not in OWN_REPOSITORIES for r in repositories):
             found.append(f"  {label}: {line}")
     return found
 

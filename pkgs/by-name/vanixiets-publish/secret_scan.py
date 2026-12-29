@@ -135,8 +135,10 @@ def ignored(root):
         return set()
 
 
-def allowed_paths(config):
+def allowed_paths(config, defaults=True):
     """Return the patterns of the paths that a configuration, given as bytes, allows whatever they hold.
+
+    Without `defaults` these are only the ones written in the configuration itself.
 
     An allowlist that needs a second condition, or is for some rules only,
     allows no path as such. gitleaks may skip such a file all the same, and
@@ -144,7 +146,7 @@ def allowed_paths(config):
     """
     try:
         configs = [tomllib.loads(config.decode())]
-        if configs[0].get("extend", {}).get("useDefault"):
+        if defaults and configs[0].get("extend", {}).get("useDefault"):
             with open(os.environ.get("VANIXIETS_GITLEAKS_DEFAULTS", ""), "rb") as handle:
                 configs.append(tomllib.load(handle))
         patterns = []
@@ -257,7 +259,18 @@ def scan(texts, config):
 def scan_index():
     head = _run(["git", "rev-parse", "--verify", "--quiet", "HEAD"]).stdout.decode().strip()
     texts = [message("the index", ""), *added_lines("the index", head or empty_tree())]
-    return scan(texts, git("cat-file", "blob", f":{CONFIG}"))
+    config = git("cat-file", "blob", f":{CONFIG}")
+    findings, allowed = scan(texts, config)
+    # gitleaks passes over lock files, images and others by their names. Unless
+    # our own configuration allows them too, their lines are read without a name.
+    own = allowed_paths(config, defaults=False)
+    kept = [(where, path) for where, path in allowed if any(pattern.search(path) for pattern in own)]
+    passed_over = {path for _, path in allowed if ("the index", path) not in kept}
+    again = [Text(os.fsdecode(text.path), b"text", text.lines) for text in texts if os.fsdecode(text.path) in passed_over]
+    if again:
+        found, _ = scan(again, config)
+        findings += [finding._replace(path=finding.where) for finding in found]
+    return findings, kept
 
 
 def scan_tree(root):

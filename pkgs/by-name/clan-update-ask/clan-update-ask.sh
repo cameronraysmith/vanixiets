@@ -1,16 +1,19 @@
-# --from-main fetches the source's main and runs that commit's clan-update-ask, so
-# `just host update-ask`, which can only start the program of the local
-# origin/main, deploys with the current one. A program from before the option
-# refuses it.
-usage="usage: clan-update-ask [--from-main] <host>"
-from_main=
-if [[ ${1-} == --from-main ]]; then
-  from_main=1
-  shift
-fi
+# README.md says what is deployed and whose program runs. Without --released
+# the program hands over to the release's own. --from-release says just that;
+# the recipe names it because a program that would take main refuses it.
+# --from-main is what an older recipe says.
+usage="usage: clan-update-ask [--from-release] <host>"
+released=
+case ${1-} in
+  --released)
+    released=1
+    shift
+    ;;
+  --from-release | --from-main) shift ;;
+esac
 host=${1:?$usage}
 shift
-if (($# != 0)); then
+if (($# != 0)) || [[ $host == -* ]]; then
   echo "clan-update-ask: takes the host alone, since with-root-key runs no other clan machines update option; $usage" >&2
   exit 2
 fi
@@ -38,31 +41,61 @@ on_exit() {
 }
 trap on_exit EXIT
 git clone -q --shared --no-checkout "$repo" "$clone"
-# $rev is main as the source setting's repository has it now, read with the
-# person's own git credentials. The checkout's origin/main can be
-# days old, and its commit would upload an earlier machine key over the
-# installed one. The fetch runs in the clone, so it writes no ref, FETCH_HEAD
-# or object into a repository that jj sessions share.
+# The release is what the source setting's repository has now, read with the
+# person's own git credentials. The checkout's refs can be days old, and an
+# earlier commit would upload an earlier machine key over the installed one.
+# The fetch runs in the clone, so a repository that jj sessions share keeps
+# its refs, FETCH_HEAD and objects as they are.
 url=$CLAN_UPDATE_ASK_ADDRESS
-if ! git -C "$clone" fetch -q --no-tags "$url" refs/heads/main; then
-  echo "clan-update-ask: could not fetch main from $url, and the local origin/main may be older than it, so it is not deployed instead; $host not activated" >&2
+if ! git -C "$clone" fetch -q --no-tags "$url" refs/heads/deploy; then
+  echo "clan-update-ask: could not fetch the release, the branch deploy, from $url; nothing local is deployed instead; $host not activated" >&2
   exit 1
 fi
-rev=$(git -C "$clone" rev-parse FETCH_HEAD)
+tip=$(git -C "$clone" rev-parse FETCH_HEAD)
+# The check comin makes on the servers, against the same list. A server passes
+# by an unsigned commit and keeps its release; here a person is told.
+if [[ -z $CLAN_UPDATE_ASK_SIGNERS ]]; then
+  echo "clan-update-ask: this build of the program knows no release key; run it as the flake's app: nix run .#clan-update-ask -- $host; $host not activated" >&2
+  exit 1
+fi
+if ! git -C "$clone" -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$CLAN_UPDATE_ASK_SIGNERS" verify-commit "$tip"; then
+  echo "clan-update-ask: ${tip:0:12}, the newest commit of deploy, is not signed by a release key this program knows, so it is no release; find out who pushed it, or fetch if the keys changed; $host not activated" >&2
+  exit 1
+fi
+# $rev is the commit of main that the release names. Its hold names it too,
+# because the servers count what they run by commits of main.
+rev=$(git -C "$clone" log -1 --format='%(trailers:key=Main,valueonly)' "$tip")
+if [[ ! $rev =~ ^[0-9a-f]{40}$ ]] || ! git -C "$clone" merge-base --is-ancestor "$rev" "$tip" ||
+  [[ $(git -C "$clone" rev-parse "$rev^{tree}") != "$(git -C "$clone" rev-parse "$tip^{tree}")" ]]; then
+  echo "clan-update-ask: the signed commit ${tip:0:12} of deploy does not hold the files of one commit of main that it names, so it is no release; $host not activated" >&2
+  exit 1
+fi
 # The package sets the floor `vanixiets-activate --rev` has; it is never read
 # from the clone, so an old commit cannot bring an older floor.
 floor=$CLAN_UPDATE_ASK_FLOOR
 if ! git -C "$clone" merge-base --is-ancestor "$floor" "$rev"; then
-  echo "clan-update-ask: main is $rev, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for $host may be one that was replaced since; $host not activated" >&2
+  echo "clan-update-ask: the release is $rev, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for $host may be one that was replaced since; $host not activated" >&2
   exit 1
 fi
 git -C "$clone" checkout -q --detach "$rev"
+# Of a plain path or a git reference clan evaluates the flake at the
+# repository's top, whatever directory it names, so a flake in a directory is
+# handed over as path:. At the top path: would copy .git into the source too.
 flake=$clone
-[[ $CLAN_UPDATE_ASK_DIRECTORY == . ]] || flake=$clone/$CLAN_UPDATE_ASK_DIRECTORY
-if [[ -n $from_main ]]; then
-  echo "clan-update-ask: running clan-update-ask of ${rev:0:12}, main as just fetched"
-  nix --accept-flake-config run "$flake#clan-update-ask" -- "$host"
-  exit
+# The age of the release, for the person to judge: an earlier release on deploy
+# is signed as well.
+signed=$(git -C "$clone" log -1 --format=%cd --date=format-local:'%Y-%m-%d %H:%M' "$tip")
+[[ $CLAN_UPDATE_ASK_DIRECTORY == . ]] || flake=path:$clone/$CLAN_UPDATE_ASK_DIRECTORY
+if [[ -z $released ]]; then
+  echo "clan-update-ask: running clan-update-ask of ${rev:0:12}, the signed release"
+  status=0
+  # The settings it accepts are those of the signed tree checked above.
+  nix --accept-flake-config run "$flake#clan-update-ask" -- --released "$host" || status=$?
+  # A program from before --released would deploy main, and refuses the option.
+  if ((status == 2)); then
+    echo "clan-update-ask: the program of the release ${rev:0:12} is from before it deployed releases: it takes main, signed or not, so it was not let; release a newer commit with just release and run again; $host not activated" >&2
+  fi
+  exit "$status"
 fi
 export CLAN_NO_COMMIT=1
 
@@ -73,7 +106,7 @@ class=$(jq -r .class <<<"$deploy")
 # The deployer's bounds on reading a target and on waiting for its comin.
 bounds=$(nix eval --json "$flake#lib.fleetDeployer.requestConfig" --apply 'c: { inherit (c) cominWait probeTimeout; }')
 probe=$(jq -r .probeTimeout <<<"$bounds")
-echo "clan-update-ask: $host from ${rev:0:12}, main as just fetched"
+echo "clan-update-ask: $host from ${rev:0:12}, the signed release (signed $signed)"
 
 # The hold names the person, as the registry's personOf maps this account
 # (crs58 -> cameron).
@@ -84,7 +117,7 @@ if [[ ! $account =~ ^[a-z_][a-z0-9_-]*$ ]] || ! person=$(nix eval --raw "$flake#
 fi
 
 if ! clan vars check "$host" --flake "$flake"; then
-  echo "clan-update-ask: $host's vars are incomplete at ${rev:0:12}, main as fetched; generate and publish them first" >&2
+  echo "clan-update-ask: $host's vars are incomplete at ${rev:0:12}, the signed release; generate them and release a commit that has them first" >&2
   exit 1
 fi
 
@@ -295,9 +328,9 @@ if [[ -n $hold ]]; then
   fi
 fi
 cmd=(with-root-key --alone clan machines update "$host" --flake "$flake" "${update[@]}")
-echo "clan-update-ask: updating $host to $rev, main as fetched, with the root key: ${cmd[*]}"
+echo "clan-update-ask: updating $host to $rev, the signed release, with the root key: ${cmd[*]}"
 echo "clan-update-ask: expect one PIN prompt and one touch, to open $host's stored machine key for the upload, since only the two YubiKey root keys and the recovery key open it; a second request is a reason to stop with Ctrl-C, not to touch"
-echo "clan-update-ask: this installs the machine key ${rev:0:12} stores for $host over the one $host holds; do not run it for a host whose replaced key is not on main yet"
+echo "clan-update-ask: this installs the machine key ${rev:0:12} stores for $host over the one $host holds; do not run it for a host whose replaced key is not released yet"
 "${cmd[@]}" || status=$?
 # The hold ends with the update, whether that activated or not.
 if ((status != 0)); then

@@ -88,6 +88,7 @@ class Body(unittest.TestCase):
         allowed = [
             "Follows https://github.com/cameronraysmith/vanixiets/pull/4548",
             "Follows CameronRaySmith/Vanixiets#4548 and #12",
+            "Follows sciexp/vanixiets#4548",
             "Built from https://github.com/numtide/iets without a number",
             "flake ref github:numtide/iets#packages and nix build .#checks",
         ]
@@ -249,7 +250,11 @@ class Publish(Scratch):
         self.assertEqual(self.gh_calls(), [])
 
     def test_own_repository_is_refused_whatever_form_its_address_has(self):
-        for address in ("git@github.com:cameronraysmith/vanixiets.git", "https://github.com/CameronRaySmith/vanixiets"):
+        for address in (
+            "git@github.com:cameronraysmith/vanixiets.git",
+            "https://github.com/CameronRaySmith/vanixiets",
+            "https://github.com/sciexp/vanixiets.git",
+        ):
             with self.subTest(address):
                 self.run_(["git", "remote", "set-url", "origin", address], cwd=self.work)
                 result = self.publish("--hold", self.change, "feature", "feat(x): add x")
@@ -674,6 +679,15 @@ class StagedScan(unittest.TestCase):
         self.stage("long.json", "." * 124_980 + f" {SECRET} " + "." * 200_000)
         self.assert_found("long.json:1")
 
+    def test_a_large_commit_passes_and_a_secret_in_it_is_found_wherever_it_lies(self):
+        def lines(size):
+            return ("some text\n" * (size // 10 + 1))[:size]
+        self.stage("package-lock.json", lines(400_000))
+        self.assertEqual(self.hook().returncode, 0)
+        for at in (100, 79_990, 85_000, 89_960, 89_980, 350_000):
+            self.stage("package-lock.json", lines(at) + f"\n{SECRET}\n" + lines(400_000 - at))
+            self.assertEqual(self.hook().returncode, 1, at)
+
     def test_line_marked_as_allowed_passes(self):
         self.stage("a.txt", f"t = {SECRET}  # gitleaks:allow\n")
         self.assertEqual(self.hook().returncode, 0)
@@ -726,13 +740,13 @@ regexes = ['''^absent$''']
         self.stage("kept.txt", f"{SECRET}\n")
         self.assert_found("kept.txt:1")
 
-    def test_allowed_paths_are_named_and_left_out(self):
+    def test_only_paths_the_repository_allows_are_left_out(self):
+        # gitleaks' defaults allow the names of lock files and images.
         (self.work / "allowed").mkdir()
-        for name in ("allowed/a.txt", "yarn.lock", "b.png"):
+        for name in ("allowed/a.txt", "package-lock.json", "yarn.lock", "b.png"):
             self.stage(name, f"{SECRET}\n")
-        result = self.hook()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(sorted(result.stdout.splitlines()), [f"not scanned, its path is allowed: {name}" for name in ("allowed/a.txt", "b.png", "yarn.lock")])
+        self.assertEqual(self.hook().stdout.splitlines(), ["not scanned, its path is allowed: allowed/a.txt"])
+        self.assert_found("b.png:1", "package-lock.json:1", "yarn.lock:1")
 
     def test_secret_in_a_file_named_like_an_archive_is_found(self):
         names = ["a.tar.xz.sha256", "b.browser.ts", "c.ZIP", *(f"d.{suffix}" for suffix in ("7z", "bz2", "gz", "lz", "lz4", "mz", "rar", "s2", "sz", "zst", "zz"))]

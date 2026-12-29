@@ -805,7 +805,7 @@ def install_agent(machine: TartMachine, agent: str, tmp: pathlib.Path) -> None:
     with machine.nested("checking the guest-local ssh and that sshd takes keys only"):
         machine.succeed(
             through_local_ssh(
-                "sshd -T | grep -qx 'passwordauthentication no' && sshd -T | grep -qx 'kbdinteractiveauthentication no'"
+                "sshd -T | grep -x 'passwordauthentication no' >/dev/null && sshd -T | grep -x 'kbdinteractiveauthentication no' >/dev/null"
             )
         )
 
@@ -814,7 +814,7 @@ def harden(machine: TartMachine) -> None:
     """Gatekeeper on, as on the fleet's Macs, and network time off, so the clock follows stibnite's alone."""
     machine.succeed("spctl --global-enable")
     machine.succeed(through_local_ssh("systemsetup -setusingnetworktime off >/dev/null"))
-    machine.succeed(through_local_ssh("systemsetup -getusingnetworktime | grep -q ': Off$'"))
+    machine.succeed(through_local_ssh("systemsetup -getusingnetworktime | grep ': Off$' >/dev/null"))
 
 
 def remove_automatic_login(machine: TartMachine) -> None:

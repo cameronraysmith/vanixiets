@@ -1,0 +1,5 @@
+status 1
+--- calls
+--- stdout
+Uninstalling Nix...
+The installer's copy at /nix/nix-installer is gone. /nix/receipt.json names its version; run 'uninstall' with that release from https://github.com/NixOS/nix-installer/releases.

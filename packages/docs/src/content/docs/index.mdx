@@ -59,11 +59,11 @@ import { Card, CardGrid } from "@astrojs/starlight/components";
 git clone https://github.com/cameronraysmith/vanixiets.git
 cd vanixiets
 
-# Bootstrap nix and essential tools
-make bootstrap && exec $SHELL
+# Install Nix, where there is none; then open a new terminal here
+bash scripts/bootstrap.sh
 
-# Activate direnv
-direnv allow
+# Enter the development shell
+nix develop
 
 # Activate configuration
 just activate

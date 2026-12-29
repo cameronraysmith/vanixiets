@@ -1,6 +1,6 @@
-# checks.x86_64-linux.clan-update-ask: the hand deploy's fetch of main and its
-# floor, its hold, comin wait and refusal of a Mac whose primary user has no
-# desktop session.
+# checks.x86_64-linux.clan-update-ask: the hand deploy's fetch of the signed
+# release and its floor, its hold and its wait for comin. A Mac whose primary
+# user has no desktop session is refused.
 # The script runs against stand-ins for nix, clan, ssh, dix, uname and id;
 # ssh plays the target, whose record the real deploy-record-append writes and
 # whose rollback watcher, comin and running switch the real comin-idle-wait
@@ -8,17 +8,22 @@
 # personOf does: crs58 and cameron are cameron, runner is runner and stranger
 # is no flake user.
 # The source's repository is a bare one beside the checkout, whose origin/main
-# is stale in every case; its flake lies at the top, and in a directory once. The recipe `just host update-ask` runs too, with the nix
-# stand-in running the script in place of the program it is given.
+# is stale in every case; its flake lies at the top, and in a directory once.
+# Its main is a commit ahead of the release that its `deploy` names, as after a
+# merge nobody has released. The release is signed by a key made here. No
+# commit without a listed key's signature is deployed, nor is one whose files
+# are not those of the commit of main it names.
+# The recipe `just host update-ask` runs too, with the nix stand-in running the
+# script in place of the program it is given.
 # The hold is released when the update ends, activated or not. An older hold
 # that is unfinished makes the program give way: it prints the command that
 # releases that hold, which the check then runs.
 # Mutants that skip the hold, the release, the read of older holds, the last
 # read of the program's own hold, the comin wait, the desktop session
-# read or the floor, deploy the local origin/main at once or when the fetch
-# fails, fetch into the checkout, or update from the checkout rather than the
-# recorded revision, and a recipe that runs the local origin/main's program,
-# must fail.
+# read or the floor must fail. So must those that skip the signature or the
+# comparison of the files, or that deploy main. So must those that deploy the
+# local origin/main, at once or when the fetch fails. The last three fetch into
+# the checkout, update from it, or do not hand over.
 { lib, ... }:
 {
   perSystem =
@@ -45,10 +50,17 @@
                 shift 4
                 exec bash -o errexit -o nounset -o pipefail "$PROGRAM" "$@"
                 ;;
-              "--accept-flake-config run /"*"#clan-update-ask -- "*)
-                echo "program $(git -C "''${3%%#*}" rev-parse HEAD) $5" >>"$FIXTURE/log"
+              "--accept-flake-config run "*"#clan-update-ask -- "*)
+                at=''${3%%#*}
+                echo "program $(git -C "''${at#path:}" rev-parse HEAD) ''${*:5}" >>"$FIXTURE/log"
                 shift 4
-                exec bash -o errexit -o nounset -o pipefail "$source" "$@"
+                # $FIXTURE/old-release: the released program takes main, and
+                # takes a host alone.
+                if [ -e "$FIXTURE/old-release" ] && [ $# != 1 ]; then
+                  echo "clan-update-ask: takes the host alone" >&2
+                  exit 2
+                fi
+                exec bash -o errexit -o nounset -o pipefail "$RELEASED" "$@"
                 ;;
               "eval --json "*"#lib.hosts.beta "*) echo '{"deployUser":"op","fqdn":"beta.fixture","class":"darwin"}' ;;
               "eval --json "*"#lib.hosts.alpha "*) echo '{"deployUser":"root","fqdn":"alpha.fixture","class":"nixos"}' ;;
@@ -87,7 +99,7 @@
                 # The tree clan takes vars/ and sops/ from is its --flake.
                 flake= prev=
                 for a in "$@"; do
-                  [ "$prev" != --flake ] || flake=$a
+                  [ "$prev" != --flake ] || flake=''${a#path:}
                   prev=$a
                 done
                 echo "tree $(git -C "$flake" rev-parse HEAD) $(git -C "$flake" status --porcelain --untracked-files=all | wc -l) $(cat "$flake/vars/recorded") $(test -e "$flake/vars/stale" && echo stale || echo clean)" >>"$FIXTURE/log"
@@ -170,6 +182,7 @@
               pkgs.git
               pkgs.jq
               pkgs.just
+              pkgs.openssh
             ];
             justfiles = lib.fileset.toSource {
               root = ../../justfiles;
@@ -178,6 +191,7 @@
                 ../../justfiles/host.just
               ];
             };
+            starter = ../../scripts/host-update-ask.sh;
             source = ../../pkgs/by-name/clan-update-ask/clan-update-ask.sh;
           }
           ''
@@ -195,10 +209,27 @@
               git -C "$1" commit -q -m "$2"
               git -C "$1" rev-parse HEAD
             }
-            # The checkout's origin/main is the floor. the source's main is a
-            # commit later, $rev, which the checkout lacks; old.git's is the
-            # floor's parent. The checkout is a commit ahead of its
-            # origin/main and has an untracked file under vars/.
+            # release <repo.git> <commit> <key> [<files of>]: a commit on the
+            # repository's deploy that names <commit> of main, signed by <key>,
+            # or by none when that is empty; prints it.
+            release() {
+              local head made
+              head=$(git -C "$1" rev-parse -q --verify refs/heads/deploy) || head=
+              made=$(git -C "$1" -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c user.signingkey="$3" \
+                commit-tree ''${3:+-S} ''${head:+-p "$head"} -p "$2" -m "deploy: main $2" -m "Main: $2" "''${4:-$2}^{tree}")
+              git -C "$1" update-ref refs/heads/deploy "$made"
+              echo "$made"
+            }
+            mkdir "$TMPDIR/keys"
+            for k in release foreign; do ssh-keygen -q -t ed25519 -N "" -C "$k" -f "$TMPDIR/keys/$k"; done
+            echo "release@fixture namespaces=\"git\" $(cat "$TMPDIR/keys/release.pub")" >"$TMPDIR/signers"
+            export CLAN_UPDATE_ASK_SIGNERS=$TMPDIR/signers
+            # The checkout's origin/main is the floor. The source's release is
+            # a commit later, $rev, which the checkout lacks.
+            # The source's main is one later still, $unreleased.
+            # The release of old.git is the floor's parent.
+            # The checkout is a commit ahead of its origin/main and has an
+            # untracked file under vars/.
             repo=$TMPDIR/repo
             git init -q --bare -b main "$TMPDIR/origin.git"
             git init -q --bare -b main "$TMPDIR/old.git"
@@ -206,6 +237,7 @@
             git -C "$repo" remote add origin "$TMPDIR/origin.git"
             below=$(commit "$repo" below)
             git -C "$repo" push -q "$TMPDIR/old.git" main
+            release "$TMPDIR/old.git" "$below" "$TMPDIR/keys/release" >/dev/null
             floor=$(commit "$repo" floor)
             git -C "$repo" push -q origin main
             git clone -q "$TMPDIR/origin.git" "$TMPDIR/other"
@@ -213,11 +245,29 @@
             echo in-directory >"$TMPDIR/other/fleet/flake/vars/recorded"
             git -C "$TMPDIR/other" add fleet
             rev=$(commit "$TMPDIR/other" recorded)
+            unreleased=$(commit "$TMPDIR/other" unreleased)
             git -C "$TMPDIR/other" push -q origin main
+            tip=$(release "$TMPDIR/origin.git" "$rev" "$TMPDIR/keys/release")
+            signed=$(git -C "$TMPDIR/origin.git" log -1 --format=%cd --date=format-local:'%Y-%m-%d %H:%M' "$tip")
+            # What stands on deploy above the release in the refused cases.
+            for c in unsigned foreign other-files; do cp -r "$TMPDIR/origin.git" "$TMPDIR/$c.git"; done
+            unsigned=$(release "$TMPDIR/unsigned.git" "$unreleased" "")
+            foreign=$(release "$TMPDIR/foreign.git" "$unreleased" "$TMPDIR/keys/foreign")
+            other=$(release "$TMPDIR/other-files.git" "$rev" "$TMPDIR/keys/release" "$unreleased")
+            git clone -q --bare --single-branch -b main "$TMPDIR/origin.git" "$TMPDIR/no-release.git"
             commit "$repo" ahead >/dev/null
             echo stale >"$repo/vars/stale"
             export CLAN_UPDATE_ASK_FLOOR=$floor
+            # The recipe lies in a directory, as in orbifold, and once at the
+            # top, as in the public repository.
+            recipes=$repo/platform/vanixiets/justfiles
+            mkdir -p "$repo/platform/vanixiets"
+            cp -r --no-preserve=mode "$justfiles" "$recipes"
             cp -r --no-preserve=mode "$justfiles" "$repo/justfiles"
+            for d in "$repo/platform/vanixiets" "$repo"; do
+              install -D -m 755 "$starter" "$d/scripts/host-update-ask.sh"
+              patchShebangs "$d/scripts"
+            done
             # What jj and git read from the checkout's repository.
             refs() {
               git -C "$repo" for-each-ref
@@ -226,7 +276,7 @@
             }
             refs_before=$(refs)
             [ "$(git -C "$repo" rev-parse origin/main)" = "$floor" ] || fail fixture "the checkout's origin/main is not stale"
-            ! git -C "$repo" cat-file -e "$rev" 2>/dev/null || fail fixture "the checkout has the source's main already"
+            ! git -C "$repo" cat-file -e "$rev" 2>/dev/null || fail fixture "the checkout has the release already"
 
             # run <case> <host> <answer> [<script>]: one run against a fresh
             # target running ${previous} without comin, with the helper
@@ -248,8 +298,13 @@
               export CLAN_UPDATE_ASK_ADDRESS=$TMPDIR/origin.git CLAN_UPDATE_ASK_DIRECTORY=.
               case $1 in
                 fetch-fails | mutant-fallback | recipe-fetch-fails | recipe-mutant-fallback) CLAN_UPDATE_ASK_ADDRESS=$TMPDIR/absent.git ;;
+                unsigned | mutant-unverified) CLAN_UPDATE_ASK_ADDRESS=$TMPDIR/unsigned.git ;;
+                foreign | mutant-any-signature) CLAN_UPDATE_ASK_ADDRESS=$TMPDIR/foreign.git ;;
+                other-files | mutant-other-files) CLAN_UPDATE_ASK_ADDRESS=$TMPDIR/other-files.git ;;
+                no-release) CLAN_UPDATE_ASK_ADDRESS=$TMPDIR/no-release.git ;;
+                recipe-old-release) touch "$t/old-release" ;;
                 below-floor | mutant-floor | recipe-below-floor) CLAN_UPDATE_ASK_ADDRESS=$TMPDIR/old.git ;;
-                directory | mutant-directory) CLAN_UPDATE_ASK_DIRECTORY=fleet/flake ;;
+                directory | mutant-directory | mutant-plain-directory) CLAN_UPDATE_ASK_DIRECTORY=fleet/flake ;;
                 local)
                   echo alpha >"$t/node"
                   echo cameron >"$t/account"
@@ -314,11 +369,15 @@
                 printf '%s\n' "$seed" >"$t/record"
               fi
               seeded=$(wc -l 2>/dev/null <"$t/record" || echo 0)
-              args=("$2")
+              # A run plays the released program unless its name says that it
+              # is started by a person.
+              args=(--released "$2")
+              [[ $1 != recipe-* && $1 != by-hand* ]] || args=("$2")
+              [ "$1" != by-hand-older-recipe ] || args=(--from-main "$2")
               [ "$1" != extra-flag ] || args+=(--no-check)
               cmd=(bash -o errexit -o nounset -o pipefail "''${4:-$source}")
-              export PROGRAM=''${4:-$source}
-              [[ $1 != recipe-* ]] || cmd=(just --justfile "$repo/justfiles/host.just" update-ask)
+              export PROGRAM=''${4:-$source} RELEASED=$source
+              [[ $1 != recipe-* ]] || cmd=(just --justfile "$recipes/host.just" update-ask)
               if (cd "$repo" && echo "$3" | "''${cmd[@]}" "''${args[@]}") >"$t/out" 2>&1; then
                 status=0
               else
@@ -370,15 +429,16 @@
             grep -qx "tree $rev 0 recorded clean" "$t/log" \
               || fail stale-ref "clan did not update from the fetched commit: $(cat "$t/log")"
             record beta "$held" || fail stale-ref "the hold does not name the fetched commit: $(cat "$t/record" 2>/dev/null)"
-            grep -qxF "clan-update-ask: beta from ''${rev:0:12}, main as just fetched" "$t/out" \
+            grep -qxF "clan-update-ask: beta from ''${rev:0:12}, the signed release (signed $signed)" "$t/out" \
               || fail stale-ref "no line naming the fetched commit: $(cat "$t/out")"
             [ "$(refs)" = "$refs_before" ] || fail stale-ref "the checkout's refs changed: $(refs)"
 
             # The flake in a directory of the repository: evaluated there, and
-            # handed to clan as that directory of the clone.
+            # handed to clan as path: and that directory of the clone, since
+            # clan drops the directory of any other local reference.
             in_directory() {
               [ "$status" = 0 ] && grep -qx "tree $rev 0 in-directory clean" "$t/log" \
-                && grep -q '^update .* --flake [^ ]*/fleet/flake ' "$t/log"
+                && grep -q '^update .* --flake path:/[^ ]*/fleet/flake ' "$t/log"
             }
             run directory beta y
             in_directory || fail directory "exit $status, not updated from the directory: $(cat "$t/log" "$t/out")"
@@ -392,9 +452,22 @@
               grep -qxF "clan-update-ask: $2; beta not activated" "$t/out" || fail "$1" "no plain message: $(cat "$t/out")"
             }
             run fetch-fails beta y
-            refused fetch-fails "could not fetch main from $TMPDIR/absent.git, and the local origin/main may be older than it, so it is not deployed instead"
+            refused fetch-fails "could not fetch the release, the branch deploy, from $TMPDIR/absent.git; nothing local is deployed instead"
             run below-floor beta y
-            refused below-floor "main is $below, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for beta may be one that was replaced since"
+            refused below-floor "the release is $below, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for beta may be one that was replaced since"
+
+            run no-release beta y
+            refused no-release "could not fetch the release, the branch deploy, from $TMPDIR/no-release.git; nothing local is deployed instead"
+            # The newest commit of deploy is unsigned, or signed by a key that
+            # is not listed, above a good release.
+            run unsigned beta y
+            refused unsigned "''${unsigned:0:12}, the newest commit of deploy, is not signed by a release key this program knows, so it is no release; find out who pushed it, or fetch if the keys changed"
+            run foreign beta y
+            refused foreign "''${foreign:0:12}, the newest commit of deploy, is not signed by a release key this program knows, so it is no release; find out who pushed it, or fetch if the keys changed"
+            run other-files beta y
+            refused other-files "the signed commit ''${other:0:12} of deploy does not hold the files of one commit of main that it names, so it is no release"
+            CLAN_UPDATE_ASK_SIGNERS="" run no-keys beta y
+            refused no-keys "this build of the program knows no release key; run it as the flake's app: nix run .#clan-update-ask -- beta"
 
             # The recipe starts the stale origin/main's program, which runs
             # the fetched commit's; that one deploys the fetched commit.
@@ -402,14 +475,39 @@
             run recipe-stale-ref beta y
             [ "$status" = 0 ] || fail recipe-stale-ref "exit $status: $(cat "$t/out")"
             started "recipe $floor
-            program $rev beta" || fail recipe-stale-ref "the fetched commit's program did not run: $(cat "$t/log")"
+            program $rev --released beta" || fail recipe-stale-ref "the fetched commit's program did not run: $(cat "$t/log")"
             grep -qx "tree $rev 0 recorded clean" "$t/log" \
               || fail recipe-stale-ref "clan did not update from the fetched commit: $(cat "$t/log")"
-            grep -qxF "clan-update-ask: running clan-update-ask of ''${rev:0:12}, main as just fetched" "$t/out" \
+            grep -qxF "clan-update-ask: running clan-update-ask of ''${rev:0:12}, the signed release" "$t/out" \
               || fail recipe-stale-ref "no line naming the program's commit: $(cat "$t/out")"
             [ "$(refs)" = "$refs_before" ] || fail recipe-stale-ref "the checkout's refs changed: $(refs)"
-            starting="update-ask: starting the program of this checkout's origin/main $floor, which fetches main. If it refuses with 'takes the host alone', that origin/main is older than --from-main: fetch and run again"
+            starting="update-ask: starting the program of this checkout's origin/main $floor, which fetches the signed release. If it refuses with 'takes the host alone', that origin/main is older than --from-release and would deploy main: fetch and run again"
             [ "$(head -n 1 "$t/out")" = "$starting" ] || fail recipe-stale-ref "the recipe did not first name the program it starts: $(cat "$t/out")"
+            # At the top of its repository the recipe refuses to start a program.
+            nested=$recipes recipes=$repo/justfiles
+            run recipe-at-the-top beta y
+            [ "$status" != 0 ] && [ ! -s "$t/log" ] && grep -q "^update-ask: this is a clone of the public repository, .*; nothing was started$" "$t/out" \
+              || fail recipe-at-the-top "exit $status, not refused before anything ran: $(cat "$t/out" "$t/log")"
+            sed -i 's/^if \[ -z "$prefix" \]; then$/if false; then/' "$repo/scripts/host-update-ask.sh"
+            run recipe-mutant-anywhere beta y
+            started "recipe $floor
+            program $rev --released beta" || fail recipe-mutant-anywhere "without the test the recipe did not run at the top: $(cat "$t/out")"
+            recipes=$nested
+            # Started by a person without the recipe, or by the recipe of an
+            # older checkout, the program hands over all the same.
+            for c in by-hand by-hand-older-recipe; do
+              run "$c" beta y
+              [ "$status" = 0 ] || fail "$c" "exit $status: $(cat "$t/out")"
+              grep -qx "program $rev --released beta" "$t/log" || fail "$c" "the release's program did not run: $(cat "$t/log")"
+              grep -qx "tree $rev 0 recorded clean" "$t/log" || fail "$c" "clan did not update from the release: $(cat "$t/log")"
+            done
+            # A released program that would take main is not let.
+            run recipe-old-release beta y
+            [ "$status" = 2 ] || fail recipe-old-release "exit $status, not 2: $(cat "$t/out")"
+            ! updated || fail recipe-old-release "the host was updated"
+            [ ! -e "$t/record" ] || fail recipe-old-release "the record changed: $(cat "$t/record")"
+            grep -qxF "clan-update-ask: the program of the release ''${rev:0:12} is from before it deployed releases: it takes main, signed or not, so it was not let; release a newer commit with just release and run again; beta not activated" "$t/out" \
+              || fail recipe-old-release "no message saying what to do: $(cat "$t/out")"
             run recipe-fails beta y
             [ "$status" = 3 ] || fail recipe-fails "exit $status, not clan's 3: $(cat "$t/out")"
             for c in fetch-fails below-floor; do
@@ -666,7 +764,7 @@
             run root-key beta y
             grep -q "^with-root-key --alone clan machines update beta --flake " "$t/log" \
               || fail root-key "the update did not run under with-root-key --alone: $(cat "$t/log")"
-            grep -qF "clan-update-ask: updating beta to $rev, main as fetched, with the root key: with-root-key --alone clan machines update beta --flake " "$t/out" \
+            grep -qF "clan-update-ask: updating beta to $rev, the signed release, with the root key: with-root-key --alone clan machines update beta --flake " "$t/out" \
               || fail root-key "no line naming the host, the commit and the command: $(cat "$t/out")"
 
             # No root identity: refused before anything is built or held.
@@ -708,8 +806,11 @@
             if mutant mutant-tree 's/--flake "\$flake" "\''${update/--flake "$repo" "''${update/' beta; then
               ! grep -qx "tree $rev 0 recorded clean" "$t/log" || fail mutant-tree "a program that updates from the checkout passes the recorded tree"
             fi
-            if mutant mutant-directory 's/ || flake=\$clone\/\$CLAN_UPDATE_ASK_DIRECTORY$/ || true/' beta; then
+            if mutant mutant-directory 's/ || flake=path:\$clone\/\$CLAN_UPDATE_ASK_DIRECTORY$/ || true/' beta; then
               ! in_directory || fail mutant-directory "a program that takes the repository's top passes the directory case"
+            fi
+            if mutant mutant-plain-directory 's/ || flake=path:/ || flake=/' beta; then
+              ! in_directory || fail mutant-plain-directory "a program that hands clan a plain path passes the directory case"
             fi
             if mutant mutant-session 's/^    if \[\[ \$manager != Aqua \]\]; then$/    if false; then/' beta; then
               ! { [ "$status" = 1 ] && ! updated; } || fail mutant-session "a program that ignores the session passes the logged-out case"
@@ -744,40 +845,54 @@
             if mutant mutant-own-hold 's/^  still=\$(judge /  still=$(echo true; : /' beta; then
               updated || fail mutant-own-hold "a program that does not read its own hold again did not update the host: $(cat "$t/out")"
             fi
-            # These three update the host to the commit their rule keeps out.
-            if mutant mutant-local-ref 's/^rev=\$(git -C "\$clone" rev-parse FETCH_HEAD)$/rev=$(git -C "$repo" rev-parse origin\/main)/' beta; then
-              grep -qx "tree $floor 0 floor clean" "$t/log" || fail mutant-local-ref "a program that deploys the local origin/main did not deploy the stale commit: $(cat "$t/out")"
+            # These update the host to a commit their rule keeps out. `unsigned`
+            # takes any newest commit, `own` that commit itself, and `any` a
+            # release whatever files it holds.
+            unsigned='s/^if ! git -C "\$clone" -c gpg.* verify-commit "\$tip"; then$/if false; then/'
+            own='s/^rev=\$(git -C "\$clone" log .*$/rev=$tip/'
+            any='s/^if \[\[ ! \$rev =~ .* ||$/if false \&\&/'
+            deploys() { grep -qx "tree $1 clean" "$t/log"; }
+            if mutant mutant-unverified "$unsigned" beta; then
+              deploys "$unreleased 0 unreleased" || fail mutant-unverified "a program that checks no signature did not deploy the unsigned commit: $(cat "$t/out")"
             fi
-            if mutant mutant-fallback 's/ fetch -q --no-tags "\$url" refs\/heads\/main; then$/ fetch -q --no-tags "$url" refs\/heads\/main \&\& ! git -C "$clone" fetch -q "$repo" refs\/remotes\/origin\/main; then/' beta; then
-              grep -qx "tree $floor 0 floor clean" "$t/log" || fail mutant-fallback "a program that falls back to the local origin/main did not deploy it when the fetch failed: $(cat "$t/out")"
+            if mutant mutant-any-signature 's/^if ! git -C "\$clone" -c gpg.* verify-commit "\$tip"; then$/if ! git -C "$clone" cat-file commit "$tip" | grep "^gpgsig" >\/dev\/null; then/' beta; then
+              deploys "$unreleased 0 unreleased" || fail mutant-any-signature "a program that takes any signature did not deploy the foreign commit: $(cat "$t/out")"
+            fi
+            if mutant mutant-other-files "$any" beta; then
+              updated || fail mutant-other-files "a program that compares no files did not update the host: $(cat "$t/out")"
+            fi
+            if mutant mutant-main "$unsigned;$own;"'s/ refs\/heads\/deploy; then$/ refs\/heads\/main; then/' beta; then
+              deploys "$unreleased 0 unreleased" || fail mutant-main "a program that takes main did not deploy the unreleased commit: $(cat "$t/out")"
+            fi
+            if mutant mutant-local-ref "$any;"'s/^rev=\$(git -C "\$clone" log .*$/rev=$(git -C "$repo" rev-parse origin\/main)/' beta; then
+              deploys "$floor 0 floor" || fail mutant-local-ref "a program that deploys the local origin/main did not deploy the stale commit: $(cat "$t/out")"
+            fi
+            if mutant mutant-fallback "$unsigned;$own;"'s/ fetch -q --no-tags "\$url" refs\/heads\/deploy; then$/ fetch -q --no-tags "$url" refs\/heads\/deploy \&\& ! git -C "$clone" fetch -q "$repo" refs\/remotes\/origin\/main; then/' beta; then
+              deploys "$floor 0 floor" || fail mutant-fallback "a program that falls back to the local origin/main did not deploy it when the fetch failed: $(cat "$t/out")"
             fi
             if mutant mutant-floor 's/^if ! git -C "\$clone" merge-base --is-ancestor .*; then$/if false; then/' beta; then
-              grep -qx "tree $below 0 below clean" "$t/log" || fail mutant-floor "a program without the floor did not deploy the commit below it: $(cat "$t/out")"
+              deploys "$below 0 below" || fail mutant-floor "a program without the floor did not deploy the commit below it: $(cat "$t/out")"
             fi
-            # A recipe that runs the local origin/main's program, because the
-            # program it starts takes that commit, falls back to it, or is
-            # not asked for the fetched one.
-            if mutant recipe-mutant-local-ref 's/^rev=\$(git -C "\$clone" rev-parse FETCH_HEAD)$/rev=$(git -C "$repo" rev-parse origin\/main)/' beta; then
-              started "recipe $floor
-            program $floor beta" || fail recipe-mutant-local-ref "the stale commit's program did not run: $(cat "$t/out")"
+            # A program that goes on itself, though a person started it.
+            if mutant recipe-mutant-stays 's/^if \[\[ -z \$released \]\]; then$/if false; then/' beta; then
+              started "recipe $floor" || fail recipe-mutant-stays "the release's program ran: $(cat "$t/log")"
             fi
-            if mutant recipe-mutant-fallback 's/ fetch -q --no-tags "\$url" refs\/heads\/main; then$/ fetch -q --no-tags "$url" refs\/heads\/main \&\& ! git -C "$clone" fetch -q "$repo" refs\/remotes\/origin\/main; then/' beta; then
-              started "recipe $floor
-            program $floor beta" || fail recipe-mutant-fallback "the stale commit's program did not run when the fetch failed: $(cat "$t/out")"
-            fi
-            # A program from before --from-main refuses the recipe's call, below
-            # the line that says what to do about it.
-            if mutant recipe-old-program 's/^if \[\[ \''${1-} == --from-main \]\]; then$/if false; then/' beta; then
+            # A program from before --from-release refuses the recipe's call,
+            # below the line that says what to do about it. A recipe that does
+            # not name the option lets it go on.
+            if mutant recipe-old-program 's/^  --from-release | --from-main) shift ;;$/  --from-main) shift ;;/' beta; then
               [ "$status" = 2 ] || fail recipe-old-program "exit $status, not 2: $(cat "$t/out")"
               started "recipe $floor" || fail recipe-old-program "the old program went on: $(cat "$t/log")"
               [ "$(head -n 1 "$t/out")" = "$starting" ] && grep -q "^clan-update-ask: takes the host alone" "$t/out" \
                 || fail recipe-old-program "the refusal and its explanation were not both printed: $(cat "$t/out")"
             fi
-            sed -i 's/ -- --from-main "\$@"$/ -- "$@"/' "$repo/justfiles/host.just"
-            ! cmp -s "$justfiles/host.just" "$repo/justfiles/host.just" || fail recipe-mutant-no-option "the mutant is the recipe itself"
-            run recipe-mutant-no-option beta y
-            started "recipe $floor" || fail recipe-mutant-no-option "a recipe without --from-main ran the fetched commit's program: $(cat "$t/log")"
-            cp --no-preserve=mode "$justfiles/host.just" "$repo/justfiles/host.just"
+            started_by=$repo/platform/vanixiets/scripts/host-update-ask.sh
+            cp "$started_by" "$TMPDIR/host-update-ask.sh"
+            sed -i 's/ -- --from-release "\$@"$/ -- "$@"/' "$started_by"
+            ! cmp -s "$TMPDIR/host-update-ask.sh" "$started_by" || fail recipe-mutant-no-option "the mutant is the script itself"
+            run recipe-mutant-no-option beta y "$TMPDIR/recipe-old-program.sh"
+            [ "$status" = 0 ] || fail recipe-mutant-no-option "the old program refused a call without the option: $(cat "$t/out")"
+            cp "$TMPDIR/host-update-ask.sh" "$started_by"
 
             # Last, since it moves the checkout's origin/main.
             [ "$(refs)" = "$refs_before" ] || fail refs "a run changed the checkout's refs: $(refs)"

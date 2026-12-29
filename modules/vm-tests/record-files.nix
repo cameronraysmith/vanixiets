@@ -259,7 +259,7 @@
                   series = "${fleetRecords.seriesName}"
                   until(
                       "the time of the last success at node_exporter",
-                      lambda: store.execute(f"curl -sSf http://127.0.0.1:9100/metrics | grep -q '^{series} '")[0] == 0,
+                      lambda: store.execute(f"curl -sSf http://127.0.0.1:9100/metrics | grep '^{series} ' >/dev/null")[0] == 0,
                   )
                   assert {t: len(lines) for t, lines in written().items()} == {"episode": 2, "deploy": 2, "rule_change": RULES, "look": 4}
                   assert "SECRET" not in store.succeed(f"cat {DIR}/*.jsonl")

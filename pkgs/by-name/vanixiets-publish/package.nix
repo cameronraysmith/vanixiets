@@ -184,6 +184,12 @@ let
         class = "StagedScan";
         test = "test_secret_in_a_file_named_like_an_archive_is_found";
       };
+    scan-trusts-the-names-of-lock-files =
+      scanMutant "scan-trusts-the-names-of-lock-files" "    if again:\n" "    if False:\n"
+      // {
+        class = "StagedScan";
+        test = "test_only_paths_the_repository_allows_are_left_out";
+      };
     tree-scan-passes-over-links =
       scanMutant "tree-scan-passes-over-links" "data = os.readlink(path)" "continue"
       // {

@@ -68,9 +68,9 @@ On 2026-11-22 Default ran closure `w6c3n94q…` with no transcript hook, and its
 
 ## Renewing while pinned
 
-niks3 drops a closure from `cache.scientistexperience.net` 30 days after its last reference.
+niks3 drops a closure from `cache.scientistexperience.net` 14 days after its last push (`gc.olderThan` in `modules/nixos/niks3.nix`).
 An environment that follows `main` needs no renewal.
-A pinned environment does: replace its pin at least every 30 days, even when nothing else changed, or it eventually fails to fetch its closure and starts sessions without the profile.
+A pinned environment does: replace its pin at least every 14 days, even when nothing else changed, or it eventually fails to fetch its closure and starts sessions without the profile.
 
 ## Trying a change: the controller loop
 

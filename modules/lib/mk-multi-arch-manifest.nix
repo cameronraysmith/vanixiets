@@ -79,13 +79,13 @@
 
         set +x
         echo "Logging in to ${registry.name}"
-        ${skopeoExe} login \
+        printf '%s' "${registry.password}" | ${skopeoExe} login \
           --username "${registry.username}" \
-          --password "${registry.password}" \
+          --password-stdin \
           "${registry.name}"
-        ${craneExe} auth login "${registry.name}" \
+        printf '%s' "${registry.password}" | ${craneExe} auth login "${registry.name}" \
           --username "${registry.username}" \
-          --password "${registry.password}"
+          --password-stdin
         set -x
 
         declare -A PUSHED_DIGESTS
@@ -94,7 +94,6 @@
           DIGESTFILE=$(mktemp)
           ${skopeoExe} copy \
             --digestfile "$DIGESTFILE" \
-            --dest-creds "${registry.username}:${registry.password}" \
             "nix:${archImage.image}" \
             "docker://${archImage.uri}"
           PUSHED_DIGESTS["${archImage.arch}"]=$(cat "$DIGESTFILE")

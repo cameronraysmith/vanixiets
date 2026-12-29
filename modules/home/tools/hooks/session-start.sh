@@ -43,7 +43,7 @@ fi
 if [ "$IN_GIT_REPO" = true ] && [ -d "$REPO_ROOT/.worktrees" ]; then
   for worktree in $(git worktree list --porcelain 2>/dev/null | grep "^worktree.*\.worktrees/" | sed 's/^worktree //'); do
     WT_BASENAME=$(basename "$worktree")
-    if git branch --merged main 2>/dev/null | grep -q "$WT_BASENAME"; then
+    if git branch --merged main 2>/dev/null | grep "$WT_BASENAME" >/dev/null; then
       if [ "$HAS_OUTPUT" = true ]; then echo ""; fi
       echo "Merged worktree $WT_BASENAME can be cleaned up:"
       echo "  git worktree remove $worktree"

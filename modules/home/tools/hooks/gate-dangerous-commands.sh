@@ -11,7 +11,10 @@
 #
 # PreToolUse:Bash (sync) -- reads JSON context from stdin.
 
-set -euo pipefail
+# Without pipefail, which the packaged script starts with. grep -q and head
+# leave once they have their answer. On a command longer than a pipe holds,
+# the writer in front of them then fails, and a match would count as none.
+set -eu +o pipefail
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   cat << 'HELPEOF'
@@ -351,7 +354,7 @@ fi
 if [ -z "$REASON" ]; then
   if cmd_match 'just\s([^;&|]*\s)?(host|host::)\s*(update-ask|repair)(\s|$)' \
     || cmd_match 'nix(-stock)?\s([^;&|]*\s)?run\s[^;&|]*#(clan-update-ask|fleet-repair)\b' \
-    || cmd_match '(\S*/)?(clan-update-ask|fleet-repair)(\s|$)'; then
+    || cmd_match '(bash\s+)?(\S*/)?(clan-update-ask|fleet-repair|host-update-ask\.sh)(\s|$)'; then
     REASON="a deploy by hand is the person's to run"
   fi
 fi

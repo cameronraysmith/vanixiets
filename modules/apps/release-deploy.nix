@@ -4,6 +4,10 @@
 # it names are those hosts. The commits of the two Apps that merge updates,
 # flake-updater and Renovate, are listed last; Renovate's address is the one
 # GitHub gives the App vanixiets-renovate.
+#
+# In a folder of a larger repository it hands over to the release command of that
+# repository, which vanixiets alone does not have. That command compares the
+# public main with what its own main gives. Then it runs this app at git's top.
 { config, lib, ... }:
 let
   inherit (config.flake.lib.fleetConvergence)
@@ -28,7 +32,17 @@ in
         program = lib.getExe (
           pkgs.writeShellApplication {
             name = "release-deploy";
+            runtimeInputs = [
+              config.packages.vanixiets-root
+              pkgs.git
+              pkgs.just
+            ];
             text = ''
+              if root=$(vanixiets-root 2>/dev/null) && top=$(git -C "$root" rev-parse --show-toplevel) &&
+                [ "$root" != "$top" ]; then
+                cd "$top"
+                exec just member release vanixiets "$@"
+              fi
               exec ${lib.getExe config.packages.release-deploy} \
                 --remote ${lib.escapeShellArg source.address} \
                 --allowed-signers ${pkgs.writeText "release-signers" (allowedSignersText signers)} \

@@ -386,7 +386,7 @@ let
             fail "$1: case 3: the files above hold a line of the key"
           fi
           for repo in checkout/.git "$bare"; do
-            if git --git-dir="$repo" cat-file --batch-all-objects --batch | grep -qF -- "$line"; then
+            if git --git-dir="$repo" cat-file --batch-all-objects --batch | grep -F -- "$line" >/dev/null; then
               fail "$1: case 3: a git object in $repo holds a line of the key"
             fi
           done

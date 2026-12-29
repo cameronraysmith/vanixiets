@@ -753,7 +753,7 @@ in
                 )
 
             def await_watcher_end():
-                target.wait_until_succeeds("! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep -q .", timeout=60)
+                target.wait_until_succeeds("! systemctl list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep . >/dev/null", timeout=60)
 
             def grub_default():
                 """The system GRUB starts by default."""
@@ -851,7 +851,7 @@ in
                 target.fail(f"nix-store --read-log {v1['drv']}")
                 # The gate's own unit, started by comin's post-build command,
                 # accepted it; the timer is off.
-                target.succeed(f"journalctl -u fleet-converge-gate --no-pager | grep -q 'main {m1[:12]}) accepted'")
+                target.succeed(f"journalctl -u fleet-converge-gate --no-pager | grep 'main {m1[:12]}) accepted' >/dev/null")
                 assert kind("rejected") == [], kind("rejected")
                 target.fail("test -e /var/lib/flaky")
                 deployment = comin_status()["deployer"]["deployment"]
@@ -1024,7 +1024,7 @@ in
                 print("comin's restart comes after its post-deployment command")
                 # The watcher's window ended on the health check's confirmation.
                 await_watcher_end()
-                target.succeed("journalctl --no-pager -t fleet-deploy-watch | tail -n 5 | grep -q ': confirmed$'")
+                target.succeed("journalctl --no-pager -t fleet-deploy-watch | tail -n 5 | grep ': confirmed$' >/dev/null")
                 assert not any(l["commit"] == mr for l in kind("rejected"))
                 assert current() == restart["out"]
 

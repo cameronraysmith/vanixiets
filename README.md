@@ -36,15 +36,19 @@ It also publishes an [apm](https://github.com/microsoft/apm) marketplace of agen
 git clone https://github.com/cameronraysmith/vanixiets.git
 cd vanixiets
 
-# Bootstrap nix and essential tools
-make bootstrap && exec $SHELL
+# Install Nix, where there is none; then open a new terminal here
+bash scripts/bootstrap.sh
 
-# Activate direnv
-direnv allow
+# Enter the development shell
+nix develop
 
 # Activate configuration
 just activate
 ```
+
+`bash scripts/bootstrap.sh` says what it will change and asks before it does; a Nix that is already there stays as it is, and `--dry-run` installs nothing.
+On a Mac, FileVault does not protect `/nix`, where Nix keeps everything, so keep nothing secret there.
+The script also offers [direnv](https://direnv.net), with which the development shell is entered by itself; `make bootstrap` runs the same script with the yes to direnv already given, and it still asks its other questions.
 
 See the [Getting Started guide](https://infra.cameronraysmith.net/guides/getting-started) for illustrative setup instructions.
 

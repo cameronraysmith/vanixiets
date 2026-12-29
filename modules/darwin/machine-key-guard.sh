@@ -66,6 +66,8 @@ EOF
 # key installs it. stibnite cannot reach itself over SSH, so it installs the
 # key from a local directory; every other Mac takes it from the hand deploy,
 # which uploads it, or from such a directory copied to the host.
+# with-root-key allows no --flake here, so a flake in a folder of a larger
+# repository, which clan would not find, is named through CLAN_DIR.
 if [ "$host" = stibnite ]; then
   cat >&2 <<'EOF'
 Install it with a root key, in a checkout of the repository:
@@ -74,6 +76,9 @@ Install it with a root key, in a checkout of the repository:
   sudo install -d -m 700 -o root -g wheel /var/lib/sops-nix
   sudo install -m 600 -o root -g wheel "$dir/key.txt" /var/lib/sops-nix/key.txt
   rm -rf "$dir"
+Where the flake is a folder of a larger git repository, begin in that folder of
+a fresh clone with:
+  export CLAN_DIR="path:$PWD"
 EOF
 else
   cat >&2 <<EOF
@@ -84,6 +89,9 @@ uploads it; or
   with-root-key clan vars upload $host --directory "\$dir"
 and install "\$dir/key.txt" on $host as root at /var/lib/sops-nix/key.txt
 (mode 600, in a directory of mode 700), then rm -rf "\$dir".
+Where the flake is a folder of a larger git repository, begin in that folder of
+a fresh clone with:
+  export CLAN_DIR="path:\$PWD"
 EOF
 fi
 exit 1
