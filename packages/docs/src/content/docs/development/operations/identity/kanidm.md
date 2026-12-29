@@ -166,6 +166,12 @@ To remove the GitHub source, every holder of a link to it removes that link in S
 Then a change takes the GitHub part out of `modules/nixos/gitea.nix`, and once it is deployed, `gitea admin auth delete --id <number>` on magnetite deletes the source, whose number `gitea admin auth list` shows.
 Gitea refuses the deletion while an account is still linked.
 
+### Cards that only lead to a service
+
+nixbot, the merge queue and ntfy have cards on `https://accounts.scientistexperience.net/ui/apps` too, for the members of `perses_users`.
+Their sign-in is their own and Kanidm takes no part in it: each card is a public OAuth2 client that no program uses (`linkCard` in `modules/nixos/kanidm.nix`).
+The merge queue and ntfy answer only members of the mesh, so outside it those cards end at a refusal or at no page.
+
 ### App tile and login verification
 
 Ask the person to open `https://accounts.scientistexperience.net/ui/apps` after the group grant.

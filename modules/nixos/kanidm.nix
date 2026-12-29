@@ -34,6 +34,31 @@
 let
   inherit (config.flake.lib) vars;
   brandLogo = config.flake.brand.logo;
+  fleetDomain = config.flake.lib.fleet.domain;
+
+  # A card on Kanidm's page of applications for a service that keeps its own
+  # sign-in. Kanidm lists only OAuth2 clients, so the card is an unused one. A
+  # person outside perses_users neither sees nor can use it.
+  #
+  # What it could give: Kanidm sends a code to `url` alone and asks the person
+  # first. It exchanges the code only with the PKCE verifier, which it always
+  # demands of a public client. The token then says who the person is and opens
+  # nothing, because Kanidm's own API takes only tokens signed with the domain's
+  # key. `link` is a scope without a meaning, so Kanidm refuses a request for
+  # `openid` or `email`.
+  linkCard =
+    {
+      displayName,
+      url,
+      imageFile ? null,
+    }:
+    {
+      public = true;
+      inherit displayName imageFile;
+      originUrl = url;
+      originLanding = url;
+      scopeMaps.perses_users = [ "link" ];
+    };
 in
 {
   flake.modules.nixos.kanidm =
@@ -289,13 +314,9 @@ in
             # "Matrix" (the protocol) and the click destination is one specific
             # matrix client (Cinny today, possibly another later). Using the
             # protocol logo rather than a client-specific icon decouples the tile
-            # branding from the client choice. Pinned to a recent commit of
-            # matrix-org/matrix.org's own static asset (stable repo path,
-            # permissively published as matrix.org's site branding).
-            imageFile = pkgs.fetchurl {
-              url = "https://raw.githubusercontent.com/matrix-org/matrix.org/683992f213311a672e3d52451ee3a2d70278a92e/static/images/matrix-logo.svg";
-              hash = "sha256-Pt1BGbGmfQWJh8KWJ6/hs0uMgKc5K2JttggHaDQsNoM=";
-            };
+            # branding from the client choice. Kanidm's page is light or dark by
+            # the same browser setting that the file reads.
+            imageFile = ./kanidm/matrix-logo.svg;
             preferShortUsername = true;
             scopeMaps.matrix_users = [
               "openid"
@@ -366,6 +387,36 @@ in
             allowInsecureClientDisablePkce = true;
             scopeMaps.gitea_users = [ "openid" ];
             basicSecretFile = config.vanixiets.secrets.kanidm-oauth2-gitea.files.secret.path;
+          };
+
+          systems.oauth2.nixbot-card = linkCard {
+            displayName = "nixbot";
+            url = "https://nixbot.scientistexperience.net/";
+            # The page icon at the commit of the nixbot input.
+            imageFile = pkgs.fetchurl {
+              name = "nixbot.svg";
+              url = "https://raw.githubusercontent.com/Mic92/nixbot/21b4bfd2c669e576d98c4ebe7587671d1c4c59fc/nixbot/nixbot/web/static/favicon.svg";
+              hash = "sha256-+pl+QaAkQYOgoQjV8FVxvoR5F8njticaP7PtCMFqbJ8=";
+            };
+          };
+
+          # gitea-mq has no logo, so the card shows Kanidm's general picture.
+          # Its page answers members of the mesh alone.
+          systems.oauth2.merge-queue-card = linkCard {
+            displayName = "Merge queue";
+            url = "https://mq.scientistexperience.net/";
+          };
+
+          # The page answers members of the mesh alone. Without a sign-in it
+          # shows the topics open to read, of which this is the alerts' one.
+          systems.oauth2.ntfy-card = linkCard {
+            displayName = "ntfy";
+            url = "https://ntfy.${fleetDomain}/fleet-alerts";
+            # web/src/img/ntfy.svg at the v2.39.0 commit.
+            imageFile = pkgs.fetchurl {
+              url = "https://raw.githubusercontent.com/binwiederhier/ntfy/052c966959cb0706943aed8359a0e627c2535d3e/web/src/img/ntfy.svg";
+              hash = "sha256-16vwe1pkImEYVpn0wqadnGT/d0kuKhiSd4PpA5o/9l4=";
+            };
           };
         };
       };

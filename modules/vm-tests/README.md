@@ -406,7 +406,10 @@ It establishes that:
 - a token and an SSH key made before the source was added go on working, also while Kanidm is down;
 - a new client secret takes effect at a restart of both services;
 - the secret is absent from every process's arguments and from the journal;
-- the GitHub source can be deleted once no account is linked to it.
+- the GitHub source can be deleted once no account is linked to it;
+- a member of all groups sees exactly the expected cards, and a person outside them none;
+- the Matrix logo is black on Kanidm's light page and white on its dark one;
+- the client behind a link card gives only a code for its own address, after asking.
 
 Run it before merging a change to `nixos/gitea.nix` or `nixos/kanidm.nix`, or a new Gitea or Kanidm.
 The test signs in with the account's password instead of GitHub, and the container makes the secrets itself.

@@ -7,11 +7,13 @@ ends with the page's address and text.
 """
 
 import hashlib
+import io
 import json
 import os
 import pathlib
 import sys
 
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 GITEA = "https://git.scientistexperience.net"
@@ -108,6 +110,35 @@ def cards(page, person):
     return found
 
 
+def shades(page, person, directory):
+    """The page's shade and the Matrix logo's darkest and lightest, for each
+    setting of the browser. Each page is kept as a picture."""
+    cards(page, person)
+    found = {}
+    for setting in ("light", "dark"):
+        page.emulate_media(color_scheme=setting)
+        page.goto(f"{KANIDM}/ui/apps")
+        page.wait_for_load_state("networkidle")
+        page.screenshot(path=f"{directory}/{setting}.png")
+        logo = page.locator(".card", has_text="Matrix").locator("img").screenshot()
+        shade = Image.open(io.BytesIO(logo)).convert("L")
+        found[setting] = {"page": shade.getpixel((1, 1)), "logo": shade.getextrema()}
+    return found
+
+
+def authorize(page, person, *queries):
+    """What Kanidm answers a signed-in person to each authorization request."""
+    cards(page, person)
+    answers = []
+    for query in queries:
+        page.goto(f"{KANIDM}/ui/oauth2?{query}")
+        if page.locator("form[action='/ui/oauth2/consent']").count():
+            answers.append("asks")
+        else:
+            answers.append("refused" if "Access Denied" in page.inner_text("body") else "error")
+    return answers
+
+
 def card(page, person):
     """Click the card named Gitea, and say where that ends."""
     cards(page, person)
@@ -155,7 +186,7 @@ def main():
         context = browser.new_context(locale="en-US", storage_state=cookies if cookies.exists() else None)
         context.set_default_timeout(15000)
         page = context.new_page()
-        steps = {f.__name__: f for f in (password, link, unlink, cards, card, button, register)}
+        steps = {f.__name__: f for f in (password, link, unlink, cards, shades, authorize, card, button, register)}
         try:
             print(json.dumps(steps[step](page, person, *arguments)))
         except Exception as error:

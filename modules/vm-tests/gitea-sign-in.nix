@@ -44,7 +44,10 @@ in
         sslCertificate = "${material}/tls.crt";
         sslCertificateKey = "${material}/tls.key";
       };
-      browserPython = pkgs.python3.withPackages (packages: [ packages.playwright ]);
+      browserPython = pkgs.python3.withPackages (packages: [
+        packages.pillow
+        packages.playwright
+      ]);
       chromium = pkgs.playwright-driver.browsers.override {
         withChromium = false;
         withFirefox = false;
@@ -243,6 +246,16 @@ in
             SECRET = f"{SECRETS}/kanidm-oauth2-gitea/secret"
             OWNER = "cameronraysmith"
             CALLBACK = f"{GITEA}/user/oauth2/kanidm/callback"
+            # The cards of a person in every app's group, and where each goes.
+            CARDS = {
+                "Gitea": f"{GITEA}/user/oauth2/kanidm",
+                "Matrix": "https://app.cinny.in/login/matrix.scientistexperience.net",
+                "Merge queue": "https://mq.scientistexperience.net/",
+                "nixbot": "https://nixbot.scientistexperience.net/",
+                "ntfy": "https://ntfy.${self.lib.fleet.domain}/fleet-alerts",
+                "Observability": "https://obs.scientistexperience.net/",
+                "Omnigent": "https://omni.scientistexperience.net/",
+            }
 
 
             def browse(*words: str) -> Any:
@@ -334,12 +347,12 @@ in
                 assert stored == server.succeed(f"md5sum {SECRET}").split()[0], "the source has another secret"
                 access_goes_on()
 
-            with subtest("Kanidm has three people, two of them in Gitea's group"):
+            with subtest("Kanidm has four people, two of them in Gitea's group"):
                 server.succeed(
                     f"KANIDM_PASSWORD=$(cat {SECRETS}/kanidm-idm-admin-password/password) kanidm login",
                     "mkdir -p -m 700 /root/passwords",
                 )
-                for person in ("ada", "stranger", "guest"):
+                for person in ("ada", "stranger", "guest", "reader"):
                     server.succeed(f"kanidm person create {person} {person}")
                     server.succeed(
                         "umask 077; config=$(systemctl cat kanidm | sed -n 's/^ExecStart=.* -c \\(.*\\)$/\\1/p'); "
@@ -399,6 +412,60 @@ in
                 got = browse("guest", "register", "guest")
                 assert (got["path"], got["status"], got["account"]) == ("/user/link_account", 403, None), got
                 assert (people(), links()) == ([OWNER], f"{OWNER} kanidm"), (people(), links())
+
+            with subtest("the page of applications holds one card for each service, and none for a stranger"):
+                for group in ("matrix_users", "omnigent_users", "perses_users", "gitea_users"):
+                    server.succeed(f"kanidm group add-members {group} reader")
+                got = browse("reader", "cards")
+                assert {name: card["goes to"] for name, card in got.items()} == CARDS, got
+                assert all(card["drawn"] for card in got.values()), got
+                general = [name for name, card in got.items() if not card["picture"].startswith("/ui/images/")]
+                assert general == ["Merge queue"], got
+                # Of the four groups, the link cards need the one alone.
+                server.succeed("kanidm group remove-members perses_users reader", "rm /root/reader.json")
+                hidden = CARDS.keys() - browse("reader", "cards").keys()
+                assert hidden == {"Merge queue", "nixbot", "ntfy", "Observability"}, hidden
+                server.succeed("kanidm group add-members perses_users reader", "rm /root/reader.json")
+                assert browse("stranger", "cards") == {}
+
+            with subtest("the Matrix logo is black on Kanidm's light page and white on its dark one"):
+                server.succeed("mkdir /root/pages")
+                got = browse("reader", "shades", "/root/pages")
+                light, dark = got["light"], got["dark"]
+                assert light["page"] > 250 and light["logo"][0] < 10, got
+                assert dark["page"] < 50 and dark["logo"][1] > 250 and dark["logo"][0] >= dark["page"] - 5, got
+                for setting in ("light", "dark"):
+                    server.copy_from_machine(f"/root/pages/{setting}.png")
+
+            with subtest("a link card's client gives no more than a code for its own address, and asks first"):
+                changes: list[tuple[dict[str, str | None], str]] = [
+                    ({}, "asks"),
+                    ({"scope": "openid"}, "refused"),
+                    ({"scope": "link email"}, "refused"),
+                    ({"redirect_uri": f"{GITEA}/"}, "error"),
+                    ({"redirect_uri": "http://localhost/"}, "error"),
+                    ({"code_challenge": None, "code_challenge_method": None}, "error"),
+                ]
+                for client, name in {
+                    "nixbot-card": "nixbot",
+                    "merge-queue-card": "Merge queue",
+                    "ntfy-card": "ntfy",
+                }.items():
+                    asked = {
+                        "client_id": client,
+                        "response_type": "code",
+                        "scope": "link",
+                        "state": "x",
+                        "redirect_uri": CARDS[name],
+                        "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                        "code_challenge_method": "S256",
+                    }
+                    queries = [
+                        urllib.parse.urlencode({key: value for key, value in (asked | change).items() if value})
+                        for change, _ in changes
+                    ]
+                    got = browse("reader", "authorize", *queries)
+                    assert got == [answer for _, answer in changes], (client, got)
 
             with subtest("Kanidm sends a sign-in to Gitea's callback and to the card's landing, and nowhere else"):
                 for address, taken in {
