@@ -750,9 +750,12 @@ def main():
     if os.path.exists("/etc/NIXOS"):
         raise RuntimeError("its evaluations would run beside this NixOS host's evaluation lock; run it on a Mac")
     top = run(["git", "rev-parse", "--show-toplevel"], "finding the repository").stdout.strip()
-    ref = f"git+file://{top}"
+    # Where the flake lies in the repository, empty at its top.
+    folder = run(["git", "rev-parse", "--show-prefix"], "finding the flake's folder").stdout.strip().rstrip("/")
+    query = [f"dir={folder}"] if folder else []
     if args.rev:
-        ref += "?rev=" + run(["git", "rev-parse", "--verify", f"{args.rev}^{{commit}}"], "finding the commit").stdout.strip()
+        query.append("rev=" + run(["git", "rev-parse", "--verify", f"{args.rev}^{{commit}}"], "finding the commit").stdout.strip())
+    ref = f"git+file://{top}" + ("?" + "&".join(query) if query else "")
     facts = evaluate(FACTS, {"ref": ref}, "evaluating the flake")
 
     found = {}
