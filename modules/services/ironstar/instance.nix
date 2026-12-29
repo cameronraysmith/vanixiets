@@ -166,7 +166,7 @@ let
                 null
               else
                 {
-                  name = config.signIn.client;
+                  name = if config.madeUpData then "ironstar (staging)" else "ironstar";
                   client_uri = address;
                   confidential = true;
                   redirect_uris = [ "${address}/callback" ];
