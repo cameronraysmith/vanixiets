@@ -5,6 +5,12 @@
   "nix": {
     "enabled": true
   },
+  "statusCheckNames": {
+    "artifactError": null,
+    "configValidation": null,
+    "mergeConfidence": null,
+    "minimumReleaseAge": null
+  },
   "labels": ["dependencies"],
   "automerge": true,
   "automergeStrategy": "rebase",
