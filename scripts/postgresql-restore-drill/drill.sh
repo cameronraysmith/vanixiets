@@ -165,8 +165,16 @@ export TMPDIR=$v/tmp
 tmutil isexcluded "$work" | grep -q Excluded || stop "Time Machine would back up $work"
 say "scratch volume: encrypted, not indexed, not backed up: $v"
 
-"$git" clone -q --depth 1 "$repo_url" "$v/repo"
-say "repository: $repo_url at $("$git" -C "$v/repo" rev-parse --short=12 HEAD)"
+say "script: $("$git" -C "$here" describe --always --dirty --abbrev=12 --exclude="*" 2>/dev/null || echo "at no commit")"
+# The signed release: what is evaluated below runs while the root key is at
+# hand, and the encrypted values come from it. main holds commits that nobody
+# has judged. The list of release keys is this checkout's, never the clone's.
+"$git" clone -q --depth 1 --branch deploy "$repo_url" "$v/repo" || stop "the release, the branch deploy of $repo_url, could not be cloned"
+"$nix" eval --accept-flake-config --raw "$(cd "$here/../.." && pwd -P)#lib.fleetConvergence" --apply 'c: c.allowedSignersText c.signers' \
+  >"$v/out/signers" 2>>"$v/out/nix.err" || stop "the release keys could not be read from this checkout: $(tail -n 1 "$v/out/nix.err")"
+"$git" -C "$v/repo" -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$v/out/signers" verify-commit HEAD 2>"$v/out/signature" ||
+  stop "$("$git" -C "$v/repo" rev-parse --short=12 HEAD), the newest commit of deploy, is not signed by a release key this checkout knows, so it is no release"
+say "repository: $repo_url at $("$git" -C "$v/repo" log -1 --format='%h, the release signed %cd' --abbrev=12 --date=format-local:'%Y-%m-%d %H:%M')"
 module=$v/repo/modules/nixos/postgresql-backup.nix
 endpoint=$(sed -n 's/^ *endpoint = "\(.*\)";$/\1/p' "$module")
 bucket=$(sed -n 's/^ *bucket = "\(.*\)";$/\1/p' "$module")

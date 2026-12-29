@@ -457,19 +457,25 @@ See first how many PIN tries the key has left; `PIN tries remaining` is normally
 ykman piv info
 ```
 
-Then run the script from a fresh clone, so that it is the version on `main` and not a checkout's edited copy.
-The command works in bash and in fish:
+Then run the script from a fresh worktree of orbifold's `main`, so that it is not a checkout's edited copy.
+Do not run it from the public repository's `main`: the script runs with the root key at hand, and nobody has judged that commit.
+Do not leave out the `git fetch`. The script reads the list of release keys from its own worktree, and an edited local branch would bring its own list.
+Start in your orbifold checkout. The commands work in bash and in fish:
 
 ```bash
-git clone --depth 1 https://github.com/cameronraysmith/vanixiets /tmp/restore-drill && /tmp/restore-drill/scripts/postgresql-restore-drill/drill.sh
+git fetch origin main && git worktree add --detach /tmp/restore-drill FETCH_HEAD
+/tmp/restore-drill/platform/vanixiets/scripts/postgresql-restore-drill/drill.sh
 ```
+
+The script takes the encrypted values and the versions of its tools from the newest signed release, the branch `deploy` of the public repository.
+It stops before it asks for the key when no release key signed that commit. It prints the time of the signature; stop with Ctrl-C if that is older than you expect.
 
 1. The script reads the comparison values of the last night from magnetite, read-only, unless it has some that are at most 5 days old.
 2. When it says `NOW`, type the PIN if asked and touch the key when it blinks. There are five touches, with one more for each older encryption key of Rauthy still in the repository. The first is for the repository password and the second for the bucket key. Then, after a pause in which the copies are fetched, the third is to decrypt Kanidm's copy, the fourth to decrypt Rauthy's and the fifth for Rauthy's encryption key. The PIN is asked once or more often. If no PIN prompt appears within about 15 seconds and the key is not blinking, press Ctrl-C and type nothing.
 3. After `You are done` it runs alone. The last line is the result. A run takes about two minutes.
 
 It refuses to start between 02:20 and 02:55 UTC, while the nightly backup runs.
-Afterwards remove the clone with `rm -rf /tmp/restore-drill`.
+Afterwards remove the worktree with `git worktree remove /tmp/restore-drill`.
 The logs, which hold names, counts and checksums but no row and no secret, stay in `~/.local/state/postgresql-restore-drill/runs`.
 
 ### Opening a copy with each of the three keys
@@ -494,7 +500,8 @@ Each time the name of the copy must appear, for Rauthy with `deletions.txt`, and
 ### What it proves
 
 `PASSED` means that all of this held for the night compared:
-- the public repository, a root key, the bucket and nixpkgs were enough to restore; magnetite supplied only the values to compare with;
+- orbifold, the public repository, a root key, the bucket and nixpkgs were enough to restore;
+- magnetite supplied only the values to compare with;
 - the snapshot holds all seven files, and `restic check --read-data` read every byte without an error;
 - the roles load with one error, `role "postgres" already exists`, and the six databases with none;
 - every file's SHA-256, and every table's row count and checksum, equal those of magnetite's dump files of that night;
@@ -502,7 +509,7 @@ Each time the name of the copy must appear, for Rauthy with `deletions.txt`, and
 - the newest snapshot holding Kanidm has a copy that the root key decrypts, and the Kanidm version named beside it restores it with the line `Restore Success!`. The people, OAuth2 clients, groups and memberships read back from the restored database equal those in the copy. The result line gives that snapshot's time, which can be of an older night than PostgreSQL's;
 - the newest snapshot holding Rauthy has a copy that the root key decrypts, with a whole database and its `deletions.txt`. Rauthy's encryption key from the repository opens every signing key and client secret in that copy, and at least one account in it has a passkey. That snapshot's time is in the result line too.
 
-A pass holds for the script at the commit its log names on the line `repository:`, which is the script that ran when it was started from a fresh clone as above.
+A pass holds for the script at the commit its log names on the line `script:`, and for the release on the line `repository:`. A commit that ends in `-dirty` had changed files, and that pass does not count.
 
 ### What it does not prove
 
