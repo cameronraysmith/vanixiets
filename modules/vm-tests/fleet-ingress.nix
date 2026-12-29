@@ -812,7 +812,7 @@
             )
             pid = store.succeed("systemctl show -p MainPID --value f64-title.service").strip()
             store.wait_until_succeeds(f"test \"$(cat /proc/{pid}/comm)\" = {EXE[:15]}", timeout=30)
-            assert store.succeed(f"tr '\\0' '\\n' < /proc/{pid}/cmdline | head -n 1").strip() == TITLE
+            assert store.succeed(f"tr '\\0' '\\n' < /proc/{pid}/cmdline | sed -n 1p").strip() == TITLE
             fresh_start()
             SQL = (
                 "SELECT host_name, process_executable_name FROM process_memory_usage_bytes "
@@ -852,10 +852,8 @@
             failed0, posted0, resolved0 = len(failed_lines()), posts(FAILED_POST), posts(RESOLVED_POST)
             collector_with(INGRESS, "absentClientCa", wait=False)
             store.wait_until_succeeds(
-                f"journalctl -u {INGRESS} -o cat | grep -q 'failed to load client CA'", timeout=120
+                f"journalctl -u {INGRESS} -o cat | grep 'failed to load client CA' >/dev/null", timeout=120
             )
-            # sed reads to the end, so journalctl never meets a closed pipe
-            # (grep -m1 made it exit 141 under pipefail once the journal grew).
             print(store.succeed(f"journalctl -u {INGRESS} -o cat | grep 'failed to load client CA' | sed -n 1p"), flush=True)
             wait_for(lambda: len(failed_lines()) > failed0, "the collector's failed.log line", 120)
             # Several automatic restarts fail inside one episode.

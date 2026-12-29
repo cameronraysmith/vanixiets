@@ -364,7 +364,7 @@
                   assert code == 0, out
                   static_units()
                   assert serving() == before
-                  machine.succeed(f"findmnt -n -o SOURCE {STATE} | grep -qx {DATASET}")
+                  machine.succeed(f"findmnt -n -o SOURCE {STATE} | grep -x {DATASET} >/dev/null")
                   machine.succeed("test -e ${roots.uriIn "local" "example"}/__cluster")
                   stray = machine.succeed(f"find {STATE} -xdev ! -user omnigraph -print -o ! -group omnigraph -print")
                   assert stray == "", stray
@@ -377,7 +377,7 @@
                   assert code == 0, out
                   static_units()
                   assert serving() == before
-                  machine.succeed(f"findmnt -n -o SOURCE {STATE} | grep -qx {DATASET}")
+                  machine.succeed(f"findmnt -n -o SOURCE {STATE} | grep -x {DATASET} >/dev/null")
                   layout()
 
               with subtest("rolling back past the static user needs the dataset unmounted"):

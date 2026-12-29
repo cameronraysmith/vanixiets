@@ -100,7 +100,7 @@
                 machine.fail(f"test -e {notice}")
                 machine.fail(f"test -e {hold}")
                 machine.wait_for_unit("worker.service")
-                machine.succeed("tail -n1 /var/lib/unclean-boot/history | grep -q ' clean$'")
+                machine.succeed("tail -n1 /var/lib/unclean-boot/history | grep ' clean$' >/dev/null")
           '';
         };
       };

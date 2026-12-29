@@ -16,6 +16,11 @@
 # flake.lib.vmTestForbiddenOptions lists the options a test sets of those;
 # checks.x86_64-linux.vm-test-forbidden-options shows each one named.
 #
+# So does a test whose script pipes into `grep -q`, `grep -m` or `head`. These
+# leave before their input ends, and the driver runs each command under
+# pipefail. On a long journal `succeed` then fails although the text is there,
+# and `fail` passes. `grep TEXT >/dev/null` and `sed -n 1p` read to the end.
+#
 # On a Mac the driver runs as an ordinary program. nix-daemon is a Background
 # job there with low-priority I/O, which every process of a build inherits.
 # While other programs keep all processors busy, a machine therefore stands still
@@ -31,6 +36,16 @@
 let
   inherit (config.flake.lib) testSizeLimits;
   type = lib.types.lazyAttrsOf lib.types.package;
+  leavesEarly = [
+    "| grep -q"
+    "| grep -m"
+    "| grep -Eq"
+    "| grep -Fq"
+    "| grep -iq"
+    "| grep -xq"
+    "| grep --quiet"
+    "| head "
+  ];
   forbiddenOptions =
     test:
     map (option: option.name) (
@@ -50,6 +65,14 @@ let
         {
           name = "sshBackdoor.enable";
           set = test.config.sshBackdoor.enable;
+        }
+        {
+          name = "a pipe into grep -q, grep -m or head";
+          set =
+            let
+              script = test.config.testScriptString;
+            in
+            builtins.replaceStrings leavesEarly (map (_: "") leavesEarly) script != script;
         }
       ]
     );
@@ -98,7 +121,7 @@ in
               forbidden = forbiddenOptions test;
             in
             lib.throwIf (forbidden != [ ])
-              "vmTests.${system}.${name} sets ${lib.concatStringsSep ", " forbidden}; a committed test keeps its script linted and type-checked and carries no debug hook or SSH backdoor"
+              "vmTests.${system}.${name} has ${lib.concatStringsSep ", " forbidden}; a committed test keeps its script linted and type-checked, carries no debug hook or SSH backdoor, and reads a pipe to its end (grep TEXT >/dev/null, sed -n 1p)"
               (
                 (if isDarwin then asOrdinaryProgram else lib.id) (
                   test.extend { modules = [ { globalTimeout = testSizeLimits.${entry.class}; } ]; }

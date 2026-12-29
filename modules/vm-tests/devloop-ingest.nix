@@ -786,7 +786,7 @@
                 status = int(store.succeed("systemctl show -P ExecMainStatus devloop-reconcile.service").strip())
                 journal = f"journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID={invocation}"
                 if status in (0, 1):
-                    store.wait_until_succeeds(f"{journal} | grep -q '^devloop-reconcile: C10 alert-transitions: [oF]'", timeout=60)
+                    store.wait_until_succeeds(f"{journal} | grep '^devloop-reconcile: C10 alert-transitions: [oF]' >/dev/null", timeout=60)
                 output = store.succeed(journal).splitlines()
                 lines = [l for l in output if VERDICT.match(l)]
                 WAITS["n"] = sum(1 for l in output if l.startswith(WAITING))
@@ -980,7 +980,7 @@
 
                 def ship_during_wait():
                     store.wait_until_succeeds(
-                        f"journalctl --no-pager -o cat -u devloop-reconcile.service --since=@{since} | grep -qF '{WAITING}'",
+                        f"journalctl --no-pager -o cat -u devloop-reconcile.service --since=@{since} | grep -F '{WAITING}' >/dev/null",
                         timeout=120,
                     )
                     store.succeed("systemctl start opentelemetry-collector.service")

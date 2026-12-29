@@ -299,7 +299,7 @@
               def kill_server():
                   pid = machine.succeed("systemctl show -P MainPID omnigraph-server.service").strip()
                   machine.succeed(f"kill -9 {pid}")
-                  machine.wait_until_succeeds("systemctl show -P SubState omnigraph-server.service | grep -qx auto-restart", timeout=30)
+                  machine.wait_until_succeeds("systemctl show -P SubState omnigraph-server.service | grep -x auto-restart >/dev/null", timeout=30)
                   machine.succeed(f"test -e {LOCK}")
 
               def start_server():
@@ -331,11 +331,11 @@
                   first_owner = machine.succeed("cat /var/lib/omnigraph-test-first-owner").strip()
                   print(f"the dataset's root before the first omnigraph unit: {first_owner}")
                   assert first_owner.startswith("root:root "), first_owner
-                  machine.succeed(f"findmnt -n -o SOURCE {DATASET} | grep -qx ${backup.dataset}")
+                  machine.succeed(f"findmnt -n -o SOURCE {DATASET} | grep -x ${backup.dataset} >/dev/null")
                   machine.succeed("systemctl is-active ${quota.unit}.service")
                   assert machine.succeed("zfs get -H -o value ${quota.property} ${backup.dataset}").strip() == "${quota.value}"
                   for path in ["${root}", "${roots.localDirectory}/_omnigraph-markers/${rootName}.initialized"]:
-                      machine.succeed(f"findmnt -n -o SOURCE -T {path} | grep -qx ${backup.dataset}")
+                      machine.succeed(f"findmnt -n -o SOURCE -T {path} | grep -x ${backup.dataset} >/dev/null")
                   print(machine.succeed(f"stat -c '%U(%u):%G(%g) %a %n' {DATASET} ${root} ${root}/__cluster/*"))
                   owned_by_omnigraph()
                   before = answers()
@@ -464,7 +464,7 @@
                   # checks for others, so the lock is seen before prune ends.
                   machine.succeed(
                       f"restic-omnigraph prune >/tmp/prune.log 2>&1 & pid=$!;"
-                      f" timeout 10 sh -c 'until ls {locks} | grep -qE \"^[0-9a-f]{{64}}$\"; do :; done'; found=$?;"
+                      f" timeout 10 sh -c 'until ls {locks} | grep -E \"^[0-9a-f]{{64}}$\" >/dev/null; do :; done'; found=$?;"
                       " kill -9 $pid; wait $pid || true; exit $found"
                   )
                   stale = machine.succeed(f"ls {locks}").split()
@@ -482,7 +482,7 @@
                   machine.start()
                   machine.wait_for_unit("omnigraph-server.service")
                   seeds_done()
-                  machine.succeed(f"findmnt -n -o SOURCE {DATASET} | grep -qx ${backup.dataset}")
+                  machine.succeed(f"findmnt -n -o SOURCE {DATASET} | grep -x ${backup.dataset} >/dev/null")
                   for unit in ["omnigraph-cluster-bootstrap", "omnigraph-cluster-apply", "omnigraph-server"] + [f"omnigraph-seed-{g}" for g in SEEDED]:
                       mounts = machine.succeed(f"systemctl show -P RequiresMountsFor {unit}.service").split()
                       assert "${roots.localDirectory}" in mounts, (unit, mounts)

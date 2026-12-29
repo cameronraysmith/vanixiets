@@ -190,7 +190,7 @@
               # is certain and no longer than it takes.
               out = machine.succeed(
                   f"(flock -x {lock} -c 'touch /tmp/lock-held; for i in $(seq 100); do"
-                  " journalctl -b -o cat | grep -q \"waiting held-by\" && break; sleep 0.1; done'"
+                  " journalctl -b -o cat | grep \"waiting held-by\" >/dev/null && break; sleep 0.1; done'"
                   " >/dev/null 2>&1 &) && for i in $(seq 100); do [ -e /tmp/lock-held ] && break; sleep 0.05; done"
                   " && [ -e /tmp/lock-held ] && "
                   + as_user("cameron", f"ghq get -u {URL} 2>&1")
