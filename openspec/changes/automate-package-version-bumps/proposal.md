@@ -27,7 +27,7 @@ Renovate already finds releases and manages update pull requests on magnetite, s
 - From: a person runs `just update-package <p>` or `nix run .#update-<p>`, whose script queries the upstream with its own copy of the lookup logic.
 - To: Renovate reads each migrated package's `pkgs/by-name/<p>/pin.json` through one custom manager and looks up the next release with its own datasources, plus `customDatasources` for vendor endpoints. Packages are discovered by the file's presence, with no hand-maintained list.
 - Reason: one lookup, version ordering and pull-request lifecycle for every dependency, and Renovate's handling of unstable releases and stale branches.
-- Impact: non-breaking for reviewers. One pull request per package on `renovate/<p>`, titled `chore(deps): update <p> to <version>`, labelled `dependencies`, like other Renovate pull requests.
+- Impact: non-breaking for reviewers. One weekly pull request for the packages a person decides on, and for each other package one on `renovate/<p>`, titled `chore(deps): update <p> to <version>`, labelled `dependencies`, like other Renovate pull requests.
 
 **Who rewrites the pins**
 - From: each script rewrites `package.nix` with anchored `sed`.
@@ -36,8 +36,8 @@ Renovate already finds releases and manages update pull requests on magnetite, s
 - Impact: `package.nix` of a migrated package reads and validates `pin.json`, so a malformed pin fails evaluation before it can merge.
 
 **When per-package pull requests fire**
-- To: Monday and Thursday, 14:00 to 17:59 UTC; at most 2 per run, 4 per window and 8 per week in the expected case, and never more than 6 open. The window stays clear of the flake-update effect (Saturday at 08:00 UTC, and 09:00 UTC for nixpkgs) and of magnetite's store collection.
-- Reason: the flake-update burst already saturates nixbot on magnetite; per-package builds must not land on top of it.
+- To: one weekly pull request, on Saturday from 07:00 to 23:59 UTC, for the packages whose updates wait for a person; a pull request of its own at any hour for each package that merges by itself or is held for approval. At most 4 open per clock hour, with no limit on how many are open.
+- Reason: a person reads the updates together once a week, and the others need nobody.
 
 **Cutover, staged**
 - Stage 1: the pin schema, the realizer, and ic-wasm-bin, icp-cli-bin, omnigraph, mergify-cli-bin, moshi-hook and claude-code. Later stages: the remaining tag-pinned packages, then packages with no updater today, then commit-pinned packages through Renovate's `git-refs` digest updates.
@@ -46,7 +46,7 @@ Renovate already finds releases and manages update pull requests on magnetite, s
 ## Capabilities
 
 ### New Capabilities
-- `package-version-refresh` (stratum: `behavioral`): what the repository needs from updates of its pinned packages. Each new stable release of a package with a package pin is proposed in an update pull request of its own, inside the update window and in bounded numbers. Every pushed commit is a consistent commit covering the pin, its digests and its companion files. A malformed pin fails a required check. Each package has exactly one updater, only named packages merge by themselves, and an update that cannot be completed never lands.
+- `package-version-refresh` (stratum: `behavioral`): what the repository needs from updates of its pinned packages. Each new stable release of a package with a package pin is proposed, in the weekly pull request or in one of its own, in bounded numbers. Every pushed commit is a consistent commit covering the pin, its digests and its companion files. A malformed pin fails a required check. Each package has exactly one updater, only named packages merge by themselves, and an update that cannot be completed never lands.
 - `package-version-refresh-interface` (stratum: `interface`): the properties at the machine's interface that discharge them. They cover the `pin.json` contract and its evaluation-time type (the `source` and `artifacts` unions and typed companions), the shared URL template and platform map, the realizer's command line, writes and failure behaviour, the Renovate custom manager, datasources, pin rule and allowlist entry, the realizer's offline check, and the per-package cutover. Trust boundary: the repository controls what it declares to Renovate, what the realizer writes and how a pin evaluates. It does not control when Renovate runs or how it looks up and orders releases, what an upstream publishes, whether a checksum file matches its artifacts, or whether a release builds on darwin.
 
 ### Modified Capabilities
