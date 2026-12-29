@@ -42,6 +42,8 @@
     in
     {
       magnetite.services = [
+        # modules/nixos/books.nix, reached through cinnabar's caddy.
+        (meshOnly "books")
         # modules/nixos/gitea.nix
         (https "gitea" [ "git.scientistexperience.net" ])
         # modules/nixos/gitea-mq.nix; outside the mesh nginx answers only

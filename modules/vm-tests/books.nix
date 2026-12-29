@@ -1,0 +1,208 @@
+# vmTests.x86_64-linux.books: which files a member gets under docs.<name>, and
+# which names get a certificate. VLAN 2 stands in for the tincr mesh, so the
+# firewall's interface rule is not shown here; nginx's own refusal is.
+{ config, lib, ... }:
+let
+  inherit (config.flake.lib) books mesh;
+  inherit (config.flake.modules.nixos) books-front;
+  serving = config.flake.modules.nixos.books;
+  addressOf = mesh.addressOf mesh.instance;
+  onMesh = name: {
+    virtualisation.vlans = [ 2 ];
+    networking.interfaces.eth1.ipv6.addresses = [
+      {
+        address = addressOf name;
+        prefixLength = 64;
+      }
+    ];
+  };
+in
+{
+  perSystem =
+    {
+      pkgs,
+      system,
+      fleetPkgs,
+      ...
+    }:
+    let
+      private = pkgs.runCommand "private-source" { } ''
+        mkdir $out
+        echo PRIVATE > $out/index.html
+      '';
+      book =
+        name: text:
+        pkgs.runCommand name { } ''
+          mkdir -p $out/chapter
+          echo ${text} > $out/index.html
+          echo chapter > $out/chapter/index.html
+          echo words > $out/chapter.md
+          echo "no such page" > $out/404.html
+          ln -s ${private}/index.html $out/file-link.html
+          ln -s ${private} $out/folder-link
+        '';
+      whole = book "site" "whole";
+      first = book "site-alpha" "first";
+      # As long as the first, so that only the text tells the two apart.
+      second = book "site-alpha" "newer";
+    in
+    {
+      testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
+        books = {
+          class = "small";
+          reason = "three containers, one start of caddy and nginx, and a few requests";
+        };
+      };
+      vmTests = lib.optionalAttrs (system == "x86_64-linux") {
+        books = pkgs.testers.runNixOSTest {
+          name = "books";
+          requiredFeatures = {
+            nixos-test = true;
+            uid-range = true;
+          };
+          node.pkgs = lib.mkForce fleetPkgs;
+          containers = {
+            magnetite = {
+              imports = [
+                serving
+                (onMesh "magnetite")
+              ];
+              networking.firewall.allowedTCPPorts = [ books.port ];
+            };
+            cinnabar = {
+              imports = [
+                books-front
+                (onMesh "cinnabar")
+              ];
+              boot.kernel.sysctl."net.ipv6.ip_nonlocal_bind" = 1;
+              services.caddy.virtualHosts."listed.test" = {
+                listenAddresses = [ (addressOf "cinnabar") ];
+                extraConfig = ''
+                  tls internal
+                  respond "listed"
+                '';
+              };
+              networking.firewall.allowedTCPPorts = [ 443 ];
+            };
+            member =
+              { pkgs, ... }:
+              {
+                imports = [ (onMesh "member") ];
+                environment.systemPackages = [ pkgs.curl ];
+              };
+          };
+          testScript = ''
+            roots = "${books.roots}"
+            zone = "${books.zone}"
+            front = "[${addressOf "cinnabar"}]"
+            serving = "[${addressOf "magnetite"}]:${toString books.port}"
+            certificates = "/var/lib/caddy/.local/share/caddy/certificates/local"
+
+
+            def get(name, path="/"):
+                """The status and body of one request; 000 without a certificate the root signed."""
+                _, out = member.execute(
+                    f"curl -s --path-as-is --max-time 10 --cacert /tmp/root.crt -w '\n%{{http_code}}' "
+                    f"--resolve '{name}:443:{front}' 'https://{name}{path}'"
+                )
+                body, _, status = out.rpartition("\n")
+                return status.strip(), body.strip()
+
+
+            start_all()
+            magnetite.wait_for_unit("nginx.service")
+            cinnabar.wait_for_unit("caddy.service")
+            magnetite.wait_for_open_port(${toString books.port})
+            cinnabar.wait_until_succeeds(f"curl -s --max-time 2 http://{serving}/", timeout=30)
+            magnetite.succeed(
+                f"mkdir -p {roots}",
+                f"ln -s ${whole} {roots}/checks.x86_64-linux.site",
+                f"ln -s ${first} {roots}/checks.x86_64-linux.site-alpha",
+                f"ln -s ${private} {roots}/checks.x86_64-linux.secret",
+                f"ln -s ${private} {roots}/checks.x86_64-linux.site-source",
+                f"ln -s ${first} {roots}/checks.x86_64-linux.site-other",
+            )
+            root = cinnabar.wait_until_succeeds("cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt", timeout=30)
+            member.succeed(f"cat > /tmp/root.crt <<'EOF'\n{root}\nEOF")
+            member.wait_until_succeeds(f"curl -sk --max-time 2 --resolve 'listed.test:443:{front}' https://listed.test/", timeout=30)
+
+            with subtest("a member reads a book"):
+                assert get(f"docs.alpha.{zone}") == ("200", "first"), get(f"docs.alpha.{zone}")
+                assert get(f"docs.alpha.{zone}", "/chapter/") == ("200", "chapter")
+                assert get(f"docs.{zone}") == ("200", "whole")
+
+            with subtest("the book's own page answers for a page it lacks, and Markdown is text"):
+                assert get(f"docs.alpha.{zone}", "/nowhere") == ("404", "no such page")
+                kind = member.succeed(
+                    f"curl -sI --cacert /tmp/root.crt --resolve 'docs.alpha.{zone}:443:{front}' https://docs.alpha.{zone}/chapter.md"
+                ).lower()
+                assert "content-type: text/markdown; charset=utf-8" in kind, kind
+
+            with subtest("a site that is named keeps its own certificate"):
+                assert get("listed.test") == ("200", "listed")
+
+            with subtest("a link inside a book is refused"):
+                for path in ("/file-link.html", "/folder-link/", "/folder-link/index.html"):
+                    status, body = get(f"docs.alpha.{zone}", path)
+                    assert status in ("403", "404") and "PRIVATE" not in body, (path, status, body)
+
+            with subtest("a link that leads to no build of that name shows nothing"):
+                for name in ("source", "other"):
+                    status, body = get(f"docs.{name}.{zone}")
+                    assert status == "404" and "PRIVATE" not in body and "first" not in body, (name, status, body)
+
+            with subtest("no path leads out of the book"):
+                for path in (
+                    "/../checks.x86_64-linux.secret/index.html",
+                    "/%2e%2e/checks.x86_64-linux.secret/index.html",
+                    "/..%2fchecks.x86_64-linux.secret/index.html",
+                    "${private}/index.html",
+                ):
+                    status, body = get(f"docs.alpha.{zone}", path)
+                    assert status in ("400", "404") and "PRIVATE" not in body, (path, status, body)
+
+            with subtest("no other name gets a certificate"):
+                for name in (
+                    f"docs.beta.{zone}",
+                    f"docs.secret.{zone}",
+                    f"docs.a.b.{zone}",
+                    f"alpha.{zone}",
+                    zone,
+                    "docs.alpha.example.org",
+                ):
+                    assert get(name)[0] == "000", name
+                made = cinnabar.succeed(f"ls {certificates}").split()
+                assert sorted(made) == sorted(
+                    [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", "listed.test"]
+                ), made
+
+            with subtest("Caddy's question to magnetite is not passed on for a reader"):
+                assert get(f"docs.{zone}", f"/known?domain=docs.alpha.{zone}") == ("404", "")
+
+            with subtest("magnetite answers cinnabar alone"):
+                host = f"-H 'Host: docs.alpha.{zone}'"
+                assert cinnabar.succeed(f"curl -s {host} http://{serving}/").strip() == "first"
+                for path in ("/", f"/known?domain=docs.alpha.{zone}"):
+                    out = member.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' {host} 'http://{serving}{path}'")
+                    assert out == "403", (path, out)
+                out = member.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Host: docs.source.{zone}' http://{serving}/")
+                assert out == "403", out
+
+            with subtest("a new build shows at once, also to a browser that kept the old one"):
+                headers = member.succeed(
+                    f"curl -sI --cacert /tmp/root.crt --resolve 'docs.alpha.{zone}:443:{front}' https://docs.alpha.{zone}/"
+                ).lower()
+                assert "cache-control: no-store" in headers and "nosniff" in headers, headers
+                assert "content-security-policy: default-src 'none';" in headers, headers
+                assert "etag" not in headers and "last-modified" not in headers, headers
+                magnetite.succeed(f"ln -sfn ${second} {roots}/checks.x86_64-linux.site-alpha")
+                assert get(f"docs.alpha.{zone}") == ("200", "newer")
+
+            with subtest("a book whose check is gone is gone"):
+                magnetite.succeed(f"rm {roots}/checks.x86_64-linux.site-alpha")
+                assert get(f"docs.alpha.{zone}")[0] == "404"
+          '';
+        };
+      };
+    };
+}

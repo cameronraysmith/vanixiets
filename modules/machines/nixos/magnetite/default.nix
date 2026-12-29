@@ -73,6 +73,7 @@ in
         r2-usage
         rauthy-main
         perses-server
+        books
         fleet-alert-server
         fleet-records
         omnigraph-server
