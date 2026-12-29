@@ -1,11 +1,16 @@
-# Split DNS for the mesh zone
+# Split DNS for the mesh zones
 #
 # The name services on flake.lib.mesh.resolvers (modules/nixos/mesh-dns.nix)
-# answer for the fleet domain on their mesh addresses. Every member sends only
-# names under that domain there; every other name keeps its usual path.
+# answer for the fleet domain and the site domain on their mesh addresses.
+# Every member sends only names under those domains there; every other name
+# keeps its usual path.
 { config, lib, ... }:
 let
   inherit (config.flake.lib) fleet hosts mesh;
+  zones = [
+    fleet.domain
+    fleet.siteDomain
+  ];
   resolverAddresses = map (name: hosts.${name}.address) mesh.resolvers;
 in
 {
@@ -21,12 +26,12 @@ in
   # it the resolver inherits the global flags, which on a Mac without an IPv6
   # default route are A only. On such a Mac, without `aaaa`,
   # getaddrinfo with AI_ADDRCONFIG never asks for the AAAA
-  # records that are the only records of this
-  # IPv6-only zone (finding F34, design D7).
+  # records that are the only records of these
+  # IPv6-only zones (finding F34, design D7).
   # AI_ADDRCONFIG is what flags=0 defaults to on macOS, and what Chrome,
   # Firefox and curl pass.
   #
-  # No `a`: the zone has no A records (D7), and asking for them costs a
+  # No `a`: the zones have no A records (D7), and asking for them costs a
   # stall when the resolvers are unreachable. On stibnite (2026-11-18), in
   # its steady configuration with `flags a aaaa` and both resolvers blocked,
   # getaddrinfo(AF_UNSPEC) for names /etc/hosts lists took 30.004-30.005 s.
@@ -35,13 +40,18 @@ in
   # 30 s. /etc/resolver/zt keeps `a aaaa` (modules/system/zt-dns.nix).
   # checks.x86_64-linux.darwin-mesh-resolver-flags holds every Mac to it.
   flake.modules.darwin.base-mesh-dns = {
-    environment.etc."resolver/${fleet.domain}" = {
-      enable = true;
-      text = lib.concatMapStrings (address: "nameserver ${address}\n") resolverAddresses + "flags aaaa\n";
-    };
+    environment.etc = lib.listToAttrs (
+      map (
+        zone:
+        lib.nameValuePair "resolver/${zone}" {
+          enable = true;
+          text = lib.concatMapStrings (address: "nameserver ${address}\n") resolverAddresses + "flags aaaa\n";
+        }
+      ) zones
+    );
   };
 
-  # systemd-resolved routes names under a link's route-only domain to that
+  # systemd-resolved routes names under a link's route-only domains to that
   # link's servers. The unit is tincr's own: its NixOS module writes
   # systemd.network.networks."40-tincr-<network>" matching the tinc interface
   # with the interface's Address= (Mic92/tincr nix/module.nix:478-480 at
@@ -96,12 +106,13 @@ in
         lib.filterAttrs (name: network: name != unitName && matchesInterface network) networks
       );
       address = hosts.${tincrNetwork.nodeName}.address or null;
+      domains = map (zone: "~${zone}") zones;
     in
     {
       systemd.network.networks.${unitName} = {
         matchConfig.Name = interface;
         dns = resolverAddresses;
-        domains = [ "~${fleet.domain}" ];
+        inherit domains;
       };
       assertions = lib.optionals (tincrNetwork != null) [
         {
@@ -110,8 +121,8 @@ in
             && address != null
             && lib.any (lib.hasPrefix "${address}/") unit.address
             && lib.all (server: lib.elem server unit.dns) resolverAddresses
-            && lib.elem "~${fleet.domain}" unit.domains;
-          message = "mesh-dns: systemd.network.networks.${unitName} must carry tincr's Address= (${toString address}/…) and DNS= ${toString resolverAddresses} with Domains= ~${fleet.domain}";
+            && lib.all (domain: lib.elem domain unit.domains) domains;
+          message = "mesh-dns: systemd.network.networks.${unitName} must carry tincr's Address= (${toString address}/…) and DNS= ${toString resolverAddresses} with Domains= ${toString domains}";
         }
         {
           assertion = others == [ ];

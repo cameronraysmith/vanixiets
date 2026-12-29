@@ -1,16 +1,16 @@
 # checks.x86_64-linux.darwin-mesh-resolver-flags: every darwin machine's
-# /etc/resolver file for the mesh zone (always) asks configd for AAAA records
-# only, and its file for .zt (where the host renders one) for A and AAAA
+# /etc/resolver files for the mesh zones, the fleet domain and the site domain
+# (always), ask configd for AAAA records only, and its file for .zt (where the host renders one) for A and AAAA
 # records (finding F34, design D7).
 #
 # A resolver file without a `flags` line inherits configd's global query
 # flags. On a Mac with no IPv6 default route those flags request A records
 # only, and getaddrinfo with AI_ADDRCONFIG then never asks for the AAAA records
-# that are the mesh zone's only records. configd reads the first `flags` line of
+# that are the mesh zones' only records. configd reads the first `flags` line of
 # the file, case-insensitively, and its words replace those inherited flags
 # (configd-1405.100.8 dnsinfo/dnsinfo_flatfile.c:74,380-394,520-522). The judge
 # below therefore reads only that line and needs exactly the zone's words in it.
-# The words are `aaaa` for the mesh zone, whose A question would otherwise stall
+# The words are `aaaa` for a mesh zone, whose A question would otherwise stall
 # getaddrinfo for 30 s when both resolvers are unreachable, even for names
 # /etc/hosts answers (modules/system/mesh-dns.nix). They are `a aaaa` for .zt,
 # whose service names have A records on ZeroTier's IPv4.
@@ -33,6 +33,11 @@
       zones = [
         {
           zone = self.lib.fleet.domain;
+          required = true;
+          flags = "aaaa";
+        }
+        {
+          zone = self.lib.fleet.siteDomain;
           required = true;
           flags = "aaaa";
         }

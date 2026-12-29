@@ -1,10 +1,12 @@
 # checks.x86_64-linux.mesh-hosts-obligations: the judge of
 # flake.lib.meshHostsObligations (modules/system/mesh-hosts.nix) accepts
 # hosts entries that map every mesh name to exactly the records' addresses, and
-# ignores names outside the fleet domain and `.zt` and the host's own name. It
+# ignores names outside the fleet domain, the site domain and `.zt` and the
+# host's own name. It
 # finds exactly one problem in each mutant: a second address for a name
 # (the conflicting-address case), a missing name, a moved address, a stray
-# name, and a `.zt` name that lost its IPv4 address.
+# name, a site's name and the bare site domain, which only the resolvers
+# answer, and a `.zt` name that lost its IPv4 address.
 #
 # Per-host facts are asserted by modules/checks/machines.nix on every
 # nixos-<host> and darwin-<host> check, which already evaluates the
@@ -18,7 +20,7 @@
     { pkgs, system, ... }:
     let
       o = self.lib.meshHostsObligations;
-      inherit (self.lib.fleet) domain;
+      inherit (self.lib.fleet) domain siteDomain;
       a = "a.${domain}";
       svc = "svc.${domain}";
       b = "b.${domain}";
@@ -56,7 +58,10 @@
       cases = {
         accepted = {
           hosts = exact // {
-            "127.0.0.1" = [ "localhost" ];
+            "127.0.0.1" = [
+              "localhost"
+              "not${siteDomain}"
+            ];
           };
           problems = 0;
         };
@@ -86,6 +91,18 @@
         strayName = {
           hosts = exact // {
             "fd09::4" = [ "ghost.${domain}" ];
+          };
+          problems = 1;
+        };
+        siteName = {
+          hosts = exact // {
+            "fd09::4" = [ "app.${siteDomain}" ];
+          };
+          problems = 1;
+        };
+        bareSiteDomain = {
+          hosts = exact // {
+            "fd09::4" = [ siteDomain ];
           };
           problems = 1;
         };
