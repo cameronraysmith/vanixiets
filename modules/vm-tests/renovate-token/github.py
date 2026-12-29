@@ -8,6 +8,7 @@ github.py PORT CERTIFICATE KEY REPOSITORIES TOKEN-FILE
 
 import base64
 import json
+import os
 import re
 import ssl
 import subprocess
@@ -56,6 +57,7 @@ class GitHub(BaseHTTPRequestHandler):
             return self.reply(401, b"", [("WWW-Authenticate", 'Basic realm="GitHub"')])
         path, _, query = self.path.partition("?")
         environment = {
+            "PATH": os.environ["PATH"],
             "GIT_PROJECT_ROOT": repositories,
             "GIT_HTTP_EXPORT_ALL": "1",
             "GIT_PROTOCOL": self.headers.get("Git-Protocol", ""),
