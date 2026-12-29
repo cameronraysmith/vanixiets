@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The install command of .agents/environment.json and of the Makefile's
 # `sandbox-bootstrap` target, run before Nix exists and needing no Makefile:
-# installs the pinned Nix with scripts/bootstrap/install-nix.sh when there is
+# installs the pinned Nix with scripts/bootstrap.sh when there is
 # none, puts the default Nix profile on an Antigravity PATH line, and runs
 # the sandbox-setup app from main, which does everything else, naming this
 # checkout in SANDBOX_CLONE for its dev shell warm-up. On Antigravity, whose
@@ -29,7 +29,7 @@ antigravity=${ANTIGRAVITY_BIN:-/opt/antigravity/bin}
 # errexit does not apply in here: this runs as the non-final part of an `||` list in a pipeline, so each step that must stop the run needs `|| return`.
 bootstrap() {
   if ! command -v nix >/dev/null 2>&1 && [ ! -e "$daemon" ]; then
-    "$BASH" "$root/scripts/bootstrap/install-nix.sh" || return
+    "$BASH" "$root/scripts/bootstrap.sh" --yes --trusted-users || return
   fi
 
   # Puts nix on an agent command's PATH even when sandbox-setup fails before

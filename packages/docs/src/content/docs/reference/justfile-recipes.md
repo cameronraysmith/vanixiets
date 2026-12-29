@@ -69,7 +69,7 @@ Preview Renovate and release packages: renovate, release, release-package, list-
 | `just ci list-packages-json` | `*ARGS` | List packages in JSON format, as the release-packages effect enumerates them |
 | `just ci release` | `*args` | Run the release flake app with passthrough arguments (modules/apps/release/release.{nix,sh}) |
 | `just ci release-package` | `package [--dry-run]` | Release a package with semantic-release; --dry-run runs semantic-release's own --dry-run with the production plugins, so GITHUB_TOKEN is still required. Releases otherwise run only in the release-packages effect on pushes to main, which calls the release flake app directly |
-| `just ci renovate` | `dry_run="true"` | Preview renovate's decisions: dry run by default, `just ci renovate false` is real. |
+| `just ci renovate` | `[--token-file token_file]` | Preview renovate's decisions on the working tree; writes nothing. --token-file FILE adds GitHub's tags and releases |
 
 ## cluster
 
@@ -129,7 +129,7 @@ Activate and bootstrap hosts: darwin, os, home, update-ask, repair, upgrade-cask
 | `just host test-account-reset-app` | `app` | Reset one application state on a logged-out test account, by flake.testAccountAppResets name |
 | `just host test-account-reset-home` |  | Empty the home of a logged-out test account except its key, and recreate the stock folders |
 | `just host test-account-shell` | `*ARGS` | Start a shell for a test account without the host shell contributions; --report prints what the host still gives it, -c runs one command |
-| `just host update-ask` | `host` | Build a clan machine from the main of the source setting as fetched when the command runs, with the program of that commit, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask |
+| `just host update-ask` | `host` | Build a clan machine from the newest signed release, fetched when the command runs, with the program of that release, diff its closure against the running system, and update it only after a yes, since clan has no confirmation step before activation, unlike nh --ask |
 | `just host upgrade-cask` | `cask` | Upgrade one cask, including a `version :latest` cask such as wezterm@nightly (activation never upgrades) |
 
 ## k3d

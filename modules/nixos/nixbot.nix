@@ -86,6 +86,13 @@ in
   # every effect. Its log line then also names a pushed tag, which
   # tag-push-probe reads.
   #
+  # nixbot has no setting for which repositories may run effects, and an effect
+  # has the host's network and the forge token even without a secrets file. The
+  # effects-need-secrets patch refuses each effect of a repository without one,
+  # where the unit sets NIXBOT_EFFECTS_NEED_SECRETS (below).
+  # checks.x86_64-linux.nixbot-effects-refused runs it. It can go once nixbot
+  # has a setting of its own for this.
+  #
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
   #
@@ -103,6 +110,7 @@ in
     ./nixbot-shared-build-effects.patch
     ./nixbot-shared-build-events.patch
     ./nixbot-secret-conditions.patch
+    ./nixbot-effects-need-secrets.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with
@@ -125,7 +133,10 @@ in
   flake.lib.nixbotProjects = [
     {
       id = "807284872";
-      names = [ "cameronraysmith/vanixiets" ];
+      names = [
+        "cameronraysmith/vanixiets"
+        "sciexp/vanixiets"
+      ];
       enabled = false;
     }
     {
@@ -147,6 +158,14 @@ in
       AND projects.enabled <> held.enabled;
     \endif
   '';
+
+  # Of the names in effects.perRepoSecretFiles, those that are not one
+  # repository's. nixbot also takes `<forge>:<owner>/*`, and then hands the
+  # owner's secrets to every repository of theirs that is switched on
+  # (nixbot/effects.py, resolve_effects_secret).
+  flake.lib.nixbotSharedSecretHolders = builtins.filter (
+    holder: builtins.match "[^:/*]+:[^/*]+/[^/*]+" holder == null
+  );
 
   flake.modules.nixos.nixbot =
     {
@@ -300,6 +319,7 @@ in
             "cameronraysmith/vanixiets"
             "sciexp/ironstar"
             "sciexp/orbifold"
+            "sciexp/vanixiets"
           ];
         };
 
@@ -422,6 +442,11 @@ in
       # extra evaluation arguments, so the setting is scoped to its unit.
       systemd.services.nixbot.environment.NIX_CONFIG = "allow-import-from-derivation = false";
 
+      # Only a repository with a secrets file runs effects here
+      # (nixbot-effects-need-secrets.patch). The projects have none, held by an
+      # assertion below: what is merged at their own addresses is only built.
+      systemd.services.nixbot.environment.NIXBOT_EFFECTS_NEED_SECRETS = "1";
+
       # Names the evaluator in each `evaluation finished` record
       # (nixbot-evaluation-record.patch) as "<evaluator> <version>": a wrapped
       # evaluator's `unwrapped.evaluator`, or nix-eval-jobs for nixbot's own.
@@ -455,6 +480,21 @@ in
             lib.concatMap (project: project.names) flakeLib.nixbotProjects
           );
           message = "nixbot: every name in flake.lib.nixbotProjects must stay on repoAllowlist, or nixbot deletes a disabled project with its builds and logs.";
+        }
+        {
+          assertion =
+            flakeLib.nixbotSharedSecretHolders (lib.attrNames config.services.nixbot.effects.perRepoSecretFiles)
+            == [ ];
+          message = "nixbot: effects.perRepoSecretFiles must name one repository each, <forge>:<owner>/<name>; for a whole owner, every repository that somebody switches on would get the secrets.";
+        }
+        {
+          # An entry for a whole owner would escape this comparison; the
+          # assertion above already refuses each such entry.
+          assertion =
+            lib.intersectLists (map (name: "github:${name}") (
+              lib.concatMap (project: project.names) flakeLib.nixbotProjects
+            )) (lib.attrNames config.services.nixbot.effects.perRepoSecretFiles) == [ ];
+          message = "nixbot: no repository in flake.lib.nixbotProjects may have a secrets file: with one, its effects would run.";
         }
       ];
 

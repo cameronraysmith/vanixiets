@@ -18,10 +18,10 @@
 
 brew="${VANIXIETS_ACTIVATE_BREW:-/opt/homebrew/bin/brew}"
 nixos_marker="${VANIXIETS_ACTIVATE_NIXOS_MARKER:-/etc/NIXOS}"
-# The package sets the floor, the oldest commit --rev activates, from
-# modules/lib/secret-rotation/_activation-floor.nix; it is never read from the
-# clone, so an old commit cannot bring an older floor.
-floor="$VANIXIETS_ACTIVATE_FLOOR"
+# The package sets the floors from modules/lib/secret-rotation/_activation-floor.nix:
+# the oldest commit --rev activates, under each id it has. They are never read
+# from the clone, so an old commit cannot bring an older floor.
+read -ra floors <<<"$VANIXIETS_ACTIVATE_FLOOR"
 
 usage() {
   cat >&2 <<'EOF'
@@ -166,7 +166,7 @@ brew_update() {
 }
 
 activate() {
-  local app="$1" target="$2" repo root directory flake commit where
+  local app="$1" target="$2" repo root directory flake commit where id above=false
   shift 2
   if [ -z "$rev" ]; then
     brew_update "$app"
@@ -178,10 +178,14 @@ activate() {
   directory="$(git -C "$root" rev-parse --show-prefix)"
   git -C "$repo" fetch -q origin main
   resolve "$rev"
-  git -C "$repo" cat-file -e "$floor^{commit}" 2>/dev/null ||
-    die "the floor $floor is not in this repository after fetching origin's main; refusing $commit"
-  if ! git -C "$repo" merge-base --is-ancestor "$floor" "$commit"; then
-    die "$rev resolves to $commit, which does not descend from the floor $floor (the re-encryption of every secret to post-quantum readers), so its secrets do not decrypt with the hosts' present keys"
+  # A floor this repository lacks counts as one the commit does not descend from.
+  for id in "${floors[@]}"; do
+    if git -C "$repo" merge-base --is-ancestor "$id" "$commit" 2>/dev/null; then
+      above=true
+    fi
+  done
+  if [ "$above" = false ]; then
+    die "$rev resolves to $commit, which does not descend from the floor ${floors[*]} (the re-encryption of every secret to post-quantum readers), so its secrets do not decrypt with the hosts' present keys"
   fi
   if git -C "$repo" merge-base --is-ancestor "$commit" origin/main; then
     where="on main"

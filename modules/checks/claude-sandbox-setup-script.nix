@@ -106,7 +106,7 @@ let
   installText = builtins.readFile installScript;
   # The pre-Nix installer the install script runs, by the path it names
   # relative to the repository root.
-  installer = "scripts/bootstrap/install-nix.sh";
+  installer = "scripts/bootstrap.sh";
   callsMake =
     builtins.match "(.*[^[:alnum:]_.-])?make([^[:alnum:]_.-].*)?" (
       builtins.replaceStrings [ "\n" ] [ " " ] installText
@@ -268,10 +268,10 @@ in
             "the Makefile's sandbox-bootstrap target must run `bash scripts/sandbox-bootstrap.sh`";
           assert lib.assertMsg
             (
-              lib.hasInfix ''"$BASH" "$root/${installer}" || return'' installText
+              lib.hasInfix ''"$BASH" "$root/${installer}" --yes --trusted-users || return'' installText
               && builtins.pathExists (../.. + "/${installer}")
             )
-            "scripts/sandbox-bootstrap.sh must install Nix with `\"$BASH\" \"$root/${installer}\" || return`, and ${installer} must exist";
+            "scripts/sandbox-bootstrap.sh must install Nix with `\"$BASH\" \"$root/${installer}\" --yes --trusted-users || return`, and ${installer} must exist";
           assert lib.assertMsg (
             !callsMake
           ) "scripts/sandbox-bootstrap.sh must not mention make: it runs on images without it";

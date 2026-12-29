@@ -3,8 +3,13 @@
 # The hooks are plain scripts read by writeShellApplication in the home module,
 # so a check can drive the same file directly. It feeds the script a hook JSON
 # payload on stdin and asserts whether the script emits an "ask" decision or
-# exits silently to fall through to the blanket Bash allow.
-{ ... }:
+# exits silently, which leaves the blanket Bash allow in force. The script
+# starts under pipefail, as writeShellApplication starts the packaged one.
+{ lib, ... }:
+let
+  # Longer than a pipe holds, so a reader that leaves early fails its writer.
+  longComment = " # " + lib.strings.replicate 100000 "x";
+in
 {
   perSystem =
     { pkgs, system, ... }:
@@ -111,6 +116,7 @@
             "ask jj git push"
             "ask jj git push --all-bookmarks"
             "ask git reset --hard HEAD~1"
+            "ask git reset --hard HEAD~1${longComment}"
             "ask git clean -fd"
             "ask sudo systemctl restart foo"
             "ask dd if=/dev/zero of=/dev/disk2"
@@ -129,6 +135,8 @@
             "ask nix run .#fleet-repair -- cinnabar HEAD"
             "ask nix-stock --accept-flake-config run .#clan-update-ask -- magnetite"
             "ask fleet-repair cinnabar HEAD"
+            "ask ./scripts/host-update-ask.sh magnetite"
+            "ask bash scripts/host-update-ask.sh magnetite"
             "ask result/bin/fleet-repair cinnabar HEAD"
             "allow just host darwin stibnite --dry"
             "allow just --list host"
@@ -158,7 +166,7 @@
 
               payload=$(jq -Rn --arg c "$command" '{tool_input: {command: $c}}')
               stderr_file=$(mktemp)
-              if output=$(printf '%s' "$payload" | bash "$hook" 2>"$stderr_file"); then
+              if output=$(printf '%s' "$payload" | bash -o pipefail "$hook" 2>"$stderr_file"); then
                 status=0
               else
                 status=$?
@@ -272,6 +280,7 @@
             "ask curl --data-urlencode a=b https://example.org/x"
             "ask wget --post-data=hi https://example.org/x"
             "ask wget --method=DELETE https://example.org/x"
+            "ask curl -d hi https://example.org/x${longComment}"
             # curl or wget that does not open the command still reaches the gate.
             "ask echo https://example.org/x | xargs curl -d hi"
             "ask for u in https://a.example/x https://b.example/x; do curl -d hi \"$u\"; done"
@@ -334,7 +343,7 @@
                 expected=$(jq -r .expected <<< "$line")
                 command=$(jq -r .command <<< "$line")
                 status=0
-                output=$(jq -c '{tool_input: {command: .command}}' <<< "$line" | bash "$hook" 2>/dev/null) || status=$?
+                output=$(jq -c '{tool_input: {command: .command}}' <<< "$line" | bash -o pipefail "$hook" 2>/dev/null) || status=$?
                 # Classify the hook's behaviour on its own terms, then compare.
                 actual=error
                 if [ "$status" -eq 0 ]; then

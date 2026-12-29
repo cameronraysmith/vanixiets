@@ -250,7 +250,10 @@ A recipe whose package acts on a forge, a remote host, a secret file or the shar
 
 ### Requirement: Packages that drive clan act on a throwaway clone
 
-A recipe package that runs clan, or any tool that writes into the flake it is given, SHALL pass it a `git clone --shared` of the repository checked out at origin's main as fetched when the command runs, in a temporary directory removed on exit, SHALL set `CLAN_NO_COMMIT=1`, and SHALL warn when the clone's status is non-empty afterwards.
+A recipe package that runs clan, or any tool that writes into the flake it is given, SHALL pass it a `git clone --shared` of the repository.
+The clone SHALL be checked out at origin's main, or for a deploy at the newest signed release, as fetched when the command runs.
+It SHALL lie in a temporary directory removed on exit.
+The package SHALL set `CLAN_NO_COMMIT=1`, and SHALL warn when the clone's status is non-empty afterwards.
 
 **Trust boundary**: the flake reference the package passes; not what clan writes inside the clone.
 
@@ -261,13 +264,23 @@ A recipe package that runs clan, or any tool that writes into the flake it is gi
 
 #### Scenario: The local origin/main is stale
 
-- **WHEN** `just host update-ask <host>` runs in a repository whose `origin/main` is behind origin's main
-- **THEN** clan updates the host from origin's main, and the repository's refs are unchanged
+- **WHEN** `just host update-ask <host>` runs in a repository whose `origin/main` is behind the newest signed release
+- **THEN** clan updates the host from that release, and the repository's refs are unchanged
 
-#### Scenario: Origin's main cannot be fetched
+#### Scenario: Main is ahead of the release
+
+- **WHEN** `just host update-ask <host>` runs and the source's main holds commits that no release contains
+- **THEN** clan updates the host from the commit of main that the newest signed release names
+
+#### Scenario: The newest commit on deploy is not a release
+
+- **WHEN** `just host update-ask <host>` runs and the newest commit on `deploy` is unsigned, or signed by a key that is no release key
+- **THEN** it names that commit and fails before any build or contact with the host
+
+#### Scenario: The release cannot be fetched
 
 - **WHEN** `just host update-ask <host>` runs and the fetch from origin fails
-- **THEN** it exits non-zero, saying that the local `origin/main` is not deployed instead, before the host's system is built or the host is reached
+- **THEN** it says that nothing local is deployed instead, and fails before any build or contact with the host
 
 ### Requirement: Commands run on another host declare a fallback
 

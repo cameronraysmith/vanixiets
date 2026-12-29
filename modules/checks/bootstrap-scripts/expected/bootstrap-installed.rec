@@ -1,12 +1,11 @@
 status 0
 --- calls
+mktemp [-d] [/tmp/nix-bootstrap.XXXXXX]
+nix [--version]
+nix [flake] [metadata] [path:@WORK@/bootstrap-installed/tmp/nix-bootstrap.1/flake]
 --- stdout
-Installing Nix...
-Nix is already installed.
-Installing direnv...
-direnv is already installed.
-
-See https://direnv.net/docs/hook.html if you would like to add direnv to your shell
+nix (Nix) 2.35.4 is installed, and flakes work.
+direnv is installed already; the start file of your shell is left as it is.
 
 ● Bootstrap of nix and direnv complete!
 
@@ -17,10 +16,5 @@ Next steps:
    see 'Workstation age key' in packages/docs/src/content/docs/guides/secrets-management.md
 4. Run 'nix develop' to enter the development environment
 
-Optional: Auto-activate development environment with direnv
-  - See https://direnv.net/docs/hook.html to add direnv to your shell
-  - Start a new shell session
-  - cd out and back into the project directory
-  - Run 'direnv allow' to activate
-
-For detailed documentation, see docs/new-user-host.md
+To enter it whenever you go into this directory, run 'direnv allow' here once.
+--- tmp

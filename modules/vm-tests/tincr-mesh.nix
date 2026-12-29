@@ -324,7 +324,7 @@ in
                 assert aaaa("ntfy.${config.flake.lib.fleet.domain}") == address["cinnabar"]
 
             with case("an undeclared key is refused at authentication"):
-                cinnabar.wait_until_succeeds(f"journalctl -u {unit} | grep -q 'unknown identity'", timeout=60)
+                cinnabar.wait_until_succeeds(f"journalctl -u {unit} | grep 'unknown identity' >/dev/null", timeout=60)
                 for node in (cinnabar, pyrite, electrum):
                     owners = {owner for subnet, owner in subnets(node) if subnet == address["pyrite"]}
                     assert owners == {"pyrite"}, (node.name, owners)
@@ -362,7 +362,7 @@ in
                 c_tinc = "tinc -c /var/lib/tinc-pixel7 --pidfile=/run/tincd-pixel7.pid"
                 pixel7.wait_for_unit("tincd-pixel7.service")
                 pixel7.succeed(f"{c_tinc} retry")
-                cinnabar.wait_until_succeeds("tinc -n ${net} dump edges | grep -q '^cinnabar to pixel7 '", timeout=60)
+                cinnabar.wait_until_succeeds("tinc -n ${net} dump edges | grep '^cinnabar to pixel7 ' >/dev/null", timeout=60)
                 for node in (pyrite, electrum):
                     node.wait_until_succeeds(f"ping -c1 -W2 {address['pixel7']}", timeout=60)
                 pixel7.succeed(f"ping -c1 -W2 {address['cinnabar']}")
@@ -382,7 +382,7 @@ in
                     addresses = gateway.succeed("ip -o addr show dev eth1 scope global").splitlines()
                     sources = [line.split()[3].split("/")[0] for line in addresses]
                     hosts = " or ".join(f"host {source}" for source in sources)
-                    edge = f"tinc -n ${net} dump edges | grep -q '^cinnabar to {node.name} '"
+                    edge = f"tinc -n ${net} dump edges | grep '^cinnabar to {node.name} ' >/dev/null"
                     capture = f"kex-{node.name}"
                     node.systemctl(f"stop {service}")
                     cinnabar.wait_until_fails(edge, timeout=30)

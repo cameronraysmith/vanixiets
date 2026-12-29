@@ -98,7 +98,7 @@ if [[ -z "$output" ]]; then
   esac
 fi
 
-first_entry=$(bsdtar -tf "$input" | head -1)
+first_entry=$(bsdtar -tf "$input" | sed -n 1p)
 [[ -n "$first_entry" ]] || { echo "error: archive appears empty: $input" >&2; exit 1; }
 
 stamp_prefix="${first_entry%%/*}"
@@ -129,7 +129,7 @@ bsdtar \
 
 bsdtar -tf "$tmp/output.zip" >/dev/null
 
-first_out=$(bsdtar -tf "$tmp/output.zip" | head -1)
+first_out=$(bsdtar -tf "$tmp/output.zip" | sed -n 1p)
 case "$first_out" in
   "${stamp_prefix}/"*)
     echo "error: prefix strip failed; output still contains '${stamp_prefix}/'" >&2

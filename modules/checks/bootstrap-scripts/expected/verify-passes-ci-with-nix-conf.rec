@@ -1,7 +1,7 @@
 status 0
 --- calls
 nix [--version] CI=true
-nix [flake] [--help] CI=true
+nix [config] [show] [experimental-features] CI=true
 nix [flake] [metadata] [.] CI=true
 nix [eval] [--raw] [--impure] [--expr] [builtins.currentSystem] CI=true
 nix [eval] [--accept-flake-config] [.#devShells.x86_64-linux.default] [--apply] [x: "ok"] CI=true

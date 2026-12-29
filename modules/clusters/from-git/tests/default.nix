@@ -555,7 +555,7 @@ in
                   serving = "kubectl get pods -l app=stream -o json | jq -er '.items | if length == 1 then .[0] | .metadata.name + \" \" + .spec.nodeName else error end'"
                   before, before_node = server.succeed(serving).split()
                   for client in clients:
-                      server.wait_until_succeeds(f"kubectl logs deploy/{client} --tail=1 | grep -q '{before}'", timeout=30)
+                      server.wait_until_succeeds(f"kubectl logs deploy/{client} --tail=1 | grep '{before}' >/dev/null", timeout=30)
                   server.succeed(
                       "cd /root/fleet && cp /etc/next/stream.yaml apps/stream.yaml && git commit -qam 'another revision of the stream' && git push -q origin HEAD:main"
                   )

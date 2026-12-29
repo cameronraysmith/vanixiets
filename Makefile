@@ -58,16 +58,16 @@ bootstrap: ## Main bootstrap target that runs all necessary setup steps
 	@bash scripts/bootstrap/bootstrap.sh
 
 .PHONY: install-nix
-install-nix: ## Install Nix using the NixOS community installer
-	@bash scripts/bootstrap/install-nix.sh
+install-nix: ## Install Nix, unless there is one
+	@bash scripts/bootstrap.sh
 
 .PHONY: uninstall-nix
 uninstall-nix: ## Uninstall Nix by reverting /nix/receipt.json (CONFIRM=1 to skip the prompt)
 	@bash scripts/bootstrap/uninstall-nix.sh
 
 .PHONY: install-direnv
-install-direnv: ## Install direnv (requires nix to be installed first)
-	@bash scripts/bootstrap/install-direnv.sh
+install-direnv: ## Install direnv with Nix, and Nix first where there is none
+	@bash scripts/bootstrap.sh --with-direnv
 
 .PHONY: sandbox-bootstrap
 sandbox-bootstrap: ## Install Nix if absent, then set up this sandbox's home profile from main

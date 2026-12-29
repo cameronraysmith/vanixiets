@@ -42,7 +42,7 @@
       fi
 
       if ! _ci_response="$(curl -fsS -X POST "$NIXBOT_ID_TOKEN_REQUEST_URL" \
-        -H "Authorization: Bearer $NIXBOT_ID_TOKEN_REQUEST_TOKEN" \
+        -H @<(printf 'Authorization: Bearer %s\n' "$NIXBOT_ID_TOKEN_REQUEST_TOKEN") \
         -H 'Content-Type: application/json' \
         --data '{"audience":"vanixiets-ci"}')" \
         || ! _ci_token="$(printf '%s' "$_ci_response" | jq -re .token)"; then

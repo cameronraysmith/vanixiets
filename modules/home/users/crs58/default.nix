@@ -5,6 +5,26 @@
 }:
 let
   inherit (config.flake.lib) vars;
+  # A cloud administrator's keys, so a home gets the file only where its host
+  # attachment asks for it (modules/lib/host-users.nix). Whatever reads the
+  # file takes its location from the declared secret, as the r2 remote in
+  # modules/home/tools/rclone.nix does.
+  awsCredentials =
+    { config, lib, ... }:
+    {
+      options.vanixiets.awsCredentials.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Whether to deliver the person's AWS and R2 keys to {file}`~/.aws/credentials`.";
+      };
+
+      config.sops.secrets = lib.mkIf config.vanixiets.awsCredentials.enable {
+        aws-credentials = {
+          mode = "0600"; # AWS SDK requires 600 for credentials file
+          path = "${config.home.homeDirectory}/.aws/credentials";
+        };
+      };
+    };
   content =
     {
       # INNER: Home-manager module signature
@@ -33,6 +53,8 @@ let
         or null;
     in
     {
+      imports = [ awsCredentials ];
+
       home.packages = [
         flake.inputs.niks3.packages.${pkgs.stdenv.hostPlatform.system}.niks3
       ]
@@ -196,10 +218,6 @@ let
             mode = "0400"; # Read-only: prevent git credential-store from modifying
             path = "${config.home.homeDirectory}/.git-credentials";
           };
-          aws-credentials = {
-            mode = "0600"; # AWS SDK requires 600 for credentials file
-            path = "${config.home.homeDirectory}/.aws/credentials";
-          };
           niks3-auth-token = {
             path = "${config.xdg.configHome}/niks3/auth-token";
           };
@@ -258,7 +276,7 @@ let
 
       programs.git.settings = {
         # buzz-nsec keeps the default sops path while git-credentials and
-        # aws-credentials at :77-84 set explicit ones. That asymmetry is two
+        # aws-credentials set explicit ones. That asymmetry is two
         # different requirements, not an inconsistency: those two consumers need
         # a fixed location, whereas an explicit `path` materializes a per-secret
         # symlink and git-sign-nostr's open_keyfile

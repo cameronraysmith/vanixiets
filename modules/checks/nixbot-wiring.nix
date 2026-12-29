@@ -186,6 +186,19 @@
             effectsCredentialNames = effectsCredentialNames;
             memoryAndOomKnobs = memoryAndOomKnobs;
 
+            # Secrets go to one repository each, and no owner is allowed as a
+            # whole: whoever may create a repository there could have it built.
+            sharedSecretHolders = self.lib.nixbotSharedSecretHolders (
+              builtins.attrNames nixbot.effects.perRepoSecretFiles
+            );
+            sharedSecretHoldersPlanted = self.lib.nixbotSharedSecretHolders [
+              "github:owner/repository"
+              "github:owner/*"
+              "github:*"
+              "*"
+            ];
+            ownersAllowedAsAWhole = nixbot.github.userAllowlist;
+
             # Every declared effect secret is read by some trigger of some
             # effect, bar the exempt signing secrets, and every secret a
             # trigger reads is declared, so the composed file holds nothing no
@@ -208,9 +221,10 @@
               readUndeclared = secretRuleCase [ ] { release = readingOnMain [ "GITHUB_TOKEN" ]; };
             };
 
-            # Admitted is not built: both projects are disabled
+            # Admitted is not built: these projects are disabled
             # (flake.lib.nixbotProjects) and keep their record by staying listed.
             nixbotAdmitsVanixiets = nixbotAdmits "cameronraysmith/vanixiets";
+            nixbotAdmitsVanixietsAtSciexp = nixbotAdmits "sciexp/vanixiets";
             nixbotAdmitsIronstar = nixbotAdmits "sciexp/ironstar";
 
             # Binary-cache upload is nixbot's uploader set since upstream's
@@ -274,6 +288,13 @@
               "effects-secret__github_colon_sciexp_slash_orbifold"
             ];
             memoryAndOomKnobs = [ "MemoryHigh" ];
+            sharedSecretHolders = [ ];
+            sharedSecretHoldersPlanted = [
+              "github:owner/*"
+              "github:*"
+              "*"
+            ];
+            ownersAllowedAsAWhole = null;
             inherit (effectSecrets.expected) unreadDeclaredSecrets readUndeclaredSecrets;
             effectSecretFindings = [ ];
             effectSecretRuleControls = {
@@ -305,6 +326,7 @@
               };
             };
             nixbotAdmitsVanixiets = true;
+            nixbotAdmitsVanixietsAtSciexp = true;
             nixbotAdmitsIronstar = true;
             uploadsSomewhere = true;
             uploaderNames = [ "niks3" ];

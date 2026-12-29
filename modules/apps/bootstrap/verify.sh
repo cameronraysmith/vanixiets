@@ -41,12 +41,13 @@ fi
 printf '\n'
 
 printf 'Checking nix flakes support: '
-if nix flake --help >/dev/null 2>&1; then
-  printf '● flakes enabled\n'
-else
-  printf '⊘ flakes not enabled\n'
-  failed=1
-fi
+case " $(nix config show experimental-features 2>/dev/null || true) " in
+  *" flakes "*) printf '● flakes enabled\n' ;;
+  *)
+    printf '⊘ flakes not enabled\n'
+    failed=1
+    ;;
+esac
 printf '\n'
 
 printf 'Checking direnv installation: '

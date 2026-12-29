@@ -85,7 +85,7 @@ objects() {
 objects "$1" > objects.json
 [ -s objects.json ]
 jq -c 'select(.kind == "Namespace" or .kind == "CustomResourceDefinition")' objects.json | apply > /dev/null
-if kubectl get crd -o name | grep -q .; then
+if kubectl get crd -o name | grep . > /dev/null; then
   kubectl wait --for=condition=Established crd --all --timeout=60s > /dev/null
 fi
 
@@ -162,7 +162,7 @@ refuses 'Not found: "undeclared"' \
 refuses 'namespaces "undeclared" not found' '.[0].metadata.namespace = "undeclared"'
 refuses 'no matches for kind' '.[0].kind = "Undeclared"'
 misleads() {
-  jq -s "$2" <<< "$sound" | jq -r "$ports" | grep -qF "$1" || {
+  jq -s "$2" <<< "$sound" | jq -r "$ports" | grep -F "$1" > /dev/null || {
     echo "judge-objects: '$2' must be refused with '$1'"
     exit 1
   }
@@ -173,7 +173,7 @@ misleads 'port http is not declared' 'del(.[0].spec.template.spec.containers[0].
 misleads 'no workload has the labels' '.[1].spec.selector.app = "judge"'
 for image in judged ghcr.io/fluxcd/source-controller:v0.0.0; do
   jq -s --arg image "$image" '.[0] | .spec.template.spec.containers[0].image = $image' <<< "$sound" \
-    | unpinned | grep -qF "$image is not in images.json" || {
+    | unpinned | grep -F "$image is not in images.json" > /dev/null || {
     echo "judge-objects: the image $image must be refused"
     exit 1
   }
@@ -185,7 +185,7 @@ touch endings/{a.yaml,b.yml,c.json}
   exit 1
 }
 jq -s '. + [.[0] | .apiVersion = "apps/v2" | .metadata.namespace = "default"]' <<< "$sound" \
-  | jq -r "$twice" | grep -qxF 'Deployment judged appears 2 times' || {
+  | jq -r "$twice" | grep -xF 'Deployment judged appears 2 times' > /dev/null || {
   echo "judge-objects: an object that appears twice must be refused"
   exit 1
 }

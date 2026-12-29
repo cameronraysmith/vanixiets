@@ -267,6 +267,47 @@ expect_failure \
   --dry-run --tip "$tip_sha" 101
 unset FAKE_ADVANCE_ON_PR FAKE_ADVANCE_SHA
 
+# Another program fetches all branches in the same checkout after every fetch
+# of this one. The first branch it leaves in FETCH_HEAD is not the target.
+reset_main
+git -C "$work" push --quiet origin "$competing_sha:refs/heads/a-branch-from-before"
+git -C "$work" fetch --quiet origin
+if [[ "$(git -C "$work" rev-parse FETCH_HEAD)" != "$competing_sha" ]]; then
+  record_failure 'the other program leaves the target in FETCH_HEAD, so the next case shows nothing'
+fi
+(
+  # The subject is a bash program, so it takes this function for git.
+  # shellcheck disable=SC2329
+  git() {
+    local word
+    command git "$@" || return
+    for word; do
+      if [[ "$word" == fetch ]]; then
+        command git fetch --quiet origin
+        return
+      fi
+    done
+  }
+  export -f git
+  expect_success 'the target is right while another program fetches beside it' \
+    --dry-run --tip "$tip_sha" 101
+  exit "$failures"
+) || failures=$?
+git --git-dir="$remote" update-ref -d refs/heads/a-branch-from-before
+
+printf 'of another program\n' >"$work/.git/FETCH_HEAD"
+git -C "$work" update-ref refs/remotes/origin/main "$competing_sha"
+expect_success 'a run beside other programs passes' --dry-run --tip "$tip_sha" 101
+if [[ "$(cat "$work/.git/FETCH_HEAD")" != 'of another program' ]]; then
+  record_failure 'FETCH_HEAD was written'
+fi
+if [[ "$(git -C "$work" rev-parse refs/remotes/origin/main)" != "$competing_sha" ]]; then
+  record_failure 'a ref of the remote was moved'
+fi
+if [[ -n "$(git -C "$work" for-each-ref refs/stack-land)" ]]; then
+  record_failure 'a ref of the run is left'
+fi
+
 reset_main
 subject_cwd="$scratch"
 expect_success 'help works without --dry-run outside a repository' --help

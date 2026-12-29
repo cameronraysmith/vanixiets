@@ -7,13 +7,15 @@ import 'common.just'
 list:
     @just --list ci
 
-# The credential (`gh auth token`, else sops GITHUB_TOKEN) is checked against the GitHub API
-# first; `false` runs against the real repository and mutates it, after a typed confirmation.
+# It uses no login. Without a token GitHub's tags and releases are not looked up; a file
+# with a GitHub token adds them. It must be fine-grained, which is checked, and able to
+# read public repositories only, which is not.
 # LOG_LEVEL set streams renovate's own log instead of the summary table.
 # Usage: pkgs/by-name/renovate-preview/renovate_preview.py.
-# Preview renovate's decisions: dry run by default, `just ci renovate false` is real.
-renovate dry_run="true":
-    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#renovate-preview" -- run {{ dry_run }}
+[arg('token_file', long='token-file')]
+[doc("Preview renovate's decisions on the working tree; writes nothing. --token-file FILE adds GitHub's tags and releases")]
+renovate token_file="":
+    {{ nix_cmd }} run ".?rev=$(git rev-parse origin/main)#renovate-preview" -- run --token-file {{ quote(token_file) }}
 
 # Examples:
 #   just ci release --help

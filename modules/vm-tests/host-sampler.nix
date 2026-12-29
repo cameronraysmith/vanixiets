@@ -73,7 +73,7 @@
 
             with subtest("the link and the names are IPv6 only"):
                 for node, peer in ((receiver, "sampled.mesh"), (sampled, "receiver.mesh")):
-                    node.fail("ip -4 -o addr show dev eth1 | grep -q inet")
+                    node.fail("ip -4 -o addr show dev eth1 | grep inet >/dev/null")
                     addresses = node.succeed(f"getent ahosts {peer} | cut -d' ' -f1 | sort -u").split()
                     assert addresses and all(":" in a for a in addresses), addresses
 
@@ -89,7 +89,7 @@
                 sampled.succeed("systemctl kill -s STOP host-sampler-sender.service")
                 sampled.sleep(8)
                 sampled.succeed("systemctl kill -s CONT host-sampler-sender.service")
-                receiver.wait_until_succeeds(f"grep '\"k\":\"stall\"' {state}/*.jsonl | grep -q late", timeout=10)
+                receiver.wait_until_succeeds(f"grep '\"k\":\"stall\"' {state}/*.jsonl | grep late >/dev/null", timeout=10)
                 assert records("silent") == [], records("silent")
 
             with subtest("a receiver restart records no boot twice"):

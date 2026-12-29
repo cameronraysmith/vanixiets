@@ -45,18 +45,24 @@ NixOS hosts also fail evaluation when a bridge key they use is not encrypted to 
 Clan vars holds machine and generated secrets: SSH host keys, zerotier identities, service credentials and certificates.
 
 ```bash
-# Generate any missing vars for a machine
+# Generate any missing or outdated vars for a machine
 clan vars generate <machine>
+
+# Make one generator's vars anew, and those of the generators that depend on it
+clan vars generate <machine> --generator <generator>
 
 # Show a public value
 clan vars get <machine> openssh/ssh.id_ed25519.pub
 
-# Check that every var is encrypted to its current recipients
+# Check that every var exists, is up to date and is encrypted to its current recipients
 clan vars check <machine>
 
 # Deploy a NixOS machine; uploads its machine key and vars, then activates
 clan machines update <machine>
 ```
+
+A command that has to decrypt runs under a root key: put `with-root-key --alone` in front of it.
+`clan vars generate` needs one for a generator that depends on a secret, such as a certificate on the key of its CA.
 
 Generated secrets are stored encrypted under `vars/`:
 
@@ -72,6 +78,20 @@ vars/
 ```
 
 On the host, sops-nix installs them under `/run/secrets/` during activation.
+
+### Where this flake is a folder of a larger repository
+
+There clan evaluates the flake at the top of the larger repository and stops with `attribute 'clanInternals' missing`, also with `--flake .` or a reference with `?dir=`.
+Name the folder with `path:` instead, in the folder itself:
+
+```bash
+clan vars check <machine> --flake "path:$PWD"
+with-root-key --alone clan vars generate <machine> --flake "path:$PWD"
+```
+
+- **Use a fresh clone.** `path:` copies the whole folder into the Nix store, ignored files included, and every account on the machine can read the store.
+- **Add the new files to git yourself**, those under `vars/` and `sops/`. clan neither adds nor commits them there, with or without `CLAN_NO_COMMIT`.
+- **Set `CLAN_DIR` where a command takes no `--flake`**, as `with-root-key` allows none for `clan vars upload`: `export CLAN_DIR="path:$PWD"`.
 
 ### Clan in a jj checkout
 

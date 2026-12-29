@@ -1,7 +1,7 @@
 status 1
 --- calls
 nix [--version]
-nix [flake] [--help]
+nix [config] [show] [experimental-features]
 nix [flake] [metadata] [.]
 nix [develop] [--accept-flake-config] [--command] [bash] [-c] [command -v age-keygen && command -v ssh-to-age && command -v sops && command -v just]
 --- stdout

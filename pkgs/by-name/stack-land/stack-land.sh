@@ -21,7 +21,8 @@ Assertions:
 
 These optional diagnostics do not authorize or perform landing and are not
 the queue's selected-head check gate or a prerequisite for authorization.
---dry-run is required; target fetching may update local fetch state.
+--dry-run is required. The target is fetched into a ref of this run alone,
+which is gone afterwards; FETCH_HEAD and the refs of the remote stay as they are.
 EOF
 }
 
@@ -94,10 +95,17 @@ command -v jq >/dev/null 2>&1 || fail 'jq is required'
 
 tip_sha="$(git rev-parse --verify "$tip^{commit}" 2>/dev/null)" || fail "stack tip is not a commit: $tip"
 
+# Fetches the target branch and nothing else, and prints its id.
+#
+# Other programs fetch in the same checkout, and each of them may write
+# FETCH_HEAD and the refs of a remote between two commands of this one. So the
+# id is read from a ref of this process's own, and neither of those is written.
 fetch_target_base() {
-  git fetch --quiet "$remote" "refs/heads/$target" ||
+  local ref=refs/stack-land/target-$$
+  git fetch --quiet --no-tags --no-write-fetch-head --refmap= "$remote" "+refs/heads/$target:$ref" ||
     fail "could not fetch target branch $remote/$target"
-  git rev-parse --verify 'FETCH_HEAD^{commit}'
+  git rev-parse --verify --quiet "$ref"
+  git update-ref -d "$ref"
 }
 
 assert_ancestry() {

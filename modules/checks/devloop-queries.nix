@@ -284,7 +284,7 @@
             errors=$(result fixture_errors all)
             [ "$(tail -n +2 "$errors" | wc -l)" -ge 4 ] &&
               ! tail -q -n +2 "$(result ci_attribute old)" "$(result ci_attribute recent)" |
-              grep -qF -f <(tail -n +2 "$errors")
+              grep -F -f <(tail -n +2 "$errors") >/dev/null
           '';
         }
         {

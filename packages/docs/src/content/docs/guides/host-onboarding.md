@@ -86,38 +86,29 @@ Use this for Apple Silicon Macs: stibnite, rosegold, argentum, and the next MacB
 
 Before starting, ensure you have:
 - macOS with admin access
-- Nix installed with flakes enabled (see Step 1)
+- Nix installed with flakes enabled (see Step 2)
 - Git access to this repository
 - Homebrew installed (for zerotier)
 
-### Step 1: Install Nix
-
-Use the Determinate Systems installer for reliable macOS support:
-
-```bash
-curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
-```
-
-After installation, restart your shell or source the profile:
-
-```bash
-exec $SHELL
-```
-
-Verify Nix installation:
-
-```bash
-nix --version
-```
-
-### Step 2: Clone and enter repository
+### Step 1: Clone the repository
 
 ```bash
 cd ~/projects  # Or your preferred directory for repositories
 git clone https://github.com/cameronraysmith/vanixiets
 cd vanixiets
+```
 
-# Allow direnv to activate the development shell
+### Step 2: Install Nix and enter the repository
+
+```bash
+bash scripts/bootstrap.sh
+```
+
+It leaves a Nix that is already there as it is.
+Say yes when it offers direnv, which activates the development shell; where Nix was there before, `bash scripts/bootstrap.sh --with-direnv` installs direnv.
+Open a new terminal in the repository afterwards:
+
+```bash
 direnv allow
 ```
 

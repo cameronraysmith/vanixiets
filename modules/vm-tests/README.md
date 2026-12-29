@@ -59,6 +59,7 @@ nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.mglru-off                    # Pyrite, kvm
 nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh-partition         # Pyrite, kvm
@@ -437,6 +438,14 @@ Its script took 25.36 s on Pyrite on 2026-11-24, and 21.64 s on 2026-12-02 with 
 What it establishes: the header of `modules/vm-tests/greptimedb-oom-order.nix`.
 The collector's own unit is not the third consumer, because its `MemoryMax` of 512M makes a consumer inside its cgroup die to the cgroup's own OOM first.
 The VM has no swap, unlike Magnetite's zram.
+
+### `mglru-off`
+
+`mglru-off`, a small test on Pyrite (`kvm`), runs two QEMU VMs.
+It establishes that `flake.modules.nixos.mglru-off` turns MGLRU off at a start, and at a switch without a restart.
+It also shows that MGLRU can be turned on again while the machine runs.
+Its script ran 19.6 s on Pyrite on 2026-12-29.
+Run it before merging a change to `nixos/mglru-off.nix` or a new kernel series for Magnetite.
 
 ### `tincr-mesh`
 

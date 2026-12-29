@@ -51,7 +51,6 @@ let
         (lib.fileset.unions [
           ../lib/renovate-rules.json
           ../../flake.nix
-          ../../scripts/bootstrap/nix-installer-version
           (versionFiles ../../modules)
           (versionFiles ../../pkgs)
           (versionFiles ../../kubernetes)

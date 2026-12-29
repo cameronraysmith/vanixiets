@@ -11,7 +11,7 @@ just rebuild-join [--no-restack] <join>
 The recipes run the apps as of `origin/main`, `nix run ".?rev=$(git rev-parse origin/main)#publish" -- …` (and `#rebuild-join`), because `nix run .#publish` evaluates the flake from the shared working tree, where another session's half-written uncommitted file can break evaluation.
 Run `jj git fetch` first when `origin/main` may be stale.
 
-`publish` refuses with `LANDS_IN_ORBIFOLD` where `origin` is `cameronraysmith/vanixiets`: that repository is written from `sciexp/orbifold`, so a change is made below `platform/vanixiets` there and proposed with `just commits propose`.
+`publish` refuses with `LANDS_IN_ORBIFOLD` where `origin` is `cameronraysmith/vanixiets` or `sciexp/vanixiets`: that repository is written from `sciexp/orbifold`, so a change is made below `platform/vanixiets` there and proposed with `just commits propose`.
 `--print-body` and `rebuild-join` work as before.
 
 With another `origin`, `publish` runs in the checkout, in this order:
@@ -81,6 +81,9 @@ gitleaks' own `git --staged` mode stops at the first warning git writes to stand
 So `secret_scan.py` reads git's diff itself and gives gitleaks plain files, each ending in a planted token.
 A missing token fails the scan, whether gitleaks skipped the file or the configuration silences the token's rule, unless `.gitleaks.toml` or gitleaks' defaults allow the file's path; such a file is named.
 A path pattern beginning with `^` allows nothing, because the scan puts a directory before each path.
+
+gitleaks' defaults allow lock files, images and some others by their names.
+The hook reads the added lines of such a file once more without its name, unless `.gitleaks.toml` itself allows the path.
 
 A false finding is allowed by `gitleaks:allow` on its line or by an entry in `.gitleaks.toml`.
 `.gitleaksignore` does not count here, on purpose, unlike in the flake's `gitleaks` check: a renamed file adds all its lines, so an old finding listed only there is reported again, and the remedy is the mark on its line.

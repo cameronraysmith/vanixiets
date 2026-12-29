@@ -1,7 +1,6 @@
-# renovate-preview run [true|false]: check a GitHub credential, then preview
-# Renovate's decisions on the working tree (local platform, summary table) or,
-# given anything but `true`, run it against the real repository after a typed
-# confirmation. renovate-preview summary <log>: the table of a Renovate JSON log.
+# renovate-preview run [--token-file FILE]: preview Renovate's decisions on the
+# working tree (local platform, summary table), without a login of the caller.
+# renovate-preview summary <log>: the table of a Renovate JSON log.
 {
   lib,
   path,
@@ -9,9 +8,6 @@
   writers,
   symlinkJoin,
   makeWrapper,
-  curl,
-  gh,
-  sops,
 }:
 let
   # Called by path: `renovate` in this scope is pkgs/by-name/renovate, which is
@@ -28,19 +24,12 @@ symlinkJoin {
   nativeBuildInputs = [ makeWrapper ];
   postBuild = ''
     wrapProgram $out/bin/renovate-preview \
-      --prefix PATH : ${
-        lib.makeBinPath [
-          curl
-          gh
-          renovate
-          sops
-        ]
-      }
+      --prefix PATH : ${lib.makeBinPath [ renovate ]}
   '';
-  # The summary needs none of the wrapped commands; its check builds this alone.
+  # The checks need no Renovate; they build this alone.
   passthru = { inherit unwrapped; };
   meta = {
-    description = "Check a GitHub credential and preview Renovate's decisions on the working tree";
+    description = "Preview Renovate's decisions on the working tree, without a login";
     license = lib.licenses.mit;
     mainProgram = "renovate-preview";
   };

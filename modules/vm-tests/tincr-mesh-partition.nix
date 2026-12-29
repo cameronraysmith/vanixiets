@@ -107,7 +107,7 @@ in
             with subtest("the mesh is up and both resolvers answer the zone"):
                 pyrite.wait_until_succeeds(f"ping -c1 -W2 {address['electrum']}", timeout=30)
                 electrum.wait_until_succeeds(f"ping -c1 -W2 {address['pyrite']}", timeout=30)
-                pyrite.wait_until_succeeds("tinc -n ${net} dump connections | grep -q '^electrum '", timeout=30)
+                pyrite.wait_until_succeeds("tinc -n ${net} dump connections | grep '^electrum ' >/dev/null", timeout=30)
                 # tincr drops a peer's first packet while it sets up that
                 # peer's key, so reach each resolver before the single dig.
                 for server in ("cinnabar", "magnetite"):

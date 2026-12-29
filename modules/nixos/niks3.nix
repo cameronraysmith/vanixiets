@@ -124,6 +124,11 @@ in
         # PostgreSQL for closure tracking and GC state
         database.createLocally = true;
 
+        # Counted from the last push, which a build that finds the result
+        # repeats. A system that has run for longer goes from the cache too,
+        # so a host that must fetch it again has to build it.
+        gc.olderThan = "336h"; # 14 days
+
         # API authentication token
         apiTokenFile = config.vanixiets.secrets.niks3-api-token.files."token".path;
 
