@@ -1,7 +1,7 @@
 # Renders ./instance.nix for a NixOS host, `vanixiets.rauthy.<name>`: unit,
 # user, directory, secrets, nginx, the nightly list of deletions and the
 # command `rauthy-<name>`.
-{ config, ... }:
+{ config, lib, ... }:
 let
   inherit (config.flake) modules;
   inherit (config.flake.lib) vars;
@@ -13,6 +13,16 @@ let
     smtp = "${unitOf name}-smtp";
     client = id: "${unitOf name}-client-${id}";
   };
+
+  # The file of a secret's generator.
+  fileOf =
+    secret:
+    {
+      never = "key";
+      regenerate = "secret";
+      enter = "password";
+    }
+    .${secret.replace};
 
   # Once an encryption key is committed its generator makes no other: the
   # database and every backup made under the key can be read only with it.
@@ -127,15 +137,6 @@ let
       deletedTag = name: "rauthy_deleted_${name}";
       helper = lib.getExe pkgs.rauthy-instance;
 
-      # The file of a secret's generator.
-      fileOf =
-        secret:
-        {
-          never = "key";
-          regenerate = "secret";
-          enter = "password";
-        }
-        .${secret.replace};
       credentialsOf =
         name: instance:
         lib.mapAttrsToList (
@@ -442,4 +443,26 @@ in
 {
   flake.modules.nixos.rauthy = module;
   flake.lib.rauthy = { inherit generatorScript secretRotation; };
+
+  # A secret declared but not committed evaluates all the same, and the server
+  # then does not start: nobody can sign in to any app.
+  fleetObligations.rauthySecrets = {
+    classes = [ "nixos" ];
+    failures =
+      machine: hostConfig:
+      lib.concatLists (
+        lib.mapAttrsToList (
+          name: instance:
+          lib.concatMap (
+            credential:
+            let
+              generator = "${unitOf name}-${credential}";
+              file = fileOf instance.secrets.${credential};
+            in
+            lib.optional (!vars.exists { inherit machine generator file; })
+              "${unitOf name} would not start: `${generator}` is not in the repository; `clan vars generate ${machine} --flake path:$PWD --no-regenerate --generator ${generator}` makes it, with a file of the root keys' public halves as SOPS_AGE_KEY_FILE"
+          ) (lib.attrNames instance.secrets)
+        ) (hostConfig.vanixiets.rauthy or { })
+      );
+  };
 }

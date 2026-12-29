@@ -9,6 +9,7 @@ made by name on first use: `browser.py run "ada.sign_in()"`.
 
 import builtins
 import json
+import os
 import re
 import sys
 import traceback
@@ -19,11 +20,12 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ISSUER = "https://auth.example.org/auth/v1"
 APP = "https://app.example.org"
+APPS_DOMAIN = os.environ.get("APPS_DOMAIN", "example.org")
 
 
 def at(client):
     """Where an app of web.py is."""
-    return f"https://{client}.example.org/{client}"
+    return f"https://{client}.{APPS_DOMAIN}/{client}"
 
 
 class Person:
@@ -330,7 +332,7 @@ class Person:
 
     def app_sign_out(self, client="app"):
         self.page.goto(f"{at(client)}/logout")
-        self.page.wait_for_url(f"https://{client}.example.org/bye")
+        self.page.wait_for_url(f"https://{client}.{APPS_DOMAIN}/bye")
 
     def signed_in_at(self, client):
         """Whether the app itself still has this browser signed in."""

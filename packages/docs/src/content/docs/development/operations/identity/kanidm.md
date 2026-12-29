@@ -148,6 +148,30 @@ Keep `idm_people_self_mail_write` empty; the deployment trusts administrator-mai
 To revoke the app's scope grant, run `nix develop -c kanidm group remove-members omnigent_users cameron --name idm_admin` and confirm with `group list-members`.
 This prevents a subsequent authorization grant; it does not revoke an already issued Omnigent session cookie or runner grant.
 
+### Gitea
+
+`gitea_users` admits a person to Gitea's sign-in, but does not create or link an account there.
+The forge's administrator creates the account, and its holder links it once:
+
+1. Add the person: `nix develop -c kanidm group add-members gitea_users <account> --name idm_admin`.
+2. The holder signs in to `https://git.scientistexperience.net` the way they did before, by GitHub or with a password.
+3. There they open Settings > Security and choose `kanidm` under Link Account, which leads through Kanidm.
+4. From then on the card "Gitea" signs them in.
+
+A person who comes from Kanidm without a link sees Gitea's page "Link Account".
+Signing in there with the Gitea password links the two as well.
+Tokens, SSH keys and webhooks do not depend on any of this.
+
+To remove the GitHub source, every holder of a link to it removes that link in Settings > Security.
+Then a change takes the GitHub part out of `modules/nixos/gitea.nix`, and once it is deployed, `gitea admin auth delete --id <number>` on magnetite deletes the source, whose number `gitea admin auth list` shows.
+Gitea refuses the deletion while an account is still linked.
+
+### Cards that only lead to a service
+
+nixbot, the merge queue and ntfy have cards on `https://accounts.scientistexperience.net/ui/apps` too, for the members of `perses_users`.
+Their sign-in is their own and Kanidm takes no part in it: each card is a public OAuth2 client that no program uses (`linkCard` in `modules/nixos/kanidm.nix`).
+The merge queue and ntfy answer only members of the mesh, so outside it those cards end at a refusal or at no page.
+
 ### App tile and login verification
 
 Ask the person to open `https://accounts.scientistexperience.net/ui/apps` after the group grant.

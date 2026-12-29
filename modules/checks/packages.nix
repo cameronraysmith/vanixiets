@@ -155,6 +155,10 @@
             package-ic-wasm-bin.class = "small";
             package-icp-cli-bin.class = "small";
             package-impressive.class = "small";
+            package-ironstar-instance = {
+              class = "medium";
+              measured = false;
+            };
             package-justfile-reference.class = "small";
             package-join-effect-secrets.class = "small";
             package-k3d-cluster-config.class = "small";

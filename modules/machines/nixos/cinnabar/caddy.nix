@@ -146,9 +146,12 @@ in
         "net.ipv4.ip_nonlocal_bind" = 1;
       };
 
-      # only allow https on the mesh interfaces
+      # Over plain http Caddy only sends a reader on to https, for each site.
       networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
-        allowedTCPPorts = [ 443 ];
+        allowedTCPPorts = [
+          80
+          443
+        ];
       });
     };
 }

@@ -304,6 +304,15 @@ Stakeholders:
   - One success time for the whole run. A refused copy of one service would read as no good backup at all.
   - Grouping retention by paths, so that snapshots with and without Rauthy are thinned separately. The copy's file name changes every night, so each snapshot would be a group of its own and none would ever be removed.
 
+### D19: ironstar's copy takes its tables along
+- **Choice**: each `vanixiets.ironstar.<name>` is an entry of `ownCopiesOf` (D18), `ironstar-<name>`, except one with `madeUpData`, a trial copy whose loss costs nothing. The newest copy of the database, once SQLite's own check finds it whole, goes into the encrypted file together with the folder `tables` beside it.
+- **Rationale**:
+  - The table of a run cannot be made again exactly, and the database names tables that it does not hold. `ironstar-<name>-copy.service` makes both, so they belong together (D6 of `add-ironstar-service`).
+  - `tables` is judged like Rauthy's list of deletions: the unit gives the folder a new time every night, so one that is missing or more than 24 h old means that the unit did not end well. The copy of the database is uploaded all the same, because what people wrote is in it, and the run fails.
+  - The check is ordered after the copy's unit. A copy that is still being made at 02:30 UTC is waited for instead of refused as a day old.
+- **Size**: an encrypted file is new to restic every night, so the bucket holds the tables up to 17 times. At a few megabytes that costs nothing. Before they reach a gigabyte they need a road of their own, on which restic sees what did not change.
+- **Restore**: as in D18. The unpacked folder has the database and `tables` side by side, as `ironstar-<name> restore` expects them.
+
 ## Risks / Trade-offs
 
 - [Risk] Both root keys and the recovery key are lost, or a replaced root key is discarded too early → the copies made for them alone cannot be opened. Mitigation: three keys in different places; the runbook says how long to keep a replaced one, and at each drill a copy is opened once with each of the three.
@@ -322,7 +331,7 @@ Stakeholders:
   - After that: at worst the last copy of the month before.
   - None is left after four to five months of refusals.
   - Kanidm deletes old online backups only after it has written a new one, so while it writes none, its last ones also stay on magnetite's disk.
-- [Trade-off] Only PostgreSQL, Kanidm and Rauthy are covered. gitea's repositories and synapse's media are not (open question 1) → Accepted per scope; the restic job's `paths` is where they would be added.
+- [Trade-off] Only PostgreSQL, Kanidm, Rauthy and ironstar are covered. gitea's repositories and synapse's media are not (open question 1) → Accepted per scope; the restic job's `paths` is where they would be added.
 - [Trade-off] A local `.prev` dump doubles the dataset's use to ~3 GB → accepted for a fast local restore of yesterday; bounded by the quota.
 
 ## Migration Plan

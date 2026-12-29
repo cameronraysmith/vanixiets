@@ -54,6 +54,7 @@ nix build .#vmTests.x86_64-linux.caddy-root-from-vars         # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.ntfy-restart                 # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.gitea-mq-reach               # Pyrite or Magnetite, uid-range
+nix build .#vmTests.x86_64-linux.gitea-sign-in                # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.zerotier-control-port        # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
@@ -163,7 +164,7 @@ What the test does not show is listed in D13 of `openspec/changes/add-rauthy-sig
 What it establishes: the header of `modules/vm-tests/rauthy.nix`.
 
 `rauthy-mesh`, a medium test beside it, covers an instance at a name with reach `mesh`, as magnetite's is; its header says what it establishes.
-Run it before merging a change to the virtual hosts in `services/rauthy/nixos.nix` or to `nixos/web-reach.nix`.
+Run it before merging a change to the virtual hosts in `services/rauthy/nixos.nix`, to `nixos/web-reach.nix`, or to `machines/nixos/magnetite/ironstar-stage-address.nix`, through which an app stands behind cinnabar's Caddy.
 
 `rauthy-<name> link`, `restore` and `forbid-passwords` each write a line under `rauthy_used_<name>` and send a mail to the account's owner or the administrators, after a restore to those from before it too.
 `link` for an account without a valid link leaves no line.
@@ -181,7 +182,8 @@ It establishes that:
 - a copy whose list is missing or old is uploaded all the same;
 - no name of an account can be read in the snapshot without the key;
 - a bad copy, and a list that is missing or old, each fail the run with the server's name and stop only that server's recorded time;
-- the restored server has its former account, signing keys and list of deletions.
+- the restored server has its former account, signing keys and list of deletions;
+- the same run takes files that stand in for ironstar's copy and tables, waits for a copy that is being made, and fails for it alone when the tables are old.
 
 The uploaded copy opens with each of three keys and not with a machine's.
 These are throwaway keys, two of the YubiKey root keys' kind in software, so the test does not establish that the real ones open a copy.
@@ -393,6 +395,25 @@ It establishes that:
 The requests that must get the refusal also go to three weakened copies of it, and the test fails unless they get through there.
 Run it before merging a change to `nixos/gitea-mq.nix` or `nixos/web-reach.nix`, or a new gitea-mq.
 It reaches no GitHub, so it establishes nothing about real deliveries.
+
+### `gitea-sign-in`
+
+`gitea-sign-in`, a medium test not yet measured as a class, runs Gitea and Kanidm as `flake.modules.nixos.gitea` and `flake.modules.nixos.kanidm` configure them in one systemd-nspawn container, with a real browser.
+It establishes that:
+- a person reaches an account through Kanidm only after linking the two while signed in;
+- the card on Kanidm's page of applications ends signed in to that account;
+- a person outside `gitea_users` is refused by Kanidm, and a member without a Gitea account gets none;
+- a token and an SSH key made before the source was added go on working, also while Kanidm is down;
+- a new client secret takes effect at a restart of both services;
+- the secret is absent from every process's arguments and from the journal;
+- the GitHub source can be deleted once no account is linked to it;
+- a member of all groups sees exactly the expected cards, and a person outside them none;
+- the Matrix logo is black on Kanidm's light page and white on its dark one;
+- the client behind a link card gives only a code for its own address, after asking.
+
+Run it before merging a change to `nixos/gitea.nix` or `nixos/kanidm.nix`, or a new Gitea or Kanidm.
+The test signs in with the account's password instead of GitHub, and the container makes the secrets itself.
+It therefore establishes nothing about GitHub, passkeys, public certificates or how the secrets reach the host.
 
 ### `alert-rule-sql`
 

@@ -1,6 +1,7 @@
 # The organisation's sign-in server `main` on magnetite. It takes any number of
 # accounts; registration is closed, so an administrator adds each person after
-# the first. It has no mail and no apps.
+# the first. It has no mail. Its apps are registered beside each app's address,
+# and each has an entry in the rotation registry below.
 #
 # The name is the final one, because passkeys and every app's trust hang on it.
 # Who may reach it is decided by its entry in flake.fleet.webServices, which can
@@ -18,8 +19,11 @@ in
     vanixiets.rauthy.main = {
       domain = "auth.scientistexperience.net";
       administrator = email;
+      administratorId = "5Tz5sASH7Rk4vs0FmvAYA0hF";
     };
   };
 
-  flake.secretRotation.secrets = rauthy.secretRotation lib "main" { };
+  flake.secretRotation.secrets = rauthy.secretRotation lib "main" {
+    confidentialClients = [ "ironstar-stage" ];
+  };
 }
