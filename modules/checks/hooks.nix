@@ -135,6 +135,8 @@ in
             "ask nix run .#fleet-repair -- cinnabar HEAD"
             "ask nix-stock --accept-flake-config run .#clan-update-ask -- magnetite"
             "ask fleet-repair cinnabar HEAD"
+            "ask ./scripts/host-update-ask.sh magnetite"
+            "ask bash scripts/host-update-ask.sh magnetite"
             "ask result/bin/fleet-repair cinnabar HEAD"
             "allow just host darwin stibnite --dry"
             "allow just --list host"

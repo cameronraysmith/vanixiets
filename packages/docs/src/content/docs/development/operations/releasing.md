@@ -105,8 +105,12 @@ Releases are a rule about servers. These still follow every merge to `main`:
 - the documentation site;
 - the package releases, with their version tags and notes.
 
-No Mac follows releases, so the servers that `just release` names are all the machines that take one.
-Deploy the Macs as before, with `just activate` or `just host update-ask <host>`.
+Only the servers that `just release` names take a release by themselves; a Mac waits for you.
+
+- `just host update-ask <host>` brings another Mac to the signed release.
+- `just activate --main`, on the Mac itself and in orbifold's `platform/vanixiets`, runs what is not released yet.
+
+Do not activate from the public repository's `main`: robots merge there before anybody has judged a commit.
 
 ### A change two servers must agree on
 
@@ -319,8 +323,8 @@ Use this when the fleet deployer cannot do it: to install a machine key, or when
 3. Read the difference it prints, and answer `y`. Anything else changes nothing.
 4. Give the PIN and one touch. If it asks for a second touch, stop with Ctrl-C.
 
-It always deploys the newest `main`, released or not. It cannot go back to an older commit.
-If that commit is not released yet, the server refuses releases with `backward` until you release that commit or a newer one.
+It always deploys the newest signed release. It deploys no commit that is not released, and no older release.
+If the newest commit on `deploy` is not signed by a release key, it stops before it changes anything.
 It holds the server only while it runs.
 If an older deploy has not finished, it gives way and prints what to check.
 
@@ -336,7 +340,7 @@ In short:
 
 If you see `machine-key` afterwards, step 1 did not reach the server. Run `just host update-ask <server>` with a root key.
 
-Do not run `just host update-ask` on that server between steps 1 and 2: it installs the key `main` holds, which is still the old one.
+Do not run `just host update-ask` on that server between steps 1 and 3: it installs the key the release holds, which is still the old one.
 
 ## Change the release keys
 
@@ -358,7 +362,8 @@ Add the line from the `.pub` file to the list, merge, and release with an old ke
 **One security key is lost.** Remove its key as above, signing with the other one. Then add a new one.
 
 **Both are lost.** Make a new key, put it in the list in place of the old ones and merge.
-Then run `just host update-ask` for pyrite, cinnabar and magnetite with a root key. From then on the new key releases.
+Release that commit with the new key; the servers refuse it, because they do not know the key.
+Then fetch, and run `just host update-ask` for pyrite, cinnabar and magnetite with a root key. From then on the new key releases.
 
 A release signed with a key a server does not know yet is refused there and does no harm. The next one signed with a known key brings the server on.
 

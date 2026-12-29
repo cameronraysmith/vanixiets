@@ -647,7 +647,7 @@ REFUSAL_HINTS = {
     "unproposed": "It judges again every 5 minutes, after comin's next fetch. If it goes on, see whether the commit was built and proposed, and release one that was.",
     "other-files": "No later run accepts it. Find out how that release was made before you sign another; the next release replaces it.",
     "needs-push": "Push-deploy it (just host update-ask {host}), which attributes a commit to it; it then converges.",
-    "machine-key": "If its key was replaced on purpose, `just host update-ask {host}` with a root key installs the one main names; "
+    "machine-key": "If its key was replaced on purpose, `just host update-ask {host}` with a root key installs the one the release names; "
                    "otherwise find who changed {key_json}. A deploy by the fleet deployer refuses it too.",
     "machine-key-unknown": "Run `age-keygen -y {key_file} >/dev/null` as root on {host}, and read {key_json} on main.",
     "nixbot-busy": "It converges once nixbot has no build pending or running.",

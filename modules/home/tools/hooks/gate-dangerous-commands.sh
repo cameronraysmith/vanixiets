@@ -354,7 +354,7 @@ fi
 if [ -z "$REASON" ]; then
   if cmd_match 'just\s([^;&|]*\s)?(host|host::)\s*(update-ask|repair)(\s|$)' \
     || cmd_match 'nix(-stock)?\s([^;&|]*\s)?run\s[^;&|]*#(clan-update-ask|fleet-repair)\b' \
-    || cmd_match '(\S*/)?(clan-update-ask|fleet-repair)(\s|$)'; then
+    || cmd_match '(bash\s+)?(\S*/)?(clan-update-ask|fleet-repair|host-update-ask\.sh)(\s|$)'; then
     REASON="a deploy by hand is the person's to run"
   fi
 fi

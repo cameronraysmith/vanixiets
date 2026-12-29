@@ -46,12 +46,22 @@ A person's own `just host update-ask <host>` holds the host too, with the sessio
 It gives way to an older unfinished deploy as well, and then prints how to tell whether that deploy is dead. For a deploy through the fleet deployer it also prints the command that releases its hold as root on the host, and what follows from running it. For another hand deploy it prints that command only once that deploy's system was activated, to be run when that deploy is known to have ended.
 Only an account holding a root key can run the update, because it uploads the host's stored machine key, which only the root keys and the recovery key open; the fleet deployer opens no machine key and uploads nothing.
 
-It runs `with-root-key --alone clan machines update <host>` from a clean clone of `main` as it has just fetched it from the source setting's repository (`modules/lib/_fleet-source.nix`) with your own git credentials, for cinnabar, magnetite, pyrite, argentum and rosegold, and asks for the key's PIN and one touch.
-It stops before building anything where no root identity is available, as in an agent's session elsewhere, and where the fetch fails, since the local `origin/main` may be older and hold an earlier machine key.
-It refuses a `main` that does not descend from the floor in `modules/lib/secret-rotation/_activation-floor.nix`, the one `vanixiets-activate --rev` has, and refuses to update when the clone is no longer the fetched commit unchanged.
-The recipe also runs the program of the `main` it fetches: the local `origin/main` selects only the program that fetches it, and one from before that option refuses it.
-A checkout whose working tree predates `--from-main` still has the old recipe, which runs the program of its local `origin/main` directly; when that `origin/main` predates the fetch too, the deploy gets neither the fetch nor the floor and nothing says so.
-The protection starts at the first checkout whose working tree has the recipe with `--from-main`.
+It serves cinnabar, magnetite, pyrite, argentum and rosegold.
+Run it from orbifold's `platform/vanixiets`; in a clone of the public repository it refuses, because nobody has judged that `origin/main`.
+It fetches the newest signed release from the branch `deploy` of the source setting's repository (`modules/lib/_fleet-source.nix`), with your own git credentials.
+From a clean clone at that release it runs `with-root-key --alone clan machines update <host>`, and asks for the key's PIN and one touch.
+Before your yes it names the commit and the time it was signed. If that is older than you expect, answer no: an earlier release passes the check too.
+
+It stops before building anything where no root identity is available, as in an agent's session elsewhere.
+It also stops where the fetch fails: nothing local is deployed instead.
+It refuses when no release key signed the newest commit of `deploy`.
+It also refuses when that commit does not hold the files of the commit of `main` it names.
+It refuses a release that does not descend from the floor in `modules/lib/secret-rotation/_activation-floor.nix`, the one `vanixiets-activate --rev` has.
+It also refuses to update when the clone is no longer the fetched commit unchanged.
+
+The recipe also runs the program of the release: the local `origin/main` selects only the program that fetches and checks the release.
+A release from before this rule has a program that takes `main`; it is not run, and the command asks for a newer release.
+A checkout whose working tree and `origin/main` are both older than this rule still deploys `main`: fetch and update it first.
 The fetches leave the checkout's refs as they are.
 
 A Mac whose configuration has a `launchd.user.agents` entry activates only while its primary user is logged in at its desktop, because nix-darwin loads those agents in that user's desktop session and otherwise aborts the activation partway; `update-ask` refuses such a Mac before building or holding it, and nix-darwin PR [#1759](https://github.com/nix-darwin/nix-darwin/pull/1759) would remove the condition.

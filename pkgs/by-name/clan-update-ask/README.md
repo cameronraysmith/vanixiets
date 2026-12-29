@@ -1,6 +1,7 @@
 # clan-update-ask
 
-`just host update-ask <host>` deploys the `main` of the source setting's repository (`modules/lib/_fleet-source.nix`), as fetched when the command runs, to one host by hand under a root key, and uploads the host's stored machine key.
+`just host update-ask <host>` deploys the newest signed release to one host by hand under a root key, and uploads the host's stored machine key.
+The release is the newest commit of the branch `deploy` in the source setting's repository (`modules/lib/_fleet-source.nix`), fetched when the command runs.
 [Deploy delegation](../../../packages/docs/src/content/docs/development/operations/deploy-delegation.md) describes the hold it writes.
 
 The hold lasts while the command runs: it is written before the wait below and released when the update ends, whether that activated or not.
@@ -28,5 +29,19 @@ No option skips the wait; to end the watcher on purpose, run the command the mes
 After that nothing returns the host to its previous system, and a return already under way may stop partway, so read what the host runs (`readlink -f /run/current-system`) first.
 When the watcher's state cannot be read, the message says so and gives no command.
 
-A checkout whose working tree predates `--from-main` still has the old recipe, which runs the program of its local `origin/main` directly; when that `origin/main` predates the fetch too, the deploy gets neither the fetch nor the floor and nothing says so.
-The protection starts at the first checkout whose working tree has the recipe with `--from-main`.
+## What it deploys, and whose program runs
+
+It deploys a signed release and never `main`.
+The newest commit of `deploy` must be signed by a release key; the check and the list of keys are those of the servers.
+A server passes by an unsigned commit there and keeps its release, while this command stops and names the commit.
+The commit must also hold the files of the one commit of `main` that it names.
+The hold names that commit of `main`, as a server's own record does.
+
+The recipe calls `scripts/host-update-ask.sh`, which starts the program of the checkout's `origin/main`. In a clone of the public repository it refuses, because nobody has judged that commit. It knows such a clone by the flake at its top. That program checks the release and then runs the release's own program with `--released`, which checks it again and deploys.
+An older recipe says `--from-main`. The program takes that word too and hands over in the same way.
+
+**While the release is older than this rule**, its program takes `main`. It refuses `--released`, so nothing is deployed, and the message asks for a newer release. Sign one with `just release` and run the command again.
+
+A checkout whose `origin/main` is older than this rule still deploys `main` when its recipe is as old. Fetch, and update the working tree, before you use it.
+
+To run something on a Mac that is not released, activate it there: `just activate --main` in orbifold's `platform/vanixiets`.
