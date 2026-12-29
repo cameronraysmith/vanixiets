@@ -31,6 +31,7 @@ let
     "lib/_plugin-groups.nix" = "values for flake.lib, which three packages read too";
     "lib/_fleet-source.nix" = "values for flake.lib, which a package reads too";
     "lib/secret-rotation/_activation-floor.nix" = "a value that two packages read";
+    "terranix/_secret.nix" = "a function that four terranix modules share; to become a module";
   };
 
   skippedIn =

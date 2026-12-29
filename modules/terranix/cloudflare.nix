@@ -6,23 +6,14 @@
       lib,
       ...
     }:
+    let
+      secret = import ./_secret.nix { inherit lib pkgs; };
+    in
     {
       # Required provider
       terraform.required_providers.cloudflare.source = "cloudflare/cloudflare";
 
-      # Fetch Cloudflare API token from clan secrets
-      data.external.cloudflare-api-token = {
-        program = [
-          (lib.getExe (
-            pkgs.writeShellApplication {
-              name = "get-cloudflare-secret";
-              text = ''
-                jq -n --arg secret "$(clan secrets get cloudflare-api-token)" '{"secret":$secret}'
-              '';
-            }
-          ))
-        ];
-      };
+      data.external.cloudflare-api-token = secret.source "cloudflare-api-token";
 
       # Configure provider
       provider.cloudflare.api_token = config.data.external.cloudflare-api-token "result.secret";
