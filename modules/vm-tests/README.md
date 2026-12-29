@@ -163,7 +163,7 @@ What the test does not show is listed in D13 of `openspec/changes/add-rauthy-sig
 What it establishes: the header of `modules/vm-tests/rauthy.nix`.
 
 `rauthy-mesh`, a medium test beside it, covers an instance at a name with reach `mesh`, as magnetite's is; its header says what it establishes.
-Run it before merging a change to the virtual hosts in `services/rauthy/nixos.nix` or to `nixos/web-reach.nix`.
+Run it before merging a change to the virtual hosts in `services/rauthy/nixos.nix`, to `nixos/web-reach.nix`, or to `machines/nixos/magnetite/ironstar-stage-address.nix`, through which an app stands behind cinnabar's Caddy.
 
 `rauthy-<name> link`, `restore` and `forbid-passwords` each write a line under `rauthy_used_<name>` and send a mail to the account's owner or the administrators, after a restore to those from before it too.
 `link` for an account without a valid link leaves no line.

@@ -2,8 +2,8 @@
 
 modules/vm-tests/matrix-public-paths.nix uses the provider too.
 
-web.py app <port> <issuer> <secrets directory>
-    The app <client> is at https://<client>.example.org.
+web.py app <port> <issuer> <secrets directory> [<domain>]
+    The app <client> is at https://<client>.<domain>, by default example.org.
     /<client>/login?…     sends the browser to the issuer, with the query's
                           parameters added; `hold=1` keeps the code unredeemed
     /<client>/callback    redeems the code, checks signature, issuer, audience
@@ -15,6 +15,7 @@ web.py app <port> <issuer> <secrets directory>
                           whether <client> takes an ID token for its own
     /<client>/backchannel-logout
                           ends the session the server's signed message names
+    /<client>/seen        the headers the app received
     /<client>/logout      sends the browser to the issuer's sign-out
     /verify?token=…       checks an earlier ID token against today's keys
 web.py provider <port> <issuer>
@@ -64,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(500, {"error": repr(error)})
 
 
-def app(issuer, directory):
+def app(issuer, directory, domain="example.org"):
     pending = {}
     signed_in = {}
     # The sessions of each app: {(client, sid): sub}.
@@ -104,7 +105,7 @@ def app(issuer, directory):
                 claims = verify(query["token"], options={"verify_aud": False, "verify_exp": False})
                 return self.answer(200, claims)
             client, action = path
-            origin = f"https://{client}.example.org"
+            origin = f"https://{client}.{domain}"
             redirect = f"{origin}/{client}/callback"
             if action == "login":
                 hold = query.pop("hold", None)
@@ -144,6 +145,8 @@ def app(issuer, directory):
                 cookies = http.cookies.SimpleCookie(self.headers.get("Cookie", ""))
                 person = live.get((client, cookies["session"].value)) if "session" in cookies else None
                 return self.answer(200 if person else 401, {"sub": person})
+            if action == "seen":
+                return self.answer(200, {name.lower(): value for name, value in self.headers.items()})
             if action == "accept":
                 try:
                     verify(query["token"], audience=client)

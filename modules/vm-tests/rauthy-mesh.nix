@@ -4,12 +4,18 @@
 # public network; VLAN 2 stands in for the tincr mesh with addresses from its
 # real prefix.
 #
-# It does not establish: tincr itself, which vmTests.x86_64-linux.tincr-mesh
+# An app, a stand-in for ironstar, stands where ironstar's stage does: on the sign-in server's host, behind Caddy on another member, at a name
+# of the private zone and so of another site for the browser. The member signs in
+# to it, it sees the member's address and https, only that Caddy reaches it, and
+# signing out at Rauthy ends the session there, by a message that goes through
+# Caddy under its private root.
+#
+# It does not establish: ironstar itself; tincr itself, which vmTests.x86_64-linux.tincr-mesh
 # covers; a public certificate; how a Mac or a phone resolves the name; or what
 # Rauthy does beyond a sign-in, which vmTests.x86_64-linux.rauthy covers.
 { config, self, ... }:
 let
-  inherit (config.flake.lib) mesh webReach;
+  inherit (config.flake.lib) books mesh webReach;
   meshAddressOf = mesh.addressOf mesh.instance;
   meshInterface = name: {
     virtualisation.vlans = [
@@ -38,10 +44,22 @@ in
       # For a browser the same site as `name`.
       sibling = "pages.example.org";
       unit = "rauthy-main";
+      app = "ironstar.${books.zone}";
+      appPort = 8001;
+      python = pkgs.python3.withPackages (packages: [
+        packages.cryptography
+        packages.pyjwt
+      ]);
       secrets = pkgs.runCommand "rauthy-mesh-secrets" { nativeBuildInputs = [ pkgs.openssl ]; } ''
         mkdir $out
         openssl rand -base64 32 | tr -d '\n' > $out/encryption-1
         openssl rand -hex 32 | tr -d '\n' > $out/cluster
+        openssl rand -hex 32 | tr -d '\n' > $out/client-ironstar
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+          -subj "/CN=private root" -addext basicConstraints=critical,CA:TRUE \
+          -addext keyUsage=critical,keyCertSign,cRLSign -keyout $out/root.key -out $out/root.crt
+        # It takes the place of the fleet's root, which the module gives Rauthy.
+        printf 'HTTP_CUST_ROOT_CA_BUNDLE="%s"\n' "$(cat $out/root.crt)" > $out/environment
       '';
       browserPython = pkgs.python3.withPackages (packages: [ packages.playwright ]);
       chromium = pkgs.playwright-driver.browsers.override {
@@ -57,7 +75,7 @@ in
         rauthy-mesh = {
           class = "medium";
           measured = false;
-          reason = "three containers; a browser registers a passkey and signs in, and the server starts twice";
+          reason = "four containers; a browser registers a passkey and signs in twice, and the server starts twice";
         };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
@@ -73,18 +91,49 @@ in
             imports = [
               self.modules.nixos.base-web-reach
               self.modules.nixos.rauthy
+              self.modules.nixos.books
+              self.modules.nixos.ironstar-stage-address
               (meshInterface "server")
+              # What the address's module reads of ironstar's.
+              { options.vanixiets.ironstar = lib.mkOption { type = lib.types.anything; }; }
             ];
+            vanixiets.ironstar.stage = {
+              port = appPort;
+              signIn = {
+                domain = app;
+                client = "ironstar";
+              };
+              registration = {
+                redirect_uris = [ "https://${app}/ironstar/callback" ];
+                backchannel_logout_uri = "https://${app}/ironstar/backchannel-logout";
+                client_uri = "https://${app}";
+                force_mfa = true;
+              };
+            };
+            systemd.services.app = {
+              wantedBy = [ "multi-user.target" ];
+              environment.SSL_CERT_FILE = "/var/lib/acme/.minica/cert.pem";
+              script = "exec ${lib.getExe python} ${./rauthy/web.py} app ${toString appPort} https://${name}/auth/v1 ${secrets} ${books.zone}";
+            };
+            networking.hosts = {
+              ${meshAddressOf "server"} = [ name ];
+              ${meshAddressOf "cinnabar"} = [ app ];
+            };
+            networking.firewall.interfaces.eth2.allowedTCPPorts = [ books.port ];
             system.stateVersion = lib.trivial.release;
             vanixiets.webReach.meshOnly.${name} = [ ];
             vanixiets.rauthy.main = {
               domain = name;
               administrator = "root@example.org";
             };
-            systemd.services.${unit}.serviceConfig.LoadCredential = lib.mkOverride 90 [
-              "encryption-1:${secrets}/encryption-1"
-              "cluster:${secrets}/cluster"
-            ];
+            systemd.services.${unit}.serviceConfig = {
+              EnvironmentFile = [ "${secrets}/environment" ];
+              LoadCredential = lib.mkOverride 90 [
+                "encryption-1:${secrets}/encryption-1"
+                "cluster:${secrets}/cluster"
+                "client-ironstar:${secrets}/client-ironstar"
+              ];
+            };
             # Unreachable, so nginx keeps the certificate of the local authority.
             security.acme = {
               acceptTerms = true;
@@ -128,13 +177,43 @@ in
             # Started once the authority is in its store.
             systemd.services.browser = {
               environment.HOME = "/root";
+              environment.APPS_DOMAIN = books.zone;
               script = ''
                 exec ${lib.getExe browserPython} ${./rauthy/browser.py} serve \
                   "$(echo ${chromium}/chromium_headless_shell-*/*/chrome-headless-shell)" \
                   --no-sandbox --disable-gpu --disable-dev-shm-usage \
-                  "--host-resolver-rules=MAP ${name} [${meshAddressOf "server"}], MAP ${sibling} [${meshAddressOf "server"}]"
+                  "--host-resolver-rules=MAP ${name} [${meshAddressOf "server"}], MAP ${sibling} [${meshAddressOf "server"}], MAP ${app} [${meshAddressOf "cinnabar"}]"
               '';
             };
+          };
+
+          containers.cinnabar = {
+            imports = [ (meshInterface "cinnabar") ];
+            system.stateVersion = lib.trivial.release;
+            boot.kernel.sysctl."net.ipv6.ip_nonlocal_bind" = 1;
+            services.caddy = {
+              enable = true;
+              globalConfig = ''
+                pki {
+                  ca local {
+                    root {
+                      cert ${secrets}/root.crt
+                      key ${secrets}/root.key
+                    }
+                  }
+                }
+              '';
+              virtualHosts.${app} = {
+                listenAddresses = [ (meshAddressOf "cinnabar") ];
+                extraConfig = ''
+                  tls internal
+                  reverse_proxy [${meshAddressOf "server"}]:${toString books.port} {
+                    flush_interval -1
+                  }
+                '';
+              };
+            };
+            networking.firewall.allowedTCPPorts = [ 443 ];
           };
 
           containers.outsider = {
@@ -150,6 +229,7 @@ in
               import json
               import re
               import shlex
+              import time
               from typing import Any
 
               NAME = "${name}"
@@ -160,6 +240,9 @@ in
               ]
               OVERLAY = "[${meshAddressOf "server"}]"
               MEMBER = "${meshAddressOf "member"}"
+              APP = "${app}"
+              FRONT = "[${meshAddressOf "cinnabar"}]"
+              BEHIND = ${toString books.port}
 
 
               def ask(node: Any, address: str, url: str, options: str = "") -> tuple[str, str]:
@@ -267,6 +350,7 @@ in
                       f"cat > /tmp/ca.pem <<'EOF'\n{authority}\nEOF",
                       "mkdir -p /root/.pki/nssdb && certutil -d sql:/root/.pki/nssdb -N --empty-password",
                       "certutil -d sql:/root/.pki/nssdb -A -t C,, -n test -i /tmp/ca.pem",
+                      "certutil -d sql:/root/.pki/nssdb -A -t C,, -n private -i ${secrets}/root.crt",
                       "systemctl start browser",
                   )
                   member.wait_for_open_port(7000)
@@ -293,6 +377,47 @@ in
                   assert own == [401, True] and browse(keys) == before_rotation, own
                   assert browse("root.api('POST', '/oidc/rotate_jwk')")[0] == 200
                   assert browse(keys) != before_rotation, "the control made no new keys"
+
+              with subtest("the member signs in to an app of another site, behind another member's Caddy"):
+                  cinnabar.wait_for_unit("caddy.service")
+                  server.wait_for_open_port(${toString appPort})
+                  assert not browse("root.signed_in_at('ironstar')")
+                  shown = browse("root.app('ironstar', press=None)")
+                  assert shown["claims"]["email"] == "root@example.org", shown
+                  assert shown["claims"]["amr"] == ["mfa"], shown
+                  assert browse("root.signed_in_at('ironstar')")
+                  cookies = browse("[[cookie['name'], cookie['domain']] for cookie in root.context.cookies()]")
+                  assert {domain for _, domain in cookies} == {NAME, APP}, cookies
+
+              with subtest("the app sees the member's own address and https, whatever the member claims"):
+                  claims = " ".join(
+                      f"-H '{claim}'"
+                      for claim in ("X-Forwarded-For: 192.0.2.9", "X-Forwarded-Proto: http", "Forwarded: for=192.0.2.9")
+                  )
+                  reach = f"--cacert ${secrets}/root.crt --resolve '{APP}:443:{FRONT}'"
+                  got = json.loads(member.succeed(f"curl -sSf {reach} {claims} https://{APP}/ironstar/seen"))
+                  assert ipaddress.ip_address(got["x-forwarded-for"]) == ipaddress.ip_address(MEMBER), got
+                  assert got["x-forwarded-proto"] == "https" and got["host"] == APP and "forwarded" not in got, got
+
+              with subtest("nobody but Caddy reaches the app past it"):
+                  past = f"curl -s -o /dev/null --max-time 5 -w '%{{http_code}}' -H 'Host: {APP}' -H 'X-Forwarded-For: ${meshAddressOf "cinnabar"}'"
+                  path = f":{BEHIND}/ironstar/seen"
+                  assert cinnabar.succeed(f"{past} 'http://{OVERLAY}{path}'") == "200"
+                  assert member.succeed(f"{past} 'http://{OVERLAY}{path}'") == "403"
+                  for address in PUBLIC:
+                      assert outsider.execute(f"{past} 'http://{address}{path}'")[1] == "000", address
+                  for address in ("${containers.cinnabar.networking.primaryIPAddress}", "[${containers.cinnabar.networking.primaryIPv6Address}]"):
+                      asked = f"curl -sk -o /dev/null --max-time 5 -w '%{{http_code}}' --resolve '{APP}:443:{address}' https://{APP}/"
+                      assert outsider.execute(asked)[1] == "000", address
+
+              with subtest("signing out at Rauthy ends the session in the app"):
+                  browse("root.sign_out()")
+                  for _ in range(20):
+                      if not browse("root.signed_in_at('ironstar')"):
+                          break
+                      time.sleep(0.5)
+                  else:
+                      raise Exception("the app still has the member signed in")
 
               with subtest("on port 80 an outsider gets the ACME challenge, and for every other path one answer that names none"):
                   server.succeed(

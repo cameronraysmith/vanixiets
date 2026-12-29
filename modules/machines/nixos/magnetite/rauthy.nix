@@ -18,6 +18,7 @@ in
     vanixiets.rauthy.main = {
       domain = "auth.scientistexperience.net";
       administrator = email;
+      administratorId = "5Tz5sASH7Rk4vs0FmvAYA0hF";
     };
   };
 
