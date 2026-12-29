@@ -10,5 +10,5 @@ Read the named section before you do one of these:
 - a test in a virtual machine or a container: "Where a runtime test runs" in `modules/vm-tests/README.md`
 
 A change lands in `sciexp/orbifold`, below `platform/vanixiets`, with `just commits propose` there: no `just publish` or `gh pr merge` here.
-In a shared checkout, run `prek run --files <paths>` on your own files: `just lint` rewrites those of others.
+Format only your own files, with `nix fmt -- <paths>`, and judge a commit with `just comment-gate` and `just prose-gate`.
 Before you change a check, read the skill `preferences-nix-checks-architecture`; before you change Nix code, `preferences-nix-development`.

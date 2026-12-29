@@ -22,10 +22,11 @@ Kanidm is the chosen IdP for magnetite, selected over several alternatives.
 - Access to the `idm_admin` clan-vars password from the workstation or its deployed file on magnetite.
 - A working `nix develop` shell for the Kanidm CLI; the examples below run it on magnetite rather than assuming the client is in the system profile.
 
-From `/Users/crs58/projects/vanixiets` on the authorized workstation, retrieving the admin password through clan vars and copying it to the clipboard is accepted practice:
+On the authorized workstation, copy the admin password from clan vars to the clipboard.
+Run this in the flake's folder of a fresh clone ([why a fresh one](/guides/secrets-management#where-this-flake-is-a-folder-of-a-larger-repository)):
 
 ```bash
-clan vars get magnetite kanidm-idm-admin-password/password | cb copy
+clan vars get --flake "path:$PWD" magnetite kanidm-idm-admin-password/password | cb copy
 ```
 
 Paste it into `kanidm login --name idm_admin` at the password prompt, not into a command argument, transcript, or chat, and clear the clipboard after use.
