@@ -88,6 +88,7 @@ class Body(unittest.TestCase):
         allowed = [
             "Follows https://github.com/cameronraysmith/vanixiets/pull/4548",
             "Follows CameronRaySmith/Vanixiets#4548 and #12",
+            "Follows sciexp/vanixiets#4548",
             "Built from https://github.com/numtide/iets without a number",
             "flake ref github:numtide/iets#packages and nix build .#checks",
         ]
@@ -249,7 +250,11 @@ class Publish(Scratch):
         self.assertEqual(self.gh_calls(), [])
 
     def test_own_repository_is_refused_whatever_form_its_address_has(self):
-        for address in ("git@github.com:cameronraysmith/vanixiets.git", "https://github.com/CameronRaySmith/vanixiets"):
+        for address in (
+            "git@github.com:cameronraysmith/vanixiets.git",
+            "https://github.com/CameronRaySmith/vanixiets",
+            "https://github.com/sciexp/vanixiets.git",
+        ):
             with self.subTest(address):
                 self.run_(["git", "remote", "set-url", "origin", address], cwd=self.work)
                 result = self.publish("--hold", self.change, "feature", "feat(x): add x")

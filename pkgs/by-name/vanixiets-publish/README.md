@@ -11,7 +11,7 @@ just rebuild-join [--no-restack] <join>
 The recipes run the apps as of `origin/main`, `nix run ".?rev=$(git rev-parse origin/main)#publish" -- …` (and `#rebuild-join`), because `nix run .#publish` evaluates the flake from the shared working tree, where another session's half-written uncommitted file can break evaluation.
 Run `jj git fetch` first when `origin/main` may be stale.
 
-`publish` refuses with `LANDS_IN_ORBIFOLD` where `origin` is `cameronraysmith/vanixiets`: that repository is written from `sciexp/orbifold`, so a change is made below `platform/vanixiets` there and proposed with `just commits propose`.
+`publish` refuses with `LANDS_IN_ORBIFOLD` where `origin` is `cameronraysmith/vanixiets` or `sciexp/vanixiets`: that repository is written from `sciexp/orbifold`, so a change is made below `platform/vanixiets` there and proposed with `just commits propose`.
 `--print-body` and `rebuild-join` work as before.
 
 With another `origin`, `publish` runs in the checkout, in this order:
