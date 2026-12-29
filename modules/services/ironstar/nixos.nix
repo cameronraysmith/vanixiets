@@ -50,6 +50,12 @@ let
               defaultText = lib.literalMD "`backupDirectory` and the folder `tables` in it";
               description = "The directory of the copies, and the folder in it that belongs to each copy, for a job that takes one copy and has to be told what goes along.";
             };
+            reachesOnly = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              example = "192.0.2.1";
+              description = "The address of the sign-in server, when the program shall be able to open a connection to nothing else than port 443 there, not even on loopback. Whatever else that address serves at this port stays open to it. The name of the sign-in server has to be in /etc/hosts, because the program then reaches no name server.";
+            };
             signIn = mkOption {
               type = types.nullOr (
                 types.submodule {
@@ -115,11 +121,38 @@ let
         };
       helper = lib.getExe pkgs.ironstar-instance;
 
+      # By the user, because the unit shares the host's network: a sign-in server
+      # may judge by the address who may come in. Answers to whoever opened the
+      # connection are let through, and so is the question of `ExecStartPost`.
+      connectionRules =
+        name: instance:
+        let
+          unit = unitOf name;
+          family = if lib.hasInfix ":" instance.reachesOnly then "ip6" else "ip";
+        in
+        pkgs.writeText "${unit}.nft" ''
+          table inet ${unit}
+          delete table inet ${unit}
+          table inet ${unit} {
+            chain output {
+              type filter hook output priority filter;
+              meta skuid "${unit}" jump limited
+            }
+            chain limited {
+              ct state established,related accept
+              ${family} daddr ${instance.reachesOnly} tcp dport 443 accept
+              ip daddr 127.0.0.1 tcp dport ${toString instance.port} accept
+              reject
+            }
+          }
+        '';
+
       hardening = {
         CapabilityBoundingSet = "";
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
         NoNewPrivileges = true;
+        InaccessiblePaths = "-/nix/var/nix/daemon-socket";
         PrivateDevices = true;
         PrivateTmp = true;
         ProcSubset = "pid";
@@ -283,6 +316,11 @@ let
                   TimeoutStopSec = instance.stopSeconds;
                   MemoryMax = "${toString instance.memoryMiB}M";
                 }
+                // lib.optionalAttrs (instance.reachesOnly != null) {
+                  ExecStartPre = "+${lib.getExe pkgs.nftables} -f ${connectionRules name instance}";
+                  # The rules do not hold for sockets that are files.
+                  TemporaryFileSystem = "/run";
+                }
                 // (
                   if instance.signIn == null then
                     {
@@ -301,6 +339,7 @@ let
             "${unit}-copy" = {
               description = "Copy the database and the tables of ${unit} for the host's backup";
               startAt = "*-*-* 02:00:00 UTC";
+              restartIfChanged = false;
               # The server makes the copy. Without it the program would open the
               # database itself, and keep a server that starts from doing so.
               requisite = [ "${unit}.service" ];

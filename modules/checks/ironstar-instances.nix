@@ -82,6 +82,7 @@
               inherit package;
               port = 8172;
               madeUpData = true;
+              reachesOnly = "192.0.2.1";
               signIn = {
                 domain = "ironstar.example.internal";
                 issuer = "https://auth.example.org/auth/v1/";
@@ -294,6 +295,12 @@
                   "rauthy-main.service"
                 ];
             message = "a new client secret does not restart Rauthy and the one ironstar that has it";
+          }
+          {
+            assertion =
+              together.systemd.services.ironstar-trial.serviceConfig ? ExecStartPre
+              && !(together.systemd.services.ironstar-main.serviceConfig ? ExecStartPre);
+            message = "`reachesOnly` does not decide whether the program is shut in";
           }
           {
             assertion = trialEnvironment ? IRONSTAR_NOTICE && !(environment ? IRONSTAR_NOTICE);
