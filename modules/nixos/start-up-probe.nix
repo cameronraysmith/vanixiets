@@ -39,7 +39,7 @@ let
           ' "$record" >/dev/null
         }
         watched() {
-          ${systemctl} list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep -q .
+          ${systemctl} list-units --no-legend --state=active,activating 'fleet-deploy-watch-*' | grep . >/dev/null
         }
         changes=0
         if [ "$(readlink -f ${lib.escapeShellArg current})" != "$(readlink -f ${lib.escapeShellArg profile})" ] &&
