@@ -29,8 +29,6 @@ upgrade-cask cask:
 
 # pkgs/by-name/clan-update-ask holds the program.
 # Usage: just host update-ask magnetite
-# A Mac with a launchd.user.agents entry activates only while its primary user
-# is logged in at its desktop, so update-ask refuses one whose user is not.
 # scripts/host-update-ask.sh refuses a clone of the public repository, then starts
 # origin/main's program. That one fetches the signed release and runs the
 # release's own program; one that would take main refuses --from-release.

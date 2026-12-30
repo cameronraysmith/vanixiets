@@ -1,6 +1,5 @@
 # checks.x86_64-linux.clan-update-ask: the hand deploy's fetch of the signed
-# release and its floor, its hold and its wait for comin. A Mac whose primary
-# user has no desktop session is refused.
+# release and its floor, its hold and its wait for comin.
 # The script runs against stand-ins for nix, clan, ssh, dix, uname and id;
 # ssh plays the target, whose record the real deploy-record-append writes and
 # whose rollback watcher, comin and running switch the real comin-idle-wait
@@ -19,9 +18,9 @@
 # that is unfinished makes the program give way: it prints the command that
 # releases that hold, which the check then runs.
 # Mutants that skip the hold, the release, the read of older holds, the last
-# read of the program's own hold, the comin wait, the desktop session
-# read or the floor must fail. So must those that skip the signature or the
-# comparison of the files, or that deploy main. So must those that deploy the
+# read of the program's own hold, the comin wait or the floor must fail. So
+# must those that skip the signature or the comparison of the files, or that
+# deploy main. So must those that deploy the
 # local origin/main, at once or when the fetch fails. The last three fetch into
 # the checkout, update from it, or do not hand over.
 { lib, ... }:
@@ -71,15 +70,6 @@
                 exit 1
                 ;;
               "eval --json "*"#lib.fleetDeployer.requestConfig "*) echo "{\"cominWait\":$(cat "$FIXTURE/comin-wait" 2>/dev/null || echo 6),\"probeTimeout\":1}" ;;
-              # beta's primary user is ada; $FIXTURE/no-agents gives it no
-              # launchd user agents.
-              "eval --json "*"#darwinConfigurations."*)
-                if [ -e "$FIXTURE/no-agents" ]; then
-                  echo '{"primary":"ada","agents":false}'
-                else
-                  echo '{"primary":"ada","agents":true}'
-                fi
-                ;;
               "eval --raw "*)
                 # $FIXTURE/dirty-clone: something writes into the clone.
                 [ ! -e "$FIXTURE/dirty-clone" ] || touch "''${3%%#*}/stray"
@@ -130,10 +120,6 @@
                 exec deploy-record-append --file "$FIXTURE/record" "$@"
                 ;;
               *"/bin/dix diff "*) ;;
-              # $FIXTURE/logged-out: the primary user has no desktop session.
-              *"launchctl managername")
-                if [ -e "$FIXTURE/logged-out" ]; then echo Background; else echo Aqua; fi
-                ;;
               *"comin status --json"*)
                 # $FIXTURE/release-own: a person at the host releases the
                 # newest hold while the program waits.
@@ -360,10 +346,8 @@
                   # One read decides.
                   echo 0 >"$t/comin-wait"
                   ;;
-                logged-out | mutant-session) touch "$t/logged-out" ;;
                 no-root-key | dirty-clone) touch "$t/$1" ;;
                 mutant-head) touch "$t/dirty-clone" ;;
-                no-agents) touch "$t/no-agents" "$t/logged-out" ;;
               esac
               if [ -n "$seed" ] && [ ! -e "$t/record" ]; then
                 printf '%s\n' "$seed" >"$t/record"
@@ -419,8 +403,6 @@
             # clan uploads the vars of the recorded revision, not the checkout's.
             grep -qx "tree $rev 0 recorded clean" "$t/log" \
               || fail remote "clan did not update from a clean tree at the recorded revision: $(cat "$t/log")"
-            grep -qxF 'ssh op@beta.fixture sudo launchctl asuser "$(id -u -- ada)" sudo --user=ada -- launchctl managername' "$t/log" \
-              || fail remote "the primary user's session was not read through asuser as ada with sudo: $(cat "$t/log")"
 
             # The local origin/main is stale: the fetched commit is deployed,
             # held and named, and the checkout's refs are as they were.
@@ -519,22 +501,6 @@
               [ ! -e "$t/record" ] || fail "recipe-$c" "the record changed: $(cat "$t/record")"
               grep -qxF "$message" "$t/out" || fail "recipe-$c" "not the program's message: $(cat "$t/out")"
             done
-
-            # A Mac whose primary user has no desktop session is refused
-            # before anything is built, held or activated; one without user
-            # agents is not asked.
-            run logged-out beta y
-            [ "$status" = 1 ] || fail logged-out "exit $status, not 1: $(cat "$t/out")"
-            ! updated || fail logged-out "the host was updated"
-            [ ! -e "$t/record" ] || fail logged-out "the record changed: $(cat "$t/record")"
-            ! grep -q 'dix diff' "$t/log" || fail logged-out "the program went on to the diff: $(cat "$t/log")"
-            grep -qF "clan-update-ask: ada is not logged in at beta's desktop, and nix-darwin loads user agents in ada's desktop session, so the activation would abort partway; log in as ada" "$t/out" \
-              || fail logged-out "no message naming the host, the user and the login: $(cat "$t/out")"
-
-            run no-agents beta y
-            [ "$status" = 0 ] || fail no-agents "exit $status: $(cat "$t/out")"
-            record beta "$held" || fail no-agents "the record is not the hold, the activation and the release: $(cat "$t/record" 2>/dev/null)"
-            ! grep -q managername "$t/log" || fail no-agents "the session was read: $(cat "$t/log")"
 
             run local alpha y
             [ "$status" = 0 ] || fail local "exit $status: $(cat "$t/out")"
@@ -811,9 +777,6 @@
             fi
             if mutant mutant-plain-directory 's/ || flake=path:/ || flake=/' beta; then
               ! in_directory || fail mutant-plain-directory "a program that hands clan a plain path passes the directory case"
-            fi
-            if mutant mutant-session 's/^    if \[\[ \$manager != Aqua \]\]; then$/    if false; then/' beta; then
-              ! { [ "$status" = 1 ] && ! updated; } || fail mutant-session "a program that ignores the session passes the logged-out case"
             fi
             if mutant mutant-head 's/^if \[\[ \$(git -C "\$clone" rev-parse HEAD) != .*; then$/if false; then/' beta; then
               ! { [ "$status" = 1 ] && ! updated; } || fail mutant-head "a program that skips the clone check passes the changed clone"

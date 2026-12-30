@@ -22,6 +22,7 @@
     "base-sops-boot-install"
     "base-sshd-declaration"
     "base-system-defaults"
+    "base-user-agents"
     "base-shared-vars-recipients"
     "base-source-context-obligations"
     "hm-sops-bridge"
