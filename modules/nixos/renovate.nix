@@ -1,5 +1,5 @@
-# Self-hosted Renovate on magnetite for sciexp/ironstar and, once it lies there,
-# sciexp/vanixiets (openspec change stand-up-renovate-on-magnetite).
+# Self-hosted Renovate on magnetite for sciexp/ironstar and later also for this
+# repository (openspec change stand-up-renovate-on-magnetite).
 #
 # What merges there is brought back into sciexp/orbifold, from which both are
 # written and where a person's session judges it. The token of a run is asked for
@@ -183,7 +183,7 @@ in
         }
         {
           assertion = installationId != null;
-          message = "renovate: installationId is null; install the App at sciexp, on the repositories above alone, and put the installation's number here";
+          message = "renovate: installationId is null; install the App at sciexp, on each of the repositories above, and put the installation's number here";
         }
         {
           assertion = repoBun.version == packageManagerBun;

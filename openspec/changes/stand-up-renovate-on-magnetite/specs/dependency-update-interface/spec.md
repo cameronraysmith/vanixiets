@@ -2,7 +2,7 @@
 
 ### Requirement: The updater runs on a fixed schedule within a bounded envelope
 
-magnetite's evaluated configuration SHALL enable the nixpkgs `services.renovate` module for `sciexp/ironstar`, and for `sciexp/vanixiets` too once that repository exists and the App is installed on it, on the schedule `*-*-* *:17:00` with up to ten minutes of timer jitter, with at most four commits per run, and with a unit run-time ceiling of fifty-five minutes, shorter than the forge credential's lifetime.
+magnetite's evaluated configuration SHALL enable the nixpkgs `services.renovate` module for `sciexp/ironstar`, and for `sciexp/vanixiets` too once it is on the list of served repositories and the App is installed on it, on the schedule `*-*-* *:17:00` with up to ten minutes of timer jitter, with at most four commits per run, and with a unit run-time ceiling of fifty-five minutes, shorter than the forge credential's lifetime.
 
 While this repository is not among those served, its `.github/renovate.json` SHALL hold only `enabled` as `false`, the schema and a description.
 The rules that this capability requires of `.github/renovate.json` then stand in `modules/lib/renovate-rules.json`, where the flake checks read them.
