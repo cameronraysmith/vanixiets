@@ -251,20 +251,21 @@ let
             return 1
           fi
           if [ "$language" = sql ]; then
-            if ! jq -e '(.output | length) == 1 and (.output[0] | has("records"))
-                and any(.output[0].records.schema.column_schemas[]; .name == "value")' "$work/answer" > /dev/null; then
-              printf 'fleet-alert: no single records answer with a value column for %s\n' "$name" >&2
-              return 1
-            fi
-            jq '.output[0].records as $records
+            # No output where the answer is not one with records and a value.
+            if ! jq -e 'if (.output | length) == 1 and (.output[0] | has("records"))
+                and any(.output[0].records.schema.column_schemas[]; .name == "value")
+              then .output[0].records as $records
               | [$records.schema.column_schemas[].name] as $columns
               | {status: "success", data: {resultType: "vector", result: [$records.rows[]
                   | [$columns, .] | transpose | map({key: .[0], value: .[1]}) | from_entries
-                  | {metric: (del(.value) | map_values(tostring)), value: [null, (.value | tostring)]}]}}' \
-              "$work/answer" > "$work/body"
-          else
-            mv -f "$work/answer" "$work/body"
+                  | {metric: (del(.value) | map_values(tostring)), value: [null, (.value | tostring)]}]}}
+              else empty end' "$work/answer" > "$work/body"; then
+              printf 'fleet-alert: no single records answer with a value column for %s\n' "$name" >&2
+              return 1
+            fi
+            return 0
           fi
+          mv -f "$work/answer" "$work/body"
           if ! jq -e '.status == "success" and .data.resultType == "vector"' "$work/body" > /dev/null; then
             printf 'fleet-alert: HTTP %s for the query of %s\n' "$status" "$name" >&2
             return 1
@@ -344,26 +345,23 @@ let
         #   the results of rules that name attribution queries.
         # A query whose database has failed is skipped and records nothing.
         collect() {
-          local more tell_now presence selector database language rule alert expr window inside host attr name label attr_query
-          while IFS= read -r presence; do
-            selector=$(jq -r .selector <<< "$presence")
-            database=$(jq -r .database <<< "$presence")
+          local more tell_now selector database language rule alert expr window inside host name label attr_query
+          local may_be_absent goes_on
+          # Each field ends with a zero byte, so one jq reads all of them.
+          while IFS= read -r -d "" selector && IFS= read -r -d "" database; do
             if ask_store promql "$database" "count by (host_name) ($selector)" "the signal $selector"; then
               jq -c --arg selector "$selector" \
                 '{selector: $selector, hosts: [.data.result[].metric.host_name // empty]}' \
                 "$work/body" >> "$work/presence.jsonl"
             fi
-          done < <(jq -c --arg reporting "$reporting_database" \
+          done < <(jq --raw-output0 --arg reporting "$reporting_database" \
             '[{selector: "system_memory_usage_bytes", database: $reporting}]
               + [.rules[] | .database as $database | .presence[]? | {selector, database: $database}]
-              | unique | .[]' "$config")
+              | unique | .[] | .selector, .database' "$config")
 
-          while IFS= read -r rule; do
-            alert=$(jq -r .alert <<< "$rule")
-            expr=$(jq -r .expr <<< "$rule")
-            database=$(jq -r .database <<< "$rule")
-            language=$(jq -r .language <<< "$rule")
-            window=$(jq -c '.window // empty' <<< "$rule")
+          while IFS= read -r -d "" alert && IFS= read -r -d "" database && IFS= read -r -d "" language \
+            && IFS= read -r -d "" window && IFS= read -r -d "" may_be_absent && IFS= read -r -d "" goes_on \
+            && IFS= read -r -d "" tell_now && IFS= read -r -d "" expr && IFS= read -r -d "" rule; do
             if [ -n "$window" ]; then
               inside=$(TZ=$(jq -r .zone <<< "$window") jq -n -L "$jqlib" \
                 --argjson window "$window" --argjson now "$now" \
@@ -374,13 +372,13 @@ let
                 continue
               fi
             fi
-            if ask_store "$language" "$database" "$expr" "$alert" "$(jq -r '.tableMayBeAbsent // false' <<< "$rule")"; then
+            if ask_store "$language" "$database" "$expr" "$alert" "$may_be_absent"; then
               jq -c --arg alert "$alert" \
                 '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
                 "$work/body" >> "$work/results.jsonl"
-              if jq -e 'has("goesOn")' <<< "$rule" > /dev/null; then
+              if [ -n "$goes_on" ]; then
                 more=$(jq '.data.result | length' "$work/body")
-                if ask_store "$language" "$database" "$(jq -r .goesOn <<< "$rule")" "$alert"; then
+                if ask_store "$language" "$database" "$goes_on" "$alert"; then
                   jq -c --arg alert "$alert" '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
                     "$work/body" | tee -a "$work/goes-on.jsonl" > "$work/met"
                   if [ "$((more + $(jq '.result | length' "$work/met")))" -gt 0 ]; then
@@ -389,14 +387,15 @@ let
                 fi
                 continue
               fi
-              tell_now=$(jq -r '.tellNow // empty' <<< "$rule")
               if [ -n "$tell_now" ] && jq -e '.data.result != []' "$work/body" > /dev/null \
                 && ask_store "$language" "$database" "$tell_now" "$alert"; then
                 jq -c --arg alert "$alert" '{alert: $alert, labels: [.data.result[].metric]}' \
                   "$work/body" >> "$work/tell-now.jsonl"
               fi
             fi
-          done < <(jq -c '.rules[] | select(has("expr"))' "$config")
+          done < <(jq --raw-output0 '.rules[] | select(has("expr"))
+            | .alert, .database, .language, (.window // "" | if . == "" then . else tojson end),
+              (.tableMayBeAbsent // false), ((.goesOn // "", .tellNow // "", .expr) | sub("\n+\\z"; "")), tojson' "$config")
 
           if [ -s "$state_file" ] && jq -e 'any(.instances[]; .audience == "agents" and .phase == "firing" and .recorded != true)' \
             "$state_file" > /dev/null; then
@@ -413,17 +412,15 @@ let
               printf 'fleet-alert: no attribution for host label %q\n' "$host" >&2
               continue
             fi
-            while IFS= read -r attr; do
-              name=$(jq -r .name <<< "$attr")
-              label=$(jq -r '.label // ""' <<< "$attr")
-              attr_query=$(jq -r .query <<< "$attr")
-              database=$(jq -r .database <<< "$attr")
+            while IFS= read -r -d "" name && IFS= read -r -d "" label && IFS= read -r -d "" attr_query \
+              && IFS= read -r -d "" database; do
               if ask_store promql "$database" "''${attr_query//<host>/$host}" "the attribution of $host"; then
                 jq -c --arg host "$host" --arg name "$name" --arg label "$label" \
                   '{host: $host, name: $name, label: $label, result: .data.result}' \
                   "$work/body" >> "$work/attribution.jsonl"
               fi
-            done < <(jq -c '[.rules[] | .database as $database | .attribution[]? | . + {database: $database}] | unique | .[]' "$config")
+            done < <(jq --raw-output0 '[.rules[] | .database as $database | .attribution[]? | . + {database: $database}] | unique | .[]
+              | .name, .label // "", (.query | sub("\n+\\z"; "")), .database' "$config")
           done < <(jq -r --slurpfile results "$work/results.jsonl" '
             [.rules[] | select((.attribution // []) | length > 0) | .alert] as $attributed
             | [$results[] | select(.alert as $a | any($attributed[]; . == $a)) | .result[].labels.host_name // empty]
