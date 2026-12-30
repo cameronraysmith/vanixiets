@@ -6,6 +6,7 @@ created: 2026-12-13
 ## Tern viewer settings
 
 `default.nix` is the viewer aspect for [Tern](https://docs.stencil.so/tern/): on each host `flake.lib.tern.hosts` marks as a viewer, it merges the declared keys of Tern's `settings.json` through `managedConfigs` and exposes Tern's configuration, state, cache and Carly directories as read-only `vanixiets.tern.*` options.
+Where the home has Zed, "Open in external editor" starts it by its path in the store: nixpkgs' package on Linux, and on a Mac the package `zeditor`, which starts the Zed.app that Homebrew installed.
 On a Linux viewer the aspect installs the `stencil-tern` package and its desktop entry, so a new Tern arrives with the host's deploy.
 On the Macs Tern is `/Applications/Tern.app`, which updates itself and which this aspect does not install.
 

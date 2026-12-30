@@ -30,7 +30,8 @@ Stakeholders: the operator, who registers hosts and devices and holds the policy
   A service is on tincr, or on both; it is on the tailnet alone only when a third party's integration supports nothing else.
 - Traffic from a fleet host to an overlay address never moves to the tailnet, and the overlay network works whether the tailnet is up or not.
 - A phone or tablet the operator admits reaches the services the policy admits on cinnabar by their canonical names, as in the first revision.
-- Between hosts the tailnet admits echo requests and nothing else, and a host's own firewall holds that against a headscale that has been taken over.
+- Between hosts the tailnet admits echo requests, and ssh to cinnabar, magnetite and pyrite.
+- A host's own firewall holds that against a headscale that has been taken over.
 - The policy is default-deny and generated from the repository.
 - Every credential is named with its location, creator and persistence.
 
@@ -97,13 +98,20 @@ Stakeholders: the operator, who registers hosts and devices and holds the policy
 ### D6: Each host refuses the tailnet itself; the policy is not trusted for it
 
 - **Choice**: headscale writes the policy that every client enforces, and headscale faces the internet, so each host has a lock of its own.
-  - NixOS: `NetfilterMode = "off"`, so tailscaled adds no rule, and a chain `tailnet-guard` judges every packet arriving on `tailscale0` before the host's ordinary firewall: established connections and echo requests pass, and on cinnabar TCP 443 to the address of D7; everything else is dropped.
-    It stands before the ordinary firewall because that one opens SSH and tincr's port on every interface.
-    It exists for iptables (cinnabar, magnetite) and nftables (pyrite), the two firewalls the hosts run.
+  - NixOS: a chain `tailnet-guard` judges every packet arriving on `tailscale0`.
+  - The chain stands before the ordinary firewall, which opens SSH and tincr's port on every interface.
+  - It exists for iptables (cinnabar, magnetite) and nftables (pyrite).
+  - `NetfilterMode = "off"` keeps tailscaled from adding rules of its own.
+  - The chain lets these pass and drops the rest:
+    - established connections and echo requests;
+    - on cinnabar, TCP 443 to the address of D7;
+    - on cinnabar, magnetite and pyrite, TCP 22 to the host's own tailnet address.
   - darwin: `ShieldsUp = true`, with which the client refuses every incoming connection whatever the policy says; macOS has neither firewall.
   - `tailscale0` is never added to `flake.lib.meshInterfaces`, and UDP 41641 is not opened: cinnabar's relay and the hole punching that connection tracking admits carry what the tailnet is for today.
-- **Rationale**: a policy error or a taken-over headscale then opens nothing on a host.
-  The test replaces the policy by one that accepts everything and finds the hosts as closed as before.
+- **Rationale**: a taken-over headscale then opens sshd on the three servers at most.
+  - A stranger still needs a login key there, and cinnabar and magnetite answer port 22 on the internet already.
+  - The chain cannot name who may ask, because headscale gives the members their addresses.
+  - The test replaces the policy by one that accepts everything, and finds only sshd open.
 - **Alternatives considered**: the default netfilter mode with the policy as the only boundary, rejected because it puts an accept-everything rule for `tailscale0` at the head of the input chain; macOS packet-filter rules, rejected as a hand-kept firewall.
 
 ### D7: Devices reach two services at an address of their own

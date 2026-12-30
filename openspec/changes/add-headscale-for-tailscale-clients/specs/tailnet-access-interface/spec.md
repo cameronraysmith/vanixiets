@@ -73,13 +73,17 @@ On every peer of the headscale instance, `tailscale debug prefs` SHALL show `Rou
 - **WHEN** `ip route get <cinnabar's overlay address>` runs on a NixOS peer, or `route -n get <cinnabar's overlay address>` on a darwin peer
 - **THEN** the interface named is the mesh interface, `tinc-vanixiets` or `utun10`
 
-### Requirement: A peer other than the server answers a tailnet source with echo replies at most
+### Requirement: A peer answers a tailnet source with echo replies and, as an ssh target, sshd at most
 
-A NixOS peer SHALL answer only echo requests from a tailnet source, and a darwin peer SHALL answer nothing, whatever policy the control server gives out.
+A NixOS peer other than the server SHALL answer only echo requests from a tailnet source.
+A peer that the server's `sshTargets` names SHALL also answer TCP 22 at its own tailnet address.
+A darwin peer SHALL answer nothing.
+This holds whatever policy the control server gives out.
 
 **Trust boundary**: on a NixOS peer, enforced by the peer's own firewall; on a darwin peer, by its own client, which refuses every incoming connection.
 
 #### Scenario: A port that is open on every interface is tried
 
-- **WHEN** a peer listens on a port its firewall opens on every interface, and another member opens that port at the peer's tailnet address
+- **WHEN** a peer's firewall opens a port other than 22 on every interface
+- **AND** another member opens that port at the peer's tailnet address
 - **THEN** no connection is made

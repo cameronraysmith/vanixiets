@@ -452,7 +452,9 @@ in
         end = "09:05";
       };
       # A stored time as a person reads it in a post.
-      utcMinute = column: "to_char(${column}, '%Y-%m-%d %H:%M UTC')";
+      newYork =
+        column:
+        "to_char(arrow_cast(${column}, 'Timestamp(Microsecond, Some(\"UTC\"))') AT TIME ZONE 'America/New_York', '%b %-d, %-I:%M %p ET')";
       inherit (config.flake.lib) queueDeliveryProbe tagPushProbe webServices;
       nixbotBuildUrl = "https://nixbot.scientistexperience.net/repos/github/";
       # Each verdict on main (main_event in devloop-collection.nix), and its
@@ -599,7 +601,7 @@ in
       # 30 days, the retention of the database, there is none.
       appSilent =
         app: environment: limit:
-        "SELECT '${appHost}' AS host_name, concat('no report since ', ${utcMinute "max(greptime_timestamp)"}) AS value FROM ${appReports} WHERE ${appFrom app environment} AND greptime_timestamp >= now() - INTERVAL '30 days' HAVING max(greptime_timestamp) < now() - INTERVAL '${limit}'";
+        "SELECT '${appHost}' AS host_name, concat('no report since ', ${newYork "max(greptime_timestamp)"}) AS value FROM ${appReports} WHERE ${appFrom app environment} AND greptime_timestamp >= now() - INTERVAL '30 days' HAVING max(greptime_timestamp) < now() - INTERVAL '${limit}'";
       # What each total grew by in the last `span`, counted as the page does:
       # against the report before, however old that is; from 0 for a total
       # without one; and from 0 after a start under the same id, which shows in
@@ -1670,7 +1672,7 @@ in
           # server that has just taken the newest release looks behind.
           for = "20m";
           severity = "warning";
-          annotations.summary = "This server should have taken a release by itself by now, and still runs something older. No hold, no missing push deploy and no missing machine key keeps it back. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power; the end of /var/log/fleet-converge-gate.log on the server says so. Otherwise that log and `sudo comin status` say whether fetching, building or accepting the release failed, or whether comin is stopped. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise `just host update-ask <server>` with a root key brings it up to date meanwhile";
+          annotations.summary = "This server should have taken a release by itself by now, and still runs something older. No hold, no missing push deploy and no missing machine key keeps it back. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power, a Mac for mains power, stibnite also for crs58's login; the end of /var/log/fleet-converge-gate.log on the server says so. Otherwise that log and `sudo comin status` say whether fetching, building or accepting the release failed, or whether comin is stopped. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise `just host update-ask <server>` with a root key brings it up to date meanwhile";
         }
         # The daily list of converging hosts a hold or a wait keeps from
         # converging, one fleet-wide post each morning. The value is the
@@ -1697,7 +1699,7 @@ in
             ''waits AS (SELECT host, "commit", waiting, ts FROM (SELECT host, "commit", waiting, ts, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'waiting') AS newest WHERE rn = 1),''
             "ended AS (SELECT w.host FROM waits AS w JOIN record AS c ON c.host = w.host AND c.kind = 'converged' AND c.ts > w.ts UNION SELECT w.host FROM waits AS w JOIN record AS h ON h.host = w.host AND h.kind = 'hold' AND h.ts > w.ts JOIN record AS a ON a.host = h.host AND a.kind = 'activation' AND a.ts > h.ts AND a.closure = h.closure WHERE w.waiting = 'needs-push'),"
             ''waiting AS (SELECT w.host, w."commit", w.waiting FROM waits AS w LEFT JOIN ended AS e ON e.host = w.host WHERE e.host IS NULL),''
-            ''lines AS (SELECT concat(host, ' is held by ', "by", CASE WHEN "session" LIKE 'repair %' THEN concat(' on a repair by hand of ', substr("session", 8), ',') ELSE NULL END, ' at ', substr("commit", 1, 12), ' until ', ${utcMinute ''"until"''}) AS line FROM held UNION ALL SELECT concat(host, CASE WHEN waiting = 'machine-key' THEN ' waits for its machine key, named by main ' ELSE ' waits for a push deploy of main ' END, substr("commit", 1, 12)) AS line FROM waiting)''
+            ''lines AS (SELECT concat(host, ' is held by ', "by", CASE WHEN "session" LIKE 'repair %' THEN concat(' on a repair by hand of ', substr("session", 8), ',') ELSE NULL END, ' at ', substr("commit", 1, 12), ' until ', ${newYork ''"until"''}) AS line FROM held UNION ALL SELECT concat(host, CASE WHEN waiting = 'machine-key' THEN ' waits for its machine key, named by main ' ELSE ' waits for a push deploy of main ' END, substr("commit", 1, 12)) AS line FROM waiting)''
             "SELECT string_agg(line, chr(10) ORDER BY line) AS value FROM lines HAVING count(*) > 0"
           ];
           for = "0s";
@@ -1727,7 +1729,7 @@ in
             ''activated AS (SELECT DISTINCT h.host, h."hold" FROM held AS h JOIN record AS a ON a.host = h.host AND a.kind = 'activation' AND a.ts > h.ts AND a.closure = h.closure),''
             ''judged AS (SELECT h.host, h."hold", h."by", h."until", h.ts, coalesce(h.host IN (${ourHosts}), false) AS known, coalesce(h."hold" ~ '^[0-9a-f]{12}$', false) AS plain, coalesce(h."by" ~ '^[a-z_][a-z0-9_-]{0,31}$', false) AS named, a.host IS NOT NULL AS switched FROM held AS h LEFT JOIN activated AS a ON a.host = h.host AND a."hold" = h."hold"),''
             ''shown AS (SELECT CASE WHEN known THEN host ELSE 'unknown-server' END AS host, CASE WHEN plain THEN "hold" ELSE concat('an unusual id, set ', to_char(ts, '%Y-%m-%d %H:%M:%S%.6f UTC')) END AS "hold", CASE WHEN named THEN "by" ELSE 'an unusual name' END AS "by", "until", ts, known, plain, switched FROM judged)''
-            ''SELECT host AS host_name, "hold", "by", concat(host, ' takes no release and no other deploy since ', ${utcMinute "ts"}, ': a deploy by hand, started then by ', "by", ', has not ended. By itself this ends at ', ${utcMinute ''"until"''}, '. ', CASE WHEN NOT plain THEN 'The record holds a hold with an unusual id, which none of our programs writes. So this message gives no command, and nothing from it is to be pasted anywhere: first find out who wrote that line' WHEN NOT known THEN 'The record names a server that is not one of ours. So this message gives no command, and nothing from it is to be pasted anywhere: first find out who wrote that line' ELSE concat(CASE WHEN switched THEN 'That deploy has switched the server. ' ELSE 'That deploy has not switched the server. ' END, 'The command, as root on ', host, ': /run/current-system/sw/bin/deploy-record-append ', chr(39), '{"host":"', host, '","kind":"release","release":"', "hold", '","by":"root on ', host, '"}', chr(39)) END) AS value FROM shown''
+            ''SELECT host AS host_name, "hold", "by", concat(host, ' takes no release and no other deploy since ', ${newYork "ts"}, ': a deploy by hand, started then by ', "by", ', has not ended. By itself this ends at ', ${newYork ''"until"''}, '. ', CASE WHEN NOT plain THEN 'The record holds a hold with an unusual id, which none of our programs writes. So this message gives no command, and nothing from it is to be pasted anywhere: first find out who wrote that line' WHEN NOT known THEN 'The record names a server that is not one of ours. So this message gives no command, and nothing from it is to be pasted anywhere: first find out who wrote that line' ELSE concat(CASE WHEN switched THEN 'That deploy has switched the server. ' ELSE 'That deploy has not switched the server. ' END, 'The command, as root on ', host, ': /run/current-system/sw/bin/deploy-record-append ', chr(39), '{"host":"', host, '","kind":"release","release":"', "hold", '","by":"root on ', host, '"}', chr(39)) END) AS value FROM shown''
           ];
           for = "0s";
           severity = "warning";
@@ -1748,7 +1750,7 @@ in
             ''WITH record AS (SELECT CAST(host AS STRING) AS host, kind, "commit", waiting, ts FROM deploy_record WHERE ${convergenceHosts.hosts}),''
             ''waits AS (SELECT host, "commit", waiting, ts FROM (SELECT host, "commit", waiting, ts, row_number() OVER (PARTITION BY host ORDER BY ts DESC) AS rn FROM record WHERE kind = 'waiting') AS newest WHERE rn = 1),''
             "converged AS (SELECT host, max(ts) AS ts FROM record WHERE kind = 'converged' GROUP BY host)"
-            ''SELECT w.host AS host_name, concat('the release of main ', substr(w."commit", 1, 12), ' names the key, refused since ', ${utcMinute "w.ts"}) AS value FROM waits AS w LEFT JOIN converged AS c ON c.host = w.host AND c.ts > w.ts WHERE w.waiting = 'machine-key' AND c.host IS NULL''
+            ''SELECT w.host AS host_name, concat('the release of main ', substr(w."commit", 1, 12), ' names the key, refused since ', ${newYork "w.ts"}) AS value FROM waits AS w LEFT JOIN converged AS c ON c.host = w.host AND c.ts > w.ts WHERE w.waiting = 'machine-key' AND c.host IS NULL''
           ];
           for = "0s";
           severity = "warning";
@@ -1767,7 +1769,7 @@ in
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
-            "SELECT concat(CAST(unreleased AS STRING), CASE WHEN unreleased = 1 THEN ' merge is' ELSE ' merges are' END, ' not released, the oldest from ', ${utcMinute "unreleased_since"}) AS value"
+            "SELECT concat(CAST(unreleased AS STRING), CASE WHEN unreleased = 1 THEN ' merge is' ELSE ' merges are' END, ' not released, the oldest from ', ${newYork "unreleased_since"}) AS value"
             "FROM (SELECT unreleased, unreleased_since, row_number() OVER (ORDER BY ts DESC) AS rn FROM deploy_head WHERE ts >= now() - INTERVAL '1 day') AS readings WHERE rn = 1 AND unreleased > 0"
           ];
           for = "0s";
@@ -1787,7 +1789,7 @@ in
           database = "devloop";
           language = "sql";
           expr = lib.concatStringsSep " " [
-            "SELECT h.head, concat('there since ', ${utcMinute "h.since"}) AS value"
+            "SELECT h.head, concat('there since ', ${newYork "h.since"}) AS value"
             "FROM (SELECT head, ts, min(ts) OVER (PARTITION BY head) AS since, row_number() OVER (ORDER BY ts DESC) AS rn FROM (SELECT CAST(head AS STRING) AS head, ts FROM deploy_head WHERE ts >= now() - INTERVAL '30 days') AS seen) AS h"
             ''LEFT JOIN (SELECT CAST("release" AS STRING) AS sha FROM release) AS r ON r.sha = h.head WHERE h.rn = 1 AND r.sha IS NULL''
           ];
@@ -1933,7 +1935,7 @@ in
             "green AS (SELECT project, max(pushed_at) AS pushed_at FROM judged WHERE status = 'succeeded' GROUP BY project),"
             "since AS (SELECT j.project, min(j.ts) AS at FROM judged AS j LEFT JOIN green AS g ON g.project = j.project WHERE j.status = 'failed' AND (g.pushed_at IS NULL OR j.pushed_at > g.pushed_at) GROUP BY j.project)"
             "SELECT n.project AS repository, concat("
-            "'main does not build since ', ${utcMinute "coalesce(s.at, n.ts)"}, '. Commit ', substr(n.commit_sha, 1, 12),"
+            "'main does not build since ', ${newYork "coalesce(s.at, n.ts)"}, '. Commit ', substr(n.commit_sha, 1, 12),"
             "CASE WHEN n.subject IS NULL THEN '' ELSE concat(' \"', n.subject, '\"') END,"
             "CASE WHEN n.actor IS NULL THEN '' ELSE concat(', pushed by ', n.actor) END, '. ',"
             "CASE WHEN n.failed > 0 THEN concat(CAST(n.failed AS STRING), ' of ', CAST(n.checks AS STRING), ' checks fail: ', n.failing,"
@@ -1957,7 +1959,7 @@ in
           expr = lib.concatStringsSep " " [
             (failingSteps { which = "NOT ${isTextCheck}"; })
             "SELECT f.project AS repository, f.step, concat("
-            "'main was built, but the step ', f.step, ' after it fails since ', ${utcMinute "f.at"}, '. Commit ', substr(f.commit_sha, 1, 12),"
+            "'main was built, but the step ', f.step, ' after it fails since ', ${newYork "f.at"}, '. Commit ', substr(f.commit_sha, 1, 12),"
             "CASE WHEN f.subject IS NULL THEN '' ELSE concat(' \"', f.subject, '\"') END,"
             "'. Details: ${nixbotBuildUrl}', f.project, '/builds/', CAST(f.build_number AS STRING)) AS value"
             "FROM failing AS f LEFT JOIN quiet AS q ON q.project = f.project AND q.step = f.step WHERE q.project IS NULL"
@@ -1983,7 +1985,7 @@ in
             "good AS (SELECT project, schedule, step, max(ts) AS ts FROM run WHERE status = 'succeeded' GROUP BY project, schedule, step),"
             "since AS (SELECT r.project, r.schedule, r.step, min(r.ts) AS at FROM run AS r LEFT JOIN good AS g ON g.project = r.project AND g.schedule = r.schedule AND g.step = r.step"
             "WHERE r.status = 'failed' AND (g.ts IS NULL OR r.ts > g.ts) GROUP BY r.project, r.schedule, r.step)"
-            "SELECT project AS repository, schedule, step, concat('the scheduled step ', step, ' fails since ', ${utcMinute "at"}, '. Its runs: ${nixbotBuildUrl}', project, '/effects?trigger=schedule') AS value FROM since"
+            "SELECT project AS repository, schedule, step, concat('the scheduled step ', step, ' fails since ', ${newYork "at"}, '. Its runs: ${nixbotBuildUrl}', project, '/effects?trigger=schedule') AS value FROM since"
           ];
           for = "0s";
           severity = "warning";
@@ -2046,9 +2048,9 @@ in
             "LEFT JOIN (SELECT k.project, max(k.ts) AS ts FROM (${mainReadings}) AS k"
             "JOIN (SELECT DISTINCT project, commit_sha FROM judged) AS j ON j.project = k.project AND j.commit_sha = k.commit_sha GROUP BY k.project) AS l ON l.project = r.project"
             "WHERE NOT r.skip_ci AND (l.ts IS NULL OR r.ts > l.ts)"
-            "), said AS (SELECT project, 1 AS rank, since, concat('no result since ', ${utcMinute "since"}, ', when main was at ', substr(commit_sha, 1, 12), '. Its builds: ${nixbotBuildUrl}', project) AS value"
+            "), said AS (SELECT project, 1 AS rank, since, concat('no result since ', ${newYork "since"}, ', when main was at ', substr(commit_sha, 1, 12), '. Its builds: ${nixbotBuildUrl}', project) AS value"
             "FROM waiting WHERE since < now() - INTERVAL '2 hours'"
-            "UNION ALL SELECT w.project, 2, r.ts, concat('main was not read from GitHub', CASE WHEN r.ts IS NULL THEN ' in the last 7 days' ELSE concat(' since ', ${utcMinute "r.ts"}) END, '. The merge queue reads it, and until it does again nobody asks whether the newest commit was judged')"
+            "UNION ALL SELECT w.project, 2, r.ts, concat('main was not read from GitHub', CASE WHEN r.ts IS NULL THEN ' in the last 7 days' ELSE concat(' since ', ${newYork "r.ts"}) END, '. The merge queue reads it, and until it does again nobody asks whether the newest commit was judged')"
             "FROM (${
               lib.concatMapStringsSep " UNION ALL " (slug: "SELECT '${slug}' AS project") mainRead
             }) AS w"
@@ -2167,7 +2169,7 @@ in
                 "fleetAlertRules: each of scheduledSteps must have names matching [A-Za-z0-9._/-]+, so the VALUES list needs no escape, and a positive number of hours; got ${builtins.toJSON scheduledSteps}";
               lib.concatStringsSep " " [
                 "SELECT d.repository, d.schedule, d.step, concat('the scheduled step ', d.step, CASE WHEN n.at IS NULL THEN ' has never ended a run'"
-                "ELSE concat(' last ended a run at ', ${utcMinute "n.at"}) END, '; more than ', CAST(d.hours AS STRING), ' h without one is too long. Its runs: ${nixbotBuildUrl}', d.repository, '/effects?trigger=schedule') AS value"
+                "ELSE concat(' last ended a run at ', ${newYork "n.at"}) END, '; more than ', CAST(d.hours AS STRING), ' h without one is too long. Its runs: ${nixbotBuildUrl}', d.repository, '/effects?trigger=schedule') AS value"
                 "FROM (VALUES ${
                   lib.concatMapStringsSep ", " (
                     s: "('${s.repository}', '${s.schedule}', '${s.step}', ${toString s.longestSilenceHours})"

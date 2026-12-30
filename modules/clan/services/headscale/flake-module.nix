@@ -4,6 +4,12 @@
 { config, ... }:
 let
   inherit (config.flake.lib) fleet;
+  # The ranges headscale gives members their addresses from. The address of one
+  # member is known only once it is registered.
+  tailnetPrefixes = {
+    v4 = "100.64.0.0/10";
+    v6 = "fd7a:115c:a1e0::/48";
+  };
 in
 {
   flake.clan.modules.headscale =
@@ -40,6 +46,11 @@ in
               admitted = lib.mkOption {
                 type = lib.types.listOf lib.types.str;
                 description = "Service labels caddy also serves at `serviceAddress`, under the organization's domain and the fleet's. A site not listed is not served there.";
+              };
+              sshTargets = lib.mkOption {
+                type = lib.types.listOf lib.types.str;
+                default = [ ];
+                description = "Peers whose sshd every host of the tailnet reaches, for the day the mesh fails.";
               };
               operators = lib.mkOption {
                 type = lib.types.listOf lib.types.str;
@@ -90,7 +101,13 @@ in
                       src = [ "group:operators" ];
                       dst = [ "services:443" ];
                     }
-                  ];
+                  ]
+                  ++ lib.optional (settings.sshTargets != [ ]) {
+                    action = "accept";
+                    proto = "tcp";
+                    src = [ "tag:fleet" ];
+                    dst = map (name: "tag:${name}:22") settings.sshTargets;
+                  };
                 };
                 register = pkgs.writeShellApplication {
                   name = "tailnet-register";
@@ -160,6 +177,7 @@ in
                   address = settings.listenAddress;
                   port = 443;
                   settings = {
+                    prefixes = tailnetPrefixes;
                     server_url = "https://${settings.hostName}";
                     tls_letsencrypt_hostname = settings.hostName;
                     tls_letsencrypt_challenge_type = "TLS-ALPN-01";
@@ -361,6 +379,7 @@ in
               let
                 inherit (config.vanixiets.tailnet) offers;
                 inherit (config.networking) nftables;
+                answersSsh = lib.elem machine.name server.settings.sshTargets;
                 stopGuard = ''
                   ip46tables -w -D nixos-fw -i tailscale0 -j tailnet-guard 2> /dev/null || true
                   ip46tables -w -F tailnet-guard 2> /dev/null || true
@@ -373,7 +392,7 @@ in
                   type = lib.types.listOf lib.types.str;
                   default = [ ];
                   internal = true;
-                  description = "IPv6 addresses of this host whose TCP port 443 the tailnet may reach. Nothing else of the host answers it but echo requests.";
+                  description = "IPv6 addresses of this host whose TCP port 443 the tailnet may reach. Beyond them the host answers echo requests, and ssh where the server's `sshTargets` names it.";
                 };
                 config = {
                   services.tailscale = {
@@ -400,6 +419,10 @@ in
                         ${lib.concatMapStrings (address: ''
                           ip6 daddr ${address} tcp dport 443 accept
                         '') offers}
+                        ${lib.optionalString answersSsh ''
+                          ip daddr ${tailnetPrefixes.v4} tcp dport 22 accept
+                          ip6 daddr ${tailnetPrefixes.v6} tcp dport 22 accept
+                        ''}
                         drop
                       }
                     '';
@@ -414,6 +437,10 @@ in
                       ${lib.concatMapStrings (address: ''
                         ip6tables -w -A tailnet-guard -d ${address} -p tcp --dport 443 -j RETURN
                       '') offers}
+                      ${lib.optionalString answersSsh ''
+                        iptables -w -A tailnet-guard -d ${tailnetPrefixes.v4} -p tcp --dport 22 -j RETURN
+                        ip6tables -w -A tailnet-guard -d ${tailnetPrefixes.v6} -p tcp --dport 22 -j RETURN
+                      ''}
                       ip46tables -w -A tailnet-guard -j DROP
                       ip46tables -w -I nixos-fw 1 -i tailscale0 -j tailnet-guard
                     '';

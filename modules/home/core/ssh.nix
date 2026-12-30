@@ -5,7 +5,7 @@
 # - security key handling (FIDO/U2F)
 { config, lib, ... }:
 let
-  inherit (config.flake.lib) fleet hosts;
+  inherit (config.flake.lib) fleet hosts tailnet;
 
   # Login per member reachable over ssh: every NixOS and darwin host, plus
   # each phone's Termux sshd (port 8022; Termux accepts any username).
@@ -48,6 +48,27 @@ let
       // lib.optionalAttrs (hosts.${name}.class != "android") { HostKeyAlias = hosts.${name}.fqdn; }
     )
   ) logins;
+
+  # `<name>-hs`: the same host over the tailnet, for the day the mesh fails.
+  # tailscaled itself dials, because no host takes the tailnet's names into its
+  # resolver. It looks up a name it does not know in the ordinary way, so a
+  # short name could lead over another network. The full one cannot, because
+  # only the tailnet knows it. The key is the one pinned for the mesh name.
+  tailnetBlocks =
+    tailscale:
+    lib.listToAttrs (
+      map (
+        name:
+        lib.nameValuePair "${name}-hs" (
+          logins.${name}
+          // {
+            HostName = "${name}.${tailnet.baseDomain}";
+            HostKeyAlias = hosts.${name}.fqdn;
+            ProxyCommand = "${lib.getExe' tailscale "tailscale"} nc %h %p";
+          }
+        )
+      ) tailnet.sshTargets
+    );
 
   # Key exchange names OpenSSH 9.9 introduced.
   pqKex = [
@@ -167,6 +188,9 @@ in
 
         }
         // meshBlocks
+        // lib.optionalAttrs (osConfig.services.tailscale.enable or false) (
+          tailnetBlocks osConfig.services.tailscale.package
+        )
         // {
           # ====================
           # Global Defaults (always rendered last)

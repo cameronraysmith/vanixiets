@@ -5,7 +5,8 @@
 # When the clean-up's metrics are more than five minutes old, the text says
 # that its state is not known.
 def number($name): .facts[$name][0].value | if . == null then null else tonumber end;
-def clock: strftime("%H:%M UTC");
+# Run under TZ=America/New_York.
+def clock: strflocaltime("%-I:%M %p ET");
 def percent: . * 100 | floor;
 
 . as $in
