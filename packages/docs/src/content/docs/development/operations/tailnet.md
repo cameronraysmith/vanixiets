@@ -48,6 +48,21 @@ To take one host off the tailnet, stop its client:
 - on NixOS, `systemctl stop tailscaled.service`;
 - on a Mac, `sudo launchctl bootout system/com.tailscale.tailscaled`.
 
+## Reach a server when the mesh fails
+
+From any host that is a member:
+
+```bash
+ssh cinnabar-hs
+ssh magnetite-hs
+ssh pyrite-hs
+```
+
+These names go over the tailnet and check the same host keys as the usual names, which go over the mesh.
+`ssh root@pyrite-hs` works as `root@pyrite.vanixiets.internal` does.
+The Macs refuse every connection from the tailnet, so there is no such name for them.
+When cinnabar is down, nobody new can join and the relay is gone; a host then reaches another only over a direct path.
+
 ## Register a host
 
 1. On the host, as an administrator:

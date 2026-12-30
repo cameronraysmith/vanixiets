@@ -23,6 +23,13 @@ in
       "ntfy"
     ];
     operators = [ "cameron" ];
+    # The way in when the mesh fails; modules/home/core/ssh.nix gives each a
+    # name ending in `-hs`.
+    sshTargets = [
+      "cinnabar"
+      "magnetite"
+      "pyrite"
+    ];
   };
 
   flake.clan.inventory.instances.tailnet = {

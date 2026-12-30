@@ -103,10 +103,16 @@ in
                 };
                 roles.server.machines.cinnabar.settings = production // {
                   listenAddress = public.cinnabar;
+                  # One with iptables and one with nftables, as in the fleet.
+                  sshTargets = [
+                    "cinnabar"
+                    "pyrite"
+                  ];
                 };
                 roles.peer.machines = {
                   cinnabar = { };
                   pyrite = { };
+                  acme = { };
                 };
               };
             };
@@ -117,7 +123,10 @@ in
               imports = [
                 (inputs.nixpkgs + "/nixos/tests/common/acme/server")
                 (onInternet "acme")
+                trustsPebble
               ];
+              # A host of the fleet that is no ssh target.
+              services.openssh.enable = true;
             };
             cinnabar =
               { nodes, pkgs, ... }:
@@ -185,6 +194,7 @@ in
                   serviceConfig.ExecStart = "${lib.getExe pkgs.python3} -m http.server --bind :: 8000";
                 };
                 networking.nftables.enable = true;
+                services.openssh.enable = true;
                 # Open on every interface, the tailnet's included.
                 networking.firewall.allowedTCPPorts = [ 8000 ];
                 environment.systemPackages = [
@@ -244,7 +254,7 @@ in
             cinnabar.wait_for_open_port(443, server)
             cinnabar.wait_for_unit("caddy.service")
             pebble_root = acme.succeed("curl -sk https://127.0.0.1:15000/roots/0")
-            for node in (cinnabar, pyrite, phone):
+            for node in (cinnabar, pyrite, phone, acme):
                 node.wait_for_unit("tailscaled.service")
                 node.succeed(f"cat > /var/lib/pebble-root.pem <<'EOF'\n{pebble_root}\nEOF")
                 node.succeed("systemctl restart tailscaled.service")
@@ -419,7 +429,32 @@ in
                 phone.wait_until_succeeds(answers, timeout=30)
                 assert members() == everyone, members()
 
-            with subtest("a policy that allows everything opens nothing on a host"):
+            with subtest("a host reaches sshd on the targets alone, a phone nowhere"):
+                cinnabar.succeed(acme.succeed("tailnet-join").splitlines()[-1])
+                for node in (cinnabar, pyrite, acme):
+                    node.wait_for_open_port(22)
+
+                # As an ordinary user, whom tailscaled has to let dial, and by the
+                # full name, since these nodes' hosts files know the short one.
+                def banner(source, target):
+                    rc, out = source.execute(f"(sleep 3 | timeout 5 runuser -u nobody -- tailscale nc {target}.${production.baseDomain} 22) 2>/dev/null")
+                    return out[:7]
+
+                for source, target in ((acme, "cinnabar"), (acme, "pyrite"), (cinnabar, "pyrite"), (pyrite, "cinnabar")):
+                    source.wait_until_succeeds(f"tailscale ping -c 3 {target}", timeout=60)
+                    assert banner(source, target) == "SSH-2.0", f"{source.name} to {target}"
+                cinnabar.succeed("tailscale ping -c 3 acme")
+                assert banner(cinnabar, "acme") == ""
+                for target in ("cinnabar", "pyrite", "acme"):
+                    assert banner(phone, target) == "", target
+                # By address too; the one for phones answers ssh to nobody.
+                for address in (cinnabar_tailnet, pyrite_tailnet, service):
+                    phone.fail(f"nc -z -w 3 {address} 22")
+                acme.fail(f"timeout 5 bash -c 'exec 3<>/dev/tcp/{service}/22'")
+                pyrite.succeed(f"curl -sf --max-time 3 -o /dev/null http://{pyrite_tailnet}:8000/")
+                acme.fail("curl -sf --max-time 3 -o /dev/null http://$(tailscale ip -4 pyrite):8000/")
+
+            with subtest("a policy that allows everything opens sshd on the targets and nothing else"):
                 unit = cinnabar.succeed("systemctl show -P ExecStart headscale.service")
                 script = unit.split("path=")[1].split(" ")[0]
                 conf = cinnabar.succeed(f"grep -o '/nix/store/[^ ]*headscale.yaml' {script}").strip()
@@ -444,8 +479,11 @@ in
                     node.wait_until_succeeds("tailscale debug netmap | jq -e '[.PacketFilterRules[]?.DstPorts[]?.IP] | index(\"*\")'", timeout=60)
                 phone.succeed(f"nc -z -w 3 {server} 22")
                 phone.wait_until_succeeds(f"ping -c 1 -W 3 {cinnabar_tailnet}", timeout=60)
-                for port in (22, 443):
-                    phone.fail(f"nc -z -w 3 {cinnabar_tailnet} {port}")
+                # The guard cannot tell who asks, so the target's sshd is what
+                # stands between a stranger and this port.
+                assert banner(phone, "cinnabar") == "SSH-2.0"
+                phone.fail(f"nc -z -w 3 {cinnabar_tailnet} 443")
+                phone.fail(f"nc -z -w 3 {service} 22")
                 pyrite.succeed(f"curl -sf --max-time 3 -o /dev/null http://{pyrite_tailnet}:8000/")
                 cinnabar.fail(f"curl -sf --max-time 3 -o /dev/null http://{pyrite_tailnet}:8000/")
                 assert site(phone, "ntfy", service) == "ntfy"
