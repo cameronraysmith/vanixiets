@@ -96,6 +96,7 @@ If the new version raises it, ironstar cannot be reached until the host has acce
 If it stays that way, look at `/run/start-up-system/path`: it names the system that a restart of the host brings.
 
 An instance with `announceTo` posts one quiet notice, its `announcement`, to that ntfy topic once the new version has the data and answers.
+Its host has to name `ironstar-<name>-announce` in `notifiedUnits` of `modules/lib/observability-hosts.nix`.
 The alert `FAILED ironstar-<name>-announce.service` means that a version has the data and did not answer within five minutes: read `journalctl -u ironstar-<name>`, and go back by a release.
 
 After a release that goes back to the version before, one of two things happens:

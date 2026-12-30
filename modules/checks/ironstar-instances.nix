@@ -151,6 +151,7 @@
         failed (evaluate {
           vanixiets.ironstar = case.instances;
           networking.nftables.enable = case.flushes or false;
+          services.observability-notify.units = case.reported or [ "ironstar-other-announce" ];
         });
       case = problems: change: {
         inherit problems;
@@ -248,6 +249,14 @@
             reachesOnly = "192.0.2.1";
           };
           announcedInTheOpen = case 1 { announceTo = "fleet-releases"; };
+          announcedAndUnreported =
+            case 1 {
+              announceTo = "fleet-releases";
+              reachesOnly = "192.0.2.1";
+            }
+            // {
+              reported = [ ];
+            };
           announcedLink = case 1 (followed // { announceTo = "fleet-releases"; });
           deletedRule = case 1 followed // {
             flushes = true;

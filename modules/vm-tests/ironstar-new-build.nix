@@ -62,6 +62,7 @@
               # The program then sees an empty /run but for the start-up system.
               vanixiets.ironstar.example.reachesOnly = "192.0.2.1";
               vanixiets.ironstar.example.announceTo = "fleet-releases";
+              services.observability-notify.units = [ "ironstar-example-announce" ];
               specialisation = {
                 new.configuration.vanixiets.ironstar.example = {
                   package = build "new" 2 "yes";

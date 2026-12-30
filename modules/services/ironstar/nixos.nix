@@ -308,6 +308,12 @@ let
           }
           {
             assertion = lib.all (
+              name: lib.elem "${unitOf name}-announce" config.services.observability-notify.units
+            ) (lib.attrNames announced);
+            message = "vanixiets.ironstar: `announceTo` needs `ironstar-<name>-announce` in services.observability-notify.units, or nobody hears of a build that does not answer.";
+          }
+          {
+            assertion = lib.all (
               instance: instance.followsLink == null || (instance.madeUpData && instance.reachesOnly != null)
             ) instances;
             message = "vanixiets.ironstar: an instance with `followsLink` runs code that nobody has signed for, so it needs `madeUpData` and `reachesOnly`.";
@@ -344,10 +350,6 @@ let
 
         # A new build may change the data only once a restart of the host brings it.
         vanixiets.startUpSystem.enable = lib.mkIf (withCommands != { }) true;
-
-        services.observability-notify.units = map (name: "${unitOf name}-announce") (
-          lib.attrNames announced
-        );
 
         # In front of the server, which writes the file while it starts.
         systemd.paths = lib.mapAttrs' (
@@ -555,7 +557,12 @@ let
                   }
                   proxy_http_version 1.1;
                   proxy_set_header Host $host;
+                  proxy_set_header X-Forwarded-Proto $scheme;
                   proxy_set_header X-Forwarded-For $remote_addr;
+                  # Nothing else that the client says about its way arrives.
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-Host "";
+                  proxy_set_header X-Forwarded-Server "";
                   proxy_set_header Forwarded "";
                   # An open page is one long answer, of which each part counts
                   # at once. ironstar sends something every 15 seconds.

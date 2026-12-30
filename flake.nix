@@ -121,6 +121,7 @@
     # update of the lock raises it: modules/machines/nixos/magnetite/ironstar-main.nix.
     # It keeps its own nixpkgs, because production runs the very build that the
     # stage has run.
+    # renovate: datasource=git-refs depName=sciexp/ironstar packageName=https://github.com/sciexp/ironstar currentValue=main
     ironstar.url = "github:sciexp/ironstar/789e43e801f0392565eea14d929fe803237ca7fb";
 
     hercules-ci-effects.url = "github:hercules-ci/hercules-ci-effects";

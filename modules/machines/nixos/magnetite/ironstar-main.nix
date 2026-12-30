@@ -1,6 +1,6 @@
 # The real ironstar, for the members of the mesh. Its entry in
-# flake.fleet.webServices decides who may reach it. `just promote ironstar`, in
-# the repository that this directory is a part of, raises the commit in flake.nix.
+# flake.fleet.webServices decides who may reach it. The commit in flake.nix is
+# its version, which a person raises to what the stage runs.
 { config, inputs, ... }:
 let
   inherit (config.flake.lib) hosts;
