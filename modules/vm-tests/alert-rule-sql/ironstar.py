@@ -72,7 +72,7 @@ with subtest("ironstar's rules tell its silence and its errors, and nothing befo
     reported("ended", MONTH - 10 * 24 * 60, {})
     reported("forgotten", MONTH + 24 * 60, {})
     # By production's rule, and by staging's.
-    silent = {
+    silences = {
         "reports": ([], []),
         "late": (since(15), []),
         "later": (since(40), since(40)),
@@ -80,7 +80,7 @@ with subtest("ironstar's rules tell its silence and its errors, and nothing befo
         "forgotten": ([], []),
         "never": ([], []),
     }
-    for environment, want in silent.items():
+    for environment, want in silences.items():
         both = (of("IronstarSilent", environment), of("IronstarStagingSilent", environment))
         print(f"ironstar {environment}: {both}", flush=True)
         assert both == want, (environment, both, want)
@@ -98,7 +98,7 @@ with subtest("ironstar's rules tell its silence and its errors, and nothing befo
         ("stagingTenMinutes", "IronstarStagingSilent", "late", "INTERVAL '30 minutes'", "INTERVAL '10 minutes'"),
     ):
         shown = of(name, environment, old, new)
-        assert shown != silent[environment][name == "IronstarStagingSilent"], f"mutant {mutant} left the answer {shown}"
+        assert shown != silences[environment][name == "IronstarStagingSilent"], f"mutant {mutant} left the answer {shown}"
         print(f"mutant {mutant} rejected: {shown}", flush=True)
 
     def failed(errors, requests, share):
