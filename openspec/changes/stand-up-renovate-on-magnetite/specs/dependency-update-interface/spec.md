@@ -4,9 +4,8 @@
 
 magnetite's evaluated configuration SHALL enable the nixpkgs `services.renovate` module for `sciexp/ironstar`, and for `sciexp/vanixiets` too once that repository exists and the App is installed on it, on the schedule `*-*-* *:17:00` with up to ten minutes of timer jitter, with at most four commits per run, and with a unit run-time ceiling of fifty-five minutes, shorter than the forge credential's lifetime.
 
-While the repository's history is written from `sciexp/orbifold`, the module SHALL stay disabled and `.github/renovate.json` SHALL hold only `enabled` as `false`, the schema and a description.
+While this repository is not among those served, its `.github/renovate.json` SHALL hold only `enabled` as `false`, the schema and a description.
 The rules that this capability requires of `.github/renovate.json` then stand in `modules/lib/renovate-rules.json`, where the flake checks read them.
-The requirements on the running updater apply again when it is enabled.
 
 #### Scenario: The evaluated settings and timer are read
 

@@ -1,14 +1,15 @@
-# Self-hosted Renovate for the public repositories sciexp/ironstar and, once it
-# lies there, sciexp/vanixiets on magnetite (openspec change stand-up-renovate-on-magnetite).
+# Self-hosted Renovate on magnetite for sciexp/ironstar and, once it lies there,
+# sciexp/vanixiets (openspec change stand-up-renovate-on-magnetite).
 #
-# Off until two things stand: what is merged there is brought back into
-# sciexp/orbifold, from which both are written and where a person's session
-# judges it; and the GitHub App is installed at sciexp on `repositories` alone,
-# since the token of a run opens every repository that the App is installed on.
+# What merges there is brought back into sciexp/orbifold, from which both are
+# written and where a person's session judges it. The GitHub App may be installed
+# on `repositories` alone, since the token of a run opens every repository that
+# the App is installed on.
 # Where its rules let a request merge by itself, Renovate's token is in effect
 # the right to write that public main, so nothing else runs under its user.
-# Each repository also switches it off itself, in .github/renovate.json, and
-# holds its rules in modules/lib/renovate-rules.json.
+# Each repository holds its rules in .github/renovate.json, where it can also
+# switch Renovate off. This one does; its rules wait in
+# modules/lib/renovate-rules.json.
 #
 # One run can serve both, since one installation's token opens every repository
 # that the App is installed on there. Another one joins with a line in
@@ -140,7 +141,7 @@ in
       };
 
       services.renovate = {
-        enable = false;
+        enable = true;
         package = serviceRenovate;
         schedule = "*-*-* *:17:00";
         runtimePackages = [
