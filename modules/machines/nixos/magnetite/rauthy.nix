@@ -34,6 +34,7 @@ in
     confidentialClients = [
       "ironstar"
       "ironstar-stage"
+      "totum"
       "totum-stage"
     ];
   };

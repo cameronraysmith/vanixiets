@@ -13,8 +13,7 @@
 # entries themselves, program swapped for the stub, against a secrets file
 # holding every secret, so a trigger that exported another trigger's secret
 # would show it. In particular, release-packages' pullRequest run never sees
-# GITHUB_TOKEN, and flake-update's scheduled run and pull-request-notes' main
-# run see only the App id and key.
+# GITHUB_TOKEN, and pull-request-notes' main run sees only the App id and key.
 # The secretsMap every registry trigger is granted is pinned too, through
 # flake.lib.vanixietsEffectSecretsMap, the function mkEffect uses, since that
 # map is what nixbot writes into the secrets file.
@@ -31,18 +30,13 @@
 # nix-unit calls the registry's guard directly over a fixture table: it fails
 # for every effect but the holder and for another trigger of the holder.
 #
-# The browser-evidence and flake-update registrations are pinned too, as they
-# are when every effect of the registry is enabled:
+# The browser-evidence registration is pinned too, as it is when every effect
+# of the registry is enabled:
 # - browser-evidence is an onEvent pull_request and build_finished effect. Its
 #   build_finished `when` selects failed builds only, and neither its
 #   pull_request nor its build_finished registration carries `when.permission`
 #   (trust is nixbot's CI approval). All three runs of browser-evidence share
 #   one lock, since build_finished may carry no pull request to expand {pr}.
-# - flake-update and flake-update-nixpkgs are each the one effect of their own
-#   onSchedule entry, on Saturdays at 08:00 UTC and at 09:00 UTC respectively,
-#   with a checkout and no audience. flake-update-nixpkgs takes nixpkgs alone,
-#   and flake-update every other input but playwright-web-flake. No onPush or
-#   onEvent kind has either effect.
 #
 # What nixbot is given is read from the flake's herculesCI output: nothing, on a
 # push to main or of a tag, on an event or on a schedule.
@@ -75,10 +69,6 @@ in
     { pkgs, system, ... }:
     let
       rev = "0123456789abcdef0123456789abcdef01234567";
-      flakeUpdateNames = [
-        "flake-update"
-        "flake-update-nixpkgs"
-      ];
 
       recordedVars = [
         "CLOUDFLARE_API_TOKEN"
@@ -268,29 +258,6 @@ in
         scheduleHasAudience = lib.mapAttrs (name: _: scheduledEffect name ? idTokenAudiences) schedules;
         scheduleLock = (scheduledEffect "scheduled").lock;
         scheduleSecretsMap = builtins.fromJSON (scheduledEffect "scheduled").secretsMap;
-        # The flake-update registrations, enabled, and the inputs each program
-        # takes.
-        everySchedule = builtins.attrNames everyOutput.onSchedule;
-        flakeUpdates = lib.genAttrs flakeUpdateNames (
-          name:
-          let
-            schedule = everyOutput.onSchedule.${name};
-            effect = schedule.outputs.effects.${name};
-          in
-          {
-            inherit (schedule) when;
-            effects = builtins.attrNames schedule.outputs.effects;
-            checkout = effect.__nixbot_effect_checkout or null;
-            hasAudience = effect ? idTokenAudiences;
-            inherit (effect) lock;
-          }
-        );
-        flakeUpdateSelections = self.lib.flakeUpdateSelections;
-        flakeUpdateOutsideSchedule = lib.any (
-          name:
-          everyOutput.onPush.default.outputs.effects ? ${name}
-          || lib.any (effects: effects ? ${name}) (builtins.attrValues everyOutput.onEvent)
-        ) flakeUpdateNames;
         # What nixbot is given, read from the flake's herculesCI output.
         liveEventNames = lib.mapAttrs (_: builtins.attrNames) liveOutputs.onEvent;
         liveSchedules = builtins.attrNames liveOutputs.onSchedule;
@@ -387,39 +354,6 @@ in
         };
         scheduleLock = "scheduled";
         scheduleSecretsMap.CLOUDFLARE_API_TOKEN = "CLOUDFLARE_API_TOKEN";
-        everySchedule = flakeUpdateNames;
-        flakeUpdates = {
-          flake-update = {
-            when = {
-              dayOfWeek = [ "Sat" ];
-              hour = 8;
-              minute = 0;
-            };
-            effects = [ "flake-update" ];
-            checkout = true;
-            hasAudience = false;
-            lock = "flake-update";
-          };
-          flake-update-nixpkgs = {
-            when = {
-              dayOfWeek = [ "Sat" ];
-              hour = 9;
-              minute = 0;
-            };
-            effects = [ "flake-update-nixpkgs" ];
-            checkout = true;
-            hasAudience = false;
-            lock = "flake-update";
-          };
-        };
-        flakeUpdateSelections = {
-          flake-update.excludeInputs = [
-            "playwright-web-flake"
-            "nixpkgs"
-          ];
-          flake-update-nixpkgs.inputs = [ "nixpkgs" ];
-        };
-        flakeUpdateOutsideSchedule = false;
         liveEventNames = {
           build_finished = [ ];
           pull_request = [ ];
@@ -587,14 +521,6 @@ in
           main = [ "GITHUB_TOKEN" ];
           pullRequest = [ "GITHUB_FORGE_TOKEN" ];
         };
-        flake-update.schedule = [
-          "FLAKE_UPDATER_APP_ID"
-          "FLAKE_UPDATER_PRIVATE_KEY"
-        ];
-        flake-update-nixpkgs.schedule = [
-          "FLAKE_UPDATER_APP_ID"
-          "FLAKE_UPDATER_PRIVATE_KEY"
-        ];
         advance-deploy.main = [
           "FLAKE_UPDATER_APP_ID"
           "FLAKE_UPDATER_PRIVATE_KEY"
@@ -1108,41 +1034,6 @@ in
                   rev
                 ];
                 env = r2Env;
-              }
-              {
-                name = "registry: flake-update schedule receives exactly the App id and key, without --rev or the guard";
-                kind = "schedule";
-                entry = registry.flake-update;
-                idTokenEndpoint = false;
-                secretsJson = everySecret;
-                status = 0;
-                argv = [ ];
-                env = {
-                  FLAKE_UPDATER_APP_ID = "dummy-app-id";
-                  FLAKE_UPDATER_PRIVATE_KEY = "dummy-private-key";
-                };
-              }
-              {
-                name = "registry: flake-update-nixpkgs schedule receives exactly the App id and key, without --rev or the guard";
-                kind = "schedule";
-                entry = registry.flake-update-nixpkgs;
-                idTokenEndpoint = false;
-                secretsJson = everySecret;
-                status = 0;
-                argv = [ ];
-                env = {
-                  FLAKE_UPDATER_APP_ID = "dummy-app-id";
-                  FLAKE_UPDATER_PRIVATE_KEY = "dummy-private-key";
-                };
-              }
-              {
-                name = "registry: flake-update schedule without the App key fails before the program runs";
-                kind = "schedule";
-                entry = registry.flake-update;
-                idTokenEndpoint = false;
-                secretsJson = removeAttrs everySecret [ "FLAKE_UPDATER_PRIVATE_KEY" ];
-                status = 1;
-                expect = [ "error: FLAKE_UPDATER_PRIVATE_KEY missing from $HERCULES_CI_SECRETS_JSON" ];
               }
               {
                 name = "registry: pull-request-notes main receives exactly the App id and key, with the repository and --rev";

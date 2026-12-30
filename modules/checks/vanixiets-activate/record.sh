@@ -31,7 +31,11 @@ flake=${flake%%#*}
 [ ! -d "$flake" ] || [ ! -e "$flake/system" ] || system=/nix/store/$(cat "$flake/system")
 case $1 in
   build) echo "$system" ;;
-  eval) echo "{\"by\":\"ada\",\"cominWait\":1,\"probeTimeout\":1}" ;;
+  eval)
+    # As nix does, #lib gives nixpkgs own lib, which has none of the attributes.
+    [ "${3#*#}" = .lib ] || { echo "stub nix: $3 is not the lib of the flake" >&2; exit 1; }
+    echo "{\"by\":\"ada\",\"cominWait\":1,\"probeTimeout\":1}"
+    ;;
   run)
     echo "ran $*" >>"$t/log"
     [ ! -e "$t/declined" ] && [ "$6" != --dry ] || exit 0

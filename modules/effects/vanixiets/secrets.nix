@@ -86,8 +86,8 @@ in
       type = "line";
       description = ''
         App id of the GitHub App vanixiets-flake-updater, with which the
-        scheduled flake-update effect and the pull-request-notes effect sign
-        the JWT that mints their per-run installation token.
+        advance-deploy and pull-request-notes effects sign the JWT that mints
+        their per-run installation token.
       '';
       helperText = ''
         The numeric App id, FLAKE_UPDATER_APP_ID in secrets/shared.yaml. Enter
@@ -100,10 +100,9 @@ in
       type = "multiline-hidden";
       description = ''
         PEM private key of the GitHub App vanixiets-flake-updater. The
-        scheduled flake-update effect and the pull-request-notes effect sign
-        a nine-minute JWT with it and mint a one-hour installation token
-        restricted to this repository, with contents and pull_requests write
-        for flake-update, contents write and pull_requests read for
+        advance-deploy and pull-request-notes effects sign a nine-minute JWT
+        with it and mint a one-hour installation token restricted to this
+        repository, with contents write, and pull_requests read for
         pull-request-notes.
       '';
       helperText = ''

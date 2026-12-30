@@ -414,7 +414,7 @@ An agent assertion requires every listed unit to be a service with an `ExecStart
 For every listed unit the module sets `OnFailure=observability-notify@%n.service`, so an instance is named `observability-notify@<unit>.service.service`.
 It also adds two hooks running one script as root: `ExecStartPost=` with mode `start` and `ExecStopPost=` with mode `stop`.
 
-The notifier posts `FAILED <unit> on <host>` to the `fleet-alerts` topic at `https://ntfy.vanixiets.internal` and writes a stamp file `/var/lib/observability-notify/<unit>` containing `posted`.
+The notifier posts `FAILED <unit> on <host>` to the `fleet-alerts` topic at `https://ntfy.sciexp.internal` and writes a stamp file `/var/lib/observability-notify/<unit>` containing `posted`.
 While the stamp exists it posts nothing, so one failure episode gives one notice.
 The hook posts `RESOLVED <unit> on <host>` and removes the stamp when the unit next starts, or next stops with `SERVICE_RESULT=success`.
 The start hook is what ends an episode across automatic restarts, because systemd never reports the stop before an automatic restart as a success.
@@ -496,7 +496,7 @@ The ps fixtures under `modules/checks/otel-collector-darwin/ps/` are listings co
 `observability-notify-run -- <command>` runs the command and exits with its code; it posts `FAILED <label> on <host>` when a run fails after a pass or a first run fails, and `RESOLVED <label> on <host>` when a run passes after a posted `FAILED`.
 It shares the `failed` and `resolved` scripts with the NixOS template through `flake.lib.observabilityNotifyScripts`, so the stamps, the 900 s rate limit and the post format are the same on both platforms; only the NixOS template retries a refused `FAILED` post, through `failedRetry`.
 On stibnite its stamps live in `/var/lib/otel-envelope` and each posted `FAILED` appends a line to `/var/lib/otel-envelope/notify.log`; its posts, and a failed post, are logged in `/var/log/otelcol/otel-envelope.log` with the envelope's output.
-It sets `NTFY_TOKEN_FILE` to the token's path only for `ntfy-send`'s calls, and `ntfy-send` posts with the store curl on both platforms and verifies `ntfy.vanixiets.internal` against caddy's root (`pkgs/by-name/ntfy-send/package.nix`).
+It sets `NTFY_TOKEN_FILE` to the token's path only for `ntfy-send`'s calls, and `ntfy-send` posts with the store curl on both platforms and verifies `ntfy.sciexp.internal` against caddy's root (`pkgs/by-name/ntfy-send/package.nix`).
 A failed `FAILED` post writes no stamp, so the next failing run posts again; no unit stays failed, so nothing like `SystemdUnitFailed` reports it.
 
 On stibnite `otel-envelope` judges `C1` to `C4` against the targets `node` and `otelcol` and the exporters `otlp_http/ingress` and `otlp_http/ingress-logs` that `flake.lib.otelCollectorDarwin` renders, with `STATE_DIRECTORY=/var/lib/otel-envelope`.

@@ -388,7 +388,7 @@
               cat > "$TMPDIR/bin/ssh" <<EOF
               #!${pkgs.runtimeShell}
               printf '%s\n' ssh "\$@" >> "$argv"
-              [ "\$*" = "-T magnetite.vanixiets.internal bash -s" ] || { echo "stub ssh: unexpected arguments: \$*" >&2; exit 255; }
+              [ "\$*" = "-T ${self.lib.hosts.magnetite.fqdn} bash -s" ] || { echo "stub ssh: unexpected arguments: \$*" >&2; exit 255; }
               exec ${pkgs.runtimeShell} -s
               EOF
               cat > "$TMPDIR/bin/sudo" <<EOF

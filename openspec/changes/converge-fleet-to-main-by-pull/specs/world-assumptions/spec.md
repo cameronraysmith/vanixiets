@@ -88,7 +88,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 It is true of comin at the locked revision, independent of what this fleet builds, that on nix-darwin it activates whatever the configured deployment operation: it runs `activate-user` when the new system has one, and then `activate`. For the operations `switch` and `boot` it first sets the system profile, which macOS starts from, to the new system.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Evidence**: nlewo/comin v0.15.0 (`fdc631cb`), `internal/executor/utils.go:270-300` and `:337-362`, and `internal/profile/profile.go:118-128`, read 2026-12-23. At `21ad96a`, read 2026-11-28 (`internal/executor/utils.go:268-295,332-347`), comin ran `activate-user` unconditionally, so a system without one, as this fleet's Macs have, failed its deployment, and comin set only its own profile. No Mac of this fleet has run comin at either revision.
+**Evidence**: nlewo/comin v0.15.0 (`fdc631cb`), `internal/executor/utils.go:270-300` and `:337-362`, and `internal/profile/profile.go:118-128`, read 2026-12-23. At `21ad96a`, read 2026-11-28 (`internal/executor/utils.go:268-295,332-347`), comin ran `activate-user` unconditionally, so a system without one, as this fleet's Macs have, failed its deployment, and comin set only its own profile. On 2026-12-30 `darwinVmTests.aarch64-darwin.fleet-convergence` converged a macOS 26 guest at v0.15.0 to systems without `activate-user`, under the operation `test`, which left the system profile to the health check.
 
 #### Scenario: Read at the source
 
@@ -138,7 +138,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: A laptop sleeps across merges
 
 - **WHEN** rosegold is suspended across two merges and then woken
-- **THEN** it converges once, to the newer vetted commit, after its idle and power conditions hold
+- **THEN** it converges once, to the newer vetted commit, once it is on mains power
 
 #### Scenario: Laptops become always reachable
 
@@ -196,10 +196,10 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 ### Requirement: A588 — comin's darwin activation lacks Full Disk Access
 
-It is true of comin at the locked revision on macOS 26 with System Integrity Protection on, independent of what this fleet builds, that it runs as a root LaunchDaemon without Full Disk Access, and believed that an activation it runs (A402) is denied any write under `/etc/pam.d`.
+It is true of comin at the locked revision on macOS 26 with System Integrity Protection on, independent of what this fleet builds, that it runs as a root LaunchDaemon without Full Disk Access, and that an activation it runs (A402) cannot create a file under `/etc/pam.d`. It is believed that such an activation is denied every other write there too.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation below is observed.
 
-**Evidence**: nlewo/comin `21ad96a`, whose `nix/darwin-module.nix` is identical at v0.15.0, and nix-darwin `c2c8034c`, read 2026-12-03; `darwin-vm-tests` measurement M7.
+**Evidence**: nlewo/comin `21ad96a`, whose `nix/darwin-module.nix` is identical at v0.15.0, and nix-darwin `c2c8034c`, read 2026-12-03; `darwin-vm-tests` measurement M7; `darwinVmTests.aarch64-darwin.fleet-convergence`, 2026-12-30, in which comin's activation of a release with a new file there failed.
 
 #### Scenario: Read at the source and in a clone
 
@@ -215,7 +215,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 
 - **WHEN** comin activates, on an enrolled Mac, a configuration that creates, replaces or removes an entry under `/etc/pam.d`, or edits `/etc/pam.d/sudo`
 - **THEN**:
-  - the activation stops at that write after its earlier steps have applied, and the host stays half-activated until the watcher, never confirmed by a passing health check, ends its window and returns the host with one rejected line (`fleet-convergence-interface`: `The watcher is armed before every convergence and confirmed only by a passing health check`, `The watcher takes one local verdict, from root, for the id it watches`);
+  - the activation stops at that write after its earlier steps have applied, the health check rejects the release, since comin records its deployment as failed, and the watcher returns the host at once with one rejected line (`fleet-convergence-interface`: `The watcher is armed before every convergence and confirmed only by a passing health check`, `The watcher takes one local verdict, from root, for the id it watches`);
   - the operator activates that change through `sudo`: a PPPC Full Disk Access payload installs only through MDM, which the fleet does not run, and a grant made in System Settings would name comin's store path, which changes with each update.
 
 #### Scenario: A Mac is enrolled

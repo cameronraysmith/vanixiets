@@ -334,7 +334,7 @@ The other members accept it once they run a commit that has its key ([Joining th
 SSH into the deployed machine:
 
 ```bash
-ssh cinnabar.vanixiets.internal
+ssh cinnabar.sciexp.internal
 # Or
 ssh root@<IP_ADDRESS>
 ```
@@ -351,7 +351,7 @@ sudo tinc -n vanixiets dump reachable nodes
 From the deployed machine, ping another member that is running:
 
 ```bash
-ping magnetite.vanixiets.internal
+ping magnetite.sciexp.internal
 ```
 
 ## Step 7: Configure user secrets (legacy sops-nix)

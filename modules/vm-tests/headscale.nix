@@ -143,7 +143,7 @@ in
                     map (
                       label:
                       lib.nameValuePair "${label}.${fleet.domain}" {
-                        serverAliases = [ "${label}.${fleet.siteDomain}" ];
+                        serverAliases = lib.tail (fleet.namesOf label);
                         listenAddresses = [ hosts.cinnabar.address ];
                         extraConfig = ''
                           tls internal
@@ -218,7 +218,7 @@ in
             service = "${production.serviceAddress}"
             mesh = "${hosts.cinnabar.address}"
             zone = "${fleet.domain}"
-            zones = ["${fleet.siteDomain}", zone]
+            zones = ${builtins.toJSON fleet.domains}
             labels = ${builtins.toJSON hosts.cinnabar.services}
             admitted = ${builtins.toJSON production.admitted}
             root = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root"

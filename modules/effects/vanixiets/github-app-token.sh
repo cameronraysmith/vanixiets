@@ -1,6 +1,7 @@
 # Minting of an installation token of the GitHub App vanixiets-flake-updater,
-# shared by the effect programs that write as it (./flake-update.nix,
-# ./pull-request-notes.nix), which prepend this file to their own. The key
+# shared by the effect programs that write as it (./advance-deploy.nix,
+# ./pull-request-notes.nix), which prepend this file to their own, and by
+# sciexp/orbifold's for the App it writes as. The key
 # exists on disk only until the JWT is signed, and the variables holding it
 # are unset before the caller's later commands run.
 

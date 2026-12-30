@@ -52,34 +52,15 @@
 # concurrently; a {pr} lock would not do, since nixbot skips it on an event
 # without a pull request. Under it main resolves the build for `--rev` itself.
 #
-# flake-update refreshes the branch-tracking flake inputs once a week, one
-# `update-<input>` branch and pull request per moved input, all but
-# playwright-web-flake and nixpkgs (./flake-update.nix). nixpkgs runs alone
-# an hour later, since its update can change stdenv and rebuild everything
-# the hosts build, and the shorter builds go first. `when` is matched
-# against the UTC clock (nixbot/schedules.py), so the New York hour moves by
-# one with daylight saving. nixbot does not apply `lock` to scheduled
-# effects: the `lock` lines below serialize nothing, and a run that overruns
-# the hour overlaps the next.
-#
-# nixbot runs flake-update and flake-update-nixpkgs each from the default
-# branch's tip, in a checkout of it; run one by hand with
-# `nbo schedule run flake-update flake-update -f` or
-# `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`. Both
-# write as the GitHub App vanixiets-flake-updater. The program signs a JWT
-# with the App's key, looks up the App's installation on this repository and
-# mints a one-hour installation token, which it revokes on exit. That token is
-# narrowed to this repository with contents and pull_requests write.
-#
 # The App's key is in the run's sandbox for the whole run: nixbot's read-only
 # secrets file holds it even after the program drops its own copies. nixbot
 # scopes secrets per repository, not per effect, so any effect declared on
-# main could name the two secrets these effects hold. Their `secrets` lists
-# are a convention that review enforces.
+# main could name the App's two secrets. The `secrets` lists are a
+# convention that review enforces.
 #
 # pull-request-notes notes each commit a push to main added with the pull
 # request that landed it, under refs/notes/pull-requests
-# (./pull-request-notes.nix). It holds the same two secrets, minting a token
+# (./pull-request-notes.nix). It holds the App's two secrets, minting a token
 # narrowed to contents write and pull_requests read; its runs share one lock.
 # A failed run marks only that main commit's nixbot/effects status, since
 # pull request and queue builds never run onPush effects (nixbot.toml), and
@@ -179,44 +160,6 @@ in
             forgeToken = true;
             lock = "release-plan-{pr}";
           };
-        };
-      };
-
-      flake-update = {
-        enable = false;
-        program = config.apps.flake-update.program;
-        rehearsals = [ config.checks.flake-update-rehearsal ];
-        triggers.schedule = {
-          when = {
-            dayOfWeek = [ "Sat" ];
-            hour = 8;
-            minute = 0;
-          };
-          checkout = true;
-          lock = "flake-update";
-          secrets = [
-            "FLAKE_UPDATER_APP_ID"
-            "FLAKE_UPDATER_PRIVATE_KEY"
-          ];
-        };
-      };
-
-      flake-update-nixpkgs = {
-        enable = false;
-        program = config.apps.flake-update-nixpkgs.program;
-        rehearsals = [ config.checks.flake-update-rehearsal ];
-        triggers.schedule = {
-          when = {
-            dayOfWeek = [ "Sat" ];
-            hour = 9;
-            minute = 0;
-          };
-          checkout = true;
-          lock = "flake-update";
-          secrets = [
-            "FLAKE_UPDATER_APP_ID"
-            "FLAKE_UPDATER_PRIVATE_KEY"
-          ];
         };
       };
 

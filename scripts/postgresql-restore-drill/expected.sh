@@ -10,7 +10,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 directory=${1:?usage: expected.sh DIR}
 new=$(mktemp "$directory/.new.XXXXXX")
 trap 'rm -f "$new"' EXIT
-ssh -o ConnectTimeout=15 cameron@magnetite.vanixiets.internal \
+ssh -o ConnectTimeout=15 cameron@magnetite.sciexp.internal \
   'sudo nice -n 19 "$(command -v python3)" -B - dump /var/backup/postgresql-nightly' \
   <"$here/tables.py" >"$new"
 night=$(sed -n 's/^ "night": "\(....-..-..\).*/\1/p' "$new")

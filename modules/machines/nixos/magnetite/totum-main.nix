@@ -1,0 +1,303 @@
+# The real totum, for the members of the mesh. Its entry in
+# flake.fleet.webServices decides who may reach it.
+#
+# Its code is not public, so no input brings it and nothing here says where it
+# lies: `released` is the SHA-256 of the store path of its package, which
+# pkgs/by-name/chosen-build looks for among the builds that the stage has run.
+# checks.x86_64-linux.totum-build-unnamed fails where a store path is written.
+#
+# A newer totum brings the database to its own form at its start, and an older
+# one refuses that form. So the way back takes the data too. First comes a
+# release with the build before; its totum then does not start, and says so.
+# Then, as root, with the folder that was written before the newer build:
+#   systemctl stop totum-main
+#   rm -f /var/lib/totum-main/totum.db /var/lib/totum-main/totum.db-*
+#   cp -a /var/lib/totum-main-copies/<time>-before-<newer build>/. /var/lib/totum-main/
+#   systemctl start totum-main totum-main-release
+# What people wrote since is lost. In the other order the newer totum would
+# still run once and change the data again.
+{ config, lib, ... }:
+let
+  inherit (config.flake.lib)
+    books
+    hosts
+    stages
+    totumBuilds
+    ;
+  inherit (config.flake.modules.nixos) start-up-system totum-copy;
+  # What a release changes. Null until there is a first build: nothing starts
+  # then, and there is no nightly copy.
+  released = null;
+
+  name = "totum-main";
+  domain = "totum.scientistexperience.net";
+  address = "https://${domain}";
+  port = 8174;
+  stateDirectory = "/var/lib/${name}";
+  link = "${totumBuilds}/production";
+  release = "${name}-release";
+in
+{
+  flake.lib.totumReleased = released;
+
+  flake.modules.nixos.${name} =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      inherit (config.vanixiets.totum) build;
+      chosen-build = lib.getExe pkgs.chosen-build;
+      choose = lib.escapeShellArgs [
+        chosen-build
+        "choose"
+        link
+        (toString build)
+        "bin/totum"
+        "${stateDirectory}/totum.db"
+        "${stateDirectory}-copies"
+        "${totumBuilds}/${toString build}"
+        # What the stage runs now, should it have begun before it kept its builds.
+        "${books.roots}/checks.x86_64-linux.stage-totum/bin/totum"
+      ];
+      rules = pkgs.writeText "${name}.nft" (
+        stages.connectionRules {
+          unit = name;
+          # Rauthy's nginx. The other sites of this address answer it too.
+          inherit (hosts.magnetite) address;
+          loopbackPorts = [
+            port
+            collector
+          ];
+        }
+      );
+      collector = config.vanixiets.otelCollector.apps.totum-production.port;
+      reporting = stages.reporting {
+        inherit pkgs port collector;
+        build = stages.totumBuild pkgs;
+      };
+      # A release that is taken back must not have changed the data.
+      acceptance = {
+        CHOSEN_BUILD_START_UP = "${config.vanixiets.startUpSystem.directory}/path";
+        CHOSEN_BUILD_UNIT = "${name}.service";
+      };
+      # The build waited for its release at the switch, and comes here.
+      bring = pkgs.writeShellApplication {
+        name = "${release}-bring";
+        runtimeInputs = [
+          config.systemd.package
+          pkgs.chosen-build
+        ];
+        text = ''
+          wanted=${toString build}
+          runs() { [ "$(chosen-build name ${link}/bin/totum)" = "$wanted" ]; }
+          until runs || chosen-build accepted "$wanted"; do
+            if [ "$SECONDS" -gt 1200 ]; then
+              echo "after 20 min the host does not start from the release with the build ''${wanted:0:12}"
+              exit 1
+            fi
+            sleep 5
+          done
+          runs || systemctl restart ${name}.service
+        '';
+      };
+      token = config.services.observability-notify.tokenFile;
+    in
+    {
+      imports = [
+        start-up-system
+        totum-copy
+      ];
+
+      options.vanixiets.totum.build = lib.mkOption {
+        type = lib.types.nullOr (lib.types.strMatching "[0-9a-f]{64}");
+        default = released;
+        description = "The build of totum that runs, by the SHA-256 of its store path, which `chosen-build name` says; null for none.";
+      };
+
+      config.vanixiets.startUpSystem.enable = true;
+
+      config.vanixiets.otelCollector.apps.totum-production = {
+        port = 4325;
+        environment = "production";
+      };
+
+      config.vanixiets.totumCopies = lib.mkIf (build != null) {
+        ${name}.program = "${link}/bin/totum";
+      };
+
+      config.assertions = [
+        {
+          # A reload of such a firewall deletes every table that it did not make.
+          assertion = !(config.networking.nftables.enable && config.networking.nftables.flushRuleset);
+          message = "${name}: `networking.nftables.flushRuleset` deletes the rule that bounds what the program can reach.";
+        }
+      ];
+
+      config.users.users.${name} = {
+        isSystemUser = true;
+        group = name;
+      };
+      config.users.groups.${name} = { };
+
+      config.systemd.services.${name} = {
+        description = "totum ${domain}";
+        wantedBy = lib.optional (build != null) "multi-user.target";
+        wants = [ "start-up-system.service" ];
+        after = [
+          "network.target"
+          "start-up-system.service"
+        ];
+        environment = {
+          # Its pages show times by the clock of the machine, and this one runs in UTC.
+          TZ = "America/New_York";
+          TOTUM_DATABASE = "${stateDirectory}/totum.db";
+          TOTUM_LISTEN = "127.0.0.1:${toString port}";
+          TOTUM_ADDRESS = address;
+          TOTUM_SIGN_IN_SERVER = "https://${config.vanixiets.rauthy.main.domain}/auth/v1/";
+          TOTUM_SIGN_IN_CLIENT = "totum";
+          TOTUM_SIGN_IN_SECRET_FILE = "%d/client";
+          TOTUM_SIGN_IN_ADMIN = config.vanixiets.rauthy.main.administratorId;
+        }
+        // acceptance
+        // reporting.environment;
+        serviceConfig = stages.hardening // {
+          # Without any build it skips the start; a failed one would take the
+          # whole system back.
+          ExecCondition = "+${choose}";
+          ExecStartPre = "+${lib.getExe pkgs.nftables} -f ${rules}";
+          ExecStart = "${reporting.start} ${link}/bin/totum serve";
+          ExecStartPost = reporting.ask;
+          User = name;
+          Group = name;
+          StateDirectory = name;
+          StateDirectoryMode = "0700";
+          WorkingDirectory = stateDirectory;
+          # The rules do not hold for sockets that are files.
+          TemporaryFileSystem = "/run";
+          # `choose` runs as root and sees that empty /run all the same.
+          BindReadOnlyPaths = "-${config.vanixiets.startUpSystem.directory}";
+          RestrictAddressFamilies = [
+            "AF_INET"
+            "AF_INET6"
+            "AF_UNIX"
+          ];
+          SocketBindDeny = "any";
+          SocketBindAllow = "ipv4:tcp:${toString port}";
+          LoadCredential = [
+            "client:${config.vanixiets.secrets.rauthy-main-client-totum.files.secret.path}"
+          ];
+          Restart = "always";
+          RestartSec = 5;
+          MemoryMax = "512M";
+        };
+      };
+
+      # Copies of the data are for root alone, for totum could lead root astray
+      # in a folder of its own.
+      config.systemd.tmpfiles.settings.${name}."${stateDirectory}-copies".d = {
+        user = "root";
+        group = "root";
+        mode = "0700";
+      };
+
+      config.vanixiets.secrets.rauthy-main-client-totum.files.secret.restartUnits = [ "${name}.service" ];
+
+      # Two minutes after a switch with another build, and after each start of the
+      # host, it brings that build and looks whether it answers. If not it fails, and
+      # observability-notify tells it; else it tells of a new one once.
+      config.systemd.services.${release} = {
+        description = "Tell that another build of ${name} answers, or that it does not";
+        restartIfChanged = false;
+        path = [
+          pkgs.chosen-build
+          pkgs.curl
+          pkgs.ntfy-send
+        ];
+        environment = acceptance // lib.optionalAttrs (token != null) { NTFY_TOKEN_FILE = "%d/token"; };
+        serviceConfig =
+          stages.hardening
+          // {
+            Type = "oneshot";
+            ExecStartPre = "+${lib.getExe bring}";
+            TimeoutStartSec = "25min";
+            DynamicUser = true;
+            StateDirectory = release;
+          }
+          // lib.optionalAttrs (token != null) { LoadCredential = [ "token:${token}" ]; };
+        script = ''
+          wanted=${toString build}
+          runs=$(chosen-build name ${link}/bin/totum) || runs="no build"
+          if [ "$runs" != "$wanted" ]; then
+            echo "the release names the build ''${wanted:0:12}, and ''${runs:0:12} runs"
+            exit 1
+          fi
+          curl -sf -o /dev/null -m 5 --retry 12 --retry-delay 5 --retry-all-errors \
+            -H 'Host: ${domain}' http://127.0.0.1:${toString port}/health ||
+            { echo "the build ''${wanted:0:12} does not answer"; exit 1; }
+          told=$STATE_DIRECTORY/told
+          if [ -e "$told" ] && [ "$(cat "$told")" = "$wanted" ]; then exit 0; fi
+          # The notice's loss is no failure of totum; the next start tells it.
+          if ntfy-send "${address} runs another version now, the build ''${wanted:0:12}." fleet-releases \
+            -H "Title: totum has another version" -H "Priority: low"; then
+            printf %s "$wanted" >"$told"
+          fi
+        '';
+      };
+      config.systemd.timers.${release} = {
+        wantedBy = lib.optional (build != null) "timers.target";
+        timerConfig.OnActiveSec = "2min";
+        restartTriggers = [ (toString build) ];
+      };
+
+      config.services.nginx = {
+        enable = true;
+        virtualHosts.${domain} = {
+          enableACME = true;
+          forceSSL = true;
+          # It answers everybody.
+          locations."/health".return = "404";
+          locations."/" = {
+            proxyPass = "http://127.0.0.1:${toString port}";
+            recommendedProxySettings = false;
+            extraConfig = ''
+              # nginx hands a name it does not know to its first host.
+              if ($host != ${domain}) {
+                return 421;
+              }
+              proxy_http_version 1.1;
+              proxy_set_header Host $host;
+              proxy_set_header X-Forwarded-Proto $scheme;
+              proxy_set_header X-Forwarded-For $remote_addr;
+              # Nothing else that the client says about its way arrives.
+              proxy_set_header X-Real-IP $remote_addr;
+              proxy_set_header X-Forwarded-Host "";
+              proxy_set_header X-Forwarded-Server "";
+              proxy_set_header Forwarded "";
+              # An open page is one long answer, of which each part counts at
+              # once. totum sends something every 15 seconds.
+              proxy_buffering off;
+              proxy_read_timeout 60s;
+              gzip off;
+            '';
+          };
+        };
+      };
+
+      config.vanixiets.rauthy.main.clients.totum = {
+        name = "totum";
+        client_uri = address;
+        confidential = true;
+        redirect_uris = [ "${address}/callback" ];
+        backchannel_logout_uri = "${address}/sign-out/server";
+        flows_enabled = [ "authorization_code" ];
+        challenges = [ "S256" ];
+        scopes = [ "openid" ];
+        # totum takes `mfa` in a token for a passkey, which holds only while the
+        # server admits no account without one.
+        force_mfa = true;
+      };
+    };
+}

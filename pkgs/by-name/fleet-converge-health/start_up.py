@@ -1,6 +1,6 @@
 """Finishing a confirmed release, for fleet-converge-health right after the
 confirmation and for fleet-converge-gate when that was interrupted: make the
-release the system a NixOS host starts from, and the convergence line.
+release the system the host starts from, and the convergence line.
 
 The configuration of either program carries host, profile, currentSystem,
 startUpTimeout, startUpGrace, startUpPosted and post (modules/lib/fleet-convergence.nix).
@@ -52,9 +52,9 @@ def run_bounded(argv, deadline, grace):
         return f"`{' '.join(argv)}` ended with status {status}: {said or 'no output'}"
 
 
-def set_start_up(config, closure):
+def set_start_up(config, closure, darwin=False):
     """Make closure the system the host starts from: the system profile, then
-    the boot entry, both within startUpTimeout seconds. Why it failed, or
+    on NixOS the boot entry, both within startUpTimeout seconds. Why it failed, or
     None. Repeating it adds no generation. A step stopped half way leaves the
     previous boot entry, which both boot loaders' installers replace by a
     rename at their end. Only GRUB reinstalling itself on the disk, as it does
@@ -64,9 +64,10 @@ def set_start_up(config, closure):
     installer too."""
     deadline = time.monotonic() + config["startUpTimeout"]
     grace = config["startUpGrace"]
-    return run_bounded(["nix-env", "-p", config["profile"], "--set", closure], deadline, grace) or run_bounded(
-        [f"{closure}/bin/switch-to-configuration", "boot"], deadline, grace
-    )
+    why = run_bounded(["nix-env", "-p", config["profile"], "--set", closure], deadline, grace)
+    if why is None and not darwin:
+        why = run_bounded([f"{closure}/bin/switch-to-configuration", "boot"], deadline, grace)
+    return why
 
 
 def generation_number(config, closure):

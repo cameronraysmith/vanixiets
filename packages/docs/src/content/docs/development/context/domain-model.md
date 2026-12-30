@@ -316,7 +316,7 @@ See "Secrets management" section above for full details on the clan vars system.
 - Devices: phones, which join by invitation and carry the members' host files by hand
 
 No member is a controller: each accepts exactly the members whose public keys the repository holds.
-cinnabar and magnetite have public addresses, which the others dial, and answer the names `<host>.vanixiets.internal`.
+cinnabar and magnetite have public addresses, which the others dial, and answer the names `<host>.sciexp.internal`.
 
 **Configuration**: Via the first-party clan service `modules/clan/services/tincr/`, with keys from clan vars and addresses derived from the hosts' names.
 

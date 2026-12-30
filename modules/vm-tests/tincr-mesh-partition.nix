@@ -7,7 +7,7 @@
 # with both resolvers as their name servers. All four are on one vlan and
 # every peer has an endpoint, so pyrite and electrum hold their own meta
 # connection. After both resolvers crash, pyrite and electrum still
-# resolve each other's `<name>.vanixiets.internal` and a service name through
+# resolve each other's `<name>.<flake.lib.fleet.domain>` and a service name through
 # glibc's getaddrinfo (resolved, which reads /etc/hosts first) and reach each
 # other by name over the mesh: ICMP, and TCP to an HTTP listener.
 #

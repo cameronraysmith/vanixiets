@@ -53,6 +53,9 @@
 # is tried three times and the watcher still ends; a watcher armed without a
 # rejected line posts nothing. The mutants noPost, postBeforeRollback and
 # defaultPriority each fail a named post case.
+# A Mac's activation that gives no verdict within activation-wait is posted
+# once, at high priority, and nothing is returned; NixOS posts nothing then.
+# The mutant silentHang fails that case.
 #
 # The watcher on a real host is observed by vmTests.x86_64-linux.fleet-deployer
 # (NixOS) and task 5.4 of delegate-fleet-deploys (darwin).
@@ -109,6 +112,7 @@
           mutant "postBeforeRollback" "    back\n    announce\n"
             "    announce\n    back\n";
         defaultPriority = mutant "defaultPriority" "priority=high verb" "priority=default verb";
+        silentHang = mutant "silentHang" "      unfinished\n" "";
         selfReads = mutant "selfReads" ''if [ -z "$running" ]; then'' "if true; then";
         runningBecomesStartUp =
           mutant "runningBecomesStartUp" "before=$running\n"
@@ -163,6 +167,9 @@
               FLEET_DEPLOY_WATCH_ROOT=$(mktemp -d "$TMPDIR/root-XXXXXX")
               export FLEET_DEPLOY_WATCH_ROOT
               r=$FLEET_DEPLOY_WATCH_ROOT
+              export FLEET_DEPLOY_WATCH_CAFFEINATE=$r/caffeinate
+              printf '#!${pkgs.runtimeShell}\necho "$*" >>%s\n' "$r/awake" >"$r/caffeinate"
+              chmod +x "$r/caffeinate"
               mkdir -p "$r/run" "$r/var/run/fleet-deploy" "$r/run/fleet-deploy" "$r/etc/fleet-deploy-watch" "$r/proc" \
                 "$r/sys/old/bin" "$r/sys/first/bin" "$r/sys/new" "$r/nix/var/nix/profiles" "$r/var/log"
               for s in old first; do
@@ -703,6 +710,78 @@
               give 0 --reject stopped "late" && fail "stopped" "a later rejection was accepted"
             }
 
+            # readActivation: the return's activation notes the system it replaces.
+            readActivation() {
+              sed -i "2i echo \"replaces \$(readlink -f $r/run/current-system)\" >>$r/replaced" "$r/sys/old/activate"
+            }
+
+            # A Mac whose activation of a release failed half way: the running
+            # system's link never moved.
+            halfActivated() {
+              setup "$os"
+              export FLEET_DEPLOY_WATCH_OS=Darwin FLEET_DEPLOY_WATCH_UID=0
+              readActivation
+              FLEET_DEPLOY_WATCH_RUNNING=$r/sys/old FLEET_DEPLOY_WATCH_STARTUP=$r/sys/old FLEET_DEPLOY_WATCH_RELEASE=$r/sys/new \
+                fleet-deploy-watch --arm half 7200 300 "$line" >"$r/arm.log" 2>&1
+              fleet-deploy-watch --run >"$r/log" 2>&1 &
+              for _ in $(seq 50); do [ ! -e "$confirm/watching" ] || break; sleep 0.1; done
+              fleet-deploy-watch --reject half "the activation failed"
+              wait $!
+              [ "$(cat "$r/awake")" = "-s -w $!" ] || fail "half activated" "the Mac may sleep while it is watched: $(cat "$r/awake")"
+              rolledBack || fail "half activated" "the Mac was not returned: $(cat "$r/log")"
+              grep -qxF "replaces $r/sys/new" "$r/replaced" || fail "half activated" "the release's jobs would stay: $(cat "$r/replaced")"
+            }
+
+            # An activation that neither ends nor moves the running system. Its
+            # wait is a minute, the least the post counts in.
+            hangingActivation() {
+              setup "$os"
+              posting
+              export FLEET_DEPLOY_WATCH_UID=0 FLEET_DEPLOY_WATCH_OS=$os
+              export FLEET_DEPLOY_WATCH_RUNNING=$r/sys/old FLEET_DEPLOY_WATCH_STARTUP=$r/sys/old FLEET_DEPLOY_WATCH_RELEASE=$r/sys/new
+              if [ "$os" = Linux ]; then
+                fleet-deploy-watch hang 5 300 "$line" >"$r/log" 2>&1
+                [ "$(posts)" = 0 ] || fail "hanging activation" "posted: $(cat "$r/posts")"
+                printf 'fleet-deploy-watch hang: %s\n' "watching $r/sys/old, with $r/sys/old to start from, as $(id -un)" \
+                  "the system did not change within 5s" | cmp - "$r/log" || fail "hanging activation" "said: $(cat "$r/log")"
+              else
+                fleet-deploy-watch --arm hang 60 300 "$line" >"$r/arm.log" 2>&1
+                fleet-deploy-watch --run >"$r/log" 2>&1
+                [ "$(posts)" = 1 ] || fail "hanging activation" "$(posts) posts, not 1"
+                jq -e 'any(.args[]; . == "Priority: high") and any(.args[]; . == "Title: pyrite has not finished activating main mmmm")
+                  and (.message | startswith("pyrite: the activation of main mmmm (deploy dddd) has not finished after 1 minutes, and nothing was returned.")
+                    and contains("`just host update-ask pyrite`"))' "$r/posts" >/dev/null \
+                  || fail "hanging activation" "wrong post: $(cat "$r/posts" 2>/dev/null)"
+                grep -qxF "fleet-deploy-watch hang: the activation of $r/sys/new has not finished after 1 minutes, and nothing was returned" "$r/log" \
+                  || fail "hanging activation" "not said: $(cat "$r/log")"
+              fi
+              ! rolledBack || fail "hanging activation" "activated beside it"
+              [ "$(rejections)" = 0 ] || fail "hanging activation" "wrote a rejected line"
+              [ "$(head -n 1 "$confirm/hang.verdict")" = ended ] || fail "hanging activation" "no closing verdict"
+              [ ! -e "$confirm/watching" ] || fail "hanging activation" "still watching"
+            }
+
+            # A Mac that restarted while a release was watched: the job
+            # activates the start-up system. Only a return that ended well
+            # gives a verdict.
+            restarted() {
+              setup "$os"
+              export FLEET_DEPLOY_WATCH_OS=Darwin FLEET_DEPLOY_WATCH_UID=0
+              readActivation
+              fleet-deploy-watch --return cut "$r/sys/new" >"$r/arm.log" 2>&1
+              fleet-deploy-watch --run >"$r/log" 2>&1
+              grep -qxF "replaces $r/sys/new" "$r/replaced" || fail "restarted" "the release's jobs would stay: $(cat "$r/replaced")"
+              rolledBack || fail "restarted" "the start-up system was not activated: $(cat "$r/log")"
+              [ "$(head -n 1 "$confirm/cut.verdict")" = ended ] || fail "restarted" "no closing verdict"
+              [ ! -e "$confirm/watching" ] || fail "restarted" "still watching"
+              rm "$confirm/cut.verdict"
+              echo 'exit 1' >>"$r/sys/old/activate"
+              fleet-deploy-watch --return cut "$r/sys/new" >"$r/arm.log" 2>&1
+              fleet-deploy-watch --run >"$r/log" 2>&1
+              [ ! -e "$confirm/cut.verdict" ] || fail "restarted" "a failed return gave a verdict"
+              [ ! -e "$confirm/watching" ] || fail "restarted" "still watching after a failed return"
+            }
+
             postFailing() {
               setup "$os"
               posting
@@ -768,7 +847,13 @@
                 apart "$run"
               done
             done
+            os=Darwin
+            apart restarted
+            apart halfActivated
+            apart hangingActivation
+            apart mutantFails silentHang ${mutants.silentHang} "0 posts, not 1" hangingActivation
             os=Linux
+            apart hangingActivation
             grep -qF 'eprintln!("Could not acquire lock");' ${pkgs.switch-to-configuration-ng.src}/src/main.rs \
               || fail "lost lock" "switch-to-configuration no longer says that another one runs as the watcher reads it"
             grep -qF 'eprintln!("Failed to run activate script");' ${pkgs.switch-to-configuration-ng.src}/src/main.rs \

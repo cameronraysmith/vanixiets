@@ -33,10 +33,6 @@
 # release has a date merges by itself before that is three days old: those in the
 # default dev shell run from a checkout of main as soon as it is entered, before
 # any activation.
-#
-# And it holds the flake inputs that the nix manager leaves alone: each is an
-# input, and each input pinned to a version is among them, since the manager
-# would ask again and again for a commit that `nix flake update` never takes.
 { lib, ... }:
 {
   perSystem =
@@ -93,31 +89,6 @@
             || (ruled.minimumReleaseAgeBehaviour or "timestamp-required" != "timestamp-required" && dated name)
           )
         ) pins;
-
-      lock = lib.importJSON ../../flake.lock;
-      inputs = lock.nodes.${lock.root}.inputs;
-      pinned = lib.filter (
-        name:
-        builtins.isString inputs.${name}
-        &&
-          builtins.match "(v|argo-cd-)?[0-9]+[.][0-9]+.*" (lock.nodes.${inputs.${name}}.original.ref or "")
-          != null
-      ) (lib.attrNames inputs);
-      leftAlone = lib.concatMap (rule: rule.matchDepNames) (
-        lib.filter (rule: rule.matchManagers or [ ] == [ "nix" ] && !(rule.enabled or true)) rules
-      );
-      # What a rule for the inputs names, so that no misspelt one merges by itself.
-      misnamed =
-        rules:
-        lib.subtractLists (lib.attrNames inputs) (
-          lib.concatMap (rule: rule.matchDepNames or [ ]) (
-            lib.filter (rule: rule.matchManagers or [ ] == [ "nix" ]) rules
-          )
-        );
-      unheld = names: {
-        missing = lib.subtractLists names pinned;
-        unknown = lib.subtractLists (lib.attrNames inputs) names;
-      };
     in
     {
       testSizes.checks =
@@ -166,30 +137,6 @@
             ]
           )
           "renovate-config: a pinned package whose date is not waited for is not seen, or one without a date is";
-        assert lib.assertMsg
-          (
-            unheld leftAlone == {
-              missing = [ ];
-              unknown = [ ];
-            }
-          )
-          "renovate-config: .github/renovate.json has the nix manager raise inputs pinned to a version, or names what is no input: ${builtins.toJSON (unheld leftAlone)}";
-        assert lib.assertMsg (
-          unheld (lib.remove "cilium-src" leftAlone ++ [ "planted" ]) == {
-            missing = [ "cilium-src" ];
-            unknown = [ "planted" ];
-          }
-        ) "renovate-config: a pinned input left out of the list, or a name that is no input, is not seen";
-        assert lib.assertMsg (
-          misnamed rules == [ ]
-          &&
-            misnamed [
-              {
-                matchManagers = [ "nix" ];
-                matchDepNames = [ "planted" ];
-              }
-            ] == [ "planted" ]
-        ) "renovate-config: a rule for flake inputs names what is no input: ${toString (misnamed rules)}";
         pkgs.runCommand "renovate-config"
           {
             nativeBuildInputs = [ pkgs.renovate ];

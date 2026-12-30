@@ -23,6 +23,7 @@
   cargo,
   cmake,
   go,
+  inputs,
 }:
 let
   source = fetchurl {
@@ -166,6 +167,9 @@ in
 (writers.writePython3Bin "would-build" {
   flakeIgnore = [ "E501" ];
   makeWrapperArgs = [
+    "--set"
+    "LOG_HOST"
+    inputs.self.lib.hosts.magnetite.fqdn
     "--suffix"
     "PATH"
     ":"

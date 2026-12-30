@@ -109,13 +109,13 @@ magnetite's evaluated Renovate settings SHALL admit exactly six anchored task co
 
 `.github/renovate.json` SHALL set `automerge` to true for the repository as a whole and to false for each update that waits for a person.
 While its last rule matches every package and sets `automerge` and `platformAutomerge` to false, every update waits for a person, whatever the other rules say.
-It SHALL set `prConcurrentLimit` to 0, which is no limit. It SHALL set no `schedule` for the file as a whole, so that an update is proposed at the next hourly run, and `updateNotScheduled` false, so that a weekly pull request changes only on its day.
+It SHALL set `prConcurrentLimit` to 0, which is no limit, and `prHourlyLimit` to 4 for the file as a whole. It SHALL set no `schedule` for the file as a whole, so that an update is proposed at the next hourly run, and `updateNotScheduled` false, so that a weekly pull request changes only on its day.
 Neither those rules nor the module's global settings SHALL name the merge queue's label `merge-queue` in `addLabels` or `labels`.
 
 #### Scenario: The updates that wait for a person are read
 
 - **WHEN** the rules are read in their order, in which a later rule wins
-- **THEN** `automerge` is false for every update that writes `bun.lock`, for the Playwright flake input, for the flake inputs `nixbot`, `clan-core`, `gitea-mq`, `hermes-agent`, `iets`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, for `comin`, for the Rust nightly channel, for versions written by hand under `modules/`, `pkgs/` and `scripts/`, and for every package pin that the rules do not name as merging by itself
+- **THEN** `automerge` is false for every update that writes `bun.lock`, for the Playwright flake input, for `comin`, for `dms-src`, for the Rust nightly channel, for versions written by hand under `modules/`, `pkgs/` and `scripts/`, and for every package pin that the rules do not name as merging by itself
 
 #### Scenario: A package pin that merges by itself is read
 

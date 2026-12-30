@@ -101,6 +101,18 @@ On Android, one VPN runs at a time: connecting Tailscale disconnects tincapp, an
 
 The names `ntfy.sciexp.internal` and `matrix.sciexp.internal` open on the mesh too, so the phone's applications stay as they are when it goes back to tincapp.
 
+`matrix.sciexp.internal` is another server than `matrix.scientistexperience.net`:
+
+| | `matrix.sciexp.internal` | `matrix.scientistexperience.net` |
+|---|---|---|
+| Runs | on cinnabar, as tuwunel | on magnetite, as Synapse |
+| Reached | only on the mesh and the tailnet | from the internet |
+| Sign in | with a user name and a password of its own | with the account at accounts.scientistexperience.net (Kanidm) |
+| Matrix IDs end in | `:matrix.vanixiets.internal` | `:matrix.scientistexperience.net` |
+
+An account, a room or a message on one does not exist on the other, because neither server exchanges messages with others.
+To use the first, enter `https://matrix.sciexp.internal` as the homeserver in a Matrix app.
+
 ## Remove a member
 
 On cinnabar, find the number of the member and delete it:

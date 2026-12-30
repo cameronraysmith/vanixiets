@@ -20,7 +20,7 @@ Environment:
                    stdin (-H @-), never on a command line. fleet-* topics
                    need it; host topics accept anonymous posts.
   NTFY_URL         ntfy's base URL. The package sets it to
-                   https://ntfy.vanixiets.internal.
+                   https://ntfy.sciexp.internal.
   NTFY_CACERT      The CA file ntfy's certificate must chain to. The
                    package sets it to caddy's root, the public value of
                    cinnabar's clan vars caddy-root-ca.

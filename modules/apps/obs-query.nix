@@ -4,7 +4,10 @@
 # ssh is deliberately absent from runtimeInputs: the operator's own client,
 # with its configuration and agent, authenticates to magnetite's mesh name, and
 # checks.x86_64-linux.obs-query substitutes a stub for it on PATH.
-{ ... }:
+{ config, ... }:
+let
+  inherit (config.flake.lib) hosts;
+in
 {
   perSystem =
     { pkgs, lib, ... }:
@@ -18,7 +21,10 @@
               pkgs.jq
               pkgs.gawk
             ];
-            runtimeEnv.AGENT_ALERTS = "${../nixos/fleet-alert/agent-alerts.sql}";
+            runtimeEnv = {
+              AGENT_ALERTS = "${../nixos/fleet-alert/agent-alerts.sql}";
+              MAGNETITE = hosts.magnetite.fqdn;
+            };
             text = builtins.readFile ./obs-query.sh;
           }
         );

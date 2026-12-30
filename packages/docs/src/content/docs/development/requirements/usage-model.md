@@ -354,7 +354,7 @@ inventory.machines = {
 9. Administrator activates each Mac with `just activate`
 10. Peers authenticate each other by the keys in the repository, establish encrypted tunnels
 11. Peers behind address-translating routers find each other through the members with public addresses
-12. Administrator tests connectivity: `ping <hostname>.vanixiets.internal` from any NixOS host, `ping6` from a Mac
+12. Administrator tests connectivity: `ping <hostname>.sciexp.internal` from any NixOS host, `ping6` from a Mac
 13. Overlay network operational with encrypted communication between all hosts
 
 **Alternate flows**:

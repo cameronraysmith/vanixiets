@@ -28,7 +28,7 @@ fleet-deploy <host> --hold 48            # hold the host for 48 h instead of 24 
 ssh fleet-deployer release <host> --session <id>   # end this session's hold on the host
 ```
 
-`fleet-deploy` is `ssh fleet-deployer deploy …`. The SSH alias names `cinnabar.vanixiets.internal`, the account `fleet-deployer` and the worker's request key, with no agent.
+`fleet-deploy` is `ssh fleet-deployer deploy …`. The SSH alias names `cinnabar.sciexp.internal`, the account `fleet-deployer` and the worker's request key, with no agent.
 Nothing else can be run through it: any other command is refused.
 
 Before it activates, a deploy appends a hold line to the host's deploy record, 24 h long unless `--hold <hours>` asks for 1 to 72, and reads the record after it.
@@ -71,7 +71,9 @@ A release from before this rule has a program that takes `main`; it is not run, 
 A checkout whose working tree and `origin/main` are both older than this rule still deploys `main`: fetch and update it first.
 The fetches leave the checkout's refs as they are.
 
-A Mac whose configuration has a `launchd.user.agents` entry activates only while its primary user is logged in at its desktop, because nix-darwin loads those agents in that user's desktop session and otherwise aborts the activation partway; `update-ask` refuses such a Mac before building or holding it, and nix-darwin PR [#1759](https://github.com/nix-darwin/nix-darwin/pull/1759) would remove the condition.
+A Mac activates whether or not its primary user is logged in at its desktop.
+Without that login, the agents under `launchd.user.agents` are installed but not loaded; the activation names each, and macOS loads it at the next login.
+A home-manager agent in the `gui` domain is different: its home, and with it the Mac, activates only while that person is logged in at the desktop. Of argentum and rosegold, neither has such an agent.
 A Mac's activation restarts its tincr daemon whenever its mesh host files change, and clan runs that activation in the foreground of the ssh session, so a remote deploy of a Mac whose change touches its mesh host files goes over a path outside the mesh, the Mac's LAN address set as its `HostName` in `~/.ssh/custom_config`, with ssh keep-alives (`ServerAliveInterval`).
 `hand` is a reserved session name that no request may use.
 

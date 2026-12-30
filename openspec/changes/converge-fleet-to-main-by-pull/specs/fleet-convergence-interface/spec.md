@@ -200,7 +200,7 @@ For each host in `flake.lib.fleetConvergence.hosts`, the `fleetConvergence` obli
 
 ### Requirement: comin restarts when its allowed signers change
 
-On every converging host, an activation that changes the content of comin's allowed-signers file SHALL restart comin, so that comin verifies each later head against the signers of the configuration the host runs. On NixOS, an activation that changes anything else in comin's unit, its health check and its configuration included, SHALL restart comin too. The restart SHALL wait until comin deploys nothing and no switch runs.
+On every converging host, an activation that changes the content of comin's allowed-signers file SHALL restart comin, so that comin verifies each later head against the signers of the configuration the host runs. An activation that changes anything else in comin's unit or launchd job, its health check and its configuration included, SHALL restart comin too. The restart SHALL wait until comin deploys nothing and no switch runs. On nix-darwin the activation SHALL leave comin's loaded job as it is, and `fleet-converge-signers` SHALL load the installed one.
 
 **Reason**: comin reads that file once, when it starts (A401), and restarts itself after a switch only when its own unit changed; a change to the file's content changes neither the unit nor the path it names. In the runtime test of 2026-12-22 a head signed by a removed signer was accepted, and one signed by an added signer refused, until comin was restarted by hand.
 
@@ -218,9 +218,13 @@ On every converging host, an activation that changes the content of comin's allo
 - **WHEN** `checks.x86_64-linux.fleet-converge-health` runs the restart's program beside a comin that carries another unit's identity or none, while comin deploys, while a switch holds its lock, and with neither
 - **THEN** comin is restarted once, after the deployment and the switch have ended; a comin that carries the present identity is not restarted
 
+#### Scenario: a release changes comin's job on a Mac
+- **WHEN** `darwinVmTests.aarch64-darwin.fleet-convergence` releases a system whose comin job differs, and a mutant whose activation reloads the job as nix-darwin does
+- **THEN** the Mac converges and comin then runs its new job; the mutant's activation ends with comin, which stays stopped
+
 ### Requirement: Each converging host runs comin on the deploy branch and builds nothing
 
-`flake.lib.fleetConvergence.hosts` SHALL be `flake.lib.fleetDeployer.targets`, magnetite included. `flake.lib.fleetConvergence.enrolled` SHALL be a subset of `hosts`, empty until the first pilot starts. `services.comin` SHALL be enabled on each enrolled host and on no other host, and the `fleetConvergence` obligation SHALL be judged on enrolled hosts only.
+`flake.lib.fleetConvergence.hosts` SHALL be `flake.lib.fleetDeployer.targets`, magnetite included, and stibnite, which the deployer leaves out. `flake.lib.fleetConvergence.enrolled` SHALL be a subset of `hosts`, empty until the first pilot starts. `services.comin` SHALL be enabled on each enrolled host and on no other host, and the `fleetConvergence` obligation SHALL be judged on enrolled hosts only.
 
 #### Scenario: nothing enrolled
 - **WHEN** every machine check evaluates with `enrolled` empty
@@ -488,15 +492,19 @@ The gate SHALL refuse a generation unless its deploy commit has exactly the file
 - **WHEN** the gate check judges a release with other files under a hold, then again five minutes and two hours later
 - **THEN** the first judgement posts once at high priority, naming the release and its `Main:` commit, and the later ones post nothing; mutants that wait an hour, name the hold instead, or post at default priority fail the check
 
-### Requirement: The gate accepts on a laptop only when idle on AC power
+### Requirement: The gate accepts on a laptop only on AC power, and on a NixOS laptop only when idle
 
-On a host tagged `laptop`, the gate SHALL refuse unless the host is on AC power and the console has been idle for at least 1800 s. A console SHALL count as idle at once while no session is active on it, while its active session is locked (logind's `LockedHint`), and while its active session is a login screen (`Class` `greeter`). Only the active session of the seat `seat0` SHALL be read, so a login over SSH neither keeps a locked desktop in use nor makes an unlocked one idle.
+On a host tagged `laptop`, the gate SHALL refuse unless the host is on AC power. On a NixOS laptop it SHALL also refuse unless the console has been idle for at least 1800 s. On a Mac it SHALL read no idle time, and SHALL refuse with `no-session` while a user whose home declares a home-manager agent for the `gui` domain has no desktop session. A console SHALL count as idle at once while no session is active on it, while its active session is locked (logind's `LockedHint`), and while its active session is a login screen (`Class` `greeter`). Only the active session of the seat `seat0` SHALL be read, so a login over SSH neither keeps a locked desktop in use nor makes an unlocked one idle.
 
-**Reason**: a desktop need not set logind's idle hint, and pyrite's does not, so a host that only read the hint would take no release while anyone is logged in.
+**Reason**: a desktop need not set logind's idle hint, and pyrite's does not, so a host that only read the hint would take no release while anyone is logged in. An activation of a Mac leaves the desktop's programs running, so an idle rule would only delay it. home-manager ends an activation in which such an agent cannot be loaded.
 
 #### Scenario: laptop conditions over fixtures
 - **WHEN** the gate check judges a laptop active 60 s ago, and a laptop idle for 2000 s on battery
 - **THEN** it refuses both
+
+#### Scenario: a Mac in use
+- **WHEN** the gate check judges a Mac active 60 s ago on AC power, the same Mac on battery, and one whose home needs a desktop session that is missing
+- **THEN** it accepts the first and refuses the other two, with `laptop-battery` and `no-session`
 
 #### Scenario: a locked console and a login screen
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` reads a console whose session is unlocked and has no idle hint, one whose session is locked, and one that shows a login screen
@@ -718,7 +726,7 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 `fleet-converge-gate` SHALL arm `fleet-deploy-watch <id> 7200 300 <rejected line>` before it confirms the generation to comin, where the rejected line names the host, the `deploy` commit and its `Main:` commit. It SHALL pass the watcher the system the host runs and the system it starts from, both read at the arming. `fleet-converge-health` SHALL confirm that watcher locally (`fleet-deploy-watch --confirm <id>`) only after a passing health check, run after a 60 s settle.
 
-**Return**: the watcher puts the running system and the start-up system back separately, each to what the arming read (`delegate-fleet-deploys`, `The rollback watcher returns the target to the systems it was armed with`). A switch that still runs when the return starts is waited for, and a host that is not back is posted as such (same requirement).
+**Return**: the watcher puts the running system and the start-up system back separately, each to what the arming read (`delegate-fleet-deploys`, `The rollback watcher returns the target to the systems it was armed with`). A switch that still runs when the return starts is waited for, and a host that is not back is posted as such (same requirement). On nix-darwin a rejection SHALL return the host also when the running system's link has not changed, unless the release is the system the host ran: nix-darwin moves that link last, so a failed activation leaves part of the release under the old one. The watcher SHALL hold a Mac awake on AC power until it ends.
 
 **Reason**: a watcher that reads the running system after it has started takes a quicker activation's new system for the old one. And a watcher that makes the system it returns to the start-up system would, after a push that was confirmed, found unhealthy and left running, make that unhealthy system the start-up system when the next release fails. A model of the design found that order. Added on 2026-12-23 and built the same day (task 5.14).
 
@@ -790,9 +798,11 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 
 ### Requirement: A release becomes the system a host starts from only after it is confirmed
 
-On a NixOS converging host, comin's operation for its branch SHALL be `test`. After a passing health check `fleet-converge-health` SHALL confirm the watcher and, only when that confirmation was accepted, set `/nix/var/nix/profiles/system` to the release and run the release's `switch-to-configuration boot`. When that step fails it SHALL post the failure to `fleet-alerts` at high priority and SHALL roll nothing back.
+On every converging host, comin's operation for its branch SHALL be `test`. After a passing health check `fleet-converge-health` SHALL confirm the watcher and, only when that confirmation was accepted, set `/nix/var/nix/profiles/system` to the release and, on NixOS, run the release's `switch-to-configuration boot`. When that step fails it SHALL post the failure to `fleet-alerts` at high priority and SHALL roll nothing back. On nix-darwin the gate SHALL note each release when it arms the watcher. When a later run finds a noted release without a verdict and without a watcher, it SHALL have `fleet-deploy-watch --return` activate the start-up system, but not during a hold or while comin deploys, and SHALL repeat this until it succeeded.
 
-**Reason**: comin's `switch` makes a release the start-up system at once, the rollback watcher is a transient unit that a restart ends, and the servers restart by themselves after a kernel panic. A release that crashed a host would therefore come back at every start with nothing to undo it. Under `test` an activation writes no boot entry and sets no profile, so a restart before the verdict starts the last confirmed system. Decided on 2026-12-23 by reading; none of it has run.
+**Reason for the return**: a restarted Mac links the start-up system as the running one but keeps the release's launchd jobs and its files under `/etc`.
+
+**Reason**: comin's `switch` makes a release the start-up system at once, the rollback watcher is a transient unit that a restart ends, and the servers restart by themselves after a kernel panic. A release that crashed a host would therefore come back at every start with nothing to undo it. Under `test` an activation writes no boot entry and sets no profile, so a restart before the verdict starts the last confirmed system. Decided on 2026-12-23.
 
 **Order**: confirm first, then the start-up system, then the convergence line. If the watcher's window ended first, its verdict stands and it returns the host, and a start-up system set before a refused confirmation would start a rolled-back release at the next restart. A crash between the confirmation and the start-up step starts the previous confirmed system, which is safe and only older.
 
@@ -801,6 +811,10 @@ On a NixOS converging host, comin's operation for its branch SHALL be `test`. Af
 #### Scenario: a restart between the activation and the verdict
 - **WHEN** `vmTests.x86_64-linux.fleet-convergence` restarts its target after comin activated a release and before the health check gave its verdict
 - **THEN** the target starts the system it ran confirmed before, comin does not deploy that release again, and the record gains no convergence line for it
+
+#### Scenario: a Mac restarts between the activation and the verdict
+- **WHEN** `darwinVmTests.aarch64-darwin.fleet-convergence` restarts its guest after comin activated a release that adds a launchd job, before the verdict
+- **THEN** the guest starts from the system before, and once the gate has run neither the job nor its file is there
 
 #### Scenario: a confirmation refused after the window ended
 - **WHEN** the same test, or `checks.x86_64-linux.fleet-converge-health` over fixtures, lets the watcher's window end before the health check tries to confirm
@@ -1052,7 +1066,7 @@ On every nix-darwin converging host, the host probe SHALL write `vanixiets_memor
 
 For each nix-darwin converging host, the `fleet-convergence` dashboard SHALL show its memory pressure level, swap-out rate, compressed memory, swap used and free space on `/System/Volumes/Data`.
 
-**Not built**: left until the first Mac is enrolled (task 6.5's open step, with task 9.1). No Mac converges today, so the view has no such panels and the scenario below has not run.
+**Not built** (task 6.5's open step, with task 9.1): the view has no such panels, and the scenario below has not run. No Mac takes releases; all three watch them.
 
 #### Scenario: argentum's panels are served
 - **WHEN** `vmTests.x86_64-linux.perses-greptimedb` queries those panels against fixture series for argentum

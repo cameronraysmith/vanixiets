@@ -30,6 +30,7 @@ import argparse
 import datetime
 import inspect
 import json
+import os
 import re
 import shlex
 import socket
@@ -479,7 +480,6 @@ class GrantUnreadable(Exception):
 
 
 GRANT_PROVIDER = "google-ai-ultra"
-SSH_DOMAIN = "vanixiets.internal"
 
 
 def grant_fields(database, provider):
@@ -539,7 +539,7 @@ def read_grants(probe):
     )
     try:
         result = subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", f"root@{host}.{SSH_DOMAIN}", command],
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", f"root@{host}.{os.environ['FLEET_DOMAIN']}", command],
             input=script,
             capture_output=True,
             text=True,

@@ -58,8 +58,8 @@ if [[ "$host" == stibnite && "$(/bin/hostname -s)" == stibnite ]]; then
 fi
 printf -v remote '%q ' "${command[@]}"
 if [[ "$host" == stibnite ]]; then
-  endpoint=crs58@stibnite.vanixiets.internal
+  endpoint="crs58@stibnite.$FLEET_DOMAIN"
 else
-  endpoint="root@$host.vanixiets.internal"
+  endpoint="root@$host.$FLEET_DOMAIN"
 fi
 exec ssh -t -o ForwardAgent=no -o StrictHostKeyChecking=yes "$endpoint" "cd / && $remote"
