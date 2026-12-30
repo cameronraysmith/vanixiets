@@ -395,6 +395,14 @@ Activate it by hand once, as above; later releases then find the change made.
 Every activation installs the listed casks that are missing, removes those not listed and upgrades none. An installer that calls `sudo` gets it without a password on all three Macs. When Homebrew fails, the activation fails at once and the Mac goes back to its earlier system.
 An installer that hangs is not ended: after two hours the rollback watcher posts it and stops, without returning the Mac. On the Mac, `/var/log/comin.log` then ends inside the Homebrew step. End the installer that `brew` started, and activate the Mac by hand.
 
+**If comin is gone.** A Mac restarts comin after a release or an activation that changes comin's own job.
+If macOS does not load the job again within a minute, the Mac has no comin, and only `/var/log/fleet-converge-signers.log` on it says so.
+On the Mac, `sudo launchctl print system/com.github.nlewo.comin` then finds no service. This loads it again:
+
+```bash
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.github.nlewo.comin.plist
+```
+
 **To take a Mac out**, activate it by hand, and never let it take that release itself.
 A release without comin stops comin in the middle of its own activation, and the Mac stays between two systems.
 
