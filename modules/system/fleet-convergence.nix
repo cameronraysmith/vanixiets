@@ -13,7 +13,7 @@
   ...
 }:
 let
-  inherit (config.flake.lib) fleetConvergence fleetNix;
+  inherit (config.flake.lib) activationOrder fleetConvergence fleetNix;
 
   # What the NixOS and darwin halves share.
   common =
@@ -87,7 +87,7 @@ let
               branches = {
                 main = {
                   name = fleetConvergence.releaseBranch;
-                  operation = lib.mkIf pkgs.stdenv.hostPlatform.isLinux fleetConvergence.operation;
+                  inherit (fleetConvergence) operation;
                 };
                 # comin prefers a signed testing head over the main branch;
                 # an empty name turns testing off.
@@ -96,16 +96,9 @@ let
             }
           ];
           # comin reads the file once, when it starts. Named by store path, a
-          # changed list changes comin's unit, which the switch leaves
-          # running; comin compares its unit before and after a switch and
-          # exits for its restart once the post-deployment command has ended.
-          # nix-darwin instead unloads a changed job during the activation,
-          # which comin runs as its child, so there the path is fixed.
-          sshAllowedSignersPath =
-            if pkgs.stdenv.hostPlatform.isDarwin then
-              "/etc/${fleetConvergence.allowedSignersEtc}"
-            else
-              "${config.environment.etc.${fleetConvergence.allowedSignersEtc}.source}";
+          # changed list changes comin's unit or job, for which
+          # fleet-converge-signers restarts comin.
+          sshAllowedSignersPath = "${config.environment.etc.${fleetConvergence.allowedSignersEtc}.source}";
           deployConfirmer.mode = "manual";
           postBuildCommand = gate;
           postDeploymentCommand = lib.mkIf (cfg.health != null) (lib.getExe cfg.health);
@@ -250,6 +243,13 @@ let
     { config, pkgs, ... }:
     let
       cfg = config.vanixiets.fleetConvergence;
+      cominLabel = config.launchd.daemons.comin.serviceConfig.Label;
+      cominPlist = "/Library/LaunchDaemons/${cominLabel}.plist";
+      identity = fleetConvergence.cominJobIdentity config.launchd.daemons.comin environment;
+      environment = {
+        PATH = path;
+        NIX_CONFIG = noBuilds;
+      };
       # Stock Nix first; then what the gate runs: comin, the rollback watcher,
       # the deploy record's helper, and from the system ioreg, pmset, sysctl
       # and vm_stat.
@@ -271,17 +271,45 @@ let
       ];
 
       config = lib.mkIf cfg.enrolled {
-        launchd.daemons.comin.serviceConfig.EnvironmentVariables = {
-          PATH = lib.mkForce path;
-          NIX_CONFIG = noBuilds;
-        };
+        launchd.daemons.comin.serviceConfig.EnvironmentVariables = lib.mkForce (
+          environment // { ${fleetConvergence.cominUnitVariable} = identity; }
+        );
 
-        # A changed list changes this job alone, so nix-darwin reloads it and
-        # leaves comin, which it restarts, to finish the activation.
+        # comin runs the activation as its child, and launchd ends a job's
+        # children with the job. nix-darwin unloads a changed job, so comin's
+        # is installed and left running, and fleet-converge-signers loads it
+        # anew. A shell function stands in for launchctl in nix-darwin's text;
+        # the assertion fails when that text calls it in another form.
+        system.activationScripts.launchd.text = lib.mkMerge [
+          (lib.mkOrder activationOrder.launchd.cominStays ''
+            launchctl() {
+              if [[ ''${!#} == ${cominPlist} ]] && command launchctl print system/${cominLabel} &>/dev/null; then
+                echo "${cominLabel} stays loaded; fleet-converge-signers loads it anew once it deploys nothing" >&2
+                return 0
+              fi
+              command launchctl "$@"
+            }
+          '')
+          (lib.mkOrder activationOrder.launchd.cominStaysEnd "unset -f launchctl")
+        ];
+        assertions = [
+          {
+            assertion =
+              let
+                inherit (config.system.activationScripts.launchd) text;
+              in
+              lib.all (call: lib.hasInfix call text) [
+                "\n    launchctl unload '${cominPlist}' || true\n"
+                "\n  launchctl load -w '${cominPlist}'\n"
+              ]
+              && !lib.hasInfix "/launchctl" text;
+            message = "fleet-convergence: nix-darwin's activation reloads comin's job in another form than this module stands in for, so a release that changes the job would end its own activation";
+          }
+        ];
+
+        # Its command changes with comin's job, so nix-darwin starts it anew.
         launchd.daemons.fleet-converge-signers = {
-          command = "${lib.getExe pkgs.fleet-converge-health.signers} ${
-            config.environment.etc.${fleetConvergence.allowedSignersEtc}.source
-          }";
+          command = "${lib.getExe pkgs.fleet-converge-health.signers} ${identity}";
           serviceConfig = {
             RunAtLoad = true;
             EnvironmentVariables.PATH = path;

@@ -201,7 +201,7 @@ in
               url = d.source.address;
               credentials = [ ];
               branch = d.releaseBranch;
-              operation = if class == "nixos" then "test" else "switch";
+              inherit (d) operation;
               testing = "";
             }
           ];
@@ -209,13 +209,17 @@ in
           confirmer = "manual";
           inherit (d) exporter grpcSocket;
           gpgKeys = [ ];
-          allowedSignersPath = if class == "nixos" then signersFile else "/etc/${d.allowedSignersEtc}";
+          allowedSignersPath = signersFile;
           allowedSignersFile = signersFile;
           allowedSigners = map d.allowedSignersLine signers;
           signersRestart = [
             signersRestart
-            (if class == "nixos" then unitIdentity else signersFile)
+            unitIdentity
           ];
+          unitIdentity = {
+            computed = unitIdentity;
+            named = unitIdentity;
+          };
           postBuild = gate;
           postDeployment = health;
           gateScheduled = true;
@@ -231,10 +235,6 @@ in
               nix = "locked";
               memoryMax = "3G";
               evalLock = true;
-              unitIdentity = {
-                computed = unitIdentity;
-                named = unitIdentity;
-              };
             }
           else
             {
@@ -245,7 +245,6 @@ in
               nix = "stock";
               memoryMax = null;
               evalLock = false;
-              unitIdentity = null;
             }
         );
       hostsFacts = {
@@ -448,16 +447,23 @@ in
             };
         };
         software-signer = signedBy (signers ++ [ software ]);
-        # A list whose change would leave comin's NixOS unit as it was, and
-        # one whose change would unload comin's launchd job.
+        # A list whose change would leave comin's unit or job as it was.
         signers-fixed-path-nixos = hostCase "pyrite" "pyrite" {
           comin = setComin { allowedSignersPath = "/etc/${d.allowedSignersEtc}"; };
         };
-        signers-store-path-darwin = hostCase "rosegold" "rosegold" {
-          comin = setComin { allowedSignersPath = signersFile; };
+        signers-fixed-path-darwin = hostCase "rosegold" "rosegold" {
+          comin = setComin { allowedSignersPath = "/etc/${d.allowedSignersEtc}"; };
         };
         signers-restart-missing = hostCase "pyrite" "pyrite" {
           comin = setComin { signersRestart = null; };
+        };
+        comin-job-without-identity = hostCase "rosegold" "rosegold" {
+          comin = setComin {
+            unitIdentity = {
+              computed = unitIdentity;
+              named = null;
+            };
+          };
         };
         # The unit restarts comin for another identity than its unit's, and
         # comin's unit does not carry the one it has.
@@ -502,6 +508,9 @@ in
         };
         wrong-branch = hostCase "rosegold" "rosegold" {
           comin = c: c // { remotes = map (r: r // { branch = "deploy-wave-3"; }) c.remotes; };
+        };
+        operation-switch-darwin = hostCase "rosegold" "rosegold" {
+          comin = c: c // { remotes = map (r: r // { operation = "switch"; }) c.remotes; };
         };
         operation-switch = hostCase "pyrite" "pyrite" {
           comin = c: c // { remotes = map (r: r // { operation = "switch"; }) c.remotes; };

@@ -246,6 +246,9 @@ let
       otelAgentSession = 401;
       otelCollector = 402;
       sharedReferenceTree = 403;
+      # Encloses nix-darwin's text.
+      cominStays = 404;
+      cominStaysEnd = 1600;
     };
     userLaunchd = {
       withoutSession = 400;

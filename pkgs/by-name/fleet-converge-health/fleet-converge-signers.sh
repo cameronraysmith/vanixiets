@@ -1,9 +1,9 @@
 # fleet-converge-signers <started with>
 #
 # Restarts comin when it started with something else than <started with>: on
-# NixOS the identity of its unit in the activated system, which covers its
-# configuration, its health check and its list of signers; on a Mac the store
-# path of that list. comin reads all of it only when it starts. comin runs a
+# NixOS the identity of its unit in the activated system, on a Mac that of its
+# launchd job, which covers its configuration, its health check and its list of
+# signers. comin reads all of it only when it starts. comin runs a
 # switch as its own child, and another program may run one, so the restart
 # waits until comin deploys nothing and no switch runs, however long that
 # takes. FLEET_CONVERGE_SIGNERS_ROOT (prefixed to the paths read or written),
@@ -16,25 +16,34 @@ wanted=$1
 root=${FLEET_CONVERGE_SIGNERS_ROOT:-}
 os=${FLEET_CONVERGE_SIGNERS_OS:-$(uname -s)}
 lock=$root/var/log/deploy-record.jsonl.lock
-last=$root/var/run/fleet-converge/signers
 job=system/com.github.nlewo.comin
+plist=/Library/LaunchDaemons/com.github.nlewo.comin.plist
 post=$root/etc/fleet-converge/post.json
 health=$root/etc/fleet-converge/health.json
 post_after=${FLEET_CONVERGE_SIGNERS_POST_AFTER:-1800}
 
 # current: whether the running comin started with <started with>.
 if [ "$os" = Darwin ]; then
-  # comin's configuration names a fixed path here, so $last holds the list
-  # comin last started with. Without it comin is taken to have started with
-  # the present one: true after a boot, false at the activation that first
-  # brings this program to a Mac where comin already runs, which then keeps
-  # its list until it restarts. Enrolling a Mac has to handle that activation.
+  # The job as it is loaded, which an activation leaves so when it installs
+  # another one.
   running() { launchctl print "$job" >/dev/null 2>&1; }
-  current() { [ ! -e "$last" ] || [ "$(cat "$last")" = "$wanted" ]; }
-  restart() { launchctl kickstart -k "$job"; }
-  remember() {
-    mkdir -p "${last%/*}"
-    printf '%s\n' "$wanted" >"$last"
+  current() {
+    local loaded
+    loaded=$(launchctl print "$job") || return 1
+    grep -qF -- "FLEET_CONVERGE_COMIN_UNIT => $wanted" <<<"$loaded"
+  }
+  # launchd unloads a job after bootout has returned and refuses to load it
+  # until then.
+  restart() {
+    launchctl bootout "$job" || true
+    for _ in $(seq 60); do
+      if ! running && launchctl bootstrap system "$plist"; then
+        return 0
+      fi
+      sleep 1
+    done
+    echo "fleet-converge-signers: comin's job is unloaded and could not be loaded again: launchctl bootstrap system $plist" >&2
+    return 1
   }
 else
   running() {
@@ -49,7 +58,6 @@ else
     grep -qxF -- "FLEET_CONVERGE_COMIN_UNIT=$wanted" <<<"$environment"
   }
   restart() { systemctl restart comin.service; }
-  remember() { :; }
 fi
 
 # Whether comin deploys nothing and no switch runs; $why says what a restart
@@ -111,7 +119,6 @@ while running && ! current 2>/dev/null; do
       why="another process holds the deploy record's lock"
     elif idle && sleep 1 && idle && ! current 2>/dev/null; then
       restart
-      remember
       echo "fleet-converge-signers: restarted comin with $wanted"
       exit 0
     fi
@@ -122,4 +129,3 @@ while running && ! current 2>/dev/null; do
   fi
   sleep 2
 done
-remember

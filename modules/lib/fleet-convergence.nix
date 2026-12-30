@@ -129,7 +129,7 @@ let
     mode = "0700";
     group = "";
   };
-  # What comin does with a release on NixOS: activate it, with no boot entry
+  # What comin does with a release: activate it, with no boot entry
   # and no profile, so a host that restarts before the release is confirmed
   # starts the last confirmed system. fleet-converge-health makes a confirmed
   # release the system the host starts from.
@@ -198,7 +198,8 @@ let
   # comin's unit on NixOS carries, as the one variable of
   # serviceConfig.Environment, cominUnitVariable, the identity of
   # everything else in it, by which fleet-converge-signers sees that the
-  # running comin was started from another one.
+  # running comin was started from another one. So does its job on darwin,
+  # among its EnvironmentVariables.
   cominUnitVariable = "FLEET_CONVERGE_COMIN_UNIT";
   cominUnitIdentity =
     unit:
@@ -206,6 +207,16 @@ let
       builtins.toJSON {
         inherit (unit) environment;
         serviceConfig = removeAttrs unit.serviceConfig [ "Environment" ];
+      }
+    );
+  # The job's environment is an argument of its own, since the job cannot name
+  # what is computed from its merged value.
+  cominJobIdentity =
+    job: environment:
+    builtins.hashString "sha256" (
+      builtins.toJSON {
+        environment = removeAttrs environment [ cominUnitVariable ];
+        serviceConfig = removeAttrs job.serviceConfig [ "EnvironmentVariables" ];
       }
     );
 
@@ -223,7 +234,7 @@ let
   #       allowedSignersFile  the store path of the file under /etc/${allowedSignersEtc}, or null
   #       allowedSigners      that file's lines, or null
   #       signersRestart      the command line of the unit or job that restarts comin for what changed, as a list, or null
-  #       unitIdentity        { computed; named; }: cominUnitIdentity of comin's unit and the one in its environment, or null (NixOS)
+  #       unitIdentity        { computed; named; }: the identity of comin's unit or job and the one in its environment
   #       postBuild           postBuildCommand, as a string, or null
   #       postDeployment      postDeploymentCommand, as a string, or null
   #       nixConfig           NIX_CONFIG of comin's process, parsed
@@ -251,12 +262,6 @@ let
     let
       c = facts.comin;
       nixos = facts.class == "nixos";
-      # comin reads the file once, when it starts. On NixOS its unit names
-      # the file by store path, so a changed list changes the unit and its
-      # identity, for which fleet-converge-signers restarts comin. On darwin a changed launchd job
-      # is unloaded during the activation, which comin runs as its child, so
-      # the job names the fixed path.
-      signersPath = if nixos then c.allowedSignersFile else "/etc/${allowedSignersEtc}";
       software = lib.filter (key: !lib.hasPrefix "sk-ssh-ed25519@openssh.com " key) signers;
       cominProblems =
         lib.optional (
@@ -280,7 +285,7 @@ let
               r.branch != releaseBranch
             ) "${name}'s comin follows ${r.branch}, not ${releaseBranch}"
             ++
-              lib.optional (nixos && r.operation != operation)
+              lib.optional (r.operation != operation)
                 "${name}'s comin deploys ${r.branch} with the operation ${r.operation}, not ${operation}, so a release would be the system it starts from before it is confirmed"
             ++
               lib.optional (r.testing != "")
@@ -308,20 +313,18 @@ let
         ++ lib.optional (
           software != [ ]
         ) "${name}'s comin accepts keys no security key holds: ${lib.concatStringsSep ", " software}"
-        ++ lib.optional (c.allowedSignersPath != signersPath) (
-          if nixos then
+        # comin reads the file once, when it starts.
+        ++
+          lib.optional (c.allowedSignersPath != c.allowedSignersFile)
             "${name}'s comin does not name its allowed-signers file by store path, so a changed list would not change its unit"
-          else
-            "${name}'s comin does not read its allowed signers from /etc/${allowedSignersEtc}, so a changed list would unload its job during a deployment"
-        )
         ++
           lib.optional
             (
               c.signersRestart != [
                 signersRestart
-                (if nixos then c.unitIdentity.computed else c.allowedSignersFile)
+                c.unitIdentity.computed
               ]
-              || nixos && c.unitIdentity.named != c.unitIdentity.computed
+              || c.unitIdentity.named != c.unitIdentity.computed
             )
             "${name} does not run fleet-converge-signers on what its comin starts with, so comin would keep a configuration or a list of signers that a push deploy or a rollback replaced"
         ++ lib.optional (
@@ -463,7 +466,10 @@ let
                       null;
                 }
               else
-                null;
+                {
+                  computed = cominJobIdentity daemon environment;
+                  named = environment.${cominUnitVariable} or null;
+                };
             signersRestart =
               if nixos then
                 lib.mapNullable (unit: lib.splitString " " unit.serviceConfig.ExecStart) (
@@ -623,6 +629,7 @@ in
       cominAuth
       sourceEnvironment
       cominUnitIdentity
+      cominJobIdentity
       cominUnitVariable
       sourceSlug
       built
