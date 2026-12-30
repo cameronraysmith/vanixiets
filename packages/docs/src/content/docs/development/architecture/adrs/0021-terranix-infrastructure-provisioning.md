@@ -140,7 +140,7 @@ Terranix output defined in flake-parts:
 }
 ```
 
-Build and apply: `nix run .#terraform`
+Plan and apply what is on `main`: `just terraform plan`, then `just terraform apply`
 
 ### Clan handoff pattern
 

@@ -337,8 +337,9 @@ Before starting, ensure you have:
 For cloud VMs, provision the infrastructure first using terranix:
 
 ```bash
-# Provision Hetzner or GCP infrastructure
-nix run .#terraform
+# Provision Hetzner or GCP infrastructure, once its definition is on main
+just terraform plan
+just terraform apply
 
 # This creates the VM and outputs the IP address
 ```

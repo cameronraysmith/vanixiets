@@ -23,13 +23,6 @@ in
         algorithm = "ED25519";
       };
 
-      # Store private key locally for clan machines install
-      resource.local_sensitive_file.ssh_deploy_key = {
-        filename = "${lib.tf.ref "path.module"}/.terraform-deploy-key";
-        file_permission = "600";
-        content = config.resource.tls_private_key.ssh_deploy_key "private_key_openssh";
-      };
-
       # Register SSH key with Hetzner Cloud
       resource.hcloud_ssh_key.terraform = {
         name = "test-clan-terraform-deploy";
@@ -69,13 +62,13 @@ in
       # Provision NixOS via clan machines install (generated from enabled machines)
       resource.null_resource = lib.mapAttrs' (
         name: cfg:
-        lib.nameValuePair "install-${name}" {
-          provisioner.local-exec = {
-            command = "clan machines install ${name} --update-hardware-config nixos-facter --target-host root@${
-              config.resource.hcloud_server.${name} "ipv4_address"
-            } -i '${config.resource.local_sensitive_file.ssh_deploy_key "filename"}' --yes";
-          };
-        }
+        lib.nameValuePair "install-${name}" (
+          import ./_install.nix {
+            inherit name;
+            address = config.resource.hcloud_server.${name} "ipv4_address";
+            key = config.resource.tls_private_key.ssh_deploy_key "private_key_openssh";
+          }
+        )
       ) enabledMachines;
     };
 }

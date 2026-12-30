@@ -77,7 +77,7 @@ vanixiets/
 │   ├── home-manager/    # Secrets of each person's home
 │   ├── hosts/           # Host-specific secrets
 │   └── services/        # Secrets of single services
-├── terraform/           # Encrypted OpenTofu state, and files made from modules/terranix/
+├── terraform/           # Encrypted OpenTofu state
 ├── openspec/            # Change proposals and specifications
 ├── packages/            # Standalone packages
 │   └── docs/            # Starlight documentation site

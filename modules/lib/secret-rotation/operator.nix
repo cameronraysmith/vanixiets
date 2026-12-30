@@ -307,14 +307,14 @@ in
         class = "signing-key";
       };
       "outside:terraform-deploy-key" = {
-        select = "terraform/.terraform-deploy-key, the SSH key OpenTofu installs on new Hetzner machines";
+        select = "tls_private_key.ssh_deploy_key in the encrypted OpenTofu state, the SSH key on new Hetzner machines";
         origin = "generated";
         place = "terraform";
         procedure = "unrecorded";
         class = "signing-key";
       };
       "outside:gcp-terraform-deploy-key" = {
-        select = "terraform/.gcp-terraform-deploy-key, the SSH key OpenTofu installs on new GCP machines";
+        select = "tls_private_key.gcp_deploy_key in the encrypted OpenTofu state, the SSH key on new GCP machines";
         origin = "generated";
         place = "terraform";
         procedure = "unrecorded";

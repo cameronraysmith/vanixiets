@@ -9,6 +9,7 @@
     }:
     let
       secret = import ./_secret.nix { inherit lib pkgs; };
+      inherit (config.terranix.terranixConfigurations.terraform) result;
 
       # OpenTofu with required providers
       package = pkgs.opentofu.withPlugins (p: [
@@ -24,7 +25,8 @@
     {
       terranix = {
         terranixConfigurations.terraform = {
-          workdir = "terraform";
+          # terraform-from-main has already gone to the folder it made.
+          workdir = ".";
           modules = [
             self.modules.terranix.base
             self.modules.terranix.hetzner
@@ -62,27 +64,28 @@
         };
       };
 
-      # Override terranix-generated outputs to add metadata
-      # terranix doesn't provide options for this, so we override after creation
+      # terranix's own programs read the configuration and the state from the
+      # working copy. This one takes both from main.
       packages.terraform = lib.mkForce (
-        config.terranix.terranixConfigurations.terraform.result.app.overrideAttrs (old: {
-          meta = (old.meta or { }) // {
-            description = "OpenTofu with Hetzner Cloud, GCP, and Cloudflare providers and encrypted state";
-          };
-          passthru = (old.passthru or { }) // {
-            tofuBundle = package;
-          };
-        })
+        (config.packages.terraform-from-main.override {
+          tofu = result.terraformWrapper;
+          configuration = result.terraformConfiguration;
+        }).overrideAttrs
+          (old: {
+            # The test belongs to terraform-from-main itself.
+            passthru = removeAttrs old.passthru [ "tests" ] // {
+              config = result.terraformConfiguration;
+              terraform = result.terraformWrapper;
+              tofuBundle = package;
+            };
+          })
       );
 
       devShells.terraform = lib.mkForce (
-        config.terranix.terranixConfigurations.terraform.result.devShell.overrideAttrs (old: {
-          passthru = (old.passthru or { }) // {
-            meta = (old.passthru.meta or { }) // {
-              description = "Terraform/OpenTofu development environment with apply/plan/destroy scripts";
-            };
-          };
-        })
+        pkgs.mkShellNoCC {
+          packages = [ package ];
+          meta.description = "OpenTofu with the providers of the configuration";
+        }
       );
     };
 

@@ -266,6 +266,7 @@
               measured = false;
             };
             package-terraform.class = "small";
+            package-terraform-from-main.class = "small";
             package-test-account-reset.class = "small";
             package-test-account-shell.class = "small";
             package-tincapp-network-pixel11.class = "small";
@@ -500,6 +501,7 @@
             };
             package-tart-guest-agent.class = "medium";
             package-terraform.class = "small";
+            package-terraform-from-main.class = "small";
             package-test-account-reset.class = "small";
             package-test-account-reset-gate.class = "small";
             package-test-account-shell.class = "small";
