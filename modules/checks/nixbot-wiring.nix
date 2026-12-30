@@ -229,6 +229,7 @@
             nixbotAdmitsVanixiets = nixbotAdmits "cameronraysmith/vanixiets";
             nixbotAdmitsVanixietsAtSciexp = nixbotAdmits "sciexp/vanixiets";
             nixbotAdmitsIronstar = nixbotAdmits "sciexp/ironstar";
+            nixbotAdmitsKinestar = nixbotAdmits "sciexp/kinestar";
 
             # A public repository gets pull requests from anyone. Only a branch
             # in the repository itself, a robot's included, and a fork of
@@ -336,6 +337,7 @@
             nixbotAdmitsVanixiets = true;
             nixbotAdmitsVanixietsAtSciexp = true;
             nixbotAdmitsIronstar = true;
+            nixbotAdmitsKinestar = true;
             prApproval = {
               enable = true;
               trustedAssociations = [

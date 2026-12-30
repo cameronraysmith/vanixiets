@@ -127,11 +127,14 @@ in
   # its row in `projects` is enabled. Taking its name off repoAllowlist does
   # not stop that: it only ends the row's updates (nixbot/repos.py), and events
   # are matched by GitHub's repository id, which a rename and a transfer keep,
-  # so the rows are named by it. Both repositories below are written from
+  # so the rows are named by it. All repositories below are written from
   # sciexp/orbifold, whose builds cover what comes from there. ironstar is built
   # at its own address too, since a merge queue lands requests there and asks
-  # for nixbot's checks. No effect of either runs, for neither has a secrets
-  # file (NIXBOT_EFFECTS_NEED_SECRETS below).
+  # for nixbot's checks. kinestar is a private copy, built to show that it
+  # stands without sciexp/orbifold. No effect of any runs, for none has a
+  # secrets file (NIXBOT_EFFECTS_NEED_SECRETS below).
+  # A row is made only when nixbot first finds a repository, after this
+  # statement has run, so a new entry takes hold at the start after that.
   flake.lib.nixbotProjects = [
     {
       id = "807284872";
@@ -144,6 +147,11 @@ in
     {
       id = "1118588280";
       names = [ "sciexp/ironstar" ];
+      enabled = true;
+    }
+    {
+      id = "1517474063";
+      names = [ "sciexp/kinestar" ];
       enabled = true;
     }
   ];
@@ -322,6 +330,7 @@ in
           repoAllowlist = [
             "cameronraysmith/vanixiets"
             "sciexp/ironstar"
+            "sciexp/kinestar"
             "sciexp/orbifold"
             "sciexp/vanixiets"
           ];
