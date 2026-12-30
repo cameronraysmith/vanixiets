@@ -462,12 +462,12 @@ A person enqueues these:
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
 | The `nixbot` flake input | nixbot builds everything here and holds the keys that publish; its source diff is read before it is enqueued |
 | The flake inputs `clan-core`, `gitea-mq`, `hermes-agent`, `iets`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, in one pull request a week, on Saturday | They run with a key or a login, or decide what our hosts run, and come from the newest commit |
-| [Pinned packages](#package-pins), in one pull request a week, on Saturday | They run as a service, sign, are given a login, or nobody has said yet that they don't; a person reads what changed |
+| [Pinned packages](#package-pins), in one pull request a week, on Saturday | Their releases have no date that Renovate reads, or the pin is new; a person reads what changed |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
 
-The pinned packages that `.github/renovate.json` names as doing none of that come each in a pull request of its own and merge by themselves once the release is three days old.
+The pinned packages that `.github/renovate.json` names come each in a pull request of its own and merge by themselves once the release is three days old.
 A new major version merges like any other.
-Only a date that the supplier can't write counts, which is the one GitHub gives a release: pinned commits, `impressive` and `dbt-fusion` have none, so they stay in the weekly pull request.
+Only a date that the supplier can't write counts, which is the one GitHub or the npm registry gives a release: pinned commits, `claude-code`, `dbt-fusion`, `impressive` and `moshi-hook` have none, so they stay in the weekly pull request.
 Tern is the exception: the date in its supplier's record counts.
 `checks.<system>.renovate-config` fails when the rules let one merge sooner.
 

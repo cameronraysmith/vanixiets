@@ -108,7 +108,7 @@ The updater SHALL open at most four update pull requests in any clock hour and S
 
 ### Requirement: Only named package updates merge by themselves
 
-The dependency updater SHALL give merge authorization only for the updates of packages that the repository's rules name as running as no service, signing nothing and being given no login, and only once the release is three days old.
+The dependency updater SHALL give merge authorization only for the updates of packages that the repository's rules name, and only once the release is three days old.
 Every other package update pull request SHALL wait for a person's.
 Each one SHALL land only after every required check has passed.
 
