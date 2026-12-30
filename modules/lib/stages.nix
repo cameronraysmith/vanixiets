@@ -4,7 +4,7 @@
 # admits only cinnabar, whose Caddy ends TLS.
 { config, lib, ... }:
 let
-  inherit (config.flake.lib) books hosts;
+  inherit (config.flake.lib) books hosts stages;
 in
 {
   flake.lib.stages = {
@@ -72,6 +72,41 @@ in
           }
         }
       '';
+
+    # What a unit needs so that its app reports to the collector's receiver on the
+    # loopback port `collector`: the environment, a script that starts the program
+    # it is given, and a question after the start, without which an app that nobody
+    # visits would have nothing to report. The app answers `/health` on `port`.
+    reporting =
+      {
+        pkgs,
+        port,
+        collector,
+        build,
+      }:
+      {
+        environment.OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:${toString collector}";
+        start = stages.startWithBuild { inherit pkgs build; };
+        # Its failure is none of the app's.
+        ask = "-${lib.getExe pkgs.curl} -s -o /dev/null -m 60 --retry 50 --retry-delay 1 --retry-connrefused http://127.0.0.1:${toString port}/health";
+      };
+
+    # Starts the program that its first argument leads to, so that its telemetry
+    # says which build it is. `build` is shell text that sets `build` from
+    # `$program`.
+    startWithBuild =
+      { pkgs, build }:
+      pkgs.writeShellScript "start-with-build" ''
+        program=$(${lib.getExe' pkgs.coreutils "realpath"} "$1") && shift
+        ${build}
+        # Totals begin at zero with each start, so each start is an instance.
+        export OTEL_RESOURCE_ATTRIBUTES="service.instance.id=$INVOCATION_ID,vanixiets.build=$build"
+        exec "$program" "$@"
+      '';
+
+    # totum's code is not public, so what it reports is the name that a release
+    # gives its build, and never a store path.
+    totumBuild = pkgs: "build=$(${lib.getExe pkgs.chosen-build} name \"$program\")";
 
     # The service that starts `unit` on what `program` leads to, and its timer.
     # Without a build there it ends quietly; before each start on another build it

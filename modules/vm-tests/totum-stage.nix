@@ -39,23 +39,34 @@ in
         };
       secret = pkgs.writeText "client" "made up";
       # It answers with the status of a connection it tries: /<port>/<address>.
+      # What it was started with, and that it was asked for its health, it leaves
+      # beside its database.
       stub = pkgs.writers.writePython3Bin "totum" { } ''
         import os
         import pathlib
+        import shutil
         import socket
         import sys
         from http.server import BaseHTTPRequestHandler, HTTPServer
 
+        if sys.argv[1] == "copy":
+            shutil.copyfile(sys.argv[2], sys.argv[3])
+            sys.exit()
         assert sys.argv[1:] == ["serve"], sys.argv
         assert os.environ["TOTUM_STAGE"] == "1"
         assert pathlib.Path(os.environ["TOTUM_SIGN_IN_SECRET_FILE"]).read_text()
-        pathlib.Path(os.environ["TOTUM_DATABASE"]).touch()
+        database = pathlib.Path(os.environ["TOTUM_DATABASE"])
+        database.touch()
+        says = os.environ["OTEL_RESOURCE_ATTRIBUTES"]
+        database.with_name("reports").write_text(says)
 
 
         class Answer(BaseHTTPRequestHandler):
             def do_GET(self):
                 said = "ready"
-                if self.path != "/":
+                if self.path == "/health":
+                    database.with_name("asked").touch()
+                elif self.path != "/":
                     port, address = self.path[1:].split("/")
                     try:
                         socket.create_connection((address, int(port)), 5).close()
@@ -76,7 +87,7 @@ in
         totum-stage = {
           class = "medium";
           measured = false;
-          reason = "three containers, one start of nginx and of a stand-in, and a few requests";
+          reason = "three containers, one start of nginx and of a stand-in, one copy, and a few requests";
         };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
@@ -98,6 +109,8 @@ in
                   (onMesh "magnetite")
                   # What the stage's module reads and writes of Rauthy's.
                   { options.vanixiets.rauthy = lib.mkOption { type = lib.types.anything; }; }
+                  # And of the collector's.
+                  { options.vanixiets.otelCollector = lib.mkOption { type = lib.types.anything; }; }
                 ];
                 vanixiets.rauthy.main = {
                   domain = "auth.example.org";
@@ -116,6 +129,8 @@ in
             member = client "member";
           };
           testScript = ''
+            import re
+
             link = "${books.roots}/checks.x86_64-linux.stage-totum"
             site = "-H 'Host: totum.${books.zone}' 'http://[${hosts.magnetite.address}]:${toString books.port}"
 
@@ -146,11 +161,33 @@ in
                 magnetite.succeed(
                     "systemd-run --unit=other python3 -m http.server --bind 127.0.0.1 9000",
                     "systemd-run --unit=sign-in python3 -m http.server --bind ${hosts.magnetite.address} 443",
+                    "systemd-run --unit=collector python3 -m http.server --bind 127.0.0.1 4324",
                 )
                 magnetite.wait_until_succeeds("curl -sf http://127.0.0.1:9000/", timeout=30)
                 magnetite.wait_until_succeeds("curl -sf 'http://[${hosts.magnetite.address}]:443/'", timeout=30)
                 assert tried(443, "${hosts.magnetite.address}") == "open"
                 assert tried(9000, "127.0.0.1") != "open"
+                magnetite.wait_until_succeeds("curl -sf http://127.0.0.1:4324/", timeout=30)
+                assert tried(4324, "127.0.0.1") == "open"
+
+            with subtest("it reports its build by the name in a release, and is asked once after the start"):
+                state = "/var/lib/totum-stage"
+                magnetite.wait_until_succeeds(f"test -e {state}/asked", timeout=30)
+                name = magnetite.succeed(f"${lib.getExe fleetPkgs.chosen-build} name {link}").strip()
+                reports = magnetite.succeed(f"cat {state}/reports")
+                assert reports.endswith(f",vanixiets.build={name}"), reports
+                assert "/nix/store" not in reports, reports
+
+            with subtest("a copy of the data has its name only once it is whole, and old ones go"):
+                magnetite.succeed(
+                    "systemctl start totum-stage-copy.service",
+                    f"touch -d '4 days ago' {state}/copies/totum_1.db {state}/copies/totum_2.db.new",
+                    "sleep 1",
+                    "systemctl start totum-stage-copy.service",
+                )
+                copies = magnetite.succeed(f"ls {state}/copies").split()
+                assert len(copies) == 2, copies
+                assert all(re.fullmatch(r"totum_[0-9]{10}\.db", copy) for copy in copies), copies
           '';
         };
       };

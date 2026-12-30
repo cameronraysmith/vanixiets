@@ -449,7 +449,7 @@ It therefore establishes nothing about GitHub, passkeys, public certificates or 
 
 `totum-stage`, a medium test not yet measured, runs three systemd-nspawn containers: `flake.modules.nixos.totum-stage` with a stand-in for totum, cinnabar's address and another member's.
 What it establishes: the header of `modules/vm-tests/totum-stage.nix`.
-Run it before merging a change to `machines/nixos/magnetite/totum-stage.nix` or `lib/stages.nix`, which ironstar's stage uses too.
+Run it before merging a change to `machines/nixos/magnetite/totum-stage.nix`, `nixos/totum-copy.nix` or `lib/stages.nix`, which ironstar's stage uses too.
 
 ### `alert-rule-sql`
 
