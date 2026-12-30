@@ -7,8 +7,32 @@
 # account can read, with the plan and the private keys that OpenTofu leaves here.
 { lib, pkgs }:
 rec {
-  # The command that prints one.
-  read = name: "${lib.getExe pkgs.sops} decrypt ${../../sops/secrets + "/${name}/secret"}";
+  # The command that prints one. A YubiKey that wants a touch only blinks, so the
+  # terminal says it, and a touch that came too late is asked for once more.
+  read =
+    name:
+    lib.getExe (
+      pkgs.writeShellApplication {
+        name = "open-${name}";
+        runtimeInputs = [
+          pkgs.gnugrep
+          pkgs.sops
+        ];
+        text = ''
+          say() { { echo "$*" >/dev/tty; } 2>/dev/null || true; }
+          decrypt() { sops decrypt ${../../sops/secrets + "/${name}/secret"}; }
+          say "Opening ${name}. If your YubiKey blinks, touch it now."
+          { errors=$(decrypt 2>&1 >&3); } 3>&1 && exit
+          if grep -q "Failed to decrypt YubiKey" <<<"$errors"; then
+            say "No touch arrived. Once more: ${name}. Touch your YubiKey when it blinks."
+            decrypt
+          else
+            echo "$errors" >&2
+            exit 1
+          fi
+        '';
+      }
+    );
 
   # An `external` data source with one as `result.secret`.
   source = name: {
