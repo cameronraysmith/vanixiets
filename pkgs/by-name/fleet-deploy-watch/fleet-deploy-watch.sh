@@ -1,5 +1,6 @@
 # fleet-deploy-watch <id> <activation-wait> <confirm-window> [<line>]     (NixOS)
 # fleet-deploy-watch --arm <id> <activation-wait> <confirm-window> [<line>] (darwin, root)
+# fleet-deploy-watch --return <id> <release>                     (darwin, root)
 # fleet-deploy-watch --run                                       (darwin, the job)
 # fleet-deploy-watch --disarm                                    (darwin, root)
 # fleet-deploy-watch --confirm <id> | --reject <id> <reason>     (root)
@@ -17,7 +18,9 @@
 #   FLEET_DEPLOY_WATCH_RUNNING  readlink -f /run/current-system
 #   FLEET_DEPLOY_WATCH_STARTUP  readlink -f /nix/var/nix/profiles/system
 # A watcher that read them itself could start after the activation and take
-# the new system for the old one. It does so only when given neither, since a
+# the new system for the old one. FLEET_DEPLOY_WATCH_RELEASE may name the
+# system about to be activated, for a Mac's rejected activation (below). It
+# reads the two itself only when given neither, since a
 # deployer older than the variables passes none; given one, it refuses to
 # start.
 #
@@ -53,6 +56,17 @@
 # priority, with what the host runs, when it is not. The line says that the
 # release was rejected and why, not that the host returned.
 #
+# nix-darwin links the running system last. An activation that failed before
+# leaves /etc and jobs of the release under the old link, so a Mac's rejection
+# returns it although that link did not change, when the release is known. And
+# since an activation removes only the jobs of the system the link names, the
+# return first links the release (back).
+#
+# `--return` runs the job for a Mac that restarted while <id> was watched: it
+# activates the system the Mac starts from, which a start has linked as the
+# running one already. The verdict is given only when that
+# ended well, so its caller sees whether to run it again.
+#
 # No `set -e`: the watcher unloads its own job on every path (finish) and
 # never exits early on error.
 #
@@ -66,6 +80,7 @@
 set -u
 
 running=${FLEET_DEPLOY_WATCH_RUNNING:-} startup=${FLEET_DEPLOY_WATCH_STARTUP:-}
+release=${FLEET_DEPLOY_WATCH_RELEASE:-}
 root=${FLEET_DEPLOY_WATCH_ROOT:-}
 job=$root/etc/fleet-deploy-watch
 domain='' label=''
@@ -125,14 +140,24 @@ bothOrNeither() {
 }
 
 case "${1:-}" in
-  --arm)
+  --arm | --return)
+    if [ "$1" = --return ]; then
+      [ "$#" = 3 ] || {
+        echo "usage: fleet-deploy-watch --return <id> <release>" >&2
+        exit 2
+      }
+      startup=$(readlink -f "$root/nix/var/nix/profiles/system")
+      running=$startup
+      release=$3
+      set -- "$1" "$2" return 0
+    fi
     [ "$#" = 4 ] || [ "$#" = 5 ] || {
       echo "usage: fleet-deploy-watch --arm <id> <activation-wait> <confirm-window> [<rejected-line>]" >&2
       exit 2
     }
     bothOrNeither
     [ "${FLEET_DEPLOY_WATCH_UID:-$(id -u)}" = 0 ] || {
-      echo "fleet-deploy-watch: --arm must run as root" >&2
+      echo "fleet-deploy-watch: $1 must run as root" >&2
       exit 1
     }
     if launchctl print "$domain/$label" >/dev/null 2>&1; then
@@ -140,7 +165,7 @@ case "${1:-}" in
       exit 1
     fi
     install -d -m 0755 -o root -g wheel "$dir"
-    printf '%s %s %s\n%s\n%s\n%s\n' "$2" "$3" "$4" "${5:-}" "$running" "$startup" >"$dir/request"
+    printf '%s %s %s\n%s\n%s\n%s\n%s\n' "$2" "$3" "$4" "${5:-}" "$running" "$startup" "$release" >"$dir/request"
     # launchd loads a plist only from a regular file owned by root and
     # writable by nobody else, not the /etc/static symlink.
     install -m 0644 -o root -g wheel "$job/job.plist" "$dir/job.plist"
@@ -173,6 +198,7 @@ case "${1:-}" in
       IFS= read -r line || line=
       IFS= read -r running || running=
       IFS= read -r startup || startup=
+      IFS= read -r release || release=
     } <"$dir/request"
     ;;
   *)
@@ -192,10 +218,11 @@ done
 echo "$id" >"$dir/watching"
 
 # Every end, a stop by systemctl or launchctl included, closes the verdict
-# before it stops watching, so a late one for this id is refused.
+# before it stops watching, so a late one for this id is refused. A failed
+# return leaves it open: finish open.
 finish() {
   trap - TERM
-  claim "$id" ended
+  [ "${1:-}" = open ] || claim "$id" ended
   rm -f "$dir/$id.confirmed" "$dir/watching"
   if [ -n "$domain" ]; then
     rm -f "$dir/request" "$dir/job.plist"
@@ -288,6 +315,7 @@ back() {
   # failed is no fault of the return; that status also replaces the one of a
   # failed activation script, which the output still names.
   if [ -n "$domain" ]; then
+    [ ! -d "$release" ] || ln -sfn "$release" "$root/run/current-system"
     "$before/activate"
     switched=$?
   else
@@ -322,6 +350,12 @@ if [ -z "$running" ]; then
   startup=$(starts)
 fi
 before=$running
+if [ "$wait" = return ]; then
+  echo "fleet-deploy-watch $id: the host restarted while this release was watched; activating $before"
+  back
+  [ -z "$left" ] || finish open
+  finish
+fi
 echo "fleet-deploy-watch $id: watching $before, with $startup to start from, as $(id -un)"
 waited=0
 while [ "$(current)" = "$before" ]; do
@@ -333,6 +367,13 @@ while [ "$(current)" = "$before" ]; do
   fi
   if given rejected; then
     reason=$(reason)
+    if [ -n "$domain" ] && [ -d "$release" ] && [ "$release" != "$before" ]; then
+      echo "fleet-deploy-watch $id: rejected ($reason); its activation did not end, returning to $before"
+      record "$reason"
+      back
+      announce
+      finish
+    fi
     echo "fleet-deploy-watch $id: rejected ($reason); the system did not change"
     record "$reason"
     announce stayed

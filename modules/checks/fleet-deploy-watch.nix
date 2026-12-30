@@ -703,6 +703,48 @@
               give 0 --reject stopped "late" && fail "stopped" "a later rejection was accepted"
             }
 
+            # readActivation: the return's activation notes the system it replaces.
+            readActivation() {
+              sed -i "2i echo \"replaces \$(readlink -f $r/run/current-system)\" >>$r/replaced" "$r/sys/old/activate"
+            }
+
+            # A Mac whose activation of a release failed half way: the running
+            # system's link never moved.
+            halfActivated() {
+              setup "$os"
+              export FLEET_DEPLOY_WATCH_OS=Darwin FLEET_DEPLOY_WATCH_UID=0
+              readActivation
+              FLEET_DEPLOY_WATCH_RUNNING=$r/sys/old FLEET_DEPLOY_WATCH_STARTUP=$r/sys/old FLEET_DEPLOY_WATCH_RELEASE=$r/sys/new \
+                fleet-deploy-watch --arm half 7200 300 "$line" >"$r/arm.log" 2>&1
+              fleet-deploy-watch --run >"$r/log" 2>&1 &
+              for _ in $(seq 50); do [ ! -e "$confirm/watching" ] || break; sleep 0.1; done
+              fleet-deploy-watch --reject half "the activation failed"
+              wait $!
+              rolledBack || fail "half activated" "the Mac was not returned: $(cat "$r/log")"
+              grep -qxF "replaces $r/sys/new" "$r/replaced" || fail "half activated" "the release's jobs would stay: $(cat "$r/replaced")"
+            }
+
+            # A Mac that restarted while a release was watched: the job
+            # activates the start-up system. Only a return that ended well
+            # gives a verdict.
+            restarted() {
+              setup "$os"
+              export FLEET_DEPLOY_WATCH_OS=Darwin FLEET_DEPLOY_WATCH_UID=0
+              readActivation
+              fleet-deploy-watch --return cut "$r/sys/new" >"$r/arm.log" 2>&1
+              fleet-deploy-watch --run >"$r/log" 2>&1
+              grep -qxF "replaces $r/sys/new" "$r/replaced" || fail "restarted" "the release's jobs would stay: $(cat "$r/replaced")"
+              rolledBack || fail "restarted" "the start-up system was not activated: $(cat "$r/log")"
+              [ "$(head -n 1 "$confirm/cut.verdict")" = ended ] || fail "restarted" "no closing verdict"
+              [ ! -e "$confirm/watching" ] || fail "restarted" "still watching"
+              rm "$confirm/cut.verdict"
+              echo 'exit 1' >>"$r/sys/old/activate"
+              fleet-deploy-watch --return cut "$r/sys/new" >"$r/arm.log" 2>&1
+              fleet-deploy-watch --run >"$r/log" 2>&1
+              [ ! -e "$confirm/cut.verdict" ] || fail "restarted" "a failed return gave a verdict"
+              [ ! -e "$confirm/watching" ] || fail "restarted" "still watching after a failed return"
+            }
+
             postFailing() {
               setup "$os"
               posting
@@ -768,6 +810,9 @@
                 apart "$run"
               done
             done
+            os=Darwin
+            apart restarted
+            apart halfActivated
             os=Linux
             grep -qF 'eprintln!("Could not acquire lock");' ${pkgs.switch-to-configuration-ng.src}/src/main.rs \
               || fail "lost lock" "switch-to-configuration no longer says that another one runs as the watcher reads it"

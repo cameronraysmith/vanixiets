@@ -20,7 +20,8 @@ seconds, then judges whatever is pending, as the timer's run would. Every
 `comin status` call has a timeout, so a comin that holds its lock cannot
 hang the gate.
 
-Every run first ends a watcher this gate left behind for a release comin never
+On a Mac every run first returns a host that restarted before its release was
+confirmed (return_after_restart). Then it ends a watcher this gate left behind for a release comin never
 took (end_leftover_watcher), then finishes a confirmation that was interrupted
 between the watcher's accepted verdict and the convergence line
 (finish_confirmation).
@@ -876,7 +877,7 @@ def finish_confirmation(config, darwin=sys.platform == "darwin"):
             # Only a system that runs is set to start.
             if os.path.realpath(config["currentSystem"]) != closure:
                 return
-            why = None if darwin else set_start_up(config, closure)
+            why = set_start_up(config, closure, darwin=darwin)
             if why is not None:
                 log(config, [f"fleet-converge-gate: {report_start_up_failure(config, uuid, main, closure, why)}"])
                 return
@@ -970,7 +971,50 @@ def verdict_of(config, uuid):
         return None
 
 
+def return_after_restart(config):
+    """Put a Mac that restarted before its release was confirmed back on the
+    system it starts from.
+
+    At a start macOS relinks the running system to the profile's, but keeps
+    the jobs and files the release installed, and neither the watcher nor its
+    verdicts outlast the restart. So the arm leaves the watched id and the
+    release in the file `unsettled`, and one without a verdict and without a watcher was cut off.
+    A watcher activates the start-up system again, outside this job, which
+    that activation may load anew. The file goes once a verdict closed the
+    release; a failed return gives none, so the next run tries again."""
+    path = config["unsettled"]
+    try:
+        with open(path) as f:
+            watch_id, _, release = f.read().partition(" ")
+    except FileNotFoundError:
+        return
+    watchers, _ = watchers_now()
+    if watchers != []:
+        return
+    try:
+        with open(os.path.join(config["verdicts"], f"{watch_id}.verdict")) as f:
+            verdict = f.readline().strip()
+    except FileNotFoundError:
+        verdict = None
+    if verdict is not None:
+        # finish_confirmation still sets the start-up system of this release.
+        if verdict != "confirmed" or os.path.realpath(config["profile"]) == os.path.realpath(config["currentSystem"]):
+            os.remove(path)
+        return
+    try:
+        if active_hold(read_record(read_lines(config["record"])), datetime.now(timezone.utc)) is not None:
+            return
+        if (comin_state(config).get("deployer") or {}).get("is_deploying"):
+            return
+    except (Unreadable, *COMIN_FAILURES):
+        return
+    log(config, [f"fleet-converge-gate: {config['host']}: restarted before the release of the watcher {watch_id} was confirmed; activating the start-up system again"])
+    subprocess.run([config.get("watchCommand", "fleet-deploy-watch"), "--return", watch_id, release], check=False)
+
+
 def judge_once(config, handed):
+    if config.get("unsettled"):
+        return_after_restart(config)
     end_leftover_watcher(config)
     finish_confirmation(config)
     try:
@@ -1074,10 +1118,15 @@ def await_submission(config, uuid):
     return state
 
 
+def out_path_of(state, uuid):
+    """The system generation `uuid` built, from comin's store."""
+    return next((g.get("out_path") for g in (state.get("store") or {}).get("generations") or [] if g.get("uuid") == uuid), None)
+
+
 def deployed_already(state, uuid):
     """Whether comin's last deployment is of the out path generation `uuid`
     built, so comin will not submit it."""
-    out = next((g.get("out_path") for g in (state.get("store") or {}).get("generations") or [] if g.get("uuid") == uuid), None)
+    out = out_path_of(state, uuid)
     deployment = ((state.get("deployer") or {}).get("deployment") or {}).get("generation") or {}
     return bool(out) and deployment.get("out_path") == out
 
@@ -1088,18 +1137,18 @@ def accept(config, generation):
     # watcher is armed. A comin that does not answer is not accepted for.
     host = config["host"]
     try:
-        current = pending_generation(comin_state(config, timeout=COMIN_TIMEOUT))
+        state = comin_state(config, timeout=COMIN_TIMEOUT)
     except COMIN_FAILURES as e:
         log(config, [f"fleet-converge-gate: {host}: comin status failed before the acceptance ({type(e).__name__}); not accepting"])
         return
-    if current != generation:
+    if pending_generation(state) != generation:
         log(config, [f"fleet-converge-gate: {host}: the pending generation changed while it was judged"])
         return
     watch_id = watch_id_of(generation["uuid"])
     # The line the watcher appends when it returns the host, rejected by the
     # health check or unconfirmed.
     rejected = {"host": host, "rejected": generation["deploy"], "commit": main_of(generation["message"])}
-    arm(config, watch_id, [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)])
+    arm(config, watch_id, [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)], out_path_of(state, generation["uuid"]))
     try:
         confirm(generation["uuid"])
     except subprocess.TimeoutExpired:
@@ -1127,7 +1176,7 @@ def confirm(uuid):
     subprocess.run([*CONFIRM, named, COMIN_SOCKET, "protobuf.Comin/Confirm"], check=True, timeout=COMIN_TIMEOUT, stdout=subprocess.DEVNULL)
 
 
-def arm(config, watch_id, args, darwin=sys.platform == "darwin"):
+def arm(config, watch_id, args, release, darwin=sys.platform == "darwin"):
     """Record what has failed for fleet-converge-health, then arm the
     watcher, with the system the host runs and the one it starts from, both
     read here: a launchd job on darwin, a systemd transient unit otherwise.
@@ -1143,12 +1192,16 @@ def arm(config, watch_id, args, darwin=sys.platform == "darwin"):
         os.makedirs(os.path.dirname(config["failedAtArm"]), exist_ok=True)
         with open(config["failedAtArm"], "w") as f:
             json.dump({"id": watch_id, "running": running, **failed_now(darwin)}, f)
+    if config.get("unsettled"):
+        os.makedirs(os.path.dirname(config["unsettled"]), exist_ok=True)
+        with open(config["unsettled"], "w") as f:
+            f.write(f"{watch_id} {release or ''}")
     systems = {
         "FLEET_DEPLOY_WATCH_RUNNING": running,
         "FLEET_DEPLOY_WATCH_STARTUP": os.path.realpath(config["profile"]),
     }
     if darwin:
-        subprocess.run([watch, "--arm", *args], check=True, env={**os.environ, **systems})
+        subprocess.run([watch, "--arm", *args], check=True, env={**os.environ, **systems, "FLEET_DEPLOY_WATCH_RELEASE": release or ""})
     else:
         passed = [word for name, system in systems.items() for word in ("-E", f"{name}={system}")]
         subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", *passed, watch, *args], check=True)

@@ -119,22 +119,20 @@ in
         '';
       confirms = "    verdict = run(\"fleet-deploy-watch\", \"--confirm\", watch_id)\n";
       refused = "the watcher refused the confirmation: {verdict.stderr.strip()}\", file=sys.stderr)\n        return 1\n";
-      stepFailed = "closure, why)}\", file=sys.stderr)\n            return 1\n";
+      stepFailed = "closure, why)}\", file=sys.stderr)\n        return 1\n";
       mutants = {
         startUpFirst =
           mutant "startUpFirst" "fleet_converge_health" confirms
             "    set_start_up(config, closure)\n${confirms}";
-        lineBeforeStartUp =
-          mutant "lineBeforeStartUp" "fleet_converge_health" "        why = set_start_up(config, closure)\n"
-            (
-              "        run(\"deploy-record-append\", \"--file\", config[\"record\"], json.dumps(convergence_line(config, deploy, commit, closure)))\n"
-              + "        why = set_start_up(config, closure)\n"
-            );
+        lineBeforeStartUp = mutant "lineBeforeStartUp" "fleet_converge_health" "    why = set_start_up(" (
+          "    run(\"deploy-record-append\", \"--file\", config[\"record\"], json.dumps(convergence_line(config, deploy, commit, closure)))\n"
+          + "    why = set_start_up("
+        );
         refusalIgnored = mutant "refusalIgnored" "fleet_converge_health" refused (
           lib.removeSuffix "        return 1\n" refused
         );
         lineAfterFailure = mutant "lineAfterFailure" "fleet_converge_health" stepFailed (
-          lib.removeSuffix "            return 1\n" stepFailed
+          lib.removeSuffix "        return 1\n" stepFailed
         );
         unitsNeverRecover =
           mutant "unitsNeverRecover" "fleet_converge_health"
@@ -391,11 +389,6 @@ in
               ln -s "$r/sys/old" "$r/run/current-system"
               ln -s "$r/sys/old" "$r/nix/var/nix/profiles/system-8-link"
               ln -s system-8-link "$r/nix/var/nix/profiles/system"
-              # comin sets a Mac's system profile before it activates.
-              if [ "$class" = darwin ]; then
-                ln -s "$r/sys/new" "$r/nix/var/nix/profiles/system-9-link"
-                ln -sfn system-9-link "$r/nix/var/nix/profiles/system"
-              fi
               printf '{"command":"%s","tokenFile":"/fixture/token","topic":"fleet-alerts"}\n' ${recorder} >"$r/post.json"
               echo "$r/sys/new" >"$r/out-path"
               cp -r "$TMPDIR/private/forge.git" "$r/forge.git"
@@ -462,9 +455,9 @@ in
               jq -e --arg c "$r/sys/new" 'select(.kind == "converged") | .host == "pyrite" and .converged == "dddd" and .commit == "mmmm" and .closure == $c and .generation == "9"' \
                 "$r/var/log/deploy-record.jsonl" >/dev/null || fail "$case" "no convergence line: $(cat "$r/var/log/deploy-record.jsonl")"
               [ "$(count converged)" = 1 ] || fail "$case" "$(count converged) convergence lines, not 1"
-              # On NixOS after the confirmation and before the line; a Mac's
-              # start-up system is comin's to set.
-              if [ "$class" = nixos ]; then want="profile boot"; else want=; fi
+              # After the confirmation and before the line; a Mac has no boot
+              # entry.
+              if [ "$class" = nixos ]; then want="profile boot"; else want=profile; fi
               [ "$(events)" = "$want" ] || fail "$case" "the start-up step ran as: $(events), not: $want"
             }
             events() { cat "$r/events" 2>/dev/null | paste -s -d ' ' -; }

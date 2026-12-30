@@ -926,7 +926,7 @@ in
           says = "movedInStep: a convergence line was appended";
         };
         stepSkipped = {
-          from = "why = None if darwin else set_start_up(config, closure)";
+          from = "why = set_start_up(config, closure, darwin=darwin)";
           to = "why = None";
           case = "stopped";
           says = "stopped: the start-up step ran as";
@@ -1985,6 +1985,55 @@ in
             rm -f "$TMPDIR/watchers"
             chmod +x "$TMPDIR/darwin/launchctl" "$TMPDIR/darwin/watch"
             jq -n --arg d "$TMPDIR/darwin" --arg live "$TMPDIR/live" '{currentSystem: ($live + "/running"), profile: ($live + "/profile"), verdicts: $live, failedAtArm: ($d + "/run/failed-at-arm.json"), watchCommand: ($d + "/watch")}' >"$TMPDIR/darwin/config.json"
+            # A Mac that restarted while its release was watched is returned,
+            # once: not while a watcher runs, a hold stands or comin deploys,
+            # nor after a verdict, which removes the file.
+            cat >"$TMPDIR/darwin/unsettled.py" <<'EOF'
+            import importlib.util, json, os, sys
+            from datetime import datetime, timedelta, timezone
+
+            spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+            gate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate)
+            d = sys.argv[2]
+            calls = []
+            gate.subprocess.run = lambda argv, **_: calls.append(argv)
+            config = {"host": "argentum", "unsettled": d + "/unsettled", "verdicts": d, "record": d + "/record",
+                      "profile": d + "/old", "currentSystem": d + "/old", "watchCommand": "watch"}
+
+            def case(name, returns, stays, unsettled=True, verdict=None, watchers=(), held=False, deploying=False, current="old"):
+                calls.clear()
+                for f in ("unsettled", "u1.verdict", "record"):
+                    if os.path.exists(f"{d}/{f}"):
+                        os.remove(f"{d}/{f}")
+                if unsettled:
+                    open(d + "/unsettled", "w").write("u1 /release")
+                if verdict:
+                    open(d + "/u1.verdict", "w").write(verdict + "\n")
+                if held:
+                    until = gate.format_ts(datetime.now(timezone.utc) + timedelta(hours=1))
+                    open(d + "/record", "w").write(json.dumps({"host": "argentum", "kind": "hold", "hold": "0123456789ab", "by": "ada",
+                                                               "commit": "c", "until": until, "ts": until}) + "\n")
+                gate.watchers_now = lambda: (list(watchers), None)
+                gate.comin_state = lambda _: {"deployer": {"is_deploying": deploying}}
+                gate.return_after_restart({**config, "currentSystem": f"{d}/{current}"})
+                got = (calls == [["watch", "--return", "u1", "/release"]], os.path.exists(d + "/unsettled"))
+                if got != (returns, stays):
+                    print(f"darwin restart: {name}: returned and kept the file: {got}, not {(returns, stays)}")
+                    sys.exit(1)
+
+            case("nothing armed", False, False, unsettled=False)
+            case("restarted", True, True)
+            case("watched", False, True, watchers=["system/watch"])
+            case("held", False, True, held=True)
+            case("deploying", False, True, deploying=True)
+            case("rejected", False, False, verdict="rejected")
+            case("confirmed", False, False, verdict="confirmed")
+            case("confirmed, start-up step missing", False, True, verdict="confirmed", current="new")
+            EOF
+            mkdir -p "$TMPDIR/darwin/restart/old" "$TMPDIR/darwin/restart/new"
+            PYTHONPATH=${self'.packages.fleet-converge-gate.modules} python3 "$TMPDIR/darwin/unsettled.py" "$source" "$TMPDIR/darwin/restart" || failed=1
+
             # darwin_arm SOURCE: the arm step of SOURCE, as on darwin.
             darwin_arm() {
               rm -f "$TMPDIR/darwin/run/failed-at-arm.json" "$TMPDIR/darwin/armed"
@@ -1993,7 +2042,7 @@ in
             spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
             gate = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(gate)
-            gate.arm(json.load(open(sys.argv[2])), "u1", ["u1", "7200", "300", "{}"], darwin=True)
+            gate.arm(json.load(open(sys.argv[2])), "u1", ["u1", "7200", "300", "{}"], "/release", darwin=True)
             ' "$1" "$TMPDIR/darwin/config.json"
             }
             snapshot='del(.running) == {"id": "u1", "jobs": {"org.nixos.broken": "78"}}'

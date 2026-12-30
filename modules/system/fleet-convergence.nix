@@ -119,6 +119,8 @@ let
           ${fleetConvergence.gateConfigEtc}.text = builtins.toJSON (
             fleetConvergence.gateConfigOf name config.sops.age.keyFile
             // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+              # Kept where a restart leaves it, unlike /run.
+              unsettled = "/var/lib/fleet-converge/unsettled";
               # A home with an agent in the desktop session's domain fails its
               # activation, and with it the system's, without that session.
               sessionUsers = lib.optionals (options ? home-manager) (
