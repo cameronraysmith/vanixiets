@@ -86,6 +86,11 @@
                 ]
             ++ [
               {
+                file = "packages/docs/src/content/docs/about/contributing/ci-cd-setup.md";
+                name = "member";
+                reason = orbifoldRecipe;
+              }
+              {
                 file = "modules/home/ai/plugins/preferences-data-and-scientific-computing/.apm/skills/preferences-workflow-orchestration-algebra/03-fp-discipline-and-enforcement.md";
                 name = "check";
                 reason = fleetSkill;

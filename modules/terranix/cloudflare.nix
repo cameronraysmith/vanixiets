@@ -140,7 +140,7 @@
       # DNS CNAME record for niks3 cache endpoint (resolves to magnetite)
       resource.cloudflare_dns_record.niks3 = {
         zone_id = config.data.cloudflare_zone.scientistexperience "id";
-        name = "niks3";
+        name = "niks3.scientistexperience.net";
         type = "CNAME";
         content = "magnetite.scientistexperience.net";
         ttl = 1; # automatic
@@ -150,7 +150,7 @@
       # DNS CNAME record for nixbot CI endpoint (resolves to magnetite)
       resource.cloudflare_dns_record.nixbot = {
         zone_id = config.data.cloudflare_zone.scientistexperience "id";
-        name = "nixbot";
+        name = "nixbot.scientistexperience.net";
         type = "CNAME";
         content = "magnetite.scientistexperience.net";
         ttl = 1; # automatic
@@ -159,7 +159,7 @@
 
       resource.cloudflare_dns_record.mq = {
         zone_id = config.data.cloudflare_zone.scientistexperience "id";
-        name = "mq";
+        name = "mq.scientistexperience.net";
         type = "CNAME";
         content = "magnetite.scientistexperience.net";
         ttl = 1;
@@ -169,7 +169,7 @@
       # DNS CNAME record for Gitea forge endpoint (resolves to magnetite)
       resource.cloudflare_dns_record.git = {
         zone_id = config.data.cloudflare_zone.scientistexperience "id";
-        name = "git";
+        name = "git.scientistexperience.net";
         type = "CNAME";
         content = "magnetite.scientistexperience.net";
         ttl = 1; # automatic
@@ -179,7 +179,7 @@
       # DNS CNAME record for Matrix/Synapse homeserver endpoint (resolves to magnetite)
       resource.cloudflare_dns_record.matrix = {
         zone_id = config.data.cloudflare_zone.scientistexperience "id";
-        name = "matrix";
+        name = "matrix.scientistexperience.net";
         type = "CNAME";
         content = "magnetite.scientistexperience.net";
         ttl = 1; # automatic
@@ -235,6 +235,27 @@
         name = "ironstar.scientistexperience.net";
         type = "CNAME";
         content = "magnetite.scientistexperience.net";
+        ttl = 1;
+        proxied = false;
+      };
+
+      # totum, refused to everybody outside the mesh as `auth` is.
+      resource.cloudflare_dns_record.totum = {
+        zone_id = config.data.cloudflare_zone.scientistexperience "id";
+        name = "totum.scientistexperience.net";
+        type = "CNAME";
+        content = "magnetite.scientistexperience.net";
+        ttl = 1;
+        proxied = false;
+      };
+
+      # headscale on cinnabar, whose devices need it before they are in its
+      # network: open to everybody, and unproxied for its certificate.
+      resource.cloudflare_dns_record.headscale = {
+        zone_id = config.data.cloudflare_zone.scientistexperience "id";
+        name = "headscale.scientistexperience.net";
+        type = "A";
+        content = config.resource.hcloud_server.cinnabar "ipv4_address";
         ttl = 1;
         proxied = false;
       };

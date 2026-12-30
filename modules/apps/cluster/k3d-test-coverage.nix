@@ -1,8 +1,6 @@
 # k3d-test-coverage.nix - Run chainsaw integration tests and emit coverage report.
 #
-# Subsumes scripts/k3d-test-coverage.sh (legacy root-level copy kept as
-# a thin shim for backward compatibility). The coverage-report logic
-# lives in-tree at modules/apps/cluster/k3d-test-coverage.sh.
+# The coverage-report logic is in modules/apps/cluster/k3d-test-coverage.sh.
 { ... }:
 {
   perSystem =

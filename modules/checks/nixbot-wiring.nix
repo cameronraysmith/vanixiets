@@ -224,8 +224,7 @@
               readUndeclared = secretRuleCase [ ] { release = readingOnMain [ "GITHUB_TOKEN" ]; };
             };
 
-            # Admitted is not built: these projects are disabled
-            # (flake.lib.nixbotProjects) and keep their record by staying listed.
+            # Admitted is not built: flake.lib.nixbotProjects says which are.
             nixbotAdmitsVanixiets = nixbotAdmits "cameronraysmith/vanixiets";
             nixbotAdmitsVanixietsAtSciexp = nixbotAdmits "sciexp/vanixiets";
             nixbotAdmitsIronstar = nixbotAdmits "sciexp/ironstar";

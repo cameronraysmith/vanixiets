@@ -193,12 +193,14 @@ gh api repos/$OWNER/$REPO/commits/$SHA/check-runs \
 
 ### Test the Composite Action
 
+No workflow in this repository uses `cached-ci-job`.
+To test the action, call it from a workflow, then dispatch that workflow:
+
 ```bash
-# Dispatch a workflow that uses cached-ci-job
-gh workflow run test-cluster.yaml
+gh workflow run <workflow>.yaml
 
 # View results
-gh run list --workflow=test-cluster.yaml --limit=1
+gh run list --workflow=<workflow>.yaml --limit=1
 gh run view <run-id> --log
 ```
 
@@ -260,7 +262,7 @@ git push
 
 2. **Dispatch a workflow that uses the action:**
    ```bash
-   gh workflow run test-cluster.yaml --ref feature-branch
+   gh workflow run <workflow>.yaml --ref feature-branch
    ```
 
 3. **Monitor first few runs:**

@@ -23,9 +23,9 @@ bump-all:
 repin-playwright:
     {{ nix_cmd }} run .#bun-deps -- repin-playwright
 
-# modules/lib/renovate-rules.json is the only source of the holds, so adding or lifting a
+# .github/renovate.json is the only source of the holds, so adding or lifting a
 # rule there changes this output with no justfile edit.
-[doc("Print Renovate's version holds from modules/lib/renovate-rules.json, one name<TAB>range row per matched package; prints nothing when no rule carries allowedVersions")]
+[doc("Print Renovate's version holds from .github/renovate.json, one name<TAB>range row per matched package; prints nothing when no rule carries allowedVersions")]
 holds:
     {{ nix_cmd }} run .#bun-deps -- holds
 

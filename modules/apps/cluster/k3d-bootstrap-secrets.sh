@@ -20,13 +20,8 @@
 #   own identities, which read files the cluster has no business opening,
 #   so only the `&k3d-local` identity ever enters the cluster.
 #
-#   Caller mechanisms:
-#     - Local dev:    SOPS_AGE_KEY exported from the k3d-local identity kept
-#                     in the person's Bitwarden vault
-#     - GHA env:      `env:` block with SOPS_AGE_KEY from repo secrets in
-#                     .github/workflows/test-cluster.yaml, reached through
-#                     the transitive caller (k3d-integration-ci). The
-#                     repository has no such secret, so the workflow stops here.
+#   Callers export SOPS_AGE_KEY from the k3d-local identity kept in the
+#   person's Bitwarden vault, also when k3d-integration-ci runs this app.
 set -euo pipefail
 
 case "${1:-}" in

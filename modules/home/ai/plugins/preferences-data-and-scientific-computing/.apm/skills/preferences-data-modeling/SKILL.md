@@ -1,7 +1,7 @@
 ---
 name: preferences-data-modeling
 description: >-
-  Use when designing a table, a schema, a data pipeline or analytics across languages, when deciding how a type with a rule is stored, or when querying Lance tables. Stored data comes under the same laws as code: read refinement-driven-development first for those laws, then this skill for what remains of data engineering under each of them and what no law settles. The default is one Arrow schema per table, written by hand, a program's own state in Turso, bulk facts in Lance, DataFusion in the Rust service that owns a table and Polars or DataFusion from Python. DuckDB, DuckLake and SQLMesh are documented alternatives, for projects that already use them.
+  Use when designing a table, a schema, a data pipeline or analytics across languages, when deciding how a type with a rule is stored, or when querying Lance tables. Stored data comes under the same laws as code: read refinement-driven-development first for those laws, then this skill for what remains of data engineering under each of them and what no law settles. The default is one Arrow schema, written by hand, for each table that a second program reads, a program's own state in Turso, bulk facts in Lance, DataFusion in the Rust service that owns a table and Polars or DataFusion from Python. DuckDB, DuckLake and SQLMesh are documented alternatives, for projects that already use them.
 ---
 
 # Data modeling
@@ -38,12 +38,17 @@ Neither is generated from the Lean specification (`spec-anchored-architecture`):
 They are the alternatives that the transforms match on, written directly in each language (enums in Rust, tagged unions in Python) with no schema language between; `preferences-domain-modeling` owns them, and `refinement-driven-development` compares the code with the specification.
 
 **Table schemas have one Arrow authority each.**
-One Arrow schema per table is the authority: every row type and table definition is generated from it or checked against it, and nothing else defines the same table.
+A table that a second program reads, or whose rows are exported, has one Arrow schema as its authority.
+Every row type and table definition is generated from it or checked against it, and nothing else defines the same table.
 A check fails when a row type, a table definition or a stored table disagrees with that schema.
 Another check shows that the stored values satisfy the constraints a schema cannot express, such as ranges and relations between columns.
+
 That Arrow schema is written by hand, in the language that owns the writes.
 The row type is its own type, beside the domain type; `preferred-stack`, `application.md`, names the libraries for stored and sent forms.
 A schema language comes in only when a partner needs a format that we do not write ourselves, and what it generates is checked against the Arrow schema ([references/linkml-partner-format.md](references/linkml-partner-format.md)).
+
+A table that only one program reads and writes does not need an Arrow schema: the script that creates it is its authority.
+Write the Arrow schema before a second program reads the table or its rows are exported.
 
 The routes differ because no table schema carries alternatives so that a compiler can check that each is handled.
 `preferences-algebraic-data-types`, "Storing alternatives", says how such a type is stored.

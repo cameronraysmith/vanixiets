@@ -2,5 +2,5 @@
 linker = "isolated"
 # A release waits three days, in which a stolen one is usually found. This holds
 # for the packages that only come along too. Renovate looks at the others alone
-# and waits as long (modules/lib/renovate-rules.json).
+# and waits as long (.github/renovate.json).
 minimumReleaseAge = 259200 # seconds

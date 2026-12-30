@@ -54,8 +54,7 @@ test-infrastructure:
     chainsaw test kubernetes/tests/local-k3d/infrastructure/
 
 # Respects NO_COLOR env var and auto-detects CI environments
-# Body lives in modules/apps/cluster/k3d-test-coverage.{nix,sh};
-# scripts/k3d-test-coverage.sh retained as a thin backward-compat shim.
+# Body lives in modules/apps/cluster/k3d-test-coverage.{nix,sh}.
 [doc('Run tests with coverage report showing tested vs deployed resources')]
 test-coverage *ARGS:
     {{ nix_cmd }} run --no-warn-dirty .#k3d-test-coverage -- {{ ARGS }}

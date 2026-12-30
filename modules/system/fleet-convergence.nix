@@ -263,11 +263,10 @@ let
         # A changed list changes this job alone, so nix-darwin reloads it and
         # leaves comin, which it restarts, to finish the activation.
         launchd.daemons.fleet-converge-signers = {
+          command = "${lib.getExe pkgs.fleet-converge-health.signers} ${
+            config.environment.etc.${fleetConvergence.allowedSignersEtc}.source
+          }";
           serviceConfig = {
-            ProgramArguments = [
-              (lib.getExe pkgs.fleet-converge-health.signers)
-              "${config.environment.etc.${fleetConvergence.allowedSignersEtc}.source}"
-            ];
             RunAtLoad = true;
             EnvironmentVariables.PATH = path;
             StandardOutPath = "/var/log/fleet-converge-signers.log";
@@ -275,11 +274,13 @@ let
           };
         };
 
-        launchd.daemons.fleet-converge-gate.serviceConfig = {
-          ProgramArguments = [ (lib.getExe pkgs.fleet-converge-gate) ];
-          StartInterval = 300;
-          EnvironmentVariables.PATH = path;
-          StandardErrorPath = "/var/log/fleet-converge-gate.log";
+        launchd.daemons.fleet-converge-gate = {
+          command = lib.getExe pkgs.fleet-converge-gate;
+          serviceConfig = {
+            StartInterval = 300;
+            EnvironmentVariables.PATH = path;
+            StandardErrorPath = "/var/log/fleet-converge-gate.log";
+          };
         };
       };
     };

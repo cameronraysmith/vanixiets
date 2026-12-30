@@ -1,18 +1,10 @@
 ---
 title: Releasing to the servers
-description: "The operator's runbook for releases: how to release, deploy a release at once, answer each post, take a server or a release back, change keys, and start or stop a server following releases."
+description: "The operator's runbook for releases: how to release, deploy a release by hand, answer each post, take a server or a release back, change keys, and start or stop a server following releases."
 ---
-
-<!-- not-yet-on: delete this block, down to the closing colons, once requireRelease in modules/lib/fleet-deployer.nix is true -->
-:::caution[Not switched on yet]
-**The fleet deployer takes any merged commit.** The check that it takes only commits the newest release contains is built and off.
-Any commit up to that release will do, also one you did not sign by itself.
-A request that names no commit will then deploy the newest release instead of the head of `main`.
-:::
 
 A merge changes no server.
 You release a merged commit by signing it with a steering key, which lives on a security key, and pyrite, cinnabar and magnetite then take it by themselves, all at once.
-You can also deploy a release at once with the [fleet deployer](/development/operations/deploy-delegation/).
 
 **When to release.** Once a week is a good rhythm, and whenever you want a merged change on the servers.
 Every morning something waits, the post `ReleaseAwaited` on `fleet-alerts` says how many merges, and since when.
@@ -31,7 +23,7 @@ They get no security updates by this way meanwhile, and the next release grows.
 | You want to | Go to |
 |---|---|
 | put merged work on the servers | [Release](#release) |
-| have it on a server now | [Deploy a release now](#deploy-a-release-now) |
+| have it on a server now | [Deploy by hand](#deploy-by-hand) |
 | answer a post | [What each post means](#what-each-post-means) |
 | know why a server does not move | [A server that does not take a release](#a-server-that-does-not-take-a-release) |
 | undo something | [Take a release back](#take-a-release-back) |
@@ -78,7 +70,7 @@ The `Main:` line names the released commit.
 |---|---|
 | pyrite | on mains power, once its screen is locked or nobody has used it for 30 minutes |
 | cinnabar | as soon as it sees it |
-| magnetite | once no build is running or waiting |
+| magnetite | once nixbot has no build and no step, such as a publication after a merge, running or waiting |
 
 No server waits for another, not even for one that rejected this release or an earlier one.
 
@@ -121,28 +113,7 @@ If two servers must agree on a setting or a shared secret, do one of these:
 
 - Use one release, if they may disagree until the last one has taken it.
 - Use two releases. The first makes both accept the old and the new value. The second drops the old one, once both run the first.
-- Use one release, and deploy it to both at once, as below.
-
-## Deploy a release now
-
-This is the normal way for a server that is awake.
-Ask an agent session whose worker may request deploys to run, for each server:
-
-```bash
-fleet-deploy <server> <commit> --session <id>
-```
-
-`<commit>` is the one on the `Main:` line.
-The session gets the log and one result; [Deploy delegation](/development/operations/deploy-delegation/) lists them.
-
-- The server gets the release without waiting for the others to take it first. The deploy still checks its health afterwards.
-- The server is held for 24 hours, so it takes no other release until then. End the hold with the same session once it is done:
-
-  ```bash
-  ssh fleet-deployer release <server> --session <id>
-  ```
-
-- Deploy magnetite when no build runs. The deploy can restart the build service.
+- Use one release, and [deploy it by hand](#deploy-by-hand) to both, one right after the other.
 
 ## What each post means
 
@@ -157,11 +128,9 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
 | `HandDeployUnfinished` | A deploy by hand has not reported its end for over 3 hours. Until it does, the server takes no release and no other deploy. | Ask the person the post names. See [A deploy by hand that never ended](#a-deploy-by-hand-that-never-ended). |
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
-| `ConvergenceBehind` | The server should have the release by now and does not. No hold, missing push deploy or missing machine key keeps it back. | On the server, read the end of `/var/log/fleet-converge-gate.log`. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power. Otherwise run `sudo comin status` too. Deploying the release brings the server up to date meanwhile. |
+| `ConvergenceBehind` | The server should have the release by now and does not. No hold, missing push deploy or missing machine key keeps it back. | On the server, read the end of `/var/log/fleet-converge-gate.log`. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power. Otherwise run `sudo comin status` too. [Deploying it by hand](#deploy-by-hand) brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |
 | `DeployHeadUnverified` | The newest commit on `deploy` is not a release you signed. The servers refuse it. | See [A commit on `deploy` that is not yours](#a-commit-on-deploy-that-is-not-yours). If you have just begun to sign with a new key, deploy magnetite, and the alert ends. |
-
-Every request to the fleet deployer also posts its result to `fleet-deploy`.
 
 ## A commit on `deploy` that is not yours
 
@@ -188,8 +157,8 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | Word | What it waits for | Do |
 |---|---|---|
 | `hold` | The end of a hold. The post names who set it and until when. | Wait, or [end the hold](#end-a-hold). |
-| `needs-push` | One deploy. The server has no record of which commit it runs, for example after a reinstall. | Deploy the release with the fleet deployer, or run `just host update-ask <server>`. Once is enough. |
-| `machine-key` | Its key. The release names a machine key the server does not have. | If you replaced the key, run `just host update-ask <server>` with a root key plugged in. If nobody did, find out who changed `sops/machines/<server>/key.json` before anything else. The fleet deployer refuses such a commit too, so it cannot help here. |
+| `needs-push` | One deploy. The server has no record of which commit it runs, for example after a reinstall. | Run `just host update-ask <server>`. Once is enough. |
+| `machine-key` | Its key. The release names a machine key the server does not have. | If you replaced the key, run `just host update-ask <server>` with a root key plugged in. If nobody did, find out who changed `sops/machines/<server>/key.json` before anything else. |
 | `machine-key-unknown` | A key that can be compared. Either the server's own key file or the release's `key.json` cannot be read. It does not pass by itself. | See [below](#machine-key-unknown). |
 | `off-main`, `unproposed` | The commit on `main`, or on `deploy-proposed`, as the server last fetched them. It looks again every 5 minutes. | Wait 10 minutes. If it goes on, find out how that release was made, and release a proposed commit. |
 | `unproven` | Those branches, which it cannot read in its own copy of the repository. It looks again every 5 minutes. | If it goes on, look at `sudo comin status` on the server. |
@@ -198,7 +167,7 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `backward` | A release that contains what it runs. The server runs a newer commit than the release, usually after a hand deploy. | Release that commit or a newer one. |
 | `watcher`, `activating`, `deploying` | The end of a deploy that is under way. | Wait. A watcher ends by itself; the post says how to end one that does not. |
 | `nixbot-busy`, `nixbot-unknown` | A quiet build service (magnetite only). | Wait. For `nixbot-unknown`, check that the build service runs. |
-| `laptop-active`, `laptop-battery` | A locked screen or 30 idle minutes, on mains power (pyrite only). | Lock pyrite's screen and leave it plugged in, or deploy the release. |
+| `laptop-active`, `laptop-battery` | A locked screen or 30 idle minutes, on mains power (pyrite only). | Lock pyrite's screen and leave it plugged in, or [deploy the release by hand](#deploy-by-hand). |
 | `record` | A deploy record it can read. | See [A server started from an older generation](#a-server-started-from-an-older-generation). |
 | `observe-only` | Nothing. It only watches releases for now. | See [Enrol a server](#enrol-a-server). |
 
@@ -214,7 +183,7 @@ If that branch or `main` is ever started anew, sign the release again.
 - **The server could not evaluate the release.** `sudo comin status` shows the error. The server does not try the same release again by itself.
 - **The log says `comin does not deploy`.** Someone deployed something else to the server since it last took a release, and the new release has the same system as that earlier one.
 
-In both cases, deploy the release with the fleet deployer, or release something newer that changes the server.
+In both cases, [deploy the release by hand](#deploy-by-hand), or release something newer that changes the server.
 
 ### `machine-key-unknown`
 
@@ -226,20 +195,20 @@ No alert carries this name. You learn of it from the `refuses main` post, after 
 
 ### End a hold
 
-First choice: the session that set it runs `ssh fleet-deployer release <server> --session <id>`.
-
-To end every hold on a server yourself, plug in one security key and run this in a shell that has the `ssh-sk` package:
+As root on the server, first read which hold is active: its `hold`, who set it and until when.
 
 ```bash
-d=$(mktemp -d)
-(cd "$d" && ssh-keygen-sk -K)
-ssh-sk -i "$d"/id_ed25519_sk_rk_vanixiets-steering -o IdentitiesOnly=yes \
-  fleet-deployer@cinnabar.vanixiets.internal release <server>
-rm -r "$d"
+grep '"kind":"hold"' /var/log/deploy-record.jsonl | tail -n 1
 ```
 
-It asks for the PIN and a touch.
-The hold of a hand deploy still running is left alone. It ends with that deploy, or after 24 hours.
+It has ended already if its `until` is past, or if a later line has `"kind":"release"` and its id.
+Otherwise end it, with that `hold` in the place of `<id>`:
+
+```bash
+deploy-record-append '{"host":"<server>","kind":"release","release":"<id>","by":"root on <server>"}'
+```
+
+Leave the hold of a hand deploy that still runs: without it the next release would switch the server at the same time.
 
 The hold of a [repair by hand](/development/operations/break-glass-recovery/#repair-a-server-from-a-clone-on-your-disk) stays after the repair, for 72 hours. End it once a release exists that contains the repair; earlier, the next release brings the fault back.
 
@@ -248,7 +217,7 @@ The hold of a [repair by hand](/development/operations/break-glass-recovery/#rep
 `HandDeployUnfinished` names the server, the hold and the person.
 
 1. Ask that person whether the run still goes on, in the terminal it was started from. If it does, leave it alone: it would switch the server beside the next deploy.
-2. Only once you know that it has ended, release the hold. The post holds the command, to run as root on the server. If it says that the record holds an unusual id or server name, it gives none: paste nothing from it, and first find out who wrote that line in `/var/log/deploy-record.jsonl` there. If the post says that a security key can release it, the command under [End a hold](#end-a-hold) does too, and it ends every other hold on the server.
+2. Only once you know that it has ended, release the hold. The post holds the command, to run as root on the server. If it says that the record holds an unusual id or server name, it gives none: paste nothing from it, and first find out who wrote that line in `/var/log/deploy-record.jsonl` there.
 
 ## Take a release back
 
@@ -256,13 +225,13 @@ The hold of a [repair by hand](/development/operations/break-glass-recovery/#rep
 A release only goes forward, so the revert is a new release.
 This is the same for a release that failed and for one that works but that you no longer want.
 
-**On one server, now.** Deploy an older released commit to it:
+**On one server, now.** Put an older released commit on it, from a clone that has it:
 
 ```bash
-fleet-deploy <server> <older commit> --hold 72 --session <id>
+just host repair <server> <older commit>
 ```
 
-It stays there while the hold lasts, 72 hours at most.
+It stays there for 72 hours, by [the hold that the command sets](/development/operations/break-glass-recovery/#repair-a-server-from-a-clone-on-your-disk).
 Release the revert before then: once the hold has ended, the server follows releases again.
 
 **On the server itself.** As root:
@@ -281,12 +250,12 @@ Once a key is no longer in that file, generations from its time start without th
 ## A change to the health check
 
 A server judges a release with the health check it already runs, and keeps using it until comin restarts.
-A release, a deploy with the fleet deployer and a deploy by hand each restart comin by themselves, once the switch is over.
+A release and a deploy by hand each restart comin by themselves, once the switch is over.
 So a repair of the health check cannot arrive by a release that the faulty check would reject:
 
-1. Merge it, and deploy it to pyrite alone.
+1. Merge it, and put it on pyrite alone with `just host repair pyrite <commit>`.
 2. If the change touches what the check asks an outside address, try that request from pyrite. No test in the repository asks the real addresses.
-3. Do the same on cinnabar, then on magnetite, and release that commit or a newer one.
+3. Do the same on cinnabar, then on magnetite, release that commit or a newer one, and [end the three holds](#end-a-hold).
 
 The check asks the binary cache under its own name, `fleet-converge-health`. That it gets an answer does not show that Nix, which asks under another name, gets one.
 
@@ -295,7 +264,7 @@ The check asks the binary cache under its own name, `fleet-converge-health`. Tha
 **For up to three days**, hold it at what you want it to run:
 
 ```bash
-fleet-deploy <server> <commit> --hold 72 --session <id>
+just host repair <server> <commit>
 ```
 
 **For longer**, undo its enrolment as described in [Enrol a server](#enrol-a-server).
@@ -311,14 +280,12 @@ A server rejects a release that changes one. The post says `switch inhibitor`, a
 3. Merge and release something newer. The server takes it, and the next server gets its turn.
 4. The next server rejects the release for the same reason, with its own post. Repeat from step 1.
 
-The fleet deployer cannot do this either: the server has to restart.
-
 Set a hold first when you prepare a system for the next start and restart later, a new kernel for example.
 Without a hold, `RestartChangesSystem` is posted after 20 minutes, and its advice not to restart is wrong for a restart you want.
 
 ## Deploy by hand
 
-Use this when the fleet deployer cannot do it: to install a machine key, or when cinnabar is down.
+Use this to give a server the current release at once, or to install its machine key.
 
 1. Plug in a root key.
 2. Run `just host update-ask <server>`.
@@ -377,14 +344,14 @@ These steps bring back a server that was taken out.
 1. **Add it.** Put the server in `enrolled` in `modules/lib/fleet-convergence.nix`.
    The same change edits the lists of servers and the description of "Servers" in `modules/nixos/perses/resources/dashboard-host-deployments.json`; the check `perses-config` prints what to put there.
    For magnetite, it also adds `comin.service` to `memoryBudgetUnits` in `modules/clan/services/otel-collector/schema.nix`.
-2. **Deploy it.** Merge, release, and deploy the release to the server with the fleet deployer. End the hold of that deploy.
+2. **Deploy it.** Merge, release, and [deploy the release by hand](#deploy-by-hand).
 3. **Check.** The server takes the newest release by itself, also when it runs it already. `/var/log/deploy-record.jsonl` on the server then gets a line with `"kind":"converged"`.
 
 To let a server only watch at first, give `observeOnly` its name too: `lib.subtractLists enrolled hosts ++ [ "<server>" ]`.
 It then fetches and builds each release and changes nothing, and `/var/log/fleet-converge-gate.log` says `refused: observe-only`.
 
 **To take a server out**, take it out of `enrolled`, with the same edits undone.
-Merge, release, and deploy the release to it with the fleet deployer. Until that deploy it goes on following releases.
+Merge, release, and [deploy the release by hand](#deploy-by-hand). Until that deploy it goes on following releases.
 To stop every server at once, release nothing.
 
 ## A server started from an older generation
@@ -392,9 +359,8 @@ To stop every server at once, release nothing.
 Someone picked an older entry in the boot menu, or the server restarted before a release had passed its check.
 You see `ConvergenceBehind`, because the server does not take the same release twice.
 
-- **To bring it forward now**, deploy the current release with the fleet deployer.
+- **To bring it forward now**, [deploy the current release by hand](#deploy-by-hand).
 - **To wait**, do nothing. It takes the next release as usual.
 
 If the post says `record: the deploy record is unreadable`, the older system does not know a kind of line that a newer one wrote.
-It refuses every release until you deploy to it. Do that with the fleet deployer.
-If its secrets are missing as well, use `just host update-ask <server>` with a root key.
+It refuses every release until you deploy to it: run `just host update-ask <server>` with a root key, which also installs its machine key again if its secrets are missing.

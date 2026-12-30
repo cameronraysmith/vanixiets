@@ -136,9 +136,10 @@ in
   # not stop that: it only ends the row's updates (nixbot/repos.py), and events
   # are matched by GitHub's repository id, which a rename and a transfer keep,
   # so the rows are named by it. All repositories below are written from
-  # sciexp/orbifold, whose builds cover what comes from there. ironstar is built
-  # at its own address too, since a merge queue lands requests there and asks
-  # for nixbot's checks. kinestar and totum are private copies, built to show
+  # sciexp/orbifold, whose builds cover what comes from there. ironstar and
+  # vanixiets are built at their own addresses too, since robots open requests
+  # there. vanixiets' checks are the same derivations as in sciexp/orbifold, so
+  # each publication costs an evaluation and no build. kinestar and totum are private copies, built to show
   # that each stands without sciexp/orbifold. No effect of any runs, for none
   # has a secrets file (NIXBOT_EFFECTS_NEED_SECRETS below).
   # A row is made only when nixbot first finds a repository, after this
@@ -150,7 +151,7 @@ in
         "cameronraysmith/vanixiets"
         "sciexp/vanixiets"
       ];
-      enabled = false;
+      enabled = true;
     }
     {
       id = "1118588280";

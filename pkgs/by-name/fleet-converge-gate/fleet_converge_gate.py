@@ -215,7 +215,7 @@ def decide(config, facts, generation, entries_or_error, now):
                 other than this generation's own, or None when they cannot be
                 read), watchersUnread (why not), activating (whether a system
                 is being activated), idleSeconds (number or None), onAC (bool
-                or None), queueDepth (number or None), headMain (sha or None),
+                or None), nixbotWork (number or None), headMain (sha or None),
                 descends ({sha: bool}: whether the generation's Main: commit
                 descends from or equals sha), heldKeys (the public halves of
                 the identities in the host's key file, or None when they cannot
@@ -339,11 +339,11 @@ def decide(config, facts, generation, entries_or_error, now):
             if on_ac is not True:
                 refuse("laptop-battery", "the host is not on AC power")
         if config.get("nixbotMetrics"):
-            depth = facts.get("queueDepth")
-            if depth is None:
-                refuse("nixbot-unknown", "nixbot_queue_depth could not be read")
-            elif depth != 0:
-                refuse("nixbot-busy", f"nixbot has {depth:g} builds pending or running")
+            work = facts.get("nixbotWork")
+            if work is None:
+                refuse("nixbot-unknown", "nixbot's metrics could not be read")
+            elif work != 0:
+                refuse("nixbot-busy", "nixbot has a build or a step pending or running")
 
     if result["refusals"]:
         code, text = result["refusals"][0]
@@ -360,20 +360,30 @@ def run(*args, check=True, timeout=None):
     return subprocess.run(args, check=check, capture_output=True, text=True, timeout=timeout)
 
 
-def read_metric(url, name):
+def read_nixbot_work(url):
     try:
         with urllib.request.urlopen(url, timeout=10) as response:
-            body = response.read().decode()
+            return nixbot_work(response.read().decode())
     except OSError:
         return None
-    for text in body.splitlines():
-        parts = text.split()
-        if len(parts) == 2 and parts[0] == name:
-            try:
-                return float(parts[1])
-            except ValueError:
-                return None
-    return None
+
+
+def nixbot_work(metrics):
+    """How much work a restart of nixbot would cut off; None when unknown: the
+    builds, and the work items not done, which a step after a merge is from the
+    push on. A deliver item only reports to the forge, and goes on after a
+    restart."""
+    builds, items = None, 0
+    try:
+        for line in metrics.splitlines():
+            name, _, value = line.rpartition(" ")
+            if name == "nixbot_queue_depth":
+                builds = float(value)
+            elif re.match(r'nixbot_work_queue\{(?!.*kind="deliver").*status="(pending|running)"', name):
+                items += float(value)
+    except ValueError:
+        return None
+    return None if builds is None else builds + items
 
 
 def idle_seconds(darwin):
@@ -576,7 +586,7 @@ def host_facts(config, state, generation, entries, measured):
         facts["idleSeconds"] = idle_seconds(darwin)
         facts["onAC"] = on_ac(darwin)
     if config.get("nixbotMetrics"):
-        facts["queueDepth"] = read_metric(config["nixbotMetrics"], "nixbot_queue_depth")
+        facts["nixbotWork"] = read_nixbot_work(config["nixbotMetrics"])
     # On darwin, what the run in comin's post-build command measured.
     facts.update(measured)
     return facts
@@ -639,7 +649,7 @@ def judge_fixture(path):
 
 # What a person does about a lasting refusal, by its code.
 REFUSAL_HINTS = {
-    "hold": "It converges once the hold expires or the session that set it runs `ssh fleet-deployer release {host}`.",
+    "hold": "It converges once the hold expires or root on {host} ends it, as releasing.md shows under End a hold.",
     "watcher": "It converges once no rollback watcher runs.",
     "activating": "It converges once that activation has ended.",
     "unproven": "It judges again every 5 minutes. If it goes on, read `comin status` and the branches origin/main and origin/deploy-proposed in comin's repository on {host}.",
@@ -648,9 +658,9 @@ REFUSAL_HINTS = {
     "other-files": "No later run accepts it. Find out how that release was made before you sign another; the next release replaces it.",
     "needs-push": "Push-deploy it (just host update-ask {host}), which attributes a commit to it; it then converges.",
     "machine-key": "If its key was replaced on purpose, `just host update-ask {host}` with a root key installs the one the release names; "
-                   "otherwise find who changed {key_json}. A deploy by the fleet deployer refuses it too.",
+                   "otherwise find who changed {key_json}.",
     "machine-key-unknown": "Run `age-keygen -y {key_file} >/dev/null` as root on {host}, and read {key_json} on main.",
-    "nixbot-busy": "It converges once nixbot has no build pending or running.",
+    "nixbot-busy": "It converges once nixbot has no build and no step pending or running.",
 }
 
 
