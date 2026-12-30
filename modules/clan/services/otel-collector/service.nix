@@ -66,10 +66,11 @@ in
               let
                 isIngress = roles.ingress.machines ? ${machine.name};
                 host = flakeLib.hosts.${machine.name};
-                # The ingress is named on both transports while ZeroTier runs.
+                # The first two names are of a network that is gone
+                # (flake.lib.formerAddresses).
                 sans = lib.optionalString isIngress (
                   lib.concatStringsSep "," [
-                    "IP:${host.zerotier.address}"
+                    "IP:${flakeLib.formerAddresses.${machine.name}}"
                     "DNS:${machine.name}.zt"
                     "IP:${host.address}"
                     "DNS:${host.fqdn}"
@@ -399,7 +400,7 @@ in
                 # otlp/mesh, on the mesh interfaces only. magnetite's
                 # net.ipv6.ip_nonlocal_bind = 1 lets the receiver bind its
                 # address before the mesh daemon holds it.
-                networking.firewall.interfaces = lib.genAttrs (flakeLib.meshInterfaces config) (_: {
+                networking.firewall.interfaces = lib.genAttrs flakeLib.meshInterfaces (_: {
                   allowedTCPPorts = [ 4318 ];
                 });
               };

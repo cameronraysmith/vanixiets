@@ -4,8 +4,7 @@
 # `cloud` and `primaryUser` are read-only fields the submodule derives from the
 # name, the declared fields, the committed flake source,
 # flake.lib.cloudMachines and the host's user attachments (lib/host-users.nix).
-# `zerotier` carries today's ZeroTier address and member id, or null for a
-# host that is no member, until ZeroTier is retired. Whether a host is
+# Whether a host is
 # enrolled and whether its cloud server is up are
 # independent facts; `machineCheck` may be "evaluate" only while the server
 # is down. A field that contradicts the host's class or cloud state throws
@@ -136,24 +135,6 @@ let
             ) "${where}.description: a host that runs Nix states its description, a phone none";
             v;
           description = "The clan inventory description of a host that runs Nix. null for a phone.";
-        };
-        zerotier = lib.mkOption {
-          type = types.nullOr (
-            types.submodule {
-              options = {
-                address = lib.mkOption {
-                  type = types.str;
-                  description = "The host's ZeroTier address.";
-                };
-                memberId = lib.mkOption {
-                  type = types.str;
-                  description = "The host's ZeroTier member id.";
-                };
-              };
-            }
-          );
-          default = null;
-          description = "The host's ZeroTier address and member id; null, the default, for a host that is no ZeroTier member, such as a reserved name with no machine.";
         };
         # The person a machine belongs to, if it is anyone's: the one
         # attachment with primary = true (lib/host-users.nix), or null for a
@@ -354,10 +335,6 @@ in
         "omnigraph"
         "radicle"
       ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:93db:4344:343b";
-        memberId = "db4344343b";
-      };
       memory = null; # cloud
       nixClassic = false;
       stateVersion = "25.05";
@@ -365,9 +342,8 @@ in
         "nixos"
         "cloud"
         "hetzner"
-        "controller"
       ];
-      description = "Primary VPS, zerotier controller";
+      description = "Primary VPS: name service, ntfy and the fleet deployer";
     };
     electrum = {
       system = "x86_64-linux";
@@ -375,10 +351,6 @@ in
       meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:93d1:7e6d:27cc";
-        memberId = "d17e6d27cc";
-      };
       memory = null; # cloud
       nixClassic = false;
       stateVersion = "25.05";
@@ -386,9 +358,8 @@ in
         "nixos"
         "cloud"
         "hetzner"
-        "peer"
       ];
-      description = "Secondary test VM, zerotier peer";
+      description = "Secondary test VM";
     };
     galena = {
       system = "x86_64-linux";
@@ -396,10 +367,6 @@ in
       meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:9315:c67a:dec9";
-        memberId = "15c67adec9";
-      };
       memory = null; # cloud
       nixClassic = false;
       stateVersion = "25.05";
@@ -407,9 +374,8 @@ in
         "nixos"
         "cloud"
         "gcp"
-        "peer"
       ];
-      description = "GCP CPU node (e2-standard-8), zerotier peer";
+      description = "GCP CPU node (e2-standard-8)";
     };
     scheelite = {
       system = "x86_64-linux";
@@ -417,10 +383,6 @@ in
       meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:9380:46d5:3400";
-        memberId = "8046d53400";
-      };
       memory = null; # cloud
       nixClassic = false;
       # Its closure, with the NVIDIA driver, is not built or kept on the CI
@@ -432,9 +394,8 @@ in
         "cloud"
         "gcp"
         "gpu"
-        "peer"
       ];
-      description = "GCP GPU node (n1-standard-8, T4), zerotier peer";
+      description = "GCP GPU node (n1-standard-8, T4)";
     };
     magnetite = {
       system = "x86_64-linux";
@@ -444,10 +405,6 @@ in
       meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:930f:39db:40d2";
-        memberId = "0f39db40d2";
-      };
       memory = null; # cloud
       nixClassic = false;
       stateVersion = "25.05";
@@ -455,7 +412,6 @@ in
         "nixos"
         "cloud"
         "hetzner"
-        "peer"
       ];
       description = "Build infrastructure server (niks3, nixbot, Gitea)";
     };
@@ -465,10 +421,6 @@ in
       meshCrypto = "pq";
       deployUser = "root";
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:937e:8067:8028";
-        memberId = "7e80678028";
-      };
       memory = 16;
       nixClassic = false;
       stateVersion = "26.05";
@@ -476,9 +428,8 @@ in
         "nixos"
         "workstation"
         "laptop"
-        "peer"
       ];
-      description = "Apple MacBookPro14,1 bare-metal NixOS laptop, zerotier peer";
+      description = "Apple MacBookPro14,1 bare-metal NixOS laptop";
     };
     stibnite = {
       system = "aarch64-darwin";
@@ -486,10 +437,6 @@ in
       meshCrypto = "pq";
       deployUser = "crs58";
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:9324:19d9:3451";
-        memberId = "2419d93451";
-      };
       memory = 64;
       nixClassic = true;
       sshClientVersion = "10.5p1";
@@ -524,10 +471,6 @@ in
       meshCrypto = "pq";
       deployUser = "cameron";
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:93f7:54d5:ad7e";
-        memberId = "f754d5ad7e";
-      };
       memory = 8;
       nixClassic = false;
       sshClientVersion = "10.5p1";
@@ -546,10 +489,6 @@ in
       meshCrypto = "pq";
       deployUser = "cameron";
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:9315:3431:ee8";
-        memberId = "1534310ee8";
-      };
       memory = 8;
       nixClassic = false;
       sshClientVersion = "10.5p1";
@@ -567,10 +506,6 @@ in
       endpoints = [ ];
       deployUser = null;
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:939f:c45d:577c";
-        memberId = "9fc45d577c";
-      };
       memory = null;
       nixClassic = false;
       stateVersion = null;
@@ -580,10 +515,6 @@ in
       endpoints = [ ];
       deployUser = null;
       services = [ ];
-      zerotier = {
-        address = "fddb:4344:343b:14b9:399:933c:8999:9bb8";
-        memberId = "3c89999bb8";
-      };
       memory = null;
       nixClassic = false;
       stateVersion = null;

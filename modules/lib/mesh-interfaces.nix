@@ -1,12 +1,8 @@
-# Firewall interface keys of every overlay a NixOS host carries: ZeroTier's
-# backend-specific key until ZeroTier is retired, and the tincr interface.
+# Firewall interface keys of the private network on a NixOS host.
 { config, ... }:
 let
-  inherit (config.flake.lib) mesh zerotierInterfaces;
+  inherit (config.flake.lib) mesh;
 in
 {
-  flake.lib.meshInterfaces = nixosConfig: [
-    (zerotierInterfaces nixosConfig)
-    mesh.interface.nixos
-  ];
+  flake.lib.meshInterfaces = [ mesh.interface.nixos ];
 }

@@ -144,7 +144,7 @@ in
       # and wait for its end, which has no bound.
       systemd.services.niks3-gc.restartIfChanged = false;
 
-      # Prometheus endpoint: loopback and ZeroTier mesh only
+      # Prometheus endpoint: loopback and mesh only
       services.nginx.virtualHosts.${config.services.niks3.nginx.domain}.locations =
         flakeLib.nginxMetricsLocation
           config.services.nginx.virtualHosts.${config.services.niks3.nginx.domain};

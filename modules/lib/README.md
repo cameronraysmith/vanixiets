@@ -7,7 +7,7 @@ Paths in this file are relative to `modules/`.
 ## Host registry
 
 Each fleet member is one typed record, `flake.fleet.hosts.<name>` (`lib/hosts.nix`); `flake.lib.hosts` is its read-only alias.
-A record declares `system` (null for a phone), endpoints, public addresses, deploy user, services, ZeroTier address, memory, `nixClassic`, `machineCheck`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
+A record declares `system` (null for a phone), endpoints, public addresses, deploy user, services, memory, `nixClassic`, `machineCheck`, `stateVersion`, the tincr key exchange `meshCrypto` (default `flake.lib.mesh.crypto`, and `"default"` on a phone, where `"pq"` fails evaluation; `clan/services/tincr/README.md`), and inventory `tags` and `description`.
 A Mac's record may also carry `sshClientVersion`, the version `/usr/bin/ssh -V` printed on that Mac (default null; a NixOS host leaves it null and its homes read the packaged openssh's version).
 A home renders the post-quantum `KexAlgorithms` (`home/core/ssh.nix`) only when its host's client is 9.9 or later, since an older ssh refuses every connection on reading those names, and `checks.x86_64-linux.ssh-pq-kex` tests that judge.
 To turn it on for a newly measured Mac, set `sshClientVersion` in its record to what `/usr/bin/ssh -V` prints there, for example `"10.5p1"`.
@@ -27,7 +27,7 @@ Generated from the registry:
 - `flake.clan.machines` with its `nixpkgs.hostPlatform`;
 - the collector rows' `platform`;
 - the NixOS names of `flake.lib.hostKeys`;
-- the ZeroTier controller's external members.
+- the private network's peers and every member's address and names.
 
 A service takes its hosts from the registry, from the relations in `lib/host-users.nix`, or from the member list of its clan service role.
 Do not write a second list of machines for a new service.

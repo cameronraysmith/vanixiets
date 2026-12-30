@@ -310,6 +310,8 @@ The decision above stands; these statements describe the repository as it was in
 
 - The fleet is 10 machines, 6 NixOS and 4 darwin, not 8 across 4 darwin laptops and 4 NixOS servers, and its users are those `flake.users` declares (`modules/home/users/`), not a fixed 5.
 - `clan.machines` (the machine registry example above) is not written per machine: `modules/clan/machines.nix` computes it from the host registry, setting each machine's `nixpkgs.hostPlatform` to its record's `system`, and no host module sets the platform.
+- The private network is a tincr mesh, not a ZeroTier network. Its clan service (`modules/clan/services/tincr/README.md`) belongs to this repository and has a NixOS and a darwin module, so the Macs are peers like the servers, there is no controller, and the Homebrew workaround is gone.
+  The servers are also reached at their public addresses, so a broken private network does not block a repair ([Break-glass recovery](/development/operations/break-glass-recovery/)).
 
 ## Current structure
 
@@ -319,7 +321,7 @@ The decision above stands; these statements describe the repository as it was in
 - `flake.clan.machines` (`modules/clan/machines.nix`) maps every record whose `system` is not null to a clan machine that imports the host's named module `flake.modules.<class>."machines/<class>/<name>"`, defined in `modules/machines/<class>/<name>/default.nix`.
 - `flake.clan.inventory.machines` (`modules/clan/inventory/machines.nix`) is computed from the same records, with their tags, description, `machineClass` and, for NixOS, `deploy.targetHost`.
 - Inventory instances select machines by those tags or by relation records rather than by hand-written machine lists where a relation exists: a user instance's machines are `flake.lib.hostsOfAccount <account>`, read from the attachments `flake.fleet.hosts.<host>.users.<account>` (`modules/lib/host-users.nix`), and the omnigent instance's host roles come from `flake.fleet.workers` (`modules/lib/fleet-workers.nix`).
-  The zerotier controller (cinnabar) and other single-host roles name their machine.
+  Single-host roles name their machine.
 - Fleet rules are obligations: each is a `fleetObligations.<key>` entry (`modules/lib/fleet-obligations.nix`), and `modules/checks/machines.nix` folds the entries for a configuration's class into that configuration's machine check.
 
 ## References

@@ -1,4 +1,4 @@
-# Who builds for whom. Addresses are the builders' ZeroTier IPv6s, read from
+# Who builds for whom. Addresses are the builders' mesh addresses, read from
 # the registry (flake.lib.hosts); dispatchers connect to them directly over
 # grpc:// and each builder's certificate names its own.
 #
@@ -103,7 +103,7 @@ in
         "argentum"
       ];
       # stibnite subscribes to the same binary cache, so a dependency a
-      # builder can substitute itself is not worth shipping over ZeroTier.
+      # builder can substitute itself is not worth shipping over the mesh.
       # pyrite is excluded: it is a laptop with two cores, and magnetite
       # already builds x86_64-linux natively. rosegold and argentum are
       # excluded until nixbot's darwin builds have filled the binary cache
@@ -121,7 +121,7 @@ in
       # magnetite, which builds it natively, and aarch64-darwin work to
       # stibnite. max-jobs stays above zero, so when no builder is reachable
       # nix falls back to building locally. Its builders substitute from the
-      # same binary cache rather than receive dependencies over ZeroTier.
+      # same binary cache rather than receive dependencies over the mesh.
       # rosegold and argentum are excluded, as in stibnite's entry; the
       # service never makes a dispatcher its own builder.
       pyrite.settings = {

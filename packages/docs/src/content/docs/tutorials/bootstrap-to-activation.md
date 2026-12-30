@@ -294,10 +294,10 @@ git --version
 home-manager generations | head -3
 ```
 
-If you configured zerotier, verify network connectivity:
+If the machine is a member of the private network ([Joining the private network](/guides/host-onboarding#joining-the-private-network)), list the members it reaches:
 
 ```bash
-sudo zerotier-cli listnetworks
+sudo tinc -n vanixiets dump reachable nodes
 ```
 
 ## What you've learned

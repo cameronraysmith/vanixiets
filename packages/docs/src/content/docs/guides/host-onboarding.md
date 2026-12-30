@@ -57,8 +57,7 @@ A Mac's name is also written in `flake.lib.darwinHostKeys`.
 
 ### The record's fields
 
-- `zerotier`: `address` and `memberId`, for a NixOS host written after its first `clan vars generate`, from `vars/shared/zerotier-ip-<host>-zerotier/ip/value` and the node id of `vars/shared/zerotier-identity-<host>`; for a Mac, from `zerotier-cli info` after it joins the network by hand. It is `null` for a host that is no ZeroTier member, such as the reserved name blackphos, which then has no `.zt` name and is not among the controller's `allowedIps`. It goes with ZeroTier.
-- `tags`: the clan services select machines by `nixos` (sshd and tor), `peer` (the ZeroTier peers) and `all` (emergency access), and `host-list-keys` reads `cloud`. A host without `peer` joins no mesh, and no check fails. The other tags (`darwin`, `hetzner`, `gcp`, `gpu`, `laptop`, `workstation`, `fleet`, `controller`, `deployer-workstation`) select hosts only on the command line.
+- `tags`: the clan services select machines by `nixos` (sshd and tor) and `all` (emergency access), and `host-list-keys` reads `cloud`. The other tags, such as `darwin`, `hetzner`, `gcp`, `gpu`, `laptop`, `workstation`, `fleet` and `deployer-workstation`, select hosts on the command line. No tag decides who is in the private network (see [Joining the private network](#joining-the-private-network)).
 - `description`: free text, the clan inventory machine's description.
 
 ### Generated steps, in order
@@ -70,6 +69,17 @@ No declaration produces these; each is done once, in this order, and a check fai
 3. **The topology files.** `just docs topology-generate` rewrites `packages/docs/diagrams/topology/`; `checks.x86_64-linux.fleet-topology-fresh` fails naming each stale file until they are committed.
 
 A deploy target's machine key gets no `fleet-deployers` link: the fleet deployer deploys without uploading a key and reads no secret, and `sops-correspondence` fails on a secret that names its group or its key.
+
+### Joining the private network
+
+The private network is a tincr mesh, and its members come from the registry: every NixOS host and Mac whose machine key is committed under `sops/machines/<host>/` is a peer (`modules/clan/inventory/services/tincr.nix`).
+Nothing has to be joined or approved by hand.
+`clan vars generate <host>` makes the host's network key, its address follows from its name, and its deploy starts the daemon.
+
+Every member carries a file with the public key of each other member, so a member accepts the new host only once it runs a commit that has the new host's key.
+Deploy cinnabar and magnetite from that commit first: they have public addresses, which the others dial, and they answer the names `<host>.vanixiets.internal`.
+Each remaining member reaches the new host after its own next deploy.
+A phone is no Nix host; `modules/clan/services/tincr/README.md` says how one joins by invitation.
 
 ### A new server's facts
 
@@ -87,7 +97,7 @@ Before starting, ensure you have:
 - macOS with admin access
 - Nix installed with flakes enabled (see Step 2)
 - Git access to this repository
-- Homebrew installed (for zerotier)
+- Homebrew installed (the configuration installs graphical apps through it)
 
 ### Step 1: Clone the repository
 
@@ -217,38 +227,7 @@ If decryption fails, verify:
 - `age-keygen -y ~/.config/sops/age/keys.txt` lists the public key `.sops.yaml` names for you
 - the file's recipients include it (`yq '.sops.age[].recipient' <file>`); if not, run `just secrets update-all-keys`
 
-### Step 8: Install zerotier (darwin-specific)
-
-Darwin hosts use Homebrew for zerotier (not managed by clan):
-
-```bash
-# Install zerotier cask
-brew install --cask zerotier-one
-
-# Join the network
-sudo zerotier-cli join db4344343b14b903
-```
-
-After joining, the network controller (cinnabar) must authorize this peer.
-Contact the network admin or run:
-
-```bash
-# On cinnabar (controller)
-clan machines update cinnabar
-```
-
-Verify network connectivity:
-
-```bash
-# Check zerotier status
-sudo zerotier-cli listnetworks
-
-# Test connectivity to another host
-ping stibnite.vanixiets.internal
-ping cinnabar.vanixiets.internal
-```
-
-### Step 9: Verify deployment
+### Step 8: Verify deployment
 
 Check that everything is working:
 
@@ -264,6 +243,17 @@ echo $SHELL
 
 # Secrets accessible (if configured)
 ls ~/.config/sops-nix/secrets/
+```
+
+The deploy also made the Mac a member of the private network.
+Check it once cinnabar and magnetite run a commit that has this Mac's key ([Joining the private network](#joining-the-private-network)):
+
+```bash
+# The members this Mac reaches
+sudo tinc -n vanixiets dump reachable nodes
+
+# The names have IPv6 addresses only, so use ping6 on a Mac
+ping6 -c 3 cinnabar.vanixiets.internal
 ```
 
 ### Finder and the Nix store volume
@@ -301,7 +291,7 @@ What it does not cure:
 
 Your darwin host is now:
 - Running nix-darwin with your configuration
-- Connected to the zerotier network
+- A member of the private network
 - Using clan vars for machine secrets and sops-nix for user secrets
 
 For updates, run:
@@ -320,7 +310,7 @@ NixOS hosts are managed by [clan](/concepts/clan-integration), which provides:
 - Unified deployment commands
 - Automatic secrets generation (clan vars)
 - Multi-machine service coordination
-- Zerotier mesh networking
+- The private network, a tincr mesh
 
 ### Prerequisites
 
@@ -384,11 +374,11 @@ clan vars generate galena
 
 This generates:
 - SSH host keys
-- Zerotier network identity
+- The key of the private network
 - Other machine-specific secrets
 
 Generated secrets are stored encrypted with age.
-The machine's own are in `vars/per-machine/<hostname>/`, and those of a generator marked as shared, such as the Zerotier identity, are in `vars/shared/`.
+The machine's own are in `vars/per-machine/<hostname>/`, and those of a generator marked as shared, such as the certificate authority `otel-ca`, are in `vars/shared/`.
 
 #### Machine age keys (critical distinction)
 
@@ -433,7 +423,7 @@ This:
 - Partitions disks (if using disko)
 - Installs NixOS with your configuration
 - Deploys clan vars secrets to `/run/secrets/`
-- Configures zerotier automatically
+- Starts the daemon of the private network ([Joining the private network](#joining-the-private-network))
 
 ### Step 5: Update existing machines
 
@@ -473,22 +463,19 @@ systemctl status home-manager-<user>.service
 Encrypting new secrets for a user is still an operator task performed from a workstation holding its own age key.
 See [Legacy sops tree](#legacy-sops-tree-user-secrets) below for details.
 
-### Step 7: Verify zerotier mesh
+### Step 7: Verify the private network
 
-NixOS hosts get zerotier configuration automatically via clan inventory:
+The deploy made the host a member of the private network.
+Check it once cinnabar and magnetite run a commit that has this host's key ([Joining the private network](#joining-the-private-network)):
 
 ```bash
-# SSH to the host
-ssh cameron@cinnabar.vanixiets.internal
+# SSH to the host over the private network
+ssh cameron@<hostname>.vanixiets.internal
 
-# Check zerotier status
-sudo zerotier-cli listnetworks
-sudo zerotier-cli listpeers
+# The daemon, and the members it reaches
+systemctl status tincr-vanixiets
+sudo tinc -n vanixiets dump reachable nodes
 ```
-
-Zerotier roles are defined in `modules/clan/inventory/services/zerotier.nix`:
-- **Controller**: cinnabar (authorizes peers)
-- **Peers**: the NixOS machines tagged `peer`. Darwin hosts and phones run no clan zerotier service and join as external members, which the controller admits by the ZeroTier address each has in the host registry. So blackphos, a reserved name with no machine and no address, is not a member
 
 ### Step 8: Verify deployment
 
@@ -501,8 +488,8 @@ which git gh just
 # Secrets available
 ls /run/secrets/
 
-# Zerotier connected
-sudo zerotier-cli info
+# Private network up
+ping -c 3 cinnabar.vanixiets.internal
 
 # Home-manager (if configured)
 echo $HOME_MANAGER_GENERATION
@@ -513,7 +500,7 @@ echo $HOME_MANAGER_GENERATION
 Your NixOS host is now:
 - Running clan-managed NixOS configuration
 - Using clan vars for system secrets
-- Connected to the zerotier mesh network
+- A member of the private network
 
 For updates, run:
 
@@ -641,7 +628,7 @@ See the [Secrets Management Guide](/guides/secrets-management) for procedures an
 
 **Contents**:
 - SSH host keys
-- Zerotier network identities
+- Keys of the private network
 - LUKS/ZFS encryption passphrases
 - Service credentials and certificates
 
@@ -684,7 +671,7 @@ sops secrets/home-manager/users/<username>/secrets.yaml
 | Clan vars | `clan vars generate`; machine key via `clan vars upload`; `/run/secrets/` | `clan vars generate`, `/run/secrets/` |
 | User secrets | Personal key at XDG path + home-manager | Personal key bridged by `hm-sops-bridge` + home-manager |
 | SSH host keys | macOS-managed, pinned in `flake.lib.darwinHostKeys` | Clan vars generated |
-| Zerotier identity | Homebrew installation generates | Clan vars generated |
+| Private network key | Clan vars generated | Clan vars generated |
 
 ---
 
@@ -722,10 +709,10 @@ Each host's record in `modules/lib/hosts.nix` is the source of its clan machine:
 Service instances assign machines to roles, by name or, as here, by the tags of those records:
 
 ```nix
-# modules/clan/inventory/services/zerotier.nix
-inventory.instances.zerotier = {
-  roles.controller.tags.controller = { };
-  roles.peer.tags."peer" = { };
+# modules/clan/inventory/services/sshd.nix (shortened)
+flake.clan.inventory.instances.sshd = {
+  roles.server.tags."nixos" = { };
+  roles.client.tags."nixos" = { };
 };
 ```
 
@@ -784,22 +771,26 @@ ls vars/per-machine/<hostname>/
 - Vars not generated: Run `clan vars generate <hostname>` first
 - Network issues: Check firewall allows SSH
 
-### NixOS: Zerotier not connecting
+### Both: the host is not in the private network
 
-**Symptom**: Host not appearing in zerotier network
+**Symptom**: `<hostname>.vanixiets.internal` does not answer, or the host is missing from another member's list of reachable nodes
 
 **Diagnosis**:
 ```bash
-# On the target host
-sudo zerotier-cli info
-sudo zerotier-cli listnetworks
+# On the host, and again on cinnabar: which members does it reach?
+sudo tinc -n vanixiets dump reachable nodes
+
+# The daemon's log, on NixOS
+journalctl -u tincr-vanixiets -n 50
+
+# The daemon's log, on a Mac
+sudo tail -n 50 /var/log/tincr-vanixiets.log
 ```
 
-**Solution**: Ensure controller has authorized the peer:
-```bash
-# Update cinnabar to authorize new peers
-clan machines update cinnabar
-```
+**Common causes**:
+- cinnabar or magnetite does not run a commit with the host's key yet: deploy them
+- The two ends run commits with different `meshCrypto` for one of them: deploy both from the same commit
+- A firewall on the way blocks TCP and UDP 655 to cinnabar and magnetite
 
 ### Both: Flake trust prompts
 
@@ -817,13 +808,13 @@ A successful darwin onboarding:
 - [ ] Machine key installed ([Step 5](#step-5-install-the-machine-key-hosts-with-clan-vars)) if the host has one
 - [ ] `just activate` completes without errors
 - [ ] Home age key at `~/.config/sops/age/keys.txt`, generated in the account on this host
-- [ ] Zerotier connected to network `db4344343b14b903`
+- [ ] `ping6 cinnabar.vanixiets.internal` answers
 - [ ] Secrets decrypting via sops-nix
 
 A successful NixOS onboarding:
 - [ ] `clan machines install` completes without errors
 - [ ] Clan vars secrets at `/run/secrets/`
-- [ ] Zerotier mesh connected
+- [ ] cinnabar's list of reachable nodes names the host
 - [ ] SSH access via `.vanixiets.internal` hostname
 
 ---

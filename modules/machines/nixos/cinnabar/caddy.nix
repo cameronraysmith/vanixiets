@@ -118,7 +118,7 @@ in
       };
 
       # Over plain http Caddy only sends a reader on to https, for each site.
-      networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
+      networking.firewall.interfaces = lib.genAttrs meshInterfaces (_: {
         allowedTCPPorts = [
           80
           443

@@ -497,7 +497,7 @@ in
           443
         ];
         # Admin and internal services accessible over the mesh only
-        interfaces = lib.genAttrs (meshInterfaces config) (_: {
+        interfaces = lib.genAttrs meshInterfaces (_: {
           allowedTCPPorts = [ 8090 ]; # omnigraph; further ports added by service modules
         });
       };

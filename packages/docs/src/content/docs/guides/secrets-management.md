@@ -42,7 +42,7 @@ NixOS hosts also fail evaluation when a bridge key they use is not encrypted to 
 
 ## Clan vars
 
-Clan vars holds machine and generated secrets: SSH host keys, zerotier identities, service credentials and certificates.
+Clan vars holds machine and generated secrets: SSH host keys, keys of the private network, service credentials and certificates.
 
 ```bash
 # Generate any missing or outdated vars for a machine
@@ -73,7 +73,7 @@ vars/
 │       ├── openssh/
 │       │   ├── ssh.id_ed25519/secret      # private key (encrypted)
 │       │   └── ssh.id_ed25519.pub/value   # public key
-│       └── zerotier/…
+│       └── tincr-vanixiets/…              # key of the private network
 └── shared/…
 ```
 

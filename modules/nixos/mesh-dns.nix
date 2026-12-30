@@ -65,7 +65,7 @@ let
         };
       };
 
-      networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
+      networking.firewall.interfaces = lib.genAttrs meshInterfaces (_: {
         allowedTCPPorts = [ 53 ];
         allowedUDPPorts = [ 53 ];
       });

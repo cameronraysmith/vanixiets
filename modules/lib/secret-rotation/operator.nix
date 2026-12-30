@@ -342,13 +342,6 @@ in
         procedure = "unrecorded";
         class = "host-identity";
       };
-      "outside:zerotier-metrics-token" = {
-        select = "ZeroTier's metricstoken.secret, generated on each host that runs ZeroTier";
-        origin = "generated";
-        place = "host-local";
-        procedure = "unrecorded";
-        class = "service-shared";
-      };
 
       "outside:ssh-host-key-stibnite" = darwinHostKey "stibnite";
       "outside:ssh-host-key-rosegold" = darwinHostKey "rosegold";

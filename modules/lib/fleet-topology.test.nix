@@ -7,8 +7,6 @@
 # - a role naming a machine outside the inventory;
 # - a tag nobody carries;
 # - tincr devices declared inside nested deferred-module imports;
-# - ZeroTier external members matched by address;
-# - an unmatched address;
 # - an unknown facts key;
 # - the `on every host` legend;
 # - the line-per-entry fleet.json;
@@ -85,21 +83,17 @@
                       }
                     ];
                   };
-                };
-                zerotier = {
-                  module.name = "zerotier";
-                  roles.controller.machines.d.settings.allowedIps = [ "fd00::c" ];
-                  roles.peer.tags.peer = { };
+                  roles.relay.machines.d = { };
                 };
               };
             };
 
             hosts = {
-              a = { endpoints = [ "a.example.net" ]; zerotier.address = "fd00::a"; };
-              b = { endpoints = [ ]; zerotier.address = "fd00::b"; };
-              c = { endpoints = [ ]; zerotier.address = "fd00::c"; };
-              d = { endpoints = [ ]; zerotier.address = "fd00::d"; };
-              phone = { endpoints = [ ]; zerotier.address = "fd00::e"; };
+              a.endpoints = [ "a.example.net" ];
+              b.endpoints = [ ];
+              c.endpoints = [ ];
+              d.endpoints = [ ];
+              phone.endpoints = [ ];
             };
 
             facts.d.services = [
@@ -136,24 +130,7 @@
 
             testDevices = {
               expr = t.model.networks.vanixiets.members;
-              expected = { a = "peer"; b = "peer"; c = "peer"; phone = "device"; };
-            };
-
-            testExternal = {
-              expr = t.model.networks.zerotier.members;
-              expected = { a = "peer"; b = "peer"; c = "external"; d = "controller"; };
-            };
-
-            testUnmatchedAddress = {
-              expr =
-                (mkFleetTopology {
-                  inherit hosts facts;
-                  inventory = lib.recursiveUpdate inventory {
-                    instances.zerotier.roles.controller.machines.d.settings.allowedIps = [ "fd00::9" ];
-                  };
-                }).files."network.d2";
-              expectedError.type = "ThrownError";
-              expectedError.msg = "fd00::9";
+              expected = { a = "peer"; b = "peer"; c = "peer"; d = "relay"; phone = "device"; };
             };
 
             testUnknownFactsKey = {
@@ -184,14 +161,12 @@
                 "  \"facts/d\": {\"services\":[{\"hostnames\":[\"web.example.net\"],\"name\":\"web\",\"ports\":[443],\"udpPortRanges\":[],\"udpPorts\":[]}]},"
                 "  \"instance/everywhere\": {\"module\":\"e\",\"roles\":{\"default\":[\"a\",\"b\",\"c\",\"d\"]}},"
                 "  \"instance/tagged\": {\"module\":\"t\",\"roles\":{\"none\":[],\"peer\":[\"a\",\"b\"]}},"
-                "  \"instance/vanixiets\": {\"module\":\"tincr\",\"roles\":{\"peer\":[\"a\",\"b\",\"c\"]}},"
-                "  \"instance/zerotier\": {\"module\":\"zerotier\",\"roles\":{\"controller\":[\"d\"],\"peer\":[\"a\",\"b\"]}},"
+                "  \"instance/vanixiets\": {\"module\":\"tincr\",\"roles\":{\"peer\":[\"a\",\"b\",\"c\"],\"relay\":[\"d\"]}},"
                 "  \"machine/a\": {\"class\":\"nixos\",\"description\":null,\"tags\":[\"peer\"]},"
                 "  \"machine/b\": {\"class\":\"nixos\",\"description\":null,\"tags\":[\"peer\"]},"
                 "  \"machine/c\": {\"class\":\"darwin\",\"description\":null,\"tags\":[]},"
                 "  \"machine/d\": {\"class\":\"nixos\",\"description\":null,\"tags\":[]},"
-                "  \"network/vanixiets\": {\"members\":{\"a\":\"peer\",\"b\":\"peer\",\"c\":\"peer\",\"phone\":\"device\"},\"module\":\"tincr\"},"
-                "  \"network/zerotier\": {\"members\":{\"a\":\"peer\",\"b\":\"peer\",\"c\":\"external\",\"d\":\"controller\"},\"module\":\"zerotier\"}"
+                "  \"network/vanixiets\": {\"members\":{\"a\":\"peer\",\"b\":\"peer\",\"c\":\"peer\",\"d\":\"relay\",\"phone\":\"device\"},\"module\":\"tincr\"}"
                 "}"
                 ""
               ];
@@ -207,7 +182,7 @@
             };
 
             testTableRow = {
-              expr = lib.hasInfix "| d | nixos | zerotier/controller | web | zerotier (controller) |" t.files."fleet-table.md";
+              expr = lib.hasInfix "| d | nixos | vanixiets/relay | web | vanixiets (relay) |" t.files."fleet-table.md";
               expected = true;
             };
 
@@ -227,9 +202,9 @@
                         }
                       ];
                       rolePorts = {
-                        zerotier = { tcp = [ 9993 ]; udp = [ 9993 ]; };
+                        tincr = { tcp = [ 655 ]; udp = [ 655 ]; };
                         e.note = "no port";
-                        tincr.tcp = [ 655 ];
+                        t.tcp = [ 7 ];
                       };
                     }).model.opened;
                 in
@@ -241,10 +216,10 @@
                 };
               expected = {
                 hosts = [ "d" ];
-                tcp = [ 3478 9993 ];
-                udp = [ 3478 9993 ];
+                tcp = [ 655 3478 ];
+                udp = [ 655 3478 ];
                 udpRanges = [ { from = 50000; to = 51000; } ];
-                sources = [ "e role" "zerotier role" "relay" ];
+                sources = [ "e role" "tincr role" "relay" ];
                 note = "no port";
               };
             };

@@ -47,9 +47,6 @@ Where the package can go wrong in argument mapping, parsing, or the path a secre
 
 ## Gated checks that need no runtime host
 
-`checks.x86_64-linux.zerotier-mss-clamp` compares zerotier controller and peer role membership with `TCPMSS --set-mss 1300` in each nixosConfiguration's firewall commands.
-`checks.x86_64-linux.zerotier-mss-clamp-hooks` runs the clamp's iptables hooks against a stub and requires each to exit with the status of a failing listing, deletion or insertion.
-
 `checks.x86_64-linux.structure-fleet` and `structure-home-configurations` (`checks/structure/flake-shape.nix`) pin the inventory's machines with their classes, and the names of `homeConfigurations`, to literals, because the asserts in `checks/machines.nix` only make the machine sources agree with each other and miss a machine or user dropped from all of them.
 Adding or retiring a machine or user means updating those literals.
 `checks.x86_64-linux.home-module-exports` (`checks/validation.nix`) requires every primary user's `contentPrivate` slot to resolve to a non-empty configuration, and `secrets-encryption-integrity` beside it requires every file under `secrets/` (dotfiles aside) and every clan vars `secret` file to be sops-encrypted in its format.
@@ -71,7 +68,7 @@ On the host that enables the dead-man:
 - its URL is ntfy's listener;
 - `ntfy-sh.service` has `Restart=always`;
 - ntfy's access entries refuse anonymous writes to the heartbeat and alert topics, let `alerter` write both and decide no host-named topic;
-- the dead-man is ordered after `ntfy-sh`, `caddy` and `zerotierone` without wanting them.
+- the dead-man is ordered after `ntfy-sh`, `caddy` and `tincr-vanixiets` without wanting them.
 
 With a token set, `nixos/observability-notify.nix` requires every notified unit's resolve hooks to run under the token file.
 
@@ -79,13 +76,12 @@ With a token set, `nixos/observability-notify.nix` requires every notified unit'
 It checks the rendered token, password hash and cinnabar's access entries before ntfy could refuse them at start.
 ntfy's enforcement of the access entries, its rate limiting and the rules against real series are verified at deployment, not by these checks.
 
-`checks.x86_64-linux.ntfy-tls-verification` scans `modules/` and `pkgs/` for an `ntfy.zt` client passing `-k` or `--insecure` or undeclared, and runs `flake.lib.caddyRootCheck` over roots made in the sandbox.
+`checks.x86_64-linux.ntfy-tls-verification` scans `modules/` and `pkgs/` for an `ntfy.vanixiets.internal` client passing `-k` or `--insecure` or undeclared, and runs `flake.lib.caddyRootCheck` over roots made in the sandbox.
 It does not observe the chain caddy serves; cinnabar's weekly `caddy-root-check` verifies that.
 
 Its clause D reads at evaluation the `NTFY_URL` exported by each darwin sender's `ntfy-send`: each Mac's launchd notify jobs and each home-manager user's tools and hooks.
-It fails naming any sender whose host is a `.zt` name.
-macOS Local Network privacy refuses ZeroTier's `feth` to a store binary whose responsible program holds no grant, such as an agent session under herdr.
-Macs therefore use `ntfy.vanixiets.internal` over tincr's tunnel (`pkgs/by-name/ntfy-send/package.nix`).
+It fails naming any sender whose host is not `ntfy.vanixiets.internal`.
+That name leads through tincr's tunnel interface, which macOS Local Network privacy does not cover; into a local network it refuses a store binary whose responsible program holds no grant, such as an agent session under herdr (`pkgs/by-name/ntfy-send/package.nix`).
 
 `caddy-root-from-vars`, built with cinnabar's toplevel, adapts caddy's configuration and compares the configured root with the vars and the recorded fingerprint.
 
@@ -160,7 +156,7 @@ It establishes, each with a mutant that must fail its own case:
 - the notifier wrapper's `FAILED` and `RESOLVED` episodes over a recording `ntfy-send`;
 - the process filter keeping the fleet's own executables below the darwin floor.
 
-It establishes nothing about a darwin process starting: launchd loading the jobs, and the collector running on macOS and reaching the ingress over ZeroTier, are observed at stibnite's activation.
+It establishes nothing about a darwin process starting: launchd loading the jobs, and the collector running on macOS and reaching the ingress over the mesh, are observed at stibnite's activation.
 Relations within stibnite are assertions in `darwin/otel-collector-agent.nix`, which stibnite's evaluation and nixbot's `checks.aarch64-darwin` evaluate.
 
 ## Fleet obligations in the machine checks
@@ -177,8 +173,6 @@ Every machine check asserts that the literal `registeredObligations` list equals
 It fails when the ports the record gives the host on every interface, from its declared services and from `flake.lib.topologyRolePorts` for the clan service roles it holds, differ from the evaluated `networking.firewall.allInterfaces.default` in either direction, TCP, UDP and ranges alike.
 It also fails when the host enables a unit that `flake.lib.topologyNotStarted` lists for it.
 pyrite is declared too, though it is not rented, so its firewall is judged as well.
-On every host with ZeroTier the record gives UDP 9993 alone: `nixos/zerotier-control-port.nix` keeps TCP 9993, ZeroTier's control port, out of the ports the firewall opens.
-The machine itself reaches that port, and so does an interface the host trusts wholly, which is pyrite's container bridge.
 A port opened on one interface by its name is outside the comparison; today those are mesh and container interfaces only, never an uplink.
 It reads the configuration only: what a deployed host listens on is read on the host.
 
@@ -216,7 +210,7 @@ The merge queue at `mq.scientistexperience.net` has one, `POST /webhook/github`,
 
 Changing `mesh` to `everyone` publishes the service to the internet; review its sign-in, rate limits and backup first.
 `mesh` says which machine connects, not which person: agents, and every process on the server itself, count as inside, so the service keeps its own sign-in.
-Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback and ZeroTier, on purpose, because it guards scrapes.
+Only the tincr mesh's prefix is inside; `flake.lib.nginxMetricsLocation` also admits loopback, on purpose, because it guards scrapes.
 
 The certificate comes by HTTP-01, so the public record exists from the start and port 80 answers the challenge to anyone.
 The rest of port 80 sends to `https://`, by nixpkgs' redirect, which gives back only the path that was asked for, unless the service brings a server of its own there, as Rauthy does.
@@ -241,7 +235,7 @@ While a `mesh` service exists, cinnabar's `web-reach-probe` asks each one every 
 
 Each of these judges also runs over fixtures and its mutants in its own check on every pull request.
 - `flake.lib.resolverReloadObligations` (`darwin/resolver-reload.nix`; check `checks.x86_64-linux.darwin-resolver-reload`): the darwin machine checks require a `touch -h` of each managed `/etc/resolver` file after the `/etc` link loop in the rendered activation script, so that configd rereads the files.
-- `flake.lib.meshHostsObligations` (`system/mesh-hosts.nix`; check `checks.x86_64-linux.mesh-hosts-obligations`): every NixOS and darwin machine's hosts entries map every name under `vanixiets.internal` or `.zt`, and every web service's name, to exactly the registry's addresses, and no name under `sciexp.internal` that has no record.
+- `flake.lib.meshHostsObligations` (`system/mesh-hosts.nix`; check `checks.x86_64-linux.mesh-hosts-obligations`): every NixOS and darwin machine's hosts entries map every name under `vanixiets.internal`, and every web service's name, to exactly the registry's addresses, and no name under `sciexp.internal` that has no record.
 - `flake.lib.networkTargetObligations` (`lib/network-targets.nix`; check `checks.x86_64-linux.network-target-obligations`), on every NixOS and darwin machine check:
   - every network export clan may reach the machine through logs in as its `flake.lib.hosts.<name>.deployUser`, because clan targeting a darwin host as root over the mesh fails;
   - the machine's `clan.core.networking.targetHost` is `flake.lib.hosts.<name>.targetHost`, the single deploy address the fleet deployer probes first, so a sleeping host fails in seconds;
@@ -354,7 +348,7 @@ The aarch64-darwin one does the same for `vmTests.aarch64-darwin` and `darwinVmT
 The flake publishes `checks` only for the gated systems, `flake.lib.gatedSystems` (`modules/systems.nix`), which nixbot's `evalSystems` and `buildSystems` also read, so there is no `checks.aarch64-linux`.
 A new x86_64-linux runtime test therefore needs two entries: its own in `testSizes.vmTests` and one for its `vm-test-evaluates-<name>` check in the literal set of `modules/checks/vm-test-evaluates.nix`.
 `test-size-classes` compares attribute names with the literal entries only, so evaluating it forces no check's or test's derivation.
-Because it also compares the `vmTests` names of x86_64-linux and aarch64-linux with their entries, `omnigent-worker-isolation.nix` and `zerotier-mss-clamp-runtime.nix` key their tests on `system` rather than on `pkgs`.
+Because it also compares the `vmTests` names of x86_64-linux and aarch64-linux with their entries, `omnigent-worker-isolation.nix` keys its test on `system` rather than on `pkgs`.
 
 ### The alert rules
 

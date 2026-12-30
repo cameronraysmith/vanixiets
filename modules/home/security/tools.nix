@@ -19,7 +19,7 @@
         ]
         ++ lib.optionals (!stdenv.hostPlatform.isDarwin) [
           # Darwin keeps Apple's ssh: macOS Local Network privacy refuses a
-          # Nix-built client's connection over ZeroTier's feth interface.
+          # Nix-built client's connection to an address in the local network.
           # pkgs/by-name/ssh-sk carries nixpkgs OpenSSH for security keys.
           openssh
         ];

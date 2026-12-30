@@ -233,14 +233,14 @@ Aligns with G-S05: Secrets management via clan vars and G-S06: Overlay networkin
 - Declarative secret generation via clan vars
 - Automatic encryption with host age keys
 - Shared secrets for service instances (controlled via share = true)
-- Zerotier provides encrypted overlay network
+- tincr provides encrypted overlay network
 - Secret rotation via regeneration and redeployment
 - Age keys managed per-host, backed up securely
 
 **Validation**:
 - `rg "password|token|key" --type nix` finds only references, not values
 - All secrets in sops/ directory encrypted
-- Zerotier network operational with encryption
+- tincr network operational with encryption
 - Secret regeneration tested and documented
 - Age keys not committed to repository
 

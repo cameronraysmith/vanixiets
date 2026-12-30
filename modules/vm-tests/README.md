@@ -30,7 +30,6 @@ That source is a checkout on Pyrite, or the store path `nix flake archive --to s
 The commands below are as run in a checkout on the host that builds them, each with `nix-build-locked` in front (`nixos/README.md`, "The build lock"):
 
 ```sh
-nix build .#vmTests.x86_64-linux.zerotier-mss-clamp-runtime   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigent-worker-isolation    # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigraph-local-root         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.omnigraph-state-directory-transitions  # Pyrite, kvm
@@ -58,7 +57,6 @@ nix build .#vmTests.x86_64-linux.ntfy-restart                 # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.web-reach                    # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.gitea-mq-reach               # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.gitea-sign-in                # Pyrite or Magnetite, uid-range
-nix build .#vmTests.x86_64-linux.zerotier-control-port        # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
@@ -88,26 +86,6 @@ Corrected advertisements take effect only after each machine is activated.
 A mutant is a vmTest with its own size class and vm-test-evaluates entry, whose script is `flake.lib.vmTestMutantScript { subtest; failure; } script` (`vm-tests/mutant.nix`).
 It passes only when an exception whose message contains `failure` first leaves the named subtest; a pass, any other failure, or a timeout fails it.
 Code only the mutant runs is not linted, so it belongs in shell commands the script passes to `succeed`.
-
-### `zerotier-mss-clamp-runtime`
-
-`zerotier-mss-clamp-runtime` requires the `kvm` and `nixos-test` builder features and forces KVM acceleration rather than falling back to TCG.
-Without that hardware, requesting it is a build failure, not a passed or silently skipped test.
-It stays outside PR gating so operators can run it when a suitable host is available, without PR CI depending on a laptop.
-Registering Pyrite as a remote builder does not put it back into PR gating; automatic opportunistic scheduling remains deferred.
-It and `zerotier-mss-clamp-runtime-nftables` are small tests: 34.20 s and 29.24 s of script on Pyrite on 2026-12-02.
-
-### `zerotier-control-port`
-
-`zerotier-control-port`, a small test, runs ZeroTier in four systemd-nspawn containers: one with `flake.modules.nixos.zerotier-control-port` on the iptables firewall, one with it on nftables, one without it, and a peer.
-It establishes that:
-- the peer gets no answer on TCP 9993 from the two containers with the module, over IPv4 or IPv6, and gets one from the container without it;
-- on each of the two the port answers on loopback, over IPv4 and IPv6, and `zerotier-cli` works;
-- the peer reaches ZeroTier on both of them over UDP 9993.
-
-Run it before merging a change to `nixos/closed-ports.nix` or `nixos/zerotier-control-port.nix`, or a new ZeroTier.
-It joins no network, so it establishes nothing about the controller or a ZeroTier interface.
-Its script ran 23.5 s on Magnetite on 2026-12-27.
 
 ### `fleet-deployer`
 
@@ -336,8 +314,8 @@ Together the two tests establish that:
 - each envelope clause fails on its negative control when run as its unit;
 - each budget fixture fails its clause on the ingress host's unit.
 
-The container's loopback stands in for Magnetite's ZeroTier address, and the test generates its own certificates.
-It therefore establishes nothing about the real address, the `zt+` firewall opening, the deployed certificates or the refusal over the mesh, which are observed at deployment.
+The container's loopback stands in for Magnetite's mesh address, and the test generates its own certificates.
+It therefore establishes nothing about the real address, the firewall opening on the mesh interfaces, the deployed certificates or the refusal over the mesh, which are observed at deployment.
 The set-up creates the tables of the collectors' own counters before the first case, as a running fleet's store has them.
 So neither test shows the store refusing a first metric write that meets another one with other labels, which GreptimeDB 1.2.1 does.
 
@@ -353,7 +331,7 @@ Given the test root, the client's curl gets 200 from `restored`, whose served in
 It gets exit 60 from `minting`, which mints a root of its own where the probe of `restored`'s storage looks.
 It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 
-It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.zt`.
+It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.vanixiets.internal`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
 
 ### `fleet-alert-switch`

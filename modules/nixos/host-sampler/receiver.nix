@@ -65,8 +65,8 @@ in
         };
         firewallInterfaces = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = flakeConfig.flake.lib.meshInterfaces config;
-          defaultText = lib.literalExpression "flake.lib.meshInterfaces config";
+          default = flakeConfig.flake.lib.meshInterfaces;
+          defaultText = lib.literalExpression "flake.lib.meshInterfaces";
           description = "Interfaces the UDP port is opened on.";
         };
         silentAfter = lib.mkOption {

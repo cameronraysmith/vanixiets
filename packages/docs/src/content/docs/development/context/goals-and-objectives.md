@@ -170,16 +170,16 @@ These goals focus on how the system is intended to be used.
 **Stakeholder**: User/maintainer (crs58)
 
 **Success criteria**:
-- Zerotier VPN connects all hosts
+- tincr mesh VPN connects all hosts
 - Encrypted communication between hosts
 - Reachable even when hosts on different networks
 - Automatic reconnection on network changes
 
-**Dependencies**: G-S06 (clan integration), VPS infrastructure (cinnabar as controller)
+**Dependencies**: G-S06 (clan integration), VPS infrastructure (cinnabar and magnetite at public addresses)
 
 **Supports**: G-U02 (multi-host coordination)
 
-**Status**: Achieved (zerotier mesh operational: cinnabar controller + 7 peers)
+**Status**: Achieved (tincr mesh operational: every enrolled NixOS host and Mac is a peer)
 
 ### G-U07: Fast, cached builds
 
@@ -447,7 +447,7 @@ System Goals
 - ● G-U03: Declarative secrets management (clan vars with legacy sops-nix migration)
 - ● G-U04: Cross-platform module composition (deferred module composition)
 - ● G-U05: Surgical package fixes (via G-S08)
-- ● G-U06: Secure overlay networking (zerotier mesh)
+- ● G-U06: Secure overlay networking (tincr mesh)
 - ● G-U07: Fast, cached builds (cachix integration)
 - ● G-B01: Reliable infrastructure
 

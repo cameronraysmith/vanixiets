@@ -215,7 +215,7 @@ in
 
 ### NixOS server host
 
-**Example**: cinnabar (zerotier controller)
+**Example**: cinnabar
 
 ```nix
 # modules/machines/nixos/cinnabar/default.nix

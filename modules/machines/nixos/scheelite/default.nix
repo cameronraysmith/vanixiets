@@ -55,7 +55,6 @@ in
       };
 
       # User configuration managed via clan inventory users service
-      # Zerotier peer configuration via clan inventory
 
       # Allow wheel group sudo without password
       security.sudo.wheelNeedsPassword = false;

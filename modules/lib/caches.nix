@@ -14,7 +14,7 @@
     "https://nix-community.cachix.org"
     # numtide serves the llm-agents packages (codex, omp, droid and more,
     # several releases a week) and iets; clan serves nix-grpc-store
-    # and its plugin, zerotierone for darwin and niks3. Both advertise priority
+    # and its plugin, and niks3. Both advertise priority
     # 30, ahead of cache.nixos.org, which would send every nixpkgs lookup to
     # them first.
     "https://cache.numtide.com?priority=42"

@@ -237,7 +237,7 @@ nixos-rebuild switch --flake .#cinnabar
 - `argentum`: christophersmith's primary workstation
 
 **NixOS VPS hosts** (all x86_64-linux):
-- `cinnabar`: Permanent Hetzner VPS, zerotier controller, core services
+- `cinnabar`: Permanent Hetzner VPS, name server of the private network, core services
 - `electrum`: Secondary Hetzner VPS
 - `galena`: GCP CPU compute instance
 - `scheelite`: GCP GPU compute instance
@@ -276,10 +276,10 @@ nixos-rebuild switch --flake .#cinnabar
 
 Example:
 ```nix
-inventory.instances.zerotier-local = {
-  module = { name = "zerotier"; input = "clan-core"; };
-  roles.controller.machines.cinnabar = {};
-  roles.peer.tags."workstation" = {};
+inventory.instances.nix-builders = {
+  module = { name = "nix-builders"; input = "self"; };
+  roles.builder.machines.magnetite.settings.maxJobs = 8;
+  roles.dispatcher.machines.stibnite.settings.exclude = [ "rosegold" "argentum" ];
 };
 ```
 
@@ -300,23 +300,25 @@ See "Secrets management" section above for full details on the clan vars system.
 **Built-in services** (from clan):
 - `emergency-access`: Root access recovery
 - `sshd`: SSH daemon with certificate authority
-- `zerotier`: Overlay VPN networking
+- `tor`: Onion service for SSH
 - `borgbackup`: Backup management
 - `users`: User account management
 - Many others
 
 **Custom services**: Users can define own service modules following clan service pattern.
 
-#### Zerotier overlay networking
+#### Private network (tincr)
 
 **Purpose**: Secure private network between hosts, works across NAT/firewalls.
 
-**Roles**:
-- `controller`: Manages network, authorizes peers (cinnabar in our architecture)
-- `moon`: L2 relay for NAT traversal (optional)
-- `peer`: Network member (all workstations)
+**Members**:
+- Peers: every enrolled NixOS host and Mac of the host registry
+- Devices: phones, which join by invitation and carry the members' host files by hand
 
-**Configuration**: Via clan service instance, automatic setup and credential management.
+No member is a controller: each accepts exactly the members whose public keys the repository holds.
+cinnabar and magnetite have public addresses, which the others dial, and answer the names `<host>.vanixiets.internal`.
+
+**Configuration**: Via the first-party clan service `modules/clan/services/tincr/`, with keys from clan vars and addresses derived from the hosts' names.
 
 **Benefits**:
 - Encrypted communication

@@ -72,8 +72,8 @@ in
           assertion = pinsHold home;
         }
         {
-          # Nix's OpenSSH uses BSD sockets, which cannot route to ZeroTier's
-          # feth interfaces; Apple's uses Network.framework.
+          # macOS Local Network privacy refuses a Nix-built ssh an address in
+          # the local network, never Apple's.
           message = "stibnite: ssh resolves to Apple's /usr/bin/ssh, not a Nix OpenSSH";
           # programs.ssh.package, when set, lands in home.packages.
           assertion = openssh home.home.packages == [ ] && openssh config.environment.systemPackages == [ ];

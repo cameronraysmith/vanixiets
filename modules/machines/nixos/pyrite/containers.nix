@@ -16,8 +16,7 @@
     in
     {
       # Incus refuses the iptables firewall, and podman 6 dropped iptables as a
-      # netavark firewall driver. The ZeroTier MSS clamp follows the backend
-      # (modules/nixos/zerotier-mss-clamp.nix).
+      # netavark firewall driver.
       networking.nftables.enable = true;
 
       virtualisation.incus = {
@@ -40,7 +39,7 @@
               type = "bridge";
               # A fixed subnet rather than "auto", which incus would resolve
               # afresh whenever the preseed is re-applied. Clear of the LAN
-              # (192.168.50.0/24), ZeroTier (10.147.17.0/24) and podman's
+              # (192.168.50.0/24) and podman's
               # default 10.88.0.0/16.
               config = {
                 "ipv4.address" = "10.0.100.1/24";

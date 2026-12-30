@@ -36,7 +36,7 @@ Infra operates within the Nix ecosystem providing declarative, reproducible infr
 - **Type-safe configuration**: Every file is a flake-parts module, eliminating specialArgs antipattern
 - **Multi-host coordination**: Clan inventory system managing the machines of `modules/lib/hosts.nix`, services, and relationships
 - **Declarative secrets**: Clan vars system with automatic generation and deployment
-- **Overlay networking**: Zerotier VPN providing secure communication between all hosts
+- **Overlay networking**: tincr mesh VPN providing secure communication between all hosts
 - **Cross-platform composition**: Single modules targeting multiple platforms (darwin + nixos + home-manager)
 - **Multi-channel nixpkgs stable fallbacks**: Surgical package fixes without system rollback
 - **VPS infrastructure**: Always-on NixOS servers (cinnabar, electrum, galena, scheelite)
@@ -51,7 +51,7 @@ Infra operates within the Nix ecosystem providing declarative, reproducible infr
 - **Maximum type safety**: Deferred module evaluation, specialArgs antipattern eliminated ✓
 - **Multi-host coordination**: Clan inventory system managing machines, services, and relationships ✓
 - **Declarative secrets**: Clan vars system with automatic generation and deployment ✓
-- **Overlay networking**: Zerotier VPN providing a secure mesh network ✓
+- **Overlay networking**: tincr mesh VPN providing a secure private network ✓
 - **Cross-platform composition**: Single modules targeting multiple platforms (darwin + nixos + home-manager) ✓
 - **Systematic service deployment**: Service instances with roles spanning multiple machines ✓
 - **Multi-channel nixpkgs stable fallbacks**: Surgical package fixes without system rollback ✓
@@ -59,10 +59,10 @@ Infra operates within the Nix ecosystem providing declarative, reproducible infr
 - **CI/CD integration**: Automated testing with binary caching ✓
 
 **Infrastructure deployment**:
-- **NixOS VPS machines**: cinnabar (Hetzner zerotier controller), electrum and magnetite (Hetzner), galena (GCP CPU), scheelite (GCP GPU) ✓
+- **NixOS VPS machines**: cinnabar (Hetzner, name server of the overlay network), electrum and magnetite (Hetzner), galena (GCP CPU), scheelite (GCP GPU) ✓
 - **NixOS laptop**: pyrite ✓
 - **Darwin workstations**: stibnite, rosegold, argentum (all aarch64-darwin), and blackphos, a reserved name with no machine whose configuration is the template for the next MacBook ✓
-- **Overlay network**: Zerotier mesh with cinnabar as controller, the other NixOS machines as peers, and the Macs as external members ✓
+- **Overlay network**: tincr mesh with the enrolled NixOS machines and Macs as equal peers, and phones as devices ✓
 - **Migration complete**: All hosts migrated from nixos-unified to deferred module composition + clan architecture ✓
 
 ## Rich picture: Current architecture
@@ -114,7 +114,7 @@ External Dependencies                System Boundary
                                      │  └───────────────────────────┘  │
                                      │  ┌───────────────────────────┐  │
                                      │  │ Service Instances:        │  │
-                                     │  │  - zerotier-local         │  │
+                                     │  │  - vanixiets (tincr)      │  │
                                      │  │  - sshd-clan              │  │
                                      │  │  - emergency-access       │  │
                                      │  │  - users-crs58            │  │
@@ -132,16 +132,16 @@ External Dependencies                System Boundary
    │  │ (Hetzner)    │  │                              │  │ blackphos (rsvd) │   │
    │  │              │  │                              │  │ rosegold         │   │
    │  │ Roles:       │  │                              │  │ argentum         │   │
-   │  │ - ZT ctrl    │◄─┼──────────────────────────────┼─►│ (all aarch64)    │   │
-   │  │ - SSH server │  │        Zerotier Mesh         │  │                  │   │
+   │  │ - mesh peer  │◄─┼──────────────────────────────┼─►│ (all aarch64)    │   │
+   │  │ - SSH server │  │          tincr mesh          │  │                  │   │
    │  │ - Core svcs  │  │    (Encrypted, Private)      │  │ Roles:           │   │
-   │  └──────────────┘  │                              │  │ - ZT member      │   │
+   │  └──────────────┘  │                              │  │ - mesh peer      │   │
    │  ┌──────────────┐  │                              │  │ - SSH client     │   │
    │  │ electrum     │  │                              │  │ - Development    │   │
    │  │ (Hetzner)    │  │                              │  │ - Daily use      │   │
    │  │              │  │                              │  └──────────────────┘   │
    │  │ Roles:       │  │                              └─────────────────────────┘
-   │  │ - ZT peer    │  │
+   │  │ - mesh peer  │  │
    │  │ - Secondary  │  │
    │  └──────────────┘  │
    │  ┌──────────────┐  │
@@ -149,7 +149,7 @@ External Dependencies                System Boundary
    │  │ (GCP CPU)    │  │
    │  │              │  │
    │  │ Roles:       │  │
-   │  │ - ZT peer    │  │
+   │  │ - mesh peer  │  │
    │  │ - Compute    │  │
    │  └──────────────┘  │
    │  ┌──────────────┐  │
@@ -157,7 +157,7 @@ External Dependencies                System Boundary
    │  │ (GCP GPU)    │  │
    │  │              │  │
    │  │ Roles:       │  │
-   │  │ - ZT peer    │  │
+   │  │ - mesh peer  │  │
    │  │ - GPU jobs   │  │
    │  └──────────────┘  │
    │                    │
@@ -228,7 +228,7 @@ Secrets Flow:
 
 **Description**: Secure private network connecting all hosts regardless of physical location.
 
-**Status**: OPERATIONAL - Zerotier VPN mesh via clan service instance, controller on cinnabar.
+**Status**: OPERATIONAL - tincr mesh via a first-party clan service instance, without a controller.
 
 **User benefit**: Secure inter-host communication, works across networks/NAT.
 
@@ -254,7 +254,7 @@ Secrets Flow:
 
 **Status**: OPERATIONAL - VPS machines defined on Hetzner (cinnabar, electrum, magnetite) and GCP (galena, scheelite); `modules/lib/cloud-machines.nix` says which are switched on.
 
-**User benefit**: Zerotier controller independent of darwin hosts, compute infrastructure for CPU/GPU workloads.
+**User benefit**: Overlay network's name servers and public addresses independent of darwin hosts, compute infrastructure for CPU/GPU workloads.
 
 ### F-010: Progressive deployment
 
@@ -314,7 +314,6 @@ Detailed use cases are documented in [usage-model](/development/requirements/usa
 - GitHub API: Repository access, CI/CD triggers
 - Cachix API: Binary cache uploads/downloads
 - Hetzner Cloud API: VPS provisioning via Terraform
-- Zerotier API: Network management (controller role)
 
 **Configuration interfaces**:
 - Nix flake inputs: Dependency specification
@@ -337,7 +336,7 @@ Detailed use cases are documented in [usage-model](/development/requirements/usa
 
 **Key features enabled**:
 - F-009: VPS infrastructure (cinnabar, electrum, galena, scheelite)
-- F-006: Overlay networking (controller role on cinnabar)
+- F-006: Overlay networking (first member on cinnabar)
 - F-008: Type-safe configuration (deferred module composition on NixOS)
 
 **Status**: Complete.
@@ -378,7 +377,7 @@ Detailed use cases are documented in [usage-model](/development/requirements/usa
 - ✓ Clan integration functional (inventory, vars, services) - OPERATIONAL
 - ✓ Type safety maximized through module system (F-008) - OPERATIONAL
 - ✓ Multi-host coordination operational (F-005) - all machines managed
-- ✓ Overlay network established (F-006) - zerotier mesh
+- ✓ Overlay network established (F-006) - tincr mesh
 - ✓ Cross-platform composition enabled (F-007) - OPERATIONAL
 - ✓ VPS infrastructure deployed (F-009) - OPERATIONAL
 - ✓ Declarative secrets working (F-003) - Clan vars operational

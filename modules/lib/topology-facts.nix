@@ -143,8 +143,6 @@
       tcp = [ 655 ];
       udp = [ 655 ];
     };
-    # UDP only: modules/nixos/zerotier-control-port.nix closes the TCP port.
-    zerotier.udp = [ 9993 ];
     tor.note = "sshd as an onion service; no port";
   };
 

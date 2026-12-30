@@ -23,10 +23,10 @@
 # key is never deployed, and one certificate per machine with the machine name
 # as CN. That certificate has both serverAuth and clientAuth, so a builder
 # presents it as server and a dispatcher as client.
-# Builder certificates carry the builder's ZeroTier address and its mesh
-# address from the registry as IP SANs, because dispatchers connect to a
-# literal address rather than through DNS, and name the machine under both
-# `.zt` and the fleet domain.
+# Builder certificates carry the builder's mesh address from the registry as an
+# IP SAN, because dispatchers connect to a literal address rather than through
+# DNS, and name the machine under the fleet domain. They also still carry names
+# of a network that is gone (flake.lib.formerAddresses).
 #
 # Nix names a per-builder lock file after the whole store URI, which overflows
 # NAME_MAX once the URI spells out store paths, so the URI carries only
@@ -113,12 +113,13 @@ in
             "DNS:${machine.name}.zt"
             "DNS:${host.fqdn}"
           ]
-          # A builder's ZeroTier address stays first until ZeroTier's
-          # retirement, so the SAN string, which is the generator's validation,
-          # does not change when the builder addresses move to the mesh.
+          # The order is part of the SAN string, which is the generator's
+          # validation.
           ++ map (address: "IP:${address}") (
             lib.optionals (builderAddresses != [ ]) (
-              lib.unique ([ host.zerotier.address ] ++ builderAddresses ++ [ host.address ])
+              lib.unique (
+                [ config.flake.lib.formerAddresses.${machine.name} ] ++ builderAddresses ++ [ host.address ]
+              )
             )
           );
         in
@@ -389,7 +390,7 @@ in
                   # only around builds (flake.lib.otelEnvelopeTargets).
                   metricsListen = "127.0.0.1:9464";
                 };
-                networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
+                networking.firewall.interfaces = lib.genAttrs meshInterfaces (_: {
                   allowedTCPPorts = [ port ];
                 });
               };

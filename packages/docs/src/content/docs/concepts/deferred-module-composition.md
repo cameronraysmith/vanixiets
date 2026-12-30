@@ -401,7 +401,7 @@ No manual aggregate registration needed.
 A host is a registry record, an import list and its account attachments; its clan machine and inventory entry are generated.
 The [host onboarding guide](/guides/host-onboarding/) lists every step, including the generated ones.
 
-**Step 1:** Add the host's record, `flake.fleet.hosts.newhost`, to `modules/lib/hosts.nix`, following the `argentum` record: `system`, `endpoints`, `deployUser`, `services`, `zerotier`, `memory`, `nixClassic`, `stateVersion`, `tags` and `description`.
+**Step 1:** Add the host's record, `flake.fleet.hosts.newhost`, to `modules/lib/hosts.nix`, following the `argentum` record: `system`, `endpoints`, `deployUser`, `services`, `memory`, `nixClassic`, `stateVersion`, `tags` and `description`.
 
 **Step 2:** Create `modules/machines/darwin/newhost/default.nix` with the host's import list:
 

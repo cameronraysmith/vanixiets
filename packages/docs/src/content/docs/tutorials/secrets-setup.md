@@ -34,7 +34,7 @@ Adding new secrets takes 5-10 minutes once you understand the workflow.
 
 ### Two trees, three keys that read both
 
-**Clan vars** holds machine and generated secrets on every host, NixOS and darwin alike: SSH host keys, zerotier identities, service credentials and certificates.
+**Clan vars** holds machine and generated secrets on every host, NixOS and darwin alike: SSH host keys, keys of the private network, service credentials and certificates.
 Clan generates them (`clan vars generate`) and encrypts them to each machine's own age key, its *machine key*.
 A machine reads them with that key from `/var/lib/sops-nix/key.txt`, which clan installs: `clan machines update` does it for NixOS hosts, and darwin hosts, which are activated locally with `just activate`, need `clan vars upload <host>` once.
 
