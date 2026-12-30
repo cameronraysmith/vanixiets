@@ -81,6 +81,8 @@
                 [
                   "modules/home/ai/plugins/agent-context-vanixiets/.apm/instructions/10-before-you-start.instructions.md"
                   "packages/docs/src/content/docs/about/contributing/ci-cd-setup.md"
+                  "pkgs/by-name/gh-queue-open-prs/gh-queue-open-prs.sh"
+                  "pkgs/by-name/gh-queue-open-prs/test.sh"
                   "pkgs/by-name/vanixiets-publish/README.md"
                   "pkgs/by-name/vanixiets-publish/publish.py"
                 ]
