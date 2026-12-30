@@ -403,7 +403,7 @@ in
         let
           vhost = config.services.nginx.virtualHosts.${config.services.nixbot.domain};
         in
-        # Prometheus endpoint: loopback and ZeroTier mesh only
+        # Prometheus endpoint: loopback and mesh only
         flakeLib.nginxMetricsLocation vhost
         // {
           # AI crawlers read the build logs in bulk. Those that honour

@@ -197,13 +197,13 @@ let
 
       # ironstar has no version of its own between releases, so the hash of its
       # store path stands for the build. Behind a link it is known at the start.
-      startWithBuild = pkgs.writeShellScript "ironstar-with-build" ''
-        program=$(${lib.getExe' pkgs.coreutils "realpath"} "$1") && shift
-        build=''${program#/nix/store/}
-        # Totals begin at zero with each start, so each start is an instance.
-        export OTEL_RESOURCE_ATTRIBUTES="service.instance.id=$INVOCATION_ID,vanixiets.build=''${build%%-*}"
-        exec "$program" "$@"
-      '';
+      startWithBuild = stages.startWithBuild {
+        inherit pkgs;
+        build = ''
+          build=''${program#/nix/store/}
+          build=''${build%%-*}
+        '';
+      };
 
       # The port of `collector`, or null where that is not on 127.0.0.1.
       collectorPort =

@@ -1,12 +1,12 @@
 ---
 title: "Darwin Deployment"
-description: "Learn how to deploy and manage macOS machines with nix-darwin, from initial setup to zerotier mesh integration."
+description: "Learn how to deploy and manage macOS machines with nix-darwin, from initial setup to a member of the fleet's private network."
 sidebar:
   order: 4
 ---
 
 This tutorial guides you through deploying a macOS machine using nix-darwin.
-You'll understand how darwin differs from NixOS, set up zerotier mesh networking, and learn the patterns that make darwin management effective.
+You'll understand how darwin differs from NixOS, see your machine join the fleet's private network, and learn the patterns that make darwin management effective.
 
 ## What you will learn
 
@@ -14,7 +14,7 @@ After this tutorial, you will understand:
 
 - How nix-darwin provides declarative macOS configuration
 - Why darwin uses different patterns than NixOS (and the practical implications)
-- How zerotier mesh networking integrates with darwin via Homebrew
+- How a Mac becomes a member of the private network by being deployed
 - The structure of darwin machine configurations in this infrastructure
 - How to deploy, update, and troubleshoot darwin hosts
 
@@ -63,27 +63,17 @@ The infrastructure includes darwin machines, a darwin configuration kept under t
 | Deployment | `just activate` | `clan machines update` |
 | Secrets (clan vars) | clan vars; machine key installed once with `clan vars upload <host>` | clan vars; machine key installed by `clan machines update` |
 | Secrets (sops-nix) | sops-nix (user secrets) | sops-nix (user secrets) |
-| Zerotier | Homebrew cask | Nix package |
+| Private network | tincr, as a launchd daemon | tincr, as a systemd service |
 | Service management | launchd | systemd |
 | Disk management | macOS manages | disko via clan |
 
 These differences shape how you approach darwin configuration and deployment.
 
-### Why Homebrew for zerotier?
+### What Homebrew does here
 
-You might wonder why zerotier uses Homebrew instead of Nix on darwin.
-The answer involves macOS security architecture.
-
-Zerotier requires:
-- System extension installation (managed by macOS security policies)
-- Network extension entitlements (requires Apple notarization)
-- Persistent launchd service registration
-
-Nix can build zerotier, but it can't install system extensions or handle the macOS security prompts required for network extensions.
-The Homebrew cask includes Apple-notarized binaries and proper installer scripts.
-
-This is a pragmatic choice: Homebrew handles the parts Nix can't, while Nix manages everything else.
-The activation script installs zerotier via Homebrew and joins the network automatically.
+Most graphical apps come as Homebrew casks.
+The configuration lists them (`modules/darwin/homebrew.nix`), and activation has Homebrew install them.
+Command-line tools and services, the daemon of the private network included, come from Nix.
 
 ## Step 1: Explore the darwin configuration structure
 
@@ -119,16 +109,8 @@ You'll see a structure like:
   # Machine identification
   networking.hostName = "stibnite";
 
-  # Homebrew configuration (including zerotier)
-  homebrew = {
-    enable = true;
-    casks = [ "zerotier-one" ];
-  };
-
-  # Activation script for zerotier network join
-  system.activationScripts.postUserActivation.text = ''
-    # Zerotier network join logic
-  '';
+  # Homebrew casks this machine has beside the fleet's common ones
+  custom.homebrew.additionalCasks = [ "inkscape" ];
 
   # User imports
   home-manager.users.crs58 = import ../../../home/users/crs58;
@@ -185,7 +167,7 @@ Darwin deployment differs from NixOS because darwin-rebuild runs on the machine 
 2. **Switch**: darwin-rebuild creates a new generation and updates symlinks
 3. **Activate**: Activation scripts run (user creation, service registration, etc.)
 4. **Homebrew**: If configured, homebrew packages install or update
-5. **Post-activation**: Custom scripts run (like zerotier network join)
+5. **Post-activation**: Custom scripts run
 
 ### Generations and rollback
 
@@ -243,97 +225,12 @@ Subsequent rebuilds shouldn't need it.
 During deployment, observe:
 - **Building**: Derivations being built or fetched from cache
 - **Activating**: System changes being applied
-- **Homebrew**: Cask installations (like zerotier-one)
+- **Homebrew**: Cask installations
 - **Post-activation**: Custom scripts running
 
 If you see errors, note the specific message for troubleshooting.
 
-## Step 5: Set up zerotier mesh networking
-
-Zerotier connects your darwin machine to the infrastructure's private mesh network.
-
-### The mesh
-
-The zerotier network (ID: `db4344343b14b903`) creates a virtual Layer 2 network across all machines:
-
-```
-                    ┌─────────────┐
-                    │  cinnabar   │
-                    │ (controller)│
-                    └──────┬──────┘
-                           │
-        ┌──────────────────┼──────────────────┐
-        │                  │                  │
-   ┌────┴────┐       ┌────┴────┐       ┌────┴────┐
-   │stibnite │       │rosegold │       │ galena  │
-   │ (peer)  │       │ (peer)  │       │ (peer)  │
-   └─────────┘       └─────────┘       └─────────┘
-```
-
-**cinnabar** is the zerotier controller, managing network membership.
-All other machines are peers that connect through the controller.
-
-### Verify zerotier installation
-
-After activation, zerotier should be installed via Homebrew:
-
-```bash
-# Check zerotier is installed
-which zerotier-cli
-
-# Check the service is running
-sudo zerotier-cli status
-```
-
-If zerotier-cli isn't found, the Homebrew cask may not have installed.
-Check the activation output for errors, or install manually:
-
-```bash
-brew install --cask zerotier-one
-```
-
-### Join the network
-
-The activation script should automatically join the network.
-Verify:
-
-```bash
-sudo zerotier-cli listnetworks
-```
-
-If the network isn't listed, join manually:
-
-```bash
-sudo zerotier-cli join db4344343b14b903
-```
-
-### Authorize the machine
-
-New machines need authorization from the network controller.
-Contact the network administrator (or if you have controller access):
-
-1. Log into the zerotier controller web interface
-2. Find the pending member by its zerotier address
-3. Authorize the machine
-4. Optionally assign a managed IP address
-
-### Verify connectivity
-
-Once authorized:
-
-```bash
-# Check network status (should show "OK")
-sudo zerotier-cli listnetworks
-
-# Get your zerotier IP address
-sudo zerotier-cli listnetworks | awk '{print $NF}'
-
-# Ping another machine on the mesh
-ping cinnabar.vanixiets.internal
-ping 10.144.x.y   # Or use the IP directly
-```
-
-## Step 6: Configure secrets for darwin
+## Step 5: Configure secrets for darwin
 
 Darwin machines use clan vars for machine secrets and sops-nix for user-level secrets.
 A darwin host with a machine key in the repository needs it installed once with `clan vars upload <hostname>`; `just activate` stops and prints that command while `/var/lib/sops-nix/key.txt` is missing or differs.
@@ -368,7 +265,7 @@ If secrets aren't appearing, check:
 2. Your public key is in `.sops.yaml`
 3. The sops configuration in your home-manager module is correct
 
-## Step 7: Verify the complete deployment
+## Step 6: Verify the complete deployment
 
 Let's confirm everything is working.
 
@@ -398,10 +295,17 @@ ls -la ~/.nix-profile/
 
 ### Network verification
 
+The private network connects the fleet's machines wherever they are.
+It is a tincr mesh: the machines are equal members, and none of them admits the others.
+Your Mac is a member because it has a record in the host registry and a key among its clan vars, and the deployment started the daemon.
+The other members accept it once they run a commit that has its key ([Joining the private network](/guides/host-onboarding#joining-the-private-network)).
+
 ```bash
-# Zerotier connectivity
-sudo zerotier-cli listnetworks
-ping -c 3 cinnabar.vanixiets.internal
+# The members your Mac reaches
+sudo tinc -n vanixiets dump reachable nodes
+
+# The names have IPv6 addresses only, so use ping6 on a Mac
+ping6 -c 3 cinnabar.vanixiets.internal
 
 # SSH to another machine (if configured)
 ssh cinnabar.vanixiets.internal
@@ -413,7 +317,7 @@ ssh cinnabar.vanixiets.internal
 - [ ] Nix-installed tools available in PATH
 - [ ] Home-manager configuration active
 - [ ] Secrets deployed to `~/.config/sops-nix/secrets/`
-- [ ] Zerotier connected and authorized
+- [ ] The list of reachable nodes names cinnabar
 - [ ] Can reach other machines on the mesh
 
 ## What you've learned
@@ -422,8 +326,8 @@ You've now deployed a darwin machine from start to finish.
 Along the way, you learned:
 
 - **nix-darwin** provides declarative macOS configuration alongside (not replacing) macOS
-- **Homebrew integration** handles what Nix can't (system extensions, notarized installers)
-- **Zerotier mesh** connects darwin machines to the broader infrastructure
+- **Homebrew integration** installs the graphical apps that the configuration lists
+- **The private network** takes a machine in through its registry record and its key, with no step by hand
 - **sops-nix** provides user-level secrets on both darwin and NixOS platforms
 - **Generations** provide rollback safety for darwin configurations
 
@@ -476,18 +380,9 @@ If Homebrew needs installation:
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-### Zerotier won't start
+### The private network does not connect
 
-macOS security may be blocking the system extension:
-
-1. Open **System Preferences > Security & Privacy > General**
-2. Look for blocked software from "ZeroTier, Inc."
-3. Click "Allow" and restart zerotier
-
-```bash
-sudo launchctl stop com.zerotier.one
-sudo launchctl start com.zerotier.one
-```
+See [the host is not in the private network](/guides/host-onboarding#both-the-host-is-not-in-the-private-network) in the Host Onboarding Guide.
 
 ### Activation script errors
 

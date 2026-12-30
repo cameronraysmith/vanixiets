@@ -10,7 +10,8 @@
 # (inputs.nixbot, herculesCI/nixbot-flake-update.py) with it. That gives one
 # branch `update-<input>` and one pull request per moved root input of the
 # program's selection, with commits by the App's bot user. Auto-merge is
-# switched on for all of these pull requests but the nixbot input's.
+# switched on for none of these pull requests while mergeAlone is false; true
+# switches it on for all but the nixbot input's.
 # flake-update takes every root input of flake.lock but
 # playwright-web-flake and nixpkgs, read from the lock at each run;
 # flake-update-nixpkgs takes nixpkgs alone.
@@ -35,8 +36,9 @@
 #
 #     After flake-update in the first round, update-nixbot, update-systems and
 #     update-utils are each one bot-authored commit ahead of main and have
-#     pull requests. Auto-merge is requested for update-systems and
-#     update-utils alone, and no update-nixpkgs or
+#     pull requests. Auto-merge is requested for none of them or, with
+#     mergeAlone, for update-systems and update-utils alone, and no
+#     update-nixpkgs or
 #     update-playwright-web-flake exists. flake-update-nixpkgs then adds
 #     update-nixpkgs the same way and touches no other branch. The second
 #     round changes no branch head.
@@ -60,7 +62,10 @@ let
   identity = config.flake.lib.flakeUpdaterIdentity;
   selections = config.flake.lib.flakeUpdateSelections;
 
-  # Green pull requests merge by themselves through gitea-mq, except those of
+  # For now a person puts the green pull requests into the merge queue.
+  mergeAlone = false;
+
+  # With mergeAlone, green pull requests go through gitea-mq, except those of
   # these inputs, whose change a person reads first: the nixbot input holds the
   # script the next weekly run executes with this App's token, before any deploy.
   # A name that is no root input would hold nothing, so it fails evaluation.
@@ -86,7 +91,7 @@ let
             updateBranch = "update";
             forgeType = "github";
             createPullRequest = true;
-            autoMergeMethod = "rebase";
+            autoMergeMethod = if mergeAlone then "rebase" else null;
             inherit nix;
           }
           // args
@@ -251,7 +256,7 @@ let
           }
         ]
         ++ lib.concatMap (
-          input: [ (pull input) ] ++ lib.optionals (input != "nixbot") (autoMerge again input)
+          input: [ (pull input) ] ++ lib.optionals (mergeAlone && input != "nixbot") (autoMerge again input)
         ) moved
         ++ [
           {

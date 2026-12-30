@@ -51,6 +51,7 @@ let
   # Typed by a person: the token of the Cloudflare account that may read, change
   # and deploy the Worker infra-docs, and nothing else. It may not delete it, and
   # it reaches no other Worker, no address, no DNS and no bucket.
+  # Cloudflare lists it as orbifold-vanixiets-docs.
   docsToken = "infra-docs-worker";
   # The account the Worker is in. It is not secret, since the address of every
   # bucket names it, but an effect takes both variables from its secrets file.

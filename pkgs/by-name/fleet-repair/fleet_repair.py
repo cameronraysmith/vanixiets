@@ -12,9 +12,10 @@ once it is confirmed. It uploads no secret and needs no root key.
 
 It differs from a deploy by the fleet deployer in three ways:
 
-- The server is dialled at <address>, by default its public address or, for one
-  without, its ZeroTier address, under its fleet name, so its pinned host key
-  and the login key for that name still apply and no name is looked up.
+- The server is dialled at <address>, by default its public address, under its
+  fleet name, so its pinned host key and the login key for that name still
+  apply and no name is looked up. A server without a public address needs one
+  given, such as the one the home router gave pyrite.
 - The server is judged against what had failed on it before: a unit that failed
   already does not count. A server that is worse than before returns at once.
 - The hold stays for HOURS after a repair that stands. Its `commit` is the last
@@ -49,7 +50,7 @@ HOURS = 72
 # A deploy that waits an hour for comin is of no use here; what keeps the
 # server busy is named after this many seconds.
 COMIN_WAIT = 600
-# The first connection over ZeroTier can take longer than the deployer's bound.
+# The first connection can take longer than the deployer's bound.
 PROBE_TIMEOUT = 20
 # How long the question after a failed activation waits. With the settling and
 # the health check before it, it ends inside the watcher's window.
@@ -176,7 +177,7 @@ def resolve(ref: str, machine: str) -> tuple[dict, dict]:
     # The leading dot: without it nix looks among the flake's packages first,
     # and nixpkgs' own lib is there.
     fleet = json.loads(output(nix("eval", "--json", f"{ref}#.lib", "--apply", f"""l: {{
-      host = if l.hosts ? {machine} then {{ inherit (l.hosts.{machine}) class zerotier targetHost; publicIPv4 = l.hosts.{machine}.publicIPv4 or null; }} else null;
+      host = if l.hosts ? {machine} then {{ inherit (l.hosts.{machine}) class targetHost; publicIPv4 = l.hosts.{machine}.publicIPv4 or null; }} else null;
       person = l.personOf "{account}";
       config = l.fleetDeployer.requestConfig // {{ inherit (l.fleetConvergence.startUpConfig) startUpTimeout startUpGrace; }};
       inherit (l.fleetConvergence.healthConfigOf "{machine}" "nixos") recover;
@@ -204,9 +205,9 @@ def repair(machine: str, wanted: str, address: str | None, work: str) -> int:
     say(f"{machine} from {rev[:12]} in {here}; evaluating here")
     fleet, system = resolve(ref, machine)
     host, config, closure = fleet["host"], fleet["config"], system["system"]["out"]
-    address = address or host["publicIPv4"] or (host["zerotier"] or {}).get("address")
+    address = address or host["publicIPv4"]
     if not address:
-        raise Outcome("refused", f"the commit records no address for {machine}; give one with --address")
+        raise Outcome("refused", f"{machine} has no public address; give the one it has in this network with --address")
     target = host["targetHost"]
     config |= {
         "stateDir": f"{work}/state", "runDir": f"{work}/run", "agePackage": system["age"]["out"],

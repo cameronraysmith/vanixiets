@@ -230,7 +230,8 @@ let
   # sops-nix's own snippets (500, 1000, 1500); the deploy record comes last in
   # postActivation, and deployRecordObligations fails a Mac on which anything
   # follows it. `launchd` orders the snippets that run after users are created
-  # and before nix-darwin's own launchd text loads the jobs.
+  # and before nix-darwin's own launchd text loads the jobs; `userLaunchd`
+  # orders what encloses its text for user agents.
   activationOrder = {
     resolverReload = 500;
     localDevelopmentCa = 999;
@@ -245,6 +246,10 @@ let
       otelAgentSession = 401;
       otelCollector = 402;
       sharedReferenceTree = 403;
+    };
+    userLaunchd = {
+      withoutSession = 400;
+      end = 1600;
     };
   };
 in

@@ -510,32 +510,32 @@ See [ADR-0018: Deferred Module Composition Architecture](/development/architectu
 
 ## Overlay networking functions
 
-### ON-001: Configure zerotier controller
+### ON-001: Configure the tincr mesh
 
-**Purpose**: Establish controller node for overlay network
+**Purpose**: Establish the overlay network
 
 **Inputs**:
-- Controller role assignment
+- Host registry
 - Network configuration
-- Generated credentials
+- Generated keys
 
 **Outputs**:
-- Zerotier network created
-- Controller operational
-- Network ID and credentials
+- One tincr mesh defined for the fleet
+- Members with public addresses operational
+- Each member's address and name
 
 **Invocation**: Via service instance deployment
 
 **Related use cases**: UC-006 (Overlay network)
 
-### ON-002: Connect zerotier peers
+### ON-002: Connect tincr peers
 
 **Purpose**: Join machines to overlay network as peers
 
 **Inputs**:
 - Peer role assignment
-- Network ID from controller
-- Authentication tokens
+- Public keys of the other members
+- The machine's own key
 
 **Outputs**:
 - Peer authenticated and connected
@@ -552,14 +552,14 @@ See [ADR-0018: Deferred Module Composition Architecture](/development/architectu
 
 **Inputs**:
 - Machine identifiers
-- Network membership rules
-- Authorization credentials
+- Members declared in the host registry
+- Their public keys
 
 **Outputs**:
 - Machines authorized or revoked
 - Network access controlled
 
-**Invocation**: Via controller configuration
+**Invocation**: Via deployment of the members after a change to the host registry or the keys
 
 **Related use cases**: UC-006 (Overlay network)
 
@@ -568,7 +568,7 @@ See [ADR-0018: Deferred Module Composition Architecture](/development/architectu
 **Purpose**: Secure inter-host traffic via overlay network
 
 **Inputs**:
-- Zerotier peer connections
+- tincr peer connections
 - Encryption keys
 - Network topology
 
@@ -826,18 +826,18 @@ Migration completed for the darwin configurations stibnite, blackphos, rosegold 
 
 **Related use cases**: Daily operations, configuration updates
 
-### OF-002: Manage zerotier mesh network
+### OF-002: Manage tincr mesh network
 
 **Purpose**: Maintain overlay network connecting the entire fleet
 
 **Inputs**:
-- Zerotier controller (cinnabar)
+- Members with public addresses (cinnabar, magnetite)
 - Peer configurations (the other machines)
-- Network membership rules
-- Authorization credentials
+- Members declared in the host registry
+- Member keys
 
 **Outputs**:
-- All machines connected via zerotier mesh
+- All machines connected via tincr mesh
 - Private IPs assigned and stable
 - Encrypted communication established
 - NAT traversal operational
@@ -875,13 +875,13 @@ Migration completed for the darwin configurations stibnite, blackphos, rosegold 
 **Inputs**:
 - Configuration changes affecting multiple machines
 - Service instance definitions
-- Role dependencies (e.g., controller must update before peers)
+- Role dependencies (e.g., members with public addresses before the peers that dial them)
 - Update orchestration plan
 
 **Outputs**:
 - Updates applied in correct order
 - Service instances remain coordinated
-- Zerotier mesh stability maintained
+- tincr mesh stability maintained
 - Multi-host services continue operating
 
 **Invocation**: Manual orchestration or clan machines batch commands
@@ -961,8 +961,8 @@ Multi-host Coordination (MC)
 └── MC-004: Evaluate configuration hierarchy
 
 Overlay Networking (ON)
-├── ON-001: Configure zerotier controller
-├── ON-002: Connect zerotier peers
+├── ON-001: Configure the tincr mesh
+├── ON-002: Connect tincr peers
 ├── ON-003: Manage overlay network membership
 └── ON-004: Establish encrypted communication
 
@@ -986,7 +986,7 @@ Infrastructure Provisioning (IF)
 
 Operational Functions (OF) [fleet operations]
 ├── OF-001: Deploy configuration to the fleet
-├── OF-002: Manage zerotier mesh network
+├── OF-002: Manage tincr mesh network
 ├── OF-003: Rotate secrets across fleet
 └── OF-004: Propagate configuration updates across fleet
 ```

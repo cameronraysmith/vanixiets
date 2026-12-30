@@ -89,14 +89,23 @@ in
     {
       services.caddy = {
         enable = true;
-        # One site per service label cinnabar publishes.
+        # One site per service label cinnabar publishes. Its further names are
+        # aliases of the one site, because Caddy refuses a name that two sites
+        # have on one address. hermes and radicle have only the first name.
         virtualHosts = lib.listToAttrs (
           map (
             label:
             let
-              name = "${label}.${fleet.domain}";
+              names = fleet.namesOf label;
+              name = lib.head names;
             in
             lib.nameValuePair name {
+              serverAliases = lib.optionals (
+                !lib.elem label [
+                  "hermes"
+                  "radicle"
+                ]
+              ) (lib.tail names);
               listenAddresses = [ cinnabar.address ];
               extraConfig = sites.${label} name;
             }
@@ -118,7 +127,7 @@ in
       };
 
       # Over plain http Caddy only sends a reader on to https, for each site.
-      networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
+      networking.firewall.interfaces = lib.genAttrs meshInterfaces (_: {
         allowedTCPPorts = [
           80
           443

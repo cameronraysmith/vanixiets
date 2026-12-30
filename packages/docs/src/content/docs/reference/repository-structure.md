@@ -105,7 +105,7 @@ Shared Nix helpers live in `modules/lib/`, never in a folder beside `modules/`.
 
 | File | Machine | Type | Description |
 |------|---------|------|-------------|
-| `modules/machines/nixos/cinnabar.nix` | cinnabar | Hetzner VPS | Zerotier controller |
+| `modules/machines/nixos/cinnabar.nix` | cinnabar | Hetzner VPS | Server, name server of the private network |
 | `modules/machines/nixos/electrum.nix` | electrum | Hetzner VPS | Server |
 | `modules/machines/nixos/galena.nix` | galena | GCP VM | CPU compute (togglable) |
 | `modules/machines/nixos/scheelite.nix` | scheelite | GCP VM | GPU compute (togglable) |
@@ -175,17 +175,15 @@ flake.clan.machines = {
 ### Inventory services
 
 ```nix
-# modules/clan/inventory/services/zerotier.nix
-flake.clan.inventory.instances.zerotier = {
-  roles.controller.machines."cinnabar" = { };
-  roles.peer.machines = {
-    "electrum" = { };
-    "stibnite" = { };
-    "blackphos" = { };
-    "rosegold" = { };
-    "argentum" = { };
-    "galena" = { };
-    "scheelite" = { };
+# modules/clan/inventory/services/nix-builders.nix (shortened)
+flake.clan.inventory.instances.nix-builders = {
+  roles.builder.machines = {
+    magnetite.settings.systems = [ "x86_64-linux" ];
+    stibnite.settings.systems = [ "aarch64-darwin" ];
+  };
+  roles.dispatcher.machines = {
+    magnetite.settings = { };
+    stibnite.settings = { };
   };
 };
 ```
@@ -234,8 +232,8 @@ Note: ccstatusline was previously a custom package but is now sourced from the l
 vars/
 ├── per-machine/
 │   ├── cinnabar/
-│   │   ├── zerotier/    # Zerotier identity
-│   │   └── ssh/         # SSH host keys
+│   │   ├── tincr-vanixiets/  # Key of the private network
+│   │   └── openssh/          # SSH host keys
 │   └── electrum/
 │       └── ...
 ```
@@ -322,7 +320,7 @@ Module paths follow pattern: `modules/{platform}/{aspect}/{feature}.nix`
 Examples:
 - `modules/home/ai/claude-code.nix` - AI tooling for home-manager
 - `modules/darwin/core/defaults.nix` - Core darwin settings
-- `modules/nixos/services/zerotier.nix` - Zerotier service for NixOS
+- `modules/nixos/fleet-alert/rules.nix` - Alert rules for NixOS
 
 ## See also
 

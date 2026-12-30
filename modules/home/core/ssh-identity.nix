@@ -153,7 +153,7 @@
       enable = true;
       pinnedKeys = {
         login = {
-          hosts = [ "*.${config.flake.lib.fleet.domain}" ];
+          hosts = map (domain: "*.${domain}") config.flake.lib.fleet.domains;
           publicKey = config.flake.users.crs58.meta.loginKeys.current;
           previousPublicKey = config.flake.users.crs58.meta.loginKeys.previous;
         };

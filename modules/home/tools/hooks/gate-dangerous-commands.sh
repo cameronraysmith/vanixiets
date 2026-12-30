@@ -360,17 +360,18 @@ if [ -z "$REASON" ]; then
 fi
 
 # --- Remote access ---
-# ssh/scp/rsync targeting fleet hosts (*.vanixiets.internal, on the private
-# network) auto-permit with NOTICE. All -J jump hosts (comma-list)
-# must also be fleet hosts. Other destinations escalate.
+# ssh/scp/rsync targeting fleet hosts (a name under one of the fleet's private
+# domains, modules/lib/fleet.nix) auto-permit with NOTICE. All -J jump hosts
+# (comma-list) must also be fleet hosts. Other destinations escalate.
+fleet_domain='\.(vanixiets|sciexp)\.internal'
 if [ -z "$REASON" ]; then
   if cmd_match 'ssh\s'; then
-    # Match ssh ... [user@]host.vanixiets.internal (destination at end-of-token boundary)
-    if echo "$COMMAND" | grep -qE '(^|[;&|]\s*|&&\s*|\|\|?\s*|\$\(\s*)ssh([[:space:]]+(-[A-Za-z][^[:space:]]*|-[A-Za-z][[:space:]]+[^[:space:]-][^[:space:]]*))*[[:space:]]+([A-Za-z0-9._-]+@)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.vanixiets\.internal([[:space:]]|$)'; then
+    # Match ssh ... [user@]<fleet host> (destination at end-of-token boundary)
+    if echo "$COMMAND" | grep -qE '(^|[;&|]\s*|&&\s*|\|\|?\s*|\$\(\s*)ssh([[:space:]]+(-[A-Za-z][^[:space:]]*|-[A-Za-z][[:space:]]+[^[:space:]-][^[:space:]]*))*[[:space:]]+([A-Za-z0-9._-]+@)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*'"$fleet_domain"'([[:space:]]|$)'; then
       jump_ok=true
       if echo "$COMMAND" | grep -qE '(^|[[:space:]])-J[[:space:]]'; then
         for h in $(echo "$COMMAND" | sed -nE 's/.*[[:space:]]-J[[:space:]]+([^[:space:]]+).*/\1/p' | tr ',' ' '); do
-          [[ "$h" =~ \.vanixiets\.internal$ ]] || { jump_ok=false; break; }
+          [[ "$h" =~ $fleet_domain$ ]] || { jump_ok=false; break; }
         done
       fi
       if $jump_ok; then
@@ -386,7 +387,7 @@ fi
 if [ -z "$REASON" ]; then
   if cmd_match 'scp\s'; then
     # scp uses host:path syntax; permit when at least one fleet host: destination present
-    if echo "$COMMAND" | grep -qE '(^|[[:space:]])([A-Za-z0-9._-]+@)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.vanixiets\.internal:'; then
+    if echo "$COMMAND" | grep -qE '(^|[[:space:]])([A-Za-z0-9._-]+@)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*'"$fleet_domain"':'; then
       notify_permitted "scp to/from fleet host"
     else
       REASON="remote file transfer"
@@ -396,7 +397,7 @@ fi
 if [ -z "$REASON" ]; then
   if cmd_match 'rsync\s'; then
     # rsync uses host:path syntax (over ssh); permit when at least one fleet host: destination present
-    if echo "$COMMAND" | grep -qE '(^|[[:space:]])([A-Za-z0-9._-]+@)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.vanixiets\.internal:'; then
+    if echo "$COMMAND" | grep -qE '(^|[[:space:]])([A-Za-z0-9._-]+@)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*'"$fleet_domain"':'; then
       notify_permitted "rsync to/from fleet host"
     else
       REASON="remote sync"

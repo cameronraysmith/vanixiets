@@ -320,8 +320,9 @@ in
                 def aaaa(name):
                     out = pyrite.succeed(f"dig +short +tries=3 +time=5 AAAA {name} @{address['cinnabar']}").strip()
                     return ipaddress.ip_address(out)
-                assert aaaa("electrum.${config.flake.lib.fleet.domain}") == address["electrum"]
-                assert aaaa("ntfy.${config.flake.lib.fleet.domain}") == address["cinnabar"]
+                for domain in ${builtins.toJSON config.flake.lib.fleet.domains}:
+                    assert aaaa(f"electrum.{domain}") == address["electrum"]
+                    assert aaaa(f"ntfy.{domain}") == address["cinnabar"]
 
             with case("an undeclared key is refused at authentication"):
                 cinnabar.wait_until_succeeds(f"journalctl -u {unit} | grep 'unknown identity' >/dev/null", timeout=60)

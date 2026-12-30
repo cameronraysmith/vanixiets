@@ -66,7 +66,7 @@ Goals issued by stakeholders organized by business, usage, and system categories
 - G-U03: Declarative secrets management (achieved with clan vars, migrating from legacy sops-nix)
 - G-U04: Cross-platform module composition (achieved via deferred module composition)
 - G-U05: Surgical package fixes (preserved via multi-channel)
-- G-U06: Secure overlay networking (achieved via zerotier)
+- G-U06: Secure overlay networking (achieved via tincr)
 - G-U07: Fast, cached builds
 
 **System goals**:
@@ -94,7 +94,7 @@ Important terms, abbreviations, synonyms, and descriptions.
 
 **Term categories**:
 - Nix ecosystem terms (flake, derivation, module system, nixpkgs)
-- Architecture terms (deferred module composition, clan, inventory, vars, zerotier)
+- Architecture terms (deferred module composition, clan, inventory, vars, tincr)
 - Host names (stibnite, blackphos, rosegold, argentum, cinnabar, electrum, galena, scheelite)
 
 ## Navigation

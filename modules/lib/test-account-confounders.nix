@@ -128,16 +128,16 @@ let
       probe = "hidutil property --get UserKeyMapping";
     }
     {
-      name = "DNS: dnscrypt-proxy as resolver, /etc/resolver/zt, /etc/resolver/vanixiets.internal, /etc/resolver/sciexp.internal, host entries";
+      name = "DNS: dnscrypt-proxy as resolver, /etc/resolver/vanixiets.internal, /etc/resolver/sciexp.internal, host entries";
       source = "dnscrypt-proxy, base-mesh-dns, base-etc-hosts";
       handling = "residual";
       probe = "scutil --dns | grep -E 'domain|nameserver' | sort -u; ls /etc/resolver; grep -v '^#' /etc/hosts";
     }
     {
-      name = "mesh reachability (tincr, ZeroTier)";
+      name = "mesh reachability (tincr)";
       source = "mesh-hosts, tincr";
       handling = "residual";
-      probe = "ifconfig | grep -E '^(utun|feth|zt)' ; netstat -rn -f inet6 | grep -c fddb";
+      probe = "ifconfig | grep -E '^utun' ; netstat -rn -f inet6 | grep -c fd09:836d";
     }
     {
       name = "SSH client: /etc/ssh/ssh_config with nix-darwin's ssh_config.d and /etc/ssh/ssh_known_hosts";

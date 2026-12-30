@@ -10,8 +10,13 @@ let
   address = "https://${domain}";
   port = 8173;
   stateDirectory = "/var/lib/${name}";
+  builds = "/nix/var/nix/gcroots/totum";
+  totum-copy = config.flake.modules.nixos.totum-copy;
 in
 {
+  # The builds that the stage has run last, each under its SHA-256.
+  flake.lib.totumBuilds = builds;
+
   flake.modules.nixos.${name} =
     {
       config,
@@ -28,16 +33,37 @@ in
         unit = name;
         inherit link program;
       };
+      collector = config.vanixiets.otelCollector.apps.totum-staging.port;
+      reporting = stages.reporting {
+        inherit pkgs port collector;
+        build = stages.totumBuild pkgs;
+      };
       rules = pkgs.writeText "${name}.nft" (
         stages.connectionRules {
           unit = name;
           # Rauthy's nginx. The other sites of this address answer it too.
           inherit (hosts.magnetite) address;
-          loopbackPorts = [ port ];
+          loopbackPorts = [
+            port
+            collector
+          ];
         }
       );
     in
     {
+      imports = [ totum-copy ];
+
+      vanixiets.otelCollector.apps.totum-staging = {
+        port = 4324;
+        environment = "staging";
+      };
+
+      # Nobody needs its data. The copies are there to try a restore on.
+      vanixiets.totumCopies.${name} = {
+        inherit program;
+        upload = false;
+      };
+
       assertions = [
         {
           # A reload of such a firewall deletes every table that it did not make.
@@ -72,10 +98,16 @@ in
             TOTUM_SIGN_IN_CLIENT = name;
             TOTUM_SIGN_IN_SECRET_FILE = "%d/client";
             TOTUM_SIGN_IN_ADMIN = config.vanixiets.rauthy.main.administratorId;
-          };
+          }
+          // reporting.environment;
           serviceConfig = stages.hardening // {
-            ExecStartPre = "+${lib.getExe pkgs.nftables} -f ${rules}";
-            ExecStart = "${program} serve";
+            ExecStartPre = [
+              "+${lib.getExe pkgs.nftables} -f ${rules}"
+              # A release can name any of these by its SHA-256.
+              "+${lib.getExe pkgs.chosen-build} keep ${builds} ${program}"
+            ];
+            ExecStart = "${reporting.start} ${program} serve";
+            ExecStartPost = reporting.ask;
             User = name;
             Group = name;
             StateDirectory = name;

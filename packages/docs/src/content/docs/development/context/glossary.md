@@ -156,17 +156,13 @@ See [Why "aspect"](/concepts/deferred-module-composition/#why-aspect).
 
 **clan**: Framework for multi-host NixOS/nix-darwin management providing coordination, inventory system, vars, and service instances. Repository name: clan-core.
 Synonym: none (clan-core is the repository name, not an alternative term).
-Related: inventory, vars, zerotier, clan vars, service instance.
+Related: inventory, vars, tincr, clan vars, service instance.
 
 **clan vars**: Secrets system in clan with centralized generators creating machine-specific outputs.
 Active on NixOS and darwin; each machine reads its vars with its own machine key, which `clan machines update` installs on NixOS and `clan vars upload <host>` installs on darwin.
 Secrets stored in `vars/per-machine/<hostname>/` and `vars/shared/` at repository root.
 Synonym: vars system.
 Related: clan, vars generator, secrets.
-
-**controller**: Zerotier role managing network and authorizing peers.
-Synonym: zerotier controller.
-Related: zerotier, peer, overlay network.
 
 **deferred module composition**: Organizational pattern where every file is a flake-parts module.
 Foundation: nixpkgs module system (deferredModule type, evalModules fixpoint).
@@ -210,9 +206,9 @@ Related: clan inventory, tag, machineClass.
 Synonym: platform type.
 Related: clan inventory, machine.
 
-**peer**: Zerotier role for network member (not controller or moon).
-Synonym: zerotier peer.
-Related: zerotier, controller, overlay network.
+**peer**: tincr role of a NixOS host or Mac in the private network.
+Synonym: tincr peer.
+Related: tincr, overlay network.
 
 **role**: Function within clan service instance (server, client, peer, controller, etc.).
 Synonym: service role.
@@ -234,6 +230,10 @@ Related: terraform, infrastructure provisioning, Hetzner.
 Synonym: none.
 Related: terranix, Hetzner Cloud, VPS.
 
+**tincr**: Rust implementation of tinc 1.1, a mesh VPN without a controller; the fleet's private network between hosts.
+Synonym: none.
+Related: overlay network, peer, VPN.
+
 **vars**: Clan system for declarative secret and file generation.
 Synonym: clan vars.
 Related: generator, secrets, deployment.
@@ -241,10 +241,6 @@ Related: generator, secrets, deployment.
 **vars generator**: Function defining how to generate secrets or files in clan vars system.
 Synonym: generator.
 Related: clan vars, script, prompts.
-
-**zerotier**: Overlay VPN solution providing secure private network between hosts.
-Synonym: ZT.
-Related: overlay network, controller, peer, VPN.
 
 ## Host names
 
@@ -254,7 +250,7 @@ Meaning: Silver (element Ag), continuing precious metal naming theme.
 **blackphos**: Darwin host name (aarch64) reserved for the next MacBook, with no machine behind it; its configuration, the first darwin migration in November 2024, is kept as that machine's template.
 Meaning: Black phosphorus (allotrope of element P), continuing element naming theme.
 
-**cinnabar**: NixOS VPS (x86_64), Hetzner Cloud CX53, zerotier controller, foundation infrastructure.
+**cinnabar**: NixOS VPS (x86_64), Hetzner Cloud CX53, name server of the private network, foundation infrastructure.
 Meaning: Mercury sulfide mineral (HgS), red color, continuing mineral/element naming theme.
 
 **electrum**: NixOS VPS (x86_64), Hetzner Cloud secondary infrastructure host for distributed services.
@@ -287,7 +283,6 @@ Meaning: Antimony sulfide mineral (Sb2S3), continuing element/mineral naming the
 - **SSH**: Secure Shell.
 - **VPN**: Virtual Private Network.
 - **VPS**: Virtual Private Server.
-- **ZT**: Zerotier.
 
 ## Architectural terms
 

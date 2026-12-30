@@ -3,8 +3,13 @@
 # state, and a rule is asked about it in the place of its own.
 
 with subtest("ironstar's rules tell its silence and its errors, and nothing before its first report"):
-    IRONSTAR = {r["alert"]: r["expr"] for r in SQL_RULES if r["database"] == "app"}
+    of_apps = {r["alert"]: r["expr"] for r in SQL_RULES if r["database"] == "app"}
+    IRONSTAR = {name: query for name, query in of_apps.items() if name.startswith("Ironstar")}
     assert set(IRONSTAR) == {"IronstarSilent", "IronstarFailing", "IronstarStagingSilent"}, set(IRONSTAR)
+    # totum's rules ask the same of totum, so what is shown for ironstar's holds for them.
+    own = "service_name = 'ironstar'"
+    of_totum = {name.replace("Ironstar", "Totum"): query.replace(own, "service_name = 'totum'") for name, query in IRONSTAR.items()}
+    assert all(own in query for query in IRONSTAR.values()) and of_apps == IRONSTAR | of_totum, of_apps
     for name, query in IRONSTAR.items():
         ask_app = ["curl", "-sS", "-o", "/tmp/answer", "-u", f"regulator:{PASSWORDS['regulator']}", "--data-urlencode", f"sql={query}"]
         store.succeed(shlex.join([*ask_app, "http://127.0.0.1:4000/v1/sql?db=app"]))

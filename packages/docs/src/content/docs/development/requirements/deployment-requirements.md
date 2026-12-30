@@ -354,8 +354,8 @@ launchctl list | grep <service>  # darwin
 **Process**:
 1. Define service instance in inventory
 2. Generate vars for all participating hosts
-3. Deploy to controller role first
-4. Deploy to remaining roles
+3. Deploy first to the hosts the others depend on
+4. Deploy to the remaining hosts
 5. Verify inter-host coordination
 
 **Success criteria**:
@@ -364,31 +364,25 @@ launchctl list | grep <service>  # darwin
 - Service coordination operational
 - Inter-host communication functional
 
-**Example** (zerotier deployment across several machines):
+**Example** (the private network, a tincr mesh, across several machines):
 ```bash
-# Generate vars for the NixOS hosts: cinnabar (controller), electrum, galena, scheelite (peers)
-for host in cinnabar electrum galena scheelite; do
+# Generate vars for the hosts, each one's network key included, and commit them
+for host in cinnabar magnetite pyrite stibnite; do
   clan vars generate $host
 done
 
-# Deploy controller first (NixOS VPS)
+# Deploy the members with public addresses first
 clan machines update cinnabar
+clan machines update magnetite
 
-# Deploy NixOS peers
-clan machines update electrum
-clan machines update galena
-clan machines update scheelite
+# Deploy the other NixOS hosts
+clan machines update pyrite
 
-# On each Mac (stibnite, rosegold, argentum), join the network by hand
-sudo zerotier-cli join <network-id>
+# On each Mac
+just activate
 
-# Record the Mac's ZeroTier address and member ID in modules/lib/hosts.nix,
-# then deploy the controller again, which admits it as an external member
-clan machines update cinnabar
-
-# Verify zerotier network
-zerotier-cli listnetworks
-ping <peer-zerotier-ip>
+# On any member, verify the network
+sudo tinc -n vanixiets dump reachable nodes
 ```
 
 ## DR-005: CI/CD deployment
@@ -616,7 +610,7 @@ services.example.passwordFile = config.clan.core.vars.generators.example.files.s
 - Backup strategy critical
 
 **Fleet VPS machines**:
-- cinnabar (Hetzner, permanent zerotier controller)
+- cinnabar (Hetzner, permanent, name server of the private network)
 - electrum (Hetzner, peer)
 - galena (GCP, peer)
 - scheelite (GCP, peer)

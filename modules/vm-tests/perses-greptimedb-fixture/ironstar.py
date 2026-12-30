@@ -1,4 +1,4 @@
-# The ironstar view's fixture and what its queries must answer over it, read
+# The fixture of the ironstar and totum views and what their queries must answer, read
 # into perses-greptimedb's test script. Each environment shows one state, and
 # times are in minutes before the fixture's `now`.
 
@@ -33,6 +33,8 @@ def ironstar_series():
         ("ironstar", "staging", IRONSTAR_NEW, "second", start(range(20, -1, -1), answered(1, error=[20, 5]))),
         # Another app in the same database.
         ("other", "staging", "o0", "other", start(range(10, -1, -1), answered(3, error=range(11)))),
+        # What totum's page shows, which asks the same of totum.
+        ("totum", "staging", IRONSTAR_NEW, "totum", start(range(20, -1, -1), answered(4, error=[12]))),
         # The id stays over a restart 3 minutes ago, with an error on either side.
         ("ironstar", "kept", IRONSTAR_NEW, "kept", start(range(20, 3, -1), answered(2, error=[10]))),
         ("ironstar", "kept", IRONSTAR_NEW, "kept", start(range(3, -1, -1), answered(2, error=[3]))),
@@ -137,6 +139,13 @@ IRONSTAR_EXPECTED = {
     ),
     "absent": ({"tile-sign": -1, "tile-requests": -1, "tile-errors": -1}, None, []),
 }
+TOTUM_EXPECTED = {
+    "staging": (
+        {"tile-sign": 20, "tile-requests": 61, "tile-errors": 1 / 61},
+        (84, 0, 1),
+        [(IRONSTAR_NEW, "1.2%", 20, 0, "85", "1")],
+    ),
+}
 
 # By name: an environment, and a change to the queries that must alter what the view shows for it.
 IRONSTAR_MUTANTS = {
@@ -166,8 +175,8 @@ def ironstar_seen(rows_of, queries, environment, now):
     return tiles, tuple(sum(row[1] for row in line) for line in lines) if lines[0] else None, [tuple(row[2:]) for row in table]
 
 
-def ironstar_expected(environment, now):
-    tiles, lines, builds = IRONSTAR_EXPECTED[environment]
+def ironstar_expected(environment, now, expected=IRONSTAR_EXPECTED):
+    tiles, lines, builds = expected[environment]
     return (
         tiles,
         lines,

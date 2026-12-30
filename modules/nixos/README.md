@@ -19,7 +19,7 @@ It is the only definition of that option, since a second restatement of the defa
 An assertion fails the host when a closed port is in no `allowed…Ports` list, and evaluation fails if nixpkgs renames `allInterfaces`, so the removal cannot stay behind unnoticed.
 Another fails the host when a port range or one interface's list opens a closed port again.
 
-With 5353 closed a server neither answers multicast DNS queries nor receives answers to its own, on any interface: its `<host>.local` name does not resolve for ZeroTier members, the one link on which clan's ZeroTier service turns multicast DNS on.
+With 5353 closed a server neither answers multicast DNS queries nor receives answers to its own, on any interface, so its `<host>.local` name resolves nowhere; the private network carries no multicast either.
 Fleet names come from the hosts files and the mesh resolvers and do not use it.
 
 ## The build lock

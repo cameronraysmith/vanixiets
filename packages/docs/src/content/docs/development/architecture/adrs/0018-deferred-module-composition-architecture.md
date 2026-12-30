@@ -365,6 +365,7 @@ The decision above stands; these statements describe the repository as it was in
   There is a fourth darwin configuration under blackphos, a reserved name with no machine, kept as the template for the next MacBook.
   "Current structure" below describes how the machines are registered.
 - The users are those `flake.users` declares (`modules/home/users/`), not a fixed 5.
+- The private network is a tincr mesh, not a ZeroTier network; see [ADR-0019](0019-clan-core-orchestration/#amendment-2026-11-26).
 - A host does not import `flakeModulesHome."users/crs58"` (the machine configuration example above) or write `home-manager.users` in its body: a user's home modules are `flake.users.<user>.modules`, and a host gains an account's home through an attachment `flake.fleet.hosts.<host>.users.<account>` (`modules/lib/host-users.nix`), from which `flake.modules.{nixos,darwin}.home-manager-integration` (`modules/system/home-manager-integration.nix`) composes `flake.users.<account>.modules`, the attachment's `extraImports` and its `overrides`.
 
 ## Current structure

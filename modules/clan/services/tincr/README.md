@@ -1,7 +1,7 @@
 # tincr service
 
 Clan service `tincr` runs one tincr mesh per instance on every machine in its `peer` role, NixOS and darwin alike.
-The fleet runs one instance, `vanixiets` (`modules/clan/inventory/services/tincr.nix`), beside ZeroTier until the cutover of the change `migrate-mesh-to-tincr`.
+The fleet runs one instance, `vanixiets` (`modules/clan/inventory/services/tincr.nix`).
 tincr is Mic92's Rust implementation of tinc 1.1, taken as the flake input `tincr`; the service imports its `nixosModules.tincr` and `darwinModules.tincr` and configures `services.tincr.networks.<instance>` on each machine.
 
 ## Settings
@@ -41,11 +41,12 @@ The service also pins the link's MTU to 1377 against PMTU black holes over doubl
 tincr's own DNS stub stays off: the zone is answered by the name services built from `flake.lib.meshRecords`.
 Every NixOS and darwin peer also answers the zone from its own `/etc/hosts`, generated from the same records (`modules/system/mesh-hosts.nix`), so peers name each other while neither name service is reachable.
 
-The organization's apps and books have names under a second domain, `sciexp.internal` (`flake.lib.fleet.siteDomain`), which peers route to the same two name services.
-These answer the domain and every name under it with the mesh address of one host, cinnabar (`flake.lib.fleet.siteHost`), so a new site needs no entry here, and they forward no question about it.
-A record of its own in `flake.lib.meshRecords` wins over that wildcard.
-A name nobody serves therefore also leads to cinnabar, whose web server has to refuse it.
-The hosts files leave these names out on purpose.
+Every member and service has a name under each of two domains, `vanixiets.internal` and `sciexp.internal` (`flake.lib.fleet.domains`), which peers route to the same two name services.
+Programs use the first.
+The second is also the domain of the organization's apps and books (`flake.lib.fleet.siteDomain`): the name services answer it and every name under it that has no record with the mesh address of one host, cinnabar (`flake.lib.fleet.siteHost`), so a new site needs no entry here, and they forward no question about it.
+A record in `flake.lib.meshRecords`, as every member has, wins over that wildcard.
+A name nobody serves, a mistyped machine name included, therefore also leads to cinnabar, whose web server has to refuse it.
+The hosts files leave the sites' names out on purpose.
 When both name services are away, a site's name does not resolve; cinnabar, one of the two, is then away itself, and its sites with it.
 When only magnetite is away, cinnabar goes on answering.
 
@@ -64,16 +65,16 @@ Its log, `/var/log/tincr-<instance>.log`, grows without rotation: launchd holds 
 
 ## Reaching a service from a Mac
 
-On a Mac, reach the fleet's services by their `*.vanixiets.internal` names, which go through tincr, and not by `*.zt`.
-macOS has a privacy setting, Local Network, that refuses ZeroTier's Ethernet-like `feth` interface to some programs.
+On a Mac, reach the fleet's services by their `*.vanixiets.internal` names, which go through tincr's tunnel interface.
+macOS has a privacy setting, Local Network, that keeps some programs out of the network the Mac is in.
 It refuses a program from the Nix store, such as the store's curl or python, when the program responsible for it has no Local Network grant.
 For a shell or an agent session inside herdr, for instance, that program is herdr.
 The sign is the error "No route to host" after a few milliseconds.
-The setting does not cover tincr's tunnel interface.
+The setting does not cover tincr's tunnel interface, so a service needs no grant when it is reached by its mesh name.
 
 ## Exports
 
-Each instance exports `networking.priority = 1100`, above wireguard (1000) and ZeroTier (900), and each peer exports its `flake.lib.hosts.<name>.fqdn` under `peer.hosts` and its `flake.lib.hosts.<name>.deployUser` under `peer.user`.
+Each instance exports `networking.priority = 1100`, below the iroh service's 3000 and above tor's 10, and each peer exports its `flake.lib.hosts.<name>.fqdn` under `peer.hosts` and its `flake.lib.hosts.<name>.deployUser` under `peer.user`.
 Inventory `deploy.targetHost` takes precedence over network selection, so the export does not choose deploy paths for the NixOS hosts while their targets are set.
 The Macs set `clan.core.networking.targetHost`, which clan tries only after every network, so `clan machines update <mac>` without `--target-host` reaches a Mac over tincr.
 Clan logs in as the export's `user`, root when it is unset, which is why the export carries the Mac's admin account (`cameron` or `crs58`; finding F36).

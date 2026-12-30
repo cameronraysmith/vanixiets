@@ -514,7 +514,7 @@ in
       networking.networkmanager.enable = true;
       # NetworkManager owns the wifi. Facter's detected DHCP would also hand
       # wlp2s0 to networkd (40-wlp2s0), running a second DHCP client on it;
-      # networkd keeps only the ZeroTier link, which NetworkManager leaves unmanaged.
+      # networkd keeps only the mesh link, which NetworkManager leaves unmanaged.
       hardware.facter.detected.dhcp.enable = false;
       services.upower.enable = true;
       services.power-profiles-daemon.enable = true;

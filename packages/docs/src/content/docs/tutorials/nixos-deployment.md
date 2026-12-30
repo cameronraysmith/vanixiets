@@ -55,9 +55,9 @@ This model enables:
 The infrastructure includes a NixOS laptop, pyrite, and NixOS servers at two cloud providers; `modules/lib/hosts.nix` lists them all:
 
 **Hetzner Cloud:**
-- **cinnabar** - Zerotier controller, always-on coordinator (enabled by default)
-- **electrum** - Zerotier peer, secondary test VM (disabled by default in terranix)
-- **magnetite** - Zerotier peer, build infrastructure server (enabled by default)
+- **cinnabar** - Always-on server and a name server of the private network (enabled by default)
+- **electrum** - Secondary test VM (disabled by default in terranix)
+- **magnetite** - Build infrastructure server and the other name server of the private network (enabled by default)
 
 **Google Cloud Platform:**
 - **galena** - CPU-only compute node (e2-standard-8, toggle-controlled)
@@ -72,7 +72,7 @@ The infrastructure uses toggle patterns to enable/disable machines:
 
 ```nix
 # In modules/lib/cloud-machines.nix
-cinnabar.enabled = true;   # Always on - zerotier controller
+cinnabar.enabled = true;   # Always on - a name server of the private network
 electrum.enabled = false;  # Disabled by default - enable when needed
 galena.enabled = false;    # Enable when needed
 scheelite.enabled = false; # Enable when GPU needed
@@ -210,24 +210,21 @@ Clan provides:
 The clan inventory defines service instances:
 
 ```nix
-# modules/clan/inventory.nix
-{
-  services = {
-    zerotier = {
-      controller.roles.default.machines = [ "cinnabar" ];
-      peers.roles.default.machines = [ "electrum" "galena" "scheelite" ];
-    };
-    users = {
-      cameron.roles.default.machines = [ "cinnabar" "electrum" "galena" "scheelite" ];
-    };
+# modules/clan/inventory/services/sshd.nix (shortened)
+flake.clan.inventory.instances.sshd = {
+  module = {
+    name = "sshd";
+    input = "clan-core";
   };
-}
+  roles.server.tags."nixos" = { };
+  roles.client.tags."nixos" = { };
+};
 ```
 
 This declares:
-- cinnabar runs the zerotier controller
-- Other machines are zerotier peers
-- The cameron user exists on all NixOS machines
+- Every machine tagged `nixos` serves SSH with a host certificate
+- The same machines trust the authority that signs these certificates
+- No machine is named, so a new NixOS host takes both roles by its tag
 
 ### Machine configuration
 
@@ -247,7 +244,7 @@ Before deploying, generate machine-specific secrets.
 
 Clan vars creates:
 - SSH host keys (ed25519)
-- Zerotier identity secrets
+- The machine's key for the private network
 - Any other service-specific credentials
 
 These secrets are managed automatically by clan.
@@ -326,11 +323,13 @@ clan machines update cinnabar --dry-run
 clan machines update
 ```
 
-## Step 6: Verify zerotier mesh
+## Step 6: Verify the private network
 
-After deployment, verify mesh connectivity.
+The machines of the fleet reach each other over a private network, a tincr mesh.
+A deployed machine is a member of it: its record in the host registry and its key among the clan vars are enough, and no other machine admits it.
+The other members accept it once they run a commit that has its key ([Joining the private network](/guides/host-onboarding#joining-the-private-network)).
 
-### Check zerotier on the deployed machine
+### Check the daemon on the deployed machine
 
 SSH into the deployed machine:
 
@@ -340,43 +339,19 @@ ssh cinnabar.vanixiets.internal
 ssh root@<IP_ADDRESS>
 ```
 
-Then verify zerotier:
+Then look at the daemon and the members it reaches:
 
 ```bash
-sudo zerotier-cli status
-# Should show "ONLINE"
-
-sudo zerotier-cli listnetworks
-# Should show network db4344343b14b903 with status "OK"
+systemctl status tincr-vanixiets
+sudo tinc -n vanixiets dump reachable nodes
 ```
 
-### Verify mesh connectivity
+### Verify connectivity
 
-From the deployed machine, ping other nodes:
-
-```bash
-ping electrum.vanixiets.internal
-ping stibnite.vanixiets.internal
-```
-
-If zerotier DNS isn't configured, use IP addresses:
+From the deployed machine, ping another member that is running:
 
 ```bash
-# Get peer IPs
-sudo zerotier-cli peers
-```
-
-### Controller vs peer
-
-If deploying cinnabar (the controller), other machines authorize through it.
-If deploying a peer, it needs authorization from cinnabar.
-
-Check controller status:
-
-```bash
-# On cinnabar
-sudo zerotier-cli listnetworks
-# Look for "CONTROLLER" in the output
+ping magnetite.vanixiets.internal
 ```
 
 ## Step 7: Configure user secrets (legacy sops-nix)
@@ -439,7 +414,7 @@ hetzner.cinnabar = {
 ```
 
 Use Hetzner for:
-- Always-on infrastructure (zerotier controller)
+- Always-on infrastructure (the name servers of the private network)
 - General-purpose workloads
 - European data residency requirements
 
@@ -507,7 +482,7 @@ Now that you've deployed NixOS:
 
 1. **Add more machines** by creating configurations in `modules/machines/nixos/` and terranix definitions
 
-2. **Explore service patterns** by examining how zerotier and users are assigned via inventory
+2. **Explore service patterns** by examining how SSH and users are assigned via inventory
 
 3. **Review operational procedures** in the guides:
    - [Host Onboarding Guide](/guides/host-onboarding#nixos-host-onboarding-clan-managed) for detailed procedures
@@ -567,19 +542,9 @@ ping <IP_ADDRESS>
 ssh root@<IP_ADDRESS>
 ```
 
-### Zerotier not joining network
+### The machine is not in the private network
 
-Check zerotier service status:
-
-```bash
-sudo systemctl status zerotier-one
-sudo journalctl -u zerotier-one -n 50
-```
-
-Common issues:
-- Network ID wrong in configuration
-- Firewall blocking UDP 9993
-- Controller not authorizing the peer
+See [the host is not in the private network](/guides/host-onboarding#both-the-host-is-not-in-the-private-network) in the Host Onboarding Guide.
 
 ### Clan vars secrets not appearing
 

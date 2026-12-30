@@ -526,23 +526,23 @@ nix-store --query --tree $(nix eval --raw .#darwinConfigurations.<hostname>.conf
 
 ### Overlay network requirements
 
-**Constraint**: Zerotier requires controller always-on
+**Constraint**: Members behind address-translating routers find each other only through a member with a public address
 
 **Architecture**:
-- Controller on VPS (cinnabar) - persistent
-- Peers on darwin workstations - intermittent
+- Members with a public address on VPSes (cinnabar, magnetite) - persistent
+- Peers on darwin workstations and pyrite - intermittent
 - Network survives peer restarts
-- Controller unavailability blocks new joins
+- No controller: each member accepts the members whose keys the repository holds
 
 **Implications**:
-- VPS must be deployed first (Phase 1)
-- Peers can join/leave dynamically
-- Network configuration centralized on controller
+- A VPS with a public address must be deployed first (Phase 1)
+- A new member is accepted by each other member from that member's next deploy on
+- Network configuration centralized in the host registry and the clan inventory
 
 **Connectivity constraints**:
-- Peers need internet access to reach controller
-- NAT traversal handled by zerotier
-- Firewall must allow zerotier traffic (UDP 9993)
+- Peers need internet access to reach a member with a public address
+- NAT traversal handled by tincr, which relays through another member where no direct path opens
+- Firewall must allow tincr traffic (TCP and UDP 655)
 
 ### SSH requirements (for remote deployment)
 

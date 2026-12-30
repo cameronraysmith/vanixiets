@@ -29,8 +29,6 @@ upgrade-cask cask:
 
 # pkgs/by-name/clan-update-ask holds the program.
 # Usage: just host update-ask magnetite
-# A Mac with a launchd.user.agents entry activates only while its primary user
-# is logged in at its desktop, so update-ask refuses one whose user is not.
 # scripts/host-update-ask.sh refuses a clone of the public repository, then starts
 # origin/main's program. That one fetches the signed release and runs the
 # release's own program; one that would take main refuses --from-release.
@@ -41,7 +39,7 @@ update-ask host:
 
 # pkgs/by-name/fleet-repair holds the program.
 # Usage: just host repair cinnabar <commit of this clone>
-[doc('Put a commit of this clone on one NixOS server when the forge, the build service or the private network is down: built on the server, reached at its public or ZeroTier address (--address overrides), returned when it is worse than before; it uploads no secret and needs no root key')]
+[doc('Put a commit of this clone on one NixOS server when the forge, the build service or the private network is down: built on the server, reached at its public address (a server without one needs --address, which also overrides), returned when it is worse than before; it uploads no secret and needs no root key')]
 [positional-arguments]
 repair host commit *FLAGS:
     {{ nix_stock }} run .#fleet-repair -- "$@"

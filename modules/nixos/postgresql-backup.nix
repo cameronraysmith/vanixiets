@@ -158,7 +158,25 @@ let
           refuse "$newest is incomplete"
         version=${lib.getVersion ironstar.package}
       '';
-    }) (lib.filterAttrs (_: ironstar: !ironstar.madeUpData) (hostConfig.vanixiets.ironstar or { }));
+    }) (lib.filterAttrs (_: ironstar: !ironstar.madeUpData) (hostConfig.vanixiets.ironstar or { }))
+    ++ lib.mapAttrsToList (unit: totum: {
+      name = unit;
+      title = unit;
+      inherit (totum) directory;
+      file = "totum_[0-9]+[.]db";
+      also = [ ];
+      after = "${unit}-copy.service";
+      tools = pkgs: [
+        pkgs.chosen-build
+        pkgs.sqlite
+      ];
+      check = ''
+        [ "$(sqlite3 -readonly "file:$newest?immutable=1" 'PRAGMA integrity_check' 2>/dev/null || true)" = ok ] ||
+          refuse "$newest is incomplete"
+        # An older build would refuse the copy, so a restore begins with this one.
+        version=$(chosen-build name ${totum.program}) || refuse "it is not known which build wrote $newest"
+      '';
+    }) (lib.filterAttrs (_: totum: totum.upload) (hostConfig.vanixiets.totumCopies or { }));
   ownCopyMaxAgeSeconds = 24 * 60 * 60;
   checkUnit = name: "${name}-backup-check";
   versionFile = name: "/var/lib/${name}-backup/version";

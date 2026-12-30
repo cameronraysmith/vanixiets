@@ -5,7 +5,7 @@
 # - security key handling (FIDO/U2F)
 { config, lib, ... }:
 let
-  inherit (config.flake.lib) hosts;
+  inherit (config.flake.lib) fleet hosts;
 
   # Login per member reachable over ssh: every NixOS and darwin host, plus
   # each phone's Termux sshd (port 8022; Termux accepts any username).
@@ -33,13 +33,14 @@ let
     };
   };
 
-  # One block per login under the member's canonical name: HostName is its mesh
-  # address, and hosts whose keys are pinned in known_hosts
+  # One block per login and name of the member: HostName is its mesh address,
+  # and hosts whose keys are pinned in known_hosts
   # (modules/system/ssh-known-hosts.nix; not the phone) look the key up under
-  # that name.
-  meshBlocks = lib.mapAttrs' (
+  # the member's fqdn, whichever name was typed.
+  meshBlocks = lib.concatMapAttrs (
     name: login:
-    lib.nameValuePair hosts.${name}.fqdn (
+    lib.genAttrs (fleet.namesOf name) (
+      _:
       {
         HostName = hosts.${name}.address;
       }

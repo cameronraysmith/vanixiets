@@ -68,7 +68,7 @@ in
       };
 
       # Peers reach the node over the mesh only.
-      networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
+      networking.firewall.interfaces = lib.genAttrs meshInterfaces (_: {
         allowedTCPPorts = [ config.services.radicle.node.listenPort ];
       });
 

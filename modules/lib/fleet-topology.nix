@@ -11,15 +11,11 @@
 # checks.x86_64-linux.eval-fleet-topology (fleet-topology.test.nix) tests the
 # function over literal fixtures.
 #
-# Fleet networks are the instances whose module is tincr or zerotier. The
-# zerotier branch (allowedIps matched to registry addresses, label
-# `external`) is removed when ZeroTier is retired (migrate-mesh-to-tincr,
-# group 12).
+# Fleet networks are the instances whose module is in `overlayModules`.
 { config, lib, ... }:
 let
   inherit (builtins)
     attrNames
-    concatLists
     concatMap
     elem
     filter
@@ -37,10 +33,7 @@ let
     unique
     ;
 
-  overlayModules = [
-    "tincr"
-    "zerotier"
-  ];
+  overlayModules = [ "tincr" ];
 
   sorted = sort builtins.lessThan;
   namesOf = x: if isList x then x else attrNames x;
@@ -92,21 +85,6 @@ let
         ) (attrNames instances)
       );
 
-      addressOwner = listToAttrs (
-        concatMap (
-          n:
-          if (hosts.${n}.zerotier.address or null) != null then
-            [
-              {
-                name = hosts.${n}.zerotier.address;
-                value = n;
-              }
-            ]
-          else
-            [ ]
-        ) (attrNames hosts)
-      );
-
       networkMembers =
         name:
         let
@@ -127,24 +105,7 @@ let
               }) (unique (concatMap attrNames (settingValues "devices" (inst.roles.peer.settings or { }))))
             else
               [ ];
-          external =
-            if inst.module.name == "zerotier" then
-              map
-                (addr: {
-                  m =
-                    addressOwner.${addr}
-                      or (throw "fleet-topology: zerotier allowedIps entry ${addr} matches no flake.lib.hosts member");
-                  label = "external";
-                })
-                (
-                  concatMap (s: concatLists (settingValues "allowedIps" s)) (
-                    [ (inst.roles.controller.settings or { }) ]
-                    ++ map (c: c.settings or { }) (lib.attrValues (inst.roles.controller.machines or { }))
-                  )
-                )
-            else
-              [ ];
-          all = fromRoles ++ devices ++ external;
+          all = fromRoles ++ devices;
         in
         listToAttrs (
           map (m: {

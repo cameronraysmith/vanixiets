@@ -6,8 +6,8 @@ Paths in this file are relative to `modules/`.
 
 ## Builders
 
-A `builder` machine runs `nix-grpc-daemon` from nix-grpc-store on TCP 50051 in front of its nix-daemon, reachable over ZeroTier only.
-NixOS opens the port on the `zt+` interfaces; Darwin, which has no per-interface firewall, binds the daemon to its ZeroTier address.
+A `builder` machine runs `nix-grpc-daemon` from nix-grpc-store on TCP 50051 in front of its nix-daemon, reachable over the private network only.
+NixOS opens the port on the mesh interface; Darwin, which has no per-interface firewall, binds the daemon to its mesh address.
 
 A NixOS builder runs `nix-sandbox-reaper` (`nixos/nix-sandbox-reaper.nix`), which removes the build directories a reset or a killed worker leaves behind, at boot and every 10 minutes.
 
@@ -22,7 +22,7 @@ A key that never appears costs the 60 seconds, after which the daemon fails and 
 The daemon requires a client certificate signed by the instance CA and grants the `trusted` role to each dispatcher's certificate CN.
 `trustClients` makes its proxy user a Nix trusted user, so builds can import the unsigned paths a dispatcher sends.
 The CA is the shared `nix-grpc-ca` clan var, whose private key is never deployed.
-Every machine of the service has a `nix-grpc-cert` var signed by it, named by machine name and, on builders, by ZeroTier address.
+Every machine of the service has a `nix-grpc-cert` var signed by it, named by machine name and, on builders, by mesh address.
 
 ## Dispatchers, and which work goes where
 
@@ -37,7 +37,7 @@ flowchart LR
   P -->|aarch64-darwin| S
 ```
 
-A `dispatcher` machine loads the `grpc://` store plugin and gets a `nix.buildMachines` entry, `grpc://[<zerotier address>]:50051` with the CA and its own certificate, for every builder it does not exclude.
+A `dispatcher` machine loads the `grpc://` store plugin and gets a `nix.buildMachines` entry, `grpc://[<mesh address>]:50051` with the CA and its own certificate, for every builder it does not exclude.
 Its plugin set also carries a build for the nix that `clan` wraps, from clan-core's own nixpkgs.
 The plugin loads only into the libnixstore version it was built for, and `clan` runs from a different nixpkgs than the system.
 

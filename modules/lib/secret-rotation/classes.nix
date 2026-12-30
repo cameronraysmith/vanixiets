@@ -113,7 +113,7 @@ in
       risk = "trust";
     };
     host-identity = {
-      description = "SSH host, tor, ZeroTier, tinc, iroh, radicle and Tern host keys";
+      description = "SSH host, tor, tinc, iroh, radicle and Tern host keys";
       intervalDays = 730;
       triggers = everyClass ++ [ "host-reinstall" ];
       sources = [

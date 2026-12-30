@@ -357,7 +357,7 @@ in
       # that match adapters attached later, stops taking DNS servers and
       # search domains from DHCP and router advertisements. A network that
       # sets them explicitly (a static DNS= or Domains=, such as the
-      # ZeroTier split DNS) is unaffected, and a network can still opt back
+      # mesh's split DNS) is unaffected, and a network can still opt back
       # in by setting these at normal priority.
       options.systemd.network.networks = lib.mkOption {
         type = lib.types.attrsOf (

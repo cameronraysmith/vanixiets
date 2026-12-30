@@ -143,6 +143,7 @@ in
                     map (
                       label:
                       lib.nameValuePair "${label}.${fleet.domain}" {
+                        serverAliases = [ "${label}.${fleet.siteDomain}" ];
                         listenAddresses = [ hosts.cinnabar.address ];
                         extraConfig = ''
                           tls internal

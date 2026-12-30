@@ -14,8 +14,9 @@ Backed up, every night:
 - Kanidm's newest online backup: its people, groups, memberships and OAuth2 clients, with their credentials;
 - `rauthy-main`'s newest nightly copy: its people with their passkeys, its apps, its settings and its signing keys, and `deletions.txt`, the accounts deleted so far by number;
 - where the host runs one, each ironstar's newest nightly copy, `ironstar-<name>`, with all its tables; an instance with made-up data (`madeUpData`) is left out.
+- where the host runs one, each totum's newest nightly copy, under the name of its unit; one whose entry in `vanixiets.totumCopies` says `upload = false`, as the stage's does, is left out.
 
-Each of these services' copies goes into one file, `/var/lib/<service>-backup/copy.tar.age`, encrypted with age. Beside it stands a one-line file in plain text, `version`, with the service's version and the copy's name. `<service>` is `kanidm`, `rauthy-main` or `ironstar-<name>`.
+Each of these services' copies goes into one file, `/var/lib/<service>-backup/copy.tar.age`, encrypted with age. Beside it stands a one-line file in plain text, `version`, with the service's version and the copy's name. `<service>` is `kanidm`, `rauthy-main`, `ironstar-<name>` or the unit of a totum.
 Of ironstar, everything said below about Rauthy's copy holds, except that its folder `tables` stands in the place of the list of deletions, and that nothing in it is encrypted a second time.
 
 Not backed up:
@@ -414,6 +415,25 @@ rm -rf /root/i
 ```
 
 What the command does and what remains to be done is in [ironstar's own runbook](/development/operations/ironstar/).
+
+## Restoring totum
+
+While the host's disk lives, its own copies of the last three days are in `/var/lib/<unit>/copies`, for the unit `totum-main` as for the stage's `totum-stage`.
+Otherwise make `/root/t` on the host, decrypt the copy from the bucket as in "Decrypting a service's copy from the bucket", with `service=<unit> into=/root/t`, and move it into that folder with `install -o <unit> -g <unit> -m 600`.
+
+`<program>` is the path in the unit's `ExecStart`. The build that runs must not be older than the one that wrote the copy: the first word of the file `version` beside an encrypted copy is that build's SHA-256, which `chosen-build name <program>` prints for the one that runs.
+
+```bash
+unit=totum-main
+systemctl stop $unit
+mkdir -m 700 /root/before && mv /var/lib/$unit/totum.db* /root/before/
+runuser -u $unit -- <program> put-back /var/lib/$unit/copies/totum_<time>.db /var/lib/$unit/totum.db
+systemctl start $unit
+```
+
+Afterwards everybody signs in again, and every access key given out before has to be made anew: an ended one would otherwise work again.
+What was written after the copy is lost. The former database in `/root/before` holds what people wrote; remove it once the restored one is right.
+A trial of this on the stage loses nothing, since its data are made up.
 
 ## Restoring without magnetite
 
