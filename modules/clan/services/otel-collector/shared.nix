@@ -1,12 +1,9 @@
-# The otel-collector service's shared bindings, imported by agent.nix,
-# ingress.nix and service.nix with the flake's config. import-tree skips
-# `_`-prefixed paths, so this file is not a flake-parts module of its own.
-{ config }:
+# What agent.nix, ingress.nix and service.nix share: the NixOS module
+# flake.modules.nixos.otel-collector-core, which both fragments import, and the
+# paths, names and queue sizes in flake.lib.otelCollector.
+{ config, ... }:
 let
-  nixosModules = config.flake.modules.nixos;
-  darwinModules = config.flake.modules.darwin;
   flakeLib = config.flake.lib;
-  schema = config.flake.lib.otelCollectorSchema;
 
   stateDir = "/var/lib/opentelemetry-collector";
   credentialsDir = "/run/credentials/opentelemetry-collector.service";
@@ -80,13 +77,15 @@ let
     devloop_main_head = mib 1;
   };
 
+in
+{
   # Imported by both roles. `package` accepts a single definition, and the
   # shared key makes the module system load this module once on a machine
   # holding both roles. The agent pipelines and `metrics/ingress` start with
   # this limiter; the per-database pipelines behind the routing connector only
   # strip the routing attribute (ADR-003 item 8; envelope 384 MiB under
   # MemoryMax 512M).
-  collectorCore = {
+  flake.modules.nixos.otel-collector-core = {
     key = "vanixiets/otel-collector-core";
     imports = [
       (
@@ -285,21 +284,17 @@ let
       )
     ];
   };
-in
-{
-  inherit
-    nixosModules
-    darwinModules
-    flakeLib
-    schema
-    credentialsDir
-    agentSessionUnit
-    agentSessionStateDir
-    agentSessionCredentials
-    agentSessionTelemetryPort
-    loopbackHandoff
-    mib
-    queueBytes
-    collectorCore
-    ;
+
+  flake.lib.otelCollector = {
+    inherit
+      credentialsDir
+      agentSessionUnit
+      agentSessionStateDir
+      agentSessionCredentials
+      agentSessionTelemetryPort
+      loopbackHandoff
+      mib
+      queueBytes
+      ;
+  };
 }

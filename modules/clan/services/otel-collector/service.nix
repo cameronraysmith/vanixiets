@@ -20,16 +20,14 @@
 # flake.lib.observabilityHosts, and the ingress role's collector password.
 #
 # This file holds the clan service; agent.nix and ingress.nix hold the two
-# fragments, and _shared.nix the bindings the three share.
+# fragments, and shared.nix what the three share.
 { config, ... }:
 let
-  inherit (import ./_shared.nix { inherit config; })
-    nixosModules
-    darwinModules
-    flakeLib
-    schema
-    agentSessionUnit
-    ;
+  nixosModules = config.flake.modules.nixos;
+  darwinModules = config.flake.modules.darwin;
+  flakeLib = config.flake.lib;
+  schema = flakeLib.otelCollectorSchema;
+  inherit (flakeLib.otelCollector) agentSessionUnit;
 in
 {
   flake.clan.modules.otel-collector =
