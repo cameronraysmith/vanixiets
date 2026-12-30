@@ -21,6 +21,7 @@ let
       fails = [
         "unproposed"
         "outsider-asked"
+        "main-ahead-asked"
       ];
     };
     backwards-allowed = {
@@ -110,10 +111,20 @@ let
     };
     main-beside-taken = {
       program = [
-        ''if not is_ancestor("refs/heads/main", expected):''
+        ''if not is_ancestor("refs/heads/main", expected) and not is_ancestor(expected, "refs/heads/main"):''
         "if False:"
       ];
       fails = [ "main-beside" ];
+    };
+    main-ahead-refused = {
+      program = [
+        ''if not is_ancestor("refs/heads/main", expected) and not is_ancestor(expected, "refs/heads/main"):''
+        ''if not is_ancestor("refs/heads/main", expected):''
+      ];
+      fails = [
+        "main-ahead"
+        "main-ahead-asked"
+      ];
     };
     outsiders-offered = {
       program = [
@@ -123,6 +134,8 @@ let
       fails = [
         "outsider-passed-by"
         "outsider-asked"
+        "main-ahead"
+        "main-ahead-asked"
       ];
     };
     unverified = {
@@ -212,6 +225,7 @@ let
         "named-older"
         "proposed-while-reading"
         "outsider-passed-by"
+        "main-ahead"
       ];
     };
     deploy-overwritten = {
@@ -540,13 +554,17 @@ in
 
               state "$pside" "$r1"
               refused off-main "''${side:0:12} is not on main, though deploy-proposed names it" "yes\n"
-              # The commit the caller says main must be at.
+              # The newest commit the caller vouches for.
               state "$pside" "$r1"
-              refused main-beside "main is at ''${c6:0:12}, which is not in the history of ''${side:0:12}" "yes\n" --main "$side"
+              refused main-beside "main is at ''${c6:0:12}, which lies beside ''${side:0:12}" "yes\n" --main "$side"
               refused main-unknown "the repository does not hold 0123456789ab" "yes\n" --main 0123456789abcdef0123456789abcdef01234567
               released outsider-passed-by "$c5" "$r1 $c5" "WARNING: 1 commit on deploy-proposed outside the history of ''${c6:0:12}" --main "$c6"
               state "$pside" "$r1"
               refused outsider-asked "main ''${side:0:12} was not proposed" "yes\n" --main "$c6" "$side"
+              # main holds more than the caller vouches for, and all of it was proposed.
+              state "$p6" "$r1"
+              refused main-ahead-asked "main ''${c6:0:12} was not proposed" "yes\n" --main "$c5" "$c6"
+              released main-ahead "$c5" "$r1 $c5" "WARNING: 1 commit on deploy-proposed outside the history of ''${c5:0:12}" --main "$c5"
               # main is not yet where the caller says it must come to.
               state "$p5" "$r1"
               git -C "$dir/origin.git" update-ref refs/heads/main "$c5"
