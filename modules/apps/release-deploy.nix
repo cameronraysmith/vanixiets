@@ -2,9 +2,10 @@
 # Usage: pkgs/by-name/release-deploy/release_deploy.py. The repository and the
 # signers are the ones the converging hosts follow and accept, and the servers
 # it names are those hosts. The commits of the Apps that merge updates are
-# listed last: flake-updater's, and those of Renovate, which was the App
-# vanixiets-renovate before it became sciexp-renovate. The number in Renovate's
-# address is what `gh api 'users/<App>[bot]' --jq .id` prints.
+# listed last: the flake updater's, which is this repository's own App or, for
+# the inputs that sciexp/orbifold raises, sciexp's; and those of Renovate, which
+# was the App vanixiets-renovate before it became sciexp-renovate. The number in
+# an address is what `gh api 'users/<App>[bot]' --jq .id` prints.
 #
 # In a folder of a larger repository it hands over to the release command of that
 # repository, which vanixiets alone does not have. That command compares the
@@ -21,6 +22,7 @@ let
   servers = lib.subtractLists observeOnly enrolled;
   updatesBy = [
     config.flake.lib.flakeUpdaterIdentity.email
+    "250005299+sciexp-flake-updater[bot]@users.noreply.github.com"
     "357675885+vanixiets-renovate[bot]@users.noreply.github.com"
     "375246339+sciexp-renovate[bot]@users.noreply.github.com"
   ];
