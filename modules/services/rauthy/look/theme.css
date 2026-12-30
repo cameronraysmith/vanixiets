@@ -1,0 +1,52 @@
+/* The stylesheet of Rauthy's sign-in and account pages, in place of the one Rauthy
+   makes from its database. The names are Rauthy's (frontend/src/css/theme.css in its
+   source), which puts most of them into hsl(). The values are the colors every page
+   and book of the organization has: a blue control leads somewhere, green is the
+   focused one. */
+
+body {
+  --text: 218.2 16.4% 13.1%;
+  --text-high: 218.2 16.4% 13.1%;
+  --bg: 60 20% 99%;
+  --bg-high: 220 4.1% 85.7%;
+  --action: 213.5 100% 38.2%;
+  --accent: 143.3 62% 26.9%;
+  --error: 3.2 71.3% 41%;
+  --btn-text: #fdfdfc;
+  --theme-sun: hsl(var(--text));
+  --theme-moon: hsl(var(--text));
+  --border-radius: 5px;
+}
+
+.theme-dark {
+  --text: 216 15.2% 87.1%;
+  --text-high: 216 15.2% 87.1%;
+  --bg: 216 21.7% 9%;
+  --bg-high: 216 17.2% 22.7%;
+  --action: 216.6 97% 74.1%;
+  --accent: 138.9 50.2% 56.7%;
+  --error: 4.7 100% 75.1%;
+  --btn-text: #12161c;
+  --theme-sun: hsl(var(--text));
+  --theme-moon: hsl(var(--text));
+}
+
+@media (prefers-color-scheme: dark) {
+  body:not(.theme-light) {
+    --text: 216 15.2% 87.1%;
+    --text-high: 216 15.2% 87.1%;
+    --bg: 216 21.7% 9%;
+    --bg-high: 216 17.2% 22.7%;
+    --action: 216.6 97% 74.1%;
+    --accent: 138.9 50.2% 56.7%;
+    --error: 4.7 100% 75.1%;
+    --btn-text: #12161c;
+    --theme-sun: hsl(var(--text));
+    --theme-moon: hsl(var(--text));
+  }
+}
+
+/* Rauthy draws the ring in the color of the control it surrounds. */
+:focus-visible {
+  outline-color: hsl(var(--accent)) !important;
+}

@@ -125,6 +125,10 @@ in
             vanixiets.rauthy.main = {
               domain = name;
               administrator = "root@example.org";
+              look = {
+                inherit (config.flake.brand.marks) onLight onDark;
+                clients.ironstar = config.flake.brand.marks.ironstar;
+              };
             };
             systemd.services.${unit}.serviceConfig = {
               EnvironmentFile = [ "${secrets}/environment" ];
@@ -309,6 +313,8 @@ in
                           "/auth/v1/whoami",
                           "/auth/v1/oidc/authorize?client_id=rauthy",
                           "/auth/v1/oidc/certs",
+                          "/auth/v1/theme/rauthy/1",
+                          "/auth/v1/clients/ironstar/logo",
                           "/auth/v1/.well-known/openid-configuration",
                           "/.well-known/openid-configuration",
                           "/.well-known/oauth-authorization-server/auth/v1",
@@ -361,6 +367,23 @@ in
                   cookies = browse("[[cookie['name'], cookie['domain']] for cookie in root.context.cookies()]")
                   assert "__Host-RauthySession" in [cookie for cookie, _ in cookies], cookies
                   assert all(domain == NAME for _, domain in cookies), cookies
+
+              with subtest("the pages take marks and colors from our files, at the addresses they ask themselves"):
+                  look = {
+                      "colors": "${../services/rauthy/look/theme.css}",
+                      "icon": "${config.flake.brand.marks.onDark}",
+                      "mark": "${config.flake.brand.marks.ironstar}",
+                  }
+                  sign_in = (
+                      f"https://{NAME}/auth/v1/oidc/authorize?client_id=ironstar&redirect_uri=https%3A%2F%2F{APP}%2Fironstar%2Fcallback"
+                      "&response_type=code&scope=openid&state=x&nonce=y&code_challenge_method=S256"
+                      "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+                  )
+                  asked = browse(f"other.shown_at({sign_in!r})")
+                  assert set(asked) == set(look), asked
+                  for what, url in asked.items():
+                      status, body = ask(member, OVERLAY, url)
+                      assert status == "200" and body == server.succeed(f"cat {look[what]}"), f"{what} {url}: {status}"
 
               with subtest("a page of another name of the domain changes nothing with the member's session"):
                   keys = "sorted(key['kid'] for key in root.do('GET', '/oidc/certs')['keys'])"

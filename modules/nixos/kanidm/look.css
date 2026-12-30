@@ -1,0 +1,68 @@
+/* Kanidm serves an empty /pkg/override.css, loaded last, for an operator's own
+   colors; nginx answers with this file instead. The values are the colors every
+   page and book of the organization has. Blue leads somewhere, green is the
+   focused control. */
+
+[data-bs-theme="light"] {
+  --ours-link: #0056c3;
+  --ours-link-hover: #00469f;
+  --ours-on-link: #fdfdfc;
+  --ours-here: #1a6f3b;
+  --bs-body-color: #1c2027;
+  --bs-body-color-rgb: 28, 32, 39;
+  --bs-body-bg: #fdfdfc;
+  --bs-body-bg-rgb: 253, 253, 252;
+  --bs-secondary-color: #565c66;
+  --bs-tertiary-bg: #f2f2f2;
+  --bs-tertiary-bg-rgb: 242, 242, 242;
+  --bs-border-color: #d9dadc;
+  --bs-link-color-rgb: 0, 86, 195;
+  --bs-link-hover-color-rgb: 0, 70, 159;
+}
+
+[data-bs-theme="dark"] {
+  --ours-link: #7daffd;
+  --ours-link-hover: #a3c7fe;
+  --ours-on-link: #12161c;
+  --ours-here: #59c87c;
+  --bs-body-color: #d9dde3;
+  --bs-body-color-rgb: 217, 221, 227;
+  --bs-body-bg: #12161c;
+  --bs-body-bg-rgb: 18, 22, 28;
+  --bs-secondary-color: #9aa3af;
+  --bs-tertiary-bg: #1b212a;
+  --bs-tertiary-bg-rgb: 27, 33, 42;
+  --bs-border-color: #303844;
+  --bs-link-color-rgb: 125, 175, 253;
+  --bs-link-hover-color-rgb: 163, 199, 254;
+}
+
+.btn-primary {
+  --bs-btn-color: var(--ours-on-link);
+  --bs-btn-bg: var(--ours-link);
+  --bs-btn-border-color: var(--ours-link);
+  --bs-btn-hover-color: var(--ours-on-link);
+  --bs-btn-hover-bg: var(--ours-link-hover);
+  --bs-btn-hover-border-color: var(--ours-link-hover);
+  --bs-btn-active-color: var(--ours-on-link);
+  --bs-btn-active-bg: var(--ours-link-hover);
+  --bs-btn-active-border-color: var(--ours-link-hover);
+  --bs-btn-disabled-color: var(--ours-on-link);
+  --bs-btn-disabled-bg: var(--ours-link);
+  --bs-btn-disabled-border-color: var(--ours-link);
+}
+
+.form-check-input:checked {
+  border-color: var(--ours-link);
+  background-color: var(--ours-link);
+}
+
+.btn:focus-visible,
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+  border-color: var(--ours-here);
+  outline: 2px solid var(--ours-here);
+  outline-offset: 1px;
+  box-shadow: none;
+}
