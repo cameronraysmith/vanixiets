@@ -207,7 +207,7 @@
                       "kind": "PrometheusDatasource",
                       "name": "greptimedb-promql"
                     },
-                    "query": "((sum by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~\"$bucket\"} + vanixiets_r2_bucket_metadata_bytes{bucket=~\"$bucket\"})) unless ((sum by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~\"$bucket\"} + vanixiets_r2_bucket_metadata_bytes{bucket=~\"$bucket\"})) == 0 and max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~\"$bucket\"} + vanixiets_r2_bucket_metadata_bytes{bucket=~\"$bucket\"}))[3h:5m]) > 0)) / 1073741824",
+                    "query": "((sum by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~\"$bucket\"} + vanixiets_r2_bucket_metadata_bytes{bucket=~\"$bucket\"})) unless (max_over_time((sum by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~\"$bucket\"} + vanixiets_r2_bucket_metadata_bytes{bucket=~\"$bucket\"}))[3h:5m]) > 0 and (sum by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~\"$bucket\"} + vanixiets_r2_bucket_metadata_bytes{bucket=~\"$bucket\"})) == 0)) / 1073741824",
                     "seriesNameFormat": "{{bucket}}"
                   }
                 }

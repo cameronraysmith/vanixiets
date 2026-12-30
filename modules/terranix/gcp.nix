@@ -12,8 +12,10 @@ in
       ...
     }:
     let
+      secret = import ./_secret.nix { inherit lib pkgs; };
+
       # GCP project configuration
-      # Project ID configured here, credentials via clan secrets at runtime
+      # Project ID configured here, credentials read from sops/secrets at runtime
       gcpProject = "sciexp";
       defaultRegion = "us-central1";
       defaultZone = "us-central1-b";
@@ -34,19 +36,7 @@ in
       terraform.required_providers.tls.source = "hashicorp/tls";
       terraform.required_providers.null.source = "hashicorp/null";
 
-      # Fetch GCP service account credentials from clan secrets
-      data.external.gcp-service-account = {
-        program = [
-          (lib.getExe (
-            pkgs.writeShellApplication {
-              name = "get-gcp-secret";
-              text = ''
-                jq -n --arg secret "$(clan secrets get gcp-service-account-json)" '{"secret":$secret}'
-              '';
-            }
-          ))
-        ];
-      };
+      data.external.gcp-service-account = secret.source "gcp-service-account-json";
 
       # Configure Google Cloud provider with service account credentials
       provider.google = {

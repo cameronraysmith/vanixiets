@@ -16,7 +16,9 @@ def two_repositories_fixture(base):
     - after orbifold's merge, omega converges on a vanixiets merge, and no
       deployment record names an orbifold commit;
     - no build carries a commit of 5011 or its batch; psi converges on its
-      merge commit.
+      merge commit;
+    - checks.t fails and passes at the same moment, in builds 207 and 208;
+    - vanixiets merges 5012 at 80, after every deployment.
     """
 
     def insert(table, columns, rows):
@@ -40,6 +42,9 @@ def two_repositories_fixture(base):
                 (204, O, "O801", "main", None, 5001, "succeeded", -17.9, -17.8, -17),
                 (203, V, "v5009", "main", None, 5009, "failed", -16, -15.9, -15.5),
                 (206, V, "b802", "gitea-mq/batch/802", None, None, "succeeded", -14.8, -14.7, -14.5),
+                (207, V, "v5009", "main", None, 5009, "failed", -15.2, -15.2, -15),
+                (208, V, "v5009", "main", None, 5009, "succeeded", -15.1, -15.1, -15),
+                (209, V, "v5012", "main", 5012, None, "succeeded", 79, 79.1, 79.2),
             ],
         ),
         insert(
@@ -49,6 +54,8 @@ def two_repositories_fixture(base):
                 (201, O, "o5001", "checks.a", "failed", -19.5),
                 (204, O, "O801", "checks.a", "succeeded", -17),
                 (203, V, "v5009", "checks.a", "failed", -15.5),
+                (207, V, "v5009", "checks.t", "failed", -15),
+                (208, V, "v5009", "checks.t", "succeeded", -15),
             ],
         ),
         insert(
@@ -65,6 +72,9 @@ def two_repositories_fixture(base):
                 (5011, "enqueued PR", "n5011", None, None, -6 - 50 / 60),
                 (5011, "pr batched", None, 803, None, -6 - 49 / 60),
                 (5011, "pr dequeued", None, 803, "merged", -6),
+                (5012, "enqueued PR", "v5012", None, None, 79.5),
+                (5012, "pr batched", None, 804, None, 79.6),
+                (5012, "pr dequeued", None, 804, "merged", 80),
             ],
         ),
         insert(
@@ -79,6 +89,8 @@ def two_repositories_fixture(base):
                 (802, "batch landed", "V802", -14),
                 (803, "batch formed", None, -6 - 49 / 60),
                 (803, "batch landed", "N803", -6),
+                (804, "batch formed", None, 79.6),
+                (804, "batch landed", "V804", 80),
             ],
         ),
         insert(
@@ -115,6 +127,7 @@ TWO_REPOSITORIES_EXPECTED = {
         [
             [0, "checks.a", "vanixiets", "failed", 1, {"ny": -15.5}, "no", {"to": "ms"}],
             [0, "checks.a", "orbifold", "failed", 1, {"ny": -19.5}, "yes", {"to": "ms"}],
+            [0, "checks.t", "vanixiets", "failed", 1, {"ny": -15}, "yes", {"to": "ms"}],
         ],
     ),
     "lead-build-to-land/1": ((-24, 0), [[{"day": -1}, 2.0]]),
@@ -129,6 +142,8 @@ TWO_REPOSITORIES_EXPECTED = {
 # Hours in which only orbifold's 5001 merged: its deployment is unknown, not
 # missing.
 UNLINKED_HOURS = (-24, -16)
+# Hours in which only vanixiets' 5012 merged, which no server runs.
+UNDEPLOYED_HOURS = (78, 82)
 
 TWO_REPOSITORIES_MUTANTS = {
     "firstBuildByNumber": ("recent-changes/0", ' AND b."project" = p."project"', ""),
@@ -137,7 +152,8 @@ TWO_REPOSITORIES_MUTANTS = {
     "deployedByAnyMerge": ("recent-changes/0", '(l."project" = p."project" OR ', "(true OR "),
     "ownBatchLeftOut": ("recent-changes/0", ' OR l."batch" = p."batch"', ""),
     "unlinkedNotYet": ("recent-changes/0", "THEN 'not recorded' ELSE", "THEN 'not yet' ELSE"),
-    "checksOfBoth": ("failing-checks/0", 'PARTITION BY a."project", a."attr"', 'PARTITION BY a."attr"'),
+    "checksOfBoth": ("failing-checks/0", 'CAST(a."project" AS STRING) AS "project", last_value(', f"'{O}' AS \"project\", last_value("),
+    "checkTieToEarlierBuild": ("failing-checks/0", 'a."finished_at", a."build_id")', 'a."finished_at", a."build_id" DESC)'),
     "checkByName": ("failing-checks/0", ' AND m."project" = f."project"', ""),
     "leadByNumber": ("lead-build-to-land/1", ' AND b."project" = p."project"', ""),
     "enqueueByNumber": ("lead-enqueue-to-land/0", ' AND e."project" = p."project"', ""),

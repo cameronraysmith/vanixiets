@@ -24,6 +24,8 @@ plan *ARGS: init
 # Apply a saved terraform plan (reads terraform/tfplan)
 apply *ARGS: init
     {{ nix_cmd }} run .#terraform.terraform -- apply tfplan {{ ARGS }}
+    rm -f terraform/tfplan
+    @echo "Applied. Commit the encrypted state: terraform/terraform.tfstate and terraform/terraform.tfstate.backup"
 
 # Run terraform destroy
 destroy *ARGS: init

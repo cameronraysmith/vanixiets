@@ -1,5 +1,6 @@
 # The secrets file nixbot gives the effects of github:sciexp/orbifold: SSH keys
-# for the public repositories whose main those effects write.
+# for the public repositories whose main those effects write, and the key of the
+# bucket at Cloudflare R2 that holds the public static websites.
 # projection-deploy-key-ironstar signs all commits that go out, as sciexp-bot.
 # projection-push-key-<repository> only pushes, one for each, since GitHub takes
 # a deploy key for one repository only and refused one that is registered as a
@@ -22,7 +23,12 @@ let
   joined = {
     ironstar = pushKeyOf "ironstar";
     vanixiets = keyOf "vanixiets";
+    sites = sitesKey;
   };
+
+  # Typed by a person. It can read and write the objects of the bucket
+  # sciexp-public-sites, and reaches no other bucket and no setting.
+  sitesKey = "public-sites-bucket";
 
   # Entries that the effects ask for under another name than their file has.
   names.${keyOf "vanixiets"} = pushKeyOf "vanixiets";
@@ -121,7 +127,44 @@ in
               }' "$in/${keyOf repository}/secrets" > "$out/secrets"
             rm "$out/ssh.id_ed25519"
           '';
-        });
+        })
+        // {
+          ${sitesKey} = {
+            prompts =
+              lib.mapAttrs
+                (_: label: {
+                  description = ''
+                    ${label} of the R2 API token that may read and write objects in
+                    the bucket sciexp-public-sites, and nothing else.
+                  '';
+                  type = "hidden";
+                  persist = false;
+                  display = {
+                    group = "public websites";
+                    inherit label;
+                  };
+                })
+                {
+                  access-key-id = "Access Key ID";
+                  secret-access-key = "Secret Access Key";
+                };
+
+            files.secrets = secretsFile sitesKey;
+
+            runtimeInputs = [ pkgs.jq ];
+
+            script = ''
+              jq -en --rawfile id "$prompts/access-key-id" --rawfile key "$prompts/secret-access-key" '
+                def typed($length): sub("\\s+$"; "") | if test("^[0-9a-f]{\($length)}$") then . else error("not \($length) characters of 0-9 and a-f") end;
+                {
+                  "${sitesKey}": {
+                    condition: "isDefaultBranch",
+                    data: { accessKeyId: ($id | typed(32)), secretAccessKey: ($key | typed(64)) }
+                  }
+                }' > "$out/secrets"
+            '';
+          };
+        };
 
       # Forge-prefixed, unlike the allowlist entry in modules/nixos/nixbot.nix.
       services.nixbot.effects.perRepoSecretFiles."github:sciexp/orbifold" = "/run/${joiner}/secrets.json";
@@ -169,5 +212,15 @@ in
       class = "forge-token";
       mirrors = [ "vars:${keyOf repository}" ];
     })
+    // {
+      ${sitesKey} = {
+        origin = "issued";
+        place = "cloudflare";
+        procedure = "reissue-prompt";
+        class = "cloud-admin";
+        ends = "never";
+        overlap = true;
+      };
+    }
   );
 }

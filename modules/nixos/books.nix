@@ -28,6 +28,25 @@ in
     # The port for everything that magnetite serves behind cinnabar's Caddy.
     port = 8093;
     roots = "/nix/var/nix/gcroots/per-user/nixbot/github/sciexp/orbifold";
+    # pr-<number>/site-<name>, a link to the book as that request has it.
+    previews = "/nix/var/nix/gcroots/book-previews";
+    # What a browser may do with a page of a book, here and at a public address.
+    headers.X-Content-Type-Options = "nosniff";
+    headers.Referrer-Policy = "no-referrer";
+    # mdBook writes scripts and styles into its pages, hence 'unsafe-inline'.
+    # Nothing is fetched from another host.
+    headers.Content-Security-Policy = lib.concatStringsSep "; " [
+      "default-src 'none'"
+      "script-src 'self' 'unsafe-inline'"
+      "style-src 'self' 'unsafe-inline'"
+      "img-src 'self' data:"
+      "font-src 'self'"
+      "connect-src 'self'"
+      "frame-src 'self'"
+      "frame-ancestors 'self'"
+      "base-uri 'self'"
+      "form-action 'self'"
+    ];
   };
 
   flake.modules.nixos.books =
@@ -40,27 +59,18 @@ in
         }
       ];
       zone = lib.escapeRegex books.zone;
-      # mdBook writes scripts and styles into its pages, hence 'unsafe-inline'.
-      # Nothing is fetched from another host.
-      policy = lib.concatStringsSep "; " [
-        "default-src 'none'"
-        "script-src 'self' 'unsafe-inline'"
-        "style-src 'self' 'unsafe-inline'"
-        "img-src 'self' data:"
-        "font-src 'self'"
-        "connect-src 'self'"
-        "frame-src 'self'"
-        "frame-ancestors 'self'"
-        "base-uri 'self'"
-        "form-action 'self'"
-      ];
-      # The check that a host name stands for, empty for any other name.
+      gcroots = "/nix/var/nix/gcroots";
+      main = lib.removePrefix gcroots "${books.roots}/checks.x86_64-linux";
+      previews = lib.removePrefix gcroots books.previews;
+      # The link under gcroots that a host name stands for, for any other name none.
       checkOf = from: to: ''
         map ${from} ${to} {
-          default "";
-          "docs.${books.zone}" "site";
-          "portal.${books.zone}" "site-portal";
-          "~^docs\.(?<name>[a-z0-9-]+)\.${zone}$" "site-$name";
+          default "/.no-book";
+          "docs.${books.zone}" "${main}.site";
+          "portal.${books.zone}" "${main}.site-portal";
+          "~^docs\.(?<name>[a-z0-9-]+)\.${zone}$" "${main}.site-$name";
+          "~^docs\.pr-(?<pr>[0-9]+)\.orbifold\.${zone}$" "${previews}/pr-$pr/site";
+          "~^docs\.pr-(?<pr>[0-9]+)\.(?<name>[a-z0-9-]+)\.${zone}$" "${previews}/pr-$pr/site-$name";
         }
       '';
       cinnabarOnly = ''
@@ -88,7 +98,7 @@ in
           + ''
             map "$vanixiets_book $realpath_root" $vanixiets_within {
               default "/.no-book";
-              "~^(?<check>site[a-z0-9-]*) /nix/store/[a-z0-9]{32}-\k<check>$" "";
+              "~[./](?<check>site[a-z0-9-]*) /nix/store/[a-z0-9]{32}-\k<check>$" "";
             }
           '';
         virtualHosts.books = {
@@ -97,7 +107,7 @@ in
           extraConfig = cinnabarOnly;
           locations = {
             "/" = {
-              root = "${books.roots}/checks.x86_64-linux.$vanixiets_book";
+              root = "${gcroots}$vanixiets_book";
               # A link that leads to no build of that name gives a prefix that no
               # build has, so nothing is found there.
               tryFiles = "$vanixiets_within$uri $vanixiets_within\${uri}index.html =404";
@@ -112,21 +122,78 @@ in
                 if_modified_since off;
                 add_header Last-Modified "";
                 add_header Cache-Control no-store always;
-                add_header X-Content-Type-Options nosniff always;
-                add_header Referrer-Policy no-referrer always;
-                add_header Content-Security-Policy "${policy}" always;
+                ${lib.concatStrings (
+                  lib.mapAttrsToList (name: value: ''
+                    add_header ${name} "${value}" always;
+                  '') books.headers
+                )}
               '';
             };
             # Caddy's question, /known?domain=<host name>.
             "= /known" = {
-              root = books.roots;
-              tryFiles = "/checks.x86_64-linux.$vanixiets_asked_book/index.html =404";
+              root = "${gcroots}$vanixiets_asked_book";
+              tryFiles = "/index.html =404";
             };
           };
         };
       };
 
       networking.firewall.interfaces.${mesh.interface.nixos}.allowedTCPPorts = [ books.port ];
+    };
+
+  # nixbot keeps no link for the build of a pull request, but writes it down.
+  # So this sets one for each book of the last two weeks, under a directory
+  # and a form of name that main's books don't have.
+  # Beside nixbot, whose record of builds it reads.
+  flake.modules.nixos.book-previews =
+    { config, pkgs, ... }:
+    {
+      systemd.tmpfiles.settings.book-previews.${books.previews}.d = {
+        user = "nixbot";
+        group = "nixbot";
+        mode = "0755";
+      };
+      systemd.services.book-previews = {
+        description = "Link the books of pull requests for docs.pr-<number>.<name>.${books.zone}";
+        startAt = "minutely";
+        path = [ config.services.postgresql.package ];
+        serviceConfig = {
+          Type = "oneshot";
+          TimeoutStartSec = 60;
+          User = "nixbot";
+          PrivateNetwork = true;
+          ProtectSystem = "strict";
+          ReadWritePaths = [ books.previews ];
+        };
+        script = ''
+          cd ${books.previews}
+          list=$(psql -X -At -F ' ' -v ON_ERROR_STOP=1 -h /run/postgresql -d nixbot -f ${pkgs.writeText "books-of-requests.sql" ''
+            SELECT DISTINCT ON (build.pr_number, book.attr)
+              build.pr_number, split_part(book.attr, '.', 3), book.outputs->>'out'
+            FROM build_attributes book
+            JOIN builds build ON build.id = book.build_id
+            JOIN projects project ON project.id = build.project_id
+            WHERE project.owner = 'sciexp' AND project.name = 'orbifold'
+              AND build.pr_number IS NOT NULL
+              AND build.created_at > now() - interval '14 days'
+              AND book.attr ~ '^checks\.x86_64-linux\.site(-[a-z0-9-]+)?$'
+              AND book.status IN ('succeeded', 'skipped_local')
+            ORDER BY build.pr_number, book.attr, build.number DESC
+          ''})
+          kept=" "
+          while read -r number check path; do
+            # A book that nobody changed can lie in the cache alone.
+            [ -e "$path" ] || continue
+            mkdir -p "pr-$number"
+            ln -sfn "$path" "pr-$number/$check"
+            kept+="pr-$number/$check "
+          done <<<"$list"
+          for link in pr-*/*; do
+            [[ -L $link && $kept != *" $link "* ]] && rm "$link"
+          done
+          rmdir --ignore-fail-on-non-empty pr-* 2>/dev/null || true
+        '';
+      };
     };
 
   flake.modules.nixos.books-front =

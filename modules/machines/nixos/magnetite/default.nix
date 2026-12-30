@@ -76,6 +76,7 @@ in
         ironstar-stage-address
         totum-stage
         perses-server
+        book-previews
         books
         fleet-alert-server
         fleet-records
