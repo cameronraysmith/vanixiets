@@ -239,6 +239,17 @@
         proxied = false;
       };
 
+      # headscale on cinnabar, whose devices need it before they are in its
+      # network: open to everybody, and unproxied for its certificate.
+      resource.cloudflare_dns_record.headscale = {
+        zone_id = config.data.cloudflare_zone.scientistexperience "id";
+        name = "headscale.scientistexperience.net";
+        type = "A";
+        content = config.resource.hcloud_server.cinnabar "ipv4_address";
+        ttl = 1;
+        proxied = false;
+      };
+
       # A parked service has no record: the sso-gateway is off on magnetite.
       # Reviving it takes a CNAME (unproxied, so ACME issuance works) for the
       # name it is given then (modules/machines/nixos/magnetite/default.nix).
