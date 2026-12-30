@@ -53,6 +53,10 @@ in
           }
         ];
       };
+      directory = "${lib.fileset.toSource {
+        root = ./.;
+        fileset = ./headscale.nix;
+      }}";
       # pebble makes its root at each start, so clients get it at run time.
       trustsPebble = {
         systemd.services.tailscaled.environment.SSL_CERT_FILE = "/var/lib/pebble-root.pem";
@@ -67,7 +71,12 @@ in
           imports = [ inputs.clan-core.modules.nixosTest.clanTest ];
           hostPkgs = pkgs;
           node.pkgs = fleetPkgs;
-          defaults._module.args.clan-core = inputs.clan-core;
+          defaults = {
+            _module.args.clan-core = inputs.clan-core;
+            # The harness merges generated secrets into the directory, which
+            # evaluation would have to build; no node here has a secret.
+            clan.core.settings.directory = lib.mkForce directory;
+          };
           name = "headscale";
           requiredFeatures = {
             kvm = true;
@@ -77,10 +86,7 @@ in
           extraPythonPackages = lib.mkForce (_: [ ]);
 
           clan = {
-            directory = "${lib.fileset.toSource {
-              root = ./.;
-              fileset = ./headscale.nix;
-            }}";
+            inherit directory;
             test.useContainers = false;
             modules.headscale = config.flake.clan.modules.headscale;
             inventory = {
