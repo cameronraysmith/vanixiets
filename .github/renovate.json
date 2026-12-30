@@ -30,6 +30,7 @@
   "automergeStrategy": "rebase",
   "updateNotScheduled": false,
   "prConcurrentLimit": 0,
+  "prHourlyLimit": 4,
   "rebaseWhen": "conflicted",
   "customManagers": [
     {
@@ -346,7 +347,6 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional",
       "automerge": false,
       "allowedVersions": "/\\./",
-      "prHourlyLimit": 4,
       "postUpgradeTasks": {
         "commands": ["nix run .#realize-pin -- {{{depName}}} {{{newVersion}}}"],
         "fileFilters": [
