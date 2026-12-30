@@ -89,8 +89,7 @@
       "old": "age1ldx73kk4kvl3mycjdhngxrrv69wn7cvhreqwzl0gphuftnj5pulqaprgel",
       "anchor": true,
       "outside": [
-        "k3d-local, for local cluster runs: store the AGE-SECRET-KEY-PQ-1 line of {file} as a new item of your password manager",
-        "k3d-local, for the test-cluster workflow, which decrypts with it from then on: gh secret set SOPS_AGE_KEY --repo cameronraysmith/vanixiets < {file}"
+        "k3d-local, for local cluster runs: store the AGE-SECRET-KEY-PQ-1 line of {file} as a new item of your password manager"
       ],
       "registry": "modules/lib/secret-rotation/operator.nix"
     },
@@ -181,7 +180,7 @@
     ]
   },
   "afterwards": [
-    "Until this change is on main, a test-cluster workflow run after the GitHub secret is set, and a cloud session after the environment's setting is replaced, do not decrypt.",
+    "Until this change is on main, a cloud session after the environment's setting is replaced does not decrypt.",
     "An agent session then checks the result with no key: every file's readers against the readers before, `clan vars check` for each machine, and the checks sops-correspondence, secret-rotation-registry and secrets-encryption-integrity.",
     "Only then is the working copy squashed into the prepared change and published. This command does neither."
   ]
