@@ -229,7 +229,7 @@
             top=$PWD repo=$TMPDIR/repo
             git init -q "$repo"
             mkdir -p "$repo/modules/lib"
-            touch "$repo/modules/lib/_fleet-source.nix"
+            touch "$repo/modules/lib/fleet-convergence.nix"
             git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m first
             first=$(git -C "$repo" rev-parse HEAD)
             git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m second

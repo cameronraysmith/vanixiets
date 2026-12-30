@@ -142,7 +142,7 @@ class Scratch(unittest.TestCase):
         self.run_(["git", "clone", "-q", self.remote, self.upstream])
         self.upstream_commit(".gitleaks.toml", GITLEAKS_TOML, "base")
         self.upstream_commit("base.txt", "base\n", "base")
-        self.upstream_commit("modules/lib/_fleet-source.nix", "", "base")
+        self.upstream_commit("modules/lib/fleet-convergence.nix", "", "base")
         self.work = self.root / "work"
         self.run_(["jj", "git", "clone", "--colocate", self.remote, self.work], cwd=self.root)
         self.change = self.new_change("main@origin", "feat(x): add x\n\nThe body is\nwrapped.\n", "x.txt", "x\n")
@@ -406,7 +406,7 @@ class Publish(Scratch):
     def test_refuses_in_a_directory_of_another_repository(self):
         inside = self.work / "platform" / "vanixiets"
         (inside / "modules" / "lib").mkdir(parents=True)
-        (inside / "modules" / "lib" / "_fleet-source.nix").touch()
+        (inside / "modules" / "lib" / "fleet-convergence.nix").touch()
         before = self.remote_refs()
         for command, *args in (["publish", self.change, "feature", "feat(x): add x"], ["rebuild-join", self.change]):
             result = self.run_([sys.executable, HERE / "publish.py", command, *args], cwd=inside, check=False)

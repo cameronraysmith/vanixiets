@@ -175,7 +175,7 @@
             seed="$TMPDIR/seed"
             git init --quiet -b main "$seed"
             mkdir -p "$seed/packages/docs/src" "$seed/packages/worker" "$seed/modules/lib" "$seed/modules/apps/release"
-            touch "$seed/modules/lib/_fleet-source.nix"
+            touch "$seed/modules/lib/fleet-convergence.nix"
             cp ${../../packages/docs/package.json} "$seed/packages/docs/package.json"
             cp ${../apps/release/own-repository-only.cjs} "$seed/modules/apps/release/own-repository-only.cjs"
             echo '{"name": "@vanixiets/worker", "private": true}' > "$seed/packages/worker/package.json"
@@ -292,7 +292,7 @@
               scratch="$(mktemp -d "$TMPDIR/list.XXXXXX")"
               git init --quiet -b main "$scratch"
               mkdir -p "$scratch/packages" "$scratch/modules/lib"
-              touch "$scratch/modules/lib/_fleet-source.nix"
+              touch "$scratch/modules/lib/fleet-convergence.nix"
               for spec in "$@"; do
                 mkdir -p "$scratch/packages/''${spec%%=*}"
                 printf '%s\n' "''${spec#*=}" > "$scratch/packages/''${spec%%=*}/package.json"
@@ -326,7 +326,7 @@
             inside="$holder/platform/vanixiets"
             guard=modules/apps/release/own-repository-only.cjs
             mkdir -p "$inside/packages/docs" "$inside/packages/evidence-worker" "$inside/modules/lib" "$inside/modules/apps/release"
-            touch "$inside/modules/lib/_fleet-source.nix"
+            touch "$inside/modules/lib/fleet-convergence.nix"
             cp ${../../package.json} "$inside/package.json"
             cp ${../../packages/docs/package.json} "$inside/packages/docs/package.json"
             cp ${../../packages/evidence-worker/package.json} "$inside/packages/evidence-worker/package.json"

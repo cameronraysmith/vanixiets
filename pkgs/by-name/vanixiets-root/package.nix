@@ -22,8 +22,8 @@
     finalAttrs: old: {
       passthru = (old.passthru or { }) // {
         tests.directories =
-          lib.throwIfNot (builtins.pathExists ../../../modules/lib/_fleet-source.nix)
-            "vanixiets-root finds a checkout by modules/lib/_fleet-source.nix, which is gone; name another file in vanixiets-root.sh"
+          lib.throwIfNot (builtins.pathExists ../../../modules/lib/fleet-convergence.nix)
+            "vanixiets-root finds a checkout by modules/lib/fleet-convergence.nix, which is gone; name another file in vanixiets-root.sh"
             runCommand
             "vanixiets-root-directories"
             {
@@ -38,7 +38,7 @@
               }
               export HOME=$PWD
               here=$(pwd -P)
-              mark() { mkdir -p "$1/modules/lib" "$1/deep/er" && touch "$1/modules/lib/_fleet-source.nix"; }
+              mark() { mkdir -p "$1/modules/lib" "$1/deep/er" && touch "$1/modules/lib/fleet-convergence.nix"; }
 
               git init -q alone && mark alone
               is "at the repository's top" "$(cd alone && vanixiets-root)" "$here/alone"
