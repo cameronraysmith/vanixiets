@@ -8,9 +8,9 @@ sidebar:
 This reference lists what CI runs for vanixiets and how to run the equivalent locally.
 [nixbot](https://github.com/Mic92/nixbot) on magnetite builds vanixiets's checks in `sciexp/orbifold`, under names that begin with `vanixiets-`.
 The public repository is written from there.
-nixbot builds nothing in the public repository and runs none of its effects, because its project for it is disabled (`flake.lib.nixbotProjects`).
-None of the effects is enabled in `modules/effects/vanixiets/effects.nix` either.
-The contexts and effects below are described as they are while the project and the effects are enabled.
+nixbot builds the same checks there under their own names, for each publication and each pull request.
+None of the effects is enabled in `modules/effects/vanixiets/effects.nix`, so none runs and no `nixbot/effects` is reported.
+The effects below are described as they are while they are enabled.
 The repository has no GitHub Actions workflows; what nixbot does not run is under [Run by hand](#run-by-hand).
 See [CI/CD Setup](/about/contributing/ci-cd-setup/) for the gating and secrets model.
 
@@ -21,7 +21,7 @@ pull request / gitea-mq batch
 ├── nixbot/nix-eval       evaluate `checks` of x86_64-linux     (required)
 │                         and aarch64-darwin
 ├── nixbot/nix-build      build the same checks                 (required)
-├── nixbot/effects        build each effect's dependencies,     (required)
+├── nixbot/effects        build each effect's dependencies,     (where the flake has effects)
 │                         including the rehearsal checks
 ├── docs-preview          check run from the docs effect's       (informational)
 │                         pull request trigger; details link
@@ -278,7 +278,7 @@ Run one now with `nbo schedule run flake-update flake-update -f` or `nbo schedul
 Renovate runs on magnetite every hour at 17 minutes past, as the GitHub App `sciexp-renovate`.
 It serves `sciexp/ironstar`, and not this repository yet: `.github/renovate.json` switches it off here.
 It opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
-The flake inputs that track a branch are left to the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update), which do not run either while nixbot's project for the public repository is disabled.
+The flake inputs that track a branch are left to the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update), which are switched off.
 
 Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request a week for those a person raises, and for each other package one on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
 The others open at any hour of any day once the release is three days old, at most 4 per hour, with no limit on how many are open.

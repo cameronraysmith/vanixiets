@@ -38,12 +38,15 @@ Every start of the service switches the projects that `flake.lib.nixbotProjects`
 
 - `sciexp/ironstar` is on, because a merge queue lands pull requests in that public repository and asks for nixbot's checks.
 - `sciexp/kinestar` and `sciexp/totum` are on. Each is a private copy of a part of `sciexp/orbifold`, built to show that the part stands alone. What nixbot builds for them goes to the cache that anyone can read; their pages and logs stay private.
-- `cameronraysmith/vanixiets`, also as `sciexp/vanixiets`, is off: it is written from `sciexp/orbifold`, whose builds cover it. It stays listed because nixbot deletes a disabled project it no longer finds, with its builds and logs.
+- `cameronraysmith/vanixiets`, also as `sciexp/vanixiets`, is on, so that the pull requests opened in the public repository are checked there. Its checks are the same derivations as in `sciexp/orbifold`, from which it is written, so a publication costs an evaluation and no build.
+
+nixbot deletes a project that it no longer finds while it is off, with its builds and logs, so every project stays on the list.
 
 ## Verdicts and the merge queue
 
 nixbot's `statusContextPrefix` is its own default, `nixbot`, so it posts `nixbot/nix-eval`, `nixbot/nix-build` and `nixbot/effects`.
-Those three contexts are what the forge ruleset and [gitea-mq](https://github.com/Mic92/gitea-mq) require before a pull request lands (`modules/nixos/gitea-mq.nix`).
+The ruleset of a public repository names the first two, and [gitea-mq](https://github.com/Mic92/gitea-mq) requires what the ruleset names before a pull request lands.
+For `sciexp/orbifold`, whose plan at GitHub has no rulesets, it requires its own list, with `nixbot/effects` among them (`modules/nixos/gitea-mq.nix`).
 
 ## Ports, state and capacity
 

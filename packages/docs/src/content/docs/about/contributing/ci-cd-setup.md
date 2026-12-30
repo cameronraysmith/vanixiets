@@ -9,8 +9,9 @@ vanixiets builds on [nixbot](https://github.com/Mic92/nixbot) running on magneti
 The repository has no GitHub Actions workflows.
 
 nixbot builds vanixiets's checks in `sciexp/orbifold`, from which the public repository is written.
-In the public repository it builds nothing and runs no effect, because its project for it is disabled (`flake.lib.nixbotProjects`).
-What this page says of nixbot's builds and effects describes them while that project is enabled.
+It builds the same checks in the public repository, for each publication and for each pull request there (`flake.lib.nixbotProjects`).
+It runs no effect there: none is enabled in `modules/effects/vanixiets/effects.nix`, and magnetite's nixbot refuses an effect of a repository without a secrets file, which this one has not.
+What this page says of effects holds once they are enabled.
 
 ## The rule: secrets are only held by code from main
 
@@ -47,11 +48,12 @@ The darwin checks, the `darwin-<host>` machine checks included, are required lik
 A failed darwin attribute fails the build, and so does a darwin attribute no Mac could build, so with stibnite asleep or unreachable nothing lands.
 In an emergency, `attribute = "checks.x86_64-linux"` in `nixbot.toml` restricts nixbot to the Linux checks from the first commit that carries it, with no deploy.
 
-For each onPush effect gated off on that ref, nixbot builds the effect's dependencies as a check and still posts the `nixbot/effects` status.
-A required `nixbot/effects` context is therefore satisfied without running anything that reads a secret.
+For each enabled onPush effect gated off on that ref, nixbot builds the effect's dependencies as a check and still posts the `nixbot/effects` status.
+Where that context is required, it is therefore satisfied without running anything that reads a secret.
 
-The required contexts are `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`.
-Two active default-branch rulesets gate it: ours requires `nixbot/nix-eval`, `nixbot/nix-build`, and `nixbot/effects`; the App's requires `gitea-mq`, which it posts only after enqueue.
+The required contexts in the public repository are `nixbot/nix-eval` and `nixbot/nix-build`.
+`nixbot/effects` is not among them, because nixbot reports it only for a flake that has effects; `sciexp/orbifold` has some and requires it.
+Two active default-branch rulesets gate it: ours requires those two; the App's requires `gitea-mq`, which it posts only after enqueue.
 `checks.x86_64-linux.nixbot-wiring` keeps them required (`modules/checks/README.md` §Gated checks that need no runtime host).
 
 A commit whose effect definitions do not evaluate gets a failed `nixbot/effects`; the error is on the build's page in nixbot.
@@ -144,8 +146,10 @@ Read the commit, and bring it into `sciexp/orbifold`, the repository that vanixi
 
 ## Landing
 
-A change to vanixiets is made in `sciexp/orbifold`, below `platform/vanixiets`, and proposed there with `just commits propose`.
-The public repository is written from there, and the queue lands no pull request opened in it.
+A person changes vanixiets in `sciexp/orbifold`, below `platform/vanixiets`, and proposes the change there with `just commits propose`.
+The public repository is written from there.
+Renovate opens its pull requests in the public repository, and the merge queue lands them there.
+`just member sync vanixiets` then brings them back into `sciexp/orbifold`; until that has landed, no commit made there is published.
 
 In a repository that the queue serves, a change reaches `main` through a pull request and the merge queue, gitea-mq:
 
@@ -166,7 +170,7 @@ An approval on GitHub does not land anything.
 Mergify lands nothing either: `.github/mergify.yml` only assigns each pull request to its author and approves the owner's own when they carry the label `author-approved`.
 
 gitea-mq tests batches of queued pull requests and lands a batch by fast-forwarding `main` to the exact tested commit.
-Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, which serves `sciexp/orbifold` alone, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
+Landing runs through gitea-mq at https://mq.scientistexperience.net, App id 4875422, which serves `sciexp/orbifold`, `sciexp/ironstar` and `sciexp/vanixiets`, with `batchMax = 20` and `skipQueueIfUpToDate = true` (`modules/nixos/gitea-mq.nix`).
 That page answers only devices in the fleet's private tincr network, so the link of the `gitea-mq` check on a pull request shows everybody else a refusal; the check's own text on GitHub gives the state of the queue entry.
 A Mac or NixOS host gets the refusal too until its next activation after the page became private, which gives it the page's private address, and a phone gets it whenever it is not connected to that network.
 From outside, the server accepts only GitHub's deliveries, `POST /webhook/github`, whose signature gitea-mq checks (`modules/lib/web-services.nix`).

@@ -33,7 +33,7 @@
         ironstar-forgotten = without "'${ironstar}'" "'0'";
         kinestar-off = without "('${kinestar}', true)" "('${kinestar}', false)";
         totum-off = without "('${totum}', true)" "('${totum}', false)";
-        vanixiets-built = without "('${vanixiets}', false)" "('${vanixiets}', true)";
+        vanixiets-off = without "('${vanixiets}', true)" "('${vanixiets}', false)";
         every-project = without "AND forge_repo_id = held.id" "";
         any-forge = without "forge = 'github' AND " "";
         new-database = without "\\if :migrated" "\\if true";
@@ -56,14 +56,14 @@
               rows = ''
                 INSERT INTO projects (forge, forge_repo_id, owner, name, url, default_branch, enabled) VALUES
                 ('github', '${ironstar}', 'o', 'ironstar', 'u', 'main', false),
-                ('github', '${vanixiets}', 'o', 'vanixiets', 'u', 'main', true),
+                ('github', '${vanixiets}', 'o', 'vanixiets', 'u', 'main', false),
                 ('github', '${kinestar}', 'o', 'kinestar', 'u', 'main', false),
                 ('github', '${totum}', 'o', 'totum', 'u', 'main', false),
                 ('github', '3', 'o', 'on', 'u', 'main', true),
                 ('github', '4', 'o', 'off', 'u', 'main', false),
                 ('gitea', '${ironstar}', 'o', 'elsewhere', 'u', 'main', false);
               '';
-              expected = "elsewhere=false ironstar=true kinestar=true off=false on=true totum=true vanixiets=false";
+              expected = "elsewhere=false ironstar=true kinestar=true off=false on=true totum=true vanixiets=true";
               passAsFile = [ "rows" ];
               postgresqlTestUserOptions = "LOGIN SUPERUSER";
             }
