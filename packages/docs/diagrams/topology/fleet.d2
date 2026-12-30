@@ -12,6 +12,7 @@ darwin: "darwin hosts" {
     r_nix_builders_builder: "nix-builders/builder"
     r_omnigraph_access_client: "omnigraph-access/client"
     r_otel_collector_agent: "otel-collector/agent"
+    r_tailnet_peer: "tailnet/peer"
     r_user_cameron_default: "user-cameron/default"
     r_vanixiets_peer: "vanixiets/peer"
   }
@@ -24,6 +25,7 @@ darwin: "darwin hosts" {
     r_nix_builders_builder: "nix-builders/builder"
     r_omnigraph_access_client: "omnigraph-access/client"
     r_otel_collector_agent: "otel-collector/agent"
+    r_tailnet_peer: "tailnet/peer"
     r_user_cameron_default: "user-cameron/default"
     r_vanixiets_peer: "vanixiets/peer"
   }
@@ -34,6 +36,7 @@ darwin: "darwin hosts" {
     r_omnigent_host: "omnigent/host"
     r_omnigraph_access_client: "omnigraph-access/client"
     r_otel_collector_agent: "otel-collector/agent"
+    r_tailnet_peer: "tailnet/peer"
     r_user_crs58_default: "user-crs58/default"
     r_vanixiets_peer: "vanixiets/peer"
   }
@@ -46,10 +49,15 @@ nixos: "NixOS hosts" {
     r_otel_collector_agent: "otel-collector/agent"
     r_sshd_client: "sshd/client"
     r_sshd_server: "sshd/server"
+    r_tailnet_peer: "tailnet/peer"
+    r_tailnet_server: "tailnet/server"
     r_tor_server: "tor/server"
     r_user_cameron_default: "user-cameron/default"
     r_vanixiets_peer: "vanixiets/peer"
     r_zerotier_controller: "zerotier/controller"
+    s_headscale: "headscale\\nheadscale.scientistexperience.net\\nport 443\\nudp 3478" {
+      style.fill: "#FFF4D6"
+    }
     s_matrix: "matrix" {
       style.fill: "#FFF4D6"
     }
@@ -89,6 +97,7 @@ nixos: "NixOS hosts" {
     r_otel_collector_ingress: "otel-collector/ingress"
     r_sshd_client: "sshd/client"
     r_sshd_server: "sshd/server"
+    r_tailnet_peer: "tailnet/peer"
     r_tor_server: "tor/server"
     r_user_cameron_default: "user-cameron/default"
     r_vanixiets_peer: "vanixiets/peer"
@@ -155,6 +164,7 @@ nixos: "NixOS hosts" {
     r_otel_collector_agent: "otel-collector/agent"
     r_sshd_client: "sshd/client"
     r_sshd_server: "sshd/server"
+    r_tailnet_peer: "tailnet/peer"
     r_tor_server: "tor/server"
     r_user_cameron_default: "user-cameron/default"
     r_vanixiets_peer: "vanixiets/peer"

@@ -67,6 +67,7 @@ nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.mglru-off                    # Pyrite, kvm
 nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.headscale                    # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.tincr-mesh-partition         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-deployer               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.cluster-from-git             # Pyrite, kvm
@@ -509,3 +510,21 @@ Run it before merging a change to `nixos/mglru-off.nix` or a new kernel series f
 What it establishes: the header of `modules/vm-tests/tincr-mesh.nix`.
 Its script ran 47.85 s and 55.96 s on Pyrite on 2026-12-02, most of it the boot, and 267.74 and 269.94 s on 2026-11-18, before it asked tincd to retry once the gateways route.
 `checks.x86_64-linux.tincr-invitation-hooks` runs the invitation hooks cinnabar installs and compares the address each grants with `flake.lib.mesh.addressOf`.
+
+### `headscale`
+
+`headscale`, a medium test on Pyrite (`kvm`), runs the clan `headscale` service on four QEMU VMs: cinnabar, pyrite, a client in the place of a phone, and a small ACME server.
+It establishes that:
+- headscale obtains its certificate on TCP 443 without `CAP_CHOWN`, and only 443 and UDP 3478 answer from outside;
+- its user cannot read caddy's root key, and its unit cannot reach a loopback service or a mesh address;
+- a machine that asks to join is no member, and a registration under the wrong name is undone;
+- hosts find each other, and a port open on every interface of a host does not answer over the tailnet;
+- a client cannot take the server's tag;
+- a phone opens ntfy and Matrix by both names, directly and through the relay, and no other site or port of cinnabar;
+- the same names open over the mesh;
+- members stay members when headscale restarts and when cinnabar reboots, and what stood on cinnabar's loopback interface is still there;
+- a policy that allows everything does not open a host, with iptables on cinnabar and nftables on pyrite.
+
+It does not establish anything about Let's Encrypt, the public DNS record, a path through NAT, macOS and its `ShieldsUp`, a real phone, or tincr beside it.
+Its script ran 132.33 s on Pyrite on 2026-12-30.
+Run it before merging a change to `clan/services/headscale/`, and before a release that brings a new headscale or tailscale.

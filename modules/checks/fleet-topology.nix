@@ -33,7 +33,8 @@
         }) files
       );
       unpublished = lib.subtractLists self.lib.publishedServices.cinnabar (
-        map (s: s.name) self.lib.topologyFacts.cinnabar.services
+        # A service with a public name is not one of the fleet's private names.
+        map (s: s.name) (lib.filter (s: s.hostnames == [ ]) self.lib.topologyFacts.cinnabar.services)
       );
     in
     {
