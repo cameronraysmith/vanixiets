@@ -11,8 +11,8 @@
 # holds its rules in modules/lib/renovate-rules.json.
 #
 # One run can serve both, since one installation's token opens every repository
-# that the App is installed on there. vanixiets joins `repositories` below when
-# it lies at sciexp and the App is installed on it too.
+# that the App is installed on there. Another one joins with a line in
+# modules/lib/renovate-settings.nix, once the App is installed on it too.
 #
 # Credential generator catalog:
 #   - renovate-github-app-secret-key/key.pem: manual `clan vars set` (GitHub App PEM)
@@ -153,14 +153,13 @@ in
         settings = {
           platform = "github";
           gitUrl = "ssh";
-          repositories = [ "sciexp/ironstar" ];
           autodiscover = false;
           onboarding = false;
           requireConfig = "required";
           binarySource = "global";
           repositoryCache = "enabled";
           prCommitsPerRunLimit = 4;
-          inherit (renovateSettings) allowedCommands;
+          inherit (renovateSettings) allowedCommands repositories;
         };
       };
 
