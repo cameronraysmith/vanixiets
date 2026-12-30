@@ -596,13 +596,13 @@ def test_episodes():
         "store out": (
             agents,
             [(0, True, False), (5, True, False), (15, True, False), (16, True, False)],
-            [(15, "firing", "The store has not answered since 12:05 UTC, so the agents were not told of them:|Quiet magnetite: 1")],
+            [(15, "firing", "The store has not answered since 8:05 AM ET, so the agents were not told of them:|Quiet magnetite: 1")],
             [(0, "fired", 0, None), (15, "told", 0, 15)],
         ),
         "store out and back": (
             agents,
             [(0, True, False), (5, True, False), (15, True, False), (16, True, False)],
-            [(15, "firing", "The store did not answer from 12:05 UTC to 12:15 UTC, so the agents were not told of them:|Quiet magnetite: 1")],
+            [(15, "firing", "The store did not answer from 8:05 AM ET to 8:15 AM ET, so the agents were not told of them:|Quiet magnetite: 1")],
             [(0, "fired", 0, None), (15, "told", 0, 15)],
         ),
         "six times": (
@@ -611,7 +611,7 @@ def test_episodes():
         ),
         "seven times": (
             {**agents, "tellPersonAfter": 86400}, flap(7) + [(280, False, False)],
-            [(240, "firing", told_after("It has begun 7 times since 12:00 UTC.")), (280, "resolved", ended)],
+            [(240, "firing", told_after("It has begun 7 times since 8:00 AM ET.")), (280, "resolved", ended)],
             None,
         ),
         "disk filling": (

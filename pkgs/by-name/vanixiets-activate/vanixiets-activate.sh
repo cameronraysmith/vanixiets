@@ -20,15 +20,16 @@
 # holds this one in a folder has other commit ids. What that main does not
 # hold (a changed working copy, an unmerged or unpublished commit) keeps its
 # hold for 24 hours, at the newest commit of that main it contains.
-# VANIXIETS_ACTIVATE_BREW, VANIXIETS_ACTIVATE_NIXOS_MARKER,
-# VANIXIETS_ACTIVATE_APPEND and VANIXIETS_ACTIVATE_RECORD override the paths of
-# Homebrew, the NixOS marker, deploy-record-append and the deploy record for
-# the package's checks.
+# A Mac without deploy-record-append is activated without that hold, and the
+# program says so.
+# The package sets every VANIXIETS_ACTIVATE_ variable read here, so a caller
+# cannot change one: otherwise a path that does not exist would switch the
+# record off.
 
-brew="${VANIXIETS_ACTIVATE_BREW:-/opt/homebrew/bin/brew}"
-nixos_marker="${VANIXIETS_ACTIVATE_NIXOS_MARKER:-/etc/NIXOS}"
-append="${VANIXIETS_ACTIVATE_APPEND:-/run/current-system/sw/bin/deploy-record-append}"
-record="${VANIXIETS_ACTIVATE_RECORD:-/var/log/deploy-record.jsonl}"
+brew="$VANIXIETS_ACTIVATE_BREW"
+nixos_marker="$VANIXIETS_ACTIVATE_NIXOS_MARKER"
+append="$VANIXIETS_ACTIVATE_APPEND"
+record="$VANIXIETS_ACTIVATE_RECORD"
 # The session of these holds. A hold of the session `hand` keeps every other
 # deploy away while it stands, which one that outlasts its activation must not.
 session=activate
@@ -191,19 +192,23 @@ cleanup() {
 trap cleanup EXIT
 
 # records <app> <target> <flags>: whether this run activates the Mac it runs on
-# and that Mac has a deploy record to write.
+# and that Mac has a deploy record to write. Says so when only the record is
+# missing.
 records() {
   local app="$1" target="$2" host flag
   shift 2
-  [ "$app" = darwin ] && [ -x "$append" ] && [ "$(uname -s)" = Darwin ] || return 1
+  [ "$app" = darwin ] && [ "$(uname -s)" = Darwin ] || return 1
   host="$(uname -n)"
   [ "${host%%.*}" = "$target" ] || return 1
   for flag in "$@"; do
     case "$flag" in
       --dry | -n) return 1 ;;
-      --) return 0 ;;
+      --) break ;;
     esac
   done
+  [ ! -x "$append" ] || return 0
+  echo "vanixiets-activate: $target has no deploy record yet, so nothing notes which commit it runs" >&2
+  return 1
 }
 
 # source_commit <repository> <directory> <commit>: the source's main as

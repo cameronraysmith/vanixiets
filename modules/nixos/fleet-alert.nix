@@ -41,10 +41,10 @@
 #   TimeoutStartSec, and the next one goes on from the state on disk. That
 #   fails the unit only once no run has ended by itself for boundQuietSec.
 #
-# A rule's window is evaluated under TZ=<window zone> with the
-# tz database at TZDIR, for that rule only; the host's time zone is not
-# used. FLEET_ALERT_NOW, set only by checks.x86_64-linux.fleet-alert,
-# replaces the clock.
+# A rule's window is evaluated under TZ=<window zone> with the tz database at
+# TZDIR, for that rule only, and the times in the posts are New York's; the
+# host's time zone is not used. FLEET_ALERT_NOW, set only by
+# checks.x86_64-linux.fleet-alert, replaces the clock.
 #
 # Site-neutral and free of clan vars, as modules/nixos/greptimedb.nix is:
 # the host sets tokenFile and regulatorPasswordFile. The rules come from
@@ -151,6 +151,8 @@ let
         credentials=''${CREDENTIALS_DIRECTORY:?CREDENTIALS_DIRECTORY is unset}
         now=''${FLEET_ALERT_NOW:-$(date +%s)}
         export TZDIR=${pkgs.tzdata}/share/zoneinfo
+        # The clock of the texts in transition.jq and nix-store-full.jq.
+        export TZ=America/New_York
         jqlib=${jqLib pkgs transition}
 
         setting() {
@@ -769,6 +771,9 @@ let
         state_file=$(jq -er .stateFile "$config")
         now="''${FLEET_ALERT_NOW:-$(date +%s)}"
         jqlib=${jqLib pkgs transition}
+        # transition.jq writes its times under this zone.
+        export TZDIR=${pkgs.tzdata}/share/zoneinfo
+        export TZ=America/New_York
 
         # R9.4 (ADR-009): an anonymous publish to the heartbeat topic must be
         # refused with 403 (binwiederhier/ntfy@v2.28.0

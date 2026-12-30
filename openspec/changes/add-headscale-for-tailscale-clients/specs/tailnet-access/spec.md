@@ -83,21 +83,35 @@ Traffic from a tailnet member host to any overlay member's overlay address SHALL
 - **WHEN** pyrite opens `https://ntfy.vanixiets.internal` while both networks are up
 - **THEN** the connection travels over the overlay network
 
-### Requirement: A tailnet member host accepts no tailnet connection beyond echo requests
+### Requirement: A tailnet member host answers only echo requests and remote logins to a server
 
-A tailnet member host SHALL refuse every connection arriving over the tailnet, whatever the tailnet policy admits, except that a NixOS host answers echo requests and the tailnet server serves the admitted services to tailnet devices.
+A tailnet member host SHALL refuse every connection arriving over the tailnet, whatever the tailnet policy admits, with three exceptions:
+
+- a NixOS host answers echo requests;
+- cinnabar, magnetite and pyrite answer remote logins;
+- the tailnet server serves the admitted services to tailnet devices.
 
 **Reason**: the control server that hands out the tailnet policy answers the internet, so a host does not rely on it.
 
 #### Scenario: A remote login is tried over the tailnet
 
-- **WHEN** one tailnet member host opens a remote-login connection to another over the tailnet
+- **WHEN** a tailnet member host opens a remote-login connection to pyrite over the tailnet
+- **THEN** pyrite's sshd answers and asks for a login key
+
+#### Scenario: A remote login to a Mac is tried over the tailnet
+
+- **WHEN** a tailnet member host opens a remote-login connection to stibnite over the tailnet
+- **THEN** no connection is made
+
+#### Scenario: A device tries a remote login
+
+- **WHEN** a registered phone opens a remote-login connection to pyrite over the tailnet
 - **THEN** no connection is made
 
 #### Scenario: The tailnet policy admits everything
 
 - **WHEN** the control server hands out a policy that admits every connection
-- **THEN** a remote-login connection to a tailnet member host over the tailnet is still not made
+- **THEN** no port of a tailnet member host answers but remote login on cinnabar, magnetite and pyrite
 
 ### Requirement: The overlay network does not depend on the tailnet
 

@@ -2,8 +2,10 @@
 # picks the app and target the old activation recipes did, and passes nh flags
 # through unchanged. The package is built with stub `nix` and `git` (both log
 # their arguments) and stub `uname` (answers from STUB_UNAME_S and
-# STUB_UNAME_N); Homebrew and the NixOS marker are fixture paths through
-# VANIXIETS_ACTIVATE_BREW and VANIXIETS_ACTIVATE_NIXOS_MARKER.
+# STUB_UNAME_N), and with fixture paths for Homebrew and the NixOS marker,
+# relative to the folder it runs in. A case varies the files there. Every case
+# runs with the variables of these paths set to a file that does not exist,
+# which the package must not heed.
 # Cases:
 # - auto on Darwin (short hostname, Homebrew update first, the NixOS marker
 #   ignored);
@@ -48,6 +50,10 @@
         nix = stubNix;
         git = stubGit;
         coreutils = stubUname;
+        brewPath = "./brew";
+        nixosMarkerPath = "./NIXOS";
+        appendPath = "./absent";
+        recordPath = "./absent";
       };
       # The app the program runs: nix --accept-flake-config run <dir>#<app>
       # -- <target> <dir> <flags>.
@@ -80,6 +86,31 @@
         inherit vanixiets-root comin-idle-wait;
         nix = appNix;
         activationFloors = floors;
+        brewPath = "../brew";
+        nixosMarkerPath = "../absent";
+        appendPath = "../absent";
+        recordPath = "../absent";
+      };
+      # The commands the record check writes when it runs, whose folder is $t/bin.
+      forward = pkgs.symlinkJoin {
+        name = "forward";
+        paths = map (name: pkgs.writeShellScriptBin name ''exec "$t/bin/${name}" "$@"'') [
+          "nix"
+          "uname"
+          "comin-idle-wait"
+        ];
+      };
+      # Its fixture paths are relative to the flake's folder in that check.
+      activateRecord = pkgs.callPackage ../../pkgs/by-name/vanixiets-activate/package.nix {
+        inherit vanixiets-root;
+        nix = forward;
+        coreutils = forward;
+        comin-idle-wait = forward;
+        source.address = "https://source.invalid/main";
+        brewPath = "../../../none";
+        nixosMarkerPath = "../../../none";
+        appendPath = "../../../append";
+        recordPath = "../../../record";
       };
     in
     lib.optionalAttrs (system == "x86_64-linux") {
@@ -110,9 +141,7 @@
             echo "brew \$*" >> $STUB_LOG
             EOF
             chmod +x brew
-            : > NIXOS
-            export VANIXIETS_ACTIVATE_BREW=$TMPDIR/brew
-            export VANIXIETS_ACTIVATE_NIXOS_MARKER=$TMPDIR/absent
+            export VANIXIETS_ACTIVATE_BREW=$TMPDIR/absent VANIXIETS_ACTIVATE_NIXOS_MARKER=$TMPDIR/absent
             export USER=raquel
 
             # expect <name> <expected log> -- <args>
@@ -138,19 +167,23 @@
               echo "case $name: refused"
             }
 
-            export STUB_UNAME_S=Darwin STUB_UNAME_N=stibnite.local VANIXIETS_ACTIVATE_NIXOS_MARKER=$TMPDIR/NIXOS
+            : > NIXOS
+            export STUB_UNAME_S=Darwin STUB_UNAME_N=stibnite.local
             expect auto-darwin "brew update
             nix --accept-flake-config run .#darwin -- stibnite . --dry --verbose" -- auto --dry --verbose
 
-            export STUB_UNAME_S=Darwin STUB_UNAME_N=blackphos VANIXIETS_ACTIVATE_NIXOS_MARKER=$TMPDIR/absent
-            VANIXIETS_ACTIVATE_BREW=$TMPDIR/absent
+            rm NIXOS
+            mv brew no-brew
+            export STUB_UNAME_S=Darwin STUB_UNAME_N=blackphos
             expect auto-darwin-no-homebrew "nix --accept-flake-config run .#darwin -- blackphos ." -- auto
-            VANIXIETS_ACTIVATE_BREW=$TMPDIR/brew
+            mv no-brew brew
 
-            export STUB_UNAME_S=Linux STUB_UNAME_N=magnetite VANIXIETS_ACTIVATE_NIXOS_MARKER=$TMPDIR/NIXOS
+            : > NIXOS
+            export STUB_UNAME_S=Linux STUB_UNAME_N=magnetite
             expect auto-nixos "nix --accept-flake-config run .#os -- magnetite . --ask" -- auto --ask
 
-            export STUB_UNAME_S=Linux STUB_UNAME_N=box.example VANIXIETS_ACTIVATE_NIXOS_MARKER=$TMPDIR/absent
+            rm NIXOS
+            export STUB_UNAME_S=Linux STUB_UNAME_N=box.example
             expect auto-home "nix --accept-flake-config run .#home -- raquel . --dry" -- auto --dry
 
             expect darwin "brew update
@@ -182,7 +215,7 @@
           }
           ''
             PYTHONPATH=${fleet-converge-gate.modules} bash ${./vanixiets-activate/record.sh} \
-              ${source} ${../../pkgs/by-name/fleet-converge-gate/fleet_converge_gate.py}
+              ${source} ${../../pkgs/by-name/fleet-converge-gate/fleet_converge_gate.py} ${lib.getExe activateRecord}
             touch $out
           '';
       # checks.x86_64-linux.vanixiets-activate-rev: --main and --rev against real
@@ -225,7 +258,9 @@
             echo "brew \$*" >> $STUB_LOG
             EOF
             chmod +x brew
-            export VANIXIETS_ACTIVATE_BREW=$TMPDIR/brew
+            # For the mutants; the package has its own.
+            export VANIXIETS_ACTIVATE_BREW=$TMPDIR/brew VANIXIETS_ACTIVATE_NIXOS_MARKER=$TMPDIR/absent
+            export VANIXIETS_ACTIVATE_APPEND=$TMPDIR/absent VANIXIETS_ACTIVATE_RECORD=$TMPDIR/absent
 
             # The origin.
             git init -q src
