@@ -404,7 +404,7 @@ When `main` already has an input's update, the branch is deleted; one failing in
 nixbot reads the schedules in UTC with no time zone, so `flake-update` starts at 03:00 New York time in winter and 04:00 in summer and the `nixpkgs` run at 04:00 and 05:00.
 nixbot does not apply `lock` to scheduled effects, so a run that overruns the hour overlaps the next.
 magnetite's store collection (`harmonia-gc`) runs hourly, and builds go on while it deletes.
-Each run switches GitHub's auto-merge on for its pull requests, except the `nixbot` input's; [Which updates merge by themselves](#which-updates-merge-by-themselves) says what follows.
+With `mergeAlone`, which is false for now, each run switches GitHub's auto-merge on for its pull requests, except the `nixbot` input's; [Which updates merge by themselves](#which-updates-merge-by-themselves) says what follows.
 
 Both write as the GitHub App `vanixiets-flake-updater`, whose commits carry the author and committer `vanixiets-flake-updater[bot] <246545483+vanixiets-flake-updater[bot]@users.noreply.github.com>`.
 Each run reads the App id and key (`FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY`), signs a nine-minute JWT with `gh-token`, looks up the App's installation on the repository named by the checkout's `origin`, and mints a one-hour installation token restricted to that repository with `contents` and `pull_requests` write.
@@ -440,8 +440,9 @@ Renovate pull requests go through nixbot like any other.
 
 ### Which updates merge by themselves
 
-**For now none does.** The last rule in `.github/renovate.json` holds every pull request of Renovate for a person, who enqueues the green ones, with `gh-queue-open-prs` for example.
-The rest of this section says what holds once that rule is taken out.
+**For now none does.** The last rule in `.github/renovate.json` holds every pull request of Renovate for a person, and `mergeAlone = false` in `modules/effects/vanixiets/flake-update.nix` those of the flake-update effects.
+The person enqueues the green ones, with `gh-queue-open-prs` for example.
+The rest of this section says what holds once both are taken back.
 
 Renovate and the flake-update effects switch GitHub's auto-merge on for the pull requests they open, and gitea-mq takes one up once all its required checks are green; nobody presses anything.
 A merge changes no host: servers take a release a person signs, and a Mac takes its next activation.

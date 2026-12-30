@@ -85,12 +85,12 @@ It SHALL write the key only to such a file, and remove it and unset both secret 
 
 ### Requirement: The script requests auto-merge for every input but nixbot
 
-`autoMergeMethod` SHALL be `"rebase"`, except in a separate run of the script for the input `nixbot`, where it SHALL be null.
+`autoMergeMethod` SHALL be null while `mergeAlone` is false. With `mergeAlone` it SHALL be `"rebase"`, except in a separate run of the script for the input `nixbot`, where it SHALL be null.
 
 #### Scenario: The update pull requests of a rehearsal run are read
 
 - **WHEN** `flake-update` has run in the rehearsal
-- **THEN** the fake forge has been asked for auto-merge for every update pull request but the one for `nixbot`
+- **THEN** the fake forge has been asked for auto-merge for no update pull request or, with `mergeAlone`, for every one but the one for `nixbot`
 
 ### Requirement: The update script runs one input at a time with fixed arguments
 
@@ -99,12 +99,12 @@ Each program SHALL run nixbot's `flakeUpdate` script configured with `perInput =
 #### Scenario: The configuration is evaluated
 
 - **WHEN** the configuration files the programs pass to nixbot's script are read
-- **THEN** each holds `perInput: true`, `updateBranch: "update"`, `forgeType: "github"` and `createPullRequest: true`; `flake-update` passes one with `"excludeInputs": ["playwright-web-flake", "nixpkgs", "nixbot"]` and `autoMergeMethod: "rebase"` and one with `"inputs": ["nixbot"]` and `autoMergeMethod: null`; and `flake-update-nixpkgs` passes one with `"inputs": ["nixpkgs"]` and `autoMergeMethod: "rebase"`
+- **THEN** each holds `perInput: true`, `updateBranch: "update"`, `forgeType: "github"` and `createPullRequest: true`; `flake-update` passes one with `"excludeInputs": ["playwright-web-flake", "nixpkgs", "nixbot"]` and one with `"inputs": ["nixbot"]`; `flake-update-nixpkgs` passes one with `"inputs": ["nixpkgs"]`; and each holds the `autoMergeMethod` said above
 
 #### Scenario: A rehearsal run with five inputs
 
 - **WHEN** the rehearsal runs two rounds of `flake-update` then `flake-update-nixpkgs` against a base whose lock file has the inputs `nixbot`, `nixpkgs`, `playwright-web-flake`, `systems` and `utils`
-- **THEN** after `flake-update` in the first round the fake forge has branches `update-nixbot`, `update-systems` and `update-utils`, each one commit ahead of the base, with pull-request calls for those three and auto-merge requested for `update-systems` and `update-utils` alone, and no `update-nixpkgs` or `update-playwright-web-flake`; `flake-update-nixpkgs` then adds `update-nixpkgs` the same way and updates no other input; the second round, with no input moved, changes no branch head
+- **THEN** after `flake-update` in the first round the fake forge has branches `update-nixbot`, `update-systems` and `update-utils`, each one commit ahead of the base, with pull-request calls for those three and auto-merge requested for none or, with `mergeAlone`, for `update-systems` and `update-utils` alone, and no `update-nixpkgs` or `update-playwright-web-flake`; `flake-update-nixpkgs` then adds `update-nixpkgs` the same way and updates no other input; the second round, with no input moved, changes no branch head
 
 ### Requirement: Commits carry the forge application's bot identity
 
