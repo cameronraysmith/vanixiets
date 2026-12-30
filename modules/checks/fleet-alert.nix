@@ -3826,6 +3826,7 @@
             heartbeatFile = "/nonexistent/heartbeat";
             heartbeatGraceSec = 180;
             transitionFile = "/nonexistent/transitions.jsonl";
+            evaluatedFile = "/nonexistent/evaluated";
             failedLog = "/nonexistent/failed.log";
             inherit (rules) recordedQuery;
             rules = rulesList;
@@ -5782,6 +5783,7 @@
             // {
               exit = 1;
               transitionsMode = "0400";
+              evaluated = null;
             }
           )
           (oomRuns 1 // { transitionsMode = "0600"; })
@@ -5789,6 +5791,70 @@
         expect = [ "0 [FIRING] HostOOMKill magnetite high" ];
         transitions = [ ];
         told = [ ];
+      };
+
+      evaluatedSpan = since: until: before: {
+        since = minute since;
+        until = minute until;
+        before = if before == null then null else minute before;
+      };
+      # `evaluated` is what the file holds after the run, null for no file.
+      evaluatedLeg = {
+        name = "the evaluated span grows with each run, stands still at a store error, outlasts 180 s and begins anew after 240 s or an unreadable file";
+        steps = [
+          {
+            at = minute 0;
+            evaluated = evaluatedSpan 0 0 null;
+          }
+          {
+            at = minute 1;
+            evaluated = evaluatedSpan 0 1 null;
+          }
+          {
+            at = minute 2;
+            error = 503;
+            evaluated = evaluatedSpan 0 1 null;
+          }
+          {
+            at = minute 4;
+            evaluated = evaluatedSpan 0 4 null;
+          }
+          {
+            at = minute 8;
+            evaluated = evaluatedSpan 8 8 4;
+          }
+          {
+            at = minute 9;
+            evaluated = evaluatedSpan 8 9 4;
+          }
+          {
+            at = minute 10;
+            evaluatedBefore = "{}";
+            evaluated = evaluatedSpan 10 10 null;
+          }
+        ];
+        expect = [ ];
+      };
+      # A configuration at whose last rule but one the reading stops, as jq
+      # does at an expression that is no text. No query fails.
+      brokenRuleConfig = realConfig // {
+        file =
+          pkgs.runCommand "fleet-alert-check-config-broken-rule.json" { nativeBuildInputs = [ pkgs.jq ]; }
+            ''
+              jq '([.rules | to_entries[] | select(.value | has("expr")) | .key] | .[-2]) as $at
+                | .rules[$at].expr = 1' ${realConfig.file} > "$out"
+            '';
+      };
+      brokenRuleLeg = {
+        name = "a run that stops at a rule it cannot read claims no evaluated span and names the rules left out";
+        steps = [
+          {
+            at = minute 0;
+            logged = [ "fleet-alert: no query failed, but these rules were not evaluated: " ];
+            evaluated = null;
+          }
+        ];
+        expect = [ ];
       };
 
       # The fleet-alerting-interface scenario `The timeline is replayed`
@@ -6498,6 +6564,7 @@
           unreadableLogLeg
           retryLeg
           unwritableLeg
+          evaluatedLeg
           queryUnprintedLeg
           burstLeg
           refusedPostLeg
@@ -6530,6 +6597,8 @@
         posts = lines: postsDiffer + joinedText lines;
         transitionsDiffer = "${leg.name}: the alert transitions differ from the expected list, recording ";
         transitions = lines: transitionsDiffer + joinedText lines;
+        evaluated =
+          i: content: "${leg.name}: run ${toString i} left the evaluated span ${builtins.toJSON content}";
         unlogged = i: text: "${leg.name}: run ${toString i} did not print: ${text}";
         printed = i: text: "${leg.name}: run ${toString i} printed: ${text}";
         toldDiffer = "${leg.name}: the records of what a person was told differ from the expected list, recording ";
@@ -6577,6 +6646,9 @@
           ${lib.optionalString (
             step ? transitionsMode
           ) ''chmod ${step.transitionsMode} "$leg_dir/transitions.jsonl"''}
+          ${lib.optionalString (
+            step ? evaluatedBefore
+          ) ''echo ${lib.escapeShellArg step.evaluatedBefore} > "$leg_dir/evaluated"''}
           code=0
           FLEET_ALERT_CONFIG="$leg_dir/config.json" FLEET_ALERT_NOW=${toString step.at} \
             FLEET_ALERT_POSTS="${posts}" FLEET_ALERT_POST_STATUS=${toString (step.postStatus or 0)} \
@@ -6618,6 +6690,11 @@
             # A post to another topic is listed with that topic first.
             jq -r 'select(.topic != "fleet-heartbeat") | "${i} " + (if .topic == "fleet-alerts" then "" else .topic + " " end) + ([.headers[] | select(startswith("Title: ")) | ltrimstr("Title: ")] | first) + " " + ([.headers[] | select(startswith("Priority: ")) | ltrimstr("Priority: ")] | first)' "${posts}" >> "$leg_dir/actual"
             jq -r 'select(.topic != "fleet-heartbeat") | .message' "${posts}" >> "$leg_dir/messages"
+          ''}
+          ${lib.optionalString (step ? evaluated) ''
+            span=$(jq -cS . "$leg_dir/evaluated" 2> /dev/null || echo null)
+            [ "$span" = ${lib.escapeShellArg (builtins.toJSON step.evaluated)} ] \
+              || miss ${lib.escapeShellArg "${leg.name}: run ${i} left the evaluated span "}"$span"
           ''}
           ${lib.optionalString (step ? refuse) ''
             touch "${posts}.refused"
@@ -6673,8 +6750,8 @@
           for _ in $(seq 100); do [ -s "$leg_dir/port" ] && break; sleep 0.1; done
           if [ -s "$leg_dir/port" ]; then
             jq --arg url "http://127.0.0.1:$(cat "$leg_dir/port")" --arg state "$leg_dir/state.json" --arg beat "$leg_dir/heartbeat" \
-              --arg failed "$leg_dir/failed.log" --arg transitions "$leg_dir/transitions.jsonl" \
-              '.storeUrl = $url | .stateFile = $state | .heartbeatFile = $beat | .failedLog = $failed | .transitionFile = $transitions' ${config.file} > "$leg_dir/config.json"
+              --arg failed "$leg_dir/failed.log" --arg transitions "$leg_dir/transitions.jsonl" --arg evaluated "$leg_dir/evaluated" \
+              '.storeUrl = $url | .stateFile = $state | .heartbeatFile = $beat | .failedLog = $failed | .transitionFile = $transitions | .evaluatedFile = $evaluated' ${config.file} > "$leg_dir/config.json"
             ${lib.concatMapStrings (runStep leg) (lib.imap0 (i: step: step // { inherit i; }) leg.steps)}
           else
             miss ${lib.escapeShellArg "${leg.name}: the fixture server did not start"}
@@ -6811,6 +6888,61 @@
           config = realConfig;
           legs = [ unwritableLeg ];
           fails = m: [ (m.exited 0 0 1) ];
+        };
+        evaluatedUnwritten = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "evaluatedUnwritten" ''if [ -z "$unwritten" ] && ['' "if [" old.text;
+          });
+          config = realConfig;
+          legs = [ unwritableLeg ];
+          fails = m: [ (m.evaluated 0 (evaluatedSpan 0 0 null)) ];
+        };
+        # A failed query also leaves its rules without a result.
+        evaluatedDespiteError = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "evaluatedDespiteError" ''&& [ "$store_errors" = '[]' ] && [ -z "$unjudged" ]'' ""
+                old.text;
+          });
+          config = realConfig;
+          legs = [ evaluatedLeg ];
+          fails = m: [ (m.evaluated 2 (evaluatedSpan 0 2 null)) ];
+        };
+        evaluatedUncounted = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "evaluatedUncounted" ''&& [ -z "$unjudged" ]'' "" old.text;
+          });
+          config = brokenRuleConfig;
+          legs = [ brokenRuleLeg ];
+          fails = m: [ (m.evaluated 0 (evaluatedSpan 0 0 null)) ];
+        };
+        evaluatedGapBridged = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "evaluatedGapBridged" "<= 180 then" "<= 240 then" old.text;
+          });
+          config = realConfig;
+          legs = [ evaluatedLeg ];
+          fails = m: [
+            (m.evaluated 4 (evaluatedSpan 0 8 null))
+            (m.evaluated 5 (evaluatedSpan 0 9 null))
+          ];
+        };
+        # The first run claims an earlier one, which look would show as a gap.
+        evaluatedFirstRunHasBefore = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text = mutateText "evaluatedFirstRunHasBefore" "before: null}" "before: 0}" old.text;
+          });
+          config = realConfig;
+          legs = [ evaluatedLeg ];
+          fails =
+            m:
+            lib.imap0 (i: until: m.evaluated i (evaluatedSpan 0 until null // { before = 0; })) [
+              0
+              1
+              1
+              4
+            ]
+            ++ [ (m.evaluated 6 (evaluatedSpan 10 10 null // { before = 0; })) ];
         };
         # A heartbeat file that a failure renews: the run never fails.
         heartbeatForgiven = {
@@ -7549,6 +7681,7 @@
           (legCheck (checkConfig agentsRules) agentsNowLeg)
           (legCheck (checkConfig storeRules) storeLeg)
           (legCheck (checkConfig storeRules) storeSilentLeg)
+          (legCheck brokenRuleConfig brokenRuleLeg)
         ]
         ++ map (legCheck pyriteConfig) [
           laptopSilentLeg
@@ -7577,7 +7710,7 @@
       # are added for them rather than freed elsewhere, as they are for the
       # heartbeat's grace and its two mutants.
       maxFixtureRuns = 75;
-      fixtureRunBudget = 1136;
+      fixtureRunBudget = 1168;
       fixtureParts =
         let
           byLeg = lib.listToAttrs legChecks;

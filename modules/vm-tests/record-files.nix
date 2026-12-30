@@ -222,6 +222,15 @@
               store.wait_for_unit("opentelemetry-collector.service")
               START = dt.datetime.fromtimestamp(int(store.succeed("date +%s")), dt.timezone.utc)
 
+              # The span ends in the future, so its rows stay the same during the test.
+              EVALUATED = "${reference.services.fleet-records.evaluatedFile}"
+              SINCE, UNTIL = int(START.timestamp()) - 600, int(START.timestamp()) + 3600
+              HOURS = (UNTIL - 1) // 3600 - SINCE // 3600 + 1
+              store.succeed(
+                  f"install -d {EVALUATED.rsplit('/', 1)[0]}",
+                  "echo " + shlex.quote(json.dumps({"since": SINCE, "until": UNTIL, "before": None})) + f" > {EVALUATED}",
+              )
+
               with subtest("deployRequest"):
                   request = {
                       "id": "00000000000a", "verb": "deploy", "machine": "alpha", "commit": "c" * 40, "closure": None,
@@ -259,9 +268,22 @@
                       "the time of the last success at node_exporter",
                       lambda: store.execute(f"curl -sSf http://127.0.0.1:9100/metrics | grep '^{series} ' >/dev/null")[0] == 0,
                   )
-                  assert {t: len(lines) for t, lines in written().items()} == {"episode": 2, "deploy": 2, "rule_change": RULES, "look": 4}
+                  assert {t: len(lines) for t, lines in written().items()} == {"episode": 2, "deploy": 2, "rule_change": RULES, "look": 4 + HOURS}
                   assert "SECRET" not in store.succeed(f"cat {DIR}/*.jsonl")
                   second_run_is_quiet()
+
+              with subtest("evaluated"):
+                  got = sql("""SELECT CAST(min("covers_from") AS BIGINT), CAST(max("covers_to") AS BIGINT), count(*) FROM "look" WHERE "source" = 'alerts'""")
+                  assert got == [[SINCE * 10**6, UNTIL * 10**6, HOURS]], got
+                  # Without the file the run is no success, and the unit does not fail.
+                  store.succeed(
+                      f"mv {EVALUATED} {EVALUATED}.away",
+                      f"touch -d '2 hours ago' {STAMP}",
+                      "systemctl start fleet-records.service",
+                      f"test $(( $(date +%s) - $(stat -c %Y {STAMP}) )) -gt 600",
+                      f"mv {EVALUATED}.away {EVALUATED}",
+                  )
+                  run()
 
               with subtest("openAgain"):
                   was_open = disk()

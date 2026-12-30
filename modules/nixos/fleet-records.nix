@@ -5,7 +5,7 @@
 # (./greptimedb-server.nix) and lists the unit in its notifiedUnits.
 { config, ... }:
 let
-  inherit (config.flake.lib) fleetRecords otelCollectorSchema;
+  inherit (config.flake.lib) devloopCollection fleetRecords otelCollectorSchema;
   inherit (config.flake.lib.nodeExporterTextfile) flag;
   inherit (config.flake.modules.nixos) node-exporter-textfile;
 in
@@ -56,6 +56,12 @@ in
         description = "The JSON file whose field `rules` holds the alert rules that run.";
       };
 
+      options.services.fleet-records.evaluatedFile = lib.mkOption {
+        type = lib.types.str;
+        default = devloopCollection.alertEvaluatedFile;
+        description = "The JSON file in which the alert evaluator keeps the span that it evaluated.";
+      };
+
       config = {
         # A static user, because a dynamic user's logs directory sits under
         # /var/log/private, which the collector cannot enter.
@@ -73,6 +79,12 @@ in
           ];
           serviceConfig = {
             Type = "oneshot";
+            # The file sits in the state directory of a dynamic user, which only
+            # root can enter. Without SetCredential, its absence before the
+            # evaluator's first run would fail this unit; with it, the program
+            # reports a file without a span.
+            LoadCredential = [ "evaluated:${cfg.evaluatedFile}" ];
+            SetCredential = "evaluated:{}";
             # The system as the link that activation makes: its age says how
             # long the host has run it.
             ExecStart = lib.escapeShellArgs [
@@ -94,6 +106,8 @@ in
               config.networking.hostName
               "--system"
               "/run/current-system"
+              "--evaluated"
+              "%d/evaluated"
               "--out"
               fleetRecords.dir
             ];

@@ -504,6 +504,32 @@ let
           unwritten=1
         fi
 
+        # After the transitions, so the span never covers a run whose
+        # transitions are not recorded. A missing or unreadable file begins a
+        # new span, and a failed write costs no post. Runs up to 180 s apart
+        # belong to one span, so a single failed run does not end it. No error
+        # of the store shows that the loop over the rules stopped early, so
+        # each rule must have a result or be outside its window.
+        evaluated_file=$(setting evaluatedFile)
+        unjudged=$(jq -r --slurpfile results "$work/results.jsonl" --slurpfile windows "$work/windows.jsonl" '
+          [.rules[] | select(has("expr")) | .alert] - [$results[].alert] - [$windows[] | select(.inside == false) | .alert]
+          | join(", ")' "$config") || unjudged="rules it could not count"
+        if [ "$store_errors" = '[]' ] && [ -n "$unjudged" ]; then
+          echo "fleet-alert: no query failed, but these rules were not evaluated: $unjudged" >&2
+        fi
+        if [ -z "$unwritten" ] && [ "$store_errors" = '[]' ] && [ -z "$unjudged" ]; then
+          if { cat "$evaluated_file" 2> /dev/null || true; } | jq -n --argjson now "$now" '
+              ((try (input | select(all(.since, .until; type == "number"))) catch null) // null) as $last
+              | if $last == null then {since: $now, until: $now, before: null}
+                elif $now - $last.until <= 180 then $last + {until: $now}
+                else {since: $now, until: $now, before: $last.until} end' > "$evaluated_file.tmp" \
+            && mv -f "$evaluated_file.tmp" "$evaluated_file"; then
+            :
+          else
+            echo "fleet-alert: the file of the evaluated span could not be written" >&2
+          fi
+        fi
+
         if ! ${ntfySend} "ok $now" "$heartbeat_topic" -H "Priority: min"; then
           # The file holds when a heartbeat was last accepted, or first failed
           # where none was.
@@ -976,6 +1002,7 @@ in
               heartbeatFile = "/var/lib/fleet-alert/heartbeat";
               heartbeatGraceSec = 180;
               transitionFile = flakeLib.devloopCollection.alertTransitionFile;
+              evaluatedFile = flakeLib.devloopCollection.alertEvaluatedFile;
               failedLog = "/var/lib/observability-notify/failed.log";
               inherit (rendered) recordedQuery;
               rules = builtins.fromJSON rendered.json;
