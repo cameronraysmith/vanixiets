@@ -1212,7 +1212,7 @@ in
         )
         # F87: a bucket in the account that terranix does not declare
         # (flake.lib.r2Usage.declaredBuckets, read from
-        # modules/terranix/cloudflare.nix) and that is not listed as managed
+        # modules/terranix) and that is not listed as managed
         # elsewhere (flake.lib.r2Usage.externalBuckets), or a listed external
         # bucket that holds an object or a byte, whose entry says it is empty.
         # Storage series only: a deleted bucket's operations stay, labelled
@@ -1238,7 +1238,7 @@ in
             ''count by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket!~"${known}"}) > 0 or count by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~"${external}"} > 0 or vanixiets_r2_bucket_objects{bucket=~"${external}"} > 0) > 0'';
           for = "${toString ((r2.storageFreshSeconds + 7200) / 3600)}h";
           severity = "warning";
-          annotations.summary = "The R2 account holds a bucket that modules/terranix/cloudflare.nix does not declare, or a bucket listed in flake.lib.r2Usage.externalBuckets as empty now holds data; declare it in terranix (an import block, prevent_destroy), or record or correct its entry in externalBuckets";
+          annotations.summary = "The R2 account holds a bucket that modules/terranix does not declare, or a bucket listed in flake.lib.r2Usage.externalBuckets as empty now holds data; declare it in terranix (an import block, prevent_destroy), or record or correct its entry in externalBuckets";
           presence = map (presence r2Hosts) [
             "vanixiets_r2_bucket_payload_bytes"
             "vanixiets_r2_bucket_objects"
