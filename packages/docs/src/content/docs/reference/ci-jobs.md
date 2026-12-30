@@ -276,13 +276,13 @@ Run one now with `nbo schedule run flake-update flake-update -f` or `nbo schedul
 ## Dependency updates
 
 Renovate runs on magnetite every hour at 17 minutes past, as the GitHub App `sciexp-renovate`.
-It serves `sciexp/ironstar`, and not this repository yet: `.github/renovate.json` switches it off here.
+It serves `sciexp/ironstar` and this repository.
 It opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
 The flake inputs that track a branch are left to the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update), which are switched off.
 
 Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request a week for those a person raises, and for each other package one on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
-The others open at any hour of any day once the release is three days old, at most 4 per hour, with no limit on how many are open.
-Two limits hold that hourly bound: `prHourlyLimit: 4`, shared with Renovate's other pull requests, and `prCommitsPerRunLimit = 4` with one run per hour.
+The others open at night once the release is three days old.
+A run opens at most 4: `prHourlyLimit: 4`, shared with Renovate's other pull requests, and `prCommitsPerRunLimit = 4` hold that.
 The Monday and Thursday window first decided was superseded on 2026-11-25.
 greptimedb-bin waits for approval on Renovate's Dependency Dashboard.
 `just nix update-package <package> <version>` realizes a version by hand; packages without a pin keep their `update.sh`, or have no updater.
@@ -290,7 +290,7 @@ See [CI/CD Setup](/about/contributing/ci-cd-setup/#package-pins) for the pin rul
 
 | Unit | Purpose | Local equivalent |
 |------|---------|------------------|
-| `renovate.service` (timer `renovate.timer`) | Update dependencies in `modules/lib/renovate-rules.json`'s scope, running each update's post-upgrade tasks in the same commit | `systemctl start renovate.service` and `journalctl -u renovate.service` on magnetite |
+| `renovate.service` (timer `renovate.timer`) | Update dependencies in `.github/renovate.json`'s scope, running each update's post-upgrade tasks in the same commit | `systemctl start renovate.service` and `journalctl -u renovate.service` on magnetite |
 | `checks.x86_64-linux.renovate-allowed-commands` | Every post-upgrade task command is on the instance's allowlist, the realize-pin task rendered with every pin's name and version | `nix build .#checks.x86_64-linux.renovate-allowed-commands` |
 | `checks.<system>.pin-realized` (x86_64-linux, aarch64-darwin) | Every `pin.json` has a `realizedVersion` equal to its `version`, so a version whose realization did not complete fails | `nix build .#checks.aarch64-darwin.pin-realized` |
 | `checks.x86_64-linux.pin-contract` | Every package pin evaluates against the pin type, with valid and malformed fixtures | `nix build .#checks.x86_64-linux.pin-contract` |

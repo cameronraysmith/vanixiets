@@ -1,4 +1,4 @@
-# Every postUpgradeTasks command that modules/lib/renovate-rules.json asks Renovate to
+# Every postUpgradeTasks command that .github/renovate.json asks Renovate to
 # run must match one of flake.lib.renovateSettings.allowedCommands, the
 # allowlist the renovate aspect gives the instance on magnetite. Renovate
 # turns a refused command into an artifact error and still pushes the branch
@@ -42,7 +42,7 @@
       checks.renovate-allowed-commands =
         let
           inherit (config.flake.lib) renovateSettings;
-          repoConfig = lib.importJSON ../lib/renovate-rules.json;
+          repoConfig = lib.importJSON ../../.github/renovate.json;
           byName = ../../pkgs/by-name;
           pinFiles = lib.filter builtins.pathExists (
             map (name: byName + "/${name}/pin.json") (
@@ -63,7 +63,7 @@
                   inherit (pin) name version;
                   gitCommit = pin.source ? gitCommit;
                   # The datasource the jsonata manager's query in
-                  # modules/lib/renovate-rules.json gives this pin.
+                  # .github/renovate.json gives this pin.
                   datasource =
                     if pin.source ? githubRelease then
                       "github-releases"

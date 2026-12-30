@@ -52,7 +52,7 @@ Keep the bun dependencies in step with Renovate: holds, repin-playwright, update
 |--------|------------|-------------|
 | `just bun bump-all` |  | Bump every dependency in every workspace to latest stable, playwright included; hits the npm registry |
 | `just bun check-holds` |  | Verify every workspace package.json range still satisfies Renovate's holds; read-only, exits 1 after listing each violation |
-| `just bun holds` |  | Print Renovate's version holds from modules/lib/renovate-rules.json, one name&lt;TAB&gt;range row per matched package; prints nothing when no rule carries allowedVersions |
+| `just bun holds` |  | Print Renovate's version holds from .github/renovate.json, one name&lt;TAB&gt;range row per matched package; prints nothing when no rule carries allowedVersions |
 | `just bun lockfile-reconcile` |  | Reconcile bun.lock with the current package.json files without touching node_modules |
 | `just bun outdated` |  | Preview the outdated dependencies across all workspaces that update-latest-stable would bump, playwright excluded |
 | `just bun regenerate-nix` |  | Regenerate bun.nix from bun.lock with the pinned bun2nix CLI; needs the devshell (bun2nix and treefmt on PATH), else run nix run .#regenerate-bun-nix |

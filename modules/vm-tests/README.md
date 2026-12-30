@@ -162,7 +162,7 @@ What it establishes: the header of `modules/vm-tests/postgresql-backup-restore.n
 The package is pinned ahead of nixpkgs.
 Renovate opens no pull request for it until a person approves the update on its dashboard: at once when a release closes a security fault or repairs something we need, otherwise once a month, because each costs a long build.
 No update of it merges by itself.
-When nixpkgs has 0.38.5 or later, `pkgs/by-name/rauthy/` and its rule in `modules/lib/renovate-rules.json` go.
+When nixpkgs has 0.38.5 or later, `pkgs/by-name/rauthy/` and its rule in `.github/renovate.json` go.
 Run the test on every new version before the deploy: it alone shows that Rauthy still refuses every password and that `rauthy-<name> link` still understands the database.
 What the test does not show is listed in D13 of `openspec/changes/add-rauthy-sign-in-server/design.md`.
 What it establishes: the header of `modules/vm-tests/rauthy.nix`.

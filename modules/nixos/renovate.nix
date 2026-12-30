@@ -1,5 +1,5 @@
-# Self-hosted Renovate on magnetite for sciexp/ironstar and later also for this
-# repository (openspec change stand-up-renovate-on-magnetite).
+# Self-hosted Renovate on magnetite for sciexp/ironstar and this repository
+# (openspec change stand-up-renovate-on-magnetite).
 #
 # What merges there is brought back into sciexp/orbifold, from which both are
 # written and where a person's session judges it. The token of a run is asked for
@@ -9,8 +9,7 @@
 # Where its rules let a request merge by itself, Renovate's token is in effect
 # the right to write that public main, so nothing else runs under its user.
 # Each repository holds its rules in .github/renovate.json, where it can also
-# switch Renovate off. This one does; its rules wait in
-# modules/lib/renovate-rules.json.
+# switch Renovate off.
 #
 # One run can serve several repositories of the installation. Another one joins
 # with a line in modules/lib/renovate-settings.nix, once the App is installed on
@@ -44,12 +43,12 @@
 # stops at 55 minutes, so a run never outlives its token. While a run is still
 # active, systemd does not start the unit. prCommitsPerRunLimit 4 caps the
 # commits a run pushes, which with hourly runs matches the pin rule's
-# prHourlyLimit of 4 in modules/lib/renovate-rules.json.
+# prHourlyLimit of 4 in .github/renovate.json.
 #
 # Allowlist coupling: allowedCommands below is the only set of commands
 # Renovate may run as post-upgrade tasks. A refused command still produces a
 # pushed, incomplete commit, so the flake check renovate-allowed-commands
-# requires every postUpgradeTasks command in modules/lib/renovate-rules.json to match
+# requires every postUpgradeTasks command in .github/renovate.json to match
 # one of these patterns.
 #
 # Tool coupling: tasks see only PATH and HOME, so every tool they need comes

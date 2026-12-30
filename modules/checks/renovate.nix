@@ -1,9 +1,4 @@
-# Schema validation for modules/lib/renovate-rules.json, and .github/renovate.json
-# switches Renovate off.
-#
-# The rules stand apart from the place where Renovate looks for them, because
-# this repository's dependencies are updated in sciexp/orbifold, and any
-# Renovate that reads this repository must leave it alone.
+# Schema validation for .github/renovate.json.
 #
 # Renovate config errors are otherwise only discovered by the hosted bot, which
 # reports them as a "Config Warning" issue on the repository after a push has
@@ -51,7 +46,7 @@
     }:
     let
       byName = ../../pkgs/by-name;
-      rules = (lib.importJSON ../lib/renovate-rules.json).packageRules;
+      rules = (lib.importJSON ../../.github/renovate.json).packageRules;
       pins = lib.filter (name: builtins.pathExists (byName + "/${name}/pin.json")) (
         lib.attrNames (builtins.readDir byName)
       );
@@ -89,7 +84,6 @@
             || ruled.minimumReleaseAgeBehaviour or "timestamp-required" != "timestamp-required"
           )
         ) pins;
-      public = lib.importJSON ../../.github/renovate.json;
 
       lock = lib.importJSON ../../flake.lock;
       inputs = lock.nodes.${lock.root}.inputs;
@@ -103,6 +97,14 @@
       leftAlone = lib.concatMap (rule: rule.matchDepNames) (
         lib.filter (rule: rule.matchManagers or [ ] == [ "nix" ] && !(rule.enabled or true)) rules
       );
+      # What a rule for the inputs names, so that no misspelt one merges by itself.
+      misnamed =
+        rules:
+        lib.subtractLists (lib.attrNames inputs) (
+          lib.concatMap (rule: rule.matchDepNames or [ ]) (
+            lib.filter (rule: rule.matchManagers or [ ] == [ "nix" ]) rules
+          )
+        );
       unheld = names: {
         missing = lib.subtractLists names pinned;
         unknown = lib.subtractLists (lib.attrNames inputs) names;
@@ -121,7 +123,7 @@
         .${system} or { };
       checks.renovate-config =
         assert lib.assertMsg (unaged rules == [ ])
-          "renovate-config: modules/lib/renovate-rules.json lets these merge by themselves before they are three days old: ${toString (unaged rules)}";
+          "renovate-config: .github/renovate.json lets these merge by themselves before they are three days old: ${toString (unaged rules)}";
         assert lib.assertMsg (
           unaged (
             rules
@@ -141,37 +143,37 @@
               unknown = [ ];
             }
           )
-          "renovate-config: modules/lib/renovate-rules.json has the nix manager raise inputs pinned to a version, or names what is no input: ${builtins.toJSON (unheld leftAlone)}";
+          "renovate-config: .github/renovate.json has the nix manager raise inputs pinned to a version, or names what is no input: ${builtins.toJSON (unheld leftAlone)}";
         assert lib.assertMsg (
           unheld (lib.remove "cilium-src" leftAlone ++ [ "planted" ]) == {
             missing = [ "cilium-src" ];
             unknown = [ "planted" ];
           }
         ) "renovate-config: a pinned input left out of the list, or a name that is no input, is not seen";
-        assert lib.assertMsg
-          (
-            removeAttrs public [
-              "$schema"
-              "description"
-            ] == {
-              enabled = false;
-            }
-          )
-          "renovate-config: .github/renovate.json must hold enabled = false, a description and the schema, and nothing else";
+        assert lib.assertMsg (
+          misnamed rules == [ ]
+          &&
+            misnamed [
+              {
+                matchManagers = [ "nix" ];
+                matchDepNames = [ "planted" ];
+              }
+            ] == [ "planted" ]
+        ) "renovate-config: a rule for flake inputs names what is no input: ${toString (misnamed rules)}";
         pkgs.runCommand "renovate-config"
           {
             nativeBuildInputs = [ pkgs.renovate ];
-            passthru.meta.description = "Validate modules/lib/renovate-rules.json against the renovate config schema";
+            passthru.meta.description = "Validate .github/renovate.json against the renovate config schema";
           }
           ''
             mkdir -p .github
-            cp ${../lib/renovate-rules.json} .github/renovate.json
+            cp ${../../.github/renovate.json} .github/renovate.json
 
             # The validator writes nothing, but node tooling resolves $HOME.
             export HOME="$PWD/home"
             mkdir -p "$HOME"
 
-            echo "Validating modules/lib/renovate-rules.json with renovate ${pkgs.renovate.version}..."
+            echo "Validating .github/renovate.json with renovate ${pkgs.renovate.version}..."
             renovate-config-validator --strict
 
             echo "OK: renovate config is schema-valid (semantics are not checked)"

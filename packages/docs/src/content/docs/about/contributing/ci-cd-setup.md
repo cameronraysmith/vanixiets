@@ -422,11 +422,8 @@ The per-trigger `secrets` list is a convention that review enforces.
 ## Dependency updates
 
 [Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads a repository's rules from its `.github/renovate.json`.
-It serves the repositories that `modules/lib/renovate-settings.nix` lists, today `sciexp/ironstar` alone.
-What it merges there is brought back by hand into `sciexp/orbifold`, from which the repository is written.
-
-This repository isn't served yet: `.github/renovate.json` switches Renovate off, and its rules wait in `modules/lib/renovate-rules.json`.
-What follows about its own packages holds once those rules take that file's place.
+It serves the repositories that `modules/lib/renovate-settings.nix` lists, today `sciexp/ironstar` and this one.
+Both are written from `sciexp/orbifold`; what is merged in one of them is brought in there with `just member sync`.
 
 It acts as the GitHub App `sciexp-renovate`, which belongs to `sciexp` and has to be installed on each of them.
 The token of a run is asked for with their names, so it opens these alone, whatever else the App is installed on.
@@ -444,6 +441,9 @@ Renovate pull requests go through nixbot like any other.
 
 Renovate and the flake-update effects switch GitHub's auto-merge on for the pull requests they open, and gitea-mq takes one up once all its required checks are green; nobody presses anything.
 A merge changes no host: servers take a release a person signs, and a Mac takes its next activation.
+`just member sync vanixiets` brings it into `sciexp/orbifold`, from which releases are made.
+No release goes out between the two, so Renovate opens its pull requests at night, from 2 to 4 AM in New York, and they merge as soon as they are green.
+A tick on the Dependency Dashboard opens one at once.
 A red pull request never enters the queue, and one that fails inside a batch is put out of it with its auto-merge switched off.
 The queue stays the only way in, although Renovate also tries to merge a green pull request itself.
 The rulesets refuse that merge while the required `gitea-mq` check is missing, and gitea-mq posts that check on an ordinary pull request only after it has moved `main` to the tested batch, which already contains the pull request's commits.
@@ -456,15 +456,17 @@ A person enqueues these:
 |--------|-----|
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
 | The `nixbot` flake input | nixbot builds everything here and holds the keys that publish; its source diff is read before it is enqueued |
-| [Pinned packages](#package-pins), in one pull request a week, on Saturday from 7:00 UTC on | They run as a service, sign, are given a login, or nobody has said yet that they don't; a person reads what changed |
+| The flake inputs `gitea-mq`, `hermes-agent`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, in one pull request a week, in the night to Saturday | They run on our hosts with a key or a login, and come from the newest commit |
+| [Pinned packages](#package-pins), in one pull request a week, in the night to Saturday | They run as a service, sign, are given a login, or nobody has said yet that they don't; a person reads what changed |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
 
-The pinned packages that `modules/lib/renovate-rules.json` names as doing none of that come each in a pull request of its own and merge by themselves once the release is three days old.
+The pinned packages that `.github/renovate.json` names as doing none of that come each in a pull request of its own and merge by themselves once the release is three days old.
 A new major version merges like any other.
 Only a date that the supplier can't write counts, which is the one GitHub gives a release: pinned commits, `impressive` and `dbt-fusion` have none, so they stay in the weekly pull request.
+Tern is the exception: the date in its supplier's record counts.
 `checks.<system>.renovate-config` fails when the rules let one merge sooner.
 
-Every commit Renovate pushes is complete, so nixbot passes it without a fix-up commit: post-upgrade tasks in `modules/lib/renovate-rules.json` run in the same branch before the commit.
+Every commit Renovate pushes is complete, so nixbot passes it without a fix-up commit: post-upgrade tasks in `.github/renovate.json` run in the same branch before the commit.
 
 | Update | Tasks in the same commit |
 |--------|--------------------------|
@@ -475,20 +477,20 @@ Every commit Renovate pushes is complete, so nixbot passes it without a fix-up c
 | The `playwright-web-flake` tag | `nix flake lock`, `nix run .#bun-deps -- repin-playwright`, `bun install --ignore-scripts`, `nix run .#regenerate-bun-nix`, so npm `playwright` equals the flake's driver version |
 
 npm `playwright` and `@playwright/test` are never updated on their own; they follow the flake input.
-An npm package is raised once its release is three days old, and so is the `playwright-web-flake` tag.
+An npm package is raised once its release is three days old, and so is an input pinned to a tag.
 `bunfig.toml` holds bun to the same age, also when a person runs it and for the packages that only come along.
-Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovateSettings`, `modules/lib/renovate-settings.nix`), and a command it refuses still yields a pushed, incomplete commit, so `checks.x86_64-linux.renovate-allowed-commands` fails when any task command in `modules/lib/renovate-rules.json` is not on that list.
+Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovateSettings`, `modules/lib/renovate-settings.nix`), and a command it refuses still yields a pushed, incomplete commit, so `checks.x86_64-linux.renovate-allowed-commands` fails when any task command in `.github/renovate.json` is not on that list.
 
 Each flake input has one place that raises it:
 
 | Input | Raised by |
 |-------|-----------|
 | nixpkgs, and every input that `sciexp/orbifold` takes from the same source | `sciexp/orbifold`, in the locks of all its projects at once |
-| One pinned to a version tag | Renovate's custom regex managers, at any hour |
+| One pinned to a version tag | Renovate's custom regex managers, at night |
 | `nixpkgs-linux-builder` and `nuenv` | a person, for the reasons `flake.nix` gives |
-| Every other | Renovate's `nix` manager, a pull request for each, on Saturday from 7:00 UTC on |
+| Every other | Renovate's `nix` manager, in the night to Saturday: one pull request that merges by itself, and one for a person |
 
-The first two groups and the third are named in `modules/lib/renovate-rules.json` as left alone by the `nix` manager.
+The first two groups and the third are named in `.github/renovate.json` as left alone by the `nix` manager.
 Which inputs that manager then proposes was not yet shown by a run.
 The manager needs Renovate 44.258.1 or later, since an older one passes its GitHub token to `nix` as a command-line argument, readable by any process (renovatebot/renovate#48289); the unit's assertion refuses one.
 The scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update) stay switched off.
@@ -511,12 +513,12 @@ Public repositories need none for git; without a token GitHub's API answers only
 ### Package pins
 
 A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream, the hash of every artifact it fetches, and the companion files that move with the version.
-The upstream is a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `modules/lib/renovate-rules.json`.
+The upstream is a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`.
 `modules/lib/_pins.nix` evaluates the pin into the fetches the package builds from.
 Renovate's `custom.jsonata` manager matches `pkgs/by-name/*/pin.json`, so adding a pin is all it takes for Renovate to track a package; there is no list to maintain.
 Packages without a pin keep their `update.sh` updater, or have none, and Renovate never touches them; [Bumping a package](/development/operations/bump-procedure/) covers both routes.
 
-The pin rule in `modules/lib/renovate-rules.json` gives each package outside the weekly pull request one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
+The pin rule in `.github/renovate.json` gives each package outside the weekly pull request one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
 A rule after it labels an update that crosses a major version `major`.
 The rule's one post-upgrade task, `nix run .#realize-pin -- <package> <version>`, runs in the branch before the commit, and Renovate commits only the task's writes that match its `fileFilters`: `pin.json`, `hashes.json`, `pkgs/by-name/apm-skills-compose/skills.json` and the `apm.yml` files under `modules/home/ai/plugins`.
 realize-pin derives each hash from the upstream's checksum file or by prefetching, writes `version` first, then each hash and companion file, and `realizedVersion` last, and stops after ten minutes.
@@ -524,13 +526,12 @@ When it fails, Renovate still commits its own edit of `version` and reports an a
 `checks.<system>.pin-realized`, required on x86_64-linux and aarch64-darwin, then fails because that pin's `realizedVersion` differs from its `version`, naming the pin, so an unrealized version cannot land.
 The allowlist admits the task through one anchored pattern, `^nix run \.#realize-pin -- [a-z0-9][a-z0-9-]* [0-9A-Za-z][0-9A-Za-z.+_-]*$`, and `checks.x86_64-linux.renovate-allowed-commands` renders the templated command with the name and version of every pin in the tree before matching it, and requires the pattern to reject the version `1.0.0;id`.
 
-The other pin pull requests open at any hour of any day, at most 4 per hour, once the release is three days old.
-Two limits hold that bound: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and the pin rule's `prHourlyLimit: 4`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
-The number of pin pull requests open at once is not limited (`prConcurrentLimit` and `branchConcurrentLimit` are 0).
-Since their branches have no schedule, they can open and rebase during the flake-update effects' bursts, on Saturday at 08:00 UTC and, for `nixpkgs`, at 09:00 UTC.
+The other pin pull requests open at night, once the release is three days old.
+A run opens at most 4. Two limits hold that: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and the pin rule's `prHourlyLimit: 4`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
+A pull request that waits for a person opens only while fewer than three of Renovate's are open (`prConcurrentLimit: 3`); those that merge by themselves have no such limit, or three that wait would stop them all.
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.
 Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green; [Which updates merge by themselves](#which-updates-merge-by-themselves) says which then merge.
-The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by the hourly cadence above (design D7 of the `automate-package-version-bumps` change).
+The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by an hourly one, and that by the night window above (design D7 of the `automate-package-version-bumps` change).
 
 greptimedb-bin, which runs as `services.greptimedb.package` on magnetite, gets no branch until its update is approved on Renovate's Dependency Dashboard; the review it needs before approval and before enqueueing is in [Bumping a package](/development/operations/bump-procedure/#2-realize-a-version).
 Any pinned package can also be realized by hand at any time with `just nix update-package <package> <version>`.

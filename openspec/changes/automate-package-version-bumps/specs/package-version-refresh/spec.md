@@ -90,16 +90,16 @@ A package whose package pin the dependency updater reads SHALL have no other upd
 
 ### Requirement: The weekly pull request opens only inside the update window, and package updates open in bounded numbers
 
-The dependency updater SHALL open or update the weekly pull request only inside the update window, Saturday from 07:00 to 23:59 UTC.
-The update pull requests of single packages MAY open at any hour.
-The updater SHALL open at most four update pull requests in any clock hour; how many are open at once is not limited.
+The dependency updater SHALL open or update the weekly pull request only inside the update window, Saturday from 2:00 to 3:59 AM in New York.
+The update pull requests of single packages SHALL open only from 2:00 to 3:59 AM in New York, unless a person asks for one on the dashboard.
+The updater SHALL open at most four update pull requests in any clock hour, and none that waits for a person while three are open.
 
 **Discharged by**: the `package-version-refresh-interface` requirement `The pin rule fixes the branch, the task and the update window`; resting on world assumption `A227 — Renovate 44.247.1 honours schedule and limits inside a package rule and counts them across the repository`, and on the `dependency-update-interface` requirement `The updater runs on a fixed schedule within a bounded envelope`.
 
 #### Scenario: A release appears outside the window
 
 - **WHEN** an upstream publishes a new release on a Tuesday
-- **THEN** the weekly pull request does not take it up before the next Saturday at 07:00 UTC
+- **THEN** the weekly pull request does not take it up before the next Saturday at 2:00 AM in New York
 
 #### Scenario: Many packages have new releases at once
 

@@ -2,15 +2,12 @@
 
 ### Requirement: The updater runs on a fixed schedule within a bounded envelope
 
-magnetite's evaluated configuration SHALL enable the nixpkgs `services.renovate` module for `sciexp/ironstar`, and for `sciexp/vanixiets` too once it is on the list of served repositories and the App is installed on it, on the schedule `*-*-* *:17:00` with up to ten minutes of timer jitter, with at most four commits per run, and with a unit run-time ceiling of fifty-five minutes, shorter than the forge credential's lifetime.
-
-While this repository is not among those served, its `.github/renovate.json` SHALL hold only `enabled` as `false`, the schema and a description.
-The rules that this capability requires of `.github/renovate.json` then stand in `modules/lib/renovate-rules.json`, where the flake checks read them.
+magnetite's evaluated configuration SHALL enable the nixpkgs `services.renovate` module for `sciexp/ironstar` and `sciexp/vanixiets`, on the schedule `*-*-* *:17:00` with up to ten minutes of timer jitter, with at most four commits per run, and with a unit run-time ceiling of fifty-five minutes, shorter than the forge credential's lifetime.
 
 #### Scenario: The evaluated settings and timer are read
 
 - **WHEN** `services.renovate.settings`, `systemd.services.renovate.serviceConfig` and `systemd.timers.renovate.timerConfig` are read from magnetite's evaluated configuration
-- **THEN** the settings carry `platform` `github`, `repositories` exactly the served repositories, today `["sciexp/ironstar"]`, `autodiscover` false, `onboarding` false, `requireConfig` `required`, `binarySource` `global`, `repositoryCache` `enabled` and `prCommitsPerRunLimit` `4`; the timer carries `OnCalendar` `*-*-* *:17:00` and `RandomizedDelaySec` `10min`; and the unit carries `Nice=10`, `CPUWeight=20`, `IOWeight=20`, `MemoryHigh=4G`, `MemoryMax=8G` and `RuntimeMaxSec=55min`
+- **THEN** the settings carry `platform` `github`, `repositories` exactly the served repositories, today `["sciexp/ironstar","sciexp/vanixiets"]`, `autodiscover` false, `onboarding` false, `requireConfig` `required`, `binarySource` `global`, `repositoryCache` `enabled` and `prCommitsPerRunLimit` `4`; the timer carries `OnCalendar` `*-*-* *:17:00` and `RandomizedDelaySec` `10min`; and the unit carries `Nice=10`, `CPUWeight=20`, `IOWeight=20`, `MemoryHigh=4G`, `MemoryMax=8G` and `RuntimeMaxSec=55min`
 
 #### Scenario: The timer fires during a run
 
@@ -53,7 +50,7 @@ Each repository's rules SHALL ask for nothing the App lacks permission for.
 
 #### Scenario: A served repository's rules are read
 
-- **WHEN** `modules/lib/renovate-rules.json` of a served repository is read
+- **WHEN** `.github/renovate.json` of a served repository is read
 - **THEN** the manager `github-actions` and `vulnerabilityAlerts` are switched off, because the App may neither change a workflow nor read GitHub's security alerts
 
 ### Requirement: Update tasks are attached per dependency kind in the repository's configuration
@@ -110,18 +107,19 @@ magnetite's evaluated Renovate settings SHALL admit exactly six anchored task co
 
 ### Requirement: The rules name every update that waits for a person, and the updater never labels for the queue
 
-`modules/lib/renovate-rules.json` SHALL set `automerge` to true for the repository as a whole and to false for each update that waits for a person.
+`.github/renovate.json` SHALL set `automerge` to true for the repository as a whole and to false for each update that waits for a person.
+It SHALL set `prConcurrentLimit` to 3 for the updates that wait for a person and to 0, no limit, for all others, and a `schedule` of a few hours at night with `updateNotScheduled` false, since no release goes out between a merge here and its way into `sciexp/orbifold`.
 Neither those rules nor the module's global settings SHALL name the merge queue's label `merge-queue` in `addLabels` or `labels`.
 
 #### Scenario: The updates that wait for a person are read
 
 - **WHEN** the rules are read in their order, in which a later rule wins
-- **THEN** `automerge` is false for every update that writes `bun.lock`, for the Playwright flake input, for the flake input `nixbot`, for `comin`, for the Rust nightly channel, for versions written by hand under `modules/`, `pkgs/` and `scripts/`, and for every package pin that the rules do not name as merging by itself
+- **THEN** `automerge` is false for every update that writes `bun.lock`, for the Playwright flake input, for the flake inputs `nixbot`, `gitea-mq`, `hermes-agent`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, for `comin`, for the Rust nightly channel, for versions written by hand under `modules/`, `pkgs/` and `scripts/`, and for every package pin that the rules do not name as merging by itself
 
 #### Scenario: A package pin that merges by itself is read
 
 - **WHEN** the rules let a package pin merge by itself
-- **THEN** its release must be three days old by a date that its supplier cannot write, and `checks.<system>.renovate-config` fails otherwise
+- **THEN** its release must be three days old by a date that its supplier cannot write, or for `stencil-tern` by the date in its supplier's record, and `checks.<system>.renovate-config` fails otherwise
 
 #### Scenario: Another served repository's rules are read
 
