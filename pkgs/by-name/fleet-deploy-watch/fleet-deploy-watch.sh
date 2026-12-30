@@ -216,6 +216,9 @@ for f in "$dir"/*.verdict "$dir"/*.confirmed; do
   esac
 done
 echo "$id" >"$dir/watching"
+# A Mac with its lid closed wakes only for moments, too short for a health
+# check or a return. This ends with the watcher and holds on mains power only.
+[ -z "$domain" ] || "${FLEET_DEPLOY_WATCH_CAFFEINATE:-/usr/bin/caffeinate}" -s -w $$ &
 
 # Every end, a stop by systemctl or launchctl included, closes the verdict
 # before it stops watching, so a late one for this id is refused. A failed

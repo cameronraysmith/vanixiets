@@ -163,6 +163,9 @@
               FLEET_DEPLOY_WATCH_ROOT=$(mktemp -d "$TMPDIR/root-XXXXXX")
               export FLEET_DEPLOY_WATCH_ROOT
               r=$FLEET_DEPLOY_WATCH_ROOT
+              export FLEET_DEPLOY_WATCH_CAFFEINATE=$r/caffeinate
+              printf '#!${pkgs.runtimeShell}\necho "$*" >>%s\n' "$r/awake" >"$r/caffeinate"
+              chmod +x "$r/caffeinate"
               mkdir -p "$r/run" "$r/var/run/fleet-deploy" "$r/run/fleet-deploy" "$r/etc/fleet-deploy-watch" "$r/proc" \
                 "$r/sys/old/bin" "$r/sys/first/bin" "$r/sys/new" "$r/nix/var/nix/profiles" "$r/var/log"
               for s in old first; do
@@ -720,6 +723,7 @@
               for _ in $(seq 50); do [ ! -e "$confirm/watching" ] || break; sleep 0.1; done
               fleet-deploy-watch --reject half "the activation failed"
               wait $!
+              [ "$(cat "$r/awake")" = "-s -w $!" ] || fail "half activated" "the Mac may sleep while it is watched: $(cat "$r/awake")"
               rolledBack || fail "half activated" "the Mac was not returned: $(cat "$r/log")"
               grep -qxF "replaces $r/sys/new" "$r/replaced" || fail "half activated" "the release's jobs would stay: $(cat "$r/replaced")"
             }

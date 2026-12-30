@@ -367,7 +367,7 @@ in
             setup() {
               case=$1 class=$2
               r=$(mktemp -d "$TMPDIR/root-XXXXXX")
-              export FLEET_DEPLOY_WATCH_ROOT=$r FLEET_DEPLOY_WATCH_UID=0
+              export FLEET_DEPLOY_WATCH_ROOT=$r FLEET_DEPLOY_WATCH_UID=0 FLEET_DEPLOY_WATCH_CAFFEINATE=true
               if [ "$class" = darwin ]; then export FLEET_DEPLOY_WATCH_OS=Darwin; else export FLEET_DEPLOY_WATCH_OS=Linux; fi
               mkdir -p "$r/run/fleet-deploy" "$r/var/run/fleet-deploy" "$r/var/log" "$r/etc/fleet-deploy-watch" \
                 "$r/sys/old/bin" "$r/sys/new/bin" "$r/nix/var/nix/profiles" "$r/cache"
