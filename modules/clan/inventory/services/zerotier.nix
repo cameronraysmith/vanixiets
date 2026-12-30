@@ -1,8 +1,8 @@
-# Zerotier VPN with the host tagged `controller` as controller, NixOS peers, and
-# external darwin and phone members
+# The ZeroTier controller, on the host tagged `controller`. No other host runs
+# ZeroTier; the fleet's network is tincr (tincr.nix).
 { config, lib, ... }:
 let
-  # What every NixOS member takes, controller and peer alike.
+  # What the controller takes beside clan's own module.
   memberModules = [
     config.flake.modules.nixos.zerotier-mss-clamp
     config.flake.modules.nixos.zerotier-control-port
@@ -36,9 +36,6 @@ in
         )
       );
     };
-    # Peers of the network (NixOS machines only - darwin uses external zerotier-one)
-    roles.peer.extraModules = memberModules;
-    roles.peer.tags."peer" = { };
   };
 
   flake.secretRotation.secrets =

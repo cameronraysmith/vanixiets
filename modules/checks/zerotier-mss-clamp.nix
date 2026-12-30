@@ -1,5 +1,5 @@
 # Structural check that the zerotier MSS clamp reaches exactly the NixOS
-# members of the clan zerotier controller and peer roles, through the roles'
+# members of the clan zerotier controller role, through the role's
 # extraModules (modules/clan/inventory/services/zerotier.nix). Each member must
 # carry the variant for its own firewall backend and no other. The
 # clamp's behaviour on each backend is covered by
@@ -18,12 +18,7 @@
       instance = self.clan.inventory.instances.zerotier;
       machines = self.clan.inventory.machines;
       members = lib.filter (name: (machines.${name}.machineClass or "nixos") == "nixos") (
-        lib.unique (
-          lib.concatMap (self.lib.inventoryMembers instance) [
-            "controller"
-            "peer"
-          ]
-        )
+        self.lib.inventoryMembers instance "controller"
       );
       hosts = lib.attrNames self.nixosConfigurations;
     in

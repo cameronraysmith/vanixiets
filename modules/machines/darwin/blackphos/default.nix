@@ -38,7 +38,6 @@ in
         "keycastr"
         "meld"
         "postgres-app"
-        "zerotier-one"
       ];
 
       # Machine-specific Mac App Store apps

@@ -23,7 +23,6 @@ let
       host = {
         class = "nixos";
         publicIPv4 = address;
-        zerotier = null;
         targetHost = "root@alpha";
       };
       person = "op";

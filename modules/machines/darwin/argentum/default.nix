@@ -5,12 +5,6 @@
 
     networking.hostName = "argentum";
 
-    # Omitted developer casks: dbeaver-community, docker-desktop,
-    # gpg-suite, inkscape, keycastr, meld, postgres-app
-    custom.homebrew.additionalCasks = [
-      "zerotier-one"
-    ];
-
     services.localDnscryptProxy = {
       providers = [
         "quad9"
