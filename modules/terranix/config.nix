@@ -8,6 +8,8 @@
       ...
     }:
     let
+      secret = import ./_secret.nix { inherit lib pkgs; };
+
       # OpenTofu with required providers
       package = pkgs.opentofu.withPlugins (p: [
         p.hashicorp_external
@@ -32,11 +34,10 @@
           terraformWrapper.package = package;
           terraformWrapper.extraRuntimeInputs = [ config.packages.clan-cli ];
           terraformWrapper.prefixText = ''
-            # Fetch passphrase from clan secrets
-            TF_VAR_passphrase=$(clan secrets get tf-passphrase)
+            TF_VAR_passphrase=$(${secret.read "tf-passphrase"})
             export TF_VAR_passphrase
 
-            # Configure OpenTofu state encryption
+            # A saved plan holds the credentials, so it is encrypted like the state
             TF_ENCRYPTION=$(cat <<'EOF'
             key_provider "pbkdf2" "state_encryption_password" {
               passphrase = var.passphrase
@@ -45,6 +46,10 @@
               keys = key_provider.pbkdf2.state_encryption_password
             }
             state {
+              enforced = true
+              method = method.aes_gcm.encryption_method
+            }
+            plan {
               enforced = true
               method = method.aes_gcm.encryption_method
             }

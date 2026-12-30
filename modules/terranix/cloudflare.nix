@@ -6,23 +6,14 @@
       lib,
       ...
     }:
+    let
+      secret = import ./_secret.nix { inherit lib pkgs; };
+    in
     {
       # Required provider
       terraform.required_providers.cloudflare.source = "cloudflare/cloudflare";
 
-      # Fetch Cloudflare API token from clan secrets
-      data.external.cloudflare-api-token = {
-        program = [
-          (lib.getExe (
-            pkgs.writeShellApplication {
-              name = "get-cloudflare-secret";
-              text = ''
-                jq -n --arg secret "$(clan secrets get cloudflare-api-token)" '{"secret":$secret}'
-              '';
-            }
-          ))
-        ];
-      };
+      data.external.cloudflare-api-token = secret.source "cloudflare-api-token";
 
       # Configure provider
       provider.cloudflare.api_token = config.data.external.cloudflare-api-token "result.secret";
@@ -33,6 +24,11 @@
           name = "scientistexperience.net";
         };
       };
+
+      # The plan shows it: a zone takes one ruleset for each phase, and one made
+      # by hand is not in the state.
+      data.cloudflare_rulesets.scientistexperience.zone_id = config.data.cloudflare_zone.scientistexperience "id";
+      output.zone-rulesets.value = "\${[for r in data.cloudflare_rulesets.scientistexperience.rulesets : \"\${r.phase}: \${r.name}\" if r.kind == \"zone\"]}";
 
       # R2 bucket for nix binary cache (niks3)
       resource.cloudflare_r2_bucket.sciexp-nix-cache = {
@@ -236,6 +232,14 @@
       # A parked service has no record: the sso-gateway is off on magnetite.
       # Reviving it takes a CNAME (unproxied, so ACME issuance works) for the
       # name it is given then (modules/machines/nixos/magnetite/default.nix).
+
+      # For every name that Cloudflare itself answers. Requests to renew a
+      # certificate are not redirected.
+      resource.cloudflare_zone_setting.always-https = {
+        zone_id = config.data.cloudflare_zone.scientistexperience "id";
+        setting_id = "always_use_https";
+        value = "on";
+      };
 
       # R2 custom domain for public cache access (Cloudflare auto-manages DNS CNAME)
       resource.cloudflare_r2_custom_domain.nix-cache = {

@@ -138,6 +138,35 @@ let
       };
 
       builtInAdministrator = "built-in@invalid.example";
+
+      # The client `rauthy`, whose sign-in opens the account page and the
+      # administration, with every field but the name as Rauthy itself writes it
+      # at each start (its anti_lockout.rs). Were one different, each start would
+      # change it and change it back: vmTests.x86_64-linux.rauthy-mesh reads that
+      # a later start changes nothing.
+      builtInClient =
+        if config.displayName == null then
+          null
+        else
+          {
+            id = "rauthy";
+            name = config.displayName;
+            enabled = true;
+            redirect_uris = [ "https://${config.domain}/auth/v1/oidc/callback" ];
+            flows_enabled = [ "authorization_code" ];
+            access_token_alg = "EdDSA";
+            id_token_alg = "EdDSA";
+            auth_code_lifetime = 10;
+            access_token_lifetime = 10;
+            scopes = [ "openid" ];
+            default_scopes = [ "openid" ];
+            challenges = [ "S256" ];
+            force_mfa = config.settings.mfa.admin_force_mfa;
+            client_uri = "https://${config.domain}";
+            contacts = lib.optional (
+              config.settings.email ? rauthy_admin_email
+            ) config.settings.email.rauthy_admin_email;
+          };
       mail = config.mail != null;
       encryptionKeys = lib.unique ([ config.encryptionKey ] ++ config.olderEncryptionKeys);
       registered = lib.filterAttrs (_: client: client.enable) config.clients;
@@ -375,6 +404,7 @@ let
             inherit (place) port stateDirectory;
             inherit
               builtInAdministrator
+              builtInClient
               confidentialClients
               encryptionKeys
               ;
@@ -409,6 +439,13 @@ let
           type = types.str;
           description = "The server's name. Choose the final one: passkeys are bound to it, so a change ends every one of them, and apps see a new issuer.";
           example = "auth.example.org";
+        };
+        displayName = mkOption {
+          # Rauthy takes 2 to 128 characters; nginx writes it into a page.
+          type = types.nullOr (types.strMatching "[[:alnum:]][[:alnum:] .-]{1,127}");
+          default = null;
+          description = "The name people see where they sign in to the server's own pages and in the browser's tab, in place of `Rauthy`. A new instance shows it on the sign-in page from its second start. Null leaves the name that is stored. The administration keeps the product's name in its titles, and passkeys keep the domain.";
+          example = "Example";
         };
         administrator = mkOption {
           type = types.str;

@@ -100,6 +100,19 @@ The views are in the project `fleet`:
     The tiles then take the bucket's largest value of the last three hours, and the chart "Bucket size (GiB)" shows a gap.
   - Prices and free amounts are written in the view's queries and descriptions.
     `checks.x86_64-linux.r2-usage` fails when they differ from `flake.lib.r2Usage` (`modules/nixos/r2-usage.nix`).
+- `ironstar` ("ironstar"), selected by `environment`: whether the web app ironstar works right now, and whether its newest build does worse than the ones before.
+  It reads the database `app`, where the collector stores what web apps report about themselves.
+  - ironstar reports every minute, also when nobody visits.
+    "Time since last sign of life" turns red after 3 minutes without a report.
+    The other two tiles then say `no reports`; `no visitors` means that ironstar reports and nobody asked anything.
+  - Only an answer with a 5xx status is an error.
+    A 4xx answer, `refused` in the chart, means that the page does not exist or that the visitor may not see it.
+    Health checks are not counted.
+  - "Error rate by build" shows the five newest builds of the last 28 days, by when each first reported, because a build's hash has no order.
+    The database keeps 30 days; a window as long as that would count an older start's whole total as new.
+  - A request that never reaches ironstar is not counted, for example one that nginx answers itself.
+
+  Before ironstar's first report the table does not exist, and each panel shows the store's error.
 - `host-deployments` ("Host deployments"): which release each server runs, whether it is late, and how the latest deployments ended.
   - "Servers" gives one row per server that takes releases: whether it runs the newest release, whether it is overdue, which release it runs, and since when and by which way.
     An always-on server is overdue when it runs an older release than one signed more than 4 hours ago, which is also the rule of the alert `ConvergenceBehind`.

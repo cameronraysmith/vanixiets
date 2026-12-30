@@ -437,16 +437,26 @@ let
           enable = true;
           # 204 is the answer to a deletion that happened. The line carries
           # neither address nor person.
-          commonHttpConfig = perInstance (
-            name: _: ''
-              map "$request_method $status $uri" ${"$"}${deletedTag name} {
-                "~^DELETE 204 /auth/v1/users/(?<${deletedTag name}_id>[^/]+)$" "${"$"}${deletedTag name}_id administrator";
-                "~^DELETE 204 /auth/v1/users/(?<${deletedTag name}_own>[^/]+)/self/delete$" "${"$"}${deletedTag name}_own owner";
+          commonHttpConfig = lib.mkMerge [
+            (lib.mkIf (lib.any (instance: instance.displayName != null) instances) ''
+              # Rauthy's scripts may come compressed; its pages come plain, so
+              # that nginx can replace their title.
+              map $uri $rauthy_accept_encoding {
+                ~^/auth/v1/_app/ $http_accept_encoding;
                 default "";
               }
-              log_format ${deletedTag name} '${"$"}${deletedTag name}';
-            ''
-          );
+            '')
+            (perInstance (
+              name: _: ''
+                map "$request_method $status $uri" ${"$"}${deletedTag name} {
+                  "~^DELETE 204 /auth/v1/users/(?<${deletedTag name}_id>[^/]+)$" "${"$"}${deletedTag name}_id administrator";
+                  "~^DELETE 204 /auth/v1/users/(?<${deletedTag name}_own>[^/]+)/self/delete$" "${"$"}${deletedTag name}_own owner";
+                  default "";
+                }
+                log_format ${deletedTag name} '${"$"}${deletedTag name}';
+              ''
+            ))
+          ];
           virtualHosts = perInstance (
             name: instance: {
               ${instance.domain} = {
@@ -475,6 +485,11 @@ let
                       proxy_set_header Forwarded "";
                       # The page of events is one long answer.
                       proxy_buffering off;
+                    ''
+                    + lib.optionalString (instance.displayName != null) ''
+                      proxy_set_header Accept-Encoding $rauthy_accept_encoding;
+                      # What the tab shows until the page has loaded.
+                      sub_filter '<title>Rauthy</title>' '<title>${instance.displayName}</title>';
                     '';
                   };
                 };

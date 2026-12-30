@@ -75,7 +75,7 @@ in
         rauthy-mesh = {
           class = "medium";
           measured = false;
-          reason = "four containers; a browser registers a passkey and signs in twice, and the server starts twice";
+          reason = "four containers; a browser registers a passkey and signs in three times, and the server starts four times";
         };
       };
       vmTests = lib.optionalAttrs (system == "x86_64-linux") {
@@ -124,6 +124,7 @@ in
             vanixiets.webReach.meshOnly.${name} = [ ];
             vanixiets.rauthy.main = {
               domain = name;
+              displayName = "Example";
               administrator = "root@example.org";
               look = {
                 inherit (config.flake.brand.marks) onLight onDark;
@@ -384,6 +385,27 @@ in
                   for what, url in asked.items():
                       status, body = ask(member, OVERLAY, url)
                       assert status == "200" and body == server.succeed(f"cat {look[what]}"), f"{what} {url}: {status}"
+
+              with subtest("the instance's name stands in the pages' title and, from the second start, on the sign-in page"):
+                  status, page = ask(member, OVERLAY, f"https://{NAME}/auth/v1/account", "-H 'Accept-Encoding: br'")
+                  assert status == "200" and page.count("<title>Example</title>") == 1 and "<title>Rauthy</title>" not in page, page[:600]
+                  # A start page of its own would show Rauthy's name.
+                  start = f"curl -sk -o /dev/null -w '%{{redirect_url}}' --resolve '{NAME}:443:{OVERLAY}' https://{NAME}/auth/v1/"
+                  assert member.succeed(start) == f"https://{NAME}/auth/v1/account"
+                  # As in a database from before the instance had a name.
+                  own = browse("root.do('GET', '/clients/rauthy')")
+                  assert own["name"] == "Rauthy", own
+                  for updated in (1, 0):
+                      server.succeed("systemctl restart ${unit}")
+                      counted = server.succeed("journalctl -u ${unit} -o cat | grep 'Reconciled clients' | tail -n 1")
+                      assert f"0 created, {updated} updated" in counted, counted
+                      now = browse("root.do('GET', '/clients/rauthy')")
+                      assert now == own | {"name": "Example"}, f"{own} became {now}"
+                  browse("other.page.goto(ISSUER + '/account') and None")
+                  browse("other.page.wait_for_function('document.title == \"Login: Example\"') and None")
+                  browse("root.sign_in()")
+                  browse("root.page.goto(ISSUER + '/admin/clients') and None")
+                  browse("root.see('ironstar')")
 
               with subtest("a page of another name of the domain changes nothing with the member's session"):
                   keys = "sorted(key['kid'] for key in root.do('GET', '/oidc/certs')['keys'])"

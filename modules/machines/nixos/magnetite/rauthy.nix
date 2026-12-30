@@ -19,6 +19,7 @@ in
 
     vanixiets.rauthy.main = {
       domain = "auth.scientistexperience.net";
+      displayName = "SciExp";
       administrator = email;
       administratorId = "5Tz5sASH7Rk4vs0FmvAYA0hF";
       look = {

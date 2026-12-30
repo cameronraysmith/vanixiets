@@ -1,10 +1,15 @@
 # vmTests.x86_64-linux.books: which files a member gets under docs.<name>, and
 # which names get a certificate. VLAN 2 stands in for the tincr mesh, so the
 # firewall's interface rule is not shown here; nginx's own refusal is.
-{ config, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 let
   inherit (config.flake.lib) books mesh;
-  inherit (config.flake.modules.nixos) base-web-reach books-front;
+  inherit (config.flake.modules.nixos) base-web-reach book-previews books-front;
   serving = config.flake.modules.nixos.books;
   addressOf = mesh.addressOf mesh.instance;
   onMesh = name: {
@@ -66,6 +71,7 @@ in
             magnetite = {
               imports = [
                 base-web-reach
+                book-previews
                 serving
                 (onMesh "magnetite")
               ];
@@ -73,6 +79,22 @@ in
               # need certificates.
               vanixiets.webReach.meshOnly = { };
               networking.firewall.allowedTCPPorts = [ books.port ];
+              # nixbot's tables, by its own files.
+              services.postgresql = {
+                enable = true;
+                ensureDatabases = [ "nixbot" ];
+                ensureUsers = [
+                  {
+                    name = "nixbot";
+                    ensureDBOwnership = true;
+                  }
+                ];
+              };
+              users.users.nixbot = {
+                isSystemUser = true;
+                group = "nixbot";
+              };
+              users.groups.nixbot = { };
               # Stands in for the apps' own servers on the same port.
               services.nginx.virtualHosts."ironstar.${books.zone}" = {
                 serverAliases = [ "totum.${books.zone}" ];
@@ -209,6 +231,37 @@ in
                 assert sorted(made) == sorted(
                     [f"docs.{name}.{zone}" for name in ("alpha", "source", "other")] + [f"docs.{zone}", f"portal.{zone}", f"ironstar.{zone}", f"totum.{zone}", "listed.test"]
                 ), made
+
+            with subtest("the book of a request has a name of its own, for two weeks"):
+                magnetite.wait_for_unit("postgresql.target")
+                magnetite.succeed("cat ${inputs.nixbot}/nixbot/nixbot/migrations/*.sql | runuser -u nixbot -- psql -v ON_ERROR_STOP=1 -d nixbot")
+
+
+                def request(build, number, attr, path, age="1 hour"):
+                    magnetite.succeed(f"""runuser -u nixbot -- psql -v ON_ERROR_STOP=1 -d nixbot -c "
+                      INSERT INTO projects (forge, forge_repo_id, owner, name, default_branch, url)
+                        VALUES ('github', '1', 'sciexp', 'orbifold', 'main', 'x') ON CONFLICT DO NOTHING;
+                      INSERT INTO builds (project_id, number, commit_sha, branch, pr_number, status, created_at)
+                        SELECT id, {build}, 'c', 'b', {number}, 'succeeded', now() - interval '{age}' FROM projects;
+                      INSERT INTO build_attributes (build_id, attr, outputs, status)
+                        SELECT max(id), 'checks.x86_64-linux.{attr}', '{{\\"out\\": \\"{path}\\"}}', 'succeeded' FROM builds;
+                    " """)
+
+
+                request(1, 7, "site-alpha", "${first}")
+                request(2, 7, "site-alpha", "${second}")
+                request(3, 8, "site", "${whole}")
+                request(4, 9, "site-alpha", "${second}", age="15 days")
+                request(5, 10, "site-source", "${private}")
+                magnetite.succeed("runuser -u nixbot -- sh -c 'mkdir -p ${books.previews}/pr-6; ln -s ${second} ${books.previews}/pr-6/site-alpha'")
+                magnetite.succeed("systemctl start book-previews.service || { journalctl -u book-previews >&2; false; }")
+                assert get(f"docs.pr-7.alpha.{zone}") == ("200", "newer")
+                assert get(f"docs.pr-8.orbifold.{zone}") == ("200", "whole")
+                assert get(f"docs.alpha.{zone}") == ("200", "first"), "main's book stays"
+                for name in ("docs.pr-6.alpha", "docs.pr-9.alpha", "docs.pr-7.other", "docs.pr-7x.alpha", "docs.pr-7"):
+                    assert get(f"{name}.{zone}")[0] in ("000", "404"), name
+                status, body = get(f"docs.pr-10.source.{zone}")
+                assert "PRIVATE" not in body, (status, body)
 
             with subtest("Caddy's question to magnetite is not passed on for a reader"):
                 assert get(f"docs.{zone}", f"/known?domain=docs.alpha.{zone}") == ("404", "")

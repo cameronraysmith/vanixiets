@@ -6,6 +6,9 @@
       lib,
       ...
     }:
+    let
+      secret = import ./_secret.nix { inherit lib pkgs; };
+    in
     {
       # Passphrase variable for OpenTofu state encryption
       variable.passphrase = { };
@@ -14,19 +17,7 @@
       terraform.required_providers.external.source = "hashicorp/external";
       terraform.required_providers.hcloud.source = "hetznercloud/hcloud";
 
-      # Fetch Hetzner API token from clan secrets
-      data.external.hetzner-api-token = {
-        program = [
-          (lib.getExe (
-            pkgs.writeShellApplication {
-              name = "get-hetzner-secret";
-              text = ''
-                jq -n --arg secret "$(clan secrets get hetzner-api-token)" '{"secret":$secret}'
-              '';
-            }
-          ))
-        ];
-      };
+      data.external.hetzner-api-token = secret.source "hetzner-api-token";
 
       # Configure Hetzner Cloud provider with secret
       provider.hcloud.token = config.data.external.hetzner-api-token "result.secret";

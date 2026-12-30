@@ -45,6 +45,10 @@
 #   - over the host-deployments view's empty tables its panels say unknown or
 #     nothing, and never a 0; each query returns the rows worked out for a
 #     server of each kind, and each mutant changes them;
+#   - the ironstar view tells working, faulty, unvisited, silent and never
+#     seen apart, counts over a restart with and without a new id and across a
+#     silence before the range, and orders builds by their first report; each
+#     mutant changes that;
 #   - the old address of each renamed view redirects to its new one with its
 #     query string.
 #
@@ -100,6 +104,7 @@
               "delivery"
               "host-deployments"
               "host-health"
+              "ironstar"
               "object-storage"
               "omnigraph"
             ];
@@ -474,6 +479,7 @@
                               plugin = query["spec"]["plugin"]
                               spec = plugin["spec"]
                               text = spec["query"].replace("$host_name", ".*").replace("$bucket", ".*")
+                              text = text.replace("$environment", "staging")
                               text = text.replace("$__from", str(now_ms - 30 * 86400 * 1000))
                               text = text.replace("$__to", str(now_ms + 86400 * 1000))
                               name = spec["datasource"]["name"]
@@ -486,7 +492,7 @@
                                       status == 200
                                       and json.loads(body).get("status") == "success"
                                       and len(json.loads(body)["data"]["result"]) > 0
-                                      and all(s["value"][1] != "-1" for s in json.loads(body)["data"]["result"])
+                                      and all(float(s["value"][1]) != -1 for s in json.loads(body)["data"]["result"])
                                   )
                               else:
                                   status, body = curl(
@@ -702,6 +708,22 @@
               ${builtins.readFile ./perses-greptimedb-fixture/host_deployments.py}
 
 
+              ${builtins.readFile ./perses-greptimedb-fixture/ironstar.py}
+
+
+              def emit_ironstar(now):
+                  """The ironstar fixture into app, as the ingress collector writes it."""
+                  for payload in ironstar_payloads(now):
+                      machine.succeed(f"cat > /tmp/fleet.json <<'EOF'\n{json.dumps(payload)}\nEOF")
+                      machine.succeed(
+                          "otlp-json-to-pb < /tmp/fleet.json > /tmp/fleet.pb && "
+                          f"curl -sS --fail-with-body --netrc-file {VARS}/collector.netrc "
+                          "-H 'Content-Type: application/x-protobuf' -H 'x-greptime-db-name: app' "
+                          f"-H {shlex.quote('x-greptime-otlp-metric-promote-resource-attrs: ' + PROMOTE)} "
+                          "--data-binary @/tmp/fleet.pb http://127.0.0.1:4000/v1/otlp/v1/metrics"
+                      )
+
+
               def emit_devloop():
                   """The delivery fixture into devloop, written as collector."""
                   for statement in delivery_fixture(BASE):
@@ -766,6 +788,7 @@
               NOW = int(machine.succeed("date +%s").strip())
               for statement in deployments_fixture(NOW):
                   store_sql(statement, "devloop", netrc="collector")
+              emit_ironstar(NOW)
               machine.wait_until_succeeds(
                   f"curl -sf --netrc-file {VARS}/perses.netrc -H 'x-greptime-db-name: fleet' "
                   "--data-urlencode 'query=system_memory_usage_bytes' "
@@ -998,6 +1021,10 @@
                   key = "tile-deploy/0"
                   got = delivery_rows(key, queries[key], *UNLINKED_HOURS)
                   assert got[0][1] == -1.0, f"a merge whose deployment nothing records reads as {got}"
+                  got = delivery_rows(key, queries[key], *UNDEPLOYED_HOURS)
+                  assert got[0][1] == -2.0, f"a merge that no server runs reads as {got}"
+                  got = delivery_rows("recent-changes/0", queries["recent-changes/0"], *UNDEPLOYED_HOURS)
+                  assert [row[2:3] + row[7:10] for row in got] == [["vanixiets #5012", "not yet", "not yet", 0]], got
                   store_sql(two_repositories_link(BASE), "devloop", netrc="collector")
                   got = delivery_rows("recent-changes/0", queries["recent-changes/0"], *TWO_REPOSITORIES_EXPECTED["recent-changes/0"][0])
                   assert got[:4] == both["recent-changes/0"][:4], got
@@ -1115,6 +1142,39 @@
                   assert state[2:4] == ["none", f"not a signed release: {'ee' * 6}"], state
                   assert deployment_rows(queries["merges/0"])[0][1] == 0
                   ok("hours without a failure read 0 and none, and a head of deploy that no release names is called so")
+
+              with subtest("21: the ironstar view says what each environment's reports say, and each mutant changes it"):
+                  queries = queries_of("ironstar")
+                  assert set(queries) == {"tile-sign/0", "tile-requests/0", "tile-errors/0", "answers/0", "answers/1", "answers/2", "builds/0"}, set(queries)
+
+                  def ironstar_rows(text):
+                      """The types of the columns and the rows, through greptimedb-sql."""
+                      status, body = sql(text)
+                      assert status == 200, (status, body[:600])
+                      records = json.loads(body)["output"][0]["records"]
+                      return [c["data_type"] for c in records["schema"]["column_schemas"]], records["rows"]
+
+                  for environment in IRONSTAR_EXPECTED:
+                      got, want = ironstar_seen(ironstar_rows, queries, environment, NOW), ironstar_expected(environment, NOW)
+                      assert ironstar_same(got, want), (environment, got, want)
+                      ok(f"{environment} shows {got}")
+                  for name, (environment, old, new) in IRONSTAR_MUTANTS.items():
+                      assert any(old in text for text in queries.values()), f"mutant {name} finds nothing to replace"
+                      changed = {key: text.replace(old, new) for key, text in queries.items()}
+                      got = ironstar_seen(ironstar_rows, changed, environment, NOW)
+                      assert not ironstar_same(got, ironstar_expected(environment, NOW)), f"mutant {name} accepted: {got}"
+                      print(f"mutant {name} rejected: {environment} shows {got}")
+                  (choice,) = DASHBOARDS["ironstar"]["spec"]["variables"]
+                  (matcher,) = choice["spec"]["plugin"]["spec"]["matchers"]
+                  status, body = curl(
+                      "/proxy/globaldatasources/greptimedb-promql/api/v1/label/deployment_environment_name/values",
+                      "--get",
+                      "--data-urlencode", f"match[]={matcher}",
+                      "--data-urlencode", f"start={NOW - 3600}",
+                      "--data-urlencode", f"end={NOW + 20}",
+                  )
+                  assert status == 200 and sorted(json.loads(body)["data"]) == sorted(set(IRONSTAR_EXPECTED) - {"absent"}), (status, body)
+                  ok("the choice of environment offers every environment that reported")
             '';
           };
       };
