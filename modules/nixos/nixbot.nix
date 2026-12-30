@@ -93,6 +93,13 @@ in
   # checks.x86_64-linux.nixbot-effects-refused runs it. It can go once nixbot
   # has a setting of its own for this.
   #
+  # nixbot asks a pull request's flake for its effects at the request's own
+  # head, in a clone that lacks older files, and nix cannot fetch them. Behind
+  # main the question would fail where main has changed a file since, and the
+  # red nixbot/effects would stay on main after the merge. The failed-discovery
+  # patch fetches the head's files, and posts main's own later answer when that
+  # is "no effects".
+  #
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
   #
@@ -111,6 +118,7 @@ in
     ./nixbot-shared-build-events.patch
     ./nixbot-secret-conditions.patch
     ./nixbot-effects-need-secrets.patch
+    ./nixbot-failed-discovery.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with
