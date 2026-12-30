@@ -300,21 +300,13 @@ in
         # An optimised Rust build can print nothing for longer than the default of 20 minutes; the limit above holds in any case.
         buildMaxSilentTime = 55 * 60;
 
-        # iets at 5 x 3072 (CAM-111 design D9 (a), the first capacity rung).
-        # The paired replay of 2026-11-19 (20 commits, both evaluators in this
-        # sandbox, logs/cam-111-replay/) gave identical derivations and cache
-        # states, iets a median 3.2x faster than nix-eval-jobs (2.35.4), and
-        # iets peaks of 16.6-20.0 GiB at 6 x 3072 against 15.0-17.8 GiB for
-        # nix-eval-jobs. One cold first evaluation (e527ef7b) reached the 20G
-        # MemoryHigh below, 90.2 % of its ceiling, and ran throttled. Five
-        # workers lowered iets' peaks by 2.4-2.8 GiB, to 68-72 % of the
-        # ceiling (77.6 % for a cold first evaluation), at no measurable cost
-        # in wall time; 6 x 2560 saved as much but recycled workers more.
-        # Workers recycle at max-memory-size, so workers x max-memory-size plus
-        # the attribute in flight bounds the evaluation. The two-system
-        # measurements behind the earlier 6 x 3072 are in
-        # logs/magnetite-two-system-eval-experiment.md.
-        evalWorkerCount = 5;
+        # The builds of a round start while its evaluation still runs, and the
+        # two share the host's memory: the evaluation keeps workers x
+        # max-memory-size, plus the attribute in flight, until it ends. More
+        # workers push the builds of a large round into swap.
+        # nix-eval-jobs-host.nix states the same bound, and a check holds the
+        # two equal.
+        evalWorkerCount = 3;
         evalMaxMemorySize = 3072;
 
         github = {
@@ -460,9 +452,9 @@ in
         locations."/metrics".proxyPass = "http://unix:/run/nixbot/web.sock";
       };
 
-      # The service-wide backstop on the evaluation, set above iets' measured
-      # peaks at 5 x 3072 (logs/cam-111-replay/) so that the evaluator's own
-      # budget (the flags above) binds first. Throttling evaluator heaps at
+      # The service-wide backstop on the evaluation, set far above what the
+      # workers can hold so that the evaluator's own budget (the flags above)
+      # binds first. Throttling evaluator heaps at
       # this limit is what crawled with two systems, so it must not bind in
       # normal operation.
       # MemoryMax is deliberately absent: nixbot runs each eval in a delegated
