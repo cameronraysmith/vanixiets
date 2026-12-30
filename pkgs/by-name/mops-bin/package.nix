@@ -14,6 +14,7 @@
 # <version>` realizes one.
 {
   lib,
+  inputs,
   stdenvNoCC,
   fetchurl,
   makeWrapper,
@@ -21,8 +22,7 @@
   versionCheckHook,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "mops-bin"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "mops-bin"; })
     pin
     pinPlan
     ;

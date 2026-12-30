@@ -9,6 +9,7 @@
 # source: https://github.com/anthropics/claude-code
 {
   lib,
+  inputs,
   stdenvNoCC,
   fetchurl,
   autoPatchelfHook,
@@ -23,8 +24,7 @@
 }:
 let
   inherit (stdenvNoCC.hostPlatform) system;
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "claude-code"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "claude-code"; })
     pin
     pinPlan
     ;

@@ -7,6 +7,7 @@
 # build, as for mergify-cli-bin.
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   autoPatchelfHook,
@@ -17,8 +18,7 @@
 
 let
   inherit (stdenv.hostPlatform) system;
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "icp-cli-bin"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "icp-cli-bin"; })
     pin
     pinPlan
     ;

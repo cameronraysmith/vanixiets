@@ -7,6 +7,7 @@
 # Source: https://github.com/huggingface/xet-core
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   unzip,
@@ -16,8 +17,7 @@
   zlib,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "git-xet"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "git-xet"; })
     pin
     pinPlan
     ;

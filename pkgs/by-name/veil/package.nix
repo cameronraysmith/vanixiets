@@ -7,6 +7,7 @@
 # source: https://github.com/verse-lab/veil
 {
   lib,
+  inputs,
   stdenv,
   callPackage,
   curl,
@@ -20,8 +21,7 @@
   unzip,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "veil"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "veil"; })
     pin
     pinPlan
     ;

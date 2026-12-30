@@ -3,6 +3,7 @@
 # well over an hour. The last source build is commit 61b6d92f.
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   fetchFromGitHub,
@@ -10,8 +11,7 @@
   versionCheckHook,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "omnigraph"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "omnigraph"; })
     pin
     pinPlan
     ;

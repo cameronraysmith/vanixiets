@@ -7,7 +7,7 @@
 # update: nix run .#realize-pin -- renovate <version>
 # source: https://github.com/renovatebot/renovate
 {
-  lib,
+  inputs,
   stdenv,
   path,
   callPackage,
@@ -15,8 +15,7 @@
   testers,
 }:
 let
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "renovate"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "renovate"; })
     pin
     pinPlan
     ;

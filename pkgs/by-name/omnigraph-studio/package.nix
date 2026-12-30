@@ -5,6 +5,7 @@
 # notarized one from the release.
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   autoPatchelfHook,
@@ -18,7 +19,7 @@
 }:
 let
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "omnigraph-studio";
     })
     pin

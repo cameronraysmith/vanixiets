@@ -6,6 +6,7 @@
 # which updates itself. A copy in the read-only store cannot.
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   makeWrapper,
@@ -30,7 +31,7 @@
 }:
 let
   inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json {
+    (inputs.self.lib.pins.load ./pin.json {
       name = "stencil-tern";
     })
     pin

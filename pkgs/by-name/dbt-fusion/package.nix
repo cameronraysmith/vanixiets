@@ -7,6 +7,7 @@
 # Source: https://github.com/dbt-labs/dbt-fusion
 {
   lib,
+  inputs,
   stdenv,
   fetchurl,
   autoPatchelfHook,
@@ -14,8 +15,7 @@
 
 let
   inherit (stdenv.hostPlatform) system;
-  inherit
-    ((import ../../../modules/lib/_pins.nix { inherit lib; }).load ./pin.json { name = "dbt-fusion"; })
+  inherit (inputs.self.lib.pins.load ./pin.json { name = "dbt-fusion"; })
     pin
     pinPlan
     ;
