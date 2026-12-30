@@ -169,7 +169,7 @@
         "spec": {
           "display": {
             "name": "Error rate in the last 15 minutes",
-            "description": "Answers with a 5xx status, of all answers without health checks. A 4xx status is not an error of ironstar and is not counted. Red from 5%."
+            "description": "Answers with a 5xx status, of all answers without health checks. A 4xx status is not an error of ironstar and is not counted. Red from 2%."
           },
           "plugin": {
             "kind": "StatChart",
@@ -186,7 +186,7 @@
                 "defaultColor": "#2a9152",
                 "steps": [
                   {
-                    "value": 0.05,
+                    "value": 0.02,
                     "color": "#d64545"
                   }
                 ]
@@ -331,7 +331,7 @@
         "spec": {
           "display": {
             "name": "Error rate by build",
-            "description": "The five newest builds of the last 28 days, by when each first reported. With few requests a single error weighs much. Red from 5%. Times in New York."
+            "description": "The five newest builds of the last 28 days, by when each first reported. With few requests a single error weighs much. Red from 2%. Times in New York."
           },
           "plugin": {
             "kind": "Table",
@@ -365,7 +365,7 @@
                       "condition": {
                         "kind": "Regex",
                         "spec": {
-                          "expr": "^([5-9]\\.|[1-9][0-9])"
+                          "expr": "^([2-9]\\.|[1-9][0-9])"
                         }
                       },
                       "textColor": "#ffffff",

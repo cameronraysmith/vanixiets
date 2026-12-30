@@ -1,7 +1,7 @@
 """Loopback stand-in for GreptimeDB's PromQL instant-query and SQL APIs.
 
 checks.x86_64-linux.fleet-alert runs the evaluator against this server
-(S3 design D19, S2 design D17; fleet-alerting-interface "The evaluator
+(fleet-alerting-interface "The evaluator
 queries each rule's database as the regulators' store account"). It serves
 GET and POST /v1/prometheus/api/v1/query, the query in `query` and the
 database in the `x-greptime-db-name` header, and GET and POST /v1/sql, the
@@ -12,7 +12,8 @@ answer is a Prometheus JSON body. An SQL answer is {"records": {"schema":
 ..., "rows": ...}}, replayed as {"output": [{"records": ...}],
 "execution_time_ms": 0} (src/servers/src/http/result/
 greptime_result_v1.rs:29-38, src/servers/src/http.rs:291-338, 395-400).
-{"status": <code>} is an error on either path. --databases maps each query
+{"status": <code>} is an error on either path, and {"status": <code>,
+"error": <text>} one with the store's own words for it. --databases maps each query
 to the database its rule declares.
 
 Every request on either path is recorded as REQUEST <step> <path>
@@ -22,7 +23,7 @@ path, 401 to any account but `regulator` with the fixture password, and
 declared database, no answer, or an answer of the other path's kind gets
 500 and an UNEXPECTED line. If two connections are ever open at once it
 prints a VIOLATION line and exits 1, so a leg fails if the evaluator
-queries concurrently (S3 design D13). Everything it records is a line on
+queries concurrently. Everything it records is a line on
 stdout: REQUEST, UNEXPECTED, VIOLATION.
 """
 
@@ -141,6 +142,8 @@ def main():
             if body is None:
                 record(f"UNEXPECTED {step} {query}")
                 return self.reply(500, {"status": "error", "error": "no fixture for this query"})
+            if set(body) == {"status", "error"}:
+                return self.reply(body["status"], {"code": 3000, "error": body["error"], "execution_time_ms": 0})
             if set(body) == {"status"} and isinstance(body["status"], int):
                 return self.reply(body["status"], {"status": "error", "errorType": "fixture", "error": "replayed error"})
             if (url.path == SQL_PATH) != (set(body) == {"records"}):

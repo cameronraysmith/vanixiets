@@ -3496,6 +3496,7 @@
         && !(r ? window)
         && !lib.any (form: lib.hasInfix form r.expr) (
           [ "[${r.endsByClock}]" ]
+          ++ lib.optional (lib.hasSuffix "m" r.endsByClock) "INTERVAL '${lib.removeSuffix "m" r.endsByClock} minutes'"
           ++ lib.optionals (lib.hasSuffix "h" r.endsByClock) (
             let
               hours = lib.toInt (lib.removeSuffix "h" r.endsByClock);
@@ -3923,15 +3924,24 @@
             ) selectors
           );
           # A PromQL rule's series are label sets, each answered with value
-          # "1"; an SQL rule's are rows, each { value = <number>; }, and a
-          # step's `sqlError` replaces every SQL rule's answer with that HTTP
-          # status.
+          # "1"; an SQL rule's are rows, each { value = <number>; }. A
+          # step's `sqlError` replaces the answer of every SQL rule on devloop with
+          # that HTTP status, and `unknownTables` that of every SQL rule on the
+          # databases it names with the store's for a table it does not know.
           ruleAnswers = lib.listToAttrs (
             map (
               r:
               lib.nameValuePair r.expr (
                 if r.language == "sql" then
-                  if step ? sqlError then { status = step.sqlError; } else sqlAnswer (series.${r.alert} or [ ])
+                  if step ? sqlError && r.database == "devloop" then
+                    { status = step.sqlError; }
+                  else if builtins.elem r.database (step.unknownTables or [ ]) then
+                    {
+                      status = 400;
+                      error = "Failed to plan SQL: Table not found: greptime.${r.database}.fixture";
+                    }
+                  else
+                    sqlAnswer (series.${r.alert} or [ ])
                 else
                   vector step.at (
                     map (labels: {
@@ -4261,10 +4271,10 @@
         };
 
       # Every answer of runs 1 to 8 is an error, so the first query of each
-      # database fails and its other queries are skipped: two requests per
-      # run, and one StoreQueryFailing for each of fleet and devloop.
+      # database fails and its other queries are skipped: three requests per
+      # run, and one StoreQueryFailing for each of app, devloop and fleet.
       storeErrorLeg = {
-        name = "a store error on fleet and devloop freezes a firing HostOOMKill, raises one StoreQueryFailing per database after 3 min, heartbeats, and resumes";
+        name = "a store error on every database freezes a firing HostOOMKill, raises one StoreQueryFailing per database after 3 min, heartbeats, and resumes";
         steps = [
           {
             at = minute 0;
@@ -4274,13 +4284,15 @@
         ++ map (n: {
           at = minute n;
           error = 503;
-          requests = 2;
+          requests = 3;
         }) (lib.range 1 8)
         ++ map (n: { at = minute n; }) (lib.range 9 14);
         expect = [
           "0 [FIRING] HostOOMKill magnetite high"
+          "4 [FIRING] StoreQueryFailing app high"
           "4 [FIRING] StoreQueryFailing devloop high"
           "4 [FIRING] StoreQueryFailing fleet high"
+          "13 [RESOLVED] StoreQueryFailing app high"
           "13 [RESOLVED] StoreQueryFailing devloop high"
           "13 [RESOLVED] StoreQueryFailing fleet high"
           "14 [RESOLVED] HostOOMKill magnetite high"
@@ -4330,13 +4342,15 @@
           ++ map (n: {
             at = minute n;
             error = 503;
-            requests = 2;
+            requests = 3;
           }) (lib.range 3 9)
           ++ map (n: { at = minute n; }) (lib.range 10 16);
         expect = [
           "0 [FIRING] HostOOMKill magnetite high"
+          "6 [FIRING] StoreQueryFailing app high"
           "6 [FIRING] StoreQueryFailing devloop high"
           "6 [FIRING] StoreQueryFailing fleet high"
+          "14 [RESOLVED] StoreQueryFailing app high"
           "14 [RESOLVED] StoreQueryFailing devloop high"
           "14 [RESOLVED] StoreQueryFailing fleet high"
           "15 [RESOLVED] HostOOMKill magnetite high"
@@ -4367,6 +4381,52 @@
         ];
         messages = [ "the store did not answer queries on devloop" ];
       };
+
+      # Before ironstar has reported anything the store does not know its
+      # table, and that is no fault; the same answer for a table of devloop is
+      # one. Once ironstar has reported, its rules judge: the one about its
+      # staging copy is for agents and posts nothing.
+      unknownTableLeg = {
+        name = "an unknown table is a fault on devloop and none on app, where ironstar's silence is told once it has reported";
+        steps = [
+          {
+            at = minute 0;
+            unknownTables = [
+              "app"
+              "devloop"
+            ];
+            logged = [ (noAnswerOn "devloop") ];
+            unlogged = [ (noAnswerOn "app") ];
+          }
+          {
+            at = minute 3;
+            unknownTables = [ "devloop" ];
+            series =
+              lib.genAttrs
+                [
+                  "IronstarSilent"
+                  "IronstarStagingSilent"
+                ]
+                (_: [
+                  {
+                    host_name = "magnetite";
+                    value = "no report since 2026-10-27 11:50 UTC";
+                  }
+                ]);
+          }
+        ];
+        expect = [
+          "1 [FIRING] IronstarSilent magnetite high"
+          "1 [FIRING] StoreQueryFailing devloop high"
+        ];
+        transitions = [
+          "1 fired IronstarSilent magnetite"
+          "1 fired IronstarStagingSilent magnetite"
+          "1 fired StoreQueryFailing -"
+        ];
+        messages = [ "no report since 2026-10-27 11:50 UTC" ];
+      };
+      noAnswerOn = database: "the store did not answer queries on ${database}";
 
       hostThawLeg = {
         name = "HostOOMKill on stibnite last seen before 7 silent runs resolves 5 min after stibnite reports again, not on its first report";
@@ -6367,6 +6427,7 @@
           loginSilentLeg
           loginSilentHostLeg
           devloopFailureLeg
+          unknownTableLeg
           pendingAcrossFreeze
           pendingAfterWake
         ]
@@ -6985,9 +7046,11 @@
           fails = m: [
             (m.posts [
               "0 [FIRING] HostOOMKill magnetite high"
+              "4 [FIRING] StoreQueryFailing app high"
               "4 [FIRING] StoreQueryFailing devloop high"
               "4 [FIRING] StoreQueryFailing fleet high"
               "5 [RESOLVED] HostOOMKill magnetite high"
+              "13 [RESOLVED] StoreQueryFailing app high"
               "13 [RESOLVED] StoreQueryFailing devloop high"
               "13 [RESOLVED] StoreQueryFailing fleet high"
             ])
@@ -7038,6 +7101,35 @@
           legs = [ twoDatabaseLeg ];
           fails = m: [
             (m.unrecorded "0 /v1/sql devloop ${(ruleIn evaluatorRules "PullRequestQueueWaitBurn").expr}")
+          ];
+        };
+        # The store's answer for an unknown table taken for a fault, and taken
+        # for no row of any rule.
+        absentTableFails = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "absentTableFails" ''[ "$may_be_absent" = true ]'' ''[ "$may_be_absent" = never ]''
+                old.text;
+          });
+          config = realConfig;
+          legs = [ unknownTableLeg ];
+          fails = m: [ (m.printed 0 (noAnswerOn "app")) ];
+        };
+        everyTableMayBeAbsent = {
+          evaluator = realEvaluator.overrideAttrs (old: {
+            text =
+              mutateText "everyTableMayBeAbsent" ''[ "$may_be_absent" = true ]'' ''[ "$may_be_absent" != never ]''
+                old.text;
+          });
+          config = realConfig;
+          legs = [ unknownTableLeg ];
+          fails = m: [
+            (m.unlogged 0 (noAnswerOn "devloop"))
+            (m.posts [ "1 [FIRING] IronstarSilent magnetite high" ])
+            (m.transitions [
+              "1 fired IronstarSilent magnetite"
+              "1 fired IronstarStagingSilent magnetite"
+            ])
           ];
         };
         allDatabasesFreeze = {

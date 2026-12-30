@@ -13,7 +13,8 @@
 # querying of that database for the run while other databases' queries
 # continue (review F7); the failed databases reach transition.jq as
 # storeErrors. That freezes the instances on them and, after 3 min, raises
-# one StoreQueryFailing per database.
+# one StoreQueryFailing per database. A rule with `tableMayBeAbsent` whose
+# table the store does not know has no row instead.
 #
 # The evaluator reads the notifier's failed.log, applies transition.jq's pure
 # transition to state.json and writes the state. It then appends the run's
@@ -194,12 +195,16 @@ let
         # src/servers/src/http.rs:291-338, 395-400). Fails on a transport
         # error, a timeout, any other status or body, or when the query
         # deadline has passed; ask_store below turns a failure into the
-        # failure of the query's database for the run. NAME says in a message
+        # failure of the query's database for the run. With MAY_BE_ABSENT true,
+        # the store's answer for a table it does not know is one without a row.
+        # Its words tell: the code beside them is 4001 for a plain query and
+        # 3000, as for a wrong column, for a nested one (alert-rule-sql).
+        # NAME says in a message
         # what was asked; the expression is never printed, since the last
         # line of a failed run goes to phones
         # (modules/lib/observability-notify-lines.nix).
         query() {
-          local language=$1 database=$2 expr=$3 name=$4
+          local language=$1 database=$2 expr=$3 name=$4 may_be_absent=''${5:-false}
           local remaining status
           local -a request
           remaining=$((query_deadline - SECONDS))
@@ -228,6 +233,10 @@ let
                 --output "$work/answer" --write-out '%{http_code}' "''${request[@]}"); then
             printf 'fleet-alert: the query of %s failed\n' "$name" >&2
             return 1
+          fi
+          if [ "$may_be_absent" = true ] && [ "$status" = 400 ] && jq -e '.error // "" | contains("Table not found: ")' "$work/answer" > /dev/null; then
+            echo '{"status": "success", "data": {"resultType": "vector", "result": []}}' > "$work/body"
+            return 0
           fi
           if [ "$status" != 200 ]; then
             printf 'fleet-alert: HTTP %s for the query of %s\n' "$status" "$name" >&2
@@ -258,7 +267,7 @@ let
         # (review F7); names come from the rule table and hold no space.
         failed_databases=""
 
-        # ask_store LANGUAGE DATABASE EXPR NAME: query EXPR unless DATABASE has
+        # ask_store LANGUAGE DATABASE EXPR NAME [MAY_BE_ABSENT]: query EXPR unless DATABASE has
         # already failed this run. A failed query marks DATABASE failed, so
         # its remaining rule, presence and attribution queries are skipped
         # while other databases' queries continue; once the query deadline
@@ -268,7 +277,7 @@ let
           if [[ " $failed_databases" == *" $2 "* ]]; then
             return 1
           fi
-          if ! query "$1" "$2" "$3" "$4"; then
+          if ! query "$1" "$2" "$3" "$4" "''${5:-false}"; then
             failed_databases+="$2 "
             printf 'fleet-alert: the store did not answer queries on %s; its instances are frozen this run\n' "$2" >&2
             return 1
@@ -357,7 +366,7 @@ let
                 continue
               fi
             fi
-            if ask_store "$language" "$database" "$expr" "$alert"; then
+            if ask_store "$language" "$database" "$expr" "$alert" "$(jq -r '.tableMayBeAbsent // false' <<< "$rule")"; then
               jq -c --arg alert "$alert" \
                 '{alert: $alert, result: [.data.result[] | {labels: .metric, value: .value[1]}]}' \
                 "$work/body" >> "$work/results.jsonl"

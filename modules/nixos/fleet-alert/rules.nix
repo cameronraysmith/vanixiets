@@ -83,6 +83,11 @@
 # primary-key columns of its table and reads no key column it does not group
 # by, so a rule leaves that ORDER BY out or groups by
 # CAST(<column> AS STRING); alert-rule-sql fails a rule whose plan can do it.
+# IronstarSilent, IronstarFailing and IronstarStagingSilent read app's
+# http_server_request_duration_seconds_count, which exists from ironstar's
+# first report. They say so with `tableMayBeAbsent`: the evaluator then takes
+# the store's "Table not found" for an answer without a row, where it would
+# otherwise count the database as failed.
 # A rule with `storedEvents` true is not frozen while its host reports no
 # host memory; a rule without it, or with it false, is.
 { config, ... }:
@@ -583,6 +588,37 @@ in
             builtins.head part * 60 + builtins.elemAt part 1;
         in
         "${toString (minutes window.end - minutes window.start)}m";
+      # What ironstar reports of itself (the page "ironstar" reads the same): a
+      # row a minute for each total, also when nobody visits.
+      ironstarReports = "http_server_request_duration_seconds_count";
+      ironstarFrom =
+        environment: "service_name = 'ironstar' AND deployment_environment_name = '${environment}'";
+      # The host that runs both of its copies.
+      ironstarHost = "magnetite";
+      # A row once the newest report is older than `limit`. Without a report in
+      # 30 days, the retention of the database, there is none.
+      ironstarSilent =
+        environment: limit:
+        "SELECT '${ironstarHost}' AS host_name, concat('no report since ', ${utcMinute "max(greptime_timestamp)"}) AS value FROM ${ironstarReports} WHERE ${ironstarFrom environment} AND greptime_timestamp >= now() - INTERVAL '30 days' HAVING max(greptime_timestamp) < now() - INTERVAL '${limit}'";
+      # What each total grew by in the last `span`, counted as the page does:
+      # against the report before, however old that is; from 0 for a total
+      # without one; and from 0 after a start under the same id, which shows in
+      # a total that fell or was missing in a report between.
+      ironstarGrown =
+        environment: span:
+        let
+          series = "service_instance_id, service_version, http_request_method, http_route, http_response_status_code";
+          own = "FROM ${ironstarReports} WHERE ${ironstarFrom environment} AND greptime_timestamp";
+        in
+        lib.concatStringsSep " " [
+          "(SELECT http_route, http_response_status_code AS status, CASE WHEN before IS NULL OR report - report_before > 1 OR fell = 1 THEN total ELSE total - before END AS requests"
+          "FROM (SELECT *, max(CASE WHEN total < before THEN 1 ELSE 0 END) OVER (PARTITION BY service_instance_id, report) AS fell"
+          "FROM (SELECT *, lag(total) OVER (PARTITION BY ${series} ORDER BY report) AS before, lag(report) OVER (PARTITION BY ${series} ORDER BY report) AS report_before"
+          "FROM (SELECT *, dense_rank() OVER (PARTITION BY service_instance_id ORDER BY at) AS report"
+          "FROM (SELECT ${series}, greptime_timestamp AS at, greptime_value AS total ${own} > now() - INTERVAL '${span}'"
+          "UNION ALL SELECT ${series}, max(greptime_timestamp) AS at, last_value(greptime_value ORDER BY greptime_timestamp) AS total ${own} <= now() - INTERVAL '${span}' GROUP BY ${series}"
+          ") AS stored) AS numbered) AS paired) AS started WHERE at > now() - INTERVAL '${span}') AS grown"
+        ];
       # "12h" as an SQL interval holds it.
       sqlSpan = span: "${toString (seconds span / 3600)} hours";
 
@@ -599,6 +635,9 @@ in
       # where its alert ends because that time has passed. It is null where an
       # end means that the condition is gone, in one arm of the expression at
       # least. The expression takes its span from this field.
+      #
+      # `tableMayBeAbsent`: the one table an SQL rule reads may not exist yet,
+      # and then nothing is wrong. A table renamed later is passed over too.
       #
       # `audience` says who gets a rule's alerts: a person, by a post, or the
       # agents that work on the fleet, for whom an alert is only a row in
@@ -632,6 +671,8 @@ in
         assert lib.assertMsg (
           audience == "person" || r.severity != "critical"
         ) "fleetAlertRules: ${r.alert} is critical, so it must be for a person";
+        assert lib.assertMsg (!(r.tableMayBeAbsent or false) || r.language or "promql" == "sql")
+          "fleetAlertRules: ${r.alert} is no SQL rule, so it has no tableMayBeAbsent: a PromQL query of a missing series answers without one";
         # Outside its window a rule has no answer, so its episodes end there.
         assert lib.assertMsg
           (
@@ -2024,6 +2065,66 @@ in
           for = "10m";
           severity = "warning";
           annotations.summary = "nixbot finished builds of a repository the merge queue serves, but the queue has accepted no delivery from GitHub since, so it learns of enqueued pull requests and finished checks only from its own polling, up to 15 min late. On magnetite, sudo journalctl -u nginx --since -1d | grep /webhook/github shows how the deliveries are answered: 403 is nginx's refusal (publicRequests in modules/lib/web-services.nix), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again";
+        }
+        # A start takes seconds and a deploy less than a minute, so 10 min
+        # without a report is no restart. An alert lasts while the last report
+        # is stored, 30 days.
+        {
+          alert = "IronstarSilent";
+          subjectPrivate = false;
+          endsByClock = null;
+          database = "app";
+          language = "sql";
+          tableMayBeAbsent = true;
+          expr = ironstarSilent "production" "10 minutes";
+          for = "0s";
+          severity = "critical";
+          annotations = {
+            summary = "ironstar's production copy has reported nothing for more than 10 min. It reports every minute, also when nobody visits, so it has stopped, or its reports do not get through. On magnetite, systemctl status ironstar-main shows whether it runs. If a version is waiting or refuses the data, its journal names the command: sudo journalctl -u ironstar-main -n 100 --no-pager. If it runs, look at the collector: systemctl status opentelemetry-collector";
+            resolved = "ironstar's production copy reports again";
+          };
+        }
+        # The share alone would fire on one failed request at night, so five
+        # are asked for.
+        (
+          let
+            lookback = "10m";
+          in
+          {
+            alert = "IronstarFailing";
+            subjectPrivate = false;
+            endsByClock = lookback;
+            database = "app";
+            language = "sql";
+            tableMayBeAbsent = true;
+            expr = lib.concatStringsSep " " [
+              "SELECT '${ironstarHost}' AS host_name, concat(CAST(CAST(errors AS BIGINT) AS STRING), ' of ', CAST(CAST(requests AS BIGINT) AS STRING), ' requests failed in the last 10 min, ', CAST(round(100.0 * errors / requests, 1) AS STRING), '%') AS value"
+              "FROM (SELECT sum(requests) AS requests, sum(CASE WHEN status LIKE '5%' THEN requests ELSE 0.0 END) AS errors FROM ${ironstarGrown "production" "10 minutes"} WHERE http_route NOT LIKE '/health%') AS counted"
+              "WHERE errors >= 5 AND errors > 0.02 * requests"
+            ];
+            for = "0s";
+            severity = "warning";
+            annotations = {
+              summary = "Pages of ironstar's production copy fail: in the last 10 min at least 5 requests, and more than 2 % of all, were answered with an error of ironstar's own (status 500 or higher). Health checks are not counted. The dashboard \"ironstar\" shows the error rate by build: https://obs.scientistexperience.net/projects/fleet/dashboards/ironstar?var-environment=production. If the errors began with the newest build, revert the commit \"run ironstar ... in production\" on orbifold's main; its message says whether the data has to be put back too";
+              resolved = "In the last 10 min fewer than 5 requests to ironstar's production copy failed, or no more than 2 % of them. That is also so when nobody visits, so look at the dashboard \"ironstar\" before you call it repaired";
+            };
+          }
+        )
+        {
+          alert = "IronstarStagingSilent";
+          subjectPrivate = false;
+          endsByClock = null;
+          audience = "agents";
+          database = "app";
+          language = "sql";
+          tableMayBeAbsent = true;
+          expr = ironstarSilent "staging" "30 minutes";
+          for = "0s";
+          severity = "warning";
+          annotations = {
+            summary = "ironstar's staging copy has reported nothing for more than 30 min. It reports every minute, also when nobody visits, so it has stopped, or its reports do not get through. Its data is made up, so nobody's work is lost. On magnetite, systemctl status ironstar-stage shows whether it runs, and sudo journalctl -u ironstar-stage -n 100 --no-pager why not. If it runs, look at the collector: systemctl status opentelemetry-collector";
+            resolved = "ironstar's staging copy reports again";
+          };
         }
         {
           alert = "StoreQueryFailing";
