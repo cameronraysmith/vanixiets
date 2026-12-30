@@ -51,6 +51,10 @@ let
   signers = steeringKeys;
 
   laptops = lib.filter (name: lib.elem "laptop" config.flake.lib.hosts.${name}.tags) hosts;
+  # How long nobody may have used a laptop's console before its gate accepts a
+  # release. An activation of a Mac leaves the desktop's programs running, so
+  # there only the power counts.
+  idleSecondsOf = name: if config.flake.lib.hosts.${name}.class == "darwin" then null else 1800;
   # The host the build service runs on, whose gate waits for its builds.
   buildHost = "magnetite";
 
@@ -542,7 +546,7 @@ let
     laptop = lib.elem name laptops;
     observeOnly = lib.elem name observeOnly;
     nixbotMetrics = if name == buildHost then nixbotMetrics else null;
-    idleSeconds = 1800;
+    idleSeconds = idleSecondsOf name;
     record = "/var/log/deploy-record.jsonl";
     log = "/var/log/fleet-converge-gate.log";
     activationWait = 7200;

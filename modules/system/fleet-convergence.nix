@@ -17,7 +17,12 @@ let
 
   # What the NixOS and darwin halves share.
   common =
-    { config, pkgs, ... }:
+    {
+      config,
+      options,
+      pkgs,
+      ...
+    }:
     let
       cfg = config.vanixiets.fleetConvergence;
       name = config.networking.hostName;
@@ -120,6 +125,17 @@ let
         environment.etc = {
           ${fleetConvergence.gateConfigEtc}.text = builtins.toJSON (
             fleetConvergence.gateConfigOf name config.sops.age.keyFile
+            // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+              # A home with an agent in the desktop session's domain fails its
+              # activation, and with it the system's, without that session.
+              sessionUsers = lib.optionals (options ? home-manager) (
+                lib.attrNames (
+                  lib.filterAttrs (
+                    _: home: lib.any (agent: agent.enable && agent.domain == "gui") (lib.attrValues home.launchd.agents)
+                  ) config.home-manager.users
+                )
+              );
+            }
           );
           ${fleetConvergence.healthConfigEtc}.text = builtins.toJSON (
             fleetConvergence.healthConfigOf name (

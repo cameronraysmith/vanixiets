@@ -173,6 +173,13 @@ in
         };
         inherit now;
       };
+      mac = {
+        config = base.config // {
+          host = "argentum";
+          laptop = true;
+          inherit (self.lib.fleetConvergence.gateConfigOf "argentum" "") idleSeconds;
+        };
+      };
       laptop = {
         config = base.config // {
           host = "pyrite";
@@ -330,6 +337,32 @@ in
             };
           };
           accept = true;
+        };
+        mac-in-use-on-ac = {
+          set = mac // {
+            facts = base.facts // {
+              onAC = true;
+              withoutSession = [ ];
+            };
+          };
+          accept = true;
+        };
+        mac-on-battery = {
+          set = mac // {
+            facts = base.facts // {
+              onAC = false;
+            };
+          };
+          code = "laptop-battery";
+        };
+        mac-without-session = {
+          set = mac // {
+            facts = base.facts // {
+              onAC = true;
+              withoutSession = [ "ada" ];
+            };
+          };
+          code = "no-session";
         };
         nixbot-busy = {
           set = magnetite // {

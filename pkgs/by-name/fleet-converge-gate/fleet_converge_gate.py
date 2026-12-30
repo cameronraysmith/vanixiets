@@ -54,6 +54,7 @@ and an observe-only host keeps none and posts nothing.
 import fcntl
 import json
 import os
+import pwd
 import re
 import subprocess
 import sys
@@ -209,13 +210,14 @@ def attributed_commit(entries):
 def decide(config, facts, generation, entries_or_error, now):
     """The gate's decision.
 
-    config      host, laptop, observeOnly, nixbotMetrics, idleSeconds,
-                keyFile and keyJson
+    config      host, laptop, observeOnly, nixbotMetrics, idleSeconds (None
+                where a laptop in use takes a release), keyFile and keyJson
     facts       deploying (bool), watchers (the rollback watchers that run,
                 other than this generation's own, or None when they cannot be
                 read), watchersUnread (why not), activating (whether a system
                 is being activated), idleSeconds (number or None), onAC (bool
-                or None), nixbotWork (number or None), headMain (sha or None),
+                or None), withoutSession (the users of sessionUsers with no
+                desktop session, on darwin), nixbotWork (number or None), headMain (sha or None),
                 descends ({sha: bool}: whether the generation's Main: commit
                 descends from or equals sha), heldKeys (the public halves of
                 the identities in the host's key file, or None when they cannot
@@ -334,10 +336,12 @@ def decide(config, facts, generation, entries_or_error, now):
             wait("machine-key")
         if config.get("laptop"):
             idle, on_ac = facts.get("idleSeconds"), facts.get("onAC")
-            if idle is None or idle < config["idleSeconds"]:
+            if config["idleSeconds"] is not None and (idle is None or idle < config["idleSeconds"]):
                 refuse("laptop-active", f"the console was active {idle if idle is not None else 'at an unknown time'} s ago")
             if on_ac is not True:
                 refuse("laptop-battery", "the host is not on AC power")
+        if facts.get("withoutSession"):
+            refuse("no-session", f"no desktop session of {', '.join(facts['withoutSession'])}, whose home needs one to activate")
         if config.get("nixbotMetrics"):
             work = facts.get("nixbotWork")
             if work is None:
@@ -415,6 +419,15 @@ def idle_seconds(darwin):
             return float(f.read().split()[0]) - since
     except (OSError, subprocess.CalledProcessError, KeyError, ValueError):
         return None
+
+
+def has_session(user):
+    """Whether the user has a desktop session on this Mac, also one behind
+    another user's."""
+    try:
+        return run("launchctl", "print", f"gui/{pwd.getpwnam(user).pw_uid}", check=False).returncode == 0
+    except (OSError, KeyError):
+        return False
 
 
 def on_ac(darwin):
@@ -583,8 +596,11 @@ def host_facts(config, state, generation, entries, measured):
     if len(remotes) == 1:
         facts["headMain"] = main_of((remotes[0].get("main") or {}).get("commit_msg"))
     if config.get("laptop"):
-        facts["idleSeconds"] = idle_seconds(darwin)
+        if config["idleSeconds"] is not None:
+            facts["idleSeconds"] = idle_seconds(darwin)
         facts["onAC"] = on_ac(darwin)
+    if config.get("sessionUsers"):
+        facts["withoutSession"] = [user for user in config["sessionUsers"] if not has_session(user)]
     if config.get("nixbotMetrics"):
         facts["nixbotWork"] = read_nixbot_work(config["nixbotMetrics"])
     # On darwin, what the run in comin's post-build command measured.
@@ -666,7 +682,7 @@ REFUSAL_HINTS = {
 
 # The refusals of a laptop in use, the gate working as designed; a laptop
 # behind for long is ConvergenceBehind's to report.
-LAPTOP_CODES = {"laptop-active", "laptop-battery"}
+LAPTOP_CODES = {"laptop-active", "laptop-battery", "no-session"}
 
 # The refusal no fetch and no wait can heal, and the sign of a tampered
 # release: posted at once and at high priority, ahead of any other.
