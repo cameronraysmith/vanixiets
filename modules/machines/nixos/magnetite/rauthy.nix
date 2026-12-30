@@ -24,6 +24,7 @@ in
       administratorId = "5Tz5sASH7Rk4vs0FmvAYA0hF";
       look = {
         inherit (marks) onLight onDark;
+        clients.ironstar = marks.ironstar;
         clients.ironstar-stage = marks.ironstar;
       };
     };
@@ -31,6 +32,7 @@ in
 
   flake.secretRotation.secrets = rauthy.secretRotation lib "main" {
     confidentialClients = [
+      "ironstar"
       "ironstar-stage"
       "totum-stage"
     ];

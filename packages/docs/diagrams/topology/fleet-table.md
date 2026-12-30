@@ -7,7 +7,7 @@
 | cinnabar | nixos | hermes-agent/default, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/controller | matrix, ntfy | vanixiets (peer), zerotier (controller) |
 | electrum | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
 | galena | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
-| magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | books, gitea, gitea-mq, greptimedb, ironstar-stage, kanidm, matrix, livekit, niks3, nixbot, omnigent, omnigraph, perses, rauthy, renovate, totum-stage | vanixiets (peer), zerotier (peer) |
+| magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | books, gitea, gitea-mq, greptimedb, ironstar, ironstar-stage, kanidm, matrix, livekit, niks3, nixbot, omnigent, omnigraph, perses, rauthy, renovate, totum-stage | vanixiets (peer), zerotier (peer) |
 | pyrite | nixos | iroh/server, nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigraph-access/client, otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, wifi/default, zerotier/peer | multicast-dns | vanixiets (peer), zerotier (peer) |
 | rosegold | darwin | nix-builders/builder, omnigraph-access/client, otel-collector/agent, user-cameron/default, vanixiets/peer | — | vanixiets (peer), zerotier (external) |
 | scheelite | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer, zerotier/peer | — | vanixiets (peer), zerotier (peer) |
@@ -26,6 +26,7 @@ Service roles held by every host: emergency-access/default.
 | auth.scientistexperience.net | magnetite | rauthy | 80, 443 |
 | cinnabar.scientistexperience.net | cinnabar | — | — |
 | git.scientistexperience.net | magnetite | gitea | 80, 443 |
+| ironstar.scientistexperience.net | magnetite | ironstar | 80, 443 |
 | magnetite.scientistexperience.net | magnetite | — | — |
 | matrix.scientistexperience.net | magnetite | matrix | 80, 443 |
 | mq.scientistexperience.net | magnetite | gitea-mq | 80, 443 |
@@ -54,6 +55,7 @@ Service roles held by every host: emergency-access/default.
 | magnetite | zerotier role | — | 9993 | — | — |
 | magnetite | gitea | 80, 443 | — | — | — |
 | magnetite | gitea-mq | 80, 443 | — | — | — |
+| magnetite | ironstar | 80, 443 | — | — | — |
 | magnetite | kanidm | 80, 443 | — | — | — |
 | magnetite | matrix | 80, 443 | — | — | — |
 | magnetite | livekit | 7880 | — | 50000-51000 | — |

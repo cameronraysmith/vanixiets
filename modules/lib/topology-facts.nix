@@ -51,6 +51,8 @@
         (https "gitea-mq" [ "mq.scientistexperience.net" ])
         # modules/nixos/greptimedb.nix
         (meshOnly "greptimedb")
+        # The real ironstar; nginx refuses it to everybody outside the mesh.
+        (https "ironstar" [ "ironstar.scientistexperience.net" ])
         # modules/machines/nixos/magnetite/ironstar-stage.nix, reached through
         # cinnabar's caddy.
         (meshOnly "ironstar-stage")

@@ -29,7 +29,7 @@
 # could not, whatever the measured outcome. Outcomes are the OUTCOME lines.
 set -euo pipefail
 
-repo_url=https://github.com/cameronraysmith/vanixiets
+repo_url=https://github.com/sciexp/vanixiets
 ref=main
 rounds=3
 hold=4

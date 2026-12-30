@@ -27,7 +27,7 @@
 # Exit 0 when every assertion holds, 1 otherwise; the FAIL lines say which.
 set -euo pipefail
 
-repo_url=https://github.com/cameronraysmith/vanixiets
+repo_url=https://github.com/sciexp/vanixiets
 ref=main
 user_context=1
 keep=0

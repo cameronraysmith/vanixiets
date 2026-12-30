@@ -17,10 +17,10 @@ Which of these a consumer receives depends on the route.
 
 | Route | Commands | Unit installed | Delivers |
 |---|---|---|---|
-| apm marketplace | `apm marketplace add cameronraysmith/vanixiets`, then `apm install '<group>@vanixiets#main'` | any subset of the 20 groups | first-party skills plus the group's remote dependencies; instructions groups as fragments for `apm compile` |
-| Claude Code and the Claude desktop app | `/plugin marketplace add cameronraysmith/vanixiets`, then `/plugin install <group>@vanixiets` | any of the 16 skill groups | first-party skills only |
-| skills CLI, whole repository | `npx skills add cameronraysmith/vanixiets --list`, then `--skill <name>` | any of the 108 skills, one by one | first-party skills only |
-| skills CLI, one group | `npx skills add https://github.com/cameronraysmith/vanixiets/tree/main/modules/home/ai/plugins/<group>` | the skills of one group | first-party skills only |
+| apm marketplace | `apm marketplace add sciexp/vanixiets`, then `apm install '<group>@vanixiets#main'` | any subset of the 20 groups | first-party skills plus the group's remote dependencies; instructions groups as fragments for `apm compile` |
+| Claude Code and the Claude desktop app | `/plugin marketplace add sciexp/vanixiets`, then `/plugin install <group>@vanixiets` | any of the 16 skill groups | first-party skills only |
+| skills CLI, whole repository | `npx skills add sciexp/vanixiets --list`, then `--skill <name>` | any of the 108 skills, one by one | first-party skills only |
+| skills CLI, one group | `npx skills add https://github.com/sciexp/vanixiets/tree/main/modules/home/ai/plugins/<group>` | the skills of one group | first-party skills only |
 | skills CLI, docs site | `npx skills add https://infra.cameronraysmith.net --list`, then `--skill <name>` | any of the 108 skills, one by one | first-party skills only, each download checked against its sha256 digest in the index |
 
 Only apm resolves the remote dependencies, because only apm reads each group's `apm.yml`; the other routes read generated files that name each group's directory, or its skills, and nothing else.
@@ -33,7 +33,7 @@ The index is generated from the skill directories and published with every deplo
 The first consumer on a new machine registers the marketplace, initializes the project, and installs a plugin group.
 
 ```bash
-apm marketplace add cameronraysmith/vanixiets
+apm marketplace add sciexp/vanixiets
 apm marketplace browse vanixiets
 apm init -y --target claude,codex
 printf '%s\n' '.agents/skills/' '.claude/skills/' '.codex/skills/' >> .gitignore
@@ -52,7 +52,7 @@ The `apm_modules/` staging directory needs no manual entry, since apm appends it
 
 ## Team and CI use
 
-The dependency apm records in `apm.yml` is the portable form `cameronraysmith/vanixiets/modules/home/ai/plugins/<group>#main`, which names the source repository and path directly.
+The dependency apm records in `apm.yml` is the portable form `sciexp/vanixiets/modules/home/ai/plugins/<group>#main`, which names the source repository and path directly.
 The marketplace name is a discovery convenience for the machine that first adds a dependency, and it does not appear in the recorded dependency.
 Collaborators therefore clone the project and run bare `apm install` with no marketplace registered.
 
@@ -61,7 +61,7 @@ CI should run `apm install --frozen`, which refuses to proceed when `apm.yml` an
 Registering the marketplace is optional even for the first install, since the portable form works directly:
 
 ```bash
-apm install 'cameronraysmith/vanixiets/modules/home/ai/plugins/<group>#main' -t claude
+apm install 'sciexp/vanixiets/modules/home/ai/plugins/<group>#main' -t claude
 ```
 
 ## Pinning policy
@@ -125,8 +125,8 @@ Users whose home configuration is managed declaratively, for example with nix ho
 ## Claude Code and the Claude desktop app
 
 Claude users add the same repository as a Claude plugin marketplace; no apm is involved.
-In Claude Code run `/plugin marketplace add cameronraysmith/vanixiets` (or `claude plugin marketplace add cameronraysmith/vanixiets` from a shell), then install a group with `/plugin install nix-build-operations@vanixiets`.
-In the Claude desktop app open Customize > Plugins > Add marketplace, enter `cameronraysmith/vanixiets`, and install groups from the list.
+In Claude Code run `/plugin marketplace add sciexp/vanixiets` (or `claude plugin marketplace add sciexp/vanixiets` from a shell), then install a group with `/plugin install nix-build-operations@vanixiets`.
+In the Claude desktop app open Customize > Plugins > Add marketplace, enter `sciexp/vanixiets`, and install groups from the list.
 
 Each Claude plugin carries only the group's own first-party skills.
 The 95 skills that five groups take from remote repositories, superpowers among them, come only through apm or this repository's home-manager configuration; install superpowers itself from `claude-plugins-official`.
@@ -145,8 +145,8 @@ Claude Code is checked on each update by the `claude-marketplace-install` flake 
 The [skills CLI](https://github.com/vercel-labs/skills) clones the repository and installs individual skills, with no apm and no plugin grouping.
 
 ```bash
-npx skills add cameronraysmith/vanixiets --list
-npx skills add cameronraysmith/vanixiets --skill openspec-explore -a claude-code codex
+npx skills add sciexp/vanixiets --list
+npx skills add sciexp/vanixiets --skill openspec-explore -a claude-code codex
 ```
 
 It writes each skill to `.agents/skills/<name>`, links it into the directories of agents such as Claude Code, and records the source commit in `skills-lock.json`; `-g` installs at user level instead.

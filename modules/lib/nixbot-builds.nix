@@ -47,6 +47,9 @@ let
     assert lib.assertMsg (parts != null) "nixbotBuilds: ${attr} is no checks.<system>.<check>";
     lib.head parts + repository.attrPrefix + lib.last parts;
   inList = column: values: if values == [ ] then "false" else "${column} IN (${quoted values})";
+  isOneOf =
+    column: slugs:
+    if lib.length slugs == 1 then "${column} = '${lib.head slugs}'" else inList column slugs;
 in
 {
   flake.lib.nixbotBuilds = {
@@ -67,16 +70,13 @@ in
       };
 
     # The condition that a row's `project` is one of the plan's.
-    projectIn =
-      plan: column:
-      let
-        slugs = slugsOf plan;
-      in
-      if lib.length slugs == 1 then "${column} = '${lib.head slugs}'" else inList column slugs;
+    projectIn = plan: column: isOneOf column (slugsOf plan);
 
     # ci_attribute's rows of the checks in `attrs`, named as in this flake.
     # `columns` is given the expression of that name, and `where` the
-    # condition on the repository's project, for the query's other conditions.
+    # condition on the repositories' projects, for the query's other
+    # conditions. Repositories that name the checks alike are read by one
+    # SELECT, since each SELECT repeats the whole list of names.
     attributeScan =
       plan:
       {
@@ -84,17 +84,19 @@ in
         columns,
         where,
       }:
+      let
+        repositories = repositoriesOf plan;
+      in
       lib.concatMapStringsSep " UNION ALL " (
-        repository:
+        attrPrefix:
         let
+          alike = lib.filter (r: r.attrPrefix == attrPrefix) repositories;
           stored = "CAST(attr AS STRING)";
-          name =
-            if repository.attrPrefix == "" then
-              stored
-            else
-              "replace(${stored}, '.${repository.attrPrefix}', '.')";
+          name = if attrPrefix == "" then stored else "replace(${stored}, '.${attrPrefix}', '.')";
         in
-        "SELECT ${columns name} FROM ci_attribute WHERE ${inList "attr" (map (nameIn repository) attrs)} AND ${where "project = '${repository.slug}'"}"
-      ) (repositoriesOf plan);
+        "SELECT ${columns name} FROM ci_attribute WHERE ${
+          inList "attr" (map (nameIn { inherit attrPrefix; }) attrs)
+        } AND ${where (isOneOf "project" (map (r: r.slug) alike))}"
+      ) (lib.unique (map (r: r.attrPrefix) repositories));
   };
 }

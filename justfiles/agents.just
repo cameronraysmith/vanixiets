@@ -42,7 +42,7 @@ skills-index:
 marketplace:
     {{ nix_cmd }} run .#skills-marketplace-write
 
-# Register cameronraysmith/vanixiets from GitHub (default ref main) with apm in an
+# Register sciexp/vanixiets from GitHub (default ref main) with apm in an
 # isolated HOME and install all groups, remote dependencies included; needs the
 # network. Options: --ref REF, --repo OWNER/REPO.
 [doc('Install all marketplace groups from GitHub (default ref main) with apm in an isolated HOME; needs the network; options --ref REF, --repo OWNER/REPO')]

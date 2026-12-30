@@ -13,7 +13,7 @@
 set -euo pipefail
 
 url="${NIXBOT_URL:-https://nixbot.scientistexperience.net}"
-repo="${NIXBOT_REPO:-cameronraysmith/vanixiets}"
+repo="${NIXBOT_REPO:-sciexp/vanixiets}"
 forge="${NIXBOT_FORGE:-github}"
 token="${NIXBOT_TOKEN:-}"
 
@@ -64,7 +64,7 @@ effect names 'show' lists. When several runs of one effect share a build,
 the latest run is used.
 
 Options:
-  --repo OWNER/NAME  Repository (default: cameronraysmith/vanixiets)
+  --repo OWNER/NAME  Repository (default: sciexp/vanixiets)
   --url URL          nixbot instance (default: the deployed instance)
   --forge FORGE      Forge segment of the API path (default: github)
   --tail N           Last N lines only (log, effect, failures)

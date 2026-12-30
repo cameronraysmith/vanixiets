@@ -96,7 +96,7 @@ Let's start by getting the configuration onto your machine.
 
 ```bash
 cd ~/projects  # Or wherever you keep your code
-git clone https://github.com/cameronraysmith/vanixiets.git
+git clone https://github.com/sciexp/vanixiets.git
 cd vanixiets
 ```
 

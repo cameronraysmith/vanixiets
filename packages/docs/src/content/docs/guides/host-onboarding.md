@@ -94,7 +94,7 @@ Before starting, ensure you have:
 
 ```bash
 cd ~/projects  # Or your preferred directory for repositories
-git clone https://github.com/cameronraysmith/vanixiets
+git clone https://github.com/sciexp/vanixiets
 cd vanixiets
 ```
 

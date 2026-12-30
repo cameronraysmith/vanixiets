@@ -88,6 +88,8 @@
               "greptimedb-envelope"
               "greptimedb-schema"
               "host-sampler-sender"
+              "ironstar-main-announce"
+              "ironstar-main-backup-check"
               "kanidm-backup-check"
               "otel-agent-session"
               "otel-agent-session-envelope"

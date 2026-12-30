@@ -28,7 +28,7 @@ Before you begin, ensure you have:
 ### Step 1: Clone the repository
 
 ```bash
-git clone https://github.com/cameronraysmith/vanixiets.git
+git clone https://github.com/sciexp/vanixiets.git
 cd vanixiets
 ```
 
@@ -313,8 +313,8 @@ See [Secrets Management](/guides/secrets-management) for detailed troubleshootin
 
 ### Community
 
-- [GitHub Discussions](https://github.com/cameronraysmith/vanixiets/discussions) - Ask questions
-- [GitHub Issues](https://github.com/cameronraysmith/vanixiets/issues) - Report bugs
+- [GitHub Discussions](https://github.com/sciexp/vanixiets/discussions) - Ask questions
+- [GitHub Issues](https://github.com/sciexp/vanixiets/issues) - Report bugs
 
 ## What's next?
 

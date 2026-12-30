@@ -74,8 +74,8 @@ in
 
                 	Examples:
                 	  # Remote usage (most common)
-                	  nix run github:cameronraysmith/vanixiets#darwin -- blackphos
-                	  nix run github:cameronraysmith/vanixiets#darwin -- blackphos --dry
+                	  nix run github:sciexp/vanixiets#darwin -- blackphos
+                	  nix run github:sciexp/vanixiets#darwin -- blackphos --dry
 
                 	  # Development/local usage (override flake location)
                 	  nix run .#darwin -- blackphos .
@@ -88,7 +88,7 @@ in
 
                 	Arguments:
                 	  hostname  - Darwin machine hostname (required)
-                	  flake     - Flake path (optional, default: github:cameronraysmith/vanixiets)
+                	  flake     - Flake path (optional, default: github:sciexp/vanixiets)
                 	  NH_FLAGS  - Flags passed to 'nh darwin switch' (--dry, --verbose, --ask, etc.)
 
                 	Safety:
@@ -109,7 +109,7 @@ in
                   flake="$1"
                   shift
                 else
-                  flake="github:cameronraysmith/vanixiets"
+                  flake="github:sciexp/vanixiets"
                 fi
 
                 # Machine-key guard: see the header of modules/darwin/app.nix.

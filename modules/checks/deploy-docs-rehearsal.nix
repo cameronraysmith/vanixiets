@@ -116,9 +116,9 @@
 
         state = pathlib.Path(os.environ["STUB_STATE"])
         previews = state / "previews"
-        builds = "/api/repos/github/cameronraysmith/vanixiets/builds/"
-        check_runs = "/repos/cameronraysmith/vanixiets/check-runs"
-        pull = "/repos/cameronraysmith/vanixiets/pulls/${pr}"
+        builds = "/api/repos/github/sciexp/vanixiets/builds/"
+        check_runs = "/repos/sciexp/vanixiets/check-runs"
+        pull = "/repos/sciexp/vanixiets/pulls/${pr}"
         account = "/client/v4/accounts/rehearsal-dummy-account"
         worker = "/workers/workers/infra-docs"
         script = "/workers/scripts/infra-docs"
@@ -941,11 +941,11 @@
                   and .body == {name: "docs-preview", head_sha: $head, status: "in_progress"}' \
                 --arg head ${rev}
             }
-            check_run_post="POST /repos/cameronraysmith/vanixiets/check-runs"
-            check_run_patch="PATCH /repos/cameronraysmith/vanixiets/check-runs/${checkRunId}"
-            pull_get="GET /repos/cameronraysmith/vanixiets/pulls/${pr}"
+            check_run_post="POST /repos/sciexp/vanixiets/check-runs"
+            check_run_patch="PATCH /repos/sciexp/vanixiets/check-runs/${checkRunId}"
+            pull_get="GET /repos/sciexp/vanixiets/pulls/${pr}"
             build_get() {
-              printf 'GET /api/repos/github/cameronraysmith/vanixiets/builds/%s' "$1"
+              printf 'GET /api/repos/github/sciexp/vanixiets/builds/%s' "$1"
             }
             # requests <line...>: the JSON array of these request lines.
             requests() {
@@ -1106,7 +1106,7 @@
 
             event 16
             run build-not-found pull-request
-            expect_pr_failure 16 "cannot fetch nixbot build 16 from $NIXBOT_API_URL/api/repos/github/cameronraysmith/vanixiets/builds/16"
+            expect_pr_failure 16 "cannot fetch nixbot build 16 from $NIXBOT_API_URL/api/repos/github/sciexp/vanixiets/builds/16"
             expect_not_deployed
 
             build 17 succeeded "[$(attr ${docsAttr} succeeded /tmp/payload)]"

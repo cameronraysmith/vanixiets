@@ -45,8 +45,8 @@ rotated secret is detected and a stable one is left alone.
 
 Options:
   --flake REF        Flake reference to activate from
-                     (default: github:cameronraysmith/vanixiets).
-                     The ref floats; github:cameronraysmith/vanixiets/<rev>
+                     (default: github:sciexp/vanixiets).
+                     The ref floats; github:sciexp/vanixiets/<rev>
                      pins it.
   --user NAME        home-manager user to activate (required).
   --without-secrets  Activate without seeding a key, for an environment that
@@ -56,12 +56,12 @@ Options:
 
 Example, from a hosted agent sandbox with no checkout of this repository:
   SOPS_AGE_KEY=... nix run --accept-flake-config \
-    github:cameronraysmith/vanixiets#home-bootstrap -- --user NAME
+    github:sciexp/vanixiets#home-bootstrap -- --user NAME
 EOF
 }
 
 activate=1
-flake='github:cameronraysmith/vanixiets'
+flake='github:sciexp/vanixiets'
 user=''
 without_secrets=0
 

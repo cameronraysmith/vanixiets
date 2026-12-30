@@ -243,7 +243,7 @@ The manifest builder in `modules/lib/mk-multi-arch-manifest.nix` accepts registr
 ```nix
 registry = {
   name = "ghcr.io";
-  repo = "cameronraysmith/vanixiets/${containerName}";
+  repo = "sciexp/vanixiets/${containerName}";
   username = getEnvOr "GITHUB_ACTOR" "cameronraysmith";
   password = "$GITHUB_TOKEN";
 };

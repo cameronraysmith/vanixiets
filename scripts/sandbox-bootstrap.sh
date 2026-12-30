@@ -56,7 +56,7 @@ bootstrap() {
     --option substituters 'https://cache.nixos.org https://cache.scientistexperience.net?priority=45' \
     --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.scientistexperience.net-1:N9ZeWasooJLXEwaN+rd4MMyBuGpAtcUAXrEUPBT5cXI=' \
     --option accept-flake-config false \
-    'git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#sandbox-setup'
+    'git+https://github.com/sciexp/vanixiets?ref=main&shallow=1#sandbox-setup'
 }
 
 lines=$(notice_lines "$log_dir/setup.log")

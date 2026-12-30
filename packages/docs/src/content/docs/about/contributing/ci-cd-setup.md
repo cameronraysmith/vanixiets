@@ -371,9 +371,10 @@ A failed upload or comment fails the effect run.
 nixbot runs event effects from the default branch and posts no forge status for them (`nixbot/nixbot/event_effects.py`).
 A pull request that changes this effect or its program is therefore first exercised after it lands, and a failed `pullRequest` or `buildFinished` run never blocks a merge.
 A failed `main` run fails `nixbot/effects` on the `main` push.
+
 Posting the comment requires nixbot's GitHub App to have the repository permission `Pull requests: Read and write`.
 nixbot caches installation tokens for 48 minutes (`nixbot/nixbot/forge/github.py:153-154`), so a permission change on the App takes effect once the cached token expires or after nixbot restarts.
-See [Docs browser evidence](https://github.com/cameronraysmith/vanixiets/blob/main/packages/docs/tests/report/README.md#publication) for reading the evidence.
+See [Docs browser evidence](https://github.com/sciexp/vanixiets/blob/main/packages/docs/tests/report/README.md#publication) for reading the evidence.
 
 ### flake-update
 

@@ -34,6 +34,19 @@ let
               default = 8170;
               description = "Loopback port of the program.";
             };
+            announceTo = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              example = "fleet-releases";
+              description = "The ntfy topic that gets one quiet notice when another build has the data and answers. A build that has them and does not answer within five minutes is reported like every failed service, by `observability-notify`, whose token both use. Only for an instance with `package`.";
+            };
+            announcement = mkOption {
+              type = types.str;
+              default = "${unitOf name} runs another version now, and it answers.";
+              defaultText = lib.literalMD "a sentence with the unit's name";
+              example = "ironstar 1a2b3c4: a page for each run. https://git.example.org/ironstar/pulls/12";
+              description = "What that notice says about this `package`: its version, what is new in one line, and a link to the change.";
+            };
             stateDirectory = mkOption {
               type = types.path;
               default = "/var/lib/${unitOf name}";
@@ -94,6 +107,7 @@ let
       withSignIn = lib.filterAttrs (_: instance: instance.signIn != null) cfg;
       # What follows a link would run outside of its unit there.
       withCommands = lib.filterAttrs (_: instance: instance.followsLink == null) cfg;
+      announced = lib.filterAttrs (_: instance: instance.announceTo != null) cfg;
       withNginx = lib.filterAttrs (_: instance: instance.signIn.nginx) withSignIn;
 
       renderFor =
@@ -133,8 +147,49 @@ let
           stateDirectory = toString instance.stateDirectory;
           inherit (instance) backupDirectory;
           health = "http://127.0.0.1:${toString instance.port}${instance.health}";
+          startUpSystem = "${config.vanixiets.startUpSystem.directory}/path";
         };
       helper = lib.getExe pkgs.ironstar-instance;
+
+      # `serve` writes the build down right before that build opens the data.
+      announce =
+        name: instance:
+        let
+          versions = "${toString instance.stateDirectory}/versions";
+        in
+        pkgs.writeShellApplication {
+          name = "${unitOf name}-announce";
+          runtimeInputs = [
+            pkgs.coreutils
+            pkgs.curl
+            pkgs.ntfy-send
+          ];
+          text = ''
+            # The unit begins at any change in that folder. Without `build`, or
+            # while the server waits, the file is still to be written, and then the
+            # unit begins again.
+            pending() { [ -e ${versions}/build ] && [ ! -e ${versions}/waiting ]; }
+            known() { [ -e ${versions}/announced ] && [ "$(cat ${versions}/build)" = "$(cat ${versions}/announced)" ]; }
+            if ! pending || known; then exit 0; fi
+            until curl -sf -o /dev/null -m 5 http://127.0.0.1:${toString instance.port}${instance.health}; do
+              pending || exit 0
+              if [ "$SECONDS" -gt 300 ]; then
+                echo "this ironstar has the data and does not answer"
+                exit 1
+              fi
+              sleep 1
+            done
+            build=$(cat ${versions}/build)
+            if known; then exit 0; fi
+            # Its loss is no failure of ironstar.
+            if ntfy-send ${lib.escapeShellArg instance.announcement} ${lib.escapeShellArg instance.announceTo} \
+              -H "Title: ironstar has another version" -H "Priority: low"; then
+              printf %s "$build" >${versions}/announced
+            else
+              echo "ntfy did not take the notice"
+            fi
+          '';
+        };
 
       # ironstar has no version of its own between releases, so the hash of its
       # store path stands for the build. Behind a link it is known at the start.
@@ -181,7 +236,11 @@ let
     in
     {
       # Declares vanixiets.secrets on a host without the NixOS base.
-      imports = [ modules.nixos.secrets ];
+      imports = [
+        modules.nixos.observability-notify
+        modules.nixos.secrets
+        modules.nixos.start-up-system
+      ];
 
       options.vanixiets.ironstar = mkOption {
         type = types.attrsOf (
@@ -240,6 +299,20 @@ let
             message = "vanixiets.ironstar: an instance needs either `package` or `followsLink`, and not both.";
           }
           {
+            assertion = lib.all (instance: instance.package != null) (lib.attrValues announced);
+            message = "vanixiets.ironstar: `announceTo` needs `package`: a build behind a link comes without a release.";
+          }
+          {
+            assertion = lib.all (instance: instance.reachesOnly != null) (lib.attrValues announced);
+            message = "vanixiets.ironstar: `announceTo` needs `reachesOnly`, which hides the token for the notices from the server.";
+          }
+          {
+            assertion = lib.all (
+              name: lib.elem "${unitOf name}-announce" config.services.observability-notify.units
+            ) (lib.attrNames announced);
+            message = "vanixiets.ironstar: `announceTo` needs `ironstar-<name>-announce` in services.observability-notify.units, or nobody hears of a build that does not answer.";
+          }
+          {
             assertion = lib.all (
               instance: instance.followsLink == null || (instance.madeUpData && instance.reachesOnly != null)
             ) instances;
@@ -274,6 +347,19 @@ let
             };
           }
         );
+
+        # A new build may change the data only once a restart of the host brings it.
+        vanixiets.startUpSystem.enable = lib.mkIf (withCommands != { }) true;
+
+        # In front of the server, which writes the file while it starts.
+        systemd.paths = lib.mapAttrs' (
+          name: instance:
+          lib.nameValuePair "${unitOf name}-announce" {
+            wantedBy = [ "multi-user.target" ];
+            before = [ "${unitOf name}.service" ];
+            pathConfig.PathChanged = "${toString instance.stateDirectory}/versions/build";
+          }
+        ) announced;
 
         users.users = perInstance (
           name: _: {
@@ -318,13 +404,18 @@ let
               wantedBy = lib.optional (instance.followsLink == null) "multi-user.target";
               restartIfChanged = instance.followsLink == null;
               startLimitIntervalSec = lib.mkIf (instance.followsLink != null) 0;
-              after = [ "network.target" ];
+              after = [
+                "network.target"
+              ]
+              ++ lib.optional (instance.followsLink == null) "start-up-system.service";
+              wants = lib.optional (instance.followsLink == null) "start-up-system.service";
               inherit environment;
               serviceConfig =
                 hardening
                 // {
                   ExecStart = lib.concatStringsSep " " (
-                    lib.optional (instance.collector != null) startWithBuild
+                    lib.optional (instance.followsLink == null) "${helper} serve ${descriptionOf name instance}"
+                    ++ lib.optional (instance.collector != null) startWithBuild
                     ++ [ (programOf name instance) ]
                     ++ arguments
                   );
@@ -345,6 +436,8 @@ let
                   SocketBindAllow = "ipv4:tcp:${toString instance.port}";
                   Restart = "always";
                   RestartSec = 5;
+                  # A new build is tried on a copy of the data first.
+                  TimeoutStartSec = 300;
                   TimeoutStopSec = instance.stopSeconds;
                   MemoryMax = "${toString instance.memoryMiB}M";
                 }
@@ -352,6 +445,9 @@ let
                   ExecStartPre = "+${lib.getExe pkgs.nftables} -f ${connectionRules name instance}";
                   # The rules do not hold for sockets that are files.
                   TemporaryFileSystem = "/run";
+                  BindReadOnlyPaths = lib.optional (
+                    instance.followsLink == null
+                  ) config.vanixiets.startUpSystem.directory;
                 }
                 // (
                   if instance.signIn == null then
@@ -370,6 +466,27 @@ let
           }
           // lib.optionalAttrs (instance.followsLink != null) {
             "${unit}-follow" = (followOf name instance).service;
+          }
+          // lib.optionalAttrs (instance.announceTo != null) {
+            "${unit}-announce" =
+              let
+                token = config.services.observability-notify.tokenFile;
+              in
+              {
+                description = "Tell that another build of ${unit} answers";
+                environment = lib.optionalAttrs (token != null) { NTFY_TOKEN_FILE = "%d/token"; };
+                serviceConfig =
+                  hardening
+                  // {
+                    Type = "oneshot";
+                    ExecStart = lib.getExe (announce name instance);
+                    User = unit;
+                    Group = unit;
+                    ReadWritePaths = [ instance.stateDirectory ];
+                    TimeoutStartSec = 330;
+                  }
+                  // lib.optionalAttrs (token != null) { LoadCredential = [ "token:${token}" ]; };
+              };
           }
           // lib.optionalAttrs (instance.followsLink == null) {
             "${unit}-copy" = {
@@ -440,7 +557,12 @@ let
                   }
                   proxy_http_version 1.1;
                   proxy_set_header Host $host;
+                  proxy_set_header X-Forwarded-Proto $scheme;
                   proxy_set_header X-Forwarded-For $remote_addr;
+                  # Nothing else that the client says about its way arrives.
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-Host "";
+                  proxy_set_header X-Forwarded-Server "";
                   proxy_set_header Forwarded "";
                   # An open page is one long answer, of which each part counts
                   # at once. ironstar sends something every 15 seconds.

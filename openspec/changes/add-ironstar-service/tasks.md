@@ -16,6 +16,7 @@
 - [x] 3.1 The build that the stage follows (D13).
 - [x] 3.2 `modules/vm-tests/ironstar.nix` with its scripts, the size-class entries of the test and of its evaluation check, and its section in `modules/vm-tests/README.md` (D8). All cases passed on Pyrite on 2026-12-29, in 81 seconds.
 - [ ] 3.3 Declare the measured class of both.
+- [x] 3.4 `ironstar-instance serve`, `modules/nixos/start-up-system.nix`, their checks and `modules/vm-tests/ironstar-new-build.nix` (D14).
 
 ## 4. Before a host depends on it
 

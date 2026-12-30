@@ -13,7 +13,7 @@ ulimit -c 0
 umask 077
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-repo_url=https://github.com/cameronraysmith/vanixiets
+repo_url=https://github.com/sciexp/vanixiets
 unlock=(with-root-key --alone)
 needed=(git with-root-key age-plugin-yubikey)
 dump_dir=/var/backup/postgresql-nightly

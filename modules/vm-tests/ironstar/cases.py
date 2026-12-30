@@ -134,6 +134,9 @@ with subtest("11. the nightly copy, the loss of everything, and the way back"):
     status, said = restore("/etc/hostname")
     assert status != 0 and "nothing was changed" in said, said
     assert "after the copy" in browse("root.list()"), "a refused restore changed something"
+    status, said = restore(with_a_link_of_its_own(copy))
+    assert status != 0 and "Permission denied" in said and "nothing was changed" in said, said
+    leaves_nothing_behind()
     status, said = restore(database())
     assert status != 0 and "only the server may open" in said, said
     newer = of_a_newer_version(copy)

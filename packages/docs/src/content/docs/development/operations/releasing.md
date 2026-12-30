@@ -67,7 +67,7 @@ If the build service is down, or a commit is still building, that commit is not 
 To see the current release:
 
 ```bash
-gh api repos/cameronraysmith/vanixiets/commits/deploy --jq .commit.message
+gh api repos/sciexp/vanixiets/commits/deploy --jq .commit.message
 ```
 
 The `Main:` line names the released commit.
