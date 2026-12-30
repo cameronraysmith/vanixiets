@@ -60,10 +60,7 @@ in
                 cfg = config.services.headscale;
                 peers = lib.attrNames roles.peer.machines;
                 route = "${settings.serviceAddress}/128";
-                admittedNames = lib.concatMap (label: [
-                  "${label}.${fleet.siteDomain}"
-                  "${label}.${fleet.domain}"
-                ]) settings.admitted;
+                admittedNames = lib.concatMap fleet.namesOf settings.admitted;
                 policy = {
                   groups."group:operators" = map (user: "${user}@") settings.operators;
                   # No owner: a tag's owner may give it to a device of their
@@ -245,8 +242,6 @@ in
                     label:
                     lib.nameValuePair "${label}.${fleet.domain}" {
                       listenAddresses = [ settings.serviceAddress ];
-                      # The names devices keep; the fleet's own are to go.
-                      serverAliases = [ "${label}.${fleet.siteDomain}" ];
                     }
                   ) settings.admitted
                 );
