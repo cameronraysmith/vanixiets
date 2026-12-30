@@ -49,6 +49,11 @@ in
         # provider recreates a server whose list changes: without this line a
         # new deploy key would destroy every running server.
         lifecycle.ignore_changes = [ "ssh_keys" ];
+        # Nobody deletes or rebuilds a server by accident, in the console or from
+        # here. Hetzner takes the two only with the same value; to remove a
+        # server, apply both as false first.
+        delete_protection = true;
+        rebuild_protection = true;
       }) enabledMachines;
 
       # DNS A records for enabled Hetzner servers
