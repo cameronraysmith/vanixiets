@@ -107,6 +107,7 @@
               "ironstar"
               "object-storage"
               "omnigraph"
+              "totum"
             ];
             # The views case 14 does not run, each with its reason. A
             # provisioned view in neither list fails evaluation, so a new view

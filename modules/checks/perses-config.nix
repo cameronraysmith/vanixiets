@@ -525,6 +525,12 @@ in
           assert lib.assertMsg (lib.all (text: text != deliveryText && joinsWithoutProject text > 0) (
             lib.attrValues joinMutants
           )) "perses-config: a delivery view with a join that mixes repositories is accepted";
+          assert lib.assertMsg
+            (
+              viewTexts."dashboard-totum.json"
+              == lib.replaceStrings [ "ironstar" ] [ "totum" ] viewTexts."dashboard-ironstar.json"
+            )
+            "perses-config: dashboard-totum.json is not dashboard-ironstar.json with totum in the place of ironstar";
           pkgs.runCommand "perses-config" { passthru = { inherit failures valid mutants; }; } ''
             ${lib.concatStrings (
               lib.mapAttrsToList (
