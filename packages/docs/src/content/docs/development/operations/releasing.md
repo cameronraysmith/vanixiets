@@ -108,6 +108,10 @@ Only the hosts that `just release` names take a release by themselves; a Mac tha
 - `just activate --main`, on stibnite itself and in orbifold's `platform/vanixiets`, runs what is not released yet.
   The Mac's deploy record then names that commit, so a Mac that follows releases takes no older one.
   A changed working copy, or a commit that the servers' repository does not have, keeps releases away for 24 hours instead, or until you activate `main`.
+  So does closing the window while it asks for your yes: answer no instead.
+- `nix run .#darwin -- <host> . --ask`, in the same directory, still activates the Mac when `just activate` stops before the activation.
+  It takes the files as they stand there, and the record then names the system but not its commit.
+  When the activation itself cannot write the record, this stops too.
 
 Do not activate from the public repository's `main`: robots merge there before anybody has judged a commit.
 
