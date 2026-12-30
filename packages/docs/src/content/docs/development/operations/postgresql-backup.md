@@ -421,18 +421,25 @@ What the command does and what remains to be done is in [ironstar's own runbook]
 While the host's disk lives, its own copies of the last three days are in `/var/lib/<unit>/copies`, for the unit `totum-main` as for the stage's `totum-stage`.
 Otherwise make `/root/t` on the host, decrypt the copy from the bucket as in "Decrypting a service's copy from the bucket", with `service=<unit> into=/root/t`, and move it into that folder with `install -o <unit> -g <unit> -m 600`.
 
-`<program>` is the path in the unit's `ExecStart`. The build that runs must not be older than the one that wrote the copy: the first word of the file `version` beside an encrypted copy is that build's SHA-256, which `chosen-build name <program>` prints for the one that runs.
+`<program>` is the second path in the unit's `ExecStart`, the one that ends in `/bin/totum`; the first is the script that starts it. The build that runs must not be older than the one that wrote the copy: the first word of the file `version` beside an encrypted copy is that build's SHA-256, which `chosen-build name <program>` prints for the one that runs.
+
+For `totum-stage`, first stop what would start the unit again in the middle: `systemctl stop totum-stage-follow.timer totum-stage-follow.service`. Start the timer again at the end. `totum-main` has no such timer, but after ten minutes without a report `TotumSilent` goes to a phone.
+
+To try a restore, make a fresh copy while the server still runs: `systemctl start <unit>-copy.service`.
 
 ```bash
 unit=totum-main
+before=/root/$unit-before-$(date +%Y%m%dT%H%M%S)
 systemctl stop $unit
-mkdir -m 700 /root/before && mv /var/lib/$unit/totum.db* /root/before/
+mkdir -m 700 $before && mv /var/lib/$unit/totum.db* $before/
 runuser -u $unit -- <program> put-back /var/lib/$unit/copies/totum_<time>.db /var/lib/$unit/totum.db
 systemctl start $unit
 ```
 
+It has worked when `put-back` ends with 0 and `/health` on the unit's loopback port answers "totum is up". The table `events` then has at least as many rows as in the copy, since `put-back` adds a few of its own. Count them in a second copy, never in the file that the server has open.
+
 Afterwards everybody signs in again, and every access key given out before has to be made anew: an ended one would otherwise work again.
-What was written after the copy is lost. The former database in `/root/before` holds what people wrote; remove it once the restored one is right.
+What was written after the copy is lost. The former database in `$before` holds what people wrote; remove it once the restored one is right.
 A trial of this on the stage loses nothing, since its data are made up.
 
 ## Restoring without magnetite
