@@ -4,7 +4,7 @@ description: "Operating the fleet's telemetry store, metrics collectors, dev-loo
 ---
 
 This runbook is for the operator of the fleet's telemetry store, its collectors, its dev-loop record, alerting and the dashboard, as deployed by slices S1 to S6.
-It assumes SSH access to `magnetite.vanixiets.internal` and `cinnabar.vanixiets.internal` over the tincr mesh, and to cinnabar as `root@49.13.68.78` over its public address, `sudo` on both, a vanixiets checkout with the `clan` CLI on the workstation, and, for the darwin agent, a shell with `sudo` on stibnite.
+It assumes SSH access to `magnetite.sciexp.internal` and `cinnabar.sciexp.internal` over the tincr mesh, and to cinnabar as `root@49.13.68.78` over its public address, `sudo` on both, a vanixiets checkout with the `clan` CLI on the workstation, and, for the darwin agent, a shell with `sudo` on stibnite.
 The maintainer contract for the collector lives in `modules/clan/services/otel-collector/README.md`; the failure notifier lives in `modules/nixos/observability-notify.nix`, the alert evaluator and the dead-man in `modules/nixos/fleet-alert.nix`, and the rules in `modules/nixos/fleet-alert/rules.nix`.
 
 ## What runs where
@@ -26,7 +26,7 @@ S1's store and collector, S2's dev-loop collection and S3's alert evaluator run 
 - `observability-notify@.service` posts unit failures to ntfy with the `alerter` token, on every collecting host.
 - `fleet-alert.timer` runs `fleet-alert.service` on magnetite every 60 s: it evaluates each alert rule against its own database, `fleet` or, for `PullRequestQueueWaitBurn`, `devloop`, posts a heartbeat to `fleet-heartbeat`, and posts alerts to `fleet-alerts`.
 - `fleet-deadman.timer` runs `fleet-deadman.service` on cinnabar every 5 min: it checks that anonymous publishing to `fleet-heartbeat` is refused, then raises `AlertEvaluatorSilent` when no heartbeat arrived in the last 10 min.
-- `ntfy-sh.service` on cinnabar serves `https://ntfy.vanixiets.internal` through caddy; only the `alerter` user may publish to `fleet-*` topics, every other topic stays open to anonymous publishing, and anyone on the mesh may subscribe.
+- `ntfy-sh.service` on cinnabar serves `https://ntfy.sciexp.internal` through caddy; only the `alerter` user may publish to `fleet-*` topics, every other topic stays open to anonymous publishing, and anyone on the mesh may subscribe.
 - `perses.service` on magnetite runs Perses from `pkgs.perses-bin` on `127.0.0.1:8095`, behind the nginx vhost `obs.scientistexperience.net`; it logs people in through its own Kanidm client `perses`, reads the store as `perses` and serves the views committed under `modules/nixos/perses/resources/` (see "Reaching the dashboard").
 - Every NixOS and darwin machine activated since S2 appends one line to `/var/log/deploy-record.jsonl` at each activation, which on NixOS includes the activation at boot; each collecting host's collector copies its own file.
 
@@ -148,7 +148,7 @@ Membership of `perses_users` lives in the running Kanidm, not in the repository;
 Change it as `idm_admin` on magnetite, typing the password from `clan vars get magnetite kanidm-idm-admin-password/password` at the login prompt, as the Kanidm runbook (`identity/kanidm.md`) describes:
 
 ```sh
-ssh magnetite.vanixiets.internal
+ssh magnetite.sciexp.internal
 export KANIDM_URL=https://accounts.scientistexperience.net
 nix develop -c kanidm login --name idm_admin
 nix develop -c kanidm group add-members perses_users <account> --name idm_admin
@@ -175,7 +175,7 @@ Use it when `obs.` or Kanidm is down, or for a query no committed view runs.
 Reach it through an SSH tunnel from the workstation:
 
 ```sh
-ssh -L 4000:127.0.0.1:4000 magnetite.vanixiets.internal
+ssh -L 4000:127.0.0.1:4000 magnetite.sciexp.internal
 ```
 
 Open `http://127.0.0.1:4000/dashboard/` in a browser.
@@ -238,15 +238,15 @@ A lint behaviour or a configuration key that changed with the release fails `per
 
 ## Subscribing to fleet-alerts
 
-Alerts and failure notices go to the ntfy topic `fleet-alerts` at `https://ntfy.vanixiets.internal/fleet-alerts`.
-`ntfy.vanixiets.internal` resolves through either mesh name service, cinnabar's and magnetite's dnsmasq, and from the hosts file of every NixOS and darwin member, and listens on cinnabar's mesh address, so a subscriber there must be a tincr member.
+Alerts and failure notices go to the ntfy topic `fleet-alerts` at `https://ntfy.sciexp.internal/fleet-alerts`.
+`ntfy.sciexp.internal` resolves through either mesh name service, cinnabar's and magnetite's dnsmasq, and from the hosts file of every NixOS and darwin member, and listens on cinnabar's mesh address, so a subscriber there must be a tincr member.
 caddy serves it with a certificate from its internal CA, so a subscriber must also trust caddy's root certificate.
 The root certificate is the public value of cinnabar's clan vars `caddy-root-ca`, committed at `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` (`CN=Caddy Local Authority - 2026 ECC Root`, SHA-256 fingerprint `7E:78:F6:7C:83:BD:DC:81:51:FF:EB:8F:82:1A:68:5D:02:89:9F:93:27:33:7F:9B:F2:41:9B:F9:3B:AA:2E:82`); caddy loads it from the deployed vars (see "caddy's root"), and the copy caddy stored before it did so is `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`.
 Before installing it anywhere, check that the committed file is still the one caddy holds:
 
 ```sh
 openssl x509 -in vars/per-machine/cinnabar/caddy-root-ca/root.crt/value -noout -fingerprint -sha256
-ssh cinnabar.vanixiets.internal 'sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt' | openssl x509 -noout -fingerprint -sha256
+ssh cinnabar.sciexp.internal 'sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt' | openssl x509 -noout -fingerprint -sha256
 ```
 
 The two fingerprints must match.
@@ -258,10 +258,10 @@ On a Mac without it, install it by hand:
 sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain vars/per-machine/cinnabar/caddy-root-ca/root.crt/value
 ```
 
-Then open `https://ntfy.vanixiets.internal/fleet-alerts` in a browser, allow notifications, and keep the tab open.
+Then open `https://ntfy.sciexp.internal/fleet-alerts` in a browser, allow notifications, and keep the tab open.
 The server configures no web push, so a browser shows notifications only while the page is open.
 
-On Android, the phone reaches ntfy once it is a tincr member through tincapp, at the server `https://ntfy.vanixiets.internal`; tincapp hands the phone both mesh name servers from its rendered `network.conf`.
+On Android, the phone reaches ntfy once it is a tincr member through tincapp, at the server `https://ntfy.sciexp.internal`; tincapp hands the phone both mesh name servers from its rendered `network.conf`.
 Copy `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` to the phone as `caddy-root-ca.crt`, and install it as a CA certificate under Settings, in Encryption & credentials → Install a certificate → CA certificate; the menus above that entry differ between Android versions.
 
 Firefox for Android ignores CA certificates that a person installed until its own setting allows them.
@@ -285,16 +285,16 @@ The phone should show it within seconds.
 From the repository root on any mesh host, poll recent messages:
 
 ```sh
-curl -s --cacert vars/per-machine/cinnabar/caddy-root-ca/root.crt/value 'https://ntfy.vanixiets.internal/fleet-alerts/json?poll=1&since=1h' | jq -c '{time, title, priority, message}'
+curl -s --cacert vars/per-machine/cinnabar/caddy-root-ca/root.crt/value 'https://ntfy.sciexp.internal/fleet-alerts/json?poll=1&since=1h' | jq -c '{time, title, priority, message}'
 ```
 
 `--cacert` makes curl accept only a chain to caddy's root, whatever the host's own trust store holds; outside the repository, pass a copy of that file.
-Do not replace it with `-k`, which accepts any server answering for `ntfy.vanixiets.internal`; `ntfy-send` verifies against the same root, which its closure carries.
+Do not replace it with `-k`, which accepts any server answering for `ntfy.sciexp.internal`; `ntfy-send` verifies against the same root, which its closure carries.
 ntfy keeps each topic's messages on disk for a week, so they survive ntfy restarts and a poll or a reconnecting phone sees at most the last week.
 
 ## caddy's root
 
-caddy's local authority on cinnabar signs `ntfy.vanixiets.internal`'s certificate under a root that is cinnabar's clan vars `caddy-root-ca`.
+caddy's local authority on cinnabar signs `ntfy.sciexp.internal`'s certificate under a root that is cinnabar's clan vars `caddy-root-ca`.
 Its `root.crt` is public, committed at `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value`, and its `root.key` is secret, deployed to `/run/secrets/vars/per-machine/cinnabar/caddy-root-ca/root.key` with owner `caddy` and mode `0400`.
 caddy loads both through its `pki` global option, set by `modules/nixos/caddy-local-root.nix`, and cinnabar's build-time check `caddy-root-from-vars` fails if caddy's adapted configuration names other files or if the root's fingerprint differs from the one recorded in `modules/machines/nixos/cinnabar/caddy-root-ca.nix`.
 Every client reads the same file: `ntfy-send` carries it in its closure as a store path, and `services.fleet-services-trust` installs it into a darwin host's System keychain.
@@ -309,7 +309,7 @@ The key's readers are `machines/cinnabar` and `users/cameron`; the sops users `c
 Never run `clan vars generate` with `--regenerate` on `caddy-root-ca`; replace its files only with `clan vars set`, as the rotation below does.
 
 The key in the repository is a security trade-off.
-It is sops-encrypted to cinnabar's age key and the importing admin's age key, so an encrypted copy lives in every clone and in the forge, and anyone holding one of those private keys, or root on cinnabar, can sign a certificate every `ntfy.vanixiets.internal` client trusts.
+It is sops-encrypted to cinnabar's age key and the importing admin's age key, so an encrypted copy lives in every clone and in the forge, and anyone holding one of those private keys, or root on cinnabar, can sign a certificate every `ntfy.sciexp.internal` client trusts.
 The alternative was worse: a reinstall of cinnabar without the key would mint a root no client trusts, the operator's phone included.
 The admin key's holder already holds root on cinnabar, and no other sops user is a recipient; adding one to the var gives that person the same power.
 
@@ -325,8 +325,8 @@ The deploy writes `root.key` from the vars and caddy loads the root from them, s
 Then check the served chain from a mesh host at the repository root, and run the weekly check once by hand on cinnabar:
 
 ```sh
-openssl s_client -connect ntfy.vanixiets.internal:443 -servername ntfy.vanixiets.internal -CAfile vars/per-machine/cinnabar/caddy-root-ca/root.crt/value -verify_return_error </dev/null
-ssh root@cinnabar.vanixiets.internal 'systemctl start caddy-root-check; journalctl -u caddy-root-check -n 3 --no-pager -o cat'
+openssl s_client -connect ntfy.sciexp.internal:443 -servername ntfy.sciexp.internal -CAfile vars/per-machine/cinnabar/caddy-root-ca/root.crt/value -verify_return_error </dev/null
+ssh root@cinnabar.sciexp.internal 'systemctl start caddy-root-check; journalctl -u caddy-root-check -n 3 --no-pager -o cat'
 ```
 
 `Verify return code: 0 (ok)` and the line `caddy-root-check: served chain verifies against root 7E:78:…:2E:82, expires Dec  6 14:29:17 2035 GMT` mean every client trusts cinnabar again.
@@ -334,10 +334,10 @@ ssh root@cinnabar.vanixiets.internal 'systemctl start caddy-root-check; journalc
 ### When caddy-root-check fails
 
 `caddy-root-check.timer` runs `caddy-root-check.service` on cinnabar every Monday at 14:00 UTC.
-The service reads the chain caddy serves for `ntfy.vanixiets.internal` on `ntfy.vanixiets.internal:443`, verifies it against the store copy of `root.crt`, and requires the root to stay valid for at least 180 more days; on success it logs `caddy-root-check: served chain verifies against root <fingerprint>, expires <notAfter>`.
+The service reads the chain caddy serves for `ntfy.sciexp.internal` on `ntfy.sciexp.internal:443`, verifies it against the store copy of `root.crt`, and requires the root to stay valid for at least 180 more days; on success it logs `caddy-root-check: served chain verifies against root <fingerprint>, expires <notAfter>`.
 A failure posts `FAILED caddy-root-check.service on cinnabar`; `sudo journalctl -u caddy-root-check -n 20 --no-pager` on cinnabar shows one of two messages.
 
-- `caddy-root-check: the chain served for ntfy.vanixiets.internal does not verify against <bundle>`: whatever answers on `ntfy.vanixiets.internal:443` serves a chain that does not end at the repository's root, such as a caddy that has minted its own root, a stale intermediate, or another server.
+- `caddy-root-check: the chain served for ntfy.sciexp.internal does not verify against <bundle>`: whatever answers on `ntfy.sciexp.internal:443` serves a chain that does not end at the repository's root, such as a caddy that has minted its own root, a stale intermediate, or another server.
   Every `ntfy-send` refuses the same chain, so every post on every host stops, this `FAILED` notice included, and the report is the external watch's down email about 15 minutes after the dead-man's last accepted ping, with nothing new on `fleet-alerts`.
   On cinnabar, compare `curl -s localhost:2019/config/apps/pki` with the vars' paths and read `sudo journalctl -u caddy --since -1h --no-pager` for the PKI app's errors; deploying cinnabar from `origin/main` restores the configured root.
 - `caddy-root-check: caddy's root expires <notAfter>, within <days> days`: the root expires within 180 days; rotate it as below.
@@ -353,7 +353,7 @@ Every step is the operator's, and each merge lands through a pull request; run e
 1. On cinnabar, in a directory only root reads, generate a P-256 key and a self-signed root with RV's extensions, valid 3600 days and named as caddy's own template names a root:
 
    ```sh
-   ssh root@cinnabar.vanixiets.internal 'bash -s' <<'EOS'
+   ssh root@cinnabar.sciexp.internal 'bash -s' <<'EOS'
    umask 077
    d=/root/caddy-root-rotation; mkdir -m 700 "$d"; cd "$d"
    nix shell nixpkgs#openssl -c bash -c '
@@ -369,7 +369,7 @@ Every step is the operator's, and each merge lands through a pull request; run e
 2. Set RV to the old root followed by the new one; caddy keeps using the first certificate and the unchanged key:
 
    ```sh
-   { cat vars/per-machine/cinnabar/caddy-root-ca/root.crt/value; ssh root@cinnabar.vanixiets.internal 'cat /root/caddy-root-rotation/root.crt'; } \
+   { cat vars/per-machine/cinnabar/caddy-root-ca/root.crt/value; ssh root@cinnabar.sciexp.internal 'cat /root/caddy-root-rotation/root.crt'; } \
      | CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/root.crt
    ```
 
@@ -378,8 +378,8 @@ Every step is the operator's, and each merge lands through a pull request; run e
 3. Set `root.key` to the new key and RV to the new root followed by the old one, and set `vanixiets.caddyLocalRoot.fingerprint` in `modules/machines/nixos/cinnabar/caddy-root-ca.nix` to the new root's fingerprint from step 1:
 
    ```sh
-   ssh root@cinnabar.vanixiets.internal 'cat /root/caddy-root-rotation/root.key' | CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/root.key
-   { ssh root@cinnabar.vanixiets.internal 'cat /root/caddy-root-rotation/root.crt'; openssl x509 -in vars/per-machine/cinnabar/caddy-root-ca/root.crt/value; } \
+   ssh root@cinnabar.sciexp.internal 'cat /root/caddy-root-rotation/root.key' | CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/root.key
+   { ssh root@cinnabar.sciexp.internal 'cat /root/caddy-root-rotation/root.crt'; openssl x509 -in vars/per-machine/cinnabar/caddy-root-ca/root.crt/value; } \
      | CLAN_NO_COMMIT=1 clan vars set cinnabar caddy-root-ca/root.crt
    ```
 
@@ -387,7 +387,7 @@ Every step is the operator's, and each merge lands through a pull request; run e
    Merge, and before deploying cinnabar move caddy's stored intermediate aside, so caddy issues one under the new root instead of loading the old one; then deploy cinnabar:
 
    ```sh
-   ssh root@cinnabar.vanixiets.internal 'mkdir -m 700 /root/caddy-intermediate-old && mv /var/lib/caddy/.local/share/caddy/pki/authorities/local/intermediate.{crt,key} /root/caddy-intermediate-old/'
+   ssh root@cinnabar.sciexp.internal 'mkdir -m 700 /root/caddy-intermediate-old && mv /var/lib/caddy/.local/share/caddy/pki/authorities/local/intermediate.{crt,key} /root/caddy-intermediate-old/'
    clan machines update cinnabar --target-host root@49.13.68.78
    ```
 
@@ -396,13 +396,13 @@ Every step is the operator's, and each merge lands through a pull request; run e
 4. Run `caddy-root-check` by hand, verify the served chain against the new root alone from the repository root, and post one message from each host, running the last line on each:
 
    ```sh
-   ssh root@cinnabar.vanixiets.internal 'systemctl start caddy-root-check; journalctl -u caddy-root-check -n 3 --no-pager -o cat'
+   ssh root@cinnabar.sciexp.internal 'systemctl start caddy-root-check; journalctl -u caddy-root-check -n 3 --no-pager -o cat'
    openssl x509 -in vars/per-machine/cinnabar/caddy-root-ca/root.crt/value -out "$TMPDIR/new-root.crt"
-   openssl s_client -connect ntfy.vanixiets.internal:443 -servername ntfy.vanixiets.internal -CAfile "$TMPDIR/new-root.crt" -verify_return_error </dev/null
+   openssl s_client -connect ntfy.sciexp.internal:443 -servername ntfy.sciexp.internal -CAfile "$TMPDIR/new-root.crt" -verify_return_error </dev/null
    sudo NTFY_TOKEN_FILE=/run/secrets/vars/shared/ntfy-alerter/token "$(command -v ntfy-send)" "rotation check $(hostname -s)" fleet-acceptance
    ```
 
-   caddy's leaf for `ntfy.vanixiets.internal` lives 12 hours and is stored with the intermediate that signed it, so caddy can still serve a chain to the old root after step 3, which `caddy-root-check` against the two-root RV does not tell apart; only the read against the new root alone shows the switch.
+   caddy's leaf for `ntfy.sciexp.internal` lives 12 hours and is stored with the intermediate that signed it, so caddy can still serve a chain to the old root after step 3, which `caddy-root-check` against the two-root RV does not tell apart; only the read against the new root alone shows the switch.
    If it does not verify, wait for the leaf's renewal and read again.
 
 5. Only after step 4's read verifies, set RV to the new root alone, merge, and deploy every running host again:
@@ -414,7 +414,7 @@ Every step is the operator's, and each merge lands through a pull request; run e
    Stored leaves are not moved.
    After this deploy, remove `/root/caddy-root-rotation` and `/root/caddy-intermediate-old` on cinnabar.
 
-`services.fleet-services-trust` imports the root into a darwin host's System keychain by its common name; whether it imports both certificates of the overlap is checked at the first rotation, and it affects only browsers on darwin, not any `ntfy.vanixiets.internal` client.
+`services.fleet-services-trust` imports the root into a darwin host's System keychain by its common name; whether it imports both certificates of the overlap is checked at the first rotation, and it affects only browsers on darwin, not any `ntfy.sciexp.internal` client.
 
 ## Reading alerts
 
@@ -875,11 +875,11 @@ After magnetite's deploy, check on each agent that `curl -s http://127.0.0.1:888
 - The mesh carries the packets and authenticates nothing here: any tincr member reaches port 4318 on magnetite, and only a certificate gets past the handshake.
 - Nothing here proves that a series reached the store end to end: each host's `otel-envelope` judges its own collector's queues and loss counters, and `RuleSignalMissing <host>` reports an always-on host's silence, but no check compares what an agent sent with what the store holds.
 - The `alerter` token is on every collecting host, stibnite included, so a compromised stibnite, like a compromised pyrite, can post to any `fleet-*` topic; an anonymous post to a `fleet-*` topic is refused with 403, as one from stibnite was on 2026-11-05.
-- `ntfy-send` verifies `ntfy.vanixiets.internal` against caddy's root with the store curl on Linux and darwin alike, and the permission hooks post through it, so a server answering for `ntfy.vanixiets.internal` on the mesh without a chain to that root receives neither the token nor the message; whoever holds the root's key can still pass, which "caddy's root" states.
+- `ntfy-send` verifies `ntfy.sciexp.internal` against caddy's root with the store curl on Linux and darwin alike, and the permission hooks post through it, so a server answering for `ntfy.sciexp.internal` on the mesh without a chain to that root receives neither the token nor the message; whoever holds the root's key can still pass, which "caddy's root" states.
 
 ## The ingress and its refusal
 
-magnetite's collector receives the other agents' exports on the receiver `otlp/mesh` at `https://[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318`, its tincr address, named `magnetite.vanixiets.internal`.
+magnetite's collector receives the other agents' exports on the receiver `otlp/mesh` at `https://[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318`, its tincr address, named `magnetite.sciexp.internal`.
 TCP 4318 is open on the mesh interface only, `tinc-vanixiets`.
 It speaks HTTP over TLS 1.3 only and requires a client certificate signed by `otel-ca`.
 Confirm the listener on magnetite:

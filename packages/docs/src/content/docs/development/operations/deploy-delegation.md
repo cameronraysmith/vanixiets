@@ -28,7 +28,7 @@ fleet-deploy <host> --hold 48            # hold the host for 48 h instead of 24 
 ssh fleet-deployer release <host> --session <id>   # end this session's hold on the host
 ```
 
-`fleet-deploy` is `ssh fleet-deployer deploy …`. The SSH alias names `cinnabar.vanixiets.internal`, the account `fleet-deployer` and the worker's request key, with no agent.
+`fleet-deploy` is `ssh fleet-deployer deploy …`. The SSH alias names `cinnabar.sciexp.internal`, the account `fleet-deployer` and the worker's request key, with no agent.
 Nothing else can be run through it: any other command is refused.
 
 Before it activates, a deploy appends a hold line to the host's deploy record, 24 h long unless `--hold <hours>` asks for 1 to 72, and reads the record after it.

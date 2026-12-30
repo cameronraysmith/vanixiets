@@ -1,9 +1,12 @@
 { config, ... }:
 let
-  inherit (config.flake.lib) meshInterfaces;
-  inherit (config.flake.lib.fleet) domain;
+  inherit (config.flake.lib) meshInterfaces radicleName;
 in
 {
+  # The one name of radicle's site and node. A constant, because peers keep the
+  # address the node advertises, and it is to be dropped, not moved.
+  flake.lib.radicleName = "radicle.vanixiets.internal";
+
   flake.modules.nixos.radicle-node =
     {
       config,
@@ -44,7 +47,7 @@ in
         settings = {
           node = {
             alias = "cinnabar";
-            externalAddresses = [ "radicle.${domain}:8776" ];
+            externalAddresses = [ "${radicleName}:8776" ];
             seedingPolicy.default = "block";
           };
           # Public seeds from modules/home/development/radicle.nix, minus

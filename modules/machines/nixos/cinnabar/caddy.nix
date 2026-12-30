@@ -5,6 +5,7 @@ let
     hosts
     meshInterfaces
     publishedServices
+    radicleName
     ;
   inherit (hosts) cinnabar magnetite;
 in
@@ -91,21 +92,16 @@ in
         enable = true;
         # One site per service label cinnabar publishes. Its further names are
         # aliases of the one site, because Caddy refuses a name that two sites
-        # have on one address. hermes and radicle have only the first name.
+        # have on one address. radicle has one name (radicle.nix).
         virtualHosts = lib.listToAttrs (
           map (
             label:
             let
-              names = fleet.namesOf label;
+              names = if label == "radicle" then [ radicleName ] else fleet.namesOf label;
               name = lib.head names;
             in
             lib.nameValuePair name {
-              serverAliases = lib.optionals (
-                !lib.elem label [
-                  "hermes"
-                  "radicle"
-                ]
-              ) (lib.tail names);
+              serverAliases = lib.tail names;
               listenAddresses = [ cinnabar.address ];
               extraConfig = sites.${label} name;
             }

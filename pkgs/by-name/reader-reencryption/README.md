@@ -162,10 +162,10 @@ The command writes nothing outside the repository, `DIR` and the installed key f
 The installed key file is then piped in over ssh too, and the command reads and writes it through `ssh LOGIN@HOST`: directly when LOGIN is root, through `sudo -n` otherwise, so a login whose sudo asks for a password is refused rather than prompted.
 
 ```sh
-ssh root@cinnabar.vanixiets.internal cat /var/lib/sops-nix/key.txt \
-  | replace-keys-and-reencrypt --machine-key cinnabar --expect <commit> DIR --install-over-ssh root@cinnabar.vanixiets.internal
-ssh cameron@argentum.vanixiets.internal sudo -n cat /var/lib/sops-nix/key.txt \
-  | replace-keys-and-reencrypt --machine-key argentum --expect <commit> DIR --install-over-ssh cameron@argentum.vanixiets.internal
+ssh root@cinnabar.sciexp.internal cat /var/lib/sops-nix/key.txt \
+  | replace-keys-and-reencrypt --machine-key cinnabar --expect <commit> DIR --install-over-ssh root@cinnabar.sciexp.internal
+ssh cameron@argentum.sciexp.internal sudo -n cat /var/lib/sops-nix/key.txt \
+  | replace-keys-and-reencrypt --machine-key argentum --expect <commit> DIR --install-over-ssh cameron@argentum.sciexp.internal
 ```
 
 Each machine's run takes its own `DIR`, since the directory's tables belong to one run.

@@ -1,5 +1,6 @@
 { config, lib, ... }:
 let
+  fleetDomain = config.flake.lib.fleet.domain;
   omnigent = config.flake.clan.inventory.instances.omnigent;
   # The omnigent server role's one member, which must be named under
   # `.machines` because its entry's `settings` carry the server's domain.
@@ -32,7 +33,10 @@ in
       packages.omnigent-worker-login = pkgs.writeShellApplication {
         name = "omnigent-worker-login";
         runtimeInputs = [ pkgs.openssh ];
-        runtimeEnv.OMNIGENT_SERVER_URL = "https://${serverDomain}";
+        runtimeEnv = {
+          OMNIGENT_SERVER_URL = "https://${serverDomain}";
+          FLEET_DOMAIN = fleetDomain;
+        };
         text = builtins.readFile ./omnigent-worker-login.sh;
       };
       apps.omnigent-worker-login = {

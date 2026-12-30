@@ -40,7 +40,7 @@ in
         type = lib.types.attrsOf (lib.types.listOf lib.types.str);
         default = { };
         example = {
-          "fd09:836d:82f8:3d7d:6e96:5884:ed58:9f7e" = [ "cinnabar.vanixiets.internal" ];
+          "fd09:836d:82f8:3d7d:6e96:5884:ed58:9f7e" = [ "cinnabar.sciexp.internal" ];
         };
         description = ''
           Addresses and the names /etc/hosts maps to each, kept in a marked

@@ -18,8 +18,8 @@ let
   label = "vanixiets";
   siteDomain = "sciexp.internal";
   domains = [
-    "${label}.internal"
     siteDomain
+    "${label}.internal"
   ];
 in
 {

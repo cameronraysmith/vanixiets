@@ -69,8 +69,8 @@ fast() {
   local native evaluator kind
   local -a remotehostflags nomflags=() pushflags=() targetflags
   case "$remote" in
-    magnetite) remotehostflags=(--remote magnetite.vanixiets.internal --eval-workers 4) ;;
-    pyrite) remotehostflags=(--remote pyrite.vanixiets.internal --eval-workers 2 --eval-max-memory-size 2048) ;;
+    magnetite) remotehostflags=(--remote "magnetite.$FLEET_DOMAIN" --eval-workers 4) ;;
+    pyrite) remotehostflags=(--remote "pyrite.$FLEET_DOMAIN" --eval-workers 2 --eval-max-memory-size 2048) ;;
     *)
       echo "remote must be magnetite|pyrite (got '$remote')" >&2
       exit 1

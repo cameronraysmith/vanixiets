@@ -263,7 +263,7 @@ Like the `nixos` authorization, it does not persist to the media and must be rep
 The install targets `nixos@<installer-ip>`, not `root@`.
 The stock installer autologins the `nixos` user, places it in `wheel`, and gives it passwordless sudo, while both `nixos` and `root` ship empty passwords that sshd refuses for password auth.
 `root@` would therefore need a key hand-installed into `/root/.ssh` first, whereas `nixos@` needs only the key authorized in the GNOME session already open on the machine, and nixos-anywhere escalates to root through that passwordless sudo.
-The installed system's `deploy.targetHost = "root@pyrite.vanixiets.internal"` is a different thing entirely — it deploys over the mesh to the installed machine's own host key — and it stays as it is.
+The installed system's `deploy.targetHost = "root@pyrite.sciexp.internal"` is a different thing entirely — it deploys over the mesh to the installed machine's own host key — and it stays as it is.
 
 The live ISO is itself the installer environment (`VARIANT_ID=installer`), so nixos-anywhere's kexec phase is a no-op: it returns immediately when the target is already an installer, and the running live-CD ssh access is exactly and sufficiently what the install consumes.
 This forecloses any "physical install, then update over the network" misconception — there is no second step.
@@ -933,7 +933,7 @@ The image is captured on pyrite and the Bitwarden upload happens at stibnite, so
 
 ```bash
 # host: stibnite
-scp 'root@pyrite.vanixiets.internal:/dev/shm/pyrite-luks-header-*.img' ~/
+scp 'root@pyrite.sciexp.internal:/dev/shm/pyrite-luks-header-*.img' ~/
 ```
 
 The glob is expanded by root's shell on pyrite, and the path is quoted so that the local shell does not consume it first; `/dev/shm` is where the capture block put the file, which is the condition its own `ls -l` established.

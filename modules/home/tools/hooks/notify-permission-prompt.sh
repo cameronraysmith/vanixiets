@@ -43,7 +43,7 @@ REPO_NAME=$(basename "$REPO_ROOT")
 MESSAGE="Claude Code needs permission to use ${TOOL_NAME}: ${BRIEF}"
 
 # Send notification to ntfy through ntfy-send, which addresses it by the
-# platform's name (ntfy.vanixiets.internal on a Mac), verifies the server's
+# platform's name (ntfy.sciexp.internal on a Mac), verifies the server's
 # certificate and times out after 5 seconds; best-effort, never fail the hook.
 ntfy-send "$MESSAGE" "$NTFY_TOPIC" \
   -H "Title: Permission: ${TOOL_NAME}" \

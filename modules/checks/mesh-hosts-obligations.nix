@@ -19,7 +19,9 @@
     { pkgs, system, ... }:
     let
       o = self.lib.meshHostsObligations;
-      inherit (self.lib.fleet) domain siteDomain;
+      inherit (self.lib.fleet) domains siteDomain;
+      # Another of the fleet's domains than the site domain.
+      domain = lib.head (lib.remove siteDomain domains);
       a = "a.${domain}";
       svc = "svc.${domain}";
       b = "b.${domain}";

@@ -81,7 +81,7 @@
         # role settings are not read for public names.
         (https "omnigent" [ config.flake.lib.omnigentDomain ])
         # omnigraph-server on :8090, reached over the mesh through cinnabar's
-        # omnigraph.vanixiets.internal site.
+        # omnigraph.sciexp.internal site.
         (meshOnly "omnigraph")
         # modules/nixos/perses.nix
         (https "perses" [ "obs.scientistexperience.net" ])

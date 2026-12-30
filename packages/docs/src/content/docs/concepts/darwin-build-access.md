@@ -28,7 +28,7 @@ With a remote store build nothing lands locally, so a caller that needs the outp
 
 | | Remote builder | Remote store |
 |---|---|---|
-| Configured as | `nix.buildMachines`, set by the service's `dispatcher` role | nothing in the service: `--store ssh-ng://<host>.vanixiets.internal` on one invocation, under the caller's own login |
+| Configured as | `nix.buildMachines`, set by the service's `dispatcher` role | nothing in the service: `--store ssh-ng://<host>.sciexp.internal` on one invocation, under the caller's own login |
 | Evaluation | caller | caller |
 | Build | the builder | the builder |
 | Output closure | copied back to the caller | stays in the builder's store |
