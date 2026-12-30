@@ -85,6 +85,8 @@
 #   the recorded requests with the expectation it writes, and the mutants
 #   deadmanPingFirst, deadmanPingNoHeartbeat, deadmanPingBeforePosts,
 #   pingAcceptsAny200 and pingPrintsConfig must each fail a named leg.
+# - boundedRehearsal: a run that a busy host holds up fails the unit only when
+#   no run has ended by itself for a while.
 # - pingTransport (CAM-76 design D5): flake.lib.fleetDeadmanPing built with a
 #   recording curl must read the ping URL on stdin and put it on no argv,
 #   and the mutant pingOnArgv, which passes the URL as an argument, must fail.
@@ -2455,6 +2457,79 @@
         [ "$out" = "fleet-deadman: external ping accepted" ] || { echo "FAIL: output: $out"; exit 1; }
         echo "ok: the URL on stdin and on no argv"
       '';
+      # fleet-alert-bounded: a run that ends by itself gives its status and
+      # stamps the time; one that had to be ended is quiet while the stamp is
+      # young, fails once it is old, and never renews it. Each mutant breaks one
+      # of these.
+      boundedCases = pkgs.writeShellScript "fleet-alert-bounded-cases" ''
+        set -u
+        run=$1 stamp=$(mktemp) log=$(mktemp)
+        fail() { echo "FAIL: $1" >&2; exit 1; }
+        aged() { echo $(($(date +%s) - $1)) > "$stamp"; }
+        age() { echo $(($(date +%s) - $(< "$stamp"))); }
+        aged 500
+        "$run" 5 100 "$stamp" bash -c 'exit 3'; [ $? = 3 ] || fail "a failed run lost its status"
+        [ "$(age)" -lt 100 ] || fail "a failed run that ended by itself was not stamped"
+        aged 500
+        "$run" 5 100 "$stamp" true || fail "a good run failed"
+        [ "$(age)" -lt 100 ] || fail "a good run was not stamped"
+        aged 50
+        "$run" 1 100 "$stamp" sleep 30 2> "$log" || fail "a held-up run failed while the stamp was young"
+        grep -q '^fleet-alert: this run was ended after 1s; none has ended by itself for [0-9]*s$' "$log" || fail "a held-up run said nothing"
+        [ "$(age)" -ge 50 ] || fail "a held-up run renewed the stamp"
+        "$run" 1 100 "$stamp" bash -c 'trap "" TERM; while :; do :; done' 2> /dev/null || fail "a run that ignores the signal failed while the stamp was young"
+        aged 200
+        "$run" 1 100 "$stamp" sleep 30 2> /dev/null && fail "held-up runs stayed quiet for ever"
+        rm "$stamp"
+        "$run" 1 100 "$stamp" sleep 30 2> /dev/null || fail "the first run ever failed at once"
+        [ -s "$stamp" ] || fail "the first run ever left no stamp"
+        echo "ok: held-up runs are quiet only for a while"
+      '';
+      boundedRehearsal =
+        let
+          bounded = self.lib.fleetAlertBounded pkgs;
+          mutants = {
+            neverFails = [
+              ''[ "$ago" -lt "$quiet" ]''
+              ''[ "$ago" -lt "$((quiet * 1000))" ]''
+            ];
+            failsAtOnce = [
+              ''[ "$ago" -lt "$quiet" ]''
+              ''[ "$ago" -ge "$quiet" ]''
+            ];
+            stampAlwaysRenewed = [
+              ''[ -s "$stamp" ] || echo''
+              "echo"
+            ];
+            failureHidden = [
+              ''exit "$code"''
+              "exit 0"
+            ];
+            signalIgnored = [
+              "--kill-after=1 "
+              ""
+            ];
+          };
+        in
+        pkgs.runCommand "fleet-alert-bounded-rehearsal" { } ''
+          ${boundedCases} ${lib.getExe bounded}
+          ${lib.concatStrings (
+            lib.mapAttrsToList (name: change: ''
+              if timeout 60 ${boundedCases} ${
+                lib.getExe (
+                  bounded.overrideAttrs (old: {
+                    text = mutateText name (lib.head change) (lib.last change) old.text;
+                  })
+                )
+              } > mutant.log 2>&1; then
+                echo "FAIL: mutant ${name} passed every case" >&2
+                exit 1
+              fi
+              echo "mutant ${name} rejected: $(tail -n 1 mutant.log)"
+            '') mutants
+          )}
+          touch $out
+        '';
       pingTransport =
         pkgs.runCommand "fleet-deadman-ping-transport"
           {
@@ -7730,6 +7805,7 @@
                   propertyRehearsal
                   deadmanRehearsal
                   deadmanPingRehearsal
+                  boundedRehearsal
                   pingTransport
                   deadmanClause
                   sizeRuleClause
@@ -7758,6 +7834,7 @@
               test -e ${propertyRehearsal}
               test -e ${deadmanRehearsal}
               test -e ${deadmanPingRehearsal}
+              test -e ${boundedRehearsal}
               test -e ${pingTransport}
               test -e ${deadmanClause}
               test -e ${sizeRuleClause}

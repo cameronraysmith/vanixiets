@@ -36,6 +36,8 @@ in
       prefix = "fleet-alert: ";
       reason = "each line holds only a rule's or a database's name, a status, a number of seconds or the path of failed.log";
       lines = {
+        "this run was ended after \${limit}s; none has ended by itself for \${ago}s" =
+          "this run was ended after [0-9]+s; none has ended by itself for [0-9]+s";
         "query deadline of \${query_deadline}s reached" = "query deadline of [0-9]+s reached";
         "unknown query language %s for %s" = "unknown query language [a-z]+ for ${query}";
         "the query of %s failed" = "the query of ${query} failed";
