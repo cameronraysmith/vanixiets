@@ -11,9 +11,7 @@
 # emptied: a new one fails, and a file that has moved leaves the list.
 { self, lib, ... }:
 let
-  toBecomeAModule = "a function that a check imports; to become a module";
   reasons = {
-    "checks/_fleet-converge-signers.nix" = toBecomeAModule;
     "checks/_private-forge.nix" = "a program for checks and a runtime test; to become a package";
     "checks/justfile-references/fixture/_tree" = "a fixture's data";
     "clan/services/otel-collector/_shared.nix" =

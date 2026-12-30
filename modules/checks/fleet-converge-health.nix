@@ -39,7 +39,7 @@
 # anySession and anyUserError each fail
 # their case. So does the program itself in a unit whose PATH lacks nix-env
 # (unitWithoutNixEnv).
-# It also builds ./_fleet-converge-signers.nix, the restart of comin for what
+# checks.x86_64-linux.fleet-converge-signers runs the restart of comin for what
 # it started with.
 {
   config,
@@ -241,10 +241,6 @@ in
               pkgs.git
               pkgs.jq
             ];
-            signersRestart = import ./_fleet-converge-signers.nix {
-              inherit pkgs lib;
-              inherit (self'.packages.fleet-converge-health) signers;
-            };
           }
           ''
             failed=0
