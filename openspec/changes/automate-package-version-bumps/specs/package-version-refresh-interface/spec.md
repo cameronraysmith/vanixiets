@@ -123,14 +123,15 @@ Each `vendorJson` or `vendorText` source SHALL have a `customDatasources.<name>`
 
 ### Requirement: The pin rule fixes the branch, the task and the update window
 
-A `packageRules` entry matching `matchManagers: ["custom.jsonata"]` SHALL fix the branch name, the commit topic, the update window, the limits and the single post-upgrade task of every package update, and SHALL add no merge authorization.
+A `packageRules` entry matching `matchManagers: ["custom.jsonata"]` SHALL fix the branch name, the commit topic, the update window, the limits and the single post-upgrade task of every package update, and SHALL set `automerge` to false.
 
-**In detail**: the rule sets no `automerge`, no `ignoreUnstable: false` and no queue label, and leaves every existing rule, including the lazyvim-nix `allowedVersions` rule, unchanged in content and order.
+**In detail**: the rule sets no `ignoreUnstable: false` and no queue label, and leaves every existing rule, including the lazyvim-nix `allowedVersions` rule, unchanged in content and order.
+Later rules set `groupName` to null and `schedule` to `at any time` for the packages that merge by themselves and for those held for approval, and `automerge` to true for the first of these.
 
 #### Scenario: The rule's branch, window and limits are read
 
-- **WHEN** `.github/renovate.json` is parsed and its `custom.jsonata` rule selected
-- **THEN** it sets `branchTopic` and `commitMessageTopic` to the package name, so branches are `renovate/<p>`; `schedule: ["* 14-17 * * 1,4"]` with `updateNotScheduled: false`; and `prHourlyLimit: 2`, `prConcurrentLimit: 6` and `branchConcurrentLimit: 6`; and `checks.renovate-config` passes
+- **WHEN** `modules/lib/renovate-rules.json` is parsed and its first `custom.jsonata` rule selected
+- **THEN** it sets `branchTopic` and `commitMessageTopic` to the package name, so that a package proposed alone has the branch `renovate/<p>`; `groupName: "programs a person raises"`, which makes the weekly pull request; `schedule: ["* 7-23 * * 6"]` with `updateNotScheduled: false`; and `prHourlyLimit: 4`, `prConcurrentLimit: 0` and `branchConcurrentLimit: 0`, where 0 means no limit; and `checks.renovate-config` passes
 
 #### Scenario: The rule's task is read
 

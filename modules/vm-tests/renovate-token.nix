@@ -1,0 +1,153 @@
+# vmTests.x86_64-linux.renovate-token: no other account can read the token of
+# the renovate unit (modules/nixos/renovate.nix) from the process list. Each
+# machine runs the unit once with a planted token, against a stand-in for
+# GitHub that wants it for every request of Git, while another account reads
+# every command line. The run clones, looks a second repository up and pushes.
+# `service` is the unit as it is. `plain` has Renovate's own way with Git
+# instead, where the account does find the token.
+{ config, lib, ... }:
+let
+  inherit (config.flake.modules.nixos) renovate secrets;
+in
+{
+  perSystem =
+    {
+      pkgs,
+      system,
+      fleetPkgs,
+      ...
+    }:
+    let
+      planted = pkgs.runCommand "renovate-token-planted" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+        mkdir $out
+        printf ghs_%s "$(openssl rand -hex 18)" >$out/token
+        openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj /CN=github.com \
+          -addext subjectAltName=DNS:github.com,DNS:api.github.com \
+          -keyout $out/key -out $out/certificate
+      '';
+
+      rules = pkgs.writeText "renovate.json" (
+        builtins.toJSON {
+          extends = [ ];
+          customManagers = [
+            {
+              customType = "regex";
+              managerFilePatterns = [ "/^pin$/" ];
+              matchStrings = [
+                "(?<depName>\\S+) (?<packageName>\\S+) (?<currentValue>\\S+) (?<currentDigest>[0-9a-f]{40})"
+              ];
+              datasourceTemplate = "git-refs";
+            }
+          ];
+        }
+      );
+
+      repositories =
+        pkgs.runCommand "renovate-token-repositories" { nativeBuildInputs = [ pkgs.git ]; }
+          ''
+            export HOME=$TMPDIR
+            git init -q -b main work
+            cp ${rules} work/renovate.json
+            echo "ironstar https://github.com/sciexp/ironstar main ${lib.fixedWidthString 40 "0" "1"}" >work/pin
+            git -C work add .
+            git -C work -c user.name=test -c user.email=test@invalid commit -qm first
+            mkdir -p $out/sciexp
+            git clone -q --bare work $out/sciexp/ironstar.git
+            git -C $out/sciexp/ironstar.git config http.receivepack true
+          '';
+
+      machine =
+        { lib, pkgs, ... }:
+        {
+          imports = [
+            secrets
+            renovate
+          ];
+          virtualisation.memorySize = 3072;
+          networking.hosts."127.0.0.1" = [
+            "github.com"
+            "api.github.com"
+          ];
+          users.users.onlooker.isNormalUser = true;
+
+          # The unit asserts an installation, which the token below stands in for.
+          assertions = lib.mkForce [ ];
+          services.renovate = {
+            enable = lib.mkForce true;
+            environment = {
+              NODE_EXTRA_CA_CERTS = "${planted}/certificate";
+              GIT_SSL_CAINFO = "${planted}/certificate";
+              LOG_LEVEL = "debug";
+            };
+            settings.repositories = lib.mkForce [ "sciexp/ironstar" ];
+          };
+          systemd.timers.renovate.enable = false;
+          systemd.services.renovate.serviceConfig.ExecStartPre = lib.mkForce [
+            "+${pkgs.writeShellScript "plant-token" ''
+              install -m 0400 ${planted}/token /run/renovate/token
+              chown --reference=/run/renovate /run/renovate/token
+            ''}"
+          ];
+
+          systemd.services.github = {
+            wantedBy = [ "multi-user.target" ];
+            path = [ pkgs.git ];
+            serviceConfig.StateDirectory = "github";
+            preStart = "cp -rT --no-preserve=mode ${repositories} /var/lib/github";
+            script = ''
+              exec ${pkgs.python3.interpreter} ${./renovate-token/github.py} \
+                443 ${planted}/certificate ${planted}/key /var/lib/github ${planted}/token
+            '';
+          };
+          systemd.services.onlooker = {
+            wantedBy = [ "multi-user.target" ];
+            serviceConfig = {
+              User = "onlooker";
+              RuntimeDirectory = "onlooker";
+            };
+            script = "exec ${pkgs.python3.interpreter} ${./renovate-token/onlooker.py} ${planted}/token /run/onlooker/found";
+          };
+        };
+    in
+    {
+      testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
+        renovate-token = {
+          class = "medium";
+          measured = false;
+        };
+      };
+      vmTests = lib.optionalAttrs (system == "x86_64-linux") {
+        renovate-token = pkgs.testers.runNixOSTest {
+          name = "renovate-token";
+          node.pkgs = lib.mkForce fleetPkgs;
+          nodes.service = machine;
+          nodes.plain =
+            { lib, pkgs, ... }:
+            {
+              imports = [ machine ];
+              services.renovate.settings.gitUrl = lib.mkForce "default";
+              systemd.services.renovate.path = lib.mkOrder 400 [ pkgs.git ];
+            };
+          testScript = ''
+            import json
+
+            def look(machine):
+                machine.wait_for_unit("onlooker.service")
+                machine.wait_for_open_port(443)
+                machine.succeed("systemctl start --wait renovate.service")
+                machine.succeed("journalctl -u github.service | grep 'POST .*git-receive-pack HTTP/1.1. 200'")
+                return json.loads(machine.succeed("cat /run/onlooker/found"))
+
+            start_all()
+            with subtest("the look finds the token where Renovate has its own way"):
+                found = look(plain)
+                assert any("git-remote-https" in line for line in found["with token"]), found
+            with subtest("no command of the service carries it"):
+                found = look(service)
+                assert found["git"], "the account saw no command of Git, so it proves nothing"
+                assert not found["with token"], found
+          '';
+        };
+      };
+    };
+}

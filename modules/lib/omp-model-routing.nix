@@ -5,6 +5,8 @@
 # - no setting that names a model reaches a training provider except at the
 #   last entry of a list in backstopLists, at the review role's own site, or
 #   in task.perCallModelAllow while task.perCallModel is not off;
+# - no such setting reaches a Fable model, which only a person picks, except
+#   the model of an advisor declared off;
 # - task.perCallModelAllow is not empty while task.perCallModel is not off;
 # - no terms entry accepts a use beyond those exceptions;
 # - a list entry on a training provider is reached only after a usage limit,
@@ -67,6 +69,10 @@ let
     "modelRoles.review"
     "task.perCallModelAllow"
   ];
+
+  # Fable has a small weekly cap of its own, so only a person picks it, in any
+  # version and through any provider.
+  isHandPicked = lib.hasInfix "fable";
 
   # omp's KIND_ROLE_IDS (modes/view-model/overlays/model-browser.ts): these
   # never inherit default's list and need none of their own.
@@ -238,6 +244,7 @@ let
           selector,
           tag ? null,
           within ? roles,
+          handPicked ? false,
         }:
         concatMap (
           r:
@@ -249,7 +256,9 @@ let
               accepted =
                 tag != null && elem tag permittedExceptions && elem tag (terms.${r.provider}.acceptedUses or [ ]);
             in
-            if class == null then
+            if !handPicked && isHandPicked r.model then
+              [ "${site}: ${r.selector} is Fable, which only a person picks" ]
+            else if class == null then
               [ "${site}: ${r.selector} is on a provider or model the terms table does not class" ]
             else if class == "not-used" then
               [ "${site}: ${r.selector} is on ${r.provider}, which is classed not-used" ]
@@ -318,6 +327,7 @@ let
           map (selector: {
             site = "watchdog.advisors[${toString i}](${advisor.name or "unnamed"}).model";
             inherit selector;
+            handPicked = !(advisor.enabled or true);
           }) (patternsOf (advisor.model or [ ]))
         ) (watchdog.advisors or [ ])
       );

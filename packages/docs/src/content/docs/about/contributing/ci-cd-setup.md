@@ -137,9 +137,10 @@ It is not a required context and never blocks a merge.
 
 ### Fork pull requests
 
-nixbot's `prApproval` (configured in `modules/nixos/nixbot.nix`) is enabled and holds pull requests from authors outside the `OWNER`, `MEMBER`, and `COLLABORATOR` associations until a maintainer approves CI for them.
+nixbot's `prApproval` (configured in `modules/nixos/nixbot.nix`) is enabled and holds pull requests from authors outside the `OWNER`, `MEMBER`, and `COLLABORATOR` associations until somebody approves CI for them.
 Pull requests whose head branch lives in this repository are always trusted, bots included, since pushing that branch already required write access.
-A held pull request is approved with its check run's button.
+**Never press Approve on one: the approval holds for all later commits of the pull request, not only for the one you read.**
+Read the commit, and bring it into `sciexp/orbifold`, the repository that vanixiets is written from, where the checks run on what was read.
 
 ## Landing
 
@@ -190,7 +191,7 @@ One interpreter, `modules/effects/vanixiets/registry.nix`, turns each trigger in
 A `schedule` trigger carries its UTC `when` (`minute`, `hour`, `dayOfWeek`, `dayOfMonth`) and whether the run gets nixbot's pushable checkout of `main` (`checkout`); nixbot registers schedules after a green non-pull-request build of `main` and runs each occurrence from `main`'s tip, and `nbo schedule run <name> <name> -f` starts one by hand.
 A `buildFinished` trigger also carries nixbot's delivery conditions (`when`), such as the build statuses it is delivered for.
 These conditions select builds rather than authorize anyone.
-The trust gate for pull request builds is nixbot's CI approval (`prApproval` in `modules/nixos/nixbot.nix`), which holds a pull request from outside the repository until a maintainer approves it.
+The trust gate for pull request builds is nixbot's CI approval (`prApproval` in `modules/nixos/nixbot.nix`), which holds a pull request from outside the repository; nobody approves one ([Fork pull requests](#fork-pull-requests)).
 The script the interpreter generates for each trigger does three things, in order:
 
 1. for `main` triggers, runs the fail-closed guard (`mainOnlyGuard` from `modules/lib/effect-run-context.nix`), which asks nixbot for an identity token and refuses to run unless the token says the event is a push to `refs/heads/main`.
@@ -415,12 +416,15 @@ The per-trigger `secrets` list is a convention that review enforces.
 
 ## Dependency updates
 
-Renovate's unit on magnetite is switched off, because it writes to the public repository, which is written from `sciexp/orbifold`.
+Renovate's unit on magnetite is switched off until what it raises in a public repository is also brought back into `sciexp/orbifold`, from which that repository is written.
 What follows describes it as it runs when `services.renovate.enable` is true and `.github/renovate.json`, where Renovate looks for its rules, holds those of `modules/lib/renovate-rules.json`.
 That file now says only that Renovate is off for this repository, so no other Renovate acts on it either.
 
 [Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads its repository configuration from `.github/renovate.json`.
-It acts as its own GitHub App, `vanixiets-renovate`, installed on this repository only.
+It serves `sciexp/ironstar`, and `sciexp/vanixiets` once that repository exists, each by the rules it holds itself.
+It acts as the GitHub App `sciexp-renovate`, which belongs to `sciexp` and is installed on these repositories only.
+The App may write contents, pull requests and issues, and read metadata, commit statuses and checks.
+It has no right to change a workflow, so the rules leave the pinned GitHub Actions to a person, and none to read GitHub's security alerts, so Renovate doesn't ask for them.
 Each run's privileged `ExecStartPre` mints a one-hour installation token from the App's private key, the `renovate-github-app-secret-key` clan vars generator on magnetite, and the key itself never reaches Renovate's process; `RuntimeMaxSec` stops a run at 55 minutes, before the token expires.
 To replace the key, generate a new one on the App's settings page, store it with `clan vars set magnetite renovate-github-app-secret-key/key.pem`, delete the old one on GitHub, and redeploy magnetite.
 
@@ -443,12 +447,14 @@ A person enqueues these:
 | Update | Why |
 |--------|-----|
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
-| Pinned GitHub Actions | The test-cluster workflow runs them with the key that opens the repository's secrets |
-| The `nixbot` flake input | It holds the script that the next weekly run executes with the updater's token; its source diff is read before it is enqueued |
+| The `nixbot` flake input | nixbot builds everything here and holds the keys that publish; its source diff is read before it is enqueued |
+| [Pinned packages](#package-pins), in one pull request a week, on Saturday from 7:00 UTC on | They run as a service, sign, are given a login, or nobody has said yet that they don't; a person reads what changed |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
 
-The pinned packages of the developer shell run from a checkout of `main` as soon as it is entered, before any activation, so Renovate proposes their releases only when they are three days old, and never one without a date.
-`checks.<system>.renovate-config` holds that list equal to the pins the shell lists.
+The pinned packages that `modules/lib/renovate-rules.json` names as doing none of that come each in a pull request of its own and merge by themselves once the release is three days old.
+A new major version merges like any other.
+Only a date that the supplier can't write counts, which is the one GitHub gives a release: pinned commits, `impressive` and `dbt-fusion` have none, so they stay in the weekly pull request.
+`checks.<system>.renovate-config` fails when the rules let one merge sooner.
 
 Every commit Renovate pushes is complete, so nixbot passes it without a fix-up commit: post-upgrade tasks in `modules/lib/renovate-rules.json` run in the same branch before the commit.
 
@@ -457,16 +463,42 @@ Every commit Renovate pushes is complete, so nixbot passes it without a fix-up c
 | A `flake.nix` reference bumped by a custom regex manager (an input pinned to a version tag) | `nix flake lock` |
 | A `package.json` dependency (bun manager) | `nix run .#regenerate-bun-nix` |
 | A `pkgs/by-name/<package>/pin.json` version (`custom.jsonata` manager; see [Package pins](#package-pins)) | `nix run .#realize-pin -- <package> <version>` |
+| A crate of `sciexp/ironstar` (all of them in one pull request) | `nix run .#crate2nix-regen` |
 | The `playwright-web-flake` tag | `nix flake lock`, `nix run .#bun-deps -- repin-playwright`, `bun install --ignore-scripts`, `nix run .#regenerate-bun-nix`, so npm `playwright` equals the flake's driver version |
 
 npm `playwright` and `@playwright/test` are never updated on their own; they follow the flake input.
+An npm package is raised once its release is three days old, and so is the `playwright-web-flake` tag.
+`bunfig.toml` holds bun to the same age, also when a person runs it and for the packages that only come along.
 Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovateSettings`, `modules/lib/renovate-settings.nix`), and a command it refuses still yields a pushed, incomplete commit, so `checks.x86_64-linux.renovate-allowed-commands` fails when any task command in `modules/lib/renovate-rules.json` is not on that list.
 
-Flake inputs are split between two updaters, so no input has two.
-Renovate updates the inputs pinned to a version tag (the regex managers above); lock file maintenance is off, so it never refreshes the rest.
-Its built-in `nix` manager is off, because Renovate before 44.258.1 passes its GitHub token to `nix` as a command-line argument, readable by any process on magnetite (renovatebot/renovate#48289).
-Until that manager is turned back on, no updater proposes the two inputs pinned to a revision, `catppuccin-bottom` and `catppuccin-starship`.
-Inputs that track a branch are refreshed one pull request per input by the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update), which exclude `playwright-web-flake`.
+Each flake input has one place that raises it:
+
+| Input | Raised by |
+|-------|-----------|
+| nixpkgs, and every input that `sciexp/orbifold` takes from the same source | `sciexp/orbifold`, in the locks of all its projects at once |
+| One pinned to a version tag | Renovate's custom regex managers, at any hour |
+| `nixpkgs-linux-builder` and `nuenv` | a person, for the reasons `flake.nix` gives |
+| Every other | Renovate's `nix` manager, a pull request for each, on Saturday from 7:00 UTC on |
+
+The first two groups and the third are named in `modules/lib/renovate-rules.json` as left alone by the `nix` manager.
+Which inputs that manager then proposes was not yet shown by a run.
+The manager needs Renovate 44.258.1 or later, since an older one passes its GitHub token to `nix` as a command-line argument, readable by any process (renovatebot/renovate#48289); the unit's assertion refuses one.
+The scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update) stay switched off.
+
+#### Trying the rules on a workstation
+
+`renovate --platform=local --dry-run=lookup`, run in a checkout that holds the rules as `.github/renovate.json`, lists what Renovate would propose and writes nothing.
+It asks git for the newest commit of many repositories, so keep git from the credentials of the person at the machine:
+
+```bash
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+git config --show-origin --get-all credential.helper
+```
+
+The second line must print nothing.
+Without this, git on a Mac asks the keychain, which opens a dialog on the screen.
+Never give the run the token of a person's login: Renovate puts it into git's arguments, where every process on the machine can read it.
+Public repositories need none for git; without a token GitHub's API answers only 60 requests an hour, so a run can stop short.
 
 ### Package pins
 
@@ -476,7 +508,7 @@ The upstream is a GitHub release, an npm or PyPI package, or a vendor's release 
 Renovate's `custom.jsonata` manager matches `pkgs/by-name/*/pin.json`, so adding a pin is all it takes for Renovate to track a package; there is no list to maintain.
 Packages without a pin keep their `update.sh` updater, or have none, and Renovate never touches them; [Bumping a package](/development/operations/bump-procedure/) covers both routes.
 
-The pin rule in `modules/lib/renovate-rules.json` gives each package one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
+The pin rule in `modules/lib/renovate-rules.json` gives each package outside the weekly pull request one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
 A rule after it labels an update that crosses a major version `major`.
 The rule's one post-upgrade task, `nix run .#realize-pin -- <package> <version>`, runs in the branch before the commit, and Renovate commits only the task's writes that match its `fileFilters`: `pin.json`, `hashes.json`, `pkgs/by-name/apm-skills-compose/skills.json` and the `apm.yml` files under `modules/home/ai/plugins`.
 realize-pin derives each hash from the upstream's checksum file or by prefetching, writes `version` first, then each hash and companion file, and `realizedVersion` last, and stops after ten minutes.
@@ -484,10 +516,10 @@ When it fails, Renovate still commits its own edit of `version` and reports an a
 `checks.<system>.pin-realized`, required on x86_64-linux and aarch64-darwin, then fails because that pin's `realizedVersion` differs from its `version`, naming the pin, so an unrealized version cannot land.
 The allowlist admits the task through one anchored pattern, `^nix run \.#realize-pin -- [a-z0-9][a-z0-9-]* [0-9A-Za-z][0-9A-Za-z.+_-]*$`, and `checks.x86_64-linux.renovate-allowed-commands` renders the templated command with the name and version of every pin in the tree before matching it, and requires the pattern to reject the version `1.0.0;id`.
 
-Pin pull requests open at any hour of any day, at most 4 per hour.
+The other pin pull requests open at any hour of any day, at most 4 per hour, once the release is three days old.
 Two limits hold that bound: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and the pin rule's `prHourlyLimit: 4`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
 The number of pin pull requests open at once is not limited (`prConcurrentLimit` and `branchConcurrentLimit` are 0).
-Since pin branches have no schedule, they can open and rebase during the flake-update effects' bursts, on Saturday at 08:00 UTC and, for `nixpkgs`, at 09:00 UTC.
+Since their branches have no schedule, they can open and rebase during the flake-update effects' bursts, on Saturday at 08:00 UTC and, for `nixpkgs`, at 09:00 UTC.
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.
 Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green; [Which updates merge by themselves](#which-updates-merge-by-themselves) says which then merge.
 The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by the hourly cadence above (design D7 of the `automate-package-version-bumps` change).

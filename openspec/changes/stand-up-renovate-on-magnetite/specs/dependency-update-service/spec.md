@@ -2,7 +2,7 @@
 
 ### Requirement: The dependency updater proposes updates on a fixed schedule
 
-The fleet SHALL run a dependency updater on magnetite that, every two hours, looks for newer releases of the dependencies the forge-hosted repository `cameronraysmith/vanixiets` declares and proposes each update it is configured to make as an update pull request, and SHALL propose no update to any other repository.
+The fleet SHALL run a dependency updater on magnetite that, every hour, looks for newer releases of the dependencies that its forge-hosted repositories declare and proposes each update it is configured to make as an update pull request, and SHALL propose no update to any other repository.
 A run SHALL end before its forge credential expires, and SHALL push at most four commits, so that the build service's evaluation load from one run stays bounded.
 
 **Discharged by**: `dependency-update-interface` requirement `The updater runs on a fixed schedule within a bounded envelope`, resting on world assumption `A107 — A GitHub App installation token expires an hour after issue and reaches only the installation's repositories`.
@@ -10,7 +10,7 @@ A run SHALL end before its forge credential expires, and SHALL push at most four
 #### Scenario: An upstream release appears
 
 - **WHEN** a dependency the repository declares gains a newer release the repository's rules permit
-- **THEN** within one scheduled run, about two hours and ten minutes at most, an update pull request for it exists or it is listed on the dependency dashboard as pending, held, or deferred by the per-run limit
+- **THEN** within one scheduled run, about an hour and ten minutes at most, an update pull request for it exists or it is listed on the dependency dashboard as pending, held, or deferred by the per-run limit
 
 #### Scenario: A run approaches the hour
 
@@ -19,10 +19,10 @@ A run SHALL end before its forge credential expires, and SHALL push at most four
 
 ### Requirement: The updater acts under its own forge identity with expiring credentials
 
-The dependency updater SHALL act on the forge only through its own forge application, distinct from the build service's and the merge queue's and installed on this repository alone, with a forge credential minted for each run that expires within an hour.
+The dependency updater SHALL act on the forge only through its own forge application, distinct from the build service's and the merge queue's and installed on the repositories it serves alone, with a forge credential minted for each run that expires within an hour.
 No update task SHALL be able to read the application key, and every commit the updater adds SHALL be shown by the forge as verified and attributed to its forge application.
 
-**Discharged by**: `dependency-update-interface` requirements `The application key is read only by a privileged pre-start step` and `The forge application holds a fixed permission set over this repository alone`, resting on world assumptions `A107 — A GitHub App installation token expires an hour after issue and reaches only the installation's repositories` and `A108 — Renovate commits through the forge's API under an App identity, and the forge signs those commits`.
+**Discharged by**: `dependency-update-interface` requirements `The application key is read only by a privileged pre-start step` and `The forge application holds a fixed permission set over the served repositories alone`, resting on world assumptions `A107 — A GitHub App installation token expires an hour after issue and reaches only the installation's repositories` and `A108 — Renovate commits through the forge's API under an App identity, and the forge signs those commits`.
 
 #### Scenario: An update commit is inspected on the forge
 
@@ -32,7 +32,7 @@ No update task SHALL be able to read the application key, and every commit the u
 #### Scenario: An update task tries to read the application key
 
 - **WHEN** an update task, which runs repository-controlled code, attempts to read the application key during a run
-- **THEN** the key is not reachable from the task, and the most the task can obtain is the current run's forge credential, which reaches only this repository and expires within the hour
+- **THEN** the key is not reachable from the task, and the most the task can obtain is the current run's forge credential, which reaches only the repositories the updater serves and expires within the hour
 
 ### Requirement: Every pushed update commit is a consistent commit
 
@@ -73,17 +73,28 @@ Whenever it proposes an update of the Playwright flake input, the same commit SH
 - **WHEN** the npm Playwright packages gain a release before the Playwright flake input does
 - **THEN** no update pull request moves the npm Playwright pin, and the pin moves only with the flake input
 
-### Requirement: Merge authorization stays with people
+### Requirement: Updates merge by themselves only where the repository's rules allow it
 
-The dependency updater SHALL NOT give merge authorization for its own update pull requests, and SHALL hold no bypass of the repository's required checks or branch rules.
-An update pull request SHALL land only after a person gives merge authorization and the merge queue's required checks pass.
+The dependency updater SHALL give merge authorization only for the update pull requests that the repository's rules let merge by themselves; every other one SHALL wait for a person's.
+Each update pull request SHALL land only through the merge queue and only after every required check has passed.
+The updater SHALL hold no bypass of the repository's required checks or branch rules.
 
-**Discharged by**: `dependency-update-interface` requirements `The forge application holds a fixed permission set over this repository alone` and `The updater neither labels for the queue nor enables auto-merge`.
+**Discharged by**: `dependency-update-interface` requirements `The forge application holds a fixed permission set over the served repositories alone` and `The rules name every update that waits for a person, and the updater never labels for the queue`.
 
 #### Scenario: An update pull request passes its checks
 
-- **WHEN** an update pull request's required check runs all pass
+- **WHEN** the required check runs of an update pull request that may merge by itself all pass
+- **THEN** the merge queue takes it up and lands it without a person's act
+
+#### Scenario: An update that waits for a person passes its checks
+
+- **WHEN** the required check runs of any other update pull request all pass
 - **THEN** it stays open and unqueued until a person gives merge authorization
+
+#### Scenario: An update pull request fails a check
+
+- **WHEN** a required check run of an update pull request fails
+- **THEN** it does not land, whether it may merge by itself or not
 
 ### Requirement: Each dependency has exactly one updater, and one Renovate instance writes to the repository
 

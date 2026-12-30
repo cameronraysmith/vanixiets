@@ -87,6 +87,7 @@
           class = "medium";
           measured = false;
         };
+        vm-test-evaluates-renovate-token.class = "small";
         vm-test-evaluates-shared-reference-tree.class = "small";
         vm-test-evaluates-shared-reference-tree-broken-control.class = "small";
         vm-test-evaluates-shared-reference-tree-group-writable.class = "small";

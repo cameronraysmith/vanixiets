@@ -276,12 +276,12 @@ Run one now with `nbo schedule run flake-update flake-update -f` or `nbo schedul
 ## Dependency updates
 
 Renovate's unit on magnetite is switched off, because it writes to the public repository, which is written from `sciexp/orbifold`.
-When it is on, it runs every hour at 17 minutes past, as the GitHub App `vanixiets-renovate`.
+When it is on, it runs every hour at 17 minutes past, as the GitHub App `sciexp-renovate`.
 It then opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
 The flake inputs that track a branch are left to the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update), which do not run either while nixbot's project for the public repository is disabled.
 
-Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request per package, on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
-Pin pull requests open at any hour of any day, at most 4 per hour, with no limit on how many are open.
+Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request a week for those a person raises, and for each other package one on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
+The others open at any hour of any day once the release is three days old, at most 4 per hour, with no limit on how many are open.
 Two limits hold that hourly bound: `prHourlyLimit: 4`, shared with Renovate's other pull requests, and `prCommitsPerRunLimit = 4` with one run per hour.
 The Monday and Thursday window first decided was superseded on 2026-11-25.
 greptimedb-bin waits for approval on Renovate's Dependency Dashboard.

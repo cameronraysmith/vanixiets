@@ -1,8 +1,18 @@
-# Self-hosted Renovate for cameronraysmith/vanixiets on magnetite
-# (openspec change stand-up-renovate-on-magnetite).
+# Self-hosted Renovate for the public repositories sciexp/ironstar and, once it
+# lies there, sciexp/vanixiets on magnetite (openspec change stand-up-renovate-on-magnetite).
 #
-# Off: this repository's Git history is written from another one, so a branch
-# or a merge of Renovate's here would part the two.
+# Off until two things stand: what is merged there is brought back into
+# sciexp/orbifold, from which both are written and where a person's session
+# judges it; and the GitHub App is installed at sciexp on `repositories` alone,
+# since the token of a run opens every repository that the App is installed on.
+# Where its rules let a request merge by itself, Renovate's token is in effect
+# the right to write that public main, so nothing else runs under its user.
+# Each repository also switches it off itself, in .github/renovate.json, and
+# holds its rules in modules/lib/renovate-rules.json.
+#
+# One run can serve both, since one installation's token opens every repository
+# that the App is installed on there. vanixiets joins `repositories` below when
+# it lies at sciexp and the App is installed on it too.
 #
 # Credential generator catalog:
 #   - renovate-github-app-secret-key/key.pem: manual `clan vars set` (GitHub App PEM)
@@ -13,8 +23,10 @@
 #
 # The key stays at the default root ownership. Only the privileged (`+`)
 # ExecStartPre reads it, to mint a one-hour installation token per run into
-# the unit's RuntimeDirectory; the main script moves the token into
-# RENOVATE_TOKEN and deletes the file before Renovate starts. The module's
+# the unit's RuntimeDirectory, from which the main script puts it into
+# RENOVATE_TOKEN and the helper of `tokenlessGit` hands it to git. Post-upgrade
+# tasks run under Renovate's uid and could read it there, as they could read
+# it in the clone's .git/config, where Renovate otherwise writes it. The module's
 # own `credentials` option is not used: LoadCredential is read at unit start,
 # before any ExecStartPre, so it could carry only the key itself, and every
 # post-upgrade task child, which runs repository code under Renovate's uid,
@@ -42,12 +54,20 @@
 # one the default dev shell carries), asserted equal to package.json's
 # packageManager, since a different bun can rewrite bun.lock differently.
 #
-# Token on argv: Renovate before 44.258.1 hands the token to `nix` as a
-# command-line argument, readable by every local user through
-# /proc/<pid>/cmdline, so an assertion refuses any older package. The service
-# runs pkgs/by-name/renovate, which follows upstream releases through its pin
-# and is withheld from the fleet overlay so no other consumer of
-# pkgs.renovate moves with it.
+# Token on argv: every local user can read a command line through
+# /proc/<pid>/cmdline, so the token must be on none. Renovate before 44.258.1
+# hands it to `nix` as an argument, so an assertion refuses any older package.
+# To git, Renovate hands it inside the URL, in two ways. In the clone's own URL,
+# which gitUrl = "ssh" avoids: that URL holds no token, and git turns it into an
+# HTTPS one. And in rules that Renovate puts into the environment of git, by
+# which git writes the token into every URL of github.com, those that cargo
+# fetches included: `tokenlessGit` takes them out. The credential helper then
+# gives git the token over a pipe. vmTests.x86_64-linux.renovate-token looks for
+# a planted token from another account, with and without this.
+#
+# The service runs pkgs/by-name/renovate, which follows upstream releases
+# through its pin and is withheld from the fleet overlay so no other consumer
+# of pkgs.renovate moves with it.
 #
 # Hazard if the key is ever removed: `clan machines update` runs every
 # missing generator for every machine before deploying anything, and this
@@ -69,10 +89,10 @@ in
     let
       cfg = config.services.renovate;
       gen = config.vanixiets.secrets;
-      # GitHub App vanixiets-renovate and its installation on
-      # cameronraysmith/vanixiets. Identifiers, not secrets.
-      appId = 5795103;
-      installationId = 182811092;
+      # GitHub App sciexp-renovate, which belongs to sciexp, and its installation
+      # there. Identifiers, not secrets.
+      appId = 6452596;
+      installationId = 199089851;
       mintToken = pkgs.writeShellApplication {
         name = "renovate-mint-token";
         runtimeInputs = [
@@ -88,6 +108,22 @@ in
           chown --reference=/run/renovate /run/renovate/token
         '';
       };
+      gitCredential = pkgs.writeShellScript "renovate-git-credential" ''
+        [ "$1" = get ] || exit 0
+        printf 'username=x-access-token\npassword=%s\n' "$(</run/renovate/token)"
+      '';
+      gitConfig = pkgs.writeText "renovate-gitconfig" ''
+        [url "https://github.com/"]
+          insteadOf = git@github.com:
+          insteadOf = ssh://git@github.com/
+        [credential "https://github.com"]
+          helper = ${gitCredential}
+      '';
+      tokenlessGit = pkgs.writeShellScriptBin "git" ''
+        unset GIT_CONFIG_COUNT "''${!GIT_CONFIG_KEY_@}" "''${!GIT_CONFIG_VALUE_@}"
+        export GIT_CONFIG_SYSTEM=${gitConfig}
+        exec ${lib.getExe pkgs.git} "$@"
+      '';
       repoBun = withSystem pkgs.stdenv.hostPlatform.system ({ pkgs, ... }: pkgs.bun);
       serviceRenovate = withSystem pkgs.stdenv.hostPlatform.system (
         { config, ... }: config.packages.renovate
@@ -111,10 +147,13 @@ in
           config.nix.package
           repoBun
           pkgs.bash
+          # Renovate itself runs `cargo update` for ironstar's Cargo.lock.
+          pkgs.cargo
         ];
         settings = {
           platform = "github";
-          repositories = [ "cameronraysmith/vanixiets" ];
+          gitUrl = "ssh";
+          repositories = [ "sciexp/ironstar" ];
           autodiscover = false;
           onboarding = false;
           requireConfig = "required";
@@ -127,8 +166,16 @@ in
 
       assertions = lib.mkIf cfg.enable [
         {
+          assertion = installationId != null;
+          message = "renovate: installationId is null; install the App at sciexp, on the repositories above alone, and put the installation's number here";
+        }
+        {
           assertion = repoBun.version == packageManagerBun;
           message = "renovate: task bun ${repoBun.version} differs from package.json packageManager bun@${packageManagerBun}; a different bun can rewrite bun.lock";
+        }
+        {
+          assertion = lib.versionAtLeast pkgs.cargo.version "1.100";
+          message = "renovate: cargo ${pkgs.cargo.version} takes the crates that only come along at any age; it holds them to minimumReleaseAge from 1.100 on";
         }
         {
           assertion = lib.versionAtLeast cfg.package.version "44.258.1";
@@ -137,10 +184,11 @@ in
       ];
 
       systemd.services.renovate = lib.mkIf cfg.enable {
+        # Before the module's own git.
+        path = lib.mkBefore [ tokenlessGit ];
         script = lib.mkBefore ''
           RENOVATE_TOKEN="$(< /run/renovate/token)"
           export RENOVATE_TOKEN
-          rm -f /run/renovate/token
         '';
         serviceConfig = {
           ExecStartPre = [ "+${lib.getExe mintToken}" ];

@@ -16,6 +16,9 @@
 # - that every declared effect secret is read by some trigger unless it is a
 #   signing secret whose holder effect is not yet declared, which the check's
 #   output names on every build;
+# - that nixbot holds a pull request from a stranger's fork, and evaluates and
+#   builds nothing of it unless somebody approves the request. Nobody does: the word holds for
+#   all later commits of the request;
 # - that nixbot evaluates and builds exactly the systems the flake publishes
 #   checks for;
 # - that darwin checks are required like every other check, with their
@@ -227,6 +230,11 @@
             nixbotAdmitsVanixietsAtSciexp = nixbotAdmits "sciexp/vanixiets";
             nixbotAdmitsIronstar = nixbotAdmits "sciexp/ironstar";
 
+            # A public repository gets pull requests from anyone. Only a branch
+            # in the repository itself, a robot's included, and a fork of
+            # somebody who may write there are built without a person's word.
+            inherit (nixbot) prApproval;
+
             # Binary-cache upload is nixbot's uploader set since upstream's
             # niks3 integration stopped emitting a per-attribute post-build
             # step and started registering a whole-closure uploader instead
@@ -328,6 +336,14 @@
             nixbotAdmitsVanixiets = true;
             nixbotAdmitsVanixietsAtSciexp = true;
             nixbotAdmitsIronstar = true;
+            prApproval = {
+              enable = true;
+              trustedAssociations = [
+                "OWNER"
+                "MEMBER"
+                "COLLABORATOR"
+              ];
+            };
             uploadsSomewhere = true;
             uploaderNames = [ "niks3" ];
             uploaderCommandsNonEmpty = true;

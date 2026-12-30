@@ -25,7 +25,7 @@ Stakeholders: the operator, who populates the secrets, enqueues update pull requ
 **Non-Goals:**
 
 - The `rev`- and tag-pinned inputs (Renovate's, CAM-106), and Renovate itself.
-- Auto-enqueueing or auto-merging update pull requests; enqueueing stays an operator act.
+- Merging an update past the required checks (D4 says which updates merge by themselves).
 - A Gitea or GitLab credential path; nixbot's script is forge-portable, but the App-token minting here is GitHub's.
 - Changing gitea-mq's `batchMax` or the `PullRequestQueueWaitBurn` rule.
 - Any edit to nixbot, gitea-mq, the App's permissions or its installation.
@@ -77,6 +77,7 @@ Stakeholders: the operator, who populates the secrets, enqueues update pull requ
 
 - **Choice**: `flakeUpdate { perInput = true; updateBranch = "update"; excludeInputs = [ "playwright-web-flake" ]; forgeType = "github"; createPullRequest = true; autoMergeMethod = null; }`, everything else at its default (title `Update <input>`, body the lock diff, `nix = pkgs.nix`). The program sets `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` to `vanixiets-flake-updater[bot]` and `246545483+vanixiets-flake-updater[bot]@users.noreply.github.com`, which the script keeps (`setdefault`, A125). `when = { dayOfWeek = [ "Tue" "Fri" ]; hour = 22; minute = 0; }`, the workflow's cron in UTC.
 - **Rationale**: `updateBranch = "update"` reproduces `update-<input>`, so a pull request the old updater left open is found (the 422 "already exists" answer) and updated rather than duplicated; none was open on 2026-11-17. The bot user id was read from the public `GET /users/vanixiets-flake-updater%5Bbot%5D`. The `flake-update` label is dropped because nothing reads it (only a commented line in `.github/mergify.yml`), and signoff because no rule requires it. `autoMergeMethod = null` leaves merge authorization with people.
+- **Amended since (auto-merge and the schedule)**: `autoMergeMethod` is `"rebase"`, so each update merges by itself through gitea-mq once every required check has passed. The input `nixbot` is run separately with `null`, because it holds the script that the next run executes with the App's token, so a person reads its change first. Both runs take place on Saturday, at 08:00 UTC and, for nixpkgs, at 09:00 UTC. While the repository is written from `sciexp/orbifold`, both effects are disabled in the registry and nothing runs. This supersedes the choice above, which stays as the record of what was first decided.
 - **Unchanged from today**: commits are made by git and pushed, so they are unsigned, as the action's were; no ruleset requires signatures on `update-*` branches.
 - **Alternatives considered**: nixbot's default `flake-update-<input>` branches (orphans open pull requests); keeping a label through a post-step (no consumer).
 
@@ -147,14 +148,16 @@ No row routes to a Gherkin scenario, so the change lays out no `.feature` file: 
 | The flake-input updater leaves the Playwright flake input and pinned flake inputs alone | `flake-input-refresh` | behavioral | rehearsal and smoke (forge) | tasks 4.2, 4.4, 9.1, 9.7 |
 | Each branch-tracking flake input has at most one open update pull request, and a stale one is withdrawn | `flake-input-refresh` | behavioral | rehearsal and smoke (forge) | tasks 4.2, 9.3, 9.4; "The repository already has the update" rests on A125 and is observed only if it occurs, recorded as pending otherwise |
 | The flake-input updater acts under its own forge application with expiring credentials | `flake-input-refresh` | behavioral | rehearsal, smoke (forge) and operator record | tasks 1.1, 1.2, 1.3, 4.2, 9.1 |
-| Merge authorization for flake-input updates stays with people | `flake-input-refresh` | behavioral | build gate (configuration) and smoke (forge) | tasks 4.1, 9.2 |
+| Flake-input updates merge by themselves, except the build service's own input | `flake-input-refresh` | behavioral | build gate (configuration) and smoke (forge) | tasks 4.1, 9.2 |
 | Flake-input refreshes use no hosted runner | `flake-input-refresh` | behavioral | content search and smoke (forge) | tasks 6.1, 9.6 |
 | The scheduled update is declared from the repository with a fixed schedule | `flake-input-refresh-interface` | interface | build gate (interpreter rows) | tasks 3.2, 5.2 |
+| The scheduled updates stay disabled while the repository is written from elsewhere | `flake-input-refresh-interface` | interface | build gate (`nix eval`) | none; it came after the tasks |
 | The scheduled effect gets a checkout and no identity token, and runs only on its schedule | `flake-input-refresh-interface` | interface | build gate (interpreter rows) | task 5.2 |
 | A scheduled run receives exactly the application id and key | `flake-input-refresh-interface` | interface | build gate (interpreter rows) and host read | tasks 2.1, 5.2, 7.2 |
 | A schedule trigger's entry point is unguarded and fails closed on a missing secret | `flake-input-refresh-interface` | interface | build gate (interpreter rows, negative control) | tasks 3.2, 3.3 |
 | A run mints its own installation token from the application key | `flake-input-refresh-interface` | interface | rehearsal | tasks 4.2, 4.5 |
 | The minted token reaches nixbot's script through a private file, and the key leaves no copy | `flake-input-refresh-interface` | interface | rehearsal and content search | tasks 2.3, 4.2, 4.5 |
+| The script requests auto-merge for every input but nixbot | `flake-input-refresh-interface` | interface | build gate (`checks.x86_64-linux.flake-update-rehearsal`) | none; it came after the tasks |
 | The update script runs one input at a time with fixed arguments | `flake-input-refresh-interface` | interface | build gate (configuration read) and rehearsal | tasks 4.1, 4.2, 4.4 |
 | Commits carry the forge application's bot identity | `flake-input-refresh-interface` | interface | rehearsal and smoke (forge) | tasks 4.2, 4.4, 9.1 |
 | The rehearsal is part of the pre-merge effects gate | `flake-input-refresh-interface` | interface | build gate and smoke (pull-request status) | tasks 4.3, 7.1 |

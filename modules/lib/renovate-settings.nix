@@ -13,6 +13,8 @@
     allowedCommands = [
       "^nix flake lock$"
       "^nix run \\.#regenerate-bun-nix$"
+      # sciexp/ironstar's, whose rules a check of sciexp/orbifold compares.
+      "^nix run \\.#crate2nix-regen$"
       "^nix run \\.#bun-deps -- repin-playwright$"
       "^bun install --ignore-scripts$"
       "^nix run \\.#realize-pin -- [a-z0-9][a-z0-9-]* [0-9A-Za-z][0-9A-Za-z.+_-]*$"

@@ -31,7 +31,7 @@ Stakeholders: the operator, who reviews and enqueues update pull requests; Renov
 
 **Non-Goals:**
 
-- Auto-enqueueing or auto-merging; the operator enqueues every update pull request into gitea-mq.
+- Merging any update past the required checks. At first the operator enqueued every update pull request; since then the packages that a later rule names merge by themselves (D7).
 - Flake inputs of any kind (CAM-106, CAM-108), and packages whose version comes from a flake input (playwright-cli, omp-browser-relay-extension, vanixiets-docs and its parts).
 - First-party packages under `pkgs/by-name`, and `pkgs/disabled/*`.
 - Any change to Renovate's NixOS module, its timer, its App, or to nixbot and gitea-mq.
@@ -160,7 +160,7 @@ Stakeholders: the operator, who reviews and enqueues update pull requests; Renov
   - `schedule: ["* 14-17 * * 1,4"]`, which is Monday and Thursday from 14:00 to 17:59 UTC, and `updateNotScheduled: false`, so that an open pin branch is not rebased, and the realizer not re-run, outside the window (A227: the default is true);
   - `prHourlyLimit: 2`, `prConcurrentLimit: 6`, `branchConcurrentLimit: 6`;
   - `postUpgradeTasks: { commands: ["nix run .#realize-pin -- {{{depName}}} {{{newVersion}}}"], fileFilters: [the pin and companion globs], executionMode: "update" }`. Commit-pinned packages in stage 4 use `{{{newDigest}}}` in the same position.
-  It sets no `automerge`, no queue label, and does not override `ignoreUnstable`. The repository-wide `labels: ["dependencies"]` applies.
+  It first set no `automerge`; since then it sets it to false, and a later rule sets it to true for the packages that run as no service, sign nothing and are given no login, once a release is three days old. It sets no queue label, and does not override `ignoreUnstable`. The repository-wide `labels: ["dependencies"]` applies.
 - **Window and bound**: Renovate's timer fires at minute 17 of every even hour UTC, with up to 10 minutes' random delay (`modules/nixos/renovate.nix`), so two runs fall in each window, at about 14:17 and 16:17. With `prHourlyLimit: 2`, each run opens at most 2 per-package pull requests, so a window opens at most 4 and a week at most 8, and `prConcurrentLimit: 6` keeps no more than 6 open. The hourly count resets at the top of each UTC hour (A227). A run that starts at 14:27 and is still running past 15:00 could open 2 more in the new hour, so the hard ceiling per window is 2 per clock hour across 14:00–17:59, which is at most 8, and never more than 6 open. Renovate counts these limits over all its branches (A227), so other Renovate pull requests consume the same ceilings: the limits are an upper bound on per-package pull requests, not a reservation for them.
 - **Clear of the flake-update effect and harmonia-gc**: the flake-update effect runs on Saturday at 08:00 UTC, and its nixpkgs run at 09:00 UTC that day; its burst of up to 24 pull requests held nixbot at load 113 for more than 30 minutes. magnetite's harmonia-gc runs at 04:00 New York time, 09:00 UTC in winter and 08:00 in summer. The window shares no hour with the effect's runs, and starts at least five hours after harmonia-gc.
 - **Rationale**: per-package builds must not stack onto the flake-update burst on the host that runs nixbot and Renovate. Monday and Thursday keep the window off the nixpkgs run's day, and the afternoon UTC slot is morning in New York, when the operator can review.
@@ -176,6 +176,7 @@ Stakeholders: the operator, who reviews and enqueues update pull requests; Renov
   - Accepted trade-off: per-package builds compete with the operator's own pull-request CI on nixbot during the day.
   - What would change it: a measured nixbot queue delay on the operator's pull requests during the window, read from nixbot's queue wait for those builds against the same hours outside the window (task 7.4 records the first comparison).
 - **Amended 2026-11-25: hourly runs, 4 pin pull requests per hour all week, no cap on open ones (operator)**: this supersedes the window and the bound above, which stay as the record of what was first decided.
+  - Superseded in its turn: the packages whose updates wait for a person now come in one weekly pull request, on Saturday from 07:00 to 23:59 UTC (`schedule: ["* 7-23 * * 6"]`, `updateNotScheduled: false`). Those that merge by themselves or are held for approval come alone, at any hour. The limits below still hold.
   - The evidence that changed it: a per-package pull request costs about 51–63 s of `nixbot/nix-eval` and about 9 s of `nixbot/nix-build` (#4291, #4293, #4287). The 2026-11-24 reset came from the flake-update effect's 24 flake-input pull requests, among them a nixpkgs bump (#4272: 1763 s of evaluation, 8219 s of build), not from pins.
   - The instance: `modules/nixos/renovate.nix` sets `services.renovate.schedule = "*-*-* *:17:00"`, so the timer fires hourly at minute 17, with the existing `RandomizedDelaySec = 10min` and `RuntimeMaxSec = 55min`, and keeps `prCommitsPerRunLimit = 4`.
   - The pin rule: no `schedule` and no `updateNotScheduled`, so pin branches are created and rebased at any hour of any day; `prHourlyLimit: 4`; `prConcurrentLimit: 0` and `branchConcurrentLimit: 0`, which Renovate reads as no limit (`calcLimit` in `lib/workers/global/limits.ts` returns 0 for a 0 or `null` limit, and `handleConcurrentLimits` applies a limit only when it is non-zero). All three are `sharedScopes` options (`lib/config/options/index.ts`, `scopes.ts`), honoured inside `packageRules`, and the limit a branch obeys is the lowest among its upgrades' values, 0 meaning unlimited.
@@ -295,14 +296,14 @@ No row routes to a Gherkin scenario, so the change lays out no `.feature` file. 
 
 | Requirement | Capability | Stratum | Modality | Witness |
 |---|---|---|---|---|
-| Each new stable release of a package with a package pin is proposed in an update pull request of its own | `package-version-refresh` | behavioral | smoke (forge) | tasks 5.5, 7.1, 7.2; "The upstream publishes again before the pull request merges" is observed only if it occurs, and recorded as pending otherwise |
+| Each new stable release of a package with a package pin is proposed, in the weekly pull request or in one of its own | `package-version-refresh` | behavioral | smoke (forge) | tasks 5.5, 7.1, 7.2; "The upstream publishes again before the pull request merges" is observed only if it occurs, and recorded as pending otherwise |
 | Package updates never move a package to an older release, or from a stable release to an unstable release | `package-version-refresh` | behavioral | world assumption, configuration read | A229; task 5.4 (no `ignoreUnstable` override) |
 | Every pushed package update commit is a consistent commit | `package-version-refresh` | behavioral | unit (offline tests), smoke (forge) | tasks 3.3, 7.2 |
 | An update that cannot be completed never lands with a stale digest | `package-version-refresh` | behavioral | unit (offline tests), negative control | tasks 3.3, 3.5 |
 | A malformed package pin fails a required check before it can merge | `package-version-refresh` | behavioral | build gate (`pin-contract`), negative control | tasks 1.3, 1.4 |
 | Each package has exactly one updater | `package-version-refresh` | behavioral | content search | task 4.5 |
-| Package update pull requests open only inside the update window, and in bounded numbers | `package-version-refresh` | behavioral | configuration read, smoke (forge) | tasks 5.4, 7.1, 7.4 |
-| Merge authorization for package updates stays with people | `package-version-refresh` | behavioral | configuration read, smoke (forge) | tasks 5.4, 7.2 |
+| The weekly pull request opens only inside the update window, and package updates open in bounded numbers | `package-version-refresh` | behavioral | configuration read, smoke (forge) | tasks 5.4, 7.1, 7.4 |
+| Only named package updates merge by themselves | `package-version-refresh` | behavioral | configuration read, smoke (forge) | tasks 5.4, 7.2 |
 | Every package pin is validated when the flake is evaluated | `package-version-refresh-interface` | interface | build gate | tasks 1.3, 1.4 |
 | A file outside the package's directory changes only through a typed companion entry | `package-version-refresh-interface` | interface | build gate | task 1.3 |
 | The build and the realizer share one URL template and platform map | `package-version-refresh-interface` | interface | eval comparison | tasks 1.2, 4.2 |

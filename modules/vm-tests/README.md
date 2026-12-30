@@ -61,6 +61,7 @@ nix build .#vmTests.x86_64-linux.zerotier-control-port        # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.matrix-public-paths          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.sshd-declared-keys           # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.renovate-token               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.mglru-off                    # Pyrite, kvm
 nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
@@ -375,6 +376,16 @@ It establishes:
 - that ntfy refuses an anonymous message to `fleet-alerts` with 403.
 
 It reaches ntfy on its loopback listener, so it establishes nothing about caddy, the mesh or delivery to a phone.
+
+### `renovate-token`
+
+`renovate-token`, a medium test not yet measured, runs the unit of `flake.modules.nixos.renovate` once on each of two machines, with a planted token and against a stand-in for GitHub (`renovate-token/github.py`), while another account reads every command line.
+It establishes:
+- that this account finds the token where Renovate hands it to Git in its own way;
+- that it finds none for the unit as it is, though it sees that unit's Git commands;
+- that both still clone, look a second repository up and push.
+
+The test makes the token itself, so it says nothing about the App's key or the installation at GitHub.
 
 ### `web-reach`
 
