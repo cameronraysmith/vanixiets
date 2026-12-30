@@ -20,13 +20,14 @@
 # apm.lock.yaml, so the build packs a private copy without it.
 {
   lib,
+  inputs,
   runCommandLocal,
   apm,
   jq,
   yq-go,
 }:
 let
-  groups = import ../../../modules/lib/_plugin-groups.nix;
+  groups = inputs.self.lib.pluginGroups;
   repoRoot = ../../..;
 
   strayManifests = lib.concatMap (

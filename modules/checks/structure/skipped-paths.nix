@@ -27,7 +27,6 @@ let
     "lib/_pins.nix" =
       "the package pin type, for flake.lib and for the packages, which get no flake arguments";
     "lib/_pins.test.nix" = "nix-unit cases that a check runs over lib/_pins.nix";
-    "lib/_plugin-groups.nix" = "values for flake.lib, which three packages read too";
     "lib/_fleet-source.nix" = "values for flake.lib, which a package reads too";
     "lib/secret-rotation/_activation-floor.nix" = "a value that two packages read";
     "terranix/_install.nix" = "a function that the two terranix modules with machines share";
