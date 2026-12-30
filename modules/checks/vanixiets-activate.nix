@@ -20,8 +20,14 @@
 { lib, ... }:
 {
   perSystem =
-    { pkgs, system, ... }:
+    {
+      pkgs,
+      system,
+      self',
+      ...
+    }:
     let
+      inherit (self'.packages) comin-idle-wait deploy-record-append fleet-converge-gate;
       source = ../../pkgs/by-name/vanixiets-activate/vanixiets-activate.sh;
       stubNix = pkgs.writeShellScriptBin "nix" ''
         printf 'nix %s\n' "$*" >> "$STUB_LOG"
@@ -38,7 +44,7 @@
       '';
       vanixiets-root = pkgs.callPackage ../../pkgs/by-name/vanixiets-root/package.nix { };
       activate = pkgs.callPackage ../../pkgs/by-name/vanixiets-activate/package.nix {
-        inherit vanixiets-root;
+        inherit vanixiets-root comin-idle-wait;
         nix = stubNix;
         git = stubGit;
         coreutils = stubUname;
@@ -71,7 +77,7 @@
         floor
       ];
       activateRev = pkgs.callPackage ../../pkgs/by-name/vanixiets-activate/package.nix {
-        inherit vanixiets-root;
+        inherit vanixiets-root comin-idle-wait;
         nix = appNix;
         activationFloors = floors;
       };
@@ -79,6 +85,10 @@
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {
         vanixiets-activate.class = "small";
+        vanixiets-activate-record = {
+          class = "medium";
+          measured = false;
+        };
         vanixiets-activate-rev = {
           class = "medium";
           measured = false;
@@ -153,6 +163,26 @@
             refuse unknown-subcommand -- --dry
             refuse darwin-without-hostname -- darwin
 
+            touch $out
+          '';
+      # checks.x86_64-linux.vanixiets-activate-record: what an activation of the
+      # Mac it runs on leaves in the deploy record, read as the gate reads it
+      # (./vanixiets-activate/record.sh).
+      checks.vanixiets-activate-record =
+        pkgs.runCommand "vanixiets-activate-record"
+          {
+            nativeBuildInputs = [
+              pkgs.gawk
+              pkgs.git
+              pkgs.jq
+              pkgs.python3
+              vanixiets-root
+              deploy-record-append
+            ];
+          }
+          ''
+            PYTHONPATH=${fleet-converge-gate.modules} bash ${./vanixiets-activate/record.sh} \
+              ${source} ${../../pkgs/by-name/fleet-converge-gate/fleet_converge_gate.py}
             touch $out
           '';
       # checks.x86_64-linux.vanixiets-activate-rev: --main and --rev against real
