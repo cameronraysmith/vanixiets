@@ -248,7 +248,9 @@ recorded() {
     on_main=true
   fi
   closure="$(nix --accept-flake-config build --no-link --print-out-paths "$flake#darwinConfigurations.$host.config.system.build.toplevel")"
-  facts="$(nix --accept-flake-config eval --json "$flake#lib" --apply "l: { by = l.personOf \"$(id -un)\"; inherit (l.fleetDeployer.requestConfig) cominWait probeTimeout; }")"
+  # The leading dot: without it nix looks among the flake's packages first, and
+  # nixpkgs' own lib is there.
+  facts="$(nix --accept-flake-config eval --json "$flake#.lib" --apply "l: { by = l.personOf \"$(id -un)\"; inherit (l.fleetDeployer.requestConfig) cominWait probeTimeout; }")"
   by="$(jq -r .by <<<"$facts")"
   hold="$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
   expires="$(date -u -d '+24 hours' +%Y-%m-%dT%H:%M:%S.%3NZ)"
