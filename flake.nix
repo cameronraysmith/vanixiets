@@ -46,8 +46,8 @@
 
     # Pinned to the release tag equal to nixpkgs' dux-shell version, so the
     # imported home-manager module is the release the running shell was built
-    # from; renovate's github-tags manager bumps the tag and pyrite-desktop.nix
-    # holds it to the packaged version.
+    # from. pyrite-desktop.nix holds it to the packaged version, so the tag is
+    # raised together with nixpkgs; Renovate only shows a newer one.
     dms-src.url = "github:duxlabs-dev/dux-shell/v2.2.0";
     dms-src.flake = false;
 

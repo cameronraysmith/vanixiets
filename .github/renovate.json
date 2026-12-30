@@ -194,6 +194,12 @@
       "automerge": false
     },
     {
+      "description": "dux-shell's tag has to equal the version that nixpkgs ships (checks.x86_64-linux.pyrite-desktop), so alone its pull request is red. The dashboard shows it; a person raises the tag together with the nixpkgs that brings the release.",
+      "matchPackageNames": ["duxlabs-dev/dux-shell"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
       "description": "comin evaluates and activates every converging host, so a person reads its changes first.",
       "matchPackageNames": ["nlewo/comin", "https://github.com/nlewo/comin"],
       "groupName": null,

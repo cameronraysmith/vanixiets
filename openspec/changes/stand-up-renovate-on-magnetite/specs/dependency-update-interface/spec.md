@@ -115,7 +115,7 @@ Neither those rules nor the module's global settings SHALL name the merge queue'
 #### Scenario: The updates that wait for a person are read
 
 - **WHEN** the rules are read in their order, in which a later rule wins
-- **THEN** `automerge` is false for every update that writes `bun.lock`, for the Playwright flake input, for `comin`, for the Rust nightly channel, for versions written by hand under `modules/`, `pkgs/` and `scripts/`, and for every package pin that the rules do not name as merging by itself
+- **THEN** `automerge` is false for every update that writes `bun.lock`, for the Playwright flake input, for `comin`, for `dms-src`, for the Rust nightly channel, for versions written by hand under `modules/`, `pkgs/` and `scripts/`, and for every package pin that the rules do not name as merging by itself
 
 #### Scenario: A package pin that merges by itself is read
 
