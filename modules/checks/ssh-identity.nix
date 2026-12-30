@@ -26,10 +26,12 @@ let
     else
       null;
 
-  # Every fleet host is offered the login key alone.
+  # Every fleet host is offered the login key alone, by each of its names.
   pinsHold =
     home:
-    pinnedKeys home "*.${config.flake.lib.fleet.domain}" == [ loginKey ] ++ previousLoginKey
+    lib.all (
+      domain: pinnedKeys home "*.${domain}" == [ loginKey ] ++ previousLoginKey
+    ) config.flake.lib.fleet.domains
     && pinnedKeys home "github.com" == [ githubAuthKey ];
 
   # Both laptops' ssh clients are 9.9 or later, so the gate in

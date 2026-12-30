@@ -112,7 +112,7 @@ let
         };
         services = lib.mkOption {
           type = types.listOf types.str;
-          description = "Service labels the host has, published under the fleet domain at its address unless parked; readers take them from `flake.lib.publishedServices`.";
+          description = "Service labels the host has, published under each of the fleet's domains at its address unless parked; readers take them from `flake.lib.publishedServices`.";
         };
         tags = lib.mkOption {
           type = types.nullOr (types.listOf types.str);
@@ -228,7 +228,7 @@ let
         fqdn = lib.mkOption {
           readOnly = true;
           type = types.str;
-          description = "The host's name under the fleet domain.";
+          description = "The host's name under the first of the fleet's domains, the one programs use.";
         };
         address = lib.mkOption {
           readOnly = true;
@@ -563,19 +563,15 @@ in
     name: host: lib.subtractLists config.flake.lib.parkedServices.${name} host.services
   ) config.flake.fleet.hosts;
 
+  # Every member's and every published service's name under each domain, and the
+  # mesh web services' public names.
   config.flake.lib.meshRecords = lib.concatLists (
     lib.mapAttrsToList (
       hostName: host:
-      [
-        {
-          name = host.fqdn;
-          inherit (host) address;
-        }
-      ]
-      ++ map (label: {
-        name = "${label}.${fleet.domain}";
+      map (name: {
+        inherit name;
         inherit (host) address;
-      }) config.flake.lib.publishedServices.${hostName}
+      }) (lib.concatMap fleet.namesOf ([ hostName ] ++ config.flake.lib.publishedServices.${hostName}))
     ) config.flake.fleet.hosts
     ++ [ config.flake.lib.meshWebRecords ]
   );

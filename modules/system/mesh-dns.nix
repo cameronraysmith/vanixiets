@@ -1,16 +1,13 @@
 # Split DNS for the mesh zones
 #
 # The name services on flake.lib.mesh.resolvers (modules/nixos/mesh-dns.nix)
-# answer for the fleet domain and the site domain on their mesh addresses.
+# answer for flake.lib.fleet.domains on their mesh addresses.
 # Every member sends only names under those domains there; every other name
 # keeps its usual path.
 { config, lib, ... }:
 let
   inherit (config.flake.lib) fleet hosts mesh;
-  zones = [
-    fleet.domain
-    fleet.siteDomain
-  ];
+  zones = fleet.domains;
   resolverAddresses = map (name: hosts.${name}.address) mesh.resolvers;
 in
 {

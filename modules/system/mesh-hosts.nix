@@ -1,14 +1,14 @@
 # Mesh names answered on every node from the registry
 #
-# Every NixOS and darwin peer maps each flake.lib.meshRecords name
-# (`<member>.vanixiets.internal` and the service names) to its mesh address
+# Every NixOS and darwin peer maps each flake.lib.meshRecords name (the members
+# and the services under each of flake.lib.fleet.domains) to its mesh address
 # in /etc/hosts, so peers find each other by name while neither resolver of
 # flake.lib.mesh.resolvers is reachable.
 #
-# The sites under flake.lib.fleet.siteDomain are left out: the resolvers answer
-# them with one wildcard, which a hosts file cannot express, and a list of them
-# here would publish their names. While both resolvers are away, no site's name
-# resolves.
+# The sites under flake.lib.fleet.siteDomain, which have no record, are left
+# out: the resolvers answer them with one wildcard, which a hosts file cannot
+# express, and a list of them here would publish their names. While both
+# resolvers are away, no site's name resolves.
 #
 # /etc/hosts answers before DNS on both classes. On NixOS, systemd-resolved,
 # first in the hosts database, reads the file before any DNS server and holds
@@ -29,7 +29,7 @@
 # modules/checks/machines.nix on every nixos-<host> and darwin-<host> check,
 # holds each machine's entries to the records. Its judge reads both sides
 # as name -> addresses, independently of hostsOf's address -> names
-# grouping. Every name under the fleet domain or the site domain, and every
+# grouping. Every name under one of the fleet's domains, and every
 # name in flake.fleet.webServices, must map to exactly the records' addresses, so a
 # missing name, a moved or added address and a stray name all fail. A NixOS
 # host's own fqdnOrHostName is not judged.
@@ -52,9 +52,7 @@ let
   # must have left the hosts entries.
   isMeshName =
     name:
-    lib.hasSuffix ".${fleet.domain}" name
-    || lib.hasSuffix ".${fleet.siteDomain}" ".${name}"
-    || webServices ? ${name};
+    lib.any (domain: lib.hasSuffix ".${domain}" ".${name}") fleet.domains || webServices ? ${name};
   addressesByName =
     pairs:
     lib.mapAttrs (_: ps: lib.sort lib.lessThan (lib.unique (map (p: p.address) ps))) (

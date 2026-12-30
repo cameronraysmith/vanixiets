@@ -1,8 +1,7 @@
 # checks.x86_64-linux.mesh-hosts-obligations: the judge of
 # flake.lib.meshHostsObligations (modules/system/mesh-hosts.nix) accepts
 # hosts entries that map every mesh name to exactly the records' addresses, and
-# ignores names outside the fleet domain and the site domain and the
-# host's own name. It
+# ignores names outside the fleet's domains and the host's own name. It
 # finds exactly one problem in each mutant: a second address for a name
 # (the conflicting-address case), a missing name, a moved address, a stray
 # name, and a site's name and the bare site domain, which only the resolvers
@@ -24,6 +23,7 @@
       a = "a.${domain}";
       svc = "svc.${domain}";
       b = "b.${domain}";
+      siteRecord = "a.${siteDomain}";
       records = [
         {
           name = a;
@@ -31,6 +31,10 @@
         }
         {
           name = svc;
+          address = "fd09::1";
+        }
+        {
+          name = siteRecord;
           address = "fd09::1";
         }
         {
@@ -42,6 +46,7 @@
         "fd09::1" = [
           a
           svc
+          siteRecord
         ];
         "fd09::2" = [ b ];
       };
