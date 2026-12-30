@@ -1454,6 +1454,63 @@ in
             sizeWindow;
           annotations.summary = "A check's builds on nixbot no longer fit its declared size class: condition names whether its median is over its class limit or a run took over an hour, and the value gives the median, slowest run and run count of its builds, without the runs that fetched it from the cache, in the 30 whole UTC days before today, and the class that median gives. Reclassify it in its testSizes entry with the measurement, split it, or remove time its purpose does not need (the preferences-nix-checks-architecture skill's references/test-sizes.md); a median above 900 s takes it off the gate";
         }
+        # What a gated round waits for, in one post a day. A check of the
+        # repository that nixbot builds is named on the day after its median
+        # went over 5 minutes, and once more over 15; CheckOutgrewItsClass
+        # judges the checks of this flake there. And every build of 45 minutes
+        # and more of the day before is named, since nixbot ends one after
+        # `services.nixbot.buildTimeout`, 55 minutes. One that failed so late
+        # counts with the time it had, or a check that is always cut off would
+        # show no run. It reads flushed rows only, as CheckOutgrewItsClass does.
+        (
+          let
+            inherit (convergence) built;
+            days = n: "date_trunc('day', now()) - INTERVAL '${toString n} days'";
+            spans = {
+              now = "finished_at >= ${days 30}";
+              before = "finished_at < ${days 1}";
+              yesterday = "finished_at >= ${days 1}";
+            };
+            over =
+              median: runs: limit:
+              "coalesce(${runs} >= 3 AND ${median} > ${toString limit}, false)";
+            crossed =
+              limit: "${over "median_now" "runs_now" limit} AND NOT ${over "median_before" "runs_before" limit}";
+            minutes = column: "CAST(round(${column}, 1) AS STRING)";
+          in
+          {
+            alert = "CheckHoldsUpTheRound";
+            subjectPrivate = false;
+            endsByClock = windowSpan sizeWindow;
+            database = "devloop";
+            language = "sql";
+            expr = lib.concatStringsSep " " [
+              "WITH run AS (SELECT CAST(attr AS STRING) AS attr, CAST(project AS STRING) AS project, finished_at, CAST(finished_at - started_at AS BIGINT) / 60000000.0 AS m FROM ci_attribute"
+              "WHERE ${projectIn convergence "project"} AND NOT cached AND ((status = 'succeeded' AND built) OR (status = 'failed' AND finished_at - started_at >= INTERVAL '45 minutes'))"
+              "AND finished_at >= ${days 31} AND finished_at < ${days 0}),"
+              "checks AS (SELECT project, attr,"
+              "median(CASE WHEN ${spans.now} THEN m END) AS median_now, count(CASE WHEN ${spans.now} THEN 1 END) AS runs_now, max(CASE WHEN ${spans.now} THEN m END) AS slowest,"
+              "median(CASE WHEN ${spans.before} THEN m END) AS median_before, count(CASE WHEN ${spans.before} THEN 1 END) AS runs_before,"
+              "max(CASE WHEN ${spans.yesterday} THEN m END) AS yesterday FROM run GROUP BY project, attr),"
+              "judged AS (SELECT *, project = '${built.slug}'${
+                lib.optionalString (built.attrPrefix != "") " AND attr NOT LIKE 'checks.%.${built.attrPrefix}%'"
+              } AS theirs FROM checks),"
+              "named AS (SELECT attr, slowest, concat(attr, ': ', CASE WHEN theirs AND ${crossed 15} THEN 'its median is now over 15 minutes, ' WHEN theirs AND ${crossed 5} THEN 'its median is now over 5 minutes, ' ELSE '' END,"
+              "CASE WHEN yesterday >= 45 THEN concat('ran ', ${minutes "yesterday"}, ' min yesterday, ') ELSE '' END,"
+              "'median ', ${minutes "median_now"}, ' min and slowest ', ${minutes "slowest"}, ' min in 30 days') AS line"
+              "FROM judged WHERE yesterday >= 45 OR (theirs AND (${crossed 5} OR ${crossed 15}))),"
+              "lines AS (SELECT line, row_number() OVER (ORDER BY slowest DESC, attr) AS rn, count(*) OVER () AS total FROM named)"
+              "SELECT concat(string_agg(line, chr(10) ORDER BY rn), CASE WHEN max(total) > ${toString readyListCap} THEN concat(chr(10), 'and ', CAST(max(total) - ${toString readyListCap} AS STRING), ' more') ELSE '' END) AS value"
+              "FROM lines WHERE rn <= ${toString readyListCap} HAVING count(*) > 0"
+            ];
+            for = "0s";
+            severity = "warning";
+            window =
+              assert flushFits "CheckHoldsUpTheRound" sizeWindow;
+              sizeWindow;
+            annotations.summary = "Checks that hold up every pull request, one line each. Over 5 minutes a check needs a reason; over 15 it is split, made shorter or run outside of the gate; near 55 nixbot cuts it off, and nothing lands then. Runs that came from the cache don't count, and one that was cut off counts with the time it had. Many at the same time point to one thing they all wait for. A median is named once, on the day after it went over";
+          }
+        )
         # The checks declared `measured = false` that sizeRuns gives three
         # runs, listed once a week in one post: a reminder to classify, not
         # a fault. The value is the whole list, ordered by attribute and cut

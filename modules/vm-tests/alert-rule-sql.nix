@@ -37,6 +37,10 @@
 # each mutant changes the answer. Its EXPLAIN ANALYZE over the flushed rows
 # prints the scan's output bytes and the largest operator's peak memory.
 #
+# CheckHoldsUpTheRound: it returns one row with the checks whose median went
+# over 5 or 15 minutes yesterday and those that ran 45 minutes and more, and not
+# those that were over before.
+#
 # ChecksReadyToClassify: over the same checks it returns one row listing
 # the unmeasured checks with three runs, no row when none has, and over
 # more ready checks than its cap the capped list and how many more; each
@@ -252,6 +256,13 @@ let
         inherit lib;
         checkSizes = checkSizesOf sizeChecks;
         inherit convergence;
+      }).rules;
+  roundRule =
+    ruleIn "CheckHoldsUpTheRound"
+      (self.lib.fleetAlertRules {
+        inherit lib;
+        checkSizes = checkSizesOf sizeChecks;
+        convergence = switched plan;
       }).rules;
   readyRule = ruleIn "ChecksReadyToClassify" (rulesOver sizeChecks);
   # The same checks with only fx-downloads, which has two builds, unmeasured.
@@ -572,6 +583,23 @@ in
                 runs(attr, [5] * 3)
             # A name with no entry: the rule judges declared checks only.
             runs("checks.x86_64-linux.fx-undeclared", [4000] * 3)
+            # For CheckHoldsUpTheRound, in the repository that nixbot builds.
+            ROUND = {"project": "example/builder"}
+            runs("checks.x86_64-linux.own-new-long", [60] * 2, days_ago=5, **ROUND)
+            runs("checks.x86_64-linux.own-new-long", [420] * 3, **ROUND)
+            runs("checks.x86_64-linux.own-too-long", [420] * 3, days_ago=5, **ROUND)
+            runs("checks.x86_64-linux.own-too-long", [1200] * 4, **ROUND)
+            runs("checks.x86_64-linux.own-long-before", [420] * 3, days_ago=5, **ROUND)
+            runs("checks.x86_64-linux.own-long-before", [420], **ROUND)
+            runs("checks.x86_64-linux.own-short", [240] * 3, **ROUND)
+            runs("checks.x86_64-linux.member-declared", [420] * 3, **ROUND)
+            runs("checks.x86_64-linux.own-seldom", [420] * 2, **ROUND)
+            runs("checks.x86_64-linux.own-fetched", [420] * 3, cached=True, **ROUND)
+            runs("checks.x86_64-linux.own-failed-early", [420] * 3, status="failed", **ROUND)
+            runs("checks.x86_64-linux.own-cut-off", [3300], status="failed", **ROUND)
+            runs("checks.x86_64-linux.own-cut-off-before", [3300], days_ago=3, status="failed", **ROUND)
+            runs("checks.x86_64-linux.own-canceled", [3300], status="cancelled", **ROUND)
+            runs("checks.x86_64-linux.own-elsewhere", [3300], project="sciexp/ironstar")
             sql(
                 "admin",
                 'INSERT INTO "ci_attribute" ("build_id", "attr", "system", "status", "cached", "abandoned", '
@@ -677,6 +705,31 @@ in
                 assert len(answer) == 1 and len(answer[0]) == 1, answer
                 return answer[0][0].split("\n") if answer[0][0] is not None else [None]
 
+
+            HOLDS_UP = json.loads(${builtins.toJSON (builtins.toJSON roundRule.expr)})
+            HOLDS_UP_LINES = [
+                "checks.x86_64-linux.fx-undeclared: ran 66.7 min yesterday, median 66.7 min and slowest 66.7 min in 30 days",
+                "checks.x86_64-linux.fx-both: ran 61.7 min yesterday, median 61.7 min and slowest 61.7 min in 30 days",
+                "checks.x86_64-linux.fx-hour: ran 61.7 min yesterday, median 0.2 min and slowest 61.7 min in 30 days",
+                "checks.x86_64-linux.own-cut-off: ran 55.0 min yesterday, median 55.0 min and slowest 55.0 min in 30 days",
+                "checks.x86_64-linux.own-too-long: its median is now over 15 minutes, median 20.0 min and slowest 20.0 min in 30 days",
+                "checks.x86_64-linux.own-new-long: its median is now over 5 minutes, median 7.0 min and slowest 7.0 min in 30 days",
+            ]
+            with subtest("CheckHoldsUpTheRound names what went over a limit yesterday, and what was cut off"):
+                got = ready_list(HOLDS_UP)
+                assert got == HOLDS_UP_LINES, got
+                for name, old, new in (
+                    ("roundCutOffUnread", "status = 'failed'", "status = 'unknown'"),
+                    ("roundEarlyFailures", " AND finished_at - started_at >= INTERVAL '45 minutes'", ""),
+                    ("roundCached", " AND NOT cached", ""),
+                    ("roundSeldom", "runs_now >= 3", "runs_now >= 2"),
+                    ("roundLongBefore", "AND NOT coalesce(runs_before >= 3", "AND NOT coalesce(runs_before >= 9"),
+                    ("roundEveryLimit", "median_now > 15", "median_now > 25"),
+                    ("roundTheirChecks", " AND attr NOT LIKE 'checks.%.member-%'", ""),
+                    ("roundElsewhere", "'example/builder')", "'example/builder', 'sciexp/ironstar')"),
+                ):
+                    rejects(name, HOLDS_UP, old, new, ready_list, HOLDS_UP_LINES)
+                assert ready_list(HOLDS_UP.replace("yesterday >= 45 OR", "").replace("median_now > ", "median_now > 1000 + ")) is None
 
             with subtest("ChecksReadyToClassify returns one row listing the unmeasured checks with three runs"):
                 got = ready_list(READY)

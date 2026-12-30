@@ -379,7 +379,11 @@ So a Monday whose list is not empty posts once, with one `fired` and one `resolv
 The next Monday posts again, the same list or a changed one, while a Monday with nothing ready posts nothing and records nothing.
 A Monday window the evaluator misses, because it was held or down, posts nothing and records nothing; the list, which the rule computes afresh each time, simply carries to the next Monday.
 
-A post is a reminder to classify, not a fault.
+A third rule, `CheckHoldsUpTheRound`, opens with the first and is a warning, in one post.
+It names the other checks of the repository that nixbot builds, which declare no class: each once when its median goes over 5 minutes and once when it goes over 15.
+It also names every build of the day before that took 45 minutes or longer, cut-off ones included.
+
+A post of the first two is a reminder to classify, not a fault.
 `just nix classify-ready` (`apps/classify-ready.nix`), which reads the store as `obs-query` does, prints a row for every check declared `measured = false` in the working copy.
 The row gives the check's run count, its 30-day median, the median of its newest five runs, its slowest run, the class the median gives and the file and line of its `testSizes.checks` entry (`flake.lib.checkSizeDeclarations`).
 To apply a row marked ready, set the check's class to the one its median gives and remove `measured = false`.
