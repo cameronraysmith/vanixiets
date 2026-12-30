@@ -69,7 +69,10 @@ found() {
 set_aside() {
   local database=$1 copies=$2 wanted=$3 copy file old
   [ -e "$database" ] || return 0
-  copy=$copies/$(date -u +%Y%m%dT%H%M%S)-before-${wanted:0:12}
+  # A second change to the same build within a second would find its name taken.
+  while copy=$copies/$(date -u +%Y%m%dT%H%M%S)-before-${wanted:0:12} && [ -e "$copy" ]; do
+    sleep 1
+  done
   rm -rf -- "$copy.new" && mkdir -p -- "$copy.new" || return 1
   for file in "$database" "$database-wal"; do
     [ ! -e "$file" ] || cp -a -- "$file" "$copy.new/" || return 1
