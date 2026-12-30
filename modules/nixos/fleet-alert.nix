@@ -215,13 +215,16 @@ let
           if [ "$remaining" -gt "$query_timeout" ]; then
             remaining=$query_timeout
           fi
+          # curl reads the expression from a file: one that lists every check is
+          # longer than Linux lets one argument be.
+          printf %s "$expr" > "$work/query"
           case "$language" in
             promql)
-              request=(--header "x-greptime-db-name: $database" --get --data-urlencode "query=$expr"
+              request=(--header "x-greptime-db-name: $database" --get --data-urlencode "query@$work/query"
                 "$store_url/v1/prometheus/api/v1/query")
               ;;
             sql)
-              request=(--url-query "db=$database" --data-urlencode "sql=$expr" "$store_url/v1/sql")
+              request=(--url-query "db=$database" --data-urlencode "sql@$work/query" "$store_url/v1/sql")
               ;;
             *)
               printf 'fleet-alert: unknown query language %s for %s\n' "$language" "$name" >&2
