@@ -35,7 +35,13 @@ choose "$(name one-app)" || failed "the stage's present build is not taken"
 runs one-app "the named build runs"
 [ ! -e copies ] || failed "there was no data, and there is a copy"
 
-chosen-build keep "$roots" stage/bin/app
+# As the units call it, whose umask is 0077.
+rm "$link" && rmdir "$roots"
+(umask 0077 && chosen-build keep "$roots" stage/bin/app)
+[ "$(stat -c %a "$roots")" = 711 ] || failed "the program's user cannot enter the folder that keep makes"
+chmod 0700 "$roots"
+(umask 0077 && choose "$(name one-app)")
+[ "$(stat -c %a "$roots")" = 711 ] || failed "the program's user cannot enter the folder that choose finds"
 echo old >"$database"
 echo log >"$database-wal"
 choose "$(name one-app)"

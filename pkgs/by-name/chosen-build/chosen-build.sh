@@ -34,9 +34,14 @@ point() {
   rm -f -- "$1.new" && ln -s -- "$2" "$1.new" && mv -T -- "$1.new" "$1"
 }
 
+# Makes the folder $1, which the program's own user has to enter: it starts the
+# program through a link there, and needs no list of the others. A unit's umask
+# would shut that user out.
+enterable() { mkdir -p -- "$1" && chmod 0711 -- "$1"; }
+
 keep() {
   local roots=$1 program=$2 path name old
-  mkdir -p -- "$roots"
+  enterable "$roots" || stop "the folder $roots could not be made"
   path=$(path_of "$program") || stop "$program leads to no build"
   name=$(sum_of "$path")
   point "$roots/$name" "$path" || stop "the build $name could not be kept"
@@ -106,6 +111,7 @@ change() {
 choose() {
   local link=$1 wanted=$2 program=$3
   [[ $wanted =~ ^[0-9a-f]{64}$ ]] || stop "'$wanted' is no SHA-256"
+  enterable "$(dirname -- "$link")" || stop "the folder of $link could not be made"
   if [ "$(name_of "$link")" = "$wanted" ] || change "$link" "$wanted" "${@:4}"; then
     echo "chosen-build: starts the build $wanted"
   elif [ -x "$link/$program" ]; then
