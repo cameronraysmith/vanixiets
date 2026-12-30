@@ -36,7 +36,12 @@
 #
 # Imported by the host that enables it (machines/nixos/magnetite); the judge
 # reads every other host's vanixiets.r2Usage.enable with `or false`.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  self,
+  ...
+}:
 let
   schema = config.flake.lib.otelCollectorSchema;
   inherit (config.flake.lib) vars;
@@ -174,7 +179,7 @@ let
           }).resource.cloudflare_r2_bucket
       )
       [
-        (import ../terranix/cloudflare.nix)
+        (import ../terranix/cloudflare.nix { inherit self; })
         (import ../terranix/public-sites.nix { inherit config lib; })
       ]
   );

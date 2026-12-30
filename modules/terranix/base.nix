@@ -1,13 +1,13 @@
+{ self, ... }:
 {
   flake.modules.terranix.base =
     {
       config,
       pkgs,
-      lib,
       ...
     }:
     let
-      secret = import ./_secret.nix { inherit lib pkgs; };
+      secret = self.lib.terranixSecret pkgs;
     in
     {
       # Passphrase variable for OpenTofu state encryption

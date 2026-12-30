@@ -1,4 +1,4 @@
-{ config, ... }:
+{ config, self, ... }:
 let
   hetznerMachines = config.flake.lib.cloudMachines.hetzner;
 in
@@ -63,7 +63,7 @@ in
       resource.null_resource = lib.mapAttrs' (
         name: cfg:
         lib.nameValuePair "install-${name}" (
-          import ./_install.nix {
+          self.lib.terranixInstall {
             inherit name;
             address = config.resource.hcloud_server.${name} "ipv4_address";
             key = config.resource.tls_private_key.ssh_deploy_key "private_key_openssh";

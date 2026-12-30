@@ -15,8 +15,6 @@ let
     "clan/services/otel-collector/_shared.nix" =
       "bindings that three modules of one service share; to become a module";
     "lib/_fleet-source.nix" = "values for flake.lib, which a package reads too";
-    "terranix/_install.nix" = "a function that the two terranix modules with machines share";
-    "terranix/_secret.nix" = "a function that four terranix modules share; to become a module";
   };
 
   skippedIn =
