@@ -34,6 +34,7 @@
         ];
         fleet-records = [ "unit" ];
         fleet-records-run = [ "unit" ];
+        gh-queue-open-prs = [ "cases" ];
         ghq-shared = [
           "acl"
           "handler"
@@ -171,6 +172,7 @@
               class = "medium";
               measured = false;
             };
+            package-gh-queue-open-prs-test-cases.class = "small";
             package-ghq-shared-test-acl.class = "small";
             package-ghq-shared-test-handler.class = "small";
             # The cases of an update a shallow boundary blocks.
@@ -275,6 +277,7 @@
             package-comment-gate-test-self-test.class = "medium";
             package-find-reference-pdf-test-matching.class = "small";
             package-find-reference-pdf-test-skill.class = "small";
+            package-gh-queue-open-prs-test-cases.class = "small";
             package-ghq-shared-test-acl.class = "medium";
             package-ghq-shared-test-handler.class = "medium";
             # The cases of an update a shallow boundary blocks.

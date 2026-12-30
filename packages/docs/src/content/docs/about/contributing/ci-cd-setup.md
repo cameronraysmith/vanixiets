@@ -175,6 +175,9 @@ That page answers only devices in the fleet's private tincr network, so the link
 A Mac or NixOS host gets the refusal too until its next activation after the page became private, which gives it the page's private address, and a phone gets it whenever it is not connected to that network.
 From outside, the server accepts only GitHub's deliveries, `POST /webhook/github`, whose signature gitea-mq checks (`modules/lib/web-services.nix`).
 `gh-queue-open-prs` evaluates every open PR against the ruleset-derived required set and enqueues the green ones in bulk; `gh-queue-open-prs -n` reports without acting.
+`gh-queue-open-prs -R sciexp/vanixiets --only 12 15` enqueues these two and no other, and nothing when one of them is not open or not green.
+It switches auto-merge on, so the repository has to allow it.
+It does not serve `sciexp/orbifold`, where `just commits propose` judges the commits and enqueues them.
 The resulting push to `main` reuses the batch's build, and nixbot then runs the effects for that commit.
 
 A batch forms once the queue has settled: 15 seconds with no new enqueue (`GITEA_MQ_BATCH_SETTLE`, a local patch in `modules/nixos/gitea-mq-batch-settle.patch`), at once when 20 pull requests are queued (`batchMax`), and at most 2 minutes after the oldest queued pull request (`GITEA_MQ_BATCH_SETTLE_MAX`).

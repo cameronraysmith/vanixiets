@@ -14,6 +14,7 @@ show_help() {
 Report required-check status for open PRs and authorize the merge queue
 
 Usage: gh-queue-open-prs [OPTIONS] [EXCLUDE...]
+       gh-queue-open-prs [OPTIONS] --only PR...
 
 Reads the required status checks from the repository's live branch rulesets
 and classic protection, evaluates every open PR against that set, prints one
@@ -26,6 +27,9 @@ Arguments:
 
 Options:
   -n, --dry-run            Report only; change nothing
+      --only PR...         Queue these PRs and no other. If one of them is not
+                           open or not green, none is queued
+  -R, --repo OWNER/NAME    The repository (default: the one you are in)
   -l, --limit N            Authorize at most N PRs this run (0 = no cap)
   -m, --merge-method M     rebase | merge | squash (default: rebase)
   -b, --base BRANCH        Target branch (default: repository default branch)
@@ -41,22 +45,24 @@ Verdicts:
   green         every required check passed; eligible for authorization
   pending       at least one required check queued, running, or not yet posted
   failing       at least one required check failed
-  queued        auto-merge already enabled; left alone
-  stacked       carries the queue label, or targets a branch other than BASE;
-                stack members are authorized by labelling the topmost PR only
+  queued        auto-merge or the label merge-queue is on already; left alone
+  stacked       targets a branch other than BASE; stack members
+                are authorized by labelling the topmost PR only
   conflicting   not mergeable against BASE; rebase it first
   draft         draft PR
 
 Examples:
   gh-queue-open-prs -n                 # report only
   gh-queue-open-prs                    # authorize every green PR
+  gh-queue-open-prs --only 12 15       # queue #12 and #15, both green
+  gh-queue-open-prs -R sciexp/vanixiets -n    # from any folder
   gh-queue-open-prs -l 20              # authorize at most one batch worth
   gh-queue-open-prs 2956               # authorize all green PRs except #2956
   gh-queue-open-prs --approve -l 5     # approve and authorize five
 
 Requirements:
   - GitHub CLI (gh) authenticated with repo scope
-  - Run inside a git repository with a GitHub remote
+  - Run inside a git repository with a GitHub remote, or name one with -R
 HELP
 }
 
@@ -68,7 +74,11 @@ fetch_limit=200
 merge_method="rebase"
 base=""
 queue_check="gitea-mq"
+queue_label="merge-queue"
+repo=""
 exclude_prs=()
+only=false
+only_prs=()
 require_override=()
 
 while [[ $# -gt 0 ]]; do
@@ -80,6 +90,18 @@ while [[ $# -gt 0 ]]; do
     -n | --dry-run)
       dry_run=true
       shift
+      ;;
+    --only)
+      only=true
+      shift
+      while [[ "${1:-}" =~ ^[0-9]+$ ]]; do
+        only_prs+=("$1")
+        shift
+      done
+      ;;
+    -R | --repo)
+      repo="$2"
+      shift 2
       ;;
     -l | --limit)
       limit="$2"
@@ -144,10 +166,29 @@ for n in "$limit" "$fetch_limit"; do
   }
 done
 
-repo=$(gh repo view --json nameWithOwner --jq '.nameWithOwner')
+if $only && [[ ${#only_prs[@]} -eq 0 ]]; then
+  echo "Error: --only needs the number of at least one PR." >&2
+  exit 1
+fi
+if $only && [[ ${#exclude_prs[@]} -gt 0 ]]; then
+  echo "Error: ${exclude_prs[*]}: a number away from --only names a PR to leave out. Put every PR to queue right after --only." >&2
+  exit 1
+fi
+
+[[ -n "$repo" ]] || repo=$(gh repo view --json nameWithOwner --jq '.nameWithOwner')
+export GH_REPO="$repo"
 repo_json=$(gh api "repos/$repo")
 default_branch=$(jq -r '.default_branch' <<<"$repo_json")
 [[ -n "$base" ]] || base="$default_branch"
+
+# Asked for even with --require, and before auto-merge: a repository without
+# rules cannot be helped by allowing auto-merge there.
+if ! ruleset_ids=$(gh api "repos/$repo/rulesets" \
+  --jq '.[] | select(.target == "branch" and .enforcement == "active") | .id'); then
+  echo "Error: GitHub gives no rules for $repo, so which checks a PR needs there is not known." >&2
+  echo "In sciexp/orbifold 'just commits propose <commit> <branch> <title>' judges a commit, opens its PR and queues it; run it again without --hold for a PR that was held." >&2
+  exit 1
+fi
 
 if [[ "$(jq -r '.allow_auto_merge' <<<"$repo_json")" != "true" ]]; then
   echo "Error: $repo does not allow auto-merge; enable it in repository settings." >&2
@@ -168,8 +209,6 @@ if [[ ${#require_override[@]} -gt 0 ]]; then
   mapfile -t required < <(printf '%s\n' "${require_override[@]}" | sort -u)
   required_source="--require"
 else
-  ruleset_ids=$(gh api "repos/$repo/rulesets" \
-    --jq '.[] | select(.target == "branch" and .enforcement == "active") | .id')
   contexts=$(
     for id in $ruleset_ids; do
       gh api "repos/$repo/rulesets/$id" \
@@ -218,7 +257,7 @@ stacked_json=$(gh pr list --state open --limit "$fetch_limit" \
 report=$(jq -r \
   --argjson required "$(printf '%s\n' "${required[@]}" | jq -R . | jq -s .)" \
   --argjson exclude "$(printf '%s\n' "${exclude_prs[@]+"${exclude_prs[@]}"}" | jq -R 'select(length > 0) | tonumber' | jq -s .)" \
-  --arg label "$queue_check" '
+  --arg label "$queue_label" '
   def passing: ["SUCCESS", "NEUTRAL", "SKIPPED"];
   def failing: ["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"];
 
@@ -246,7 +285,7 @@ report=$(jq -r \
   | (if $pr.isDraft then "draft"
      elif ($exclude | index($pr.number)) then "excluded"
      elif $pr.autoMergeRequest != null then "queued"
-     elif ([$pr.labels[].name] | index($label)) then "stacked"
+     elif ([$pr.labels[].name] | index($label)) then "queued"
      elif $pr.mergeable == "CONFLICTING" then "conflicting"
      else $checkVerdict end) as $verdict
   | [ ($pr.number | tostring),
@@ -282,6 +321,29 @@ done <<<"$report"
 candidates=("${green[@]+"${green[@]}"}")
 if $allow_pending; then
   candidates+=("${pending[@]+"${pending[@]}"}")
+fi
+
+if $only; then
+  named=()
+  refused=false
+  for pr in "${only_prs[@]}"; do
+    verdict=$(awk -F '\t' -v pr="$pr" '$1 == pr { print $2; exit }' <<<"$report")
+    if [[ " ${named[*]-} " == *" $pr "* ]]; then
+      continue
+    elif [[ " ${candidates[*]-} " == *" $pr "* ]]; then
+      named+=("$pr")
+    elif [[ "$verdict" == "queued" ]]; then
+      echo "#$pr is queued already."
+    else
+      echo "Refused: #$pr is ${verdict:-no open PR of $repo}." >&2
+      refused=true
+    fi
+  done
+  if $refused; then
+    echo "Nothing was queued. Name only PRs that are green above." >&2
+    exit 1
+  fi
+  candidates=("${named[@]+"${named[@]}"}")
 fi
 
 if [[ ${#candidates[@]} -eq 0 ]]; then

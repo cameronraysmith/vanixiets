@@ -137,6 +137,7 @@
               class = "medium";
               measured = false;
             };
+            package-gh-queue-open-prs.class = "small";
             package-ghq-shared.class = "small";
             package-ghq-sync.class = "small";
             package-git-xet.class = "small";
@@ -396,6 +397,7 @@
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-fleet-repair.class = "small";
+            package-gh-queue-open-prs.class = "small";
             package-ghq-shared.class = "small";
             package-ghq-sync.class = "small";
             package-git-xet.class = "medium";
