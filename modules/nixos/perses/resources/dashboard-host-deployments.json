@@ -469,7 +469,7 @@
         "spec": {
           "display": {
             "name": "Servers",
-            "description": "If a server was last seen more than a day ago, the rest of its row may be out of date. A release can leave a server's system unchanged, so \"Since\" can be earlier than the release. Not shown, because they take no releases yet: argentum and rosegold."
+            "description": "If a server was last seen more than a day ago, the rest of its row may be out of date. A release can leave a server's system unchanged, so \"Since\" can be earlier than the release. Not shown, because they take no releases yet: argentum, rosegold and stibnite."
           },
           "plugin": {
             "kind": "Table",
