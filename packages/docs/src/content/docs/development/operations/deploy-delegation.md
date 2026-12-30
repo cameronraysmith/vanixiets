@@ -3,6 +3,13 @@ title: Deploy delegation
 description: "How an agent session asks cinnabar's fleet deployer to redeploy a host at a merged commit, what the answer means, and how requesters, targets and the deployer itself are added, revoked or moved."
 ---
 
+<!-- withdrawn: delete this block, down to the closing colons, once flake.lib.fleetDeployer.keys is set again -->
+:::caution[Withdrawn]
+**No host trusts the fleet deployer now, and every deploy it is asked for fails.**
+`flake.lib.fleetDeployer.keys` is null, because its key was root on every server and lay on cinnabar, the server that is reached from outside.
+Servers take [signed releases](/development/operations/releasing/) by themselves. A single server gets the release with `just host update-ask`, and any other commit with `just host repair`.
+:::
+
 An agent session redeploys a fleet host by asking the fleet deployer on cinnabar, not by holding any key that reads the host's secrets.
 The deployer deploys only commits already on `main`, only to hosts the requester may reach, one deploy per host at a time.
 It answers with the log and one exit status that covers the deploy and a health check after it.

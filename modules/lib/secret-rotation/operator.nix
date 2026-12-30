@@ -288,16 +288,10 @@ in
         retired "unrecorded" "The private half of the retired &christophersmith-user reader (age1xz7gmqx7m0pn8u2nq8x05efq6dj52ym6c9gat5xj4am6x9sauq6sfzd2fn), derived by ssh-to-age from an SSH key of christophersmith's; where it is held is not recorded; it opens every revision of christophersmith's home secrets from before it left them";
       "outside:reader-runner-user" =
         retired "unrecorded" "The private half of the retired &runner-user reader (age1e4stxh6x4xzvyjhc5rg3vj2e4u5696mu0szccaxeg5hnuw65duvstap9n8), derived by ssh-to-age from an SSH key of the test account runner; where it is held is not recorded; it opens every revision of runner's home secrets from before it left them";
-      "outside:reader-fleet-deployer" = {
-        select = "The fleet deployer's post-quantum age identity, generated on cinnabar";
-        origin = "generated";
-        place = "host-local";
-        procedure = "rekey-reader";
-        class = "recipient-key";
-        unlocks = [ "fleet-deployer" ];
-      };
+      "outside:reader-fleet-deployer" =
+        retired "host-local" "The private half of the fleet deployer's post-quantum age key, kept on cinnabar; it opens every revision of the machine keys the deployer read from before it left them";
       "outside:reader-fleet-deployer-x25519" =
-        retired "host-local" "The private half of the fleet deployer's earlier age key (age107c7zd4v6wm6t3f8kfe87ly4y2f4zh2yeg34n0n9addc6fzfcf9sl9mpaw), kept on cinnabar beside the current one; it opens every revision of the machine keys the deployer read from before it left them";
+        retired "host-local" "The private half of the fleet deployer's earlier age key (age107c7zd4v6wm6t3f8kfe87ly4y2f4zh2yeg34n0n9addc6fzfcf9sl9mpaw), kept on cinnabar beside the later one; it opens every revision of the machine keys the deployer read from before it left them";
 
       "outside:emergency-root-key" = {
         select = "crs58's login key (loginKeys.current, the RSA key the vault offers as ~/.ssh/bitwarden-login.pub), authorized for root on every NixOS machine. It also opens Tern sessions on each host whose record in flake.fleet.tern.hosts sets acceptsLoginKey, where it reaches root and from there whatever that host can reach; withdrawing it closes ssh and Tern together. The earlier Ed25519 login key, sops-admin-user-ssh in the vault, is authorized for login on no host and at no service: gitea's copy was deleted, and GitHub lists it neither among the account's authentication keys nor among its signing keys. It stays in the vault, not destroyed, as the source of the retired operator key (outside:reader-admin-user), which reads no current file; the vault is not its only copy";

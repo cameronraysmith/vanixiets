@@ -1,5 +1,5 @@
 // scan.mjs <root> <untracked.json>: every version, commit and digest written by
-// hand under <root> is read by a regex manager of its modules/lib/renovate-rules.json or
+// hand under <root> is read by a regex manager of its .github/renovate.json or
 // stands in a file that <untracked.json> names, { "<glob>": "<reason>" }.
 // Prints each that does neither, and each glob nothing needs, and exits 1.
 import { readFileSync, readdirSync } from "node:fs";
@@ -8,7 +8,7 @@ import { join, matchesGlob, relative } from "node:path";
 const [root, untrackedFile] = process.argv.slice(2);
 const untracked = JSON.parse(readFileSync(untrackedFile, "utf8"));
 const managers = JSON.parse(
-  readFileSync(join(root, "modules/lib/renovate-rules.json"), "utf8"),
+  readFileSync(join(root, ".github/renovate.json"), "utf8"),
 ).customManagers.filter((manager) => manager.customType === "regex");
 
 const hex = /(?<![0-9a-zA-Z/+=_-])(?:[0-9a-f]{40}|sha256:[0-9a-f]{64})(?![0-9a-zA-Z/+=@])/g;

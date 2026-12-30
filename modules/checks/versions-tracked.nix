@@ -49,7 +49,7 @@ let
     fileset =
       lib.fileset.difference
         (lib.fileset.unions [
-          ../lib/renovate-rules.json
+          ../../.github/renovate.json
           ../../flake.nix
           (versionFiles ../../modules)
           (versionFiles ../../pkgs)

@@ -287,7 +287,7 @@ if [[ -n $hold ]]; then
       if [[ $session == hand ]]; then
         echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old, and a hand deploy runs no rollback watcher, so ask $by whether that run goes on; the hold ends with it, or at $until"
         if [[ $activated == true ]]; then
-          echo "clan-update-ask: only once that run is known to have ended, release hold $id with a steering key, or with this command as root on $host; a run that still switches would go on beside this one:"
+          echo "clan-update-ask: only once that run is known to have ended, release hold $id with this command as root on $host; a run that still switches would go on beside this one:"
           echo "$by_command"
         fi
         continue
@@ -295,7 +295,7 @@ if [[ -n $hold ]]; then
       see="systemctl is-active fleet-deploy-watch-$id"
       [[ $class != darwin ]] || see="cat /var/run/fleet-deploy/watching (it prints $id while the watcher runs)"
       echo "clan-update-ask: whether the deploy of hold $id is dead: the hold is $age old; see on $host whether the rollback watcher fleet-deploy-watch-$id runs: $see; a deploy under way can wait $(jq -r '.cominWait / 60 | ceil' <<<"$bounds") min or more before it starts its watcher"
-      echo "clan-update-ask: if it is dead, release hold $id with this command, as root on $host, or with a steering key:"
+      echo "clan-update-ask: if it is dead, release hold $id with this command, as root on $host:"
       echo "$by_command"
       command=1
     done <<<"$older" >&2

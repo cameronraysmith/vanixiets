@@ -930,11 +930,11 @@ in
                         f"The command, as root on {host}: /run/current-system/sw/bin/deploy-record-append '{release}'",
                     ]
 
-                shut = "A security key cannot release it, because that deploy has not switched the server."
+                unswitched = "That deploy has not switched the server."
                 standing = [
-                    unfinished("fh-dead", "aa01aa01aa01", "ada", 4, 20, shut),
-                    unfinished("fh-switched", "aa02aa02aa02", "ada", 6, 18, "A security key can release it."),
-                    unfinished("fh-switched", "aa03aa03aa03", "bob", 3.1, 20.9, shut),
+                    unfinished("fh-dead", "aa01aa01aa01", "ada", 4, 20, unswitched),
+                    unfinished("fh-switched", "aa02aa02aa02", "ada", 6, 18, "That deploy has switched the server."),
+                    unfinished("fh-switched", "aa03aa03aa03", "bob", 3.1, 20.9, unswitched),
                 ]
                 NO_COMMAND = "So this message gives no command, and nothing from it is to be pasted anywhere: first find out who wrote that line"
                 ODD_ID = f"The record holds a hold with an unusual id, which none of our programs writes. {NO_COMMAND}"

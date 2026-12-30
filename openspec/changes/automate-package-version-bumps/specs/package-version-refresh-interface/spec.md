@@ -126,12 +126,12 @@ Each `vendorJson` or `vendorText` source SHALL have a `customDatasources.<name>`
 A `packageRules` entry matching `matchManagers: ["custom.jsonata"]` SHALL fix the branch name, the commit topic, the update window, the limits and the single post-upgrade task of every package update, and SHALL set `automerge` to false.
 
 **In detail**: the rule sets no `ignoreUnstable: false` and no queue label, and leaves every existing rule, including the lazyvim-nix `allowedVersions` rule, unchanged in content and order.
-Later rules set `groupName` to null and `schedule` to `at any time` for the packages that merge by themselves and for those held for approval, and `automerge` to true for the first of these.
+Later rules set `groupName` to null for the packages that merge by themselves and for those held for approval, `schedule` to every night for the first and to `at any time` for the second, and `automerge` to true for the first of these.
 
 #### Scenario: The rule's branch, window and limits are read
 
-- **WHEN** `modules/lib/renovate-rules.json` is parsed and its first `custom.jsonata` rule selected
-- **THEN** it sets `branchTopic` and `commitMessageTopic` to the package name, so that a package proposed alone has the branch `renovate/<p>`; `groupName: "programs a person raises"`, which makes the weekly pull request; `schedule: ["* 7-23 * * 6"]` with `updateNotScheduled: false`; and `prHourlyLimit: 4`, `prConcurrentLimit: 0` and `branchConcurrentLimit: 0`, where 0 means no limit; and `checks.renovate-config` passes
+- **WHEN** `.github/renovate.json` is parsed and its first `custom.jsonata` rule selected
+- **THEN** it sets `branchTopic` and `commitMessageTopic` to the package name, so that a package proposed alone has the branch `renovate/<p>`; `groupName: "programs a person raises"`, which makes the weekly pull request; `schedule: ["* 2-3 * * 6"]`; and `prHourlyLimit: 4` and `prConcurrentLimit: 3`; the file as a whole sets `updateNotScheduled: false` and `timezone: "America/New_York"`; and `checks.renovate-config` passes
 
 #### Scenario: The rule's task is read
 

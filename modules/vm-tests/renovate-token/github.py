@@ -1,7 +1,8 @@
 """A stand-in for github.com and api.github.com: Git over HTTPS and the little of
 the API that one run of Renovate asks for. Git needs the token, as a private
 repository would, and answers late, so that a look at the process list falls
-into each request.
+into each request. What the file other-answer beside the repositories holds takes
+the place of that part of the answer to a request for a token.
 
 github.py PORT CERTIFICATE KEY REPOSITORIES TOKEN-FILE
 """
@@ -110,7 +111,12 @@ class GitHub(BaseHTTPRequestHandler):
             return self.say(200, {"data": self.graphql(json.loads(body))})
         if self.command == "POST" and re.fullmatch(r"/app/installations/\d+/access_tokens", self.path):
             print("asked for a token:", body.decode(), flush=True)
-            return self.say(201, {"token": token})
+            opens = [f"sciexp/{name}" for name in json.loads(body)["repositories"]]
+            answer = {"token": token, "repositories": [{"full_name": name} for name in opens]}
+            other = Path(repositories, "other-answer")
+            if other.exists():
+                answer |= json.loads(other.read_text())
+            return self.say(201, answer)
         if self.command == "POST" and self.path.endswith("/pulls"):
             asked = json.loads(body)
             request = {

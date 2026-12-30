@@ -1569,7 +1569,7 @@ in
               jq -se 'map(select(.status == 0)) | .[0] | .topic == "${self.lib.fleetConvergence.topic}" and .token == "/fixture/token"
                 and any(.args[]; . == "Priority: default") and any(.args[]; . == "Title: cinnabar refuses main 222222222222")
                 and (.message | contains("cinnabar has refused generation ${base.generation.uuid} (main 222222222222)")
-                  and contains("hold") and contains("ssh fleet-deployer release cinnabar"))' "$REFUSAL_ROOT/posts" >/dev/null 2>&1 \
+                  and contains("hold") and contains("root on cinnabar ends it"))' "$REFUSAL_ROOT/posts" >/dev/null 2>&1 \
                 || echo "refusal: wrong post: $(cat "$REFUSAL_ROOT/posts" 2>/dev/null)"
               refusal_judge "$gate" false 2026-11-30T14:00:00.000Z "$held"
               [ "$(sent)" -le 1 ] || echo "refusal: posted a second time"

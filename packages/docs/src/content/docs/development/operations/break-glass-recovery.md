@@ -64,7 +64,7 @@ gh api repos/sciexp/vanixiets/rulesets/28801596 --jq .bypass_actors
 gh api repos/sciexp/vanixiets/rulesets/28801603 --jq .bypass_actors
 ```
 
-The first lists only the App `vanixiets-flake-updater` (id 2369061) and the second nothing; any other actor is the gitea-mq App re-added, to remove with an update that keeps every other field of the ruleset.
+The first lists only `DeployKey` and the second nothing; any other actor is the gitea-mq App re-added, to remove with an update that keeps every other field of the ruleset.
 
 ## pyrite over ZeroTier
 
