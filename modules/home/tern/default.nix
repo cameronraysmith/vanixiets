@@ -28,6 +28,17 @@ in
       viewer = record != null && record.viewer;
       sessionHost = record != null && record.sessionHost != null;
       inherit (pkgs.stdenv.hostPlatform) isDarwin;
+      # Zed's command as the host installs it, for its full path: macOS starts
+      # Tern.app without the host's PATH, and Tern then finds no bare name. On a
+      # Mac programs.zed-editor has no package, because Homebrew brings the app.
+      zed = config.programs.zed-editor;
+      editor =
+        if !zed.enable then
+          null
+        else if isDarwin then
+          pkgs.zeditor
+        else
+          zed.package;
       home = config.home.homeDirectory;
       support = "${home}/Library/Application Support/Tern";
       readOnlyPath =
@@ -96,7 +107,8 @@ in
             git = {
               diff_wrap = true;
               path_tree = true;
-            };
+            }
+            // lib.optionalAttrs (editor != null) { external_editor = lib.getExe editor; };
             carly.model = "@default";
             agents.notify_turn_finished = true;
             font_size = cfg.fontSize;

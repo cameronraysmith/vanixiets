@@ -3,6 +3,8 @@
 # Among the rules:
 # - fish only on a session host;
 # - the two widths app-owned;
+# - Zed as the external editor where the home has it, by the full path of what
+#   the host installs, and no editor elsewhere;
 # - the package and its desktop entry on a Linux viewer only, the entry with
 #   the package's icon and the name of Tern's window;
 # - the session agent on a Mac that is a viewer and a session host, and nowhere
@@ -86,6 +88,14 @@
           viewer = record != null && record.viewer;
           session = record != null && record.sessionHost != null;
           entry = h.managedConfigs.tern or null;
+          zed = h.programs.zed-editor;
+          editor =
+            if zed.enable && isDarwin then
+              lib.getExe self.packages.aarch64-darwin.zeditor
+            else if zed.enable && zed.package != null then
+              "${zed.package}/bin/zeditor"
+            else
+              null;
           launch = viewer && !isDarwin;
           desktop = h.xdg.desktopEntries.Tern or null;
           installed = lib.any isTern h.home.packages;
@@ -108,6 +118,9 @@
               builtins.toJSON (entry.settings.shell or null)
             } on a host whose sessionHost is ${builtins.toJSON session}"
           ++ lib.optional (entry.appOwned != widths) "appOwned is ${builtins.toJSON entry.appOwned}"
+          ++
+            lib.optional ((entry.settings.git.external_editor or null) != editor)
+              "the external editor is ${builtins.toJSON (entry.settings.git.external_editor or null)}"
         )
         ++ lib.optional (launch && desktop == null) "a Linux viewer has no Tern desktop entry"
         ++ lib.optional (launch && !installed) "a Linux viewer lacks the Tern package"
@@ -166,6 +179,30 @@
           hostName = "session-viewer";
           isDarwin = true;
         } [ ];
+        zed-darwin = homeCase {
+          hostName = "viewer";
+          isDarwin = true;
+          own.programs.zed-editor = {
+            enable = true;
+            package = null;
+          };
+        } [ ];
+        zed-linux = homeCase {
+          hostName = "viewer";
+          own.programs.zed-editor.enable = true;
+        } [ ];
+        zed-without-package = homeCase {
+          hostName = "viewer";
+          own.programs.zed-editor = {
+            enable = true;
+            package = null;
+          };
+        } [ ];
+        mutant-editor-from-path = homeCase {
+          hostName = "viewer";
+          own.programs.zed-editor.enable = true;
+          own.managedConfigs.tern.settings.git.external_editor = lib.mkForce "zeditor";
+        } [ "the external editor is \"zeditor\"" ];
         mutant-agent-relayed =
           homeCase
             {
@@ -327,8 +364,8 @@
           }
           ''
             set -euo pipefail
-            jq -e '(.homeCases | length) == 15' "$casesPath" > /dev/null \
-              || { echo "tern: expected 15 home cases" >&2; exit 1; }
+            jq -e '(.homeCases | length) == 19' "$casesPath" > /dev/null \
+              || { echo "tern: expected 19 home cases" >&2; exit 1; }
             wrong=$(jq -r '
               to_entries[] | .key as $set | .value | to_entries[]
               | select(.value.got != .value.want)

@@ -313,6 +313,7 @@
               measured = false;
             };
             package-xsra.class = "medium";
+            package-zeditor.class = "small";
             package-zen-profile-guard.class = "small";
           };
           aarch64-darwin = {
@@ -545,6 +546,7 @@
               class = "large";
               reason = packageBuild;
             };
+            package-zeditor.class = "small";
             package-zen-profile-guard.class = "medium";
           };
         }
