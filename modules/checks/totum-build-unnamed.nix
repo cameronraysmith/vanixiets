@@ -65,8 +65,18 @@
                  named == 4 { left = $0; named = left ? 5 : 0; next }
                  named == 5 { if (--left == 0) named = 0 }' "$closure/registration" >small
             [ "$(wc -l <small)" -gt 500 ] || { echo "FAILED: only $(wc -l <small) small parts were found"; exit 1; }
-            if grep -qE "$program" "$closure/store-paths" ||
-              xargs -d '\n' grep -rlE --devices=skip "$program" <small; then
+            # A link that leads nowhere is an error to grep, and xargs fails when any
+            # of its runs finds nothing. So the names it prints count, not how it
+            # ends, and a planted file has to be the only one.
+            echo "/nix/store/$planted-rust_totum-0.0.0/bin/totum" >planted
+            echo "$PWD/planted" >>small
+            { grep -HlE "$program" "$closure/store-paths" || true
+              xargs -d '\n' grep -rlsE --devices=skip "$program" <small || true; } >found
+            if ! grep -qxF "$PWD/planted" found; then
+              echo "FAILED: the search does not see a planted path"
+              exit 1
+            fi
+            if grep -vxF "$PWD/planted" found; then
               echo "FAILED: magnetite's system says where a build of totum lies"
               exit 1
             fi
