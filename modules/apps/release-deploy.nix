@@ -1,9 +1,10 @@
 # nix run .#release-deploy -- [--key HANDLE] [COMMIT]
 # Usage: pkgs/by-name/release-deploy/release_deploy.py. The repository and the
 # signers are the ones the converging hosts follow and accept, and the servers
-# it names are those hosts. The commits of the two Apps that merge updates,
-# flake-updater and Renovate, are listed last; Renovate's address is the one
-# GitHub gives the App vanixiets-renovate.
+# it names are those hosts. The commits of the Apps that merge updates are
+# listed last: flake-updater's, and those of Renovate, which was the App
+# vanixiets-renovate before it became sciexp-renovate. The number in Renovate's
+# address is what `gh api 'users/<App>[bot]' --jq .id` prints.
 #
 # In a folder of a larger repository it hands over to the release command of that
 # repository, which vanixiets alone does not have. That command compares the
@@ -21,6 +22,7 @@ let
   updatesBy = [
     config.flake.lib.flakeUpdaterIdentity.email
     "357675885+vanixiets-renovate[bot]@users.noreply.github.com"
+    "375246339+sciexp-renovate[bot]@users.noreply.github.com"
   ];
 in
 {

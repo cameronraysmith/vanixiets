@@ -317,27 +317,29 @@ let
             # and claude-code ones without pretending the three agents share a role
             # vocabulary.
             #
-            # Opus 5.6 runs the session, planning and delegated work, and
-            # Fable 5.2 reviews and advises. Every chat role names its model
-            # and a fallback list of its own, so none inherits `default`'s.
-            # Opus runs at low where it works directly and Sonnet at high where
-            # it edits code; the other Anthropic roles run at medium, and
-            # Fable's review roles at high.
+            # Opus 5.6 runs the session, delegated work, planning, review and
+            # advice. Fable 5.2 has a small weekly cap of its own, so it runs
+            # only where a person picks it, as with /model. No role, fallback
+            # list, agent or active advisor names it, which
+            # flake.lib.ompModelRouting asserts. Every chat role names its
+            # model and a fallback list of its own, so none inherits
+            # `default`'s. Opus runs at low where it works directly and at
+            # high where it reviews or advises. Sonnet runs at high where it
+            # edits code, and the other Anthropic roles run at medium.
             modelRoles = {
               # The session model.
               default = lib.mkDefault "anthropic/claude-opus-5-6:low";
-              # Plan mode (src/modes/interactive-mode.ts resolveRoleModelWithThinking),
-              # on Fable with slow and advisor: low-volume roles, since Fable
-              # has a small weekly cap of its own.
-              plan = lib.mkDefault "anthropic/claude-fable-5-2:medium";
+              # Plan mode (src/modes/interactive-mode.ts resolveRoleModelWithThinking)
+              # and the automatic planning step (prewalk.from below).
+              plan = lib.mkDefault "anthropic/claude-opus-5-6:medium";
               # The bundled `task` subagent carries model "@task"
               # (src/task/agents.ts), so this is the delegated-worker model.
               task = lib.mkDefault "anthropic/claude-opus-5-6:low";
               # The `reviewer` agent carries model "@slow"
               # (src/prompts/agents/reviewer.md), and advisor reuses the slow
               # chain without inheriting the primary.
-              slow = lib.mkDefault "anthropic/claude-fable-5-2:high";
-              advisor = lib.mkDefault "anthropic/claude-fable-5-2:high";
+              slow = lib.mkDefault "anthropic/claude-opus-5-6:high";
+              advisor = lib.mkDefault "anthropic/claude-opus-5-6:high";
               # smol drives `sonic`; `scout` has a role of its own below.
               smol = lib.mkDefault "anthropic/claude-sonnet-5-6:high";
               vision = lib.mkDefault "anthropic/claude-opus-5-6:low";
@@ -366,31 +368,21 @@ let
               scout = lib.mkDefault "@scout";
             };
             # omp's default holds a subagent to its parent's level, so under a
-            # session at low `sonic` and the Fable reviewer would run at low
-            # whatever their roles say.
+            # session at low `sonic` and `reviewer` would run at low whatever
+            # their roles say.
             task.capEffortAtParent = lib.mkDefault false;
             # Each chat role has its own list. The cross-provider backstop is Neon
             # through google-ai-ultra, a training provider that the terms table
             # (modules/lib/provider-terms.nix) accepts in a fallback list only as
             # the last entry of the lists named there. The list keyed by the Neon
-            # model is empty, so a session on Neon goes no further. High-volume roles
-            # never fall back to Fable.
+            # model is empty, so a session on Neon goes no further.
             retry.fallbackChains = {
               default = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
-              plan = lib.mkDefault [
-                "anthropic/claude-opus-5-6:medium"
-                "google-ai-ultra/gemini-4-neon:high"
-              ];
+              plan = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
               task = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
               vision = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
-              slow = lib.mkDefault [
-                "anthropic/claude-opus-5-6:high"
-                "google-ai-ultra/gemini-4-neon:high"
-              ];
-              advisor = lib.mkDefault [
-                "anthropic/claude-opus-5-6:high"
-                "google-ai-ultra/gemini-4-neon:high"
-              ];
+              slow = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
+              advisor = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
               smol = lib.mkDefault [ "anthropic/claude-opus-5-6:medium" ];
               commit = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
               tiny = lib.mkDefault [ "anthropic/claude-sonnet-5-6:medium" ];
@@ -398,8 +390,8 @@ let
               widget = lib.mkDefault [ "anthropic/claude-haiku-5-5:medium" ];
               scout = lib.mkDefault [ "google-ai-ultra/gemini-4-neon:high" ];
               # A list keyed by model is matched before any role
-              # (src/session/retry-fallback-chains.ts), so this list, not
-              # plan's, slow's or advisor's, applies to every session on Fable.
+              # (src/session/retry-fallback-chains.ts), so this list
+              # applies to every session a person puts on Fable.
               # A key without a thinking level matches the model at any level,
               # and an entry without one keeps the session's level.
               "anthropic/claude-fable-5-2" = lib.mkDefault [
@@ -413,8 +405,8 @@ let
             # limits, 5xx, network and auth errors retry on the same model.
             # Omnigent worker homes set "any".
             retry.fallbackOn = lib.mkDefault "usage-limit";
-            # A same-provider candidate (Fable after Opus) is not skipped on a
-            # rate limit for a turn whose thinking Opus signed.
+            # A same-provider candidate (Opus after Sonnet) is not skipped on a
+            # rate limit for a turn whose thinking Sonnet signed.
             retry.rateLimitWalksChain = lib.mkDefault true;
             # omp's default, declared so a change shows as a diff: on, a usage
             # limit waits for its reset and never walks the list.
@@ -570,9 +562,10 @@ let
             advisors = lib.mkDefault [
               {
                 name = "Watchdog";
-                model = "anthropic/claude-fable-5-2:xhigh";
+                model = "anthropic/claude-opus-5-6:xhigh";
                 instructions = "Continuous duty: wrong-direction detection, missing constraints, hallucinated APIs, plan/todo drift. Prefer concern over nit.";
               }
+              # Off until a person turns it on in /advisor.
               {
                 name = "Fable";
                 model = "anthropic/claude-fable-5-2:xhigh";
@@ -710,7 +703,7 @@ in
       programs.omp.settings.tui.screen = lib.mkDefault "fullscreen";
       programs.omp.settings.tui.exitTranscript = lib.mkDefault false;
       # A task the judge finds front-loads its reasoning moves to the plan
-      # role (Fable) to plan, then hands back at its first edit to the model
+      # role to plan, then hands back at its first edit to the model
       # and level it started on. A manual /prewalk hands off to the default
       # role (Opus), since "@initial" applies to auto-prewalk only. A prompt
       # the judge splits into independent subtasks reaches the agent with a
@@ -723,18 +716,19 @@ in
       programs.omp.settings.task.autoParallel = lib.mkDefault "on";
       programs.omp.settings.act.enabled = lib.mkDefault "off";
       # Any agent picks a task call's model from the allow list, which names
-      # each model by its exact provider/model id. omp grants a listed model
-      # only when it is the value of a configured role: Fable is plan's, Opus
-      # default's, Sonnet smol's, Haiku tiny's, and Neon the review role's.
-      # Neon is on a training provider the terms table
-      # (modules/lib/provider-terms.nix) accepts as the review role's own
-      # value and as an allow-list entry, so "@review" written elsewhere is
-      # still refused. The review role's fallback list is empty, so a session on
-      # that role falls back no further. Homes without this block keep omp's
-      # default "off".
+      # each model by its exact provider/model id and leaves Fable out, since
+      # only a person picks it. omp grants a listed model only when it is the
+      # value of a configured role. Opus is default's, Sonnet smol's, Haiku
+      # tiny's, and Neon the review role's. Homes without this block keep
+      # omp's default "off".
+      #
+      # Neon is on a training provider. The terms table
+      # (modules/lib/provider-terms.nix) accepts it as the review role's own
+      # value and as an allow-list entry. "@review" written elsewhere is still
+      # refused. The review role's fallback list is empty, so a
+      # session on that role falls back no further.
       programs.omp.settings.task.perCallModel = lib.mkDefault "on";
       programs.omp.settings.task.perCallModelAllow = lib.mkDefault [
-        "anthropic/claude-fable-5-2"
         "anthropic/claude-opus-5-6"
         "anthropic/claude-sonnet-5-6"
         "anthropic/claude-haiku-5-5"

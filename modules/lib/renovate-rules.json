@@ -1,11 +1,29 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "extends": ["config:recommended"],
   "rangeStrategy": "bump",
   "nix": {
+    "enabled": true
+  },
+  "github-actions": {
+    "description": "A person raises the actions: Renovate's App has no right to change a workflow, and GitHub refuses a push that does.",
     "enabled": false
   },
+  "vulnerabilityAlerts": {
+    "description": "Renovate's App has no right to read GitHub's alerts, so asking for them would only warn at every run.",
+    "enabled": false
+  },
+  "statusCheckNames": {
+    "artifactError": null,
+    "configValidation": null,
+    "mergeConfidence": null,
+    "minimumReleaseAge": null
+  },
   "labels": ["dependencies"],
+  "bun": {
+    "description": "An npm package waits three days after its release, in which a stolen one is usually found. config:recommended sets no age, and Renovate hands none to bun; bunfig.toml does, for the packages that only come along too.",
+    "minimumReleaseAge": "3 days"
+  },
   "automerge": true,
   "automergeStrategy": "rebase",
   "rebaseWhen": "conflicted",
@@ -96,10 +114,47 @@
   },
   "packageRules": [
     {
-      "description": "Disable nix manager for playwright-web-flake to avoid conflict with custom regex manager",
+      "description": "Inputs that sciexp/orbifold raises in the locks of all its projects at once, this one's included, so that they stay at one revision. A check there holds this list.",
       "matchManagers": ["nix"],
-      "matchPackageNames": ["playwright-web-flake"],
+      "matchDepNames": [
+        "bun2nix",
+        "flake-parts",
+        "git-hooks",
+        "hercules-ci-effects",
+        "import-tree",
+        "llm-agents",
+        "nixpkgs",
+        "pkgs-by-name-for-flake-parts",
+        "rust-overlay",
+        "treefmt-nix"
+      ],
       "enabled": false
+    },
+    {
+      "description": "Inputs pinned to a version, whose tag the first custom manager raises in flake.nix; and two that are held back, nixpkgs-linux-builder and nuenv, for the reasons flake.nix gives. checks.<system>.renovate-config holds this list.",
+      "matchManagers": ["nix"],
+      "matchDepNames": [
+        "argocd-helm-src",
+        "argocd-src",
+        "cilium-src",
+        "dms-src",
+        "gateway-api-src",
+        "lazyvim-nix",
+        "nixpkgs-linux-builder",
+        "nuenv",
+        "playwright-web-flake",
+        "sops-secrets-operator-src"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "This repository's other inputs are raised once a week, each in a pull request of its own, on Saturday from 7:00 UTC on. The window lasts to the end of the day because a run pushes at most four commits and there is one run an hour.",
+      "matchManagers": ["nix"],
+      "schedule": ["* 7-23 * * 6"],
+      "updateNotScheduled": false,
+      "prHourlyLimit": 0,
+      "prConcurrentLimit": 0,
+      "branchConcurrentLimit": 0
     },
     {
       "description": "argo-helm tags every chart in one repository, so the argo-cd chart's tags read argo-cd-9.3.4 rather than 9.3.4. Under the default semver versioning that string is not a version at all, so the dependency would be extracted and then silently skipped. This regex versioning makes the whole tag the version: non-argo-cd tags in the same repository fail to parse and are discarded, and getNewValue returns the datasource's tag verbatim (lib/modules/versioning/generic.ts), so the prefix is preserved when the ref is rewritten.",
@@ -176,9 +231,14 @@
       "automerge": false
     },
     {
+      "description": "nixbot builds everything here and holds the keys that publish, so a person reads its changes before they merge.",
+      "matchManagers": ["nix"],
+      "matchDepNames": ["nixbot"],
+      "automerge": false
+    },
+    {
       "description": "comin evaluates and activates every converging host, so a person reads its changes first.",
-      "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["nlewo/comin"],
+      "matchPackageNames": ["nlewo/comin", "https://github.com/nlewo/comin"],
       "dependencyDashboardApproval": true,
       "automerge": false
     },
@@ -234,6 +294,7 @@
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["cameronraysmith/playwright-web-flake", "pietdevries94/playwright-web-flake"],
       "groupName": "playwright",
+      "minimumReleaseAge": "3 days",
       "automerge": false,
       "postUpgradeTasks": {
         "commands": [
@@ -247,11 +308,17 @@
       }
     },
     {
-      "description": "The pin rule (openspec automate-package-version-bumps design D7): one branch renovate/<p> per package, whose single task runs the realizer for the proposed version. Renovate commits only the task's writes that match fileFilters and drops the rest silently, so the globs cover every path the realizer's write confinement (design D5) can admit for any pin: its pin.json, an apmRef companion's apm.yml under modules/home/ai/plugins, a fixedOutputHash companion's pkgs/by-name/<package>/hashes.json, and a remoteSkillHashes companion's pkgs/by-name/apm-skills-compose/skills.json; checks.renovate-allowed-commands fails when a pin or companion path falls outside them. separateMajorMinor false gives each package one PR straight to its newest version: with separate buckets, the major and non-major updates of one package share the branch renovate/<p> that branchTopic names, and Renovate kept one of them. allowedVersions admits only versions with a dot, since a floating release such as uncomment's v3 names no fixed artifact and semver-coerced versioning reads it as 3.0.0. The pin rule has no schedule: the instance runs hourly (modules/nixos/renovate.nix), at most 4 pin PRs are created in a clock hour, and the number open at once is unbounded, so the bound on magnetite's load is the rate, prHourlyLimit here and the instance's global prCommitsPerRunLimit of 4. Merge authorization stays with the operator: no automerge, and ignoreUnstable is left at its default.",
+      "description": "The pin rule (openspec automate-package-version-bumps design D7). A pin comes in one pull request a week with the others, on Saturday from 7:00 UTC on, and a person reads what changed before it merges; the rules below give some a request of their own. Its single task runs the realizer for the proposed version. Renovate commits only the task's writes that match fileFilters and drops the rest silently, so the globs cover every path the realizer's write confinement (design D5) can admit for any pin: its pin.json, an apmRef companion's apm.yml under modules/home/ai/plugins, a fixedOutputHash companion's pkgs/by-name/<package>/hashes.json, and a remoteSkillHashes companion's pkgs/by-name/apm-skills-compose/skills.json; checks.renovate-allowed-commands fails when a pin or companion path falls outside them. separateMajorMinor false raises each package straight to its newest version: with separate buckets, the major and non-major updates of one package share the branch renovate/<p> that branchTopic names, and Renovate kept one of them. allowedVersions admits only versions with a dot, since a floating release such as uncomment's v3 names no fixed artifact and semver-coerced versioning reads it as 3.0.0. claude-code, dbt-fusion, moshi-hook, stencil-tern, impressive and the pinned commits have no release date that Renovate reads, so they come without the three days.",
       "matchManagers": ["custom.jsonata"],
       "branchTopic": "{{{depName}}}",
       "commitMessageTopic": "{{{depName}}}",
       "separateMajorMinor": false,
+      "groupName": "programs a person raises",
+      "schedule": ["* 7-23 * * 6"],
+      "updateNotScheduled": false,
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "automerge": false,
       "allowedVersions": "/\\./",
       "prHourlyLimit": 4,
       "prConcurrentLimit": 0,
@@ -268,11 +335,9 @@
       }
     },
     {
-      "description": "Commit pins (openspec automate-package-version-bumps design D7, stage 2 wave 5): a gitCommit pin's update is a git-refs digest update to the head of its branch, for which newVersion is empty, so the task passes newDigest, the commit the realizer writes as the pin's version. postUpgradeTasks are not merged across rules, so this task replaces the pin rule's, with the same fileFilters and executionMode; checks.renovate-allowed-commands renders it with each gitCommit pin. The window, Monday 14:00 to 15:59 UTC with updateNotScheduled false, confines a commit pin's branch creation and rebases to the two hourly runs that fall in it each week: the skill repositories commit most days, every update rebuilds the home closures, and minimumReleaseAge cannot space them because git-refs releases carry no timestamp.",
+      "description": "Commit pins (openspec automate-package-version-bumps design D7, stage 2 wave 5): a gitCommit pin's update is a git-refs digest update to the head of its branch, for which newVersion is empty, so the task passes newDigest, the commit the realizer writes as the pin's version. postUpgradeTasks are not merged across rules, so this task replaces the pin rule's, with the same fileFilters and executionMode; checks.renovate-allowed-commands renders it with each gitCommit pin.",
       "matchManagers": ["custom.jsonata"],
       "matchDatasources": ["git-refs"],
-      "schedule": ["* 14-15 * * 1"],
-      "updateNotScheduled": false,
       "postUpgradeTasks": {
         "commands": ["nix run .#realize-pin -- {{{depName}}} {{{newDigest}}}"],
         "fileFilters": [
@@ -283,6 +348,35 @@
         ],
         "executionMode": "update"
       }
+    },
+    {
+      "description": "Programs that run as no service, sign nothing and are given no login: each comes in a pull request of its own, at any hour, and merges by itself once its release is three days old, a new major version too. Only a date that the supplier cannot write counts, which is the one GitHub gives a release. impressive and tmux-command-palette have no release date that Renovate reads, so they stay in the weekly pull request. A check in sciexp/orbifold compares this list with the one that lets the same programs in there without a person.",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": [
+        "golem-binary",
+        "ic-wasm-bin",
+        "impressive",
+        "likec4",
+        "markdown-tree-parser",
+        "omnigraph-studio",
+        "ovnfs",
+        "quarto-bin",
+        "skill-validator",
+        "tmux-command-palette"
+      ],
+      "matchDatasources": ["!git-refs", "!custom.impressive"],
+      "groupName": null,
+      "schedule": ["at any time"],
+      "minimumReleaseAgeBehaviour": "timestamp-required",
+      "automerge": true
+    },
+    {
+      "description": "Pins held for approval on the dashboard, for the reasons the rules below give, come alone: one held update holds its whole group. A pin that cannot be realized goes on this list too, so that the weekly pull request goes on without it.",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["atomic", "greptimedb-bin", "omnigraph", "perses-bin", "rauthy", "veil"],
+      "groupName": null,
+      "schedule": ["at any time"],
+      "dependencyDashboardApproval": true
     },
     {
       "description": "Label a pin's major update for review (openspec automate-package-version-bumps design D7). With separateMajorMinor false the pin rule raises one PR per package to its newest version, which may cross a major; Renovate still classifies the update as major (lib/workers/repository/process/lookup/generate.ts), so this rule can mark it.",
@@ -322,17 +416,6 @@
       "description": "Green updates merge by themselves (automerge above), but a person enqueues every update that writes bun.lock: the site's deploy and the package releases run from it on each push to main, with the Cloudflare and GitHub tokens. The playwright rule above holds its own.",
       "matchFileNames": ["bun.lock"],
       "automerge": false
-    },
-    {
-      "description": "A person enqueues every pinned action: the test-cluster workflow runs them with the key that opens the repository's secrets.",
-      "matchManagers": ["github-actions"],
-      "automerge": false
-    },
-    {
-      "description": "The pinned packages of the developer shell run from a checkout of main as soon as it is entered, before any activation, so an update waits until its release is three days old: until then Renovate opens no pull request, and leaves an open one before the step that switches merging on. checks.<system>.renovate-config holds this list equal to the pins in the shell.",
-      "matchManagers": ["custom.jsonata"],
-      "matchDepNames": ["likec4", "linear-cli", "mergify-cli-bin", "nix-fast-build", "uncomment-bin"],
-      "minimumReleaseAge": "3 days"
     }
   ]
 }

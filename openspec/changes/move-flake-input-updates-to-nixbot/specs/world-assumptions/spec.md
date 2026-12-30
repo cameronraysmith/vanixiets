@@ -339,7 +339,7 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | push | — | the act of sending commits to a branch of a forge-hosted repository, after which the build service evaluates the new tip | shared |
 | follow-up commit | — | a commit pushed to a pull request after its first push to repair what the first push left inconsistent | shared |
 | application key | — | the long-lived private key of a forge application, from which short-lived forge credentials for its installation are minted | shared |
-| merge authorization | — | a person's act on a pull request that tells the merge queue to land it once its required checks pass, such as applying the queue's label or enabling auto-merge | shared |
+| merge authorization | — | an act on a pull request that tells the merge queue to land it once its required checks pass, such as applying the queue's label or enabling auto-merge; it is a person's, or an updater's for the updates that merge by themselves | shared |
 | bypass | — | standing on the forge that exempts an identity from a repository's required checks and branch rules | shared |
 | dependency dashboard | — | the issue on the forge in which the dependency updater lists the updates it has pending, held or awaiting approval | shared |
 | flake input | — | a dependency a forge-hosted repository's flake declares by reference, whose exact version the flake lock file records | shared |

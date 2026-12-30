@@ -86,8 +86,9 @@ in
         target_tags = [ "terraform-managed" ];
       };
 
-      # Firewall rule: Allow tincr (tcp and udp, flake.lib.mesh.port) for the tincr mesh
-      resource.google_compute_firewall.allow_tincr = {
+      # Firewall rule: Allow tincr (tcp and udp, flake.lib.mesh.port) for the
+      # tincr mesh, once there is a machine that joins it
+      resource.google_compute_firewall.allow_tincr = lib.mkIf (enabledMachines != { }) {
         name = "allow-tincr-terraform";
         network = "default";
         allow = [

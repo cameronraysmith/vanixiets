@@ -128,8 +128,10 @@ in
   # not stop that: it only ends the row's updates (nixbot/repos.py), and events
   # are matched by GitHub's repository id, which a rename and a transfer keep,
   # so the rows are named by it. Both repositories below are written from
-  # sciexp/orbifold, whose builds cover their content, and their own effects
-  # would act on what is written there.
+  # sciexp/orbifold, whose builds cover what comes from there. ironstar is built
+  # at its own address too, since a merge queue lands requests there and asks
+  # for nixbot's checks. No effect of either runs, for neither has a secrets
+  # file (NIXBOT_EFFECTS_NEED_SECRETS below).
   flake.lib.nixbotProjects = [
     {
       id = "807284872";
@@ -142,7 +144,7 @@ in
     {
       id = "1118588280";
       names = [ "sciexp/ironstar" ];
-      enabled = false;
+      enabled = true;
     }
   ];
 
@@ -331,9 +333,18 @@ in
         # gates them too. Pull requests whose head branch lives in the base
         # repository, renovate's and the flake updater's included, are always
         # trusted, since pushing that branch already needed write access
-        # (nixbot/nixbot/approval.py:31-38). A held pull request is approved
-        # with its check run's button or
-        # `POST /api/repos/github/<owner>/<repo>/pulls/<N>/approve`.
+        # (nixbot/nixbot/approval.py:31-38).
+        #
+        # Never approve a stranger's: the approval is kept for the pull request
+        # and not for the commit that was read (nixbot/queries/approvals.sql,
+        # PrApproved), so whatever its author pushes afterwards is built without
+        # a question. A person reads the commit and brings it into
+        # sciexp/orbifold, where the checks run on what was read.
+        #
+        # A project can switch the question off in its nixbot.toml. That is read
+        # from the default branch, so no pull request can (default_branch_repo_config
+        # in nixbot/nixbot/orchestrator.py). Members and collaborators of the
+        # owner's organization are built without a question.
         prApproval = {
           enable = true;
           trustedAssociations = [

@@ -98,16 +98,17 @@ The build service's own forge credential SHALL NOT be able to write the reposito
 - **WHEN** the build service's own forge credential is used to push a branch to the repository
 - **THEN** the forge refuses the push
 
-### Requirement: Merge authorization for flake-input updates stays with people
+### Requirement: Flake-input updates merge by themselves, except the build service's own input
 
-The flake-input updater SHALL NOT give merge authorization for any update pull request it opens; each one SHALL wait for a person to give it before the merge queue lands it.
+The flake-input updater SHALL give merge authorization for each update pull request it opens, except the one for the input `nixbot`, which SHALL wait for a person's, because that input holds the script the next run executes with the updater's credentials.
+Each update pull request SHALL land only through the merge queue and only after every required check has passed.
 
-**Discharged by**: the `flake-input-refresh-interface` requirement `The update script runs one input at a time with fixed arguments`.
+**Discharged by**: the `flake-input-refresh-interface` requirement `The script requests auto-merge for every input but nixbot`.
 
 #### Scenario: A run opens update pull requests
 
 - **WHEN** a run opens or updates update pull requests
-- **THEN** none of them carries merge authorization unless a person gave it
+- **THEN** each carries merge authorization except the one for the input `nixbot`, which carries it only if a person gave it
 
 ### Requirement: Flake-input refreshes use no hosted runner
 

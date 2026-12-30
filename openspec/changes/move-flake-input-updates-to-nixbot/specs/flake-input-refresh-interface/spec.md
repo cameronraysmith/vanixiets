@@ -2,17 +2,27 @@
 
 ### Requirement: The scheduled update is declared from the repository with a fixed schedule
 
-The flake's `herculesCI` output SHALL declare `onSchedule.flake-update` with the schedule `{ hour = 8; minute = 0; }` and `onSchedule.flake-update-nixpkgs` with the schedule `{ dayOfWeek = [ "Sat" ]; hour = 9; minute = 0; }`, each with exactly one effect, `outputs.effects.<name>` of its own name, produced by the vanixiets effects registry's `schedule` trigger kind from the registry entry of that name.
+The flake's `herculesCI` output SHALL declare `onSchedule.flake-update` with the schedule `{ dayOfWeek = [ "Sat" ]; hour = 8; minute = 0; }` and `onSchedule.flake-update-nixpkgs` with the schedule `{ dayOfWeek = [ "Sat" ]; hour = 9; minute = 0; }`, each with exactly one effect, `outputs.effects.<name>` of its own name, produced by the vanixiets effects registry's `schedule` trigger kind from the registry entry of that name.
 
 #### Scenario: The declaration is evaluated
 
-- **WHEN** `herculesCI.onSchedule` is evaluated from the flake
-- **THEN** it has the attribute `flake-update` whose `when` is `{ dayOfMonth = null; dayOfWeek = null; hour = [ 8 ]; minute = 0; }` and the attribute `flake-update-nixpkgs` whose `when` is `{ dayOfMonth = null; dayOfWeek = [ "Sat" ]; hour = [ 9 ]; minute = 0; }`, the values nixbot reads, which hercules-ci-effects' typed `when` option normalises from those schedules, and each one's `outputs.effects` has exactly the attribute of its own name
+- **WHEN** both entries are enabled and `herculesCI.onSchedule` is evaluated from the flake
+- **THEN** it has the attribute `flake-update` whose `when` is `{ dayOfMonth = null; dayOfWeek = [ "Sat" ]; hour = [ 8 ]; minute = 0; }` and the attribute `flake-update-nixpkgs` whose `when` is `{ dayOfMonth = null; dayOfWeek = [ "Sat" ]; hour = [ 9 ]; minute = 0; }`, the values nixbot reads, which hercules-ci-effects' typed `when` option normalises from those schedules, and each one's `outputs.effects` has exactly the attribute of its own name
 
 #### Scenario: The registry entry declares no trigger
 
 - **WHEN** a registry entry sets none of its triggers, `schedule` included
 - **THEN** evaluation fails with a message naming every trigger kind, `schedule` among them
+
+### Requirement: The scheduled updates stay disabled while the repository is written from elsewhere
+
+While the repository's history is written from `sciexp/orbifold`, both registry entries SHALL stay disabled.
+The requirements on the running updater apply again when they are enabled.
+
+#### Scenario: The flake's schedules are read
+
+- **WHEN** `herculesCI.onSchedule` is evaluated from the flake while the entries are disabled
+- **THEN** it is empty
 
 ### Requirement: The scheduled effect gets a checkout and no identity token, and runs only on its schedule
 
@@ -73,19 +83,28 @@ It SHALL write the key only to such a file, and remove it and unset both secret 
 - **WHEN** a rehearsal run finishes
 - **THEN** no file in the checkout, its git objects or the run's home directory contains the test key, and the key file the program wrote no longer exists
 
+### Requirement: The script requests auto-merge for every input but nixbot
+
+`autoMergeMethod` SHALL be `"rebase"`, except in a separate run of the script for the input `nixbot`, where it SHALL be null.
+
+#### Scenario: The update pull requests of a rehearsal run are read
+
+- **WHEN** `flake-update` has run in the rehearsal
+- **THEN** the fake forge has been asked for auto-merge for every update pull request but the one for `nixbot`
+
 ### Requirement: The update script runs one input at a time with fixed arguments
 
-Each program SHALL run nixbot's `flakeUpdate` script configured with `perInput = true`, `updateBranch = "update"`, `forgeType = "github"`, `createPullRequest = true`, `autoMergeMethod = null`, `pullRequestTitle = null` and `pullRequestBody = null`, taken from the nixbot flake input the repository locks; `flake-update` with `excludeInputs = [ "playwright-web-flake" "nixpkgs" ]`, and `flake-update-nixpkgs` with `inputs = [ "nixpkgs" ]`.
+Each program SHALL run nixbot's `flakeUpdate` script configured with `perInput = true`, `updateBranch = "update"`, `forgeType = "github"`, `createPullRequest = true`, `pullRequestTitle = null` and `pullRequestBody = null`, taken from the locked nixbot input; `flake-update` with `excludeInputs = [ "playwright-web-flake" "nixpkgs" ]`, and `flake-update-nixpkgs` with `inputs = [ "nixpkgs" ]`.
 
 #### Scenario: The configuration is evaluated
 
-- **WHEN** the configuration file each program passes to nixbot's script is read
-- **THEN** each holds `perInput: true`, `updateBranch: "update"`, `forgeType: "github"`, `createPullRequest: true` and `autoMergeMethod: null`, and `flakes."."` holds `"excludeInputs": ["playwright-web-flake", "nixpkgs"]` for `flake-update` and `"inputs": ["nixpkgs"]` for `flake-update-nixpkgs`
+- **WHEN** the configuration files the programs pass to nixbot's script are read
+- **THEN** each holds `perInput: true`, `updateBranch: "update"`, `forgeType: "github"` and `createPullRequest: true`; `flake-update` passes one with `"excludeInputs": ["playwright-web-flake", "nixpkgs", "nixbot"]` and `autoMergeMethod: "rebase"` and one with `"inputs": ["nixbot"]` and `autoMergeMethod: null`; and `flake-update-nixpkgs` passes one with `"inputs": ["nixpkgs"]` and `autoMergeMethod: "rebase"`
 
-#### Scenario: A rehearsal run with four inputs
+#### Scenario: A rehearsal run with five inputs
 
-- **WHEN** the rehearsal runs two rounds of `flake-update` then `flake-update-nixpkgs` against a base whose lock file has the inputs `nixpkgs`, `playwright-web-flake`, `systems` and `utils`
-- **THEN** after `flake-update` in the first round the fake forge has branches `update-systems` and `update-utils`, each one commit ahead of the base, with pull-request calls for those two, and no `update-nixpkgs` or `update-playwright-web-flake`; `flake-update-nixpkgs` then adds `update-nixpkgs` the same way and updates no other input; the second round, with no input moved, changes no branch head
+- **WHEN** the rehearsal runs two rounds of `flake-update` then `flake-update-nixpkgs` against a base whose lock file has the inputs `nixbot`, `nixpkgs`, `playwright-web-flake`, `systems` and `utils`
+- **THEN** after `flake-update` in the first round the fake forge has branches `update-nixbot`, `update-systems` and `update-utils`, each one commit ahead of the base, with pull-request calls for those three and auto-merge requested for `update-systems` and `update-utils` alone, and no `update-nixpkgs` or `update-playwright-web-flake`; `flake-update-nixpkgs` then adds `update-nixpkgs` the same way and updates no other input; the second round, with no input moved, changes no branch head
 
 ### Requirement: Commits carry the forge application's bot identity
 

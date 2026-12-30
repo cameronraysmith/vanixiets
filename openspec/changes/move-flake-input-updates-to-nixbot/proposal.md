@@ -47,7 +47,7 @@ Renovate is taking over every other dependency (CAM-106) and leaves exactly thes
 ## Capabilities
 
 ### New Capabilities
-- `flake-input-refresh` (stratum: `behavioral`): what the flake-input updater must do for the repository — refresh each branch-tracking flake input on a fixed schedule as its own update pull request, leave the Playwright flake input alone, keep at most one open update pull request per input and drop one whose input caught up, act under its own forge application with expiring credentials and never the build service's, leave merge authorization to people, and run without a hosted runner.
+- `flake-input-refresh` (stratum: `behavioral`): what the flake-input updater must do for the repository — refresh each branch-tracking flake input on a fixed schedule as its own update pull request, leave the Playwright flake input alone, keep at most one open update pull request per input and drop one whose input caught up, act under its own forge application with expiring credentials and never the build service's, let its updates merge by themselves except that of the input `nixbot`, and run without a hosted runner.
 - `flake-input-refresh-interface` (stratum: `interface`): the properties at the machine's interface that discharge them — the scheduled effect's evaluated declaration (schedule, checkout, secrets map, arguments), the rendered entry point without the main-only guard, the token minted per run from the application key with the installation discovered at run time, the commit identity, and the rehearsal check that exercises the program against a fake forge. Trust boundary: the machine controls what the effect is declared to run, with which secrets and arguments, and what the program does with them; it does not control when nixbot registers or fires the schedule, nixbot's sandbox and secrets delivery, the forge's token semantics, which repositories the App is installed on, or whether an upstream input's new revision builds.
 
 ### Modified Capabilities
@@ -60,5 +60,5 @@ Deployment: magnetite, to deliver the recomposed effects secrets to nixbot.
 Outside the repository: the operator populates the two secrets, and after the first successful run deletes the GitHub repository secrets and the `secrets/shared.yaml` keys.
 
 Nothing in nixbot, gitea-mq or Renovate is edited, and the App's permissions and installation are unchanged.
-Out of scope: auto-enqueueing update pull requests (enqueueing stays an operator act); the `rev`- and tag-pinned flake inputs, which Renovate updates; a Gitea or GitLab variant of the credential step; changing gitea-mq's `batchMax`.
+Out of scope: the `rev`- and tag-pinned flake inputs, which Renovate updates; a Gitea or GitLab variant of the credential step; changing gitea-mq's `batchMax`.
 Ordering with CAM-106: either change can land first. This change's world-assumptions delta carries CAM-106's designation rows and must be re-merged with whatever is on main before it archives.

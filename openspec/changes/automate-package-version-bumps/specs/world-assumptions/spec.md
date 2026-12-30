@@ -12,7 +12,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: The deployed Renovate moves or drops the manager
 
 - **WHEN** the Renovate version magnetite runs differs from 44.247.1, or a Renovate release removes or renames `customType: "jsonata"`, `fileFormat` or `customDatasources`
-- **THEN** this assumption is void until re-read against the new version, and the `package-version-refresh` requirement `Each new stable release of a package with a package pin is proposed in an update pull request of its own` loses its discharge, since no pin would be extracted
+- **THEN** this assumption is void until re-read against the new version, and the `package-version-refresh` requirement `Each new stable release of a package with a package pin is proposed, in the weekly pull request or in one of its own` loses its discharge, since no pin would be extracted
 
 ### Requirement: A227 — Renovate 44.247.1 honours schedule and limits inside a package rule and counts them across the repository
 
@@ -26,7 +26,7 @@ Any requirement whose discharge depends on this fact SHALL name it explicitly, a
 #### Scenario: Limits stop applying per rule, or start counting per rule
 
 - **WHEN** a Renovate version ignores one of these options inside `packageRules`, counts a rule's limit only over that rule's branches, or changes when the hourly count resets
-- **THEN** this assumption is void, and the `package-version-refresh` requirement `Package update pull requests open only inside the update window, and in bounded numbers` loses its discharge until the bound is re-derived
+- **THEN** this assumption is void, and the `package-version-refresh` requirement `The weekly pull request opens only inside the update window, and package updates open in bounded numbers` loses its discharge until the bound is re-derived
 
 ### Requirement: A228 — Renovate compiles a post-upgrade command as a template, admits it only through allowedCommands, and passes the task no forge credential
 
@@ -352,7 +352,7 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | push | — | the act of sending commits to a branch of a forge-hosted repository, after which the build service evaluates the new tip | shared |
 | follow-up commit | — | a commit pushed to a pull request after its first push to repair what the first push left inconsistent | shared |
 | application key | — | the long-lived private key of a forge application, from which short-lived forge credentials for its installation are minted | shared |
-| merge authorization | — | a person's act on a pull request that tells the merge queue to land it once its required checks pass, such as applying the queue's label or enabling auto-merge | shared |
+| merge authorization | — | an act on a pull request that tells the merge queue to land it once its required checks pass, such as applying the queue's label or enabling auto-merge; it is a person's, or the dependency updater's where the repository's rules let an update merge by itself | shared |
 | bypass | — | standing on the forge that exempts an identity from a repository's required checks and branch rules | shared |
 | dependency dashboard | — | the issue on the forge in which the dependency updater lists the updates it has pending, held or awaiting approval | shared |
 | flake input | — | a dependency a forge-hosted repository's flake declares by reference, whose exact version the flake lock file records | shared |
@@ -401,7 +401,8 @@ A term found to denote two distinct phenomena within this repository's vocabular
 | digest | — | a fixed-length fingerprint of a file's bytes, which changes whenever any byte of the file changes | shared |
 | package pin | — | the record in the repository of the one release of a package the fleet uses, with where each platform's artifact or source is fetched from and the digest it must match | shared |
 | companion file | — | a file outside a package's own directory whose content must change together with that package's package pin, such as a skill's reference to the same release | shared |
-| update window | — | the hours of the week in which the dependency updater may open or update an update pull request for a package | shared |
+| update window | — | the hours of the week in which the dependency updater may open or update the weekly pull request | shared |
+| weekly pull request | — | the one update pull request that carries the updates of every package that neither merges by itself nor is held for approval | shared |
 | unstable release | — | a release its upstream marks as not ready for general use, such as a release candidate or a version with a prerelease suffix | world-only |
 
 #### Scenario: The terms with two senses are read
