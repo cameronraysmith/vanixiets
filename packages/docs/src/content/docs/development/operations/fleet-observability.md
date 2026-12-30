@@ -61,7 +61,7 @@ The views are in the project `fleet`:
   stibnite has no ZFS, OOM-kill or unit series, and no panel shows its launchd jobs.
   The panels on services read the units the collector stores, which do not include `perses` itself.
 - `delivery` ("Delivery"): how long a change takes from its first CI build to the servers, and what slows it down.
-  Unless a panel says otherwise, it counts only `cameronraysmith/vanixiets` builds.
+  Unless a panel says otherwise, it counts the builds of every repository in which nixbot builds this configuration or has built it: `sciexp/orbifold`, `sciexp/vanixiets` and `cameronraysmith/vanixiets`.
   - Three tiles give the median time from the first CI build to the merge, the median time from the merge until a server runs the change, and the share of builds that failed.
   - "Recently merged pull requests" gives one row per pull request, the newest first.
     It shows when the change was first built, queued and merged, and with which commit.
