@@ -196,7 +196,6 @@ The corpus SHALL provide one designation record for each term the `tailnet-acces
 | tailnet | — | the private network, separate from the overlay network, that the fleet's NixOS and nix-darwin hosts and admitted devices join through the fleet's own control server | world-only |
 | tailnet device | — | a phone, tablet, television box or computer that the tailnet admits and the overlay network does not | world-only |
 | tailnet member host | — | a host, in the fleet sense, that belongs to both the overlay network and the tailnet | world-only |
-| tailnet port | — | one port at which a tailnet member host accepts connections over the tailnet, with the sources allowed to open it, as the operator declares | shared |
 | control server | tailnet | the service that admits tailnet devices, gives each its address and its peers, and distributes the tailnet policy | shared |
 | tailnet policy | — | the operator's statement of which tailnet devices may open which addresses and ports, everything else being refused | shared |
 | admitted service | tailnet | a fleet service the tailnet policy and the service's host both let tailnet devices open | shared |
