@@ -1,12 +1,14 @@
 # The body of checks.x86_64-linux.vanixiets-activate-record.
-#   record.sh <vanixiets-activate.sh> <fleet_converge_gate.py>
+#   record.sh <vanixiets-activate.sh> <fleet_converge_gate.py> <built program>
 # Runs the program on a stand-in Mac and reads the record it leaves with the
 # gate's own functions. nix, sudo, uname and comin-idle-wait are stand-ins;
 # git and deploy-record-append are real. A repository that holds the flake in
 # a folder is activated; the servers' source is another one, with the folder's
-# history under other commit ids, one landed commit behind.
+# history under other commit ids, one landed commit behind. The cases run the
+# script with its variables set here; the last ones run the program as built,
+# which must not heed them.
 set -uo pipefail
-program=$1 gate=$2
+program=$1 gate=$2 built=$3
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 cd "$t"
@@ -39,13 +41,13 @@ case $1 in
   run)
     echo "ran $*" >>"$t/log"
     [ ! -e "$t/declined" ] && [ "$6" != --dry ] || exit 0
-    "$VANIXIETS_ACTIVATE_APPEND" --file "$VANIXIETS_ACTIVATE_RECORD" "{\"host\":\"mac\",\"kind\":\"activation\",\"closure\":\"$system\"}"
+    [ ! -x "$VANIXIETS_ACTIVATE_APPEND" ] || "$VANIXIETS_ACTIVATE_APPEND" --file "$VANIXIETS_ACTIVATE_RECORD" "{\"host\":\"mac\",\"kind\":\"activation\",\"closure\":\"$system\"}"
     [ ! -e "$t/fails" ] || exit 3
     ;;
 esac'
 export t PATH=$t/bin:$PATH
-VANIXIETS_ACTIVATE_APPEND=$(command -v deploy-record-append)
-export VANIXIETS_ACTIVATE_APPEND VANIXIETS_ACTIVATE_RECORD=$t/record VANIXIETS_ACTIVATE_BREW=$t/none
+export VANIXIETS_ACTIVATE_APPEND=$t/append VANIXIETS_ACTIVATE_RECORD=$t/record
+export VANIXIETS_ACTIVATE_BREW=$t/none VANIXIETS_ACTIVATE_NIXOS_MARKER=$t/none
 export VANIXIETS_ACTIVATE_SOURCE=file://$t/source
 
 # The holding repository: old, base and landed on main, only the first two of
@@ -100,7 +102,11 @@ is() {
   got=$(python3 read.py "$gate" "$t/record")
   [ "$got" = "$2 $3" ] || fail "$1: the gate reads $got, not $2 $3"
 }
-again() { rm -f record* busy declined fails; git -C holder reset -q --hard "${1:-origin/main}"; }
+again() {
+  rm -f record* busy declined fails
+  ln -sfn "$(command -v deploy-record-append)" append
+  git -C holder reset -q --hard "${1:-origin/main}"
+}
 
 suite() {
   failures=0
@@ -166,6 +172,23 @@ suite() {
   [ ! -e record ] || fail "dry: a line was written"
   run darwin elsewhere --main
   [ "$(jq -r .kind record)" = activation ] || fail "elsewhere: a hold was written"
+
+  # A Mac that cannot write a record is activated and says so, once; a preview
+  # and another host say nothing of it.
+  local said="vanixiets-activate: mac has no deploy record yet, so nothing notes which commit it runs"
+  again
+  rm append
+  run auto --main
+  [ "$status" = 0 ] || fail "no-record: exit $status"
+  grep -q ran log || fail "no-record: not activated"
+  [ "$(grep -cxF "$said" out)" = 1 ] || fail "no-record: not said once"
+  [ ! -e record ] || fail "no-record: a line was written"
+  run auto
+  [ "$(grep -cxF "$said" out)" = 1 ] || fail "no-record, checkout: not said once"
+  run auto --main --dry
+  ! grep -q "no deploy record" out || fail "no-record, dry: said"
+  run darwin elsewhere --main
+  ! grep -q "no deploy record" out || fail "no-record, elsewhere: said"
 }
 
 suite
@@ -186,4 +209,26 @@ mutant mutant-changed-is-main 's/|| changed=true/|| changed=false/'
 mutant mutant-own-id 's/--arg commit "\${base:-\$commit}"/--arg commit "$commit"/'
 mutant mutant-never-held 's/^  if \[ "\$on_main" = true \] .*; then$/  if true; then/'
 mutant mutant-keeps-earlier 's/^    \[ -z "\$id" \] ||.*$/    :/'
+mutant mutant-silent '/no deploy record/d'
 mutant mutant-no-wait 's/ bash -c)" || status=\$?$/ bash -c)" || true/'
+
+# The program as built, whose caller names an append that does not exist: it
+# still records. Without the package's own value it would not.
+git config --global "url.file://$t/source.insteadOf" https://source.invalid/main
+unheeded() {
+  failures=0
+  again
+  VANIXIETS_ACTIVATE_APPEND=/none VANIXIETS_ACTIVATE_RECORD=/none run auto
+  [ "$status" = 0 ] || fail "built: exit $status"
+  [ "$(jq -r .kind record | tr '\n' ' ')" = "hold activation release " ] || fail "built: not recorded"
+  is built "$base" None
+}
+program=$built
+unheeded
+[ "$failures" = 0 ] || { echo "the built program heeds its caller's paths"; exit 1; }
+sed '/^VANIXIETS_ACTIVATE_APPEND=/d; s/^export VANIXIETS_ACTIVATE_APPEND=.*//' "$built" >"$t/heeds.sh"
+! cmp -s "$built" "$t/heeds.sh" || { echo "FAIL: the mutant of the built program is that program"; exit 1; }
+program=$t/heeds.sh
+unheeded >"$t/heeds.log"
+[ "$failures" != 0 ] || { echo "FAIL: a built program without its own path passes"; exit 1; }
+echo "the built program keeps its own paths; without them it fails $failures checks"

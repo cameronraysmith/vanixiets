@@ -18,6 +18,12 @@
       floor.commitInOrbifold
     ]
   ),
+  # Homebrew, the file that marks NixOS, the program that appends to the deploy
+  # record, and that record, on the host that is activated.
+  brewPath ? "/opt/homebrew/bin/brew",
+  nixosMarkerPath ? "/etc/NIXOS",
+  appendPath ? "/run/current-system/sw/bin/deploy-record-append",
+  recordPath ? "/var/log/deploy-record.jsonl",
 }:
 assert lib.assertMsg (
   activationFloors != [ ]
@@ -37,9 +43,14 @@ writeShellApplication {
   # Homebrew is the host's (/opt/homebrew/bin/brew) and runs with the host's
   # PATH, which brew update needs for its own git and curl.
   inheritPath = true;
+  # These replace what the caller's environment holds under the same names.
   runtimeEnv = {
     VANIXIETS_ACTIVATE_FLOOR = lib.concatStringsSep " " activationFloors;
     VANIXIETS_ACTIVATE_SOURCE = source.address;
+    VANIXIETS_ACTIVATE_BREW = brewPath;
+    VANIXIETS_ACTIVATE_NIXOS_MARKER = nixosMarkerPath;
+    VANIXIETS_ACTIVATE_APPEND = appendPath;
+    VANIXIETS_ACTIVATE_RECORD = recordPath;
   };
   text = builtins.readFile ./vanixiets-activate.sh;
   meta = {
