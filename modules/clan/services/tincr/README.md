@@ -41,9 +41,9 @@ The service also pins the link's MTU to 1377 against PMTU black holes over doubl
 tincr's own DNS stub stays off: the zone is answered by the name services built from `flake.lib.meshRecords`.
 Every NixOS and darwin peer also answers the zone from its own `/etc/hosts`, generated from the same records (`modules/system/mesh-hosts.nix`), so peers name each other while neither name service is reachable.
 
-Every member and service has a name under each of two domains, `sciexp.internal` and `vanixiets.internal` (`flake.lib.fleet.domains`), which peers route to the same two name services.
-Programs use the first; the second is to go once nothing uses it.
-The first is also the domain of the organization's apps and books (`flake.lib.fleet.siteDomain`): the name services answer it and every name under it that has no record with the mesh address of one host, cinnabar (`flake.lib.fleet.siteHost`), so a new site needs no entry here, and they forward no question about it.
+Every member and service has a name under `sciexp.internal` (`flake.lib.fleet.domains`), which peers route to the same two name services.
+Two services keep one name under `vanixiets.internal` as well, because state is bound to it: `matrix`, whose name ends every account, and `radicle` (`flake.lib.fleet.namesOf`), so peers route that zone there too (`flake.lib.fleet.zones`).
+`sciexp.internal` is also the domain of the organization's apps and books (`flake.lib.fleet.siteDomain`): the name services answer it and every name under it that has no record with the mesh address of one host, cinnabar (`flake.lib.fleet.siteHost`), so a new site needs no entry here, and they forward no question about it.
 A record in `flake.lib.meshRecords`, as every member has, wins over that wildcard.
 A name nobody serves, a mistyped machine name included, therefore also leads to cinnabar, whose web server has to refuse it.
 The hosts files leave the sites' names out on purpose.

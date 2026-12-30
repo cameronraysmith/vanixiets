@@ -360,10 +360,10 @@ if [ -z "$REASON" ]; then
 fi
 
 # --- Remote access ---
-# ssh/scp/rsync targeting fleet hosts (a name under one of the fleet's private
-# domains, modules/lib/fleet.nix) auto-permit with NOTICE. All -J jump hosts
+# ssh/scp/rsync targeting fleet hosts (a name under the fleet's private
+# domain, modules/lib/fleet.nix) auto-permit with NOTICE. All -J jump hosts
 # (comma-list) must also be fleet hosts. Other destinations escalate.
-fleet_domain='\.(vanixiets|sciexp)\.internal'
+fleet_domain='\.sciexp\.internal'
 if [ -z "$REASON" ]; then
   if cmd_match 'ssh\s'; then
     # Match ssh ... [user@]<fleet host> (destination at end-of-token boundary)
