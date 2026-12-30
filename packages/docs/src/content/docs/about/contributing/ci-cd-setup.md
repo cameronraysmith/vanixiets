@@ -440,6 +440,9 @@ Renovate pull requests go through nixbot like any other.
 
 ### Which updates merge by themselves
 
+**For now none does.** The last rule in `.github/renovate.json` holds every pull request of Renovate for a person, who enqueues the green ones, with `gh-queue-open-prs` for example.
+The rest of this section says what holds once that rule is taken out.
+
 Renovate and the flake-update effects switch GitHub's auto-merge on for the pull requests they open, and gitea-mq takes one up once all its required checks are green; nobody presses anything.
 A merge changes no host: servers take a release a person signs, and a Mac takes its next activation.
 `just member sync vanixiets` brings it into `sciexp/orbifold`, from which releases are made.

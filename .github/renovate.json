@@ -447,6 +447,12 @@
       "matchFileNames": ["bun.lock"],
       "automerge": false,
       "prConcurrentLimit": 3
+    },
+    {
+      "description": "For now nothing merges by itself, whatever the rules above say: a person puts green pull requests into the merge queue. Without this rule the ones above hold again.",
+      "matchPackageNames": ["*"],
+      "automerge": false,
+      "platformAutomerge": false
     }
   ]
 }
