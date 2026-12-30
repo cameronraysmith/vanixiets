@@ -4,8 +4,8 @@ Paths in this file are relative to `modules/`, except those that begin with `mod
 
 A darwin clone test runs in a disposable macOS virtual machine on stibnite, cloned from a suspended base and deleted after the run.
 Tests are declared as `darwinVmTests.aarch64-darwin.<name>` (`vm-tests/darwin/default.nix`): a reduced nix-darwin configuration of the fleet's modules with fixtures, a script, mutants the script must fail, and the packages a passing run records.
-None is declared: `darwinVmTests.aarch64-darwin` is empty, no clone test has run, and the records root holds no `passed/` directory.
-What exists is the framework: the runner, the guest agent `pkgs/by-name/tart-guest-agent`, the driver check `checks.aarch64-darwin.darwin-vm-test-driver`, the evaluation gate `modules/checks/darwin-vm-test-evaluates.nix`, and the baked base `vanixiets-darwin-base` on stibnite.
+One is declared: `fleet-convergence` (`vm-tests/darwin/fleet-convergence.nix`), a Mac that takes signed releases by itself, with nobody logged in and after a restart with a person at the desktop.
+The framework is the runner, the guest agent `pkgs/by-name/tart-guest-agent`, the driver check `checks.aarch64-darwin.darwin-vm-test-driver`, the evaluation gate `modules/checks/darwin-vm-test-evaluates.nix`, and the baked base `vanixiets-darwin-base` on stibnite.
 The runner is `apps.aarch64-darwin.darwin-vm-test` (`pkgs/by-name/darwin-vm-test`), a Python program over nixpkgs' test driver whose `TartMachine` runs each command as root through `tart exec`; it uses nixpkgs' Tart by store path.
 
 ```sh
@@ -45,11 +45,12 @@ A run refuses the base when its digest, agent or Nix differs from the revision's
 Each run resumes a clone rather than booting it and sets the guest's clock from stibnite's.
 It moves the test configuration's closure into the guest from a harmonia cache bound to the clone's gateway, or through `tart exec` when the guest cannot fetch the cache within 10 seconds.
 A Local Network prompt on stibnite is never answered.
+A clone can be resumed only while stibnite's screen is unlocked: macOS keeps the key of the saved memory from a locked session, `tart run` ends with "permission denied", and the run waits ten minutes for the guest.
 
 The bake runs from Terminal.app on stibnite or over ssh into stibnite.
 The reason is its first contact with the guest, which runs Apple's `ssh`: started from an agent's session or another terminal app, that `ssh` raises the Local Network prompt, and that prompt is never answered.
 
-The manifest refusal and the closure transfer pass their driver cases but have not yet run against a clone.
+The manifest refusal passes its driver cases but has not yet run against a clone.
 
 ## Records
 
@@ -67,7 +68,7 @@ The app arms a timer at the class limit when the clone resumes, with the closure
 A clone test reaches outside any build sandbox, to Tart and Virtualization.framework, a harmonia listener and stibnite's clock.
 For that reason it is an exception to the rule that a runtime test is a derivation, and is an app rather than a check.
 
-Every pull request evaluates each test, its mutants and its exercised packages through `checks.aarch64-darwin.darwin-vm-test-evaluates-<name>`, of which there is none while no test is declared, and `checks.aarch64-darwin.darwin-vm-test-driver` compiles every script and runs `TartMachine` against a stub `tart`.
+Every pull request evaluates each test, its mutants and its exercised packages through `checks.aarch64-darwin.darwin-vm-test-evaluates-<name>`, and `checks.aarch64-darwin.darwin-vm-test-driver` compiles every script and runs `TartMachine` against a stub `tart`.
 A new clone test needs its `testSizes.darwinVmTests` entry and a `testSizes.checks` entry for its `darwin-vm-test-evaluates-<name>` check.
 
 What a passing run does not cover: how a person's Mac differs from the clone (hardware, FileVault, when the store volume mounts, the person's own state), Tart's or Virtualization.framework's correctness, and anything a desktop session would show.
