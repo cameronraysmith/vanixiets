@@ -391,9 +391,12 @@ Then it checks itself and goes back to its earlier system as a server does, also
 The Mac rejects such a release, and every later one with the same change, and goes back to its earlier system.
 Activate it by hand once, as above; later releases then find the change made.
 
-**Homebrew**, as read in its source and in ours, not tried.
-Every activation installs the listed casks that are missing, removes those not listed and upgrades none. An installer that calls `sudo` gets it without a password on all three Macs. When Homebrew fails, the activation fails at once and the Mac goes back to its earlier system.
-An installer that hangs is not ended: after two hours the rollback watcher posts it and stops, without returning the Mac. On the Mac, `/var/log/comin.log` then ends inside the Homebrew step. End the installer that `brew` started, and activate the Mac by hand.
+**Homebrew.** Every activation installs the listed casks that are missing, removes those not listed and upgrades none.
+In a macOS guest, comin did this with nobody logged in, for an app and for a package whose installer calls `sudo`; macOS refused neither the installation nor the removal.
+An installer that calls `sudo` gets it without a password on all three Macs.
+When Homebrew fails, for example on a cask that no longer exists, the activation fails and the Mac goes back to its earlier system.
+An installer that hangs is not ended: after two hours the rollback watcher posts it and stops, without returning the Mac.
+End the installer that `brew` started, and then activate the Mac by hand, since part of the release may be installed.
 
 **If comin is gone.** A Mac restarts comin after a release or an activation that changes comin's own job.
 If macOS does not load the job again within a minute, the Mac has no comin, and only `/var/log/fleet-converge-signers.log` on it says so.
