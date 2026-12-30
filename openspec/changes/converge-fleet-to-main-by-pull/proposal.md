@@ -68,7 +68,7 @@ Revised on 2026-12-23, after a review of the whole plan, a runtime test of 2026-
 - Only forward: a host never switches to a revision older than the one it runs.
 - A development hold, written by `delegate-fleet-deploys` into the host's deploy record, pauses convergence on that host until it is released or expires. Held hosts are reported.
 - A host that was offline converges when it comes back.
-- Laptops apply `main` without switching under the person using them: after 30 minutes of inactivity on mains power, not at next boot. Servers switch.
+- Laptops apply `main` on mains power only, not at next boot: pyrite after 30 minutes of inactivity, a Mac also while somebody uses it. Servers switch.
 - Every release goes to every server at once, with a health check and rollback after each host's switch. comin has neither, so this change designs both. This change enrols pyrite, cinnabar and magnetite.
 - A release becomes the system a host starts from only after it is confirmed: comin activates without making it the start-up system, and the health hook does that after a pass. A host restarted before then starts its last confirmed system, and the ordinary rollback goes back one release (D16).
 - A host does not converge to a commit that names a machine key it does not hold. It waits, and is reported as waiting, by a warning, until the operator installs that key; no deploy sends a host a key or a secret (D11).
