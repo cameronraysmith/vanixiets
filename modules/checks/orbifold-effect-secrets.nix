@@ -27,8 +27,14 @@
           arguments = lib.tail (lib.splitString " " unit.ExecStart);
 
           book = "public-sites-bucket";
+          updater = "flake-updater-app";
           generators = lib.filterAttrs (
-            name: _: lib.hasPrefix "projection-" name || name == book
+            name: _:
+            lib.hasPrefix "projection-" name
+            || lib.elem name [
+              book
+              updater
+            ]
           ) config.vanixiets.secrets;
           # A generator's dependencies before it.
           ordered =
@@ -51,6 +57,7 @@
             nativeBuildInputs = [
               pkgs.jq
               pkgs.openssh
+              pkgs.openssl
             ];
           }
           ''
@@ -62,6 +69,7 @@
             # A pasted value can bring the end of its line along.
             echo "$id" >typed/access-key-id
             printf '%s' "$secret" >typed/secret-access-key
+            openssl genrsa -traditional -out typed/private-key 2048
             ${lib.concatMapStrings (name: ''
               mkdir -p "$in/${name}"
               (
@@ -78,7 +86,17 @@
             }
 
             names=$(jq -r 'keys | join(" ")' joined.json)
-            [ "$names" = "${toString (lib.naturalSort (lib.attrNames expected ++ [ book ]))}" ] || {
+            [ "$names" = "${
+              toString (
+                lib.naturalSort (
+                  lib.attrNames expected
+                  ++ [
+                    book
+                    updater
+                  ]
+                )
+              )
+            }" ] || {
               echo "the joined file has the entries: $names"
               exit 1
             }
@@ -99,6 +117,13 @@
               echo "${book} is not what was typed"
               exit 1
             }
+            jq -j '."${updater}".data.privateKey' joined.json | cmp - typed/private-key
+            [ "$(jq -r '."${updater}".condition' joined.json)" = isDefaultBranch ]
+            echo "not a key" >typed/private-key
+            if (out=$(mktemp -d); ${generators.${updater}.script}) 2>/dev/null; then
+              echo "${updater} takes what is no private key"
+              exit 1
+            fi
             # The two values swapped, which is the mistake a page with both invites.
             mv typed/access-key-id typed/other
             mv typed/secret-access-key typed/access-key-id

@@ -1,6 +1,7 @@
 # The secrets file nixbot gives the effects of github:sciexp/orbifold: SSH keys
-# for the repositories whose main those effects write, and the key of the
-# bucket at Cloudflare R2 that holds the public static websites.
+# for the repositories whose main those effects write, the key of the bucket at
+# Cloudflare R2 that holds the public static websites, and that of the App that
+# opens the weekly update's pull requests.
 # projection-deploy-key-ironstar signs all commits that go out, as sciexp-bot.
 # projection-push-key-<repository> only pushes, one for each, since GitHub takes
 # a deploy key for one repository only and refused one that is registered as a
@@ -32,12 +33,18 @@ let
     ironstar = pushKeyOf "ironstar";
     vanixiets = keyOf "vanixiets";
     sites = sitesKey;
+    updater = updaterKey;
   }
   // lib.genAttrs pushOnly pushKeyOf;
 
   # Typed by a person. It can read and write the objects of the bucket
   # sciexp-public-sites, and reaches no other bucket and no setting.
   sitesKey = "public-sites-bucket";
+
+  # The private key of the GitHub App sciexp-flake-updater, which may write files
+  # and pull requests of the repositories it is installed on. GitHub sets no rules
+  # for main in a private repository on this plan, so it can write main there too.
+  updaterKey = "flake-updater-app";
 
   # Entries that the effects ask for under another name than their file has.
   names.${keyOf "vanixiets"} = pushKeyOf "vanixiets";
@@ -177,6 +184,29 @@ in
                 }' > "$out/secrets"
             '';
           };
+
+          ${updaterKey} = {
+            prompts.private-key = {
+              description = "Private key (PEM) of the GitHub App sciexp-flake-updater.";
+              type = "multiline-hidden";
+              persist = false;
+            };
+
+            files.secrets = secretsFile updaterKey;
+
+            runtimeInputs = [ pkgs.jq ];
+
+            script = ''
+              jq -en --rawfile key "$prompts/private-key" '
+                if $key | test("^-----BEGIN (RSA )?PRIVATE KEY-----\n[^-]+-----END (RSA )?PRIVATE KEY-----\\s*$") then . else error("not a private key in PEM") end
+                | {
+                  "${updaterKey}": {
+                    condition: "isDefaultBranch",
+                    data: { privateKey: $key }
+                  }
+                }' > "$out/secrets"
+            '';
+          };
         };
 
       # nixbot would not start without one of them.
@@ -248,6 +278,13 @@ in
         procedure = "reissue-prompt";
         class = "cloud-admin";
         ends = "never";
+        overlap = true;
+      };
+      ${updaterKey} = {
+        origin = "issued";
+        place = "github-cameron";
+        procedure = "reissue-prompt";
+        class = "app-key";
         overlap = true;
       };
     }
