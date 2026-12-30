@@ -12,7 +12,8 @@
 { ... }:
 {
   flake.lib.renovateSettings = {
-    # Those that the App sciexp-renovate is installed on, and no other.
+    # The token of a run opens these alone. The App sciexp-renovate has to be
+    # installed on each.
     repositories = [ "sciexp/ironstar" ];
     allowedCommands = [
       "^nix flake lock$"

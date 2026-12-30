@@ -19,7 +19,7 @@ A run SHALL end before its forge credential expires, and SHALL push at most four
 
 ### Requirement: The updater acts under its own forge identity with expiring credentials
 
-The dependency updater SHALL act on the forge only through its own forge application, distinct from the build service's and the merge queue's and installed on the repositories it serves alone, with a forge credential minted for each run that expires within an hour.
+The dependency updater SHALL act on the forge only through its own forge application, distinct from the build service's and the merge queue's, with a forge credential minted for each run that opens the repositories it serves alone and expires within an hour.
 No update task SHALL be able to read the application key, and every commit the updater adds SHALL be shown by the forge as verified and attributed to its forge application.
 
 **Discharged by**: `dependency-update-interface` requirements `The application key is read only by a privileged pre-start step` and `The forge application holds a fixed permission set over the served repositories alone`, resting on world assumptions `A107 — A GitHub App installation token expires an hour after issue and reaches only the installation's repositories` and `A108 — Renovate commits through the forge's API under an App identity, and the forge signs those commits`.

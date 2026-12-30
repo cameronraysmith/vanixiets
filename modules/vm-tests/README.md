@@ -390,9 +390,10 @@ It reaches ntfy on its loopback listener, so it establishes nothing about caddy,
 It establishes:
 - that this account finds the token where Renovate hands it to Git in its own way;
 - that it finds none for the unit as it is, though it sees that unit's Git commands;
-- that both still clone, look a second repository up and push.
+- that both still clone, look a second repository up and push;
+- that the request for the token names the served repositories and nothing else.
 
-The test makes the token itself, so it says nothing about the App's key or the installation at GitHub.
+The stand-in gives out a planted token and checks no signature, so the test says nothing about the App's key, the installation, or what GitHub makes of the names.
 
 ### `web-reach`
 

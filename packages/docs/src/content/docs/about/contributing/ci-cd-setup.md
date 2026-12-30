@@ -424,7 +424,8 @@ What it merges there is brought back by hand into `sciexp/orbifold`, from which 
 This repository isn't served yet: `.github/renovate.json` switches Renovate off, and its rules wait in `modules/lib/renovate-rules.json`.
 What follows about its own packages holds once those rules take that file's place.
 
-It acts as the GitHub App `sciexp-renovate`, which belongs to `sciexp` and is installed on these repositories only.
+It acts as the GitHub App `sciexp-renovate`, which belongs to `sciexp` and has to be installed on each of them.
+The token of a run is asked for with their names, so it opens these alone, whatever else the App is installed on.
 The App may write contents, pull requests and issues, and read metadata, commit statuses and checks.
 It has no right to change a workflow, so the rules leave the pinned GitHub Actions to a person, and none to read GitHub's security alerts, so Renovate doesn't ask for them.
 Each run's privileged `ExecStartPre` mints a one-hour installation token from the App's private key, the `renovate-github-app-secret-key` clan vars generator on magnetite, and the key itself never reaches Renovate's process; `RuntimeMaxSec` stops a run at 55 minutes, before the token expires.
