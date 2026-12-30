@@ -3056,11 +3056,13 @@
               "${column} IN (${lib.concatMapStringsSep ", " (v: "'${v}'") values})";
           ordered = lib.filter (lib.flip builtins.hasAttr convergencePlan) self.lib.fleetConvergence.hosts;
           convergingNames = lib.filter converging ordered;
+          unprefixed = map (r: r.slug) (lib.filter (r: r.attrPrefix == "") convergence.builtBefore);
+          projects =
+            slugs: if lib.length slugs == 1 then "project = '${lib.head slugs}'" else inList "project" slugs;
           clauses = [
             "WHERE ${inList "attr" (map (n: convergencePlan.${n}.attr) convergingNames)} AND ${
-              lib.optionalString (
-                lib.length (self.lib.nixbotBuilds.repositoriesOf convergence) > 1
-              ) "project = '${convergence.sourceSlug}' AND "
+              lib.optionalString (lib.length (self.lib.nixbotBuilds.repositoriesOf convergence) > 1)
+                "${projects (lib.unique ([ convergence.sourceSlug ] ++ unprefixed))} AND "
             }outputs_out IS NOT NULL"
             "WHERE ${
               inList "host_name" (lib.filter (n: convergencePlan.${n}.laptop) convergingNames)
@@ -3111,14 +3113,14 @@
               }'"
             ) convergenceDeployed.hosts;
           reads =
-            slug: prefix: "WHERE attr IN (${names prefix}) AND project = '${slug}' AND outputs_out IS NOT NULL";
+            projects: prefix:
+            "WHERE attr IN (${names prefix}) AND project ${projects} AND outputs_out IS NOT NULL";
         in
         map (c: "no clause ${builtins.toJSON c}") (
           lib.filter (c: !lib.hasInfix c expr) [
             "WHERE project IN ('example/followed', 'example/builder', 'example/former') AND"
-            (reads "example/followed" "")
-            (reads "example/builder" "member-")
-            (reads "example/former" "")
+            (reads "IN ('example/followed', 'example/former')" "")
+            (reads "= 'example/builder'" "member-")
           ]
         );
       convergenceActual =
