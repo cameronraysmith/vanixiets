@@ -239,6 +239,9 @@ let
   #       memoryMax           MemoryMax of comin's unit, or null (NixOS)
   #       evalLock            whether the host evaluation lock is enabled (NixOS)
   #       gateScheduled       whether the gate's timer or launchd job is declared
+  #       gateFindsWatcher    whether the PATH of the gate's own unit or job has the host's fleet-deploy-watch
+  #       watcher             the rollback watcher's launchd job ({ domain; job; }), or null (darwin)
+  #       watcherEtc          the texts of the files under /etc that name that job, null for one that is not installed (darwin)
   #     activationFiles       the committed paths of the secret files its generators need for activation, for a host in `hosts`, else [ ]
   #
   # `gateWaits` are the `waiting` values the host's gate accepts in the deploy
@@ -345,7 +348,30 @@ let
         ++ lib.optional (!c.gateScheduled) "${name} does not schedule fleet-converge-gate"
         ++
           lib.optional (!isObserveOnly && !lib.elem "machine-key" gateWaits)
-            "${name} converges with a fleet-converge-gate that does not know the wait for a machine key, so it would read a deploy record that holds one as unreadable";
+            "${name} converges with a fleet-converge-gate that does not know the wait for a machine key, so it would read a deploy record that holds one as unreadable"
+        ++ lib.optionals (!isObserveOnly) armProblems;
+      # A gate that cannot start the watcher accepts no release.
+      armProblems =
+        lib.optional (
+          !c.gateFindsWatcher
+        ) "${name}'s fleet-converge-gate does not have fleet-deploy-watch in its PATH"
+        ++ lib.optionals (!nixos) (
+          let
+            job = fleetDeployer.watcherProblems name c.watcher;
+            wrong = lib.attrNames (
+              lib.filterAttrs (file: text: c.watcherEtc.${file} or null != text) (
+                fleetDeployer.watcherEtc c.watcher
+              )
+            );
+          in
+          if job != [ ] then
+            job
+          else
+            lib.optional (wrong != [ ])
+              "${name} does not install its rollback watcher's job for fleet-deploy-watch --arm: ${
+                lib.concatMapStringsSep ", " (file: "/etc/${file}") wrong
+              }"
+        );
     in
     lib.optional (facts.activationFiles != [ ])
       "${name} declares ${lib.concatStringsSep ", " facts.activationFiles}, needed for activation, which neither a convergence nor the fleet deployer sends: clan uploads such a file only at install, in a hand deploy or with `clan vars upload`"
@@ -487,6 +513,21 @@ let
                 hostConfig.systemd.timers ? fleet-converge-gate
               else
                 hostConfig.launchd.daemons ? fleet-converge-gate;
+            gateFindsWatcher =
+              let
+                path =
+                  if nixos then
+                    hostConfig.systemd.services.fleet-converge-gate.environment.PATH or ""
+                  else
+                    hostConfig.launchd.daemons.fleet-converge-gate.serviceConfig.EnvironmentVariables.PATH or "";
+              in
+              lib.elem "${packages.fleet-deploy-watch}/bin" (lib.splitString ":" path);
+            watcher = if nixos then null else hostConfig.vanixiets.fleetDeployWatch or null;
+            watcherEtc = lib.optionalAttrs (!nixos) (
+              lib.mapAttrs (_: file: if file.enable then file.text else null) (
+                lib.filterAttrs (file: _: lib.hasPrefix "fleet-deploy-watch/" file) hostConfig.environment.etc
+              )
+            );
           };
       activationFiles = lib.optionals (lib.elem name hosts) (
         activationFilesFrom name (config.flake.lib.secretsBackend.generatorsOf hostConfig)

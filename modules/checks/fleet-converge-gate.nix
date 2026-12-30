@@ -35,6 +35,8 @@
 # gives up after submitWait without accepting.
 # The arm step run as on darwin, against a stand-in launchctl, records only
 # the stopped org.nixos.* jobs whose last exit was not 0.
+# A watcher that does not start, on either system, leaves no file, and the
+# gate accepts nothing and says so in one line.
 # A refusal kept in the rendered refusal file is posted once at default
 # priority after an hour, not before, not again, and tried again after a
 # failed post; the file survives a restart that empties /run and /tmp, an
@@ -1207,7 +1209,7 @@ in
             # window between the record's read and comin's acceptance.
             mkdir "$TMPDIR/bin"
             printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemctl-calls"\n[ "$1" = --failed ] && echo "old.service loaded failed failed Old"\n[ "$1" = list-units ] && [ -e "$TMPDIR/bus-down" ] && { cat "$TMPDIR/bus-down" >&2; exit 1; }\n[ "$1" = list-units ] && cat "$TMPDIR/watchers" 2>/dev/null\n[ "$1" = stop ] && rm -f "$TMPDIR/watchers"\nexit 0\n' >"$TMPDIR/bin/systemctl"
-            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemd-run-calls"\nsleep 1\n[ ! -e "$TMPDIR/comin-next.json" ] || mv "$TMPDIR/comin-next.json" "$TMPDIR/comin-state.json"\n' >"$TMPDIR/bin/systemd-run"
+            printf '#!/bin/sh\necho "$*" >>"$TMPDIR/systemd-run-calls"\n[ ! -e "$TMPDIR/arm-fails" ] || exit 1\nsleep 1\n[ ! -e "$TMPDIR/comin-next.json" ] || mv "$TMPDIR/comin-next.json" "$TMPDIR/comin-state.json"\n' >"$TMPDIR/bin/systemd-run"
             chmod +x "$TMPDIR/bin/systemctl" "$TMPDIR/bin/systemd-run"
             export PATH=$TMPDIR/bin:$PATH
             export BUILDER_PATH=$PATH
@@ -1765,6 +1767,19 @@ in
               failed=1
             fi
 
+            # The watcher does not start: nothing accepted, nothing of it
+            # kept, and one line says so.
+            live
+            touch "$TMPDIR/arm-fails"
+            said=$(FLEET_CONVERGE_GATE_CONFIG=$TMPDIR/live.json on_unit "$packaged" 2>&1)
+            status=$?
+            rm "$TMPDIR/arm-fails"
+            if [ "$status" != 0 ] || [ -e "$TMPDIR/events" ] || [ -e "$TMPDIR/arm/failed.json" ] || [[ $said == *Traceback* ]] \
+              || [ "$(grep -c "the rollback watcher did not start (exit status 1); not accepting generation u-1" <<<"$said")" != 1 ]; then
+              echo "live, the watcher does not start: exit $status: $said; events: $(cat "$TMPDIR/events" 2>/dev/null)"
+              failed=1
+            fi
+
             # Another activation holds its lock: refused at once, nothing armed.
             # Once it ended, its lock file stays and is free.
             live
@@ -2001,7 +2016,7 @@ in
             config = {"host": "argentum", "unsettled": d + "/unsettled", "verdicts": d, "record": d + "/record",
                       "profile": d + "/old", "currentSystem": d + "/old", "watchCommand": "watch"}
 
-            def case(name, returns, stays, unsettled=True, verdict=None, watchers=(), held=False, deploying=False, current="old"):
+            def case(name, returns, stays, unsettled=True, verdict=None, watchers=(), held=False, deploying=False, current="old", since=float("inf")):
                 calls.clear()
                 for f in ("unsettled", "u1.verdict", "record"):
                     if os.path.exists(f"{d}/{f}"):
@@ -2014,6 +2029,7 @@ in
                     until = gate.format_ts(datetime.now(timezone.utc) + timedelta(hours=1))
                     open(d + "/record", "w").write(json.dumps({"host": "argentum", "kind": "hold", "hold": "0123456789ab", "by": "ada",
                                                                "commit": "c", "until": until, "ts": until}) + "\n")
+                gate.started_at = lambda: since
                 gate.watchers_now = lambda: (list(watchers), None)
                 gate.comin_state = lambda _: {"deployer": {"is_deploying": deploying}}
                 gate.return_after_restart({**config, "currentSystem": f"{d}/{current}"})
@@ -2024,6 +2040,8 @@ in
 
             case("nothing armed", False, False, unsettled=False)
             case("restarted", True, True)
+            case("no restart, the release never ran", False, False, since=0)
+            case("no restart, the release runs", True, True, current="new", since=0)
             case("watched", False, True, watchers=["system/watch"])
             case("held", False, True, held=True)
             case("deploying", False, True, deploying=True)
@@ -2051,6 +2069,30 @@ in
               || { echo "darwin arm: the arm's failed jobs: $(cat "$TMPDIR/darwin/run/failed-at-arm.json" 2>/dev/null)"; failed=1; }
             [ "$(cat "$TMPDIR/darwin/armed" 2>/dev/null)" = "$TMPDIR/live/running-system $TMPDIR/live/start-up-system --arm u1 7200 300 {}" ] \
               || { echo "darwin arm: the watcher was not armed as the launchd job with both systems: $(cat "$TMPDIR/darwin/armed")"; failed=1; }
+            # A watcher that does not start leaves neither file.
+            cat >"$TMPDIR/darwin/unarmed.py" <<'EOF'
+            import importlib.util, json, os, sys
+
+            spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+            gate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate)
+            d = sys.argv[2]
+            config = {**json.load(open(d + "/config.json")), "unsettled": d + "/run/unsettled"}
+            for watch, why in ((d + "/fails", "exit status 64"), (d + "/absent", "No such file")):
+                try:
+                    gate.arm({**config, "watchCommand": watch}, "u1", ["u1", "7200", "300", "{}"], "/release", darwin=True)
+                    sys.exit(f"darwin arm: {watch} counts as started")
+                except gate.NotArmed as e:
+                    if why not in str(e):
+                        sys.exit(f"darwin arm: {watch}: {e}")
+                left = [f for f in (config["failedAtArm"], config["unsettled"]) if os.path.exists(f)]
+                if left:
+                    sys.exit(f"darwin arm: a watcher that did not start leaves {left}")
+            EOF
+            printf '#!/bin/sh\nexit 64\n' >"$TMPDIR/darwin/fails"
+            chmod +x "$TMPDIR/darwin/fails"
+            PATH=$TMPDIR/darwin:$PATH PYTHONPATH=${self'.packages.fleet-converge-gate.modules} python3 "$TMPDIR/darwin/unarmed.py" "$source" "$TMPDIR/darwin" || failed=1
+
             sed 's/parts\[0\] == "-" and //' "$source" >"$TMPDIR/darwin/mutant.py"
             if cmp -s "$source" "$TMPDIR/darwin/mutant.py"; then
               echo "darwin arm: the mutant is the gate itself"
