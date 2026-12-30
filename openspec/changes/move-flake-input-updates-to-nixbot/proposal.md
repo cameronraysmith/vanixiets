@@ -14,6 +14,8 @@ attempt_log:
   - { at: "2026-11-17T19:15:34Z", transition: "Backlog->Todo", outcome: "posted", note: "T1 bind; issue created in project nixbot-herculesci-cicd at Todo, description seeded from this proposal, one comment posted" }
 ---
 
+> **Superseded.** The two programs and their rehearsal are taken out of this repository. A weekly run of nixbot in `sciexp/orbifold`, with the same `flakeUpdate` script, raises these inputs and opens the pull requests here. The requirements below describe the programs as they were and are not to be synced into `openspec/specs/`.
+
 ## Why
 
 Branch-tracking flake inputs are refreshed by a GitHub Actions workflow that runs on hosted runners, and the same setup is about to be reused on a private repository, where those runner minutes are billed.

@@ -4,8 +4,8 @@
 # pkgs/by-name/pull-request-notes over the pushed commits
 # (./pull-request-notes.sh). The notes commits carry the App's bot
 # identity. The package's integration test rehearses the package; the token
-# minting is rehearsed by checks.flake-update-rehearsal. x86_64-linux only,
-# the system the effects are bound to.
+# minting is rehearsed in sciexp/orbifold, whose weekly flake update shares
+# it. x86_64-linux only, the system the effects are bound to.
 { config, lib, ... }:
 let
   identity = config.flake.lib.flakeUpdaterIdentity;
