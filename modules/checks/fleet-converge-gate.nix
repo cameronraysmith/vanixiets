@@ -334,7 +334,7 @@ in
         nixbot-busy = {
           set = magnetite // {
             facts = base.facts // {
-              queueDepth = 2;
+              nixbotWork = 2;
             };
           };
           code = "nixbot-busy";
@@ -342,7 +342,7 @@ in
         nixbot-idle = {
           set = magnetite // {
             facts = base.facts // {
-              queueDepth = 0;
+              nixbotWork = 0;
             };
           };
           accept = true;
@@ -783,6 +783,18 @@ in
           to = "";
           case = "console";
           says = "console: greeter: 0.0, not inf";
+        };
+        stepsUncounted = {
+          from = "return None if builds is None else builds + items";
+          to = "return builds";
+          case = "nixbotWork";
+          says = "nixbotWork: a step runs: 0.0, not 1.0";
+        };
+        reportsCounted = {
+          from = ''(?!.*kind="deliver")'';
+          to = "";
+          case = "nixbotWork";
+          says = "nixbotWork: a report waits: 1.0, not 0.0";
         };
         otherSession = {
           from = ''"show-session", session,'';
@@ -2328,6 +2340,28 @@ in
               read_console greeter inf IdleHint=no IdleSinceHintMonotonic=0 LockedHint=no Class=greeter
               rm "$TMPDIR/bin/loginctl"
             }
+            # What nixbot's metrics tell: name, the answer, the metrics' lines.
+            nixbotWork() {
+              workGate=$source
+              [ "$GATE" = "$packaged" ] || workGate=''${GATE##* }
+              read_work() {
+                got=$(printf '%s\n' "''${@:3}" | PYTHONPATH=${self'.packages.fleet-converge-gate.modules} ${lib.getExe pkgs.python3} -c '
+            import importlib.util, sys
+            spec = importlib.util.spec_from_file_location("gate", sys.argv[1])
+            gate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate)
+            print(gate.nixbot_work(sys.stdin.read()))
+            ' "$workGate")
+                [ "$got" = "$2" ] || echo "nixbotWork: $1: $got, not $2"
+              }
+              ended='nixbot_work_queue{kind="effect",status="done"} 67048'
+              read_work idle 0.0 "nixbot_queue_depth 0" "$ended" 'nixbot_work_queue{kind="change",status="failed"} 1'
+              read_work "a build runs" 2.0 "nixbot_queue_depth 2" "$ended"
+              read_work "a step runs" 1.0 "nixbot_queue_depth 0" "$ended" 'nixbot_work_queue{kind="effect",status="running"} 1'
+              read_work "a merge waits for its steps" 1.0 'nixbot_work_queue{kind="change",status="pending"} 1' "nixbot_queue_depth 0"
+              read_work "a report waits" 0.0 "nixbot_queue_depth 0" 'nixbot_work_queue{kind="deliver",status="pending"} 1'
+              read_work "no metrics" None "<html>Bad Gateway</html>"
+            }
             # The step fails twice, posted once, and then succeeds.
             stepFails() {
               finishable
@@ -2393,7 +2427,7 @@ in
             unit_path "$TMPDIR/unit-finish" ${host.pathOf "fleet-converge-gate"}
             unit=$TMPDIR/unit-finish
             GATE=$packaged
-            for case in movedBeforeVerdict movedInStep unread neverAccepted lostAnswer activatedUnseen otherWatcher stopped restarted restartedInside startsElsewhere failed failedUnits rejected unconfirmed held watched deploying activating overtaken stepFails unchangedRelease unchangedUnderHold unchangedBesideWatcher unchangedBesideActivation unchangedRejectedRelease unchangedAfterRejection unchangedBeforeDone unchangedAfterFailedUnits unchangedRejectedAgain unchangedBeforeTheRejectedLine unchangedUnbuilt changedRelease unchangedNotRunning movedBetweenReads unchangedNotStartedFrom unchangedNotHeld unchangedBackward unchangedInUse console; do
+            for case in movedBeforeVerdict movedInStep unread neverAccepted lostAnswer activatedUnseen otherWatcher stopped restarted restartedInside startsElsewhere failed failedUnits rejected unconfirmed held watched deploying activating overtaken stepFails unchangedRelease unchangedUnderHold unchangedBesideWatcher unchangedBesideActivation unchangedRejectedRelease unchangedAfterRejection unchangedBeforeDone unchangedAfterFailedUnits unchangedRejectedAgain unchangedBeforeTheRejectedLine unchangedUnbuilt changedRelease unchangedNotRunning movedBetweenReads unchangedNotStartedFrom unchangedNotHeld unchangedBackward unchangedInUse console nixbotWork; do
               "$case" >"$TMPDIR/finish.log" 2>&1
               if [ -s "$TMPDIR/finish.log" ]; then
                 cat "$TMPDIR/finish.log"

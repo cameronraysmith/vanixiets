@@ -17,7 +17,7 @@ Reference documentation for command-line tools and automation:
 
 - [Flake Apps](/reference/flake-apps/) - Reference for nix flake apps (`darwin`, `os`, `home`) that wrap configuration activation
 - [Justfile Recipes](/reference/justfile-recipes/) - Every public justfile recipe of the root and each module, with its parameters and description, generated from the justfile
-- [CI Jobs](/reference/ci-jobs/) - GitHub Actions CI job reference with local equivalents and troubleshooting
+- [CI Jobs](/reference/ci-jobs/) - nixbot's checks and effects, with local equivalents and troubleshooting
 
 ## Quick start
 

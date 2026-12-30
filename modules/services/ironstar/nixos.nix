@@ -181,13 +181,17 @@ let
             done
             build=$(cat ${versions}/build)
             if known; then exit 0; fi
-            # Its loss is no failure of ironstar.
-            if ntfy-send ${lib.escapeShellArg instance.announcement} ${lib.escapeShellArg instance.announceTo} \
-              -H "Title: ironstar has another version" -H "Priority: low"; then
-              printf %s "$build" >${versions}/announced
-            else
-              echo "ntfy did not take the notice"
-            fi
+            # The switch that brings a build can restart the host's name service
+            # too. The notice's loss is no failure of ironstar.
+            until ntfy-send ${lib.escapeShellArg instance.announcement} ${lib.escapeShellArg instance.announceTo} \
+              -H "Title: ironstar has another version" -H "Priority: low"; do
+              if [ "$SECONDS" -gt 310 ]; then
+                echo "ntfy did not take the notice"
+                exit 0
+              fi
+              sleep 5
+            done
+            printf %s "$build" >${versions}/announced
           '';
         };
 

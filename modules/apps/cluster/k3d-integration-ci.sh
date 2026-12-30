@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# CI integration driver for the local-k3d cluster, consumed by .github/workflows/test-cluster.yaml's `integration` job.
+# Integration test of the local-k3d cluster, run by hand with `just k3d integration-ci`.
 #
 # Env-var contract:
 #   Transitively required (consumed by k3d-bootstrap-secrets, the leaf):
@@ -13,12 +13,8 @@
 #   local-k3d-ci nixidy environment (see modules/nixidy.nix), not by an
 #   environment variable.
 #
-#   Caller mechanisms:
-#     - Local dev:      SOPS_AGE_KEY exported from the k3d-local identity
-#                       kept in the person's Bitwarden vault
-#     - GHA env:        job-level `env:` block populates SOPS_AGE_KEY from
-#                       repo secrets (.github/workflows/test-cluster.yaml),
-#                       where it is not set
+#   The caller exports SOPS_AGE_KEY from the k3d-local identity kept in the
+#   person's Bitwarden vault.
 #
 # NB: this file intentionally has no top-level `${SOPS_AGE_KEY:?…}`
 # enforcement; k3d-bootstrap-secrets.sh fails fast when the key is absent
