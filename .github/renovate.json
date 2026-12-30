@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "What Renovate raises in this repository, and what of it merges by itself once the checks have passed. Pull requests open at any hour; only the weekly ones wait for Saturday, in New York's time. One that waits for a person opens only while fewer than three requests are open; those that merge by themselves never wait for that.",
+  "description": "What Renovate raises in this repository, and what of it merges by itself once the checks have passed. Pull requests open at any hour; only the weekly ones wait for Saturday, in New York's time. There is no limit on how many are open at once.",
   "extends": ["config:recommended"],
   "timezone": "America/New_York",
   "rangeStrategy": "bump",
@@ -238,8 +238,7 @@
       "matchManagers": ["nix"],
       "matchDepNames": ["nixbot"],
       "groupName": null,
-      "automerge": false,
-      "prConcurrentLimit": 3
+      "automerge": false
     },
     {
       "description": "These run on our hosts with a key or a login, or decide what runs there: clan-core writes the secrets under the key of whoever deploys, gitea-mq merges into public mains, hermes-agent acts under logins, iets evaluates the hosts' configurations, niks3 signs what the cache serves, nix-grpc-store hands builds to the Nix daemon as one it trusts, sops-nix opens every secret, tincr holds the keys of the private network. They come from the newest commit, which no age protects, so a person reads them, in one pull request a week.",
@@ -255,8 +254,7 @@
         "tincr"
       ],
       "groupName": "flake inputs a person reads",
-      "automerge": false,
-      "prConcurrentLimit": 3
+      "automerge": false
     },
     {
       "description": "comin evaluates and activates every converging host, so a person reads its changes first.",
@@ -325,7 +323,6 @@
       "groupName": "playwright",
       "minimumReleaseAge": "3 days",
       "automerge": false,
-      "prConcurrentLimit": 3,
       "postUpgradeTasks": {
         "commands": [
           "nix flake lock",
@@ -350,7 +347,6 @@
       "automerge": false,
       "allowedVersions": "/\\./",
       "prHourlyLimit": 4,
-      "prConcurrentLimit": 3,
       "postUpgradeTasks": {
         "commands": ["nix run .#realize-pin -- {{{depName}}} {{{newVersion}}}"],
         "fileFilters": [
@@ -397,8 +393,7 @@
       "groupName": null,
       "schedule": ["at any time"],
       "minimumReleaseAgeBehaviour": "timestamp-required",
-      "automerge": true,
-      "prConcurrentLimit": 0
+      "automerge": true
     },
     {
       "description": "Pins held for approval on the dashboard, for the reasons the rules below give, come alone: one held update holds its whole group. A pin that cannot be realized goes on this list too, so that the weekly pull request goes on without it.",
@@ -445,8 +440,7 @@
     {
       "description": "Green updates merge by themselves (automerge above), but a person enqueues every update that writes bun.lock: the site's deploy and the package releases run from it on each push to main, with the Cloudflare and GitHub tokens. The playwright rule above holds its own.",
       "matchFileNames": ["bun.lock"],
-      "automerge": false,
-      "prConcurrentLimit": 3
+      "automerge": false
     },
     {
       "description": "For now nothing merges by itself, whatever the rules above say: a person puts green pull requests into the merge queue. Without this rule the ones above hold again.",

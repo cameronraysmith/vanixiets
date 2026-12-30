@@ -533,7 +533,7 @@ The allowlist admits the task through one anchored pattern, `^nix run \.#realize
 
 The other pin pull requests open at any hour, once the release is three days old.
 A run opens at most 4. Two limits hold that: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and the pin rule's `prHourlyLimit: 4`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
-A pull request that waits for a person opens only while fewer than three of Renovate's are open (`prConcurrentLimit: 3`); those that merge by themselves have no such limit, or three that wait would stop them all.
+Nothing limits how many are open at once (`prConcurrentLimit: 0`).
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.
 Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green; [Which updates merge by themselves](#which-updates-merge-by-themselves) says which then merge.
 The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by hourly runs (design D7 of the `automate-package-version-bumps` change).

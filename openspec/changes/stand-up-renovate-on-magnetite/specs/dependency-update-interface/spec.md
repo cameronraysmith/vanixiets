@@ -109,7 +109,7 @@ magnetite's evaluated Renovate settings SHALL admit exactly six anchored task co
 
 `.github/renovate.json` SHALL set `automerge` to true for the repository as a whole and to false for each update that waits for a person.
 While its last rule matches every package and sets `automerge` and `platformAutomerge` to false, every update waits for a person, whatever the other rules say.
-It SHALL set `prConcurrentLimit` to 3 for the updates that wait for a person and to 0, no limit, for all others. It SHALL set no `schedule` for the file as a whole, so that an update is proposed at the next hourly run, and `updateNotScheduled` false, so that a weekly pull request changes only on its day.
+It SHALL set `prConcurrentLimit` to 0, which is no limit. It SHALL set no `schedule` for the file as a whole, so that an update is proposed at the next hourly run, and `updateNotScheduled` false, so that a weekly pull request changes only on its day.
 Neither those rules nor the module's global settings SHALL name the merge queue's label `merge-queue` in `addLabels` or `labels`.
 
 #### Scenario: The updates that wait for a person are read

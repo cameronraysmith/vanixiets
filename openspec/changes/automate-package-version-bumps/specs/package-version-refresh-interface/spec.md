@@ -131,7 +131,7 @@ Later rules set `groupName` to null for the packages that merge by themselves an
 #### Scenario: The rule's branch, window and limits are read
 
 - **WHEN** `.github/renovate.json` is parsed and its first `custom.jsonata` rule selected
-- **THEN** it sets `branchTopic` and `commitMessageTopic` to the package name, so that a package proposed alone has the branch `renovate/<p>`; `groupName: "programs a person raises"`, which makes the weekly pull request; `schedule: ["* * * * 6"]`; and `prHourlyLimit: 4` and `prConcurrentLimit: 3`; the file as a whole sets `updateNotScheduled: false` and `timezone: "America/New_York"`; and `checks.renovate-config` passes
+- **THEN** it sets `branchTopic` and `commitMessageTopic` to the package name, so that a package proposed alone has the branch `renovate/<p>`; `groupName: "programs a person raises"`, which makes the weekly pull request; `schedule: ["* * * * 6"]`; and `prHourlyLimit: 4`; the file as a whole sets `prConcurrentLimit: 0`, `updateNotScheduled: false` and `timezone: "America/New_York"`; and `checks.renovate-config` passes
 
 #### Scenario: The rule's task is read
 
