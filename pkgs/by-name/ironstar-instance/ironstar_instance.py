@@ -179,7 +179,7 @@ def bring(instance, command, state, versions, before):
     new = versions / "kept.unfinished"
     remove(new)
     new.mkdir(mode=0o700)
-    take(state / DATABASE, new, None)
+    take(state / DATABASE, new, None, None)
     form = form_of(new / DATABASE)
 
     # The form that the data had, or got, when a build had them.
@@ -303,13 +303,22 @@ def as_server(user):
         os.setgroups(groups)
 
 
-def take(source, target, user):
+def take(source, target, user, reader):
     """Copy a database with the journal beside it, bring both into one file, and read it through.
 
     By bytes: SQLite would write beside the source, which can lie where nobody writes.
+    `reader` opens the source: the server's user, or None for whoever calls this.
     """
     pairs = [(source, DATABASE), (source.with_name(f"{source.name}-wal"), JOURNAL)]
-    opened = [(name, file.open("rb")) for file, name in pairs if file.exists()]
+    opened = []
+    with as_server(reader) if reader else contextlib.nullcontext():
+        for file, name in pairs:
+            # Opened, not asked for first: `exists` says no of what the reader may not see.
+            try:
+                opened.append((name, file.open("rb")))
+            except FileNotFoundError:
+                if name == DATABASE:
+                    raise
     with as_server(user):
         for name, old in opened:
             place = os.open(target / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -327,11 +336,11 @@ def as_user(user):
     return {"user": user.pw_uid, "group": user.pw_gid, "extra_groups": []} if os.geteuid() == 0 else {}
 
 
-def take_tables(source, target, user):
-    """Read by root, because the copy can lie where only root reads, and written by the server's user."""
+def take_tables(source, target, user, reader):
+    """Read by `reader`, as in `take`, and written by the server's user."""
     with as_server(user):
         target.mkdir(mode=0o700)
-    with subprocess.Popen(["tar", "-C", source, "-c", "."], stdout=subprocess.PIPE) as reading:
+    with subprocess.Popen(["tar", "-C", source, "-c", "."], stdout=subprocess.PIPE, **(as_user(reader) if reader else {})) as reading:
         subprocess.run(["tar", "-C", target, "-x"], stdin=reading.stdout, check=True, **as_user(user))
     if reading.returncode != 0:
         raise subprocess.CalledProcessError(reading.returncode, reading.args)
@@ -364,6 +373,10 @@ def restore(instance, file):
     tables = source.parent / TABLES
     with_tables = (tables / LIST).is_dir()
     names = (DATABASE, JOURNAL, TABLES) if with_tables else (DATABASE, JOURNAL)
+    # Root reads a copy that lies where only root may look. In the server's own
+    # directory the server could have put a link to such a file in its place.
+    own = any(place.is_relative_to(state) for place in (pathlib.Path(os.path.abspath(source)), source.resolve()))
+    reader = user if own else None
 
     # The directories may be gone, and the server does not start without them.
     subprocess.run(["systemd-tmpfiles", "--create", f"--prefix={state}"], check=True)
@@ -371,10 +384,10 @@ def restore(instance, file):
         remove(staged)
         staged.mkdir(mode=0o700)
     try:
-        events = take(source, staged, user)
+        events = take(source, staged, user, reader)
         if with_tables:
-            take_tables(tables, staged / TABLES, user)
-    except (sqlite3.Error, subprocess.CalledProcessError) as error:
+            take_tables(tables, staged / TABLES, user, reader)
+    except (OSError, sqlite3.Error, subprocess.CalledProcessError) as error:
         with as_server(user):
             remove(staged)
         sys.exit(f"{file} is no whole copy of ironstar's database and tables, and nothing was changed: {error}")

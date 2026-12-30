@@ -467,6 +467,17 @@
                 return "/root/copies/newer.db"
 
 
+            def with_a_link_of_its_own(copy: str) -> str:
+                """A copy in the server's own directory, where the server has put a link to a file of root's."""
+                server.succeed(
+                    f"install -d -o ${unit} -g ${unit} {STATE}/planted",
+                    f"install -o ${unit} -g ${unit} {copy} {STATE}/planted/ironstar.db",
+                    "install -m 600 /dev/null /root/of-root",
+                    f"ln -s /root/of-root {STATE}/planted/ironstar.db-wal",
+                )
+                return f"{STATE}/planted/ironstar.db"
+
+
             def database() -> str:
                 return f"{STATE}/ironstar.db"
 

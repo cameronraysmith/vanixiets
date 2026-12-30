@@ -243,7 +243,11 @@
           neitherPackageNorLink = case 1 { package = null; };
           linkWithRealData = case 1 (followed // { madeUpData = false; });
           onlyLink = case 0 followed;
-          announcedRelease = case 0 { announceTo = "fleet-releases"; };
+          announcedRelease = case 0 {
+            announceTo = "fleet-releases";
+            reachesOnly = "192.0.2.1";
+          };
+          announcedInTheOpen = case 1 { announceTo = "fleet-releases"; };
           announcedLink = case 1 (followed // { announceTo = "fleet-releases"; });
           deletedRule = case 1 followed // {
             flushes = true;

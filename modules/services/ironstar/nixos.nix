@@ -303,6 +303,10 @@ let
             message = "vanixiets.ironstar: `announceTo` needs `package`: a build behind a link comes without a release.";
           }
           {
+            assertion = lib.all (instance: instance.reachesOnly != null) (lib.attrValues announced);
+            message = "vanixiets.ironstar: `announceTo` needs `reachesOnly`, which hides the token for the notices from the server.";
+          }
+          {
             assertion = lib.all (
               instance: instance.followsLink == null || (instance.madeUpData && instance.reachesOnly != null)
             ) instances;
