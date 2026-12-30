@@ -456,7 +456,7 @@ A person enqueues these:
 |--------|-----|
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
 | The `nixbot` flake input | nixbot builds everything here and holds the keys that publish; its source diff is read before it is enqueued |
-| The flake inputs `gitea-mq`, `hermes-agent`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, in one pull request a week, in the night to Saturday | They run on our hosts with a key or a login, and come from the newest commit |
+| The flake inputs `clan-core`, `gitea-mq`, `hermes-agent`, `iets`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, in one pull request a week, in the night to Saturday | They run with a key or a login, or decide what our hosts run, and come from the newest commit |
 | [Pinned packages](#package-pins), in one pull request a week, in the night to Saturday | They run as a service, sign, are given a login, or nobody has said yet that they don't; a person reads what changed |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
 

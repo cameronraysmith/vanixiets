@@ -243,9 +243,18 @@
       "prConcurrentLimit": 3
     },
     {
-      "description": "These run on our hosts with a key or a login: gitea-mq merges into public mains, hermes-agent acts under logins, niks3 signs what the cache serves, nix-grpc-store hands builds to the Nix daemon as one it trusts, sops-nix opens every secret, tincr holds the keys of the private network. They come from the newest commit, which no age protects, so a person reads them, in one pull request a week.",
+      "description": "These run on our hosts with a key or a login, or decide what runs there: clan-core writes the secrets under the key of whoever deploys, gitea-mq merges into public mains, hermes-agent acts under logins, iets evaluates the hosts' configurations, niks3 signs what the cache serves, nix-grpc-store hands builds to the Nix daemon as one it trusts, sops-nix opens every secret, tincr holds the keys of the private network. They come from the newest commit, which no age protects, so a person reads them, in one pull request a week.",
       "matchManagers": ["nix"],
-      "matchDepNames": ["gitea-mq", "hermes-agent", "niks3", "nix-grpc-store", "sops-nix", "tincr"],
+      "matchDepNames": [
+        "clan-core",
+        "gitea-mq",
+        "hermes-agent",
+        "iets",
+        "niks3",
+        "nix-grpc-store",
+        "sops-nix",
+        "tincr"
+      ],
       "groupName": "flake inputs a person reads",
       "automerge": false,
       "prConcurrentLimit": 3
