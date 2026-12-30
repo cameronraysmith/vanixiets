@@ -123,6 +123,7 @@ in
                 ];
                 # As on the real host, where `lo` carries the resolver too.
                 networking.useNetworkd = true;
+                system.switch.enable = true;
                 # As modules/machines/nixos/cinnabar/caddy.nix sets them.
                 boot.kernel.sysctl = {
                   "net.ipv4.ip_nonlocal_bind" = 1;
@@ -386,6 +387,30 @@ in
                 phone.wait_until_succeeds(
                     f"curl -sf --max-time 5 --cacert /tmp/root.crt https://ntfy.{zones[0]}/", timeout=120
                 )
+
+            with subtest("headscale can be closed by hand, against a release too"):
+                switch = "/run/current-system/bin/switch-to-configuration test"
+                answers = f"nc -z -w 3 {server} 443"
+                dropin = "/run/systemd/system/headscale.service.d"
+                # The commands of the runbook, development/operations/tailnet.md.
+                close = (
+                    f"mkdir -p {dropin}",
+                    f"printf '[Unit]\\nConditionPathExists=/run/headscale-may-run\\n' > {dropin}/closed.conf",
+                    "systemctl daemon-reload",
+                    "systemctl stop headscale.service",
+                )
+                cinnabar.succeed("systemctl stop headscale.service")
+                phone.fail(answers)
+                cinnabar.succeed(switch)
+                phone.wait_until_succeeds(answers, timeout=30)
+                cinnabar.succeed(*close)
+                cinnabar.succeed("systemctl start headscale.service", switch)
+                cinnabar.fail("systemctl is-active headscale.service")
+                phone.fail(answers)
+                assert site(pyrite, "ntfy", mesh) == "ntfy"
+                cinnabar.succeed(f"rm {dropin}/closed.conf", "systemctl daemon-reload", "systemctl start headscale.service")
+                phone.wait_until_succeeds(answers, timeout=30)
+                assert members() == everyone, members()
 
             with subtest("a policy that allows everything opens nothing on a host"):
                 unit = cinnabar.succeed("systemctl show -P ExecStart headscale.service")

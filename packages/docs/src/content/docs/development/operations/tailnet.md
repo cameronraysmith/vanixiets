@@ -15,11 +15,33 @@ On cinnabar:
 systemctl stop headscale.service
 ```
 
-Nothing of the fleet then answers on TCP 443 and UDP 3478 of cinnabar's public address.
+TCP 443 and UDP 3478 of cinnabar's public address are then closed.
 The mesh and every service on it go on as before.
 Members that already have a direct path to each other keep it; nobody can join, and the relay is gone.
 `systemctl start headscale.service` opens it again, with the same members.
-A release or a reboot starts it too, so to keep it closed, mask it with `systemctl mask --runtime --now headscale.service`, and again after a reboot.
+
+A release starts it again.
+To keep it closed until the next reboot, give it a condition that is not met:
+
+```bash
+mkdir -p /run/systemd/system/headscale.service.d
+printf '[Unit]\nConditionPathExists=/run/headscale-may-run\n' > /run/systemd/system/headscale.service.d/closed.conf
+systemctl daemon-reload
+systemctl stop headscale.service
+```
+
+`systemctl start headscale.service` must now leave it inactive; check that with `systemctl is-active headscale.service`.
+Do not use `systemctl mask --runtime` here: NixOS keeps the unit in `/etc`, which goes before `/run`, so the mask has no effect.
+
+The daily check of the certificate fails while headscale is closed, and cinnabar posts that.
+
+To open it again:
+
+```bash
+rm /run/systemd/system/headscale.service.d/closed.conf
+systemctl daemon-reload
+systemctl start headscale.service
+```
 
 To take one host off the tailnet, stop its client:
 

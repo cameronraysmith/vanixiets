@@ -523,9 +523,10 @@ It establishes that:
 - a phone opens ntfy and Matrix by both names, directly and through the relay, and no other site or port of cinnabar;
 - the same names open over the mesh;
 - members stay members when headscale restarts and when cinnabar reboots, and what stood on cinnabar's loopback interface is still there;
+- the runbook's commands close headscale, and neither a start nor a release opens it again;
 - a policy that allows everything does not open a host, with iptables on cinnabar and nftables on pyrite;
 - the daily certificate check tells an untrusted, a trusted and an expiring certificate apart.
 
 It does not establish anything about Let's Encrypt, the public DNS record, a path through NAT, macOS and its `ShieldsUp`, a real phone, or tincr beside it.
-Its script ran 132.33 s on Pyrite on 2026-12-30.
+Its script ran 141.79 s on Pyrite on 2026-12-30.
 Run it before merging a change to `clan/services/headscale/`, and before a release that brings a new headscale or tailscale.
