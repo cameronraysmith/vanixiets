@@ -19,6 +19,9 @@
 #
 # addressesUnique covers every registry member, so two names that derive the
 # same address, or an addressOf that ignores the name, fail here.
+#
+# mesh.nix is imported without `config`: its instance name must not follow the
+# fleet's label or domain, and reading either would fail here.
 { config, ... }:
 {
   perSystem =
@@ -34,13 +37,7 @@
         testFile = pkgs.writeText "mesh.tests.nix" ''
           let
             lib = import ${pkgs.path}/lib;
-            inherit
-              ((import ${./mesh.nix} {
-                config.flake.lib.fleet.label = "vanixiets";
-              }).flake.lib
-              )
-              mesh
-              ;
+            inherit ((import ${./mesh.nix} { }).flake.lib) mesh;
 
             hash = builtins.hashString "sha256" "pixel7";
             hookAddress = "fd09:836d:82f8:3d7d:''${builtins.substring 0 4 hash}:''${builtins.substring 4 4 hash}:''${builtins.substring 8 4 hash}:''${builtins.substring 12 4 hash}";

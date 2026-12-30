@@ -1,6 +1,5 @@
 # vmTests.x86_64-linux.caddy-root-from-vars: a caddy whose storage is empty
-# serves ntfy under both its names, ntfy.zt (until ZeroTier's retirement) and
-# ntfy.<fleet domain>, under the root flake.modules.nixos.caddy-local-root
+# serves ntfy.<fleet domain> under the root flake.modules.nixos.caddy-local-root
 # configures, and writes no root of its own. The control node "minting" is the
 # same caddy without the module: it mints a root where the restored node's
 # storage is probed for one, so the same client refuses it. The values
@@ -9,11 +8,7 @@
 { config, lib, ... }:
 let
   module = config.flake.modules.nixos.caddy-local-root;
-  # "ntfy.zt" goes with ZeroTier's retirement.
-  names = [
-    "ntfy.zt"
-    "ntfy.${config.flake.lib.fleet.domain}"
-  ];
+  names = [ "ntfy.${config.flake.lib.fleet.domain}" ];
 in
 {
   perSystem =

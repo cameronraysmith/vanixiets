@@ -1119,7 +1119,7 @@ in
             after = [
               "greptimedb.service"
               "greptimedb-schema.service"
-              "zerotierone.service"
+              "tincr-${flakeLib.mesh.instance}.service"
             ];
             # A switch would otherwise stop the run in progress and so fail
             # it. The timer's next run has the new unit.
@@ -1235,7 +1235,7 @@ in
             after = [
               "ntfy-sh.service"
               "caddy.service"
-              "zerotierone.service"
+              "tincr-${flakeLib.mesh.instance}.service"
             ];
             # As the evaluator's: a switch lets the run in progress end.
             restartIfChanged = false;

@@ -28,12 +28,15 @@
 
           book = "public-sites-bucket";
           updater = "flake-updater-app";
+          docs = "infra-docs-worker";
+          docsAccount = "infra-docs-account";
           generators = lib.filterAttrs (
             name: _:
             lib.hasPrefix "projection-" name
             || lib.elem name [
               book
               updater
+              docs
             ]
           ) config.vanixiets.secrets;
           # A generator's dependencies before it.
@@ -70,6 +73,8 @@
             echo "$id" >typed/access-key-id
             printf '%s' "$secret" >typed/secret-access-key
             openssl genrsa -traditional -out typed/private-key 2048
+            token=cfat_$(printf 'token' | sha256sum | cut -c1-48)
+            echo "$token" >typed/token
             ${lib.concatMapStrings (name: ''
               mkdir -p "$in/${name}"
               (
@@ -93,6 +98,8 @@
                   ++ [
                     book
                     updater
+                    docs
+                    docsAccount
                   ]
                 )
               )
@@ -122,6 +129,25 @@
             echo "not a key" >typed/private-key
             if (out=$(mktemp -d); ${generators.${updater}.script}) 2>/dev/null; then
               echo "${updater} takes what is no private key"
+              exit 1
+            fi
+            jq -e --arg token "$token" '
+              ."${docs}" == { condition: "isDefaultBranch", data: { value: $token } }
+              and ."${docsAccount}".condition == "isDefaultBranch"
+              and (."${docsAccount}".data.value | test("^[0-9a-f]{32}$"))
+            ' joined.json >/dev/null || {
+              echo "${docs} is not what was typed, or the account is missing"
+              exit 1
+            }
+            # A user's token, which reaches whatever its user does, is refused, and
+            # the refusal does not show it.
+            echo "cfut_''${token#cfat_}" >typed/token
+            if (out=$(mktemp -d); ${generators.${docs}.script}) 2>refusal; then
+              echo "${docs} takes what is no token of an account"
+              exit 1
+            fi
+            if grep -qF "''${token#cfat_}" refusal; then
+              echo "${docs} shows what it refuses"
               exit 1
             fi
             # The two values swapped, which is the mistake a page with both invites.

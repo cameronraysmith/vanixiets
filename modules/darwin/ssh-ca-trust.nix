@@ -33,14 +33,7 @@
         lib.mkIf config.vanixiets.secrets.openssh-ca.files."id_ed25519.pub".exists
           {
             certAuthority = true;
-            # `*.zt` goes with ZeroTier's retirement, as in sshd's
-            # searchDomains (clan/inventory/services/sshd.nix).
-            extraHostNames = map (domain: "*.${domain}") (
-              lib.unique [
-                config.clan.core.settings.domain
-                "zt"
-              ]
-            );
+            extraHostNames = [ "*.${config.clan.core.settings.domain}" ];
             publicKey = config.vanixiets.secrets.openssh-ca.files."id_ed25519.pub".value;
           };
     };

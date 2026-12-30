@@ -39,7 +39,7 @@ in
           listen-http = "[::1]:2586";
           base-url = "https://ntfy.${domain}";
 
-          # A week, so a phone off ZeroTier for days still receives fleet
+          # A week, so a phone off the mesh for days still receives fleet
           # alerts; nixpkgs' default cache-file already keeps them on disk
           # under the state directory across restarts.
           cache-duration = "168h";
@@ -48,7 +48,7 @@ in
           # reverse_proxy sets X-Forwarded-For to the client's address
           # (caddy v2.11.7 reverseproxy.go:929-994) and connects from ::1;
           # ntfy takes the right-most untrusted address of that header
-          # (ntfy 2.28.0 server/util.go:86-141). ZeroTier members share one
+          # (ntfy 2.28.0 server/util.go:86-141). Mesh members share one
           # /64, so visitors are keyed by the full address. No host is
           # exempt from rate limits.
           behind-proxy = true;

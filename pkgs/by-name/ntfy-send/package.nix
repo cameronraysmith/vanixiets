@@ -5,15 +5,14 @@
 #
 # NTFY_URL, which the preamble exports, is ntfy's base URL, the fleet's tincr
 # name ntfy.vanixiets.internal on every platform; passthru.ntfyUrl carries it
-# to checks and tests. A Mac must not use ntfy.zt, because ZeroTier's interface
-# on a Mac is an Ethernet-like feth. macOS Local Network privacy therefore
-# refuses a connection to it from a store binary whose responsible program
-# holds no Local Network grant, an agent session under herdr for one. macOS
-# tracks a grant by code signature, which for a store binary is ad hoc and
-# changes with the binary. tincr's utun is a tunnel interface, which that
-# privacy does not govern (Apple TN3179, "Local network operations").
+# to checks and tests. On a Mac it must be a name on tincr's utun, a tunnel
+# interface: macOS Local Network privacy (Apple TN3179, "Local network
+# operations") refuses a connection into a local network from a store binary
+# whose responsible program holds no grant, an agent session under herdr for
+# one, and tracks a grant by code signature, which for a store binary is ad hoc
+# and changes with the binary.
 # checks.x86_64-linux.ntfy-tls-verification fails on a darwin sender whose
-# ntfy-send names ntfy.zt.
+# ntfy-send names another host.
 #
 # The preamble also exports NTFY_CURL_BIN=curl, the curl from runtimeInputs on
 # every platform, and NTFY_CACERT, the store copy of caddy's root. That root is

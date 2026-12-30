@@ -14,11 +14,10 @@
 # The rules, first match by platform, each from a measurement of
 # `nix-eval-jobs --force-recurse` over checks at nixbot's arguments, as the
 # evaluating cgroup's memory.peak (modules/lib/README.md, Evaluators):
-# - nixos, at least 30 GiB: 5 workers x 3072 MiB, nixbot's own bound.
-#   magnetite (32 GiB), 2026-11-23: checks.x86_64-linux 41-43 s against
-#   stock's 121-131 s, both systems 69 s against 198 s. A user evaluation
-#   there is held at user.slice's 10 GiB MemoryHigh, and nixbot's unit,
-#   unthrottled, peaks at 68-72 % of its 20 GiB (modules/nixos/nixbot.nix).
+# - nixos, at least 30 GiB: 3 workers x 3072 MiB, nixbot's own bound. nixbot
+#   builds while it evaluates, so what the workers hold is missing for the
+#   builds (modules/nixos/nixbot.nix). A user evaluation there is held at
+#   user.slice's 10 GiB MemoryHigh.
 # - nixos, at least 15 GiB: 1 worker x 2048 MiB. pyrite (16 GiB, 4 cores,
 #   a desktop, QEMU and container tests), 2026-11-23, checks.x86_64-linux:
 #   iets 140 s and 3.2 GiB at 1 x 2048, 85-94 s and 5.1-5.5 GiB at 2 x
@@ -52,7 +51,7 @@ let
     nixos = [
       {
         minGiB = 30;
-        workers = 5;
+        workers = 3;
         maxMemorySize = 3072;
       }
       {

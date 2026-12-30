@@ -57,6 +57,10 @@
         };
         vm-test-evaluates-greptimedb-oom-order.class = "small";
         vm-test-evaluates-greptimedb-pipeline.class = "small";
+        vm-test-evaluates-headscale = {
+          class = "small";
+          measured = false;
+        };
         vm-test-evaluates-host-sampler.class = "small";
         vm-test-evaluates-kanidm-backup-restore = {
           class = "medium";

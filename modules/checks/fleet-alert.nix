@@ -3030,6 +3030,11 @@
           holding = 14400;
           laptop = false;
         };
+        stibnite = {
+          attr = "checks.aarch64-darwin.darwin-stibnite";
+          holding = 86400;
+          laptop = true;
+        };
       };
       convergenceFindings =
         convergence: expr:

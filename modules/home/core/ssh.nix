@@ -1,7 +1,7 @@
-# SSH client configuration with platform-aware defaults and zerotier network
+# SSH client configuration with platform-aware defaults and the fleet's hosts
 # Integrates:
 # - includes (colima, augment, orbstack, custom_config)
-# - zerotier network hosts
+# - the fleet's hosts on the mesh
 # - security key handling (FIDO/U2F)
 { config, lib, ... }:
 let
@@ -33,31 +33,20 @@ let
     };
   };
 
-  # One block per login under a host name: HostName is the member's address
-  # on that network, and hosts whose keys are pinned in known_hosts
+  # One block per login under the member's canonical name: HostName is its mesh
+  # address, and hosts whose keys are pinned in known_hosts
   # (modules/system/ssh-known-hosts.nix; not the phone) look the key up under
   # that name.
-  blocksNamed =
-    hostName: address: members:
-    lib.mapAttrs' (
-      name: login:
-      lib.nameValuePair (hostName name) (
-        {
-          HostName = address hosts.${name};
-        }
-        // login
-        // lib.optionalAttrs (hosts.${name}.class != "android") { HostKeyAlias = hostName name; }
-      )
-    ) members;
-
-  # ZeroTier blocks, `<name>.zt`, for the hosts that are ZeroTier members,
-  # until ZeroTier is retired.
-  ztBlocks = blocksNamed (name: "${name}.zt") (host: host.zerotier.address) (
-    lib.filterAttrs (name: _: hosts.${name}.zerotier != null) logins
-  );
-
-  # Mesh blocks under each member's canonical name.
-  meshBlocks = blocksNamed (name: hosts.${name}.fqdn) (host: host.address) logins;
+  meshBlocks = lib.mapAttrs' (
+    name: login:
+    lib.nameValuePair hosts.${name}.fqdn (
+      {
+        HostName = hosts.${name}.address;
+      }
+      // login
+      // lib.optionalAttrs (hosts.${name}.class != "android") { HostKeyAlias = hosts.${name}.fqdn; }
+    )
+  ) logins;
 
   # Key exchange names OpenSSH 9.9 introduced.
   pqKex = [
@@ -176,18 +165,8 @@ in
           };
 
         }
-        // ztBlocks
         // meshBlocks
         // {
-          # Wildcard for all zerotier hosts
-          "*.zt" = {
-            # Enable compression for zerotier (encrypted tunnel over encrypted tunnel)
-            Compression = true;
-            # Keepalive for NAT traversal
-            ServerAliveInterval = 60;
-            ServerAliveCountMax = 3;
-          };
-
           # ====================
           # Global Defaults (always rendered last)
           # ====================
@@ -200,7 +179,7 @@ in
 
             # security defaults
             ForwardAgent = false; # override per-host as needed
-            Compression = false; # override for zerotier hosts
+            Compression = false;
             HashKnownHosts = false;
             UserKnownHostsFile = "~/.ssh/known_hosts";
 

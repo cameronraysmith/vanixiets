@@ -93,7 +93,6 @@ in
         ssh-known-hosts
         workstation-ca-trust
         tern-remote
-        zt-dns
       ]);
 
       services.shared-reference-tree = {

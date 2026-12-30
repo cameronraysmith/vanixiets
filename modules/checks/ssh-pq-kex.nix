@@ -12,7 +12,7 @@
       hybrids = "^mlkem768x25519-sha256,sntrup761x25519-sha512";
       block = kex: { data.KexAlgorithms = kex; };
       plain = {
-        "*.zt" = {
+        "*.example" = {
           data.Compression = true;
         };
       };
@@ -46,7 +46,7 @@
         olderNamesOnOld = {
           settings = {
             "*" = block "^sntrup761x25519-sha512@openssh.com";
-            "*.zt" = block "-mlkem768x25519-sha256";
+            "*.example" = block "-mlkem768x25519-sha256";
           };
           version = "9.8p1";
           problems = 0;

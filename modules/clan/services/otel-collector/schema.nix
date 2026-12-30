@@ -25,7 +25,6 @@
       "nginx.service"
       "greptimedb.service"
       "opentelemetry-collector.service"
-      "zerotierone.service"
       "omnigent-host-*.service"
       "omnigraph-server.service"
       "otel-envelope.service"
@@ -189,7 +188,6 @@
       "omnigraph-server.service"
       "tor.service"
       "tincr-*.service"
-      "zerotierone.service"
       "systemd-journald.service"
       # The nightly PostgreSQL backup (back-up-postgresql-off-host design
       # D10): the job and the dumps it starts.

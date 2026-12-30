@@ -15,13 +15,16 @@
 # under its own state directory; this host runs no PostgreSQL.
 { config, ... }:
 let
-  inherit (config.flake.lib) fleet matrixServerName tuwunelServerNameGuard;
+  inherit (config.flake.lib) matrixServerName tuwunelServerNameGuard;
   guardModule = config.flake.modules.nixos.tuwunel-server-name-guard;
 in
 {
   # The homeserver's server name, the suffix of every Matrix ID it issues;
-  # hermes-agent reads it for its user ID and allowlist.
-  flake.lib.matrixServerName = "matrix.${fleet.domain}";
+  # hermes-agent reads it for its user ID and allowlist. It is part of every
+  # account and message, so it is a constant and does not follow the fleet's
+  # domain: with another name the guard below retires the database and the chat
+  # starts empty.
+  flake.lib.matrixServerName = "matrix.vanixiets.internal";
 
   flake.lib.tuwunelServerNameGuard =
     pkgs:

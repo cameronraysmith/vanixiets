@@ -35,7 +35,6 @@ let
   inherit (config.flake.lib)
     hosts
     mesh
-    ztRecords
     vars
     accountOf
     ;
@@ -151,30 +150,14 @@ let
       lib.optional (lib.elem (keyMaterial s.key) (map keyMaterial elsewhere)) "${s.name}'s steering key ${label} is also a session, login, signing or other steering key"
     ) steering;
 
-  # Address ranges a request may come from (the tincr mesh and, until
-  # ZeroTier is retired, ZeroTier's /64 and IPv4 /24), and the addresses the
-  # deployer reaches targets from.
-  zerotierNetwork = lib.concatStringsSep ":" (
-    lib.take 4 (lib.splitString ":" hosts.${deployerHost}.zerotier.address)
-  );
-  deployerZtV4 = lib.findFirst (
-    r: r.name == "${deployerHost}.zt" && lib.hasInfix "." r.address
-  ) null ztRecords;
-  zerotierV4Network =
-    lib.concatStringsSep "." (lib.take 3 (lib.splitString "." deployerZtV4.address)) + ".0/24";
-  requestSources = [
-    (mesh.prefixOf mesh.instance)
-    "${zerotierNetwork}::/64"
-    zerotierV4Network
-  ];
-  deployerAddresses = lib.unique (
-    [ hosts.${deployerHost}.address ]
-    ++ map (r: r.address) (lib.filter (r: r.name == "${deployerHost}.zt") ztRecords)
-  );
+  # Address ranges a request may come from, and the addresses the deployer
+  # reaches targets from.
+  requestSources = [ (mesh.prefixOf mesh.instance) ];
+  deployerAddresses = [ hosts.${deployerHost}.address ];
 
   # The authorized_keys line a target's deploy account carries for one of the
   # deployer's keys. On the deployer host itself the deployer reaches
-  # `<host>.zt` over loopback (the host maps its own name to 127.0.0.2), so
+  # its own name over loopback (the host maps that to 127.0.0.2), so
   # that line also admits loopback; every other target admits only the
   # deployer's addresses.
   loopbackAddresses = [

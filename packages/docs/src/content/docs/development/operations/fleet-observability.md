@@ -238,7 +238,6 @@ A lint behaviour or a configuration key that changed with the release fails `per
 
 Alerts and failure notices go to the ntfy topic `fleet-alerts` at `https://ntfy.vanixiets.internal/fleet-alerts`.
 `ntfy.vanixiets.internal` resolves through either mesh name service, cinnabar's and magnetite's dnsmasq, and from the hosts file of every NixOS and darwin member, and listens on cinnabar's mesh address, so a subscriber there must be a tincr member.
-Until ZeroTier's retirement, cinnabar also serves ntfy at `ntfy.zt` on its ZeroTier addresses, and the certificate names both, so a ZeroTier member subscribes at `https://ntfy.zt/fleet-alerts`.
 caddy serves it with a certificate from its internal CA, so a subscriber must also trust caddy's root certificate.
 The root certificate is the public value of cinnabar's clan vars `caddy-root-ca`, committed at `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` (`CN=Caddy Local Authority - 2026 ECC Root`, SHA-256 fingerprint `7E:78:F6:7C:83:BD:DC:81:51:FF:EB:8F:82:1A:68:5D:02:89:9F:93:27:33:7F:9B:F2:41:9B:F9:3B:AA:2E:82`); caddy loads it from the deployed vars (see "caddy's root"), and the copy caddy stored before it did so is `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`.
 Before installing it anywhere, check that the committed file is still the one caddy holds:
@@ -260,8 +259,7 @@ sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keyc
 Then open `https://ntfy.vanixiets.internal/fleet-alerts` in a browser, allow notifications, and keep the tab open.
 The server configures no web push, so a browser shows notifications only while the page is open.
 
-On Android, the phone reaches ntfy over ZeroTier until it is enrolled in tincr: join the ZeroTier network in the ZeroTier app and use the server `https://ntfy.zt` below.
-Once the phone is enrolled through tincapp (task 4.2 and 4.4 of the `migrate-mesh-to-tincr` OpenSpec change), use `https://ntfy.vanixiets.internal` instead; tincapp hands the phone both mesh name servers from its rendered `network.conf`, and Android runs one VPN at a time, so with tincapp connected the phone has no `.zt` names.
+On Android, the phone reaches ntfy once it is a tincr member through tincapp, at the server `https://ntfy.vanixiets.internal`; tincapp hands the phone both mesh name servers from its rendered `network.conf`.
 Copy `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` to the phone as `caddy-root-ca.crt`, and install it as a CA certificate under Settings, in Encryption & credentials → Install a certificate → CA certificate; the menus above that entry differ between Android versions.
 
 Firefox for Android ignores CA certificates that a person installed until its own setting allows them.
@@ -294,7 +292,7 @@ ntfy keeps each topic's messages on disk for a week, so they survive ntfy restar
 
 ## caddy's root
 
-caddy's local authority on cinnabar signs `ntfy.vanixiets.internal`'s certificate, which also names `ntfy.zt` until ZeroTier's retirement, under a root that is cinnabar's clan vars `caddy-root-ca`.
+caddy's local authority on cinnabar signs `ntfy.vanixiets.internal`'s certificate under a root that is cinnabar's clan vars `caddy-root-ca`.
 Its `root.crt` is public, committed at `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value`, and its `root.key` is secret, deployed to `/run/secrets/vars/per-machine/cinnabar/caddy-root-ca/root.key` with owner `caddy` and mode `0400`.
 caddy loads both through its `pki` global option, set by `modules/nixos/caddy-local-root.nix`, and cinnabar's build-time check `caddy-root-from-vars` fails if caddy's adapted configuration names other files or if the root's fingerprint differs from the one recorded in `modules/machines/nixos/cinnabar/caddy-root-ca.nix`.
 Every client reads the same file: `ntfy-send` carries it in its closure as a store path, and `services.fleet-services-trust` installs it into a darwin host's System keychain.
@@ -808,7 +806,7 @@ nix eval --json .#lib.observabilityHosts --apply 'builtins.mapAttrs (_: h: { inh
 ```
 
 A collecting host other than magnetite exports to magnetite's ingress with its own certificate from the per-machine generator `otel-cert`, signed by the shared generator `otel-ca`.
-magnetite's `otel-cert` is also the ingress's server certificate, with magnetite's tincr address and `magnetite.vanixiets.internal` as its names, and its ZeroTier address and `magnetite.zt` beside them until ZeroTier's retirement.
+magnetite's `otel-cert` is also the ingress's server certificate, with magnetite's tincr address and `magnetite.vanixiets.internal` as its names.
 `otel-ca`'s `ca.key` is never deployed; it signs a certificate only when `clan vars` generates one on the workstation.
 Every host trusts `otel-ca`'s `ca.crt`, which reaches the collector as a store path, so a deploy carrying a new CA restarts the collector.
 
@@ -871,15 +869,15 @@ After magnetite's deploy, check on each agent that `curl -s http://127.0.0.1:888
 
 - Any holder of a certificate from `otel-ca` can write series under any host name: the ingress checks that the certificate is signed by `otel-ca`, not that the `host.name` it sends matches the certificate's name.
   A lost or stolen laptop's key, pyrite's or stibnite's, therefore stays valid until `otel-ca` is rotated, and the rotation above covers stibnite.
-- The meshes carry the packets and authenticate nothing here: membership of either tincr or ZeroTier reaches port 4318 on magnetite, and only a certificate gets past the handshake.
+- The mesh carries the packets and authenticates nothing here: any tincr member reaches port 4318 on magnetite, and only a certificate gets past the handshake.
 - Nothing here proves that a series reached the store end to end: each host's `otel-envelope` judges its own collector's queues and loss counters, and `RuleSignalMissing <host>` reports an always-on host's silence, but no check compares what an agent sent with what the store holds.
 - The `alerter` token is on every collecting host, stibnite included, so a compromised stibnite, like a compromised pyrite, can post to any `fleet-*` topic; an anonymous post to a `fleet-*` topic is refused with 403, as one from stibnite was on 2026-11-05.
 - `ntfy-send` verifies `ntfy.vanixiets.internal` against caddy's root with the store curl on Linux and darwin alike, and the permission hooks post through it, so a server answering for `ntfy.vanixiets.internal` on the mesh without a chain to that root receives neither the token nor the message; whoever holds the root's key can still pass, which "caddy's root" states.
 
 ## The ingress and its refusal
 
-magnetite's collector receives the other agents' exports on two receivers with the same TLS: `otlp/mesh-tincr` at `https://[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318`, its tincr address, named `magnetite.vanixiets.internal`, which the agents use, and `otlp/mesh` at `https://[fddb:4344:343b:14b9:399:930f:39db:40d2]:4318`, its ZeroTier address, which stays until ZeroTier's retirement.
-TCP 4318 is open on the mesh interfaces only, `zt+` and `tinc-vanixiets`.
+magnetite's collector receives the other agents' exports on the receiver `otlp/mesh` at `https://[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318`, its tincr address, named `magnetite.vanixiets.internal`.
+TCP 4318 is open on the mesh interface only, `tinc-vanixiets`.
 It speaks HTTP over TLS 1.3 only and requires a client certificate signed by `otel-ca`.
 Confirm the listener on magnetite:
 
@@ -887,16 +885,16 @@ Confirm the listener on magnetite:
 sudo ss -tlnH | grep ':4318'
 ```
 
-The two lines are `[fddb:4344:343b:14b9:399:930f:39db:40d2]:4318` and `[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318`, both owned by `otelcol-contrib`.
+The one line is `[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318`, owned by `otelcol-contrib`.
 A client without a certificate is refused at the TLS handshake.
 Reproduce the refusal from any mesh host, such as stibnite:
 
 ```sh
 curl -sS --max-time 10 -o /dev/null -w '%{http_code}\n' -k -X POST -H 'Content-Type: application/x-protobuf' \
-  'https://[fddb:4344:343b:14b9:399:930f:39db:40d2]:4318/v1/metrics'; echo "rc=$?"
+  'https://[fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944]:4318/v1/metrics'; echo "rc=$?"
 ```
 
-On 2026-10-29 stibnite printed `curl: (56) OpenSSL SSL_read: OpenSSL/3.5.9: error:0A00045C:SSL routines::tlsv13 alert certificate required`, then `000` and `rc=56`.
+On 2026-10-29, when the receiver had another address, stibnite printed `curl: (56) OpenSSL SSL_read: OpenSSL/3.5.9: error:0A00045C:SSL routines::tlsv13 alert certificate required`, then `000` and `rc=56`.
 TLS 1.3 sends the server's alert after the client's `Finished`, so curl meets it while sending (exit 55) or while reading (exit 56), as timing has it; a client that negotiates at most TLS 1.2 fails the handshake itself (exit 35).
 Any of the three is the refusal working; an HTTP status instead of `000` means the ingress accepted a client without a certificate.
 
@@ -915,11 +913,11 @@ The envelope names the cause, while the evaluator's `[FIRING] RuleSignalMissing 
 | Line | Meaning | Check first |
 |---|---|---|
 | `C1 telemetry: FAIL` | the collector's telemetry endpoint `127.0.0.1:8888` did not answer on this run and the previous one, so the collector is down or restarting | `systemctl status opentelemetry-collector` and `sudo journalctl -u opentelemetry-collector -n 100 --no-pager` |
-| `C2 targets: FAIL <job> down ...` | a target the collector scrapes did not answer 200 within 10 s on this run and the previous one | the job's service: `prometheus-node-exporter` for `node`, `prometheus-smartctl-exporter` for `smartctl`, `zerotierone` for `zerotierone`, the collector for `otelcol`, or the named service |
+| `C2 targets: FAIL <job> down ...` | a target the collector scrapes did not answer 200 within 10 s on this run and the previous one | the job's service: `prometheus-node-exporter` for `node`, `prometheus-smartctl-exporter` for `smartctl`, the collector for `otelcol`, or the named service |
 | `C3 queue: FAIL <exporter>/<data type> <size> of <capacity>` | an export queue reached 90% of its capacity | off magnetite, the path to the ingress: magnetite's collector, the listener above, and `ping -6 -c 3 fd09:836d:82f8:3d7d:9f1b:28b8:f589:3944`; on magnetite, the store: `systemctl status greptimedb` |
 | `C4 loss: FAIL <series> +<n>` | since the previous run, an exporter gave up on data (`send_failed`), a receiver refused it (`refused`), or, off magnetite, a full queue turned it away (`enqueue_failed`) | `sudo journalctl -u opentelemetry-collector --since -15min --no-pager` for the exporter's or receiver's errors; data in a `C4` failure is lost, not delayed |
 
-On magnetite, refusals by `otlp/mesh-tincr` or `otlp/mesh` and enqueue failures of the store exporters are back-pressure, not loss: the refused agents keep their data in their own queues and resend it, so they never fail magnetite's `C4`.
+On magnetite, refusals by `otlp/mesh` and enqueue failures of the store exporters are back-pressure, not loss: the refused agents keep their data in their own queues and resend it, so they never fail magnetite's `C4`.
 `C1` and `C2` fail only on a second missed run in a row, so one missed run during a deploy or a restart passes.
 A run with no state file, the first after the unit is deployed, records the counters as its baseline and judges `C1` to `C3` only.
 After fixing the cause, run the envelope again instead of waiting 5 minutes; a passing run posts `RESOLVED otel-envelope.service on <host>`:
@@ -970,7 +968,7 @@ Their logs are `/var/log/otelcol/otelcol.log`, `/var/log/otelcol/otelcol-process
 Read any job's state, runs and last exit with `sudo launchctl print system/org.nixos.<label>`.
 Nothing is collected while stibnite sleeps: interval jobs skip the sleep, and its alerts are frozen until it reports memory again.
 
-On 2026-11-06 the store-built collector reached the ingress over ZeroTier from its first start, its sent points growing from 725 to 971 in 60 s with none failed, against an older note in `ntfy-send` that macOS endpoint security blocks store-built programs from ZeroTier; no allow rule or signing was needed.
+The store-built collector reaches the ingress through tincr's tunnel interface, which macOS's Local Network setting does not cover, so it needs no allow rule and no signing.
 
 ### Adding a darwin host
 
@@ -1040,29 +1038,17 @@ On stibnite on 2026-11-07, `kickstart -k` of `otelcol-process` at 05:48Z, after 
 
 ## Deploying cinnabar and pyrite
 
-cinnabar is the ZeroTier network's controller, and a switch that changes its collector can stop and start `zerotierone`, so deploy it over its public address rather than over the mesh:
+cinnabar's switch restarts `tincr-vanixiets` when a member's host file changed, which cuts a deploy that runs over the mesh, so deploy it over its public address:
 
 ```sh
 clan machines update cinnabar --target-host root@49.13.68.78
 ```
 
-On 2026-10-29 that deploy stopped and started `zerotierone` and the mesh did not drop, but the `.zt` resolver and sessions over ZeroTier pause while it restarts.
-Record the controller's state before the deploy and compare it after:
-
-```sh
-ssh root@49.13.68.78 'bash -s' <<'EOS'
-zerotier-cli info
-zerotier-cli listnetworks
-find /var/lib/zerotier-one/controller.d/network -type f -print0 | sort -z | xargs -0 sha256sum
-EOS
-```
-
-After the deploy `zerotier-cli info` shows `ONLINE`, and the network list and every controller file's hash equal the record from before; a difference means the controller changed, so roll cinnabar back over the same address before deploying anything else.
-pyrite is a laptop that recovers from a failed resume or a lost network only with someone at it, so deploy it, or restart its network or `zerotierone`, only while someone is physically at pyrite, on mains power and its LAN, over its LAN address: `clan machines update pyrite --target-host root@<pyrite's LAN address>`.
+pyrite is a laptop that recovers from a failed resume or a lost network only with someone at it, so deploy it, or restart its network, only while someone is physically at pyrite, on mains power and its LAN, over its LAN address: `clan machines update pyrite --target-host root@<pyrite's LAN address>`.
 stibnite's `/etc/nix/machines` lists pyrite as an x86_64-linux builder, so a build started on stibnite can run on pyrite; while pyrite must not be touched, name magnetite as the only builder:
 
 ```sh
-nix build --option builders "$(grep -F '930f:39db:40d2' /etc/nix/machines)" <installable>
+nix build --option builders "$(grep -F '9f1b:28b8:f589:3944' /etc/nix/machines)" <installable>
 ```
 
 ## Deploying the alerting changes

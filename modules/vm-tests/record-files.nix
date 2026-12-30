@@ -120,12 +120,10 @@
                   "otel-key:${pki}/ingress.key"
                 ];
 
-                # The ingress receivers on loopback with throwaway certificates.
+                # otlp/mesh on loopback with throwaway certificates.
                 vanixiets.otelCollector.caFile = "${pki}/ca.crt";
                 services.opentelemetry-collector.settings.receivers."otlp/mesh".protocols.http.endpoint =
                   lib.mkForce "127.0.0.1:4319";
-                services.opentelemetry-collector.settings.receivers."otlp/mesh-tincr".protocols.http.endpoint =
-                  lib.mkForce "127.0.0.1:4320";
                 services.observability-notify.units = [
                   "opentelemetry-collector"
                   "otel-envelope"

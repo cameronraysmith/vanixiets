@@ -2,9 +2,8 @@
 #
 # R3.1 judges relations in magnetite's evaluated configuration that a
 # plausible edit would break silently:
-#   - every listener and scrape target on loopback except the ingress
-#     receivers, otlp/mesh on the address ZeroTier assigned to magnetite and
-#     otlp/mesh-tincr on magnetite's registry mesh address with otlp/mesh's TLS;
+#   - every listener and scrape target on loopback except otlp/mesh, which is
+#     on magnetite's registry mesh address and requires a client certificate;
 #   - the alias transform in the host pipeline;
 #   - queue sizes against the assumed rate;
 #   - the validation override's scope;
@@ -17,7 +16,7 @@
 # firewall, the unit cap and the owner aliases are agent assertions on every
 # host (design D6). Since S2 it also judges the devloop logs routes: each
 # devloop table's exporter queue, no logs pipeline exporting outside devloop
-# and none taking an OTLP receiver but the two ingress receivers. R1.2 requires the exponential-histogram conversion
+# and none taking an OTLP receiver but otlp/mesh and otlp/loopback. R1.2 requires the exponential-histogram conversion
 # while the store is below 1.3.0 (ADR-001). Since agent-session-telemetry
 # design D14 it also reads magnetite's agent-session collector, a unit of
 # its own. The clauses for that collector judge its configuration and unit, its
@@ -101,12 +100,6 @@
         notifyUnits = magnetite.services.observability-notify.units;
         schema = self.lib.otelCollectorSchema;
         hosts = self.lib.observabilityHosts;
-        ztAddress = lib.trim (
-          self.lib.vars.public {
-            generator = "zerotier-ip-magnetite-zerotier";
-            file = "ip";
-          }
-        );
         meshAddress = self.lib.hosts.magnetite.address;
         storeVersion = magnetite.services.greptimedb.package.version;
         # Both collector units run the host's collector package.
@@ -805,10 +798,6 @@
           ) (builtins.filter (lib.hasPrefix "prometheus") (builtins.attrNames r));
           queueSizes = map (n: e.${n}.sending_queue.queue_size or 0) exporterNames;
           hostUnits = builtins.attrNames i.services;
-          zerotierJobs = map (job: builtins.removeAttrs job [ "authorization" ]) (
-            r."prometheus/zerotier".config.scrape_configs or [ ]
-          );
-          overrideParts = map (builtins.match "([^=]*)=(.*)") i.overrides;
           unitWired =
             name:
             let
@@ -847,33 +836,23 @@
           exphist = p."transform/exphist".metric_statements or [ ];
         in
         lib.concatLists [
-          # Loopback, with exactly two exceptions: otlp/mesh on the address
-          # ZeroTier assigned to magnetite (ADR-003 item 9), removed at
-          # ZeroTier's retirement, and otlp/mesh-tincr on magnetite's mesh
-          # address with the same TLS. The agent-session collector's
+          # Loopback, with exactly one exception: otlp/mesh on magnetite's
+          # mesh address (ADR-003 item 9). The agent-session collector's
           # receiver and exporters count too (design D14).
           (check
-            "R3.1: an endpoint off loopback other than the ingress receivers, or an ingress receiver not on magnetite's address or without otlp/mesh's TLS"
+            "R3.1: an endpoint off loopback other than otlp/mesh's, or otlp/mesh not HTTP-only on magnetite's mesh address with a client CA"
             (
               lib.all isLoopback (
-                collectEndpoints (
-                  builtins.removeAttrs r [
-                    "otlp/mesh"
-                    "otlp/mesh-tincr"
-                  ]
-                )
+                collectEndpoints (builtins.removeAttrs r [ "otlp/mesh" ])
                 ++ collectEndpoints e
                 ++ collectEndpoints ar
                 ++ collectEndpoints storeExporters
                 ++ promTargets
                 ++ [ i.node.listenAddress ]
               )
-              && (r."otlp/mesh".protocols.http.endpoint or null) == "[${i.ztAddress}]:4318"
+              && (r."otlp/mesh".protocols.http.endpoint or null) == "[${i.meshAddress}]:4318"
               && !(r."otlp/mesh".protocols ? grpc)
-              && (r."otlp/mesh-tincr".protocols.http.endpoint or null) == "[${i.meshAddress}]:4318"
-              && !(r."otlp/mesh-tincr".protocols ? grpc)
               && (r."otlp/mesh".protocols.http.tls.client_ca_file or null) != null
-              && (r."otlp/mesh-tincr".protocols.http.tls or null) == r."otlp/mesh".protocols.http.tls
             )
           )
           # The Langfuse counters (darwin-agent-session-telemetry design D9):
@@ -1005,7 +984,6 @@
                 sorted (pipelines."traces/ingress".receivers or [ ]) == [
                   "otlp/loopback"
                   "otlp/mesh"
-                  "otlp/mesh-tincr"
                 ]
               &&
                 (pipelines."traces/ingress".processors or null) == [
@@ -1036,8 +1014,8 @@
               && lib.hasInfix "table_data_model = 'greptime_trace_v1'" spanTable
             )
           )
-          # otlpInLogsPipeline: no OTLP receiver but the agents' ingress
-          # receivers and the agent-session hand-off feeds a logs pipeline of
+          # otlpInLogsPipeline: no OTLP receiver but the agents' otlp/mesh
+          # and the agent-session hand-off feeds a logs pipeline of
           # the host's collector (ADR-003:81; S2 design D4; design D3, D14),
           # and in the agent-session collector only otlp/local feeds
           # logs/agent-session.
@@ -1051,7 +1029,6 @@
                   isOtlpReceiver n
                   && !(builtins.elem n [
                     "otlp/mesh"
-                    "otlp/mesh-tincr"
                     "otlp/loopback"
                   ])
                 ) pipelines.${name}.receivers)
@@ -1430,16 +1407,8 @@
             )
           )
 
-          # Validation override: only the zerotierone job's authorization.
-          (check "R3.1: validation override beyond the zerotierone authorization" (
-            zerotierJobs != [ ]
-            && builtins.length overrideParts == 1
-            && lib.all (m: m != null) overrideParts
-            &&
-              builtins.elemAt (builtins.head overrideParts) 0
-              == "receivers::prometheus/zerotier::config::scrape_configs"
-            && builtins.fromJSON (builtins.elemAt (builtins.head overrideParts) 1) == zerotierJobs
-          ))
+          # The whole configuration is validated at build.
+          (check "R3.1: the collector's validation leaves a part out" (i.overrides == [ ]))
 
           # Failure wiring (telemetry-store-interface "Failure notices are posted to one topic").
           (check
@@ -1657,21 +1626,13 @@
             receivers."otlp/second".protocols.http.endpoint =
               i.settings.receivers."otlp/mesh".protocols.http.endpoint;
           } i;
-        ztAddressOther = i: i // { ztAddress = "fddb:4344:343b:14b9:399:930f:39db:40d3"; };
-        meshAddressOther = i: i // { meshAddress = self.lib.hosts.cinnabar.address; };
-        meshTincrWildcard = onSettings {
-          receivers."otlp/mesh-tincr".protocols.http.endpoint = "[::]:4318";
+        secondReceiverOtherAddress = onSettings {
+          receivers."otlp/second".protocols.http.endpoint = "[fd00::1]:4318";
         };
-        meshTincrAbsent =
-          i:
-          i
-          // {
-            settings = i.settings // {
-              receivers = builtins.removeAttrs i.settings.receivers [ "otlp/mesh-tincr" ];
-            };
-          };
-        meshTincrWithoutClientCa = onSettings {
-          receivers."otlp/mesh-tincr".protocols.http.tls.client_ca_file = null;
+        meshAddressOther = i: i // { meshAddress = self.lib.hosts.cinnabar.address; };
+        meshWithoutTls = onSettings { receivers."otlp/mesh".protocols.http.tls = null; };
+        meshWithoutClientCa = onSettings {
+          receivers."otlp/mesh".protocols.http.tls.client_ca_file = null;
         };
         # A3:233: an exporter listenAddress of 0.0.0.0.
         exporterListenWildcard =
@@ -1850,7 +1811,7 @@
         rewrittenOrder = "R3.1: the exporter of a rewritten devloop table sends more than one request at a time";
         fleetQueue = "R3.1: fleet queue below 24 h";
         queueBudget = "R3.1: queues at or above 640 MiB";
-        loopback = "R3.1: an endpoint off loopback other than the ingress receivers, or an ingress receiver not on magnetite's address or without otlp/mesh's TLS";
+        loopback = "R3.1: an endpoint off loopback other than otlp/mesh's, or otlp/mesh not HTTP-only on magnetite's mesh address with a client CA";
         handoff = "R3.1: the agent-session collector does not hand off over mTLS to otlp/loopback, an HTTP-only receiver with otlp/mesh's TLS feeding the ingress pipelines";
         local = "R3.1: otlp/local is not the agent-session collector's only receiver, HTTP-only on 127.0.0.1:4318, feeding exactly its three agent-session pipelines";
         isolation = "R3.1: the host's collector has an otlp/local receiver, a receiver on its address, or an agent-session pipeline";

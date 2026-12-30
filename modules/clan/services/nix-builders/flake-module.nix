@@ -9,7 +9,7 @@
 #
 # The port is reachable only over the mesh. NixOS opens it on the mesh interfaces and binds the
 # wildcard through socket activation. nix-darwin has no per-interface firewall,
-# so darwin builders bind their ZeroTier address and KeepAlive retries until that
+# so darwin builders bind their mesh address and KeepAlive retries until that
 # address exists after boot; launchd has no socket activation, so idleTimeout is
 # null there. The upstream darwin module starts the daemon by its store path,
 # which launchd can try before the store volume is mounted and then never
@@ -228,7 +228,7 @@ in
           address = lib.mkOption {
             type = lib.types.str;
             description = ''
-              The builder's ZeroTier IPv6, read from the registry (flake.lib.hosts).
+              The builder's mesh address, read from the registry (flake.lib.hosts).
               Dispatchers connect to it directly and the builder's certificate names it.
             '';
           };
@@ -329,7 +329,7 @@ in
         readme = ''
           Remote nix build capability across the fleet over nix-grpc-store.
           `builder` machines run nix-grpc-daemon on port 50051, reachable
-          over ZeroTier only, and grant the `trusted` role to every
+          over the mesh only, and grant the `trusted` role to every
           dispatcher of the instance by mTLS certificate CN; `dispatcher`
           machines load the grpc:// store plugin and add a nix.buildMachines
           entry for every builder they do not exclude.

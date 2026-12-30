@@ -3,6 +3,10 @@
 # shared alerter token, loaded by path. The otel-collector agent role lists
 # fleet-deadman among cinnabar's notified units from
 # flake.lib.observabilityHosts.
+{ config, ... }:
+let
+  inherit (config.flake.lib) mesh;
+in
 {
   flake.modules.nixos.fleet-alert-deadman =
     {
@@ -15,12 +19,12 @@
       alerterToken = config.vanixiets.secrets.ntfy-alerter.files.token.path;
       deadmanUnit = config.systemd.services.fleet-deadman;
       # The units a dead-man run needs on cinnabar: the probe and poll reach
-      # ntfy, and every post goes through caddy on cinnabar's ZeroTier
-      # address (caddy.nix, zt-dns.nix).
+      # ntfy, and every post goes through caddy on cinnabar's mesh address
+      # (caddy.nix).
       pathUnits = [
         "ntfy-sh.service"
         "caddy.service"
-        "zerotierone.service"
+        "tincr-${mesh.instance}.service"
       ];
     in
     {

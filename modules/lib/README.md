@@ -85,8 +85,8 @@ Homes install whatever their host chose (`home/development/nix-tools.nix`), so t
 
 | host | memory | evaluator | bound | lock |
 |---|---|---|---|---|
-| magnetite | 32 GiB | iets | 5 workers x 3072 MiB | yes |
-| galena, scheelite | 32, 30 GiB (declared, not provisioned) | iets | 5 x 3072 | yes |
+| magnetite | 32 GiB | iets | 3 workers x 3072 MiB | yes |
+| galena, scheelite | 32, 30 GiB (declared, not provisioned) | iets | 3 x 3072 | yes |
 | pyrite | 16 GiB | iets | 1 worker x 2048 MiB | yes |
 | cinnabar, electrum | 16 GiB (declared) | iets | 1 x 2048 | yes, new on cinnabar |
 | stibnite | 64 GiB | iets | 3 workers | none on darwin |
@@ -123,7 +123,9 @@ Measured on 2026-11-23 at trunk `b9889f23` with nixbot's arguments, through each
 | argentum | both systems | 232-354 s, 14.4 GiB | 62-111 s, 12.8 GiB footprint, 5.3 GiB of swap, at 1 worker |
 
 On magnetite both evaluators peak at 10.1 GiB, the `user.slice` `MemoryHigh` (`nixos/magnetite-user-slice-guard.nix`), so user evaluations there are throttled rather than bounded by the evaluator.
-nixbot's unit is not a user evaluation: its 5 x 3072 iets peaks at 68-72 % of its 20 GiB `MemoryHigh` (`nixos/nixbot.nix`), the unthrottled figure the 30 GiB rule assumes for galena and scheelite.
+nixbot's unit is not a user evaluation, and it builds while it evaluates.
+At 5 x 3072 its evaluation held 13.6 GiB, and a large round of builds beside it pushed 8 GiB of the host's memory into swap; 3 workers hold at most about 9 GiB and the attributes in flight.
+Its 20 GiB `MemoryHigh` (`nixos/nixbot.nix`) is only the backstop.
 
 On pyrite one worker keeps iets below what the stock lane already takes.
 That is all a 16 GiB host with a desktop, QEMU tests and, on cinnabar, ntfy, DNS and Caddy is assumed to spare.

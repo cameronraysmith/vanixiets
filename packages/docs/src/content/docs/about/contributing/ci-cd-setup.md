@@ -235,6 +235,7 @@ The `docs` effect runs the `deploy-docs` program on all three triggers:
 | `pullRequestClosed` | `herculesCI.onEvent.pull_request_closed.docs` | `deploy-docs pull-request-closed` | `docs-preview-{pr}` |
 
 `deploy-docs production` deploys the static assets of the nix-built `vanixiets-docs` payload with `cf deploy` to 100% of production traffic, with the Worker settings `packages/docs/cloudflare.config.ts` gave the build, after checking that they name the `infra-docs` Worker and its custom domain and bind nothing but the assets.
+It leaves the domain itself as Cloudflare has it, so its token needs no right to a zone; a changed domain is set by hand.
 It skips with exit 0, logging `DEPLOY-DOCS-ACTION: superseded`, when `main`'s head is no longer its commit.
 
 The two pull request triggers are onEvent effects: nixbot evaluates them from `main`, never from the pull request, so pull-request code never holds their secrets.
@@ -439,10 +440,14 @@ Renovate pull requests go through nixbot like any other.
 
 ### Which updates merge by themselves
 
+**For now none does.** The last rule in `.github/renovate.json` holds every pull request of Renovate for a person, who enqueues the green ones, with `gh-queue-open-prs` for example.
+The rest of this section says what holds once that rule is taken out.
+
 Renovate and the flake-update effects switch GitHub's auto-merge on for the pull requests they open, and gitea-mq takes one up once all its required checks are green; nobody presses anything.
 A merge changes no host: servers take a release a person signs, and a Mac takes its next activation.
 `just member sync vanixiets` brings it into `sciexp/orbifold`, from which releases are made.
-No release goes out between the two, so Renovate opens its pull requests at night, from 2 to 4 AM in New York, and they merge as soon as they are green.
+No release goes out between the two.
+Renovate runs every hour, opens its pull requests at any hour, and they merge as soon as they are green.
 A tick on the Dependency Dashboard opens one at once.
 A red pull request never enters the queue, and one that fails inside a batch is put out of it with its auto-merge switched off.
 The queue stays the only way in, although Renovate also tries to merge a green pull request itself.
@@ -456,8 +461,8 @@ A person enqueues these:
 |--------|-----|
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
 | The `nixbot` flake input | nixbot builds everything here and holds the keys that publish; its source diff is read before it is enqueued |
-| The flake inputs `gitea-mq`, `hermes-agent`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, in one pull request a week, in the night to Saturday | They run on our hosts with a key or a login, and come from the newest commit |
-| [Pinned packages](#package-pins), in one pull request a week, in the night to Saturday | They run as a service, sign, are given a login, or nobody has said yet that they don't; a person reads what changed |
+| The flake inputs `clan-core`, `gitea-mq`, `hermes-agent`, `iets`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, in one pull request a week, on Saturday | They run with a key or a login, or decide what our hosts run, and come from the newest commit |
+| [Pinned packages](#package-pins), in one pull request a week, on Saturday | They run as a service, sign, are given a login, or nobody has said yet that they don't; a person reads what changed |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
 
 The pinned packages that `.github/renovate.json` names as doing none of that come each in a pull request of its own and merge by themselves once the release is three days old.
@@ -486,9 +491,9 @@ Each flake input has one place that raises it:
 | Input | Raised by |
 |-------|-----------|
 | nixpkgs, and every input that `sciexp/orbifold` takes from the same source | `sciexp/orbifold`, in the locks of all its projects at once |
-| One pinned to a version tag | Renovate's custom regex managers, at night |
+| One pinned to a version tag | Renovate's custom regex managers, at any hour |
 | `nixpkgs-linux-builder` and `nuenv` | a person, for the reasons `flake.nix` gives |
-| Every other | Renovate's `nix` manager, in the night to Saturday: one pull request that merges by itself, and one for a person |
+| Every other | Renovate's `nix` manager, on Saturday: one pull request that merges by itself, and one for a person |
 
 The first two groups and the third are named in `.github/renovate.json` as left alone by the `nix` manager.
 Which inputs that manager then proposes was not yet shown by a run.
@@ -526,12 +531,12 @@ When it fails, Renovate still commits its own edit of `version` and reports an a
 `checks.<system>.pin-realized`, required on x86_64-linux and aarch64-darwin, then fails because that pin's `realizedVersion` differs from its `version`, naming the pin, so an unrealized version cannot land.
 The allowlist admits the task through one anchored pattern, `^nix run \.#realize-pin -- [a-z0-9][a-z0-9-]* [0-9A-Za-z][0-9A-Za-z.+_-]*$`, and `checks.x86_64-linux.renovate-allowed-commands` renders the templated command with the name and version of every pin in the tree before matching it, and requires the pattern to reject the version `1.0.0;id`.
 
-The other pin pull requests open at night, once the release is three days old.
+The other pin pull requests open at any hour, once the release is three days old.
 A run opens at most 4. Two limits hold that: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and the pin rule's `prHourlyLimit: 4`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
 A pull request that waits for a person opens only while fewer than three of Renovate's are open (`prConcurrentLimit: 3`); those that merge by themselves have no such limit, or three that wait would stop them all.
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.
 Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green; [Which updates merge by themselves](#which-updates-merge-by-themselves) says which then merge.
-The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by an hourly one, and that by the night window above (design D7 of the `automate-package-version-bumps` change).
+The first decision, a Monday and Thursday window from 14:00 to 17:59 UTC with at most 2 pull requests per hour and 6 open, was superseded on 2026-11-25 by hourly runs (design D7 of the `automate-package-version-bumps` change).
 
 greptimedb-bin, which runs as `services.greptimedb.package` on magnetite, gets no branch until its update is approved on Renovate's Dependency Dashboard; the review it needs before approval and before enqueueing is in [Bumping a package](/development/operations/bump-procedure/#2-realize-a-version).
 Any pinned package can also be realized by hand at any time with `just nix update-package <package> <version>`.

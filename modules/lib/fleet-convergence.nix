@@ -29,13 +29,15 @@ let
     ;
   inventory = config.flake.clan.inventory.machines;
 
-  hosts = fleetDeployer.targets;
+  # The fleet deployer leaves out stibnite, from which people deploy by hand.
+  hosts = lib.sort lib.lessThan (fleetDeployer.targets ++ [ "stibnite" ]);
   enrolled = [
     "pyrite"
     "cinnabar"
     "magnetite"
+    "stibnite"
   ];
-  observeOnly = lib.subtractLists enrolled hosts;
+  observeOnly = lib.subtractLists enrolled hosts ++ [ "stibnite" ];
   # The account whose steering keys, each held by a security key, sign a
   # release.
   operator = "crs58";

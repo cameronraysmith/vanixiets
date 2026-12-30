@@ -1,5 +1,5 @@
 # Declarative SSH known_hosts for critical infrastructure
-# Prevents TOFU attacks on zerotier network and well-known services
+# Prevents TOFU attacks on the fleet's hosts and well-known services
 # Hybrid approach:
 #   - Static keys: GitHub, GitLab (external services) - srvos provides these
 #   - Fleet hosts: flake.lib.hostKeys (modules/lib/host-keys.nix), the NixOS
@@ -12,17 +12,12 @@ let
 
   # Shared known_hosts configuration for all SSH clients
   # Any machine (NixOS or darwin) might connect to any infrastructure host
-  # Single source of truth for zerotier network trust relationships
+  # Single source of truth for which key each fleet host has
   knownHosts =
     lib.mapAttrs' (
       name: publicKey:
-      lib.nameValuePair "${name}.zt" {
-        hostNames =
-          lib.optionals (hosts.${name}.zerotier != null) [
-            "${name}.zt"
-            hosts.${name}.zerotier.address
-          ]
-          ++ [ hosts.${name}.fqdn ];
+      lib.nameValuePair name {
+        hostNames = [ hosts.${name}.fqdn ];
         inherit publicKey;
       }
     ) hostKeys
@@ -31,12 +26,10 @@ let
       # Mobile Devices (Termux on Android)
       # ====================
 
-      "pixel7.zt" = {
+      pixel7 = {
         hostNames = [
-          "[pixel7.zt]:8022"
-          "[${hosts.pixel7.zerotier.address}]:8022" # Termux port
-          # ssh checks the phone's key under the address its block dials
-          # (modules/home/core/ssh.nix sets no HostKeyAlias for it).
+          # Termux's port. ssh checks the phone's key under the address its
+          # block dials (modules/home/core/ssh.nix sets no HostKeyAlias for it).
           "[${hosts.pixel7.fqdn}]:8022"
           "[${hosts.pixel7.address}]:8022"
         ];
