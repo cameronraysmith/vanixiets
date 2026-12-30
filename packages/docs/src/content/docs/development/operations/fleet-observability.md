@@ -809,7 +809,7 @@ nix eval --json .#lib.observabilityHosts --apply 'builtins.mapAttrs (_: h: { inh
 ```
 
 A collecting host other than magnetite exports to magnetite's ingress with its own certificate from the per-machine generator `otel-cert`, signed by the shared generator `otel-ca`.
-magnetite's `otel-cert` is also the ingress's server certificate, with magnetite's tincr address and `magnetite.vanixiets.internal` as its names.
+magnetite's `otel-cert` is also the ingress's server certificate, with magnetite's tincr address, `magnetite.vanixiets.internal` and `magnetite.sciexp.internal` as its names.
 `otel-ca`'s `ca.key` is never deployed; it signs a certificate only when `clan vars` generates one on the workstation.
 Every host trusts `otel-ca`'s `ca.crt`, which reaches the collector as a store path, so a deploy carrying a new CA restarts the collector.
 

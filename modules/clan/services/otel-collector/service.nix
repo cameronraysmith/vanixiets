@@ -65,16 +65,11 @@ in
               { lib, pkgs }:
               let
                 isIngress = roles.ingress.machines ? ${machine.name};
-                host = flakeLib.hosts.${machine.name};
-                # The first two names are of a network that is gone
-                # (flake.lib.formerAddresses).
                 sans = lib.optionalString isIngress (
-                  lib.concatStringsSep "," [
-                    "IP:${flakeLib.formerAddresses.${machine.name}}"
-                    "DNS:${machine.name}.zt"
-                    "IP:${host.address}"
-                    "DNS:${host.fqdn}"
-                  ]
+                  lib.concatStringsSep "," (
+                    [ "IP:${flakeLib.hosts.${machine.name}.address}" ]
+                    ++ map (domain: "DNS:${machine.name}.${domain}") flakeLib.fleet.certifiedDomains
+                  )
                 );
                 usage = if isIngress then "serverAuth,clientAuth" else "clientAuth";
               in

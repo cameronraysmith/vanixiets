@@ -29,5 +29,13 @@ in
     # The names of a member or a service, in the order of `domains`.
     namesOf = name: map (domain: "${name}.${domain}") domains;
     siteHost = "cinnabar";
+    # The domains that the certificates of sshd, nix-builders and otel-collector
+    # name their machine under. A list of its own, because the list and its order
+    # are what clan compares: a change issues the certificates anew, which needs
+    # their authorities' private keys. It must hold every entry of `domains`.
+    certifiedDomains = [
+      "vanixiets.internal"
+      "sciexp.internal"
+    ];
   };
 }
