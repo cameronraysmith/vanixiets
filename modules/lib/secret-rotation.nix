@@ -190,7 +190,7 @@ let
               options = {
                 host = mkOption {
                   type = types.str;
-                  description = "The fleet host holding the database; on any other host the report reaches it as root@<host>.vanixiets.internal.";
+                  description = "The fleet host holding the database; on any other host the report reaches it as root@<host>.sciexp.internal.";
                 };
                 database = mkOption {
                   type = types.str;

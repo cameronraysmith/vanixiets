@@ -86,6 +86,10 @@ in
         host = "magnetite";
         reach = "mesh";
       };
+      "totum.scientistexperience.net" = {
+        host = "magnetite";
+        reach = "mesh";
+      };
       # GitHub delivers its events here from changing public addresses;
       # gitea-mq checks each one's signature.
       "mq.scientistexperience.net" = {

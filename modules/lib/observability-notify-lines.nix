@@ -36,6 +36,8 @@ in
       prefix = "fleet-alert: ";
       reason = "each line holds only a rule's or a database's name, a status, a number of seconds or the path of failed.log";
       lines = {
+        "this run was ended after \${limit}s; none has ended by itself for \${ago}s" =
+          "this run was ended after [0-9]+s; none has ended by itself for [0-9]+s";
         "query deadline of \${query_deadline}s reached" = "query deadline of [0-9]+s reached";
         "unknown query language %s for %s" = "unknown query language [a-z]+ for ${query}";
         "the query of %s failed" = "the query of ${query} failed";
@@ -64,6 +66,11 @@ in
       units = "fleet-deadman";
       line = "fleet-deadman: (R9[.]4: anonymous publish to .+|poll of .+ failed|post failed: .+|external ping failed)";
       reason = "these name a topic, a status or an alert's title; the line with the external watch's answer is left out, because another service writes it";
+    }
+    {
+      units = "totum-main-release";
+      line = "(the release names the build [0-9a-f]{12}, and ([0-9a-f]{12}|no build) runs|the build [0-9a-f]{12} does not answer|after 20 min the host does not start from the release with the build [0-9a-f]{12})";
+      reason = "each line holds only the beginning of a build's SHA-256";
     }
     (listed {
       units = "greptimedb-schema";

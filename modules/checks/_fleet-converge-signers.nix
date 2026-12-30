@@ -1,5 +1,5 @@
 # Built by checks.x86_64-linux.fleet-converge-health: the restart of comin for a
-# changed unit or, on a Mac, a changed allowed-signers list, with stand-ins for
+# changed unit or launchd job, with stand-ins for
 # comin, systemctl and launchctl. comin restarts once, only when it started with
 # something else, and never while it deploys, is about to deploy, does not
 # answer, while a switch runs, or while the deploy record's lock is held. A
@@ -60,9 +60,22 @@ pkgs.runCommand "fleet-converge-signers"
     cat >"$TMPDIR/bin/launchctl" <<'EOS'
     #!${pkgs.runtimeShell}
     r=$FLEET_CONVERGE_SIGNERS_ROOT
+    # An unloaded job answers one more read, and a load before that fails.
     case "$*" in
-      "print system/com.github.nlewo.comin") [ "$(cat "$r/state")" = active ] ;;
-      "kickstart -k system/com.github.nlewo.comin") exec restarted ;;
+      "print system/com.github.nlewo.comin")
+        case $(cat "$r/state") in
+          active) tr '\0' '\n' <"$r/proc/7/environ" | sed 's/=/ => /' ;;
+          ending) echo inactive >"$r/state" ;;
+          *) exit 113 ;;
+        esac
+        ;;
+      "bootout system/com.github.nlewo.comin") echo ending >"$r/state"; exit 36 ;;
+      "bootstrap system /Library/LaunchDaemons/com.github.nlewo.comin.plist")
+        [ "$(cat "$r/state")" = inactive ] || { touch "$r/early"; exit 5; }
+        printf 'FLEET_CONVERGE_COMIN_UNIT=%s\0' "$(cat "$r/installed")" >"$r/proc/7/environ"
+        echo active >"$r/state"
+        exec restarted
+        ;;
       *) exit 1 ;;
     esac
     EOS
@@ -79,7 +92,8 @@ pkgs.runCommand "fleet-converge-signers"
     setup() {
       r=$(mktemp -d)
       export FLEET_CONVERGE_SIGNERS_ROOT=$r FLEET_CONVERGE_SIGNERS_OS=$1
-      mkdir -p "$r/var/log" "$r/var/run/fleet-converge" "$r/proc/7" "$r/etc/fleet-converge"
+      mkdir -p "$r/var/log" "$r/proc/7" "$r/etc/fleet-converge"
+      echo "$new" >"$r/installed"
       echo '{"host":"pyrite"}' >"$r/etc/fleet-converge/health.json"
       echo "{\"command\":\"$TMPDIR/bin/ntfy\",\"tokenFile\":\"/token\",\"topic\":\"fleet-alerts\"}" >"$r/etc/fleet-converge/post.json"
       : >"$r/posts"
@@ -88,7 +102,6 @@ pkgs.runCommand "fleet-converge-signers"
       : >"$r/restarts"
       printf '%s\0' PATH=/bin "FLEET_CONVERGE_COMIN_UNIT=$2" LANG=C >"$r/proc/7/environ"
       : >"$r/proc/locks"
-      echo "$2" >"$r/var/run/fleet-converge/signers"
       shift 2
       printf '%s\n' "$@" >"$r/status"
     }
@@ -169,24 +182,19 @@ pkgs.runCommand "fleet-converge-signers"
     case_darwin_changed() {
       setup Darwin "$old" "$deploying" "$idle"
       run "$1" && restarted_after 4 || return 1
-      [ "$(cat "$r/var/run/fleet-converge/signers")" = "$new" ] || { echo "the new list is not remembered"; return 1; }
-      # The next activation of the same list restarts nothing.
+      [ ! -e "$r/early" ] || { echo "loaded before the old job was gone"; return 1; }
+      # The next activation of the same job restarts nothing.
       : >"$r/restarts"
       run "$1" && untouched
     }
     case_darwin_unchanged() { setup Darwin "$new" "$idle"; run "$1" && untouched; }
-    case_darwin_after_boot() {
-      setup Darwin "$old" "$idle"
-      rm -r "$r/var/run/fleet-converge"
-      run "$1" && untouched || return 1
-      [ "$(cat "$r/var/run/fleet-converge/signers")" = "$new" ] || { echo "the present list is not remembered"; return 1; }
-    }
+    case_darwin_not_loaded() { setup Darwin "$old" "$idle"; echo inactive >"$r/state"; run "$1" && untouched; }
 
     # The cases and mutants run at once, each on its own root; a failure is
     # a line in $failures.
     failures=$TMPDIR/failures
     : >"$failures"
-    for name in changed unnamed switching post_switching unchanged deploying queued silent starting stopped locked post_busy post_silent post_locked post_once post_failing darwin_changed darwin_unchanged darwin_after_boot; do
+    for name in changed unnamed switching post_switching unchanged deploying queued silent starting stopped locked post_busy post_silent post_locked post_once post_failing darwin_changed darwin_unchanged darwin_not_loaded; do
       { said=$("case_$name" "$program") || echo "$name: $said" >>"$failures"; } &
     done
 
@@ -216,8 +224,9 @@ pkgs.runCommand "fleet-converge-signers"
     mutant post_once 's/posted=1/:/'
     mutant post_failing 's/^    echo "fleet-converge-signers: could not post.*/&\n    exit 1/'
     mutant post_failing 's/^    post_at=.*/    posted=1/'
-    mutant darwin_changed 's/^      remember$/:/'
-    mutant darwin_after_boot 's/current() { \[ ! -e "$last" \] || /current() { /'
+    mutant darwin_changed 's/if ! running && launchctl bootstrap/if launchctl bootstrap/'
+    mutant darwin_changed 's/^    launchctl bootout .*/    launchctl kickstart -k "$job"/'
+    mutant darwin_not_loaded 's/while running && ! current/while ! current/'
 
     wait
     cat "$failures"

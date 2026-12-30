@@ -354,7 +354,7 @@ Deploying multi-machine services through clan inventory.
 3. Generate each peer's key with clan vars generate and commit its public half
 4. Deploy clan configuration to all machines; each gets the public keys of the others
 5. Peers dial the members with public endpoints and find the rest through them
-6. Members reach each other as \<hostname\>.vanixiets.internal
+6. Members reach each other as \<hostname\>.sciexp.internal
 
 **User account distribution**:
 

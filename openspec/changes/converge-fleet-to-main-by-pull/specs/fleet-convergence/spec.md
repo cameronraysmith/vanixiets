@@ -4,7 +4,7 @@
 
 After the operator releases a merged commit, which makes it a vetted commit, every converging host that is reachable, not under a development hold, not waiting for a push deploy and holding the machine key that commit names for it SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it to that host.
 
-**Scope**: five hosts are planned to converge: pyrite, cinnabar, magnetite, argentum and rosegold. This change's work ends when the first three converge, in that order. argentum and rosegold are enrolled later, if the operator decides so, and until then they are not converging hosts.
+**Scope**: six hosts are planned to converge: pyrite, cinnabar, magnetite, argentum, rosegold and stibnite. This change's work ends when the first three converge, in that order. The three Macs watch the releases and take none; each becomes a converging host when the operator decides so.
 
 **Discharged by**: `fleet-convergence-interface` requirements `The release command moves the deploy branch, and only forward`, `Each converging host runs comin on the deploy branch and builds nothing` and `The gate accepts a generation only when every rule holds`.
 
@@ -112,15 +112,21 @@ A converging host that was unreachable while one or more vetted commits appeared
 - **WHEN** argentum wakes after being suspended across three vetted commits
 - **THEN** argentum converges once, to the newest of them, and not to the two older ones
 
-### Requirement: A laptop's configuration is not changed under a person using it
+### Requirement: A laptop changes by convergence only on mains power, and a NixOS laptop only while nobody uses it
 
-A converging laptop SHALL change configuration by convergence only after an inactivity of at least 30 minutes while drawing from mains power, and SHALL NOT change it while a person is operating it. A converging host that is not a laptop SHALL switch as soon as its other rules allow.
+A converging laptop SHALL change configuration by convergence only while it draws from mains power. A converging NixOS laptop SHALL do so only after an inactivity of at least 30 minutes or with its screen locked, and SHALL NOT change while a person is operating it. A converging Mac SHALL NOT wait for inactivity. It SHALL wait for a person to be logged in at its desktop when that person's home cannot be activated otherwise. A converging host that is not a laptop SHALL switch as soon as its other rules allow.
 
-**Discharged by**: `fleet-convergence-interface` requirement `The gate accepts on a laptop only when idle on AC power`.
+**Reason**: an activation of a Mac leaves the programs on the desktop running, and a wait for an unused Mac would keep it behind for days.
+
+**Discharged by**: `fleet-convergence-interface` requirement `The gate accepts on a laptop only on AC power, and on a NixOS laptop only when idle`.
 
 #### Scenario: janettesmith is working on rosegold
 - **WHEN** a vetted commit appears while janettesmith is typing at rosegold
-- **THEN** rosegold keeps its configuration until it has seen 30 minutes of inactivity on mains power
+- **THEN** rosegold, once it takes releases, converges while she works if it is on mains power, and otherwise as soon as it is
+
+#### Scenario: a person is working on pyrite
+- **WHEN** a vetted commit appears while a person is typing at pyrite
+- **THEN** pyrite keeps its configuration until its screen is locked or it has seen 30 minutes of inactivity, on mains power
 
 #### Scenario: cinnabar
 - **WHEN** a vetted commit appears
@@ -244,7 +250,7 @@ On a NixOS converging host, the system's ordinary rollback command SHALL return 
 
 ### Requirement: A host restarted before a release is confirmed starts its last confirmed configuration
 
-A NixOS converging host that restarts, for whatever reason, after it began to run a vetted commit's configuration by convergence and before its health check confirmed that configuration SHALL start the configuration it last ran confirmed, and SHALL NOT start the unconfirmed one.
+A converging host that restarts, for whatever reason, after it began to run a vetted commit's configuration by convergence and before its health check confirmed that configuration SHALL start the configuration it last ran confirmed, and SHALL NOT start the unconfirmed one. A Mac SHALL then also remove what the unconfirmed configuration installed.
 
 **Reason**: the servers restart by themselves after a kernel panic, and what returns a host after a failed convergence does not outlast a restart. A vetted commit that crashed a host would otherwise come back at every start with nothing to undo it. Decided on 2026-12-23.
 
@@ -255,6 +261,10 @@ A NixOS converging host that restarts, for whatever reason, after it began to ru
 #### Scenario: a vetted commit crashes cinnabar
 - **WHEN** cinnabar converges to a vetted commit whose configuration crashes it within the settle period, and cinnabar restarts by itself
 - **THEN** cinnabar starts the configuration it ran before that convergence and keeps it, and once its holding time has passed the alert for a host left behind names cinnabar
+
+#### Scenario: a Mac restarts before the confirmation
+- **WHEN** a Mac restarts while its health check still judges a vetted commit's configuration that added a job
+- **THEN** the Mac starts the configuration it ran before, and the added job is gone once its gate has run
 
 ### Requirement: A change of steering keys is released with a key every host already accepts
 

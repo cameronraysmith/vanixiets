@@ -18,7 +18,7 @@
       inherit (self.lib) fleet hosts;
       siteAddress = hosts.${fleet.siteHost}.address;
       member = {
-        name = "member.${fleet.domain}";
+        name = "member.example.internal";
         address = "fd09::1";
       };
       machine = {

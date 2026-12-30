@@ -20,7 +20,8 @@ seconds, then judges whatever is pending, as the timer's run would. Every
 `comin status` call has a timeout, so a comin that holds its lock cannot
 hang the gate.
 
-Every run first ends a watcher this gate left behind for a release comin never
+On a Mac every run first returns a host that restarted before its release was
+confirmed (return_after_restart). Then it ends a watcher this gate left behind for a release comin never
 took (end_leftover_watcher), then finishes a confirmation that was interrupted
 between the watcher's accepted verdict and the convergence line
 (finish_confirmation).
@@ -54,6 +55,7 @@ and an observe-only host keeps none and posts nothing.
 import fcntl
 import json
 import os
+import pwd
 import re
 import subprocess
 import sys
@@ -209,13 +211,14 @@ def attributed_commit(entries):
 def decide(config, facts, generation, entries_or_error, now):
     """The gate's decision.
 
-    config      host, laptop, observeOnly, nixbotMetrics, idleSeconds,
-                keyFile and keyJson
+    config      host, laptop, observeOnly, nixbotMetrics, idleSeconds (None
+                where a laptop in use takes a release), keyFile and keyJson
     facts       deploying (bool), watchers (the rollback watchers that run,
                 other than this generation's own, or None when they cannot be
                 read), watchersUnread (why not), activating (whether a system
                 is being activated), idleSeconds (number or None), onAC (bool
-                or None), nixbotWork (number or None), headMain (sha or None),
+                or None), withoutSession (the users of sessionUsers with no
+                desktop session, on darwin), nixbotWork (number or None), headMain (sha or None),
                 descends ({sha: bool}: whether the generation's Main: commit
                 descends from or equals sha), heldKeys (the public halves of
                 the identities in the host's key file, or None when they cannot
@@ -334,10 +337,12 @@ def decide(config, facts, generation, entries_or_error, now):
             wait("machine-key")
         if config.get("laptop"):
             idle, on_ac = facts.get("idleSeconds"), facts.get("onAC")
-            if idle is None or idle < config["idleSeconds"]:
+            if config["idleSeconds"] is not None and (idle is None or idle < config["idleSeconds"]):
                 refuse("laptop-active", f"the console was active {idle if idle is not None else 'at an unknown time'} s ago")
             if on_ac is not True:
                 refuse("laptop-battery", "the host is not on AC power")
+        if facts.get("withoutSession"):
+            refuse("no-session", f"no desktop session of {', '.join(facts['withoutSession'])}, whose home needs one to activate")
         if config.get("nixbotMetrics"):
             work = facts.get("nixbotWork")
             if work is None:
@@ -415,6 +420,15 @@ def idle_seconds(darwin):
             return float(f.read().split()[0]) - since
     except (OSError, subprocess.CalledProcessError, KeyError, ValueError):
         return None
+
+
+def has_session(user):
+    """Whether the user has a desktop session on this Mac, also one behind
+    another user's."""
+    try:
+        return run("launchctl", "print", f"gui/{pwd.getpwnam(user).pw_uid}", check=False).returncode == 0
+    except (OSError, KeyError):
+        return False
 
 
 def on_ac(darwin):
@@ -583,8 +597,11 @@ def host_facts(config, state, generation, entries, measured):
     if len(remotes) == 1:
         facts["headMain"] = main_of((remotes[0].get("main") or {}).get("commit_msg"))
     if config.get("laptop"):
-        facts["idleSeconds"] = idle_seconds(darwin)
+        if config["idleSeconds"] is not None:
+            facts["idleSeconds"] = idle_seconds(darwin)
         facts["onAC"] = on_ac(darwin)
+    if config.get("sessionUsers"):
+        facts["withoutSession"] = [user for user in config["sessionUsers"] if not has_session(user)]
     if config.get("nixbotMetrics"):
         facts["nixbotWork"] = read_nixbot_work(config["nixbotMetrics"])
     # On darwin, what the run in comin's post-build command measured.
@@ -666,7 +683,7 @@ REFUSAL_HINTS = {
 
 # The refusals of a laptop in use, the gate working as designed; a laptop
 # behind for long is ConvergenceBehind's to report.
-LAPTOP_CODES = {"laptop-active", "laptop-battery"}
+LAPTOP_CODES = {"laptop-active", "laptop-battery", "no-session"}
 
 # The refusal no fetch and no wait can heal, and the sign of a tampered
 # release: posted at once and at high priority, ahead of any other.
@@ -860,7 +877,7 @@ def finish_confirmation(config, darwin=sys.platform == "darwin"):
             # Only a system that runs is set to start.
             if os.path.realpath(config["currentSystem"]) != closure:
                 return
-            why = None if darwin else set_start_up(config, closure)
+            why = set_start_up(config, closure, darwin=darwin)
             if why is not None:
                 log(config, [f"fleet-converge-gate: {report_start_up_failure(config, uuid, main, closure, why)}"])
                 return
@@ -954,7 +971,50 @@ def verdict_of(config, uuid):
         return None
 
 
+def return_after_restart(config):
+    """Put a Mac that restarted before its release was confirmed back on the
+    system it starts from.
+
+    At a start macOS relinks the running system to the profile's, but keeps
+    the jobs and files the release installed, and neither the watcher nor its
+    verdicts outlast the restart. So the arm leaves the watched id and the
+    release in the file `unsettled`, and one without a verdict and without a watcher was cut off.
+    A watcher activates the start-up system again, outside this job, which
+    that activation may load anew. The file goes once a verdict closed the
+    release; a failed return gives none, so the next run tries again."""
+    path = config["unsettled"]
+    try:
+        with open(path) as f:
+            watch_id, _, release = f.read().partition(" ")
+    except FileNotFoundError:
+        return
+    watchers, _ = watchers_now()
+    if watchers != []:
+        return
+    try:
+        with open(os.path.join(config["verdicts"], f"{watch_id}.verdict")) as f:
+            verdict = f.readline().strip()
+    except FileNotFoundError:
+        verdict = None
+    if verdict is not None:
+        # finish_confirmation still sets the start-up system of this release.
+        if verdict != "confirmed" or os.path.realpath(config["profile"]) == os.path.realpath(config["currentSystem"]):
+            os.remove(path)
+        return
+    try:
+        if active_hold(read_record(read_lines(config["record"])), datetime.now(timezone.utc)) is not None:
+            return
+        if (comin_state(config).get("deployer") or {}).get("is_deploying"):
+            return
+    except (Unreadable, *COMIN_FAILURES):
+        return
+    log(config, [f"fleet-converge-gate: {config['host']}: restarted before the release of the watcher {watch_id} was confirmed; activating the start-up system again"])
+    subprocess.run([config.get("watchCommand", "fleet-deploy-watch"), "--return", watch_id, release], check=False)
+
+
 def judge_once(config, handed):
+    if config.get("unsettled"):
+        return_after_restart(config)
     end_leftover_watcher(config)
     finish_confirmation(config)
     try:
@@ -1058,10 +1118,15 @@ def await_submission(config, uuid):
     return state
 
 
+def out_path_of(state, uuid):
+    """The system generation `uuid` built, from comin's store."""
+    return next((g.get("out_path") for g in (state.get("store") or {}).get("generations") or [] if g.get("uuid") == uuid), None)
+
+
 def deployed_already(state, uuid):
     """Whether comin's last deployment is of the out path generation `uuid`
     built, so comin will not submit it."""
-    out = next((g.get("out_path") for g in (state.get("store") or {}).get("generations") or [] if g.get("uuid") == uuid), None)
+    out = out_path_of(state, uuid)
     deployment = ((state.get("deployer") or {}).get("deployment") or {}).get("generation") or {}
     return bool(out) and deployment.get("out_path") == out
 
@@ -1072,18 +1137,18 @@ def accept(config, generation):
     # watcher is armed. A comin that does not answer is not accepted for.
     host = config["host"]
     try:
-        current = pending_generation(comin_state(config, timeout=COMIN_TIMEOUT))
+        state = comin_state(config, timeout=COMIN_TIMEOUT)
     except COMIN_FAILURES as e:
         log(config, [f"fleet-converge-gate: {host}: comin status failed before the acceptance ({type(e).__name__}); not accepting"])
         return
-    if current != generation:
+    if pending_generation(state) != generation:
         log(config, [f"fleet-converge-gate: {host}: the pending generation changed while it was judged"])
         return
     watch_id = watch_id_of(generation["uuid"])
     # The line the watcher appends when it returns the host, rejected by the
     # health check or unconfirmed.
     rejected = {"host": host, "rejected": generation["deploy"], "commit": main_of(generation["message"])}
-    arm(config, watch_id, [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)])
+    arm(config, watch_id, [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)], out_path_of(state, generation["uuid"]))
     try:
         confirm(generation["uuid"])
     except subprocess.TimeoutExpired:
@@ -1111,7 +1176,7 @@ def confirm(uuid):
     subprocess.run([*CONFIRM, named, COMIN_SOCKET, "protobuf.Comin/Confirm"], check=True, timeout=COMIN_TIMEOUT, stdout=subprocess.DEVNULL)
 
 
-def arm(config, watch_id, args, darwin=sys.platform == "darwin"):
+def arm(config, watch_id, args, release, darwin=sys.platform == "darwin"):
     """Record what has failed for fleet-converge-health, then arm the
     watcher, with the system the host runs and the one it starts from, both
     read here: a launchd job on darwin, a systemd transient unit otherwise.
@@ -1127,12 +1192,16 @@ def arm(config, watch_id, args, darwin=sys.platform == "darwin"):
         os.makedirs(os.path.dirname(config["failedAtArm"]), exist_ok=True)
         with open(config["failedAtArm"], "w") as f:
             json.dump({"id": watch_id, "running": running, **failed_now(darwin)}, f)
+    if config.get("unsettled"):
+        os.makedirs(os.path.dirname(config["unsettled"]), exist_ok=True)
+        with open(config["unsettled"], "w") as f:
+            f.write(f"{watch_id} {release or ''}")
     systems = {
         "FLEET_DEPLOY_WATCH_RUNNING": running,
         "FLEET_DEPLOY_WATCH_STARTUP": os.path.realpath(config["profile"]),
     }
     if darwin:
-        subprocess.run([watch, "--arm", *args], check=True, env={**os.environ, **systems})
+        subprocess.run([watch, "--arm", *args], check=True, env={**os.environ, **systems, "FLEET_DEPLOY_WATCH_RELEASE": release or ""})
     else:
         passed = [word for name, system in systems.items() for word in ("-E", f"{name}={system}")]
         subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", *passed, watch, *args], check=True)

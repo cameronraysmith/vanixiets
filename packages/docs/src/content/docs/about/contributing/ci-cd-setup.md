@@ -109,20 +109,8 @@ Each effect lists the rehearsal checks for its program among its inputs, so ever
   - a failing baseline probe;
   - missing R2 secrets;
   - the parent secret's absence from every request.
-- `checks.<system>.flake-update-rehearsal` runs the `flake-update` and `flake-update-nixpkgs` programs, built by the same function as production with only a stand-in `nix`, against a fake GitHub on loopback with a test App key generated in the build.
-  The fake GitHub serves its API itself, and git's smart HTTP protocol through `git http-backend`.
-  The check runs two rounds over a lock with `nixbot`, `nixpkgs`, `playwright-web-flake`, `systems` and `utils`, each running `flake-update` and then `flake-update-nixpkgs`.
-  - Every run of the two rounds must sign a JWT the fake forge verifies against the test key and App id, and mint a token restricted to the repository and to `contents` and `pull_requests` write.
-    It must make every later API and git request with that token and never with the checkout's, and revoke the token at exit.
-  - In the first round `flake-update` must leave `update-nixbot`, `update-systems` and `update-utils` one commit ahead of `main`, authored and committed by the App's bot user, with a pull request each and no `update-nixpkgs` or `update-playwright-web-flake`.
-    Then `flake-update-nixpkgs` must add `update-nixpkgs` the same way and update no other input.
-    Auto-merge must be requested for each of these pull requests except `update-nixbot`'s.
-  - The second round must change no branch head.
-  - An installation lookup answering 404 must fail the run with no push and no pull request call.
-  - After every run no file in the checkout, its git objects, the forge or `$HOME` may hold a line of the key, and the program's private directory must be gone.
-    While nixbot's script runs, no `FLAKE_UPDATER_*` variable or file may hold the key.
 
-The `docs` effect lists `deploy-docs-rehearsal`, `release-packages` lists `release-rehearsal`, `browser-evidence` lists `publish-evidence-rehearsal`, and `flake-update` and `flake-update-nixpkgs` list `flake-update-rehearsal`.
+The `docs` effect lists `deploy-docs-rehearsal`, `release-packages` lists `release-rehearsal`, and `browser-evidence` lists `publish-evidence-rehearsal`.
 The rehearsals run the real programs without a token or network access, so a change that breaks the release, deploy, preview, or teardown path fails before it reaches `main`.
 
 `checks.<system>.effects-interpreter` covers the one piece of code between nixbot and a program: the script the interpreter generates for each effect trigger.
@@ -384,45 +372,6 @@ Posting the comment requires nixbot's GitHub App to have the repository permissi
 nixbot caches installation tokens for 48 minutes (`nixbot/nixbot/forge/github.py:153-154`), so a permission change on the App takes effect once the cached token expires or after nixbot restarts.
 See [Docs browser evidence](https://github.com/sciexp/vanixiets/blob/main/packages/docs/tests/report/README.md#publication) for reading the evidence.
 
-### flake-update
-
-The `flake-update` and `flake-update-nixpkgs` effects refresh the flake inputs that track a branch, each on its own branch and pull request:
-
-| Trigger | nixbot effect | Program | Lock |
-|---------|---------------|---------|------|
-| `schedule` (Saturday, 08:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update.outputs.effects.flake-update` | `flake-update` | `flake-update` |
-| `schedule` (Saturday, 09:00 UTC, with a checkout) | `herculesCI.onSchedule.flake-update-nixpkgs.outputs.effects.flake-update-nixpkgs` | `flake-update-nixpkgs` | `flake-update` |
-
-The programs (`modules/effects/vanixiets/flake-update.{nix,sh}`) run nixbot's own `flakeUpdate` script from the locked `nixbot` input with `perInput = true`.
-For each input it takes, the script rebuilds the branch `update-<input>` from `main`, runs `nix flake update <input> --commit-lock-file`, and force-pushes only when the result differs from the branch on GitHub.
-It also opens a pull request titled `Update <input>` whose body is the lock change, treating GitHub's "already exists" answer as success.
-`flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, because a `nixpkgs` update can change stdenv and rebuild everything the hosts build, and runs an hour after `flake-update`, which puts the shorter builds ahead of the `nixpkgs` rebuild in nixbot's queue.
-The selections are `flake.lib.flakeUpdateSelections`.
-
-Both programs run once a week, so updates that fail wait together on Saturday morning.
-An earlier `nixpkgs` update is run by hand with `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`.
-For any other single input, `iets` or `llm-agents` say, run `nix flake update <input>` in a checkout of current `main` and publish the lock change as an ordinary pull request: `nbo schedule run flake-update flake-update -f` takes no input name, so it refreshes every input and rebuilds every open `update-<input>` branch that is behind `main`.
-
-When `main` already has an input's update, the branch is deleted; one failing input does not stop the others, and the run fails naming them.
-nixbot reads the schedules in UTC with no time zone, so `flake-update` starts at 03:00 New York time in winter and 04:00 in summer and the `nixpkgs` run at 04:00 and 05:00.
-nixbot does not apply `lock` to scheduled effects, so a run that overruns the hour overlaps the next.
-magnetite's store collection (`harmonia-gc`) runs hourly, and builds go on while it deletes.
-With `mergeAlone`, which is false for now, each run switches GitHub's auto-merge on for its pull requests, except the `nixbot` input's; [Which updates merge by themselves](#which-updates-merge-by-themselves) says what follows.
-
-Both write as the GitHub App `vanixiets-flake-updater`, whose commits carry the author and committer `vanixiets-flake-updater[bot] <246545483+vanixiets-flake-updater[bot]@users.noreply.github.com>`.
-Each run reads the App id and key (`FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY`), signs a nine-minute JWT with `gh-token`, looks up the App's installation on the repository named by the checkout's `origin`, and mints a one-hour installation token restricted to that repository with `contents` and `pull_requests` write.
-It deletes its copy of the key and unsets both variables before nixbot's script starts, hands the token to the script in a private secrets file, and revokes the token on exit.
-nixbot's own App, which may only read contents, never writes these branches.
-
-To run one now, `nbo schedule run flake-update flake-update -f` or `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`.
-nixbot does not catch up an occurrence it missed while down, and it registers a change to the schedule only after a green non-pull-request build of `main`.
-
-What the repository guarantees here is limited to what it controls: the declared schedule, checkout request and secrets, the generated entry point, the program's credential handling, arguments and commit identity, and the rehearsal.
-When nixbot fires the schedule, how its sandbox isolates a run, GitHub's token semantics, the App's installation and permissions, and whether a refreshed input builds are not.
-In particular the key is in the run's sandbox for the whole run, in nixbot's read-only secrets file even after the program drops its own copies.
-Also, nixbot scopes secrets per repository rather than per effect, so any effect declared on `main` could name them.
-The per-trigger `secrets` list is a convention that review enforces.
-
 ## Dependency updates
 
 [Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads a repository's rules from its `.github/renovate.json`.
@@ -443,11 +392,11 @@ Renovate pull requests go through nixbot like any other.
 
 ### Which updates merge by themselves
 
-**For now none does.** The last rule in `.github/renovate.json` holds every pull request of Renovate for a person, and `mergeAlone = false` in `modules/effects/vanixiets/flake-update.nix` those of the flake-update effects.
+**For now none does.** The last rule in `.github/renovate.json` holds every pull request of Renovate for a person, and the weekly run in `sciexp/orbifold` that raises the flake inputs asks for no merge either.
 The person enqueues the green ones, with `gh-queue-open-prs` for example.
 The rest of this section says what holds once both are taken back.
 
-Renovate and the flake-update effects switch GitHub's auto-merge on for the pull requests they open, and gitea-mq takes one up once all its required checks are green; nobody presses anything.
+Renovate and that run switch GitHub's auto-merge on for the pull requests they open, and gitea-mq takes one up once all its required checks are green; nobody presses anything.
 A merge changes no host: servers take a release a person signs, and a Mac takes its next activation.
 `just member sync vanixiets` brings it into `sciexp/orbifold`, from which releases are made.
 No release goes out between the two.
@@ -457,7 +406,7 @@ A red pull request never enters the queue, and one that fails inside a batch is 
 The queue stays the only way in, although Renovate also tries to merge a green pull request itself.
 The rulesets refuse that merge while the required `gitea-mq` check is missing, and gitea-mq posts that check on an ordinary pull request only after it has moved `main` to the tested batch, which already contains the pull request's commits.
 Auto-merge follows the branch, not one commit: a new head merges too once it is green, unless it arrives while the old one is queued, when gitea-mq switches auto-merge off.
-The updater switches auto-merge on again at its next weekly run, and Renovate with its next commit to the branch; to put a pull request back sooner, once its failure is understood, run `gh pr merge <PR> --auto --rebase`.
+The weekly run switches auto-merge on again the next time, and Renovate with its next commit to the branch; to put a pull request back sooner, once its failure is understood, run `gh pr merge <PR> --auto --rebase`.
 
 A person enqueues these:
 
@@ -465,7 +414,7 @@ A person enqueues these:
 |--------|-----|
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
 | The `nixbot` flake input | nixbot builds everything here and holds the keys that publish; its source diff is read before it is enqueued |
-| The flake inputs `clan-core`, `gitea-mq`, `hermes-agent`, `iets`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, in one pull request a week, on Saturday | They run with a key or a login, or decide what our hosts run, and come from the newest commit |
+| The flake inputs `clan-core`, `gitea-mq`, `hermes-agent`, `iets`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr` | They run with a key or a login, or decide what our hosts run, and come from the newest commit |
 | [Pinned packages](#package-pins) that are new, in one pull request a week, on Saturday | Nobody has added the new pin to the lists yet; a person reads what changed |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
 
@@ -498,12 +447,10 @@ Each flake input has one place that raises it:
 | nixpkgs, and every input that `sciexp/orbifold` takes from the same source | `sciexp/orbifold`, in the locks of all its projects at once |
 | One pinned to a version tag | Renovate's custom regex managers, at any hour |
 | `nixpkgs-linux-builder` and `nuenv` | a person, for the reasons `flake.nix` gives |
-| Every other | Renovate's `nix` manager, on Saturday: one pull request that merges by itself, and one for a person |
+| `comin`, pinned to a commit in `flake.nix` | Renovate's custom regex managers, for a person to read |
+| Every other | nixbot's weekly run in `sciexp/orbifold`, with a pull request here for each input that moved |
 
-The first two groups and the third are named in `.github/renovate.json` as left alone by the `nix` manager.
-Which inputs that manager then proposes was not yet shown by a run.
-The manager needs Renovate 44.258.1 or later, since an older one passes its GitHub token to `nix` as a command-line argument, readable by any process (renovatebot/renovate#48289); the unit's assertion refuses one.
-The scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update) stay switched off.
+Renovate's own `nix` manager is off, so no input is raised twice.
 
 #### Trying the rules on a workstation
 
@@ -537,7 +484,7 @@ When it fails, Renovate still commits its own edit of `version` and reports an a
 The allowlist admits the task through one anchored pattern, `^nix run \.#realize-pin -- [a-z0-9][a-z0-9-]* [0-9A-Za-z][0-9A-Za-z.+_-]*$`, and `checks.x86_64-linux.renovate-allowed-commands` renders the templated command with the name and version of every pin in the tree before matching it, and requires the pattern to reject the version `1.0.0;id`.
 
 The other pin pull requests open at any hour, once a release that has a date is three days old, and those of a commit on Saturday.
-A run opens at most 4. Two limits hold that: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and the pin rule's `prHourlyLimit: 4`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
+A run opens at most 4. Two limits hold that: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and `prHourlyLimit: 4` in `.github/renovate.json`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
 Nothing limits how many are open at once (`prConcurrentLimit: 0`).
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.
 Every pin pull request needs stibnite, the aarch64-darwin builder, reachable to go green; [Which updates merge by themselves](#which-updates-merge-by-themselves) says which then merge.
@@ -576,7 +523,7 @@ Each trigger's `secrets` is typed as an enum of the schema's names, and the inte
 | `CLOUDFLARE_ACCOUNT_ID` | `docs`: `main`, `pullRequest`, and `pullRequestClosed`; `browser-evidence`: `main`, `pullRequest`, and `buildFinished` |
 | `GITHUB_TOKEN` (fine-grained PAT, read and write) | `release-packages`: `main` only |
 | `R2_EVIDENCE_ACCESS_KEY_ID`, `R2_EVIDENCE_SECRET_ACCESS_KEY` (R2 token, Object Read & Write on `sciexp` only) | `browser-evidence`: `main`, `pullRequest`, and `buildFinished` |
-| `FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY` (GitHub App `vanixiets-flake-updater`, `contents` and `pull_requests` write) | `flake-update`: `schedule`; `flake-update-nixpkgs`: `schedule` |
+| `FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY` (GitHub App `vanixiets-flake-updater`, `contents` and `pull_requests` write) | `advance-deploy`: `main`; `pull-request-notes`: `main` |
 
 The `pullRequest` triggers of `docs` and `release-packages` also set `forgeToken = true`, which gives them nixbot's per-run GitHub App installation token as `GITHUB_FORGE_TOKEN` for their `docs-preview` and `release-plan` check runs; that token is not an entry of the schema.
 The `browser-evidence` program also reads `NIXBOT_API_URL` and `NIXBOT_API_TOKEN`, which nixbot sets for each effect run, to query its build API and post the pull request comment; neither is an entry of the schema.

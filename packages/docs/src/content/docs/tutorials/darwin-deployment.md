@@ -305,10 +305,10 @@ The other members accept it once they run a commit that has its key ([Joining th
 sudo tinc -n vanixiets dump reachable nodes
 
 # The names have IPv6 addresses only, so use ping6 on a Mac
-ping6 -c 3 cinnabar.vanixiets.internal
+ping6 -c 3 cinnabar.sciexp.internal
 
 # SSH to another machine (if configured)
-ssh cinnabar.vanixiets.internal
+ssh cinnabar.sciexp.internal
 ```
 
 ### Complete checklist

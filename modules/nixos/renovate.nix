@@ -42,7 +42,7 @@
 # fires hourly at :17 plus up to 10 minutes of RandomizedDelaySec, and a run
 # stops at 55 minutes, so a run never outlives its token. While a run is still
 # active, systemd does not start the unit. prCommitsPerRunLimit 4 caps the
-# commits a run pushes, which with hourly runs matches the pin rule's
+# commits a run pushes, which with hourly runs matches the
 # prHourlyLimit of 4 in .github/renovate.json.
 #
 # Allowlist coupling: allowedCommands below is the only set of commands

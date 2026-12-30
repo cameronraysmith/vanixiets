@@ -18,7 +18,7 @@ Kanidm is the chosen IdP for magnetite, selected over several alternatives.
 
 ### Prerequisites
 
-- SSH access to `magnetite.vanixiets.internal` (tincr mesh).
+- SSH access to `magnetite.sciexp.internal` (tincr mesh).
 - Access to the `idm_admin` clan-vars password from the workstation or its deployed file on magnetite.
 - A working `nix develop` shell for the Kanidm CLI; the examples below run it on magnetite rather than assuming the client is in the system profile.
 
@@ -40,7 +40,7 @@ The end-to-end CLI sequence for adding a new household member who needs matrix a
 Precondition: the admin is authenticated to the kanidm CLI as `idm_admin`.
 
 ```bash
-ssh magnetite.vanixiets.internal
+ssh magnetite.sciexp.internal
 export KANIDM_URL=https://accounts.scientistexperience.net
 nix develop -c kanidm login --name idm_admin
 
@@ -75,7 +75,7 @@ The recovery path when a user has lost their passkey, their reset-token URL has 
 The preferred path is to issue a fresh reset-token URL:
 
 ```bash
-ssh magnetite.vanixiets.internal
+ssh magnetite.sciexp.internal
 nix develop -c kanidm login --name idm_admin
 nix develop -c kanidm person credential create-reset-token <user>
 ```
@@ -87,7 +87,7 @@ This is the preferred recovery flow because it preserves the privacy property: t
 The disaster-recovery path is `kanidmd recover-account`:
 
 ```bash
-ssh magnetite.vanixiets.internal
+ssh magnetite.sciexp.internal
 # The path of kanidmd is taken from the service.
 sudo "$(systemctl cat kanidm | sed -n 's|^ExecStart=\(/[^ ]*/kanidmd\) .*|\1|p')" recover-account -c /etc/kanidm/server.toml <user>
 # Outputs a one-time recovery password. Hand to the user via a secure channel.
@@ -132,7 +132,7 @@ These are deployment prerequisites, not claims that the client is already live.
 After obtaining the `idm_admin` password on the workstation as above:
 
 ```bash
-ssh magnetite.vanixiets.internal
+ssh magnetite.sciexp.internal
 export KANIDM_URL=https://accounts.scientistexperience.net
 nix develop -c kanidm login --name idm_admin
 nix develop -c kanidm person get cameron --name idm_admin

@@ -22,9 +22,9 @@ QEMU VM tests need `kvm`, which only Pyrite advertises; systemd-nspawn container
 Run a test from a checkout of the intended revision on that host, or from a dispatcher such as Stibnite.
 Stibnite routes a kvm test to Pyrite and a container test to whichever of the two is less loaded, Magnetite on a tie for its higher `speedFactor` (nix's `build-remote`).
 To keep a container test off the store host, run it on Pyrite with `--builders ''`, without which Pyrite's own daemon dispatches it to Magnetite.
-Run it on Pyrite itself, `ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" '<source>#vmTests.x86_64-linux.<name>'`, against a source already there.
+Run it on Pyrite itself, `ssh pyrite.sciexp.internal nix-build-locked nix build --builders "''" '<source>#vmTests.x86_64-linux.<name>'`, against a source already there.
 The outer quotes are for your own shell and the inner ones for Pyrite's: without the outer ones ssh drops the empty argument, and `nix` takes the source for the list of builders.
-That source is a checkout on Pyrite, or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal "git+file://$PWD?rev=<commit>"` prints.
+That source is a checkout on Pyrite, or the store path `nix flake archive --to ssh-ng://pyrite.sciexp.internal "git+file://$PWD?rev=<commit>"` prints.
 
 `nix build --store ssh-ng://pyrite… --builders ''` from another host does not keep the build on Pyrite: the flag does not reach Pyrite's daemon, which handed such a `fleet-ingress` build to Magnetite (`openspec/changes/declare-test-size-classes/tasks.md` task 1.6).
 The commands below are as run in a checkout on the host that builds them, each with `nix-build-locked` in front (`nixos/README.md`, "The build lock"):
@@ -42,6 +42,7 @@ nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ironstar                     # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ironstar-new-build           # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.totum-main                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.totum-stage                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
@@ -331,7 +332,7 @@ Given the test root, the client's curl gets 200 from `restored`, whose served in
 It gets exit 60 from `minting`, which mints a root of its own where the probe of `restored`'s storage looks.
 It is a small test: 8.27 s of script on Pyrite on 2026-12-02.
 
-It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.vanixiets.internal`.
+It uses a test root, so it establishes nothing about cinnabar's deployed vars, their sops delivery or the root caddy serves on `ntfy.sciexp.internal`.
 Those are covered by cinnabar's build-time check, its deploy and `caddy-root-check`.
 
 ### `fleet-alert-switch`
@@ -422,6 +423,12 @@ It establishes that:
 Run it before merging a change to `nixos/gitea.nix` or `nixos/kanidm.nix`, or a new Gitea or Kanidm.
 The test signs in with the account's password instead of GitHub, and the container makes the secrets itself.
 It therefore establishes nothing about GitHub, passkeys, public certificates or how the secrets reach the host.
+
+### `totum-main`
+
+`totum-main`, a medium test not yet measured, runs one machine with `flake.modules.nixos.totum-main` and two programs that stand in for totum.
+What it establishes: the header of `modules/vm-tests/totum-main.nix`.
+Run it before merging a change to `machines/nixos/magnetite/totum-main.nix`, `pkgs/by-name/chosen-build` or `nixos/start-up-system.nix`.
 
 ### `totum-stage`
 

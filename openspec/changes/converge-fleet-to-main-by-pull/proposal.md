@@ -68,11 +68,11 @@ Revised on 2026-12-23, after a review of the whole plan, a runtime test of 2026-
 - Only forward: a host never switches to a revision older than the one it runs.
 - A development hold, written by `delegate-fleet-deploys` into the host's deploy record, pauses convergence on that host until it is released or expires. Held hosts are reported.
 - A host that was offline converges when it comes back.
-- Laptops apply `main` without switching under the person using them: after 30 minutes of inactivity on mains power, not at next boot. Servers switch.
+- Laptops apply `main` on mains power only, not at next boot: pyrite after 30 minutes of inactivity, a Mac also while somebody uses it. Servers switch.
 - Every release goes to every server at once, with a health check and rollback after each host's switch. comin has neither, so this change designs both. This change enrols pyrite, cinnabar and magnetite.
 - A release becomes the system a host starts from only after it is confirmed: comin activates without making it the start-up system, and the health hook does that after a pass. A host restarted before then starts its last confirmed system, and the ordinary rollback goes back one release (D16).
 - A host does not converge to a commit that names a machine key it does not hold. It waits, and is reported as waiting, by a warning, until the operator installs that key; no deploy sends a host a key or a secret (D11).
-- nix-darwin is a deliberate pilot, and later: no known comin user runs comin on darwin, and neither Mac is enrolled by this change's finish line. The design kept for that day has argentum observe-only for two weeks, applying only if its evaluations stayed under 3 GiB, free disk stayed at or above 20 GiB and memory pressure was never left at critical, because it has 8 GiB, as rosegold has, macOS grows swap into free disk, and nix-darwin can put no memory limit on comin. The collector already records the Macs' memory pressure, swap-out, compressed memory and swap series for this.
+- nix-darwin is a deliberate pilot, and no part of this change's finish line: no known comin user runs comin on darwin, and nix-darwin can put no memory limit on it. The Macs watch the releases first. A Mac takes them once it has watched one to the end with the right system, the time and memory of that evaluation are noted, and the clone test has passed at that commit. The collector already records the Macs' memory pressure, swap-out, compressed memory and swap series for this.
 
 **What clan keeps, and what it no longer does (D11)**
 - clan keeps the inventory, vars generation, installs, and the stored copy of each host's machine key with its upload under a hardware-held root key.

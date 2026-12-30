@@ -155,7 +155,7 @@ response=$(
     remote_script
     printf '%s\n' "$kind" "$db" "$start" "$end" "$step"
     printf '%s' "$query"
-  } | ssh -T magnetite.vanixiets.internal 'bash -s'
+  } | ssh -T "$MAGNETITE" 'bash -s'
 ) || ssh_status=$?
 if [ "$ssh_status" -eq 120 ]; then
   exit 1

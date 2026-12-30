@@ -9,6 +9,7 @@
   jq,
   nix,
   nix-fast-build,
+  inputs,
 }:
 writeShellApplication {
   name = "vanixiets-check";
@@ -27,7 +28,10 @@ writeShellApplication {
     nix
     nix-fast-build
   ];
-  runtimeEnv.VANIXIETS_CHECK_IFD_JQ = "${./ifd-errors.jq}";
+  runtimeEnv = {
+    VANIXIETS_CHECK_IFD_JQ = "${./ifd-errors.jq}";
+    FLEET_DOMAIN = inputs.self.lib.fleet.domain;
+  };
   text = builtins.readFile ./vanixiets-check.sh;
   meta = {
     description = "Build, evaluate and preview the flake's checks and configurations: fast, ifd, uncached, uncached-machine, identity, flake";

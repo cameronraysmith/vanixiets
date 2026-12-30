@@ -5,7 +5,7 @@
   "timezone": "America/New_York",
   "rangeStrategy": "bump",
   "nix": {
-    "enabled": true
+    "enabled": false
   },
   "github-actions": {
     "description": "A person raises the actions: Renovate's App has no right to change a workflow, and GitHub refuses a push that does.",
@@ -30,6 +30,7 @@
   "automergeStrategy": "rebase",
   "updateNotScheduled": false,
   "prConcurrentLimit": 0,
+  "prHourlyLimit": 4,
   "rebaseWhen": "conflicted",
   "customManagers": [
     {
@@ -118,47 +119,6 @@
   },
   "packageRules": [
     {
-      "description": "Inputs that sciexp/orbifold raises in the locks of all its projects at once, this one's included, so that they stay at one revision. A check there holds this list.",
-      "matchManagers": ["nix"],
-      "matchDepNames": [
-        "bun2nix",
-        "flake-parts",
-        "git-hooks",
-        "hercules-ci-effects",
-        "import-tree",
-        "llm-agents",
-        "nixpkgs",
-        "pkgs-by-name-for-flake-parts",
-        "rust-overlay",
-        "treefmt-nix"
-      ],
-      "enabled": false
-    },
-    {
-      "description": "Inputs pinned to a version, whose tag the first custom manager raises in flake.nix; and three that are held back, ironstar, nixpkgs-linux-builder and nuenv, for the reasons flake.nix gives. checks.<system>.renovate-config holds this list.",
-      "matchManagers": ["nix"],
-      "matchDepNames": [
-        "argocd-helm-src",
-        "argocd-src",
-        "cilium-src",
-        "dms-src",
-        "gateway-api-src",
-        "ironstar",
-        "lazyvim-nix",
-        "nixpkgs-linux-builder",
-        "nuenv",
-        "playwright-web-flake",
-        "sops-secrets-operator-src"
-      ],
-      "enabled": false
-    },
-    {
-      "description": "This repository's other inputs are raised once a week, on Saturday, in one pull request. When one of them breaks a check, add it to the held ones above.",
-      "matchManagers": ["nix"],
-      "groupName": "flake inputs",
-      "schedule": ["* * * * 6"]
-    },
-    {
       "description": "argo-helm tags every chart in one repository, so the argo-cd chart's tags read argo-cd-9.3.4 rather than 9.3.4. Under the default semver versioning that string is not a version at all, so the dependency would be extracted and then silently skipped. This regex versioning makes the whole tag the version: non-argo-cd tags in the same repository fail to parse and are discarded, and getNewValue returns the datasource's tag verbatim (lib/modules/versioning/generic.ts), so the prefix is preserved when the ref is rewritten.",
       "matchPackageNames": ["argoproj/argo-helm"],
       "versioning": "regex:^argo-cd-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
@@ -234,26 +194,9 @@
       "automerge": false
     },
     {
-      "description": "nixbot builds everything here and holds the keys that publish, so a person reads its changes before they merge.",
-      "matchManagers": ["nix"],
-      "matchDepNames": ["nixbot"],
-      "groupName": null,
-      "automerge": false
-    },
-    {
-      "description": "These run on our hosts with a key or a login, or decide what runs there: clan-core writes the secrets under the key of whoever deploys, gitea-mq merges into public mains, hermes-agent acts under logins, iets evaluates the hosts' configurations, niks3 signs what the cache serves, nix-grpc-store hands builds to the Nix daemon as one it trusts, sops-nix opens every secret, tincr holds the keys of the private network. They come from the newest commit, which no age protects, so a person reads them, in one pull request a week.",
-      "matchManagers": ["nix"],
-      "matchDepNames": [
-        "clan-core",
-        "gitea-mq",
-        "hermes-agent",
-        "iets",
-        "niks3",
-        "nix-grpc-store",
-        "sops-nix",
-        "tincr"
-      ],
-      "groupName": "flake inputs a person reads",
+      "description": "dux-shell's tag has to equal the version that nixpkgs ships (checks.x86_64-linux.pyrite-desktop), so alone its pull request is red. The dashboard shows it; a person raises the tag together with the nixpkgs that brings the release.",
+      "matchPackageNames": ["duxlabs-dev/dux-shell"],
+      "dependencyDashboardApproval": true,
       "automerge": false
     },
     {
@@ -346,7 +289,6 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional",
       "automerge": false,
       "allowedVersions": "/\\./",
-      "prHourlyLimit": 4,
       "postUpgradeTasks": {
         "commands": ["nix run .#realize-pin -- {{{depName}}} {{{newVersion}}}"],
         "fileFilters": [

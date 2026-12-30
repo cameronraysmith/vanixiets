@@ -43,14 +43,6 @@ push to main
 
 pull request closed or merged
 └── docs effect           delete the pull request's Cloudflare Preview
-
-Saturday, 08:00 UTC (or `nbo schedule run flake-update flake-update -f`)
-└── flake-update effect   one update-<input> branch and pull request
-                          per moved branch-tracking flake input but nixpkgs
-
-Saturday, 09:00 UTC (or `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`)
-└── flake-update-nixpkgs effect   update-nixpkgs and its pull request
-                                  when nixpkgs moved
 ```
 
 ## nixbot contexts
@@ -77,7 +69,6 @@ nixbot instead builds each effect's dependencies as a check, and every effect li
 | `checks.<system>.deploy-docs-rehearsal` | Every `deploy-docs` mode (`production`, `preview`, `pull-request`, `pull-request-closed`, `versions`, `deployments`) against a stub cf that also runs each invocation's identical argv through the real pinned cf (`deploy --dry-run`, the other commands against a loopback fake Cloudflare API). The cases include a superseded production run, a build that binds a KV namespace, the untrusted `--payload` hardening, the same-repository-or-writer trust rule, each build status and failure path, and the `docs-preview` check-run lifecycle. They also include a pull request found closed or superseded before the upload (skipped, with no Cloudflare or nixbot API request) or closed during it (Preview withdrawn), and a failed pull request state lookup. Further cases are Preview teardown when deleted, absent, or failing, `--limit` truncation, and missing secrets. | `docs` |
 | `checks.<system>.release-rehearsal` | `release-packages --rev` with the production semantic-release plugins against a local git fixture and a stub GitHub API, including the floating major and minor tags, a superseded rev, and a diverged rev. The check also runs `release-packages plan` on fixture pull requests through the installation-token path, with no write to the fixture remote and no release created. The `plan` runs cover a minor, a major, and no bump, a release-configuration edit that is ignored in favour of `main`'s, a closed or superseded pull request (skipped without cloning), and a failed pull request state lookup. They also cover a merge conflict, a head mismatch, a missing forge token, and an unused release PAT. | `release-packages` |
 | `checks.<system>.publish-evidence-rehearsal` | `publish-evidence event` and `publish-evidence main` against a loopback nixbot API, a chroot store, a stub comment endpoint, a stub GitHub commits endpoint, and a stub S3 endpoint. The S3 endpoint verifies the temporary credential's JWT claims and SigV4 signature and refuses keys outside the credential's prefix. The check covers report selection and validation, upload with the receipt last and create-only, tier selection, an identical retry, a conflicting receipt, a failed upload and its retry, and a refused comment. It covers the pull request comment from a `build_finished` or a `pull_request` event, a reused build's comment naming its head and its later return to `main`'s report, and a rejected event kind. For `main` mode it covers the lookup of the newest build of exactly its commit, and the fallback to the newest non-cancelled build of the commit's tree across pages. For the fallback it also covers a listed build whose own tree differs, a commit with no build of itself or of its tree, and a commit whose tree cannot be read. The last cases are a missing `NIXBOT_API_URL`, a missing or non-`main` `--rev`, missing R2 secrets, and the parent secret's absence from every request. | `browser-evidence` |
-| `checks.<system>.flake-update-rehearsal` | `flake-update` and `flake-update-nixpkgs` against a fake GitHub on loopback (API and git smart HTTP) with a test App key. The check runs two rounds over `nixpkgs`, `playwright-web-flake`, `systems` and `utils`, each running both programs. In every run a JWT is verified against the test key and App id, and a token is minted for the repository and two permissions. Every later API and git request of the run is made with that token, and the token is revoked at exit. The rounds leave `update-systems` and `update-utils` from `flake-update` and `update-nixpkgs` from `flake-update-nixpkgs`, each one bot-authored commit ahead of `main` with a pull request, and no `update-playwright-web-flake`. The second round moves no head. A 404 installation lookup fails with no push or pull request call. No line of the key is in the checkout, its git objects, the forge or `$HOME` after any run, nor within reach of nixbot's script. | `flake-update`, `flake-update-nixpkgs` |
 
 `checks.<system>.effects-interpreter`, built by `nixbot/nix-build`, checks the script the effects interpreter generates for each trigger kind (`main`, `pullRequest`, `pullRequestClosed`, `buildFinished`, `schedule`).
 The check covers the main-only guard, secret export, that a trigger never receives another trigger's secrets, the missing-secret failure, the per-trigger forge token, and the program's exact argv, including `--rev` for `main` only.
@@ -90,7 +81,7 @@ On a push to `main` the same context reports the effect runs themselves.
 | Runner | nixbot on magnetite |
 | Triggers | Pull requests and batches (dependency build); pushes to `main` (effect run) |
 | Required | Yes |
-| Local equivalent | `nix build .#checks.x86_64-linux.deploy-docs-rehearsal .#checks.x86_64-linux.release-rehearsal .#checks.x86_64-linux.publish-evidence-rehearsal .#checks.x86_64-linux.flake-update-rehearsal` |
+| Local equivalent | `nix build .#checks.x86_64-linux.deploy-docs-rehearsal .#checks.x86_64-linux.release-rehearsal .#checks.x86_64-linux.publish-evidence-rehearsal` |
 
 ## Effects
 
@@ -247,38 +238,12 @@ nixbot posts no forge status for event effects, so a failed `pullRequest` or `bu
 The comment needs nixbot's GitHub App to hold `Pull requests: Read and write`; nixbot caches installation tokens for 48 minutes (`nixbot/nixbot/forge/github.py:153-154`), so a permission change takes effect after the cached token expires or nixbot restarts.
 Local equivalent: `nix run .#publish-evidence -- event --out <dir>` with nixbot's event variables set, which stages the bundle without uploading.
 
-### flake-update
-
-Runs the `flake-update` and `flake-update-nixpkgs` programs, which refresh each flake input that tracks a branch on its own branch and pull request, as the GitHub App `vanixiets-flake-updater`.
-
-| Attribute | Value |
-|-----------|-------|
-| Programs | `flake-update`, `flake-update-nixpkgs` |
-| Rehearsal | `flake-update-rehearsal` |
-
-| Trigger | nixbot effect | Program | Secrets | Lock | Forge token |
-|---------|---------------|---------|---------|------|-------------|
-| `schedule` (Saturday, 08:00 UTC; checkout) | `onSchedule.flake-update.outputs.effects.flake-update` | `flake-update` | `FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY` | `flake-update` | No |
-| `schedule` (Saturday, 09:00 UTC; checkout) | `onSchedule.flake-update-nixpkgs.outputs.effects.flake-update-nixpkgs` | `flake-update-nixpkgs` | `FLAKE_UPDATER_APP_ID`, `FLAKE_UPDATER_PRIVATE_KEY` | `flake-update` | No |
-
-Every pull request of both effects edits `flake.lock`, and the `nixpkgs` pull request opens an hour after the others, so once one lands the others may no longer apply to `main`.
-Each run rebuilds its `update-<input>` branches from the current `main` and force-pushes each one that differs from its branch on GitHub, so a pull request stays on the `main` of its last run until the next Saturday.
-To bring the pull requests up to date sooner, run `nbo schedule run flake-update flake-update -f`, or `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f` for `nixpkgs`, rather than changing the schedule.
-
-Each run signs a JWT with the App's key, looks up the App's installation on the repository and mints a one-hour installation token restricted to that repository with `contents` and `pull_requests` write.
-It then runs nixbot's `flakeUpdate` script with `perInput = true` and that token, and revokes the token on exit.
-For each input it takes it rebuilds `update-<input>` from `main`, runs `nix flake update <input> --commit-lock-file`, pushes when the result differs from the branch on GitHub, and opens the pull request `Update <input>`; commits carry the author and committer `vanixiets-flake-updater[bot]`.
-`flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, since a `nixpkgs` update can change stdenv and rebuild everything the hosts build.
-For now a person enqueues the green pull requests; see [Which updates merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
-nixbot posts no forge status for a scheduled run; a failed run shows in its effect log.
-Run one now with `nbo schedule run flake-update flake-update -f` or `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`; see [CI/CD Setup](/about/contributing/ci-cd-setup/#flake-update) for the credential handling and these effects' trust boundary.
-
 ## Dependency updates
 
 Renovate runs on magnetite every hour at 17 minutes past, as the GitHub App `sciexp-renovate`.
 It serves `sciexp/ironstar` and this repository.
 It opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
-The flake inputs that track a branch are left to the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update), which are switched off.
+The flake inputs that track a branch are raised from `sciexp/orbifold`; see [who raises which](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
 
 Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request a week for new pins, and for each other package one on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
 The others open at any hour, once a release that has a date is three days old.
@@ -332,7 +297,6 @@ nix build .#checks.x86_64-linux.deploy-docs-rehearsal
 nix build .#checks.x86_64-linux.release-rehearsal
 nix build .#checks.x86_64-linux.effects-interpreter
 nix build .#checks.x86_64-linux.publish-evidence-rehearsal
-nix build .#checks.x86_64-linux.flake-update-rehearsal
 
 # Test the docs package
 just docs test-package docs

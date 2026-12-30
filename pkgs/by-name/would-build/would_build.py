@@ -18,7 +18,6 @@ import time
 import urllib.error
 import urllib.request
 
-LOG_HOST = "magnetite.vanixiets.internal"
 LONG = 60
 UNCLEAR = "tool not recognized"
 HYDRA_LIMIT = 40
@@ -421,7 +420,7 @@ def nixbot_times():
     # A run numbered lower may still have been building at the last call.
     since = max(0, known["newest"] - 50)
     remote = f'sudo -n -u nixbot nice -n 19 "$(command -v python3)" - {since}'
-    command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", LOG_HOST, remote]
+    command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", os.environ["LOG_HOST"], remote]
     try:
         new = json.loads(run(command, "reading nixbot's records", READ_INDEXES).stdout)
     except (RuntimeError, OSError, ValueError) as error:

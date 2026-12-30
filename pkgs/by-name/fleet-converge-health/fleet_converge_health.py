@@ -3,8 +3,8 @@
 Reads COMIN_GENERATION, COMIN_GIT_SHA, COMIN_GIT_MSG, COMIN_STATUS and
 COMIN_ERROR_MSG, and its configuration from FLEET_CONVERGE_HEALTH_CONFIG
 (default /etc/fleet-converge/health.json). After the settle period, a healthy host
-gets, in this order, `fleet-deploy-watch --confirm <id>`; on NixOS, only if
-that was accepted, the release as the system it starts from; and a convergence
+gets, in this order, `fleet-deploy-watch --confirm <id>`; only if that was
+accepted, the release as the system it starts from; and a convergence
 line, exit 0. A confirmation comes first because the watcher refuses it once
 its window ended, and a start-up system set before that would be one the
 watcher is returning the host from. When the start-up step fails the release
@@ -439,11 +439,10 @@ def main():
         print(f"fleet-converge-health: {host}: healthy, but the watcher refused the confirmation: {verdict.stderr.strip()}", file=sys.stderr)
         return 1
     commit = main_commit(os.environ.get("COMIN_GIT_MSG"))
-    if config["class"] == "nixos":
-        why = set_start_up(config, closure)
-        if why is not None:
-            print(f"fleet-converge-health: {report_start_up_failure(config, uuid, commit, closure, why)}", file=sys.stderr)
-            return 1
+    why = set_start_up(config, closure, darwin=config["class"] == "darwin")
+    if why is not None:
+        print(f"fleet-converge-health: {report_start_up_failure(config, uuid, commit, closure, why)}", file=sys.stderr)
+        return 1
     line = convergence_line(config, deploy, commit, closure)
     appended = run("deploy-record-append", "--file", config["record"], json.dumps(line))
     if appended.returncode != 0:

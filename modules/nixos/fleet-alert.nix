@@ -37,6 +37,9 @@
 # a network that restarts therefore does not fail the unit, and one that stays
 # away fails it well before the dead-man's 10 min window is empty. A run with a
 # store error that posts its heartbeat exits 0.
+# - A run that a busy host holds up is ended by fleet-alert-bounded before
+#   TimeoutStartSec, and the next one goes on from the state on disk. That
+#   fails the unit only once no run has ended by itself for boundQuietSec.
 #
 # A rule's window is evaluated under TZ=<window zone> with the
 # tz database at TZDIR, for that rule only; the host's time zone is not
@@ -576,6 +579,32 @@ let
       '';
     };
 
+  # fleet-alert-bounded LIMIT QUIET STAMP PROGRAM...: runs PROGRAM and ends it
+  # after LIMIT seconds. STAMP holds when a run last ended by itself, whatever
+  # its status, which is then this one's too. A run that had to be ended fails
+  # only once QUIET seconds have passed since that time.
+  fleetAlertBounded =
+    pkgs:
+    pkgs.writeShellApplication {
+      name = "fleet-alert-bounded";
+      runtimeInputs = [ pkgs.coreutils ];
+      text = ''
+        limit=$1 quiet=$2 stamp=$3
+        shift 3
+        code=0
+        timeout --kill-after=1 "$limit" "$@" || code=$?
+        now=$(date +%s)
+        if [ "$code" = 0 ] || [ "$SECONDS" -lt "$limit" ]; then
+          echo "$now" > "$stamp"
+          exit "$code"
+        fi
+        [ -s "$stamp" ] || echo "$now" > "$stamp"
+        ago=$((now - $(< "$stamp")))
+        echo "fleet-alert: this run was ended after ''${limit}s; none has ended by itself for ''${ago}s" >&2
+        [ "$ago" -lt "$quiet" ]
+      '';
+    };
+
   # AlertEvaluatorSilent (ADR-009 rule table; design D12): raised on the
   # dead-man's host when no heartbeat reached ntfy in the poll window. The
   # poll is its query, so it has no `expr`; transition.jq evaluates it from
@@ -833,6 +862,7 @@ in
 {
   flake.lib = {
     inherit
+      fleetAlertBounded
       fleetAlertEvaluator
       fleetAlertDeclaredLogins
       ternAttachRows
@@ -924,6 +954,10 @@ in
       worstRunSec =
         lib.max (deadlines.queryDeadlineSec + postTimeoutSec) deadlines.postDeadlineSec
         + 2 * postTimeoutSec;
+      # fleet-alert-bounded ends a run later than its worst case, and early
+      # enough for its --kill-after and the notifier's hook.
+      boundSec = 43;
+      boundQuietSec = 180;
       evaluatorConfig = fleetAlertDeclaredLogins pkgs {
         config = withDeclaredLogins;
         rows = ternAttachRows pkgs flakeLib.tern.attachEnvelope;
@@ -1104,9 +1138,10 @@ in
                 postTimeoutSec > 0
                 && timeoutStartSec != null
                 && periodSec != null
-                && worstRunSec < timeoutStartSec
+                && worstRunSec - postTimeoutSec < boundSec
+                && boundSec + 1 + postTimeoutSec < timeoutStartSec
                 && timeoutStartSec < periodSec;
-              message = "fleet-alert: R9.5 requires max(queryDeadlineSec + post timeout, postDeadlineSec) + 2 post timeouts < TimeoutStartSec < timer period; it has max(${toString deadlines.queryDeadlineSec} + ${toString postTimeoutSec}, ${toString deadlines.postDeadlineSec}) + 2 * ${toString postTimeoutSec} = ${toString worstRunSec}, TimeoutStartSec = ${
+              message = "fleet-alert: R9.5 requires max(queryDeadlineSec + post timeout, postDeadlineSec) + 1 post timeout < boundSec, boundSec + 1 + 1 post timeout < TimeoutStartSec < timer period; it has boundSec = ${toString boundSec}, max(${toString deadlines.queryDeadlineSec} + ${toString postTimeoutSec}, ${toString deadlines.postDeadlineSec}) + 2 * ${toString postTimeoutSec} = ${toString worstRunSec}, TimeoutStartSec = ${
                 builtins.toJSON (unit.TimeoutStartSec or null)
               }, period = ${builtins.toJSON periodSec} s.";
             }
@@ -1133,7 +1168,13 @@ in
             };
             serviceConfig = hardening // {
               Type = "oneshot";
-              ExecStart = lib.getExe evaluator;
+              ExecStart = lib.escapeShellArgs [
+                (lib.getExe (fleetAlertBounded pkgs))
+                boundSec
+                boundQuietSec
+                "/var/lib/fleet-alert/ended"
+                (lib.getExe evaluator)
+              ];
               StateDirectory = "fleet-alert";
               RuntimeDirectory = "fleet-alert";
               # The transition file is root's and group-writable, so the
@@ -1234,7 +1275,7 @@ in
             description = "Fleet alert dead-man: R9.4 anonymous-publish probe and heartbeat poll";
             # Ordered, never pulled in: a boot does not probe ntfy or post
             # through caddy before they are up (every post goes to
-            # https://ntfy.vanixiets.internal), and it never starts a unit the
+            # https://ntfy.sciexp.internal), and it never starts a unit the
             # operator stopped; ntfy's outage is CAM-76's (design D12).
             after = [
               "ntfy-sh.service"

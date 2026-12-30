@@ -11,6 +11,7 @@
   gh,
   sops,
   age,
+  inputs,
 }:
 let
   python = python3.withPackages (p: [ p.pyyaml ]);
@@ -268,6 +269,7 @@ in
     openssl
     gh
   ];
+  runtimeEnv.FLEET_DOMAIN = inputs.self.lib.fleet.domain;
   text = ''
     report=${./report.py}
     for arg in "$@"; do

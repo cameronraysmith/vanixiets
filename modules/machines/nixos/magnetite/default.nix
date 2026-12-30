@@ -74,6 +74,7 @@ in
         ironstar-main
         ironstar-stage
         ironstar-stage-address
+        totum-main
         totum-stage
         perses-server
         book-previews

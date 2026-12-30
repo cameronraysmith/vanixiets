@@ -3,8 +3,8 @@
 # system units and launchd jobs run it, and the agent permission hooks post
 # through it.
 #
-# NTFY_URL, which the preamble exports, is ntfy's base URL, the fleet's tincr
-# name ntfy.vanixiets.internal on every platform; passthru.ntfyUrl carries it
+# NTFY_URL, which the preamble exports, is ntfy's base URL, its name under
+# flake.lib.fleet.domain on every platform; passthru.ntfyUrl carries it
 # to checks and tests. On a Mac it must be a name on tincr's utun, a tunnel
 # interface: macOS Local Network privacy (Apple TN3179, "Local network
 # operations") refuses a connection into a local network from a store binary
@@ -37,8 +37,9 @@
   curl,
   callPackage,
   writeShellApplication,
+  inputs,
   caddyRootCa ? ../../../vars/per-machine/cinnabar/caddy-root-ca/root.crt/value,
-  ntfyUrl ? "https://ntfy.vanixiets.internal",
+  ntfyUrl ? "https://ntfy.${inputs.self.lib.fleet.domain}",
 }:
 let
   ntfy-send = writeShellApplication {

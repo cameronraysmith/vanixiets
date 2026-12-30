@@ -66,9 +66,13 @@ symlinkJoin {
   nativeBuildInputs = [ makeWrapper ];
   # comin, fleet-deploy-watch, nix-env, loginctl, systemctl, systemd-run, ioreg,
   # pmset, sysctl and vm_stat are the host's own and come from its PATH.
+  #
+  # Python would write its compiled modules beside them, into the store, which
+  # on a Mac is writable for root; nix then takes that path for damaged.
   postBuild = ''
     wrapProgram $out/bin/fleet-converge-gate \
       --prefix PYTHONPATH : ${modules} \
+      --set PYTHONDONTWRITEBYTECODE 1 \
       --suffix PATH : ${lib.makeBinPath tools}
   '';
   passthru = { inherit modules tools waitingValues; };

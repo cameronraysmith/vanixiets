@@ -239,10 +239,10 @@ On the Mac with the root key plugged in, in this repository's dev shell, which h
 
 ```bash
 service=kanidm into=/root/k     # or: service=rauthy-main into=/root/r
-ssh cameron@magnetite.vanixiets.internal sudo restic-postgresql dump \
+ssh cameron@magnetite.sciexp.internal sudo restic-postgresql dump \
     --path /var/lib/$service-backup/version latest /var/lib/$service-backup/copy.tar.age \
   | with-root-key --alone sh -c 'age -d -i "$SOPS_AGE_KEY_FILE"' \
-  | ssh cameron@magnetite.vanixiets.internal sudo tar -x -C $into
+  | ssh cameron@magnetite.sciexp.internal sudo tar -x -C $into
 ```
 
 Not plain `latest`: the newest snapshot may hold no copy of the service. For an older night, or when a rebuilt host has already uploaded its own empty server, replace `--path /var/lib/$service-backup/version latest` by an ID from "Listing snapshots".
@@ -521,7 +521,7 @@ In the dev shell, in bash. The fetch takes no touch, and the file is encrypted:
 
 ```bash
 service=kanidm     # or rauthy-main
-ssh cameron@magnetite.vanixiets.internal sudo restic-postgresql dump \
+ssh cameron@magnetite.sciexp.internal sudo restic-postgresql dump \
     --path /var/lib/$service-backup/version latest /var/lib/$service-backup/copy.tar.age > /tmp/copy.tar.age
 ls modules/home/security/root-key     # one file for each root key, named by its serial
 age -d -i modules/home/security/root-key/<serial>.txt /tmp/copy.tar.age | tar -t     # PIN and one touch; once with each root key plugged in
@@ -698,13 +698,13 @@ After the enable change deploys:
 ## Changing the module
 
 Rerun the restore tests and the mutant after every change to `modules/nixos/postgresql-backup.nix`, `kanidm-backup-restore` also after a new Kanidm release series and `rauthy-backup-restore` also after a new Rauthy version.
-All are systemd-nspawn container tests, which need a builder with `uid-range`; on Pyrite, against a source already there (a checkout, or the store path `nix flake archive --to ssh-ng://pyrite.vanixiets.internal` prints), keep the build on Pyrite with `--builders ''`:
+All are systemd-nspawn container tests, which need a builder with `uid-range`; on Pyrite, against a source already there (a checkout, or the store path `nix flake archive --to ssh-ng://pyrite.sciexp.internal` prints), keep the build on Pyrite with `--builders ''`:
 
 ```bash
-ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.postgresql-backup-restore'
-ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps'
-ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.kanidm-backup-restore'
-ssh pyrite.vanixiets.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.rauthy-backup-restore'
+ssh pyrite.sciexp.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.postgresql-backup-restore'
+ssh pyrite.sciexp.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.postgresql-backup-restore-prepare-starts-no-dumps'
+ssh pyrite.sciexp.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.kanidm-backup-restore'
+ssh pyrite.sciexp.internal nix-build-locked nix build --builders "''" --no-link '<source>#vmTests.x86_64-linux.rauthy-backup-restore'
 ```
 
 A further service that writes its own copy is one entry in `ownCopiesOf` in that module, its check in the host's `notifiedUnits`, and a restore test.

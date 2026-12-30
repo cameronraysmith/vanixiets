@@ -7,7 +7,11 @@
   openssh,
   symlinkJoin,
   writeShellScriptBin,
+  inputs,
 }:
+let
+  inherit (inputs.self.lib) fleet hosts;
+in
 symlinkJoin {
   name = "ssh-sk";
   paths = [
@@ -17,7 +21,7 @@ symlinkJoin {
   meta = {
     description = "nixpkgs OpenSSH's ssh and ssh-keygen, with FIDO security key support, as ssh-sk and ssh-keygen-sk";
     longDescription = ''
-      These reach the fleet's hosts by their mesh names (*.vanixiets.internal).
+      These reach the fleet's hosts by their mesh names (*.${fleet.domain}).
       The steering key is resident on the security
       key and its file handle is kept nowhere: a release from a Mac downloads
       the handle into a throwaway directory, uses it and deletes it.
@@ -29,7 +33,7 @@ symlinkJoin {
           d=$(mktemp -d)
           (cd "$d" && ssh-keygen-sk -K)
           ssh-sk -i "$d"/id_ed25519_sk_rk_vanixiets-steering -o IdentitiesOnly=yes \
-            fleet-deployer@cinnabar.vanixiets.internal release <machine>
+            fleet-deployer@${hosts.cinnabar.fqdn} release <machine>
           rm -r "$d"
 
       The deployer's line for the key forces `fleet-deploy-request --steering`,

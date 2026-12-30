@@ -76,11 +76,11 @@ With a token set, `nixos/observability-notify.nix` requires every notified unit'
 It checks the rendered token, password hash and cinnabar's access entries before ntfy could refuse them at start.
 ntfy's enforcement of the access entries, its rate limiting and the rules against real series are verified at deployment, not by these checks.
 
-`checks.x86_64-linux.ntfy-tls-verification` scans `modules/` and `pkgs/` for an `ntfy.vanixiets.internal` client passing `-k` or `--insecure` or undeclared, and runs `flake.lib.caddyRootCheck` over roots made in the sandbox.
+`checks.x86_64-linux.ntfy-tls-verification` scans `modules/` and `pkgs/` for an `ntfy.sciexp.internal` client passing `-k` or `--insecure` or undeclared, and runs `flake.lib.caddyRootCheck` over roots made in the sandbox.
 It does not observe the chain caddy serves; cinnabar's weekly `caddy-root-check` verifies that.
 
 Its clause D reads at evaluation the `NTFY_URL` exported by each darwin sender's `ntfy-send`: each Mac's launchd notify jobs and each home-manager user's tools and hooks.
-It fails naming any sender whose host is not `ntfy.vanixiets.internal`.
+It fails naming any sender whose host is not `ntfy.sciexp.internal`.
 That name leads through tincr's tunnel interface, which macOS Local Network privacy does not cover; into a local network it refuses a store binary whose responsible program holds no grant, such as an agent session under herdr (`pkgs/by-name/ntfy-send/package.nix`).
 
 `caddy-root-from-vars`, built with cinnabar's toplevel, adapts caddy's configuration and compares the configured root with the vars and the recorded fingerprint.

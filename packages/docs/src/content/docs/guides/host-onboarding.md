@@ -77,7 +77,7 @@ Nothing has to be joined or approved by hand.
 `clan vars generate <host>` makes the host's network key, its address follows from its name, and its deploy starts the daemon.
 
 Every member carries a file with the public key of each other member, so a member accepts the new host only once it runs a commit that has the new host's key.
-Deploy cinnabar and magnetite from that commit first: they have public addresses, which the others dial, and they answer the names `<host>.vanixiets.internal`.
+Deploy cinnabar and magnetite from that commit first: they have public addresses, which the others dial, and they answer the names `<host>.sciexp.internal`.
 Each remaining member reaches the new host after its own next deploy.
 A phone is no Nix host; `modules/clan/services/tincr/README.md` says how one joins by invitation.
 
@@ -253,7 +253,7 @@ Check it once cinnabar and magnetite run a commit that has this Mac's key ([Join
 sudo tinc -n vanixiets dump reachable nodes
 
 # The names have IPv6 addresses only, so use ping6 on a Mac
-ping6 -c 3 cinnabar.vanixiets.internal
+ping6 -c 3 cinnabar.sciexp.internal
 ```
 
 ### Finder and the Nix store volume
@@ -470,7 +470,7 @@ Check it once cinnabar and magnetite run a commit that has this host's key ([Joi
 
 ```bash
 # SSH to the host over the private network
-ssh cameron@<hostname>.vanixiets.internal
+ssh cameron@<hostname>.sciexp.internal
 
 # The daemon, and the members it reaches
 systemctl status tincr-vanixiets
@@ -489,7 +489,7 @@ which git gh just
 ls /run/secrets/
 
 # Private network up
-ping -c 3 cinnabar.vanixiets.internal
+ping -c 3 cinnabar.sciexp.internal
 
 # Home-manager (if configured)
 echo $HOME_MANAGER_GENERATION
@@ -773,7 +773,7 @@ ls vars/per-machine/<hostname>/
 
 ### Both: the host is not in the private network
 
-**Symptom**: `<hostname>.vanixiets.internal` does not answer, or the host is missing from another member's list of reachable nodes
+**Symptom**: `<hostname>.sciexp.internal` does not answer, or the host is missing from another member's list of reachable nodes
 
 **Diagnosis**:
 ```bash
@@ -808,14 +808,14 @@ A successful darwin onboarding:
 - [ ] Machine key installed ([Step 5](#step-5-install-the-machine-key-hosts-with-clan-vars)) if the host has one
 - [ ] `just activate` completes without errors
 - [ ] Home age key at `~/.config/sops/age/keys.txt`, generated in the account on this host
-- [ ] `ping6 cinnabar.vanixiets.internal` answers
+- [ ] `ping6 cinnabar.sciexp.internal` answers
 - [ ] Secrets decrypting via sops-nix
 
 A successful NixOS onboarding:
 - [ ] `clan machines install` completes without errors
 - [ ] Clan vars secrets at `/run/secrets/`
 - [ ] cinnabar's list of reachable nodes names the host
-- [ ] SSH access via `.vanixiets.internal` hostname
+- [ ] SSH access via `.sciexp.internal` hostname
 
 ---
 

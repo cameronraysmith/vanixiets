@@ -294,7 +294,9 @@
           map builtins.head (lib.filter lib.isList (builtins.split "${prefix}([^\"'\\\n]*)" source))
         );
       messageSources = {
-        fleet-alert = (self.lib.fleetAlertEvaluator pkgs { ntfySend = "ntfy-send"; }).text;
+        fleet-alert =
+          (self.lib.fleetAlertEvaluator pkgs { ntfySend = "ntfy-send"; }).text
+          + (self.lib.fleetAlertBounded pkgs).text;
         greptimedb-schema = builtins.readFile ../nixos/greptimedb.nix;
       };
       # The messages in a program that the list does not have, or in the list

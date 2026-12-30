@@ -7,6 +7,9 @@
 #   to be left for the next login, and the step ends well, while the step
 #   without the module fails there. A text that calls launchctl by another
 #   name fails the evaluation.
+# - comin's job (modules/system/fleet-convergence.nix): a changed one is
+#   installed and stays loaded, one that is not loaded is loaded, and every
+#   other changed job is loaded anew.
 {
   self,
   lib,
@@ -42,7 +45,22 @@ let
       system.activationScripts.userLaunchd.text = lib.mkOrder 1001 "/bin/launchctl bootstrap gui/501 agent.plist";
     }
   ];
-  step = mac: name: plain mac.config.system.activationScripts.${name}.text;
+  converging = macWith [
+    self.modules.darwin.fleet-convergence
+    {
+      vanixiets.fleetConvergence = {
+        enrolled = true;
+        notifyTokenFile = "/fixture/token";
+      };
+    }
+  ];
+  # Without the running system's directory, which is the host's own where the
+  # build has no sandbox.
+  step =
+    mac: name:
+    lib.replaceStrings [ "/run/current-system/" ] [ "/nonexistent/" ] (
+      plain mac.config.system.activationScripts.${name}.text
+    );
 in
 {
   perSystem =
@@ -60,9 +78,11 @@ in
           {
             userAgents = step mac "userLaunchd";
             unguarded = step (macWith [ ]) "userLaunchd";
+            daemons = step converging "launchd";
             passAsFile = [
               "userAgents"
               "unguarded"
+              "daemons"
             ];
           }
           ''
@@ -80,6 +100,7 @@ in
             stub diff 'exit 1'
             stub cp 'echo "cp $*" >>"$LOG"'
             stub mkdir :
+            stub rm :
             export PATH=$PWD/bin:$PATH LOG=$PWD/log SESSION=$PWD/session
             fail() { echo "FAIL: $*"; cat log said; exit 1; }
             # step <file>: the text as the activation runs it.
@@ -104,6 +125,19 @@ in
             [ "$status" = 0 ] || fail "with a session: exit $status"
             grep -qF "launchctl asuser 501 sudo --user=ada -- launchctl load -w $agent" log || fail "with a session: the agent is not loaded"
             ! grep -q 'no desktop session' said || fail "with a session: said to have none"
+
+            comin=/Library/LaunchDaemons/com.github.nlewo.comin.plist
+            step "$daemonsPath"
+            [ "$status" = 0 ] || fail "comin not loaded: exit $status"
+            grep -qx "launchctl load -w $comin" log || fail "comin not loaded: it is not loaded"
+            ${pkgs.coreutils}/bin/mkdir -p session/system
+            touch session/system/com.github.nlewo.comin
+            step "$daemonsPath"
+            [ "$status" = 0 ] || fail "comin loaded: exit $status"
+            grep -q "^cp .* $comin$" log || fail "comin loaded: its new job is not installed"
+            ! grep -q "^launchctl [^p].* $comin$" log || fail "comin loaded: launchd is asked for its job"
+            grep -qx "launchctl load -w /Library/LaunchDaemons/org.nixos.fleet-converge-signers.plist" log \
+              || fail "comin loaded: another changed job is not loaded anew"
             touch $out
           '';
     };
