@@ -13,7 +13,6 @@
 let
   toBecomeAModule = "a function that a check imports; to become a module";
   reasons = {
-    "_disabled" = "modules parked out of the configuration";
     "checks/_converging-host.nix" = toBecomeAModule;
     "checks/_deploy-target.nix" = toBecomeAModule;
     "checks/_deploying-host.nix" = toBecomeAModule;

@@ -57,7 +57,6 @@ let
         ])
         (
           lib.fileset.unions [
-            ../../modules/_disabled
             ../../modules/checks
             ../../pkgs/by-name/realize-pin/tests
             ../../pkgs/disabled

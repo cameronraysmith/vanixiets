@@ -2461,7 +2461,7 @@ A requirement relying on this assumption SHALL name it.
 It is true of import-tree at the locked revision, independent of what this fleet builds, that a file whose path under the imported directory has a component beginning with `_` is not imported as a module.
 A requirement relying on this assumption SHALL name it.
 
-**Evidence**: import-tree `eb1b52eaecc5` `default.nix:64-68,83-87` (the default filter keeps `.nix` files whose path relative to the imported directory has no `/_` infix, unless the caller replaces the initial filter); `modules/_disabled/` relies on it today.
+**Evidence**: import-tree `eb1b52eaecc5` `default.nix:64-68,83-87` (the default filter keeps `.nix` files whose path relative to the imported directory has no `/_` infix, unless the caller replaces the initial filter); `modules/clan/services/otel-collector/_shared.nix` relies on it today.
 
 #### Scenario: Observed at apply
 
