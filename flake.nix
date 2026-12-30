@@ -121,7 +121,7 @@
     # update of the lock raises it: modules/machines/nixos/magnetite/ironstar-main.nix.
     # It keeps its own nixpkgs, because production runs the very build that the
     # stage has run.
-    ironstar.url = "github:sciexp/ironstar/a5984f578af5e36a3a221e641b05514bcd3c5e6f";
+    ironstar.url = "github:sciexp/ironstar/789e43e801f0392565eea14d929fe803237ca7fb";
 
     hercules-ci-effects.url = "github:hercules-ci/hercules-ci-effects";
     hercules-ci-effects.inputs.flake-parts.follows = "flake-parts";

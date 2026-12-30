@@ -1047,17 +1047,17 @@
         "treefmt-nix": "treefmt-nix_2"
       },
       "locked": {
-        "lastModified": 1798572156,
-        "narHash": "sha256-5/gWDthmmUcoMVMgXPsVWLsksMB6j6QjOUQYg8ewdh0=",
+        "lastModified": 1798592559,
+        "narHash": "sha256-kDi9bsycYZT2BVn20ZNu9mMyz7g5omUQWCV7+2oc9Ms=",
         "owner": "sciexp",
         "repo": "ironstar",
-        "rev": "a5984f578af5e36a3a221e641b05514bcd3c5e6f",
+        "rev": "789e43e801f0392565eea14d929fe803237ca7fb",
         "type": "github"
       },
       "original": {
         "owner": "sciexp",
         "repo": "ironstar",
-        "rev": "a5984f578af5e36a3a221e641b05514bcd3c5e6f",
+        "rev": "789e43e801f0392565eea14d929fe803237ca7fb",
         "type": "github"
       }
     },
