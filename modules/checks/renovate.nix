@@ -29,9 +29,10 @@
 # config unless `--no-global` is also given (lib/config-validator.ts). Our file
 # is repo config, so auto-detection is the honest invocation.
 #
-# Evaluation also holds that no pinned package (pkgs/by-name/*/pin.json) merges by
-# itself before its release is three days old: those in the default dev shell run
-# from a checkout of main as soon as it is entered, before any activation.
+# Evaluation also holds that no pinned package (pkgs/by-name/*/pin.json) whose
+# release has a date merges by itself before that is three days old: those in the
+# default dev shell run from a checkout of main as soon as it is entered, before
+# any activation.
 #
 # And it holds the flake inputs that the nix manager leaves alone: each is an
 # input, and each input pinned to a version is among them, since the manager
@@ -71,6 +72,14 @@
             && !(rule ? matchUpdateTypes)
           ) rules
         );
+      # A commit has no date that Renovate reads, nor has a supplier's own file,
+      # but for Tern's.
+      dated =
+        name:
+        let
+          inherit (lib.importJSON (byName + "/${name}/pin.json")) source;
+        in
+        !(source ? gitCommit || source ? vendorText || source ? vendorJson) || name == "stencil-tern";
       unaged =
         rules:
         lib.filter (
@@ -81,7 +90,7 @@
           ruled.automerge
           && (
             ruled.minimumReleaseAge or null != "3 days"
-            || ruled.minimumReleaseAgeBehaviour or "timestamp-required" != "timestamp-required"
+            || (ruled.minimumReleaseAgeBehaviour or "timestamp-required" != "timestamp-required" && dated name)
           )
         ) pins;
 
@@ -136,6 +145,27 @@
             ]
           ) == [ "likec4" ]
         ) "renovate-config: a pinned package that loses its three days is not seen";
+        assert lib.assertMsg
+          (
+            unaged (
+              rules
+              ++ [
+                {
+                  matchManagers = [ "custom.jsonata" ];
+                  matchDepNames = [
+                    "likec4"
+                    "stencil-tern"
+                    "claude-code"
+                  ];
+                  minimumReleaseAgeBehaviour = "timestamp-optional";
+                }
+              ]
+            ) == [
+              "likec4"
+              "stencil-tern"
+            ]
+          )
+          "renovate-config: a pinned package whose date is not waited for is not seen, or one without a date is";
         assert lib.assertMsg
           (
             unheld leftAlone == {

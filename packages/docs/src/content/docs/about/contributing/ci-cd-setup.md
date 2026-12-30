@@ -462,14 +462,15 @@ A person enqueues these:
 | Anything that writes `bun.lock`, the `playwright-web-flake` tag included | The site's deploy and the package releases run from it on each push to `main`, with the Cloudflare and GitHub tokens |
 | The `nixbot` flake input | nixbot builds everything here and holds the keys that publish; its source diff is read before it is enqueued |
 | The flake inputs `clan-core`, `gitea-mq`, `hermes-agent`, `iets`, `niks3`, `nix-grpc-store`, `sops-nix` and `tincr`, in one pull request a week, on Saturday | They run with a key or a login, or decide what our hosts run, and come from the newest commit |
-| [Pinned packages](#package-pins), in one pull request a week, on Saturday | Their releases have no date that Renovate reads, or the pin is new; a person reads what changed |
+| [Pinned packages](#package-pins) that are new, in one pull request a week, on Saturday | Nobody has added the new pin to the lists yet; a person reads what changed |
 | Updates that wait for approval on the Dependency Dashboard | Approval opens the pull request; the review it asks for comes before enqueueing |
 
 The pinned packages that `.github/renovate.json` names come each in a pull request of its own and merge by themselves once the release is three days old.
 A new major version merges like any other.
-Only a date that the supplier can't write counts, which is the one GitHub or the npm registry gives a release: pinned commits, `claude-code`, `dbt-fusion`, `impressive` and `moshi-hook` have none, so they stay in the weekly pull request.
-Tern is the exception: the date in its supplier's record counts.
-`checks.<system>.renovate-config` fails when the rules let one merge sooner.
+The date is the one GitHub or the npm registry gives a release; for Tern it is the one in its supplier's record.
+`claude-code`, `dbt-fusion`, `impressive` and `moshi-hook` have no date that Renovate reads, so they merge without that wait.
+Pins of a commit have none either; they come on Saturday, each in a pull request of its own.
+`checks.<system>.renovate-config` fails when the rules let one that has a date merge sooner.
 
 Every commit Renovate pushes is complete, so nixbot passes it without a fix-up commit: post-upgrade tasks in `.github/renovate.json` run in the same branch before the commit.
 
@@ -520,7 +521,7 @@ Public repositories need none for git; without a token GitHub's API answers only
 A package with `pkgs/by-name/<package>/pin.json` declares in that file its version, its upstream, the hash of every artifact it fetches, and the companion files that move with the version.
 The upstream is a GitHub release, an npm or PyPI package, or a vendor's release manifest read through one of the custom datasources in `.github/renovate.json`.
 `modules/lib/_pins.nix` evaluates the pin into the fetches the package builds from.
-Renovate's `custom.jsonata` manager matches `pkgs/by-name/*/pin.json`, so adding a pin is all it takes for Renovate to track a package; there is no list to maintain.
+Renovate's `custom.jsonata` manager matches `pkgs/by-name/*/pin.json`, so adding a pin is all it takes for Renovate to track a package. It merges by itself once `.github/renovate.json` and vanixiets' record in `sciexp/orbifold` name it.
 Packages without a pin keep their `update.sh` updater, or have none, and Renovate never touches them; [Bumping a package](/development/operations/bump-procedure/) covers both routes.
 
 The pin rule in `.github/renovate.json` gives each package outside the weekly pull request one branch, `renovate/<package>`, and one pull request titled `chore(deps): update <package> to <version>`, straight to its newest stable version, whose version must contain a dot.
@@ -531,7 +532,7 @@ When it fails, Renovate still commits its own edit of `version` and reports an a
 `checks.<system>.pin-realized`, required on x86_64-linux and aarch64-darwin, then fails because that pin's `realizedVersion` differs from its `version`, naming the pin, so an unrealized version cannot land.
 The allowlist admits the task through one anchored pattern, `^nix run \.#realize-pin -- [a-z0-9][a-z0-9-]* [0-9A-Za-z][0-9A-Za-z.+_-]*$`, and `checks.x86_64-linux.renovate-allowed-commands` renders the templated command with the name and version of every pin in the tree before matching it, and requires the pattern to reject the version `1.0.0;id`.
 
-The other pin pull requests open at any hour, once the release is three days old.
+The other pin pull requests open at any hour, once a release that has a date is three days old, and those of a commit on Saturday.
 A run opens at most 4. Two limits hold that: the instance's `prCommitsPerRunLimit = 4` with one run per hour, and the pin rule's `prHourlyLimit: 4`, which counts every pull request Renovate created on a `renovate/` branch in the current clock hour, so Renovate's other pull requests share those 4.
 Nothing limits how many are open at once (`prConcurrentLimit: 0`).
 realize-pin's prefetches and hash builds run on magnetite inside the Renovate unit, under its `Nice = 10`, `CPUWeight = 20`, `MemoryHigh = 4G` and `MemoryMax = 8G`.

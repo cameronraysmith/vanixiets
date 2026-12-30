@@ -385,7 +385,6 @@
         "hindsight",
         "ic-wasm-bin",
         "icp-cli-bin",
-        "impressive",
         "langfuse-cli",
         "likec4",
         "linear-cli",
@@ -402,14 +401,36 @@
         "renovate",
         "skill-validator",
         "stencil-tern",
-        "tmux-command-palette",
         "uncomment-bin",
         "worktrunk-bin"
       ],
-      "matchDatasources": ["!git-refs", "!custom.impressive"],
       "groupName": null,
       "schedule": ["at any time"],
       "minimumReleaseAgeBehaviour": "timestamp-required",
+      "automerge": true
+    },
+    {
+      "description": "Programs whose supplier gives no date that Renovate reads: each comes in a pull request of its own in the next run after its release, and merges by itself. No age protects them.",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": ["claude-code", "dbt-fusion", "impressive", "moshi-hook"],
+      "groupName": null,
+      "schedule": ["at any time"],
+      "automerge": true
+    },
+    {
+      "description": "Pins of a commit: each comes on Saturday in a pull request of its own and merges by itself. Their branches move every day, and no age protects them.",
+      "matchManagers": ["custom.jsonata"],
+      "matchDepNames": [
+        "agent-plugins-cloudflare",
+        "agent-plugins-duckdb-skills",
+        "agent-plugins-huggingface-skills",
+        "omnigraph-cookbooks",
+        "pi-agent-extensions",
+        "pi-openai-server-compaction",
+        "tmux-command-palette",
+        "turso"
+      ],
+      "groupName": null,
       "automerge": true
     },
     {

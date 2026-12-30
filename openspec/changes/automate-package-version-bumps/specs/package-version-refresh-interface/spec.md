@@ -126,7 +126,7 @@ Each `vendorJson` or `vendorText` source SHALL have a `customDatasources.<name>`
 A `packageRules` entry matching `matchManagers: ["custom.jsonata"]` SHALL fix the branch name, the commit topic, the update window, the limits and the single post-upgrade task of every package update, and SHALL set `automerge` to false.
 
 **In detail**: the rule sets no `ignoreUnstable: false` and no queue label, and leaves every existing rule, including the lazyvim-nix `allowedVersions` rule, unchanged in content and order.
-Later rules set `groupName` to null for the packages that merge by themselves and for those held for approval, `schedule` to `at any time` for both, and `automerge` to true for the first of these.
+Later rules set `groupName` to null for the packages that merge by themselves and for those held for approval, `schedule` to `at any time` for both but for the pins of a commit, and `automerge` to true for the first of these.
 
 #### Scenario: The rule's branch, window and limits are read
 
