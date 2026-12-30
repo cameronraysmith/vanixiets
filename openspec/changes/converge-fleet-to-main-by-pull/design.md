@@ -448,7 +448,7 @@ Stakeholders:
 - **Boundary**: vendored-versus-first-party. Which `nix` comin runs is set by our unit `path`; how comin hands evaluation to build is upstream's, and changing it is a non-goal here.
 
 ### D15: Every Mac watches the releases before it takes one
-- **Where it stands** (2026-12-30): argentum, rosegold and stibnite are enrolled and observe-only. Which Mac takes releases, and when, is the operator's to decide, and it is not part of this change's finish line. The choice below was written for argentum and rosegold. What moved since:
+- **Where it stands** (2026-12-30): stibnite is enrolled and takes releases; argentum and rosegold are enrolled and observe-only. Which Mac takes releases, and when, is the operator's to decide, and it is not part of this change's finish line. The choice below was written for argentum and rosegold. What moved since:
   - comin at v0.15.0 can deploy this fleet's Macs, which `21ad96a` could not: it runs `activate-user` only when the system has one, which these do not (A402). A clone of macOS 26 converged with it.
   - comin at v0.15.0 sets the profile macOS starts from, before it activates, for the operations `switch` and `boot` only. Under `switch` an activation that failed early would leave that profile on the rejected release, and on 2026-12-22 both Macs held a single system generation, so there was nothing older to restore. Under `test`, which D16 chooses, comin sets no start-up profile, so a Mac does not start into a rejected release either. The health check sets the profile after a confirmation (D16).
   - Both Macs have 8 GiB (`modules/lib/hosts.nix`). Watching the two one after the other proves nothing about memory that the first did not.

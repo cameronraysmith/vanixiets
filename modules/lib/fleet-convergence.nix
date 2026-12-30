@@ -42,7 +42,6 @@ let
   observeOnly = lib.subtractLists enrolled hosts ++ [
     "argentum"
     "rosegold"
-    "stibnite"
   ];
   # The account whose steering keys, each held by a security key, sign a
   # release.

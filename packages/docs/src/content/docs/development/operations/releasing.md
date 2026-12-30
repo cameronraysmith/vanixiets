@@ -72,11 +72,12 @@ The `Main:` line names the released commit.
 | pyrite | on mains power, once its screen is locked or nobody has used it for 30 minutes |
 | cinnabar | as soon as it sees it |
 | magnetite | once nixbot has no build and no step, such as a publication after a merge, running or waiting |
-| argentum, rosegold, stibnite | not at all for now: these Macs only watch releases ([Enrol a Mac](#enrol-a-mac)) |
+| stibnite | on mains power, also while somebody uses it, once crs58 is logged in at the desktop |
+| argentum, rosegold | not at all for now: these Macs only watch releases ([Enrol a Mac](#enrol-a-mac)) |
 
 No server waits for another, not even for one that rejected this release or an earlier one.
 
-`ConvergenceBehind` names a server that has not taken a release after 4 hours, or pyrite after 24 hours switched on.
+`ConvergenceBehind` names a server that has not taken a release after 4 hours, or pyrite or stibnite after 24 hours switched on.
 That includes a server that still waits for running builds or for its user to leave: neither is on the daily list of waiting servers, so a morning without that list does not mean that nothing waits.
 Only a server that is held, or that waits for a push deploy or for its machine key, is on that list instead.
 
@@ -101,7 +102,7 @@ Releases are a rule about servers. These still follow every merge to `main`:
 - the documentation site;
 - the package releases, with their version tags and notes.
 
-Only the servers that `just release` names take a release by themselves; a Mac that only watches releases waits for you.
+Only the hosts that `just release` names take a release by themselves; a Mac that only watches releases waits for you.
 
 - `just host update-ask <host>` brings argentum or rosegold to the signed release.
 - `just activate --main`, on stibnite itself and in orbifold's `platform/vanixiets`, runs what is not released yet.
@@ -363,7 +364,7 @@ To stop every server at once, release nothing.
 
 ## Enrol a Mac
 
-argentum, rosegold and stibnite watch releases and take none.
+stibnite takes releases; argentum and rosegold watch them and take none.
 A Mac that watches fetches each release, checks its signature, evaluates it and takes its system from the binary cache.
 It changes nothing, and `/var/log/fleet-converge-gate.log` on it says `refused: observe-only`.
 
@@ -375,7 +376,7 @@ It changes nothing, and `/var/log/fleet-converge-gate.log` on it says `refused: 
 1. **Let it watch.** Name the Mac in `enrolled`, and in the list after `++` in `observeOnly`, both in `modules/lib/fleet-convergence.nix`.
    The check `perses-config` prints what to change in `modules/nixos/perses/resources/dashboard-host-deployments.json`.
    Merge, and activate the Mac by hand.
-   The configuration names all three already, so each only needs that activation, if it has not had it since.
+   The configuration names argentum and rosegold already, so each only needs that activation, if it has not had it since.
 2. **Check that it watches.** After a release, its log has the line above.
 3. **Let it take releases.** Delete the Mac from the list in `observeOnly`, and follow `perses-config` again.
    Merge, and activate it by hand.
