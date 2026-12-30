@@ -11,7 +11,7 @@
   comin-idle-wait,
   clan-cli,
   activationFloor ? inputs.self.lib.activationFloor.commit,
-  source ? import ../../../modules/lib/_fleet-source.nix,
+  source ? inputs.self.lib.fleetConvergence.source,
   # The allowed-signers file of the release keys. The flake's app gives it from
   # flake.lib.fleetConvergence; without it the program refuses.
   releaseSigners ? null,

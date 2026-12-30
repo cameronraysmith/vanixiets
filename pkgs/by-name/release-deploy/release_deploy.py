@@ -72,7 +72,7 @@ from deploy_branch import (
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 UPDATES_SHOWN = 15
 # What holds the hosts' keys, and what decides whose release they take.
-KEYS = ("sops/", "vars/", "modules/lib/fleet-convergence.nix", "modules/lib/_fleet-source.nix", "modules/home/users/*/meta.nix")
+KEYS = ("sops/", "vars/", "modules/lib/fleet-convergence.nix", "modules/home/users/*/meta.nix")
 WHY = """ssh-keygen's line above gives the reason:
   incorrect passphrase   a wrong PIN; it used up one of the security key's tries
   device not found       no security key, or not the one that holds this key

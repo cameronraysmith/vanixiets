@@ -9,7 +9,7 @@
   vanixiets-root,
   comin-idle-wait,
   nix,
-  source ? import ../../../modules/lib/_fleet-source.nix,
+  source ? inputs.self.lib.fleetConvergence.source,
   activationFloors ? (
     let
       floor = inputs.self.lib.activationFloor;

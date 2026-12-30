@@ -55,7 +55,7 @@ Only an account holding a root key can run the update, because it uploads the ho
 
 It serves cinnabar, magnetite, pyrite, argentum and rosegold.
 Run it from orbifold's `platform/vanixiets`; in a clone of the public repository it refuses, because nobody has judged that `origin/main`.
-It fetches the newest signed release from the branch `deploy` of the source setting's repository (`modules/lib/_fleet-source.nix`), with your own git credentials.
+It fetches the newest signed release from the branch `deploy` of the source setting's repository (`modules/lib/fleet-convergence.nix`), with your own git credentials.
 From a clean clone at that release it runs `with-root-key --alone clan machines update <host>`, and asks for the key's PIN and one touch.
 Before your yes it names the commit and the time it was signed. If that is older than you expect, answer no: an earlier release passes the check too.
 

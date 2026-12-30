@@ -1,7 +1,7 @@
 # clan-update-ask
 
 `just host update-ask <host>` deploys the newest signed release to one host by hand under a root key, and uploads the host's stored machine key.
-The release is the newest commit of the branch `deploy` in the source setting's repository (`modules/lib/_fleet-source.nix`), fetched when the command runs.
+The release is the newest commit of the branch `deploy` in the source setting's repository (`modules/lib/fleet-convergence.nix`), fetched when the command runs.
 [Deploy delegation](../../../packages/docs/src/content/docs/development/operations/deploy-delegation.md) describes the hold it writes.
 
 The hold lasts while the command runs: it is written before the wait below and released when the update ends, whether that activated or not.
