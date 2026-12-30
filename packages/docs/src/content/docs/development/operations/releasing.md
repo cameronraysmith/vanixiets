@@ -78,7 +78,7 @@ The `Main:` line names the released commit.
 |---|---|
 | pyrite | on mains power, once its screen is locked or nobody has used it for 30 minutes |
 | cinnabar | as soon as it sees it |
-| magnetite | once no build is running or waiting |
+| magnetite | once nixbot has no build and no step, such as a publication after a merge, running or waiting |
 
 No server waits for another, not even for one that rejected this release or an earlier one.
 
