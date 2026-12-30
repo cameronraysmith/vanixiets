@@ -42,6 +42,7 @@ nix build .#vmTests.x86_64-linux.rauthy                       # Pyrite or Magnet
 nix build .#vmTests.x86_64-linux.rauthy-mesh                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ironstar                     # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.ironstar-new-build           # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.totum-main                   # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.totum-stage                  # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.greptimedb-pipeline          # Pyrite or Magnetite, uid-range
 nix build .#vmTests.x86_64-linux.devloop-ingest               # Pyrite or Magnetite, uid-range
@@ -422,6 +423,12 @@ It establishes that:
 Run it before merging a change to `nixos/gitea.nix` or `nixos/kanidm.nix`, or a new Gitea or Kanidm.
 The test signs in with the account's password instead of GitHub, and the container makes the secrets itself.
 It therefore establishes nothing about GitHub, passkeys, public certificates or how the secrets reach the host.
+
+### `totum-main`
+
+`totum-main`, a medium test not yet measured, runs one machine with `flake.modules.nixos.totum-main` and two programs that stand in for totum.
+What it establishes: the header of `modules/vm-tests/totum-main.nix`.
+Run it before merging a change to `machines/nixos/magnetite/totum-main.nix`, `pkgs/by-name/chosen-build` or `nixos/start-up-system.nix`.
 
 ### `totum-stage`
 

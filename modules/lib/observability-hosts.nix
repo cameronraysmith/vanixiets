@@ -110,7 +110,9 @@
               "restic-backups-omnigraph"
               "restic-backups-postgresql"
               "tag-push-probe"
+              "totum-main-release"
             ]
+            ++ lib.optional (config.flake.lib.totumReleased != null) "totum-main-backup-check"
             ++ config.flake.lib.omnigraphSeedUnits
             # The boot oneshots of magnetite's ZFS invariants, sorted.
             ++ lib.sort lib.lessThan (

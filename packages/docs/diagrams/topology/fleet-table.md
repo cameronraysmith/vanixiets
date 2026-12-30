@@ -7,7 +7,7 @@
 | cinnabar | nixos | hermes-agent/default, otel-collector/agent, sshd/client, sshd/server, tailnet/peer, tailnet/server, tor/server, user-cameron/default, vanixiets/peer | headscale, matrix, ntfy | vanixiets (peer) |
 | electrum | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer | — | vanixiets (peer) |
 | galena | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer | — | vanixiets (peer) |
-| magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tailnet/peer, tor/server, user-cameron/default, vanixiets/peer | books, gitea, gitea-mq, greptimedb, ironstar, ironstar-stage, kanidm, matrix, livekit, niks3, nixbot, omnigent, omnigraph, perses, rauthy, renovate, totum-stage | vanixiets (peer) |
+| magnetite | nixos | nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigent/server, omnigraph-access/client, omnigraph-access/server, otel-collector/agent, otel-collector/ingress, sshd/client, sshd/server, tailnet/peer, tor/server, user-cameron/default, vanixiets/peer | books, gitea, gitea-mq, greptimedb, ironstar, ironstar-stage, kanidm, matrix, livekit, niks3, nixbot, omnigent, omnigraph, perses, rauthy, renovate, totum, totum-stage | vanixiets (peer) |
 | pyrite | nixos | iroh/server, nix-builders/builder, nix-builders/dispatcher, omnigent/host, omnigraph-access/client, otel-collector/agent, sshd/client, sshd/server, tailnet/peer, tor/server, user-cameron/default, vanixiets/peer, wifi/default | multicast-dns | vanixiets (peer) |
 | rosegold | darwin | nix-builders/builder, omnigraph-access/client, otel-collector/agent, tailnet/peer, user-cameron/default, vanixiets/peer | — | vanixiets (peer) |
 | scheelite | nixos | otel-collector/agent, sshd/client, sshd/server, tor/server, user-cameron/default, vanixiets/peer | — | vanixiets (peer) |
@@ -34,6 +34,7 @@ Service roles held by every host: emergency-access/default.
 | nixbot.scientistexperience.net | magnetite | nixbot | 80, 443 |
 | obs.scientistexperience.net | magnetite | perses | 80, 443 |
 | omni.scientistexperience.net | magnetite | omnigent | 80, 443 |
+| totum.scientistexperience.net | magnetite | totum | 80, 443 |
 
 | Host | Opened on every interface by | TCP | UDP | UDP ranges | Note |
 |---|---|---|---|---|---|
@@ -61,6 +62,7 @@ Service roles held by every host: emergency-access/default.
 | magnetite | omnigent | 80, 443 | — | — | — |
 | magnetite | perses | 80, 443 | — | — | — |
 | magnetite | rauthy | 80, 443 | — | — | — |
+| magnetite | totum | 80, 443 | — | — | — |
 | pyrite | sshd role | 22 | — | — | — |
 | pyrite | tor role | — | — | — | sshd as an onion service; no port |
 | pyrite | tincr role | 655 | 655 | — | — |
