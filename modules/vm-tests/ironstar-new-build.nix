@@ -49,6 +49,8 @@
             fleetPkgs.extend (
               final: _: {
                 ntfy-send = final.writeShellScriptBin "ntfy-send" ''
+                  # The very first post finds no ntfy, and is tried again.
+                  if ! [ -e /var/lib/posts/tried ]; then : >/var/lib/posts/tried; exit 6; fi
                   ${final.coreutils}/bin/printf '%s: %s\n' "$2" "''${1%%$'\n'*}" >>/var/lib/posts/all
                 '';
               }
