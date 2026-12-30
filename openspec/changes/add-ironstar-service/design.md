@@ -136,7 +136,13 @@ What shapes the design:
 ### D9: The address
 
 - `ironstar.sciexp.internal` is the stage on magnetite, with made-up data. cinnabar's Caddy ends TLS with the fleet's own root. `flake.modules.nixos.ironstar-stage` is the instance; magnetite imports it together with its client at Rauthy.
-- `ironstar.scientistexperience.net` is meant for the real one, on magnetite with its own nginx and an ordinary certificate, for the mesh only. This change makes no DNS record. Today a site at Cloudflare answers under that name.
+- `ironstar.scientistexperience.net` is the real one, on magnetite with its own nginx and an ordinary certificate, for the mesh only. An old site at Cloudflare had that name, so the order is:
+  1. the new documentation answers at its own address;
+  2. the custom domain `ironstar.scientistexperience.net` is removed from the Worker `ironstar-docs` by hand at Cloudflare, and no A, AAAA or CNAME record of that name is left in the zone;
+  3. the DNS record of `modules/terranix/cloudflare.nix` is applied, and seen at the zone's own name servers and at two public resolvers. A resolver asked between 2 and 3 can hold "no such name" for 30 minutes;
+  4. the release that brings the entry in `flake.fleet.webServices` and the instance. Earlier, magnetite would ask for a certificate that nobody can confirm, and the failed order can send it back to its former system;
+  5. the activation of each Mac whose people use it.
+- **The two share nothing**: each has its own state directory, its own client at Rauthy with its own secret, and cookies that belong to its one name. People are known by their id at Rauthy, which is the same at both, and their rights are kept by each instance.
 
 ### D10: Bundled datasets and the analysis program
 

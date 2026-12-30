@@ -72,6 +72,7 @@ in
         postgresql-backup
         r2-usage
         rauthy-main
+        ironstar-main
         ironstar-stage
         ironstar-stage-address
         totum-stage

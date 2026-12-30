@@ -117,6 +117,12 @@
     comin.inputs.treefmt-nix.follows = "treefmt-nix";
     comin.inputs.flake-compat.follows = "";
 
+    # The version of ironstar that people use, named by its commit so that no
+    # update of the lock raises it: modules/machines/nixos/magnetite/ironstar-main.nix.
+    # It keeps its own nixpkgs, because production runs the very build that the
+    # stage has run.
+    ironstar.url = "github:sciexp/ironstar/a5984f578af5e36a3a221e641b05514bcd3c5e6f";
+
     hercules-ci-effects.url = "github:hercules-ci/hercules-ci-effects";
     hercules-ci-effects.inputs.flake-parts.follows = "flake-parts";
     hercules-ci-effects.inputs.nixpkgs.follows = "nixpkgs";

@@ -5,7 +5,8 @@ description: "How the first administrator of an ironstar server gets in, where a
 
 This runbook covers an ironstar server that a host runs through `flake.modules.nixos.ironstar` (openspec change `add-ironstar-service`).
 `<name>` is the instance's name in `vanixiets.ironstar`.
-No host runs one yet.
+magnetite runs `main`, the real one, at `ironstar.scientistexperience.net`, and `stage`, which follows a link and has made-up data, at `ironstar.sciexp.internal`.
+Both answer the members of the mesh only.
 
 ## The first administrator
 
