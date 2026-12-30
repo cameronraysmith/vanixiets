@@ -235,6 +235,7 @@ The `docs` effect runs the `deploy-docs` program on all three triggers:
 | `pullRequestClosed` | `herculesCI.onEvent.pull_request_closed.docs` | `deploy-docs pull-request-closed` | `docs-preview-{pr}` |
 
 `deploy-docs production` deploys the static assets of the nix-built `vanixiets-docs` payload with `cf deploy` to 100% of production traffic, with the Worker settings `packages/docs/cloudflare.config.ts` gave the build, after checking that they name the `infra-docs` Worker and its custom domain and bind nothing but the assets.
+It leaves the domain itself as Cloudflare has it, so its token needs no right to a zone; a changed domain is set by hand.
 It skips with exit 0, logging `DEPLOY-DOCS-ACTION: superseded`, when `main`'s head is no longer its commit.
 
 The two pull request triggers are onEvent effects: nixbot evaluates them from `main`, never from the pull request, so pull-request code never holds their secrets.
