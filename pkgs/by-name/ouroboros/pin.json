@@ -1,7 +1,7 @@
 {
   "name": "ouroboros",
-  "version": "0.65.9",
-  "realizedVersion": "0.65.9",
+  "version": "0.65.11",
+  "realizedVersion": "0.65.11",
   "source": {
     "githubRelease": {
       "owner": "Q00",
@@ -23,7 +23,7 @@
             "repo": "ouroboros"
           }
         },
-        "hash": "sha256-4k1nuTOIlcvdSGzU9lOoiUtikGuTil7vGzudvP7xRf8=",
+        "hash": "sha256-DPiOF1bk72iISh5pGDxMb6gD4hs2lYasB7aoy+JN0rw=",
         "depsHash": {
           "none": {}
         }
