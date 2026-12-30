@@ -43,7 +43,7 @@ chmod +x "$dir/bin/gh"
 pr() { # <number> <conclusion of build> [<label>]
   jq -n --argjson n "$1" --arg c "$2" --arg l "${3:-}" '{
     number: $n, title: "change \($n)", isDraft: false, baseRefName: "main",
-    mergeable: "MERGEABLE", autoMergeRequest: null,
+    mergeable: "MERGEABLE", autoMergeRequest: null, headRefOid: "c0ffee\($n)",
     labels: (if $l == "" then [] else [{name: $l}] end),
     statusCheckRollup: [{__typename: "CheckRun", name: "build",
       status: (if $c == "" then "IN_PROGRESS" else "COMPLETED" end), conclusion: $c}]}'
@@ -72,12 +72,14 @@ expect() {
     failures=$((failures + 1))
   fi
 }
-merge() { echo "o/r: pr merge $1 --auto --rebase"; }
+merge() { echo "o/r: pr merge $1 --auto --rebase --match-head-commit c0ffee$1"; }
 
 auto_merge true
 expect "every green one" 0 "Authorized: 2" "$(merge 11 && merge 12)"
 expect "all but one" 0 "Authorized: 1" "$(merge 12)" 11
 expect "a named one" 0 "Authorized: 1" "$(merge 12)" --only 12
+expect "a named one at the commit that was read" 0 "Authorized: 1" "$(merge 12)" --only 12@c0ffee12
+expect "one that has moved since stops all" 1 "Refused: #12 is at c0ffee12 now, not at 0123456." "" --only 11 12@0123456
 expect "one named twice" 0 "Authorized: 1" "$(merge 12)" --only 12 12
 expect "a named one, reading only" 0 "on 1 PR(s)." "" -n --only 12
 expect "a failing one stops all" 1 "Refused: #13 is failing." "" --only 12 13
