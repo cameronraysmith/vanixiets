@@ -4492,7 +4492,7 @@
                 (_: [
                   {
                     host_name = "magnetite";
-                    value = "no report since 2026-10-27 11:50 UTC";
+                    value = "no report since Oct 27, 7:50 AM ET";
                   }
                 ]);
           }
@@ -4506,7 +4506,7 @@
           "1 fired IronstarStagingSilent magnetite"
           "1 fired StoreQueryFailing -"
         ];
-        messages = [ "no report since 2026-10-27 11:50 UTC" ];
+        messages = [ "no report since Oct 27, 7:50 AM ET" ];
       };
       noAnswerOn = database: "the store did not answer queries on ${database}";
 
@@ -4798,7 +4798,7 @@
         inherit at;
         series = lib.optionalAttrs (list != null) { ConvergenceHeldOrWaiting = [ { value = list; } ]; };
       };
-      heldList = "pyrite is held by cameron at 0123456789ab until 2026-10-28 13:00 UTC";
+      heldList = "pyrite is held by cameron at 0123456789ab until Oct 28, 9:00 AM ET";
       waitingList = "cinnabar waits for a push deploy of main fedcba987654";
       # The query of an SQL rule on devloop as the server records it at a
       # step, in the fixture legs' table.
@@ -4840,7 +4840,7 @@
         ];
       };
       # ReleaseAwaited's line on two runs of one morning's window: one post.
-      awaitedLine = "3 merges are not released, the oldest from 2026-10-26 09:14 UTC";
+      awaitedLine = "3 merges are not released, the oldest from Oct 26, 5:14 AM ET";
       releaseAwaitedLeg = {
         name = "ReleaseAwaited posts its line once at 09:02 New York time, and nothing on a later run in the window";
         steps =
@@ -4869,13 +4869,13 @@
                 ConvergenceWaitingForKey = [
                   {
                     host_name = "cinnabar";
-                    value = "the release of main 0123456789ab names the key, refused since 2026-10-26 09:14 UTC";
+                    value = "the release of main 0123456789ab names the key, refused since Oct 26, 5:14 AM ET";
                   }
                 ];
                 DeployHeadUnverified = [
                   {
                     head = "fedcba9876543210fedcba9876543210fedcba98";
-                    value = "there since 2026-10-26 09:14 UTC";
+                    value = "there since Oct 26, 5:14 AM ET";
                   }
                 ];
               };
@@ -4890,7 +4890,7 @@
           "1 [FIRING] DeployHeadUnverified default"
         ];
         messages = [
-          "value the release of main 0123456789ab names the key, refused since 2026-10-26 09:14 UTC"
+          "value the release of main 0123456789ab names the key, refused since Oct 26, 5:14 AM ET"
           "head=fedcba9876543210fedcba9876543210fedcba98"
         ];
       };
@@ -5414,7 +5414,7 @@
               result = result "held";
               held_until = one { } (at + 5400);
             };
-            says = quota 86 + "The clean-up is held back until 15:30 UTC.";
+            says = quota 86 + "The clean-up is held back until 10:30 AM ET.";
           };
           notStarted = {
             given = case 86 {
@@ -5512,7 +5512,7 @@
         let
           say = builtins.readFile (self + "/modules/nixos/fleet-alert/nix-store-full.jq");
           run = text: name: ''
-            jq -r -f ${pkgs.writeText "nix-store-full.jq" text} ${
+            TZDIR=${pkgs.tzdata}/share/zoneinfo TZ=America/New_York jq -r -f ${pkgs.writeText "nix-store-full.jq" text} ${
               pkgs.writeText "given.json" (builtins.toJSON storeTextCases.${name}.given)
             } > got
             if ! diff -u ${pkgs.writeText "says" (storeTextCases.${name}.says + "\n")} got; then exit 1; fi
@@ -7750,6 +7750,7 @@
             set -euo pipefail
             export HOME="$TMPDIR"
             cd "$TMPDIR"
+            export TZDIR=${pkgs.tzdata}/share/zoneinfo TZ=America/New_York
             FLEET_ALERT_JQ_LIB=${jqLibOf "real" transitionJq} python3 ${./fleet-alert}/test_transition.py
             if FLEET_ALERT_JQ_LIB=${jqLibOf "noRepost" noRepostTransition} python3 ${./fleet-alert}/test_transition.py > no-repost.log 2>&1; then
               cat no-repost.log

@@ -66,7 +66,7 @@ with subtest("ironstar's rules tell its silence and its errors, and nothing befo
         return rows((query.replace(old, new) if old else query).replace(own, f"'{environment}'"), "app")
 
     def since(minutes):
-        return [["magnetite", f"no report since {before(minutes):%Y-%m-%d %H:%M UTC}"]]
+        return [["magnetite", f"no report since {new_york(before(minutes))}"]]
 
     PAGE, BAD, GONE = ("/", 200), ("/", 500), ("none", 404)
     MONTH = 30 * 24 * 60

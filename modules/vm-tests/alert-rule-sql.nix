@@ -483,6 +483,7 @@ in
             import json
             import re
             import shlex
+            import zoneinfo
             from collections import Counter
 
             DEPLOYED = json.loads(${builtins.toJSON (builtins.toJSON deployed.expr)})
@@ -868,9 +869,13 @@ in
                 return sorted(answer[0][0].split("\n"))
 
 
+            def new_york(time):
+                return time.astimezone(zoneinfo.ZoneInfo("America/New_York")).strftime("%b %-d, %-I:%M %p ET")
+
+
             def minute(seconds_ago):
                 """A stored time as the rules' posts write it."""
-                return datetime.datetime.fromtimestamp(NOW - seconds_ago, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                return new_york(datetime.datetime.fromtimestamp(NOW - seconds_ago, datetime.timezone.utc))
 
 
             with subtest("ConvergenceHeldOrWaiting lists the held and the waiting converging hosts"):

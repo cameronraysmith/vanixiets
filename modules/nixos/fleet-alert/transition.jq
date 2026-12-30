@@ -3,7 +3,7 @@
 #
 # Pure: the input is the state (null or {} on a first run), and
 # transition($observations; $now; $rules) returns {state, posts, events};
-# nothing here reads a clock, a file or the environment, except in_window,
+# nothing here reads a clock, a file or the environment, except clock and in_window,
 # which the evaluator runs under TZ=<window zone>. An instance is one rule
 # plus its result label set. It fires once its condition has held on every
 # run for the rule's `for` (seconds) and resolves once the condition has
@@ -230,7 +230,8 @@ def due_kind($inst; $now):
 
 def span: if . < 7200 then "\(. / 60 | floor) min" elif . < 172800 then "\(. / 3600 | floor) h" else "\(. / 86400 | floor) days" end;
 
-def clock: strftime("%H:%M UTC");
+# In a post for a person; run under TZ=America/New_York.
+def clock: strflocaltime("%-I:%M %p ET");
 
 # Why an alert for agents is posted to a person, for the text of the post.
 def late_text($due; $now):
