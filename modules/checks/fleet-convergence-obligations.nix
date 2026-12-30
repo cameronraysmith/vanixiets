@@ -14,16 +14,11 @@
   ...
 }:
 let
-  moved = import ./_moved-source.nix { inherit config lib withSystem; };
+  moved = self.lib.movedSource { };
   movedFacts =
     moved.convergence.factsOf "pyrite"
-      (import ./_converging-host.nix {
-        inherit
-          self
-          inputs
-          withSystem
-          signers
-          ;
+      (self.lib.convergingHost {
+        inherit signers;
         module =
           (import ../system/fleet-convergence.nix {
             inherit (moved) config;
@@ -52,15 +47,7 @@ let
   # enrolled with the fixture signers; their facts are read as the machine
   # checks read a host's.
   builtConfigs = {
-    pyrite =
-      (import ./_converging-host.nix {
-        inherit
-          self
-          inputs
-          withSystem
-          signers
-          ;
-      }).config;
+    pyrite = (self.lib.convergingHost { inherit signers; }).config;
     argentum = builtMac.config;
   };
   builtMac = inputs.nix-darwin.lib.darwinSystem {

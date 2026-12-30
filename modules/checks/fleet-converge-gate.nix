@@ -15,7 +15,7 @@
 # a commit that main or deploy-proposed does not hold as last fetched, which
 # writes nothing and is accepted once a fetch brings it, a branch that is
 # missing, and a release on a commit that is none.
-# The rows of _machine-key-rule.nix are the deployer's check's too.
+# The rows of machine-key-rule.nix are the deployer's check's too.
 # No output may hold an identity. keyMutants names the mutant of each rule.
 # Then the gate runs whole, on the PATH of its unit and no other program,
 # against stand-ins for comin and systemd, with the
@@ -58,16 +58,13 @@
 # a step that fails is posted once and tried again. finishMutants names the
 # mutant of each rule.
 {
-  config,
   lib,
   self,
-  inputs,
-  withSystem,
   ...
 }:
 let
-  host = import ./_converging-host.nix { inherit self inputs withSystem; };
-  movedSource = import ./_moved-source.nix { inherit config lib withSystem; };
+  host = self.lib.convergingHost { };
+  movedSource = self.lib.movedSource { };
 in
 {
   perSystem =
@@ -971,7 +968,7 @@ in
           says = "overtaken: the hold landed before the pass ended";
         };
       };
-      machineKeyRule = import ./_machine-key-rule.nix { inherit pkgs lib; };
+      machineKeyRule = self.lib.machineKeyRule pkgs;
       # How the gate judges each row of the rule.
       keyVerdicts =
         lib.mapAttrs (_: _: "accepted") (lib.filterAttrs (_: row: row.taken) machineKeyRule.rows)
@@ -1227,7 +1224,7 @@ in
 
             # Main commits A; B, which names another machine key for cinnabar; C,
             # which re-encrypts pyrite's stored key and changes a file only an
-            # install sends; one per row of _machine-key-rule.nix, with its
+            # install sends; one per row of machine-key-rule.nix, with its
             # key.json for cinnabar; and a deploy head of each. C's head carries
             # a trailer the gate does not read.
             export HOME=$TMPDIR GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t

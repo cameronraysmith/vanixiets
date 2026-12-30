@@ -13,13 +13,7 @@
 let
   toBecomeAModule = "a function that a check imports; to become a module";
   reasons = {
-    "checks/_converging-host.nix" = toBecomeAModule;
-    "checks/_deploy-target.nix" = toBecomeAModule;
-    "checks/_deploying-host.nix" = toBecomeAModule;
     "checks/_fleet-converge-signers.nix" = toBecomeAModule;
-    "checks/_fleet-repair-cases.nix" = toBecomeAModule;
-    "checks/_machine-key-rule.nix" = toBecomeAModule;
-    "checks/_moved-source.nix" = toBecomeAModule;
     "checks/_private-forge.nix" = "a program for checks and a runtime test; to become a package";
     "checks/justfile-references/fixture/_tree" = "a fixture's data";
     "clan/services/otel-collector/_shared.nix" =

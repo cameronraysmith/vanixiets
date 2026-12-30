@@ -23,7 +23,7 @@
 # deploy main. So must those that deploy the
 # local origin/main, at once or when the fetch fails. The last three fetch into
 # the checkout, update from it, or do not hand over.
-{ lib, ... }:
+{ lib, self, ... }:
 {
   perSystem =
     {
@@ -153,7 +153,7 @@
           and ((.until | t) - (.ts | t) - 86400 | if . < 0 then -. else . end) <= 5
       '';
       older = "/nix/store/66666666666666666666666666666666-darwin-system-beta";
-      deployingHost = import ./_deploying-host.nix { inherit pkgs lib; };
+      deployingHost = self.lib.deployingHost pkgs;
     in
     lib.optionalAttrs (system == "x86_64-linux") {
       testSizes.checks = {

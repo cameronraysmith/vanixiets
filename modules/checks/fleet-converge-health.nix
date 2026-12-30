@@ -45,12 +45,10 @@
   config,
   lib,
   self,
-  inputs,
-  withSystem,
   ...
 }:
 let
-  host = import ./_converging-host.nix { inherit self inputs withSystem; };
+  host = self.lib.convergingHost { };
 in
 {
   perSystem =
@@ -100,8 +98,7 @@ in
         os.rename(sys.argv[1] + ".new", sys.argv[1])
         server.serve_forever()
       '';
-      movedSource = import ./_moved-source.nix {
-        inherit config lib withSystem;
+      movedSource = self.lib.movedSource {
         credential = "${pkgs.writeText "fixture-token" token}";
       };
       # Each mutant is the program, or its module start_up.py, with one text
