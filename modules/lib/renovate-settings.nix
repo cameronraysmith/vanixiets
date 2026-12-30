@@ -1,5 +1,7 @@
-# Renovate's command allowlist, as static flake data. The renovate aspect
-# (modules/nixos/renovate.nix) passes it to services.renovate.settings, and
+# The repositories that Renovate serves and its command allowlist, as static
+# flake data. The renovate aspect (modules/nixos/renovate.nix) passes both to
+# services.renovate.settings. A check of sciexp/orbifold compares the first
+# with what each repository says itself in .github/renovate.json, and
 # the renovate-allowed-commands check compares every postUpgradeTasks command
 # in modules/lib/renovate-rules.json against it without evaluating any host
 # configuration. Each allowlist entry is an anchored regex Renovate tests
@@ -10,6 +12,9 @@
 { ... }:
 {
   flake.lib.renovateSettings = {
+    # The token of a run opens these alone. The App sciexp-renovate has to be
+    # installed on each.
+    repositories = [ "sciexp/ironstar" ];
     allowedCommands = [
       "^nix flake lock$"
       "^nix run \\.#regenerate-bun-nix$"

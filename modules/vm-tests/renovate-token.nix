@@ -3,11 +3,13 @@
 # machine runs the unit once with a planted token, against a stand-in for
 # GitHub that wants it for every request of Git, while another account reads
 # every command line. The run clones, looks a second repository up and pushes.
+# The unit asks the stand-in for its token, and the request has to name the served
+# repositories and nothing else.
 # `service` is the unit as it is. `plain` has Renovate's own way with Git
 # instead, where the account does find the token.
 { config, lib, ... }:
 let
-  inherit (config.flake.modules.nixos) renovate secrets;
+  inherit (config.flake.modules.nixos) renovate;
 in
 {
   perSystem =
@@ -60,7 +62,9 @@ in
         { lib, pkgs, ... }:
         {
           imports = [
-            secrets
+            {
+              options.vanixiets.secrets = lib.mkOption { type = lib.types.attrsOf lib.types.anything; };
+            }
             renovate
           ];
           virtualisation.memorySize = 3072;
@@ -70,25 +74,19 @@ in
           ];
           users.users.onlooker.isNormalUser = true;
 
-          # The unit asserts an installation, which the token below stands in for.
-          assertions = lib.mkForce [ ];
+          # Any RSA key can sign, for the stand-in does not check it.
+          vanixiets.secrets.renovate-github-app-secret-key.files."key.pem".path = "${planted}/key";
           services.renovate = {
             enable = lib.mkForce true;
             environment = {
               NODE_EXTRA_CA_CERTS = "${planted}/certificate";
               GIT_SSL_CAINFO = "${planted}/certificate";
+              CURL_CA_BUNDLE = "${planted}/certificate";
               LOG_LEVEL = "debug";
             };
             settings.repositories = lib.mkForce [ "sciexp/ironstar" ];
           };
           systemd.timers.renovate.enable = false;
-          systemd.services.renovate.serviceConfig.ExecStartPre = lib.mkForce [
-            "+${pkgs.writeShellScript "plant-token" ''
-              install -m 0400 ${planted}/token /run/renovate/token
-              chown --reference=/run/renovate /run/renovate/token
-            ''}"
-          ];
-
           systemd.services.github = {
             wantedBy = [ "multi-user.target" ];
             path = [ pkgs.git ];
@@ -136,6 +134,8 @@ in
                 machine.wait_for_open_port(443)
                 machine.succeed("systemctl start --wait renovate.service")
                 machine.succeed("journalctl -u github.service | grep 'POST .*git-receive-pack HTTP/1.1. 200'")
+                asked = machine.succeed("journalctl -u github.service -o cat | sed -n 's/^asked for a token: //p'")
+                assert json.loads(asked) == {"repositories": ["ironstar"]}, asked
                 return json.loads(machine.succeed("cat /run/onlooker/found"))
 
             start_all()

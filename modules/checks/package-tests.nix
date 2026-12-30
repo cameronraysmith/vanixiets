@@ -59,6 +59,7 @@
         ];
         secret-rotation-report = [ "unit" ];
         stack-land = [ "integration" ];
+        terraform-from-main = [ "integration" ];
         transcribe-audio = [ "unit" ];
         vanixiets-root = [ "directories" ];
         vanixiets-docs = [
@@ -209,6 +210,7 @@
             package-renovate-test-version.class = "small";
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "small";
+            package-terraform-from-main-test-integration.class = "small";
             package-vanixiets-root-test-directories = {
               class = "small";
               measured = false;
@@ -307,6 +309,7 @@
             };
             package-secret-rotation-report-test-unit.class = "small";
             package-stack-land-test-integration.class = "medium";
+            package-terraform-from-main-test-integration.class = "small";
             package-tart-guest-agent-test-closure.class = "medium";
             package-vanixiets-root-test-directories = {
               class = "small";

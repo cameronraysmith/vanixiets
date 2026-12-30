@@ -1,18 +1,20 @@
-# Self-hosted Renovate for the public repositories sciexp/ironstar and, once it
-# lies there, sciexp/vanixiets on magnetite (openspec change stand-up-renovate-on-magnetite).
+# Self-hosted Renovate on magnetite for sciexp/ironstar and later also for this
+# repository (openspec change stand-up-renovate-on-magnetite).
 #
-# Off until two things stand: what is merged there is brought back into
-# sciexp/orbifold, from which both are written and where a person's session
-# judges it; and the GitHub App is installed at sciexp on `repositories` alone,
-# since the token of a run opens every repository that the App is installed on.
+# What merges there is brought back into sciexp/orbifold, from which both are
+# written and where a person's session judges it. The token of a run is asked for
+# with the names in `repositories`, so it opens these alone, whatever else the
+# GitHub App is installed on.
 # Where its rules let a request merge by itself, Renovate's token is in effect
 # the right to write that public main, so nothing else runs under its user.
-# Each repository also switches it off itself, in .github/renovate.json, and
-# holds its rules in modules/lib/renovate-rules.json.
+# Each repository holds its rules in .github/renovate.json, where it can also
+# switch Renovate off. This one does; its rules wait in
+# modules/lib/renovate-rules.json.
 #
-# One run can serve both, since one installation's token opens every repository
-# that the App is installed on there. vanixiets joins `repositories` below when
-# it lies at sciexp and the App is installed on it too.
+# One run can serve several repositories of the installation. Another one joins
+# with a line in modules/lib/renovate-settings.nix, once the App is installed on
+# it too: GitHub refuses a token for a name that the installation lacks, and the
+# run fails.
 #
 # Credential generator catalog:
 #   - renovate-github-app-secret-key/key.pem: manual `clan vars set` (GitHub App PEM)
@@ -98,13 +100,24 @@ in
         runtimeInputs = [
           pkgs.gh-token
           pkgs.coreutils
+          pkgs.curl
+          pkgs.gnused
+          pkgs.jq
         ];
+        # gh-token cannot ask for a token of some repositories only, so it signs the
+        # request and curl sends it. What it signed is on no command line.
         text = ''
           umask 077
-          gh-token generate --token-only \
-            --key ${gen.renovate-github-app-secret-key.files."key.pem".path} \
-            --app-id ${toString appId} --installation-id ${toString installationId} \
-            > /run/renovate/token
+          gh-token generate --jwt --duration 9 --app-id ${toString appId} \
+            --key ${gen.renovate-github-app-secret-key.files."key.pem".path} |
+            sed 's/^/Authorization: Bearer /' |
+            curl -sSf -X POST -H @- \
+              -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
+              -d ${
+                lib.escapeShellArg (builtins.toJSON { repositories = map baseNameOf cfg.settings.repositories; })
+              } \
+              https://api.github.com/app/installations/${toString installationId}/access_tokens |
+            jq -er .token > /run/renovate/token
           chown --reference=/run/renovate /run/renovate/token
         '';
       };
@@ -140,7 +153,7 @@ in
       };
 
       services.renovate = {
-        enable = false;
+        enable = true;
         package = serviceRenovate;
         schedule = "*-*-* *:17:00";
         runtimePackages = [
@@ -153,21 +166,24 @@ in
         settings = {
           platform = "github";
           gitUrl = "ssh";
-          repositories = [ "sciexp/ironstar" ];
           autodiscover = false;
           onboarding = false;
           requireConfig = "required";
           binarySource = "global";
           repositoryCache = "enabled";
           prCommitsPerRunLimit = 4;
-          inherit (renovateSettings) allowedCommands;
+          inherit (renovateSettings) allowedCommands repositories;
         };
       };
 
       assertions = lib.mkIf cfg.enable [
         {
+          assertion = cfg.settings.repositories != [ ];
+          message = "renovate: no repository is served, and a token asked for without a name could open all that the App is installed on; set enable = false instead";
+        }
+        {
           assertion = installationId != null;
-          message = "renovate: installationId is null; install the App at sciexp, on the repositories above alone, and put the installation's number here";
+          message = "renovate: installationId is null; install the App at sciexp, on each of the repositories above, and put the installation's number here";
         }
         {
           assertion = repoBun.version == packageManagerBun;

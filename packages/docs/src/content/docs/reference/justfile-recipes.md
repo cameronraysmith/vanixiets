@@ -228,11 +228,9 @@ Plan and apply the terranix cloud resources (Hetzner, GCP, Cloudflare; modules/t
 
 | Recipe | Parameters | Description |
 |--------|------------|-------------|
-| `just terraform apply` | `*ARGS` | Apply a saved terraform plan (reads terraform/tfplan) |
-| `just terraform destroy` | `*ARGS` | Run terraform destroy |
-| `just terraform init` |  | Link terraform/config.tf.json to the configuration rendered from the current tree, then initialize; deletes terraform/.terraform.lock.hcl first, so tofu init records the providers nix bundles instead of checking them against a lock file written for other provider versions |
-| `just terraform plan` | `*ARGS` | Save terraform plan for review (writes terraform/tfplan) |
-| `just terraform run` |  | Run terraform via the terranix flake app (init + apply, arguments not supported); deletes terraform/.terraform.lock.hcl first, so tofu init records the providers nix bundles instead of checking them against a lock file written for other provider versions |
+| `just terraform apply` | `*ARGS` | Carry out the last plan, while main is still the commit it was made from; leaves the new state as a commit on a branch, and nothing runs again until that is on main |
+| `just terraform plan` | `*ARGS` | Plan the cloud resources with the program, the configuration and the state on origin's main, never from the working copy, and keep the plan for `apply` |
+| `just terraform state` |  | List the resources in the state on origin's main |
 
 ## See also
 

@@ -2,7 +2,7 @@
 
 ### Requirement: A107 — A GitHub App installation token expires an hour after issue and reaches only the installation's repositories
 
-It is true of GitHub and of Renovate 44.236.2, independent of what this fleet builds, that an App installation token expires one hour after issue, reaches at most the installation's selected repositories with at most the App's permissions, and is never refreshed by Renovate during a run.
+It is true of GitHub and of Renovate 44.236.2, independent of what this fleet builds, that an App installation token expires one hour after issue, reaches at most the installation's selected repositories with at most the App's permissions, reaches only the repositories named when it was asked for with a list of names, and is never refreshed by Renovate during a run.
 Any requirement whose discharge depends on this fact SHALL name it explicitly, and SHALL lose its discharge once the violation condition below is observed.
 
 **Evidence**: Renovate documentation, "Running as a GitHub App", and GitHub's documentation on installation access tokens state the lifetime and scoping; Renovate recognizes the token by its `ghs_` prefix, presents it as `x-access-token` and marks itself as an App (`lib/modules/platform/github/index.ts:232-233`), with no refresh path.

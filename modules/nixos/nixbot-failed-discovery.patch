@@ -1,0 +1,195 @@
+Ask a pull request behind its base for effects, and drop a stale failure.
+
+Effects are evaluated by nix at the head of a pull request, in a clone
+without the files of older commits, which nix cannot fetch. The merge with
+the base brings only the files that the merged tree has. So where the base
+changed a file since the head left it, the evaluation ended with "object
+not found" and nixbot/effects was red. The checkout now fetches the files
+of the head as well. When that fails, the build does not start, as when
+the merge cannot fetch.
+
+A build shared by several commits keeps the failed evaluation, and its red
+status was put on each. When the default branch was then asked for itself
+and has no effects, no effect finished, nothing was posted and the failure
+stayed. Now that answer is posted, on the commit that was asked and on no
+other. An evaluation that fails again stays red.
+
+diff --git a/nixbot/effects_run.py b/nixbot/effects_run.py
+index 67940997..ae932f20 100644
+--- a/nixbot/effects_run.py
++++ b/nixbot/effects_run.py
+@@ -84,6 +84,7 @@ async def maybe_run_effects(  # noqa: PLR0913
+         pr_number=event.pr_number,
+         allowed=allowed,
+     )
++    before = await builds_q.effects_summary(o.pool, build_id=build.id_)
+     if allowed and not await _claim_effects(o, build, only):
+         # Deploys are not idempotent, so a claimed build never re-runs.
+         logger.info("effects not run: already claimed for this build", extra=ctx)
+@@ -111,6 +112,14 @@ async def maybe_run_effects(  # noqa: PLR0913
+     await _record_effects(
+         o, event, build, effects, allowed=allowed, force_run=force_run
+     )
++    if (
++        before is not None
++        and before.failed
++        and await builds_q.effects_summary(o.pool, build_id=build.id_) is None
++    ):
++        # Discovery failed earlier and now finds no effects. No item will
++        # finish, so the failure this commit may carry is replaced here.
++        await o.reporter.effects_finished(event, build, failed=0, succeeded=0)
+ 
+ 
+ async def _claim_effects(
+diff --git a/nixbot/gitrepo.py b/nixbot/gitrepo.py
+index bb8af69d..61127361 100644
+--- a/nixbot/gitrepo.py
++++ b/nixbot/gitrepo.py
+@@ -273,6 +273,18 @@ class Worktree:
+             msg = f"merge of {head_sha} conflicts with base branch: {e.stderr}"
+             raise MergeConflictError(msg) from e
+ 
++    async def fetch_files(
++        self, commit: str, credentials: FetchCredentials | None = None
++    ) -> None:
++        """Fetch the files of `commit` that the blobless clone still lacks,
++        for nix, which reads the clone and cannot fetch them itself. HEAD
++        has its files, so the rest are those that a diff has to read."""
++        await run_git(
++            ["diff", "--numstat", "--no-renames", "HEAD", commit],
++            cwd=self.path,
++            credentials=credentials,
++        )
++
+ 
+ class RepoManager:
+     """Manages central per-project clones and per-build worktrees."""
+@@ -515,6 +527,9 @@ class RepoManager:
+         try:
+             if head_commit is not None and head_commit != base_commit:
+                 await worktree.merge(head_commit, credentials)
++                # Effects are evaluated at the head itself. Behind its base
++                # it has older versions of files, which the merge left out.
++                await worktree.fetch_files(head_commit, credentials)
+             # .gitmodules is PR-controlled: with the primary repo's
+             # credentials a malicious PR could exfiltrate any other
+             # private repo on the same forge via build outputs.
+diff --git a/nixbot/tests/test_gitrepo.py b/nixbot/tests/test_gitrepo.py
+index 98f6a3e2..f0d5e366 100644
+--- a/nixbot/tests/test_gitrepo.py
++++ b/nixbot/tests/test_gitrepo.py
+@@ -5,6 +5,7 @@ from __future__ import annotations
+ import asyncio
+ import os
+ import shutil
++import subprocess
+ import time
+ from pathlib import Path
+ 
+@@ -415,6 +416,36 @@ async def test_checkout_lazy_fetch_needs_credentials(
+         await manager.remove_worktree(wt)
+ 
+ 
++async def test_checkout_fetches_the_files_of_a_head_behind_its_base(
++    manager: RepoManager, upstream: Path
++) -> None:
++    """Effects are evaluated at the PR's head by nix, which cannot fetch
++    from a blobless clone. A file that the base changed since is in the
++    head's tree in its older version and not in the merged one."""
++    git(upstream, "config", "uploadpack.allowFilter", "true")
++    git(upstream, "checkout", "-b", "pr")
++    (upstream / "feature.txt").write_text("feature\n")
++    git(upstream, "add", ".")
++    git(upstream, "commit", "-m", "feature")
++    head = git(upstream, "rev-parse", "HEAD")
++    git(upstream, "checkout", "main")
++    (upstream / "file.txt").write_text("newer\n")
++    git(upstream, "commit", "-am", "newer")
++    base = git(upstream, "rev-parse", "HEAD")
++    # A plain path would ignore the filter and copy every blob.
++    await manager.fetch(KEY, f"file://{upstream}", ["+refs/heads/*:refs/heads/*"])
++    no_fetch = {"GIT_NO_LAZY_FETCH": "1"}
++    with pytest.raises(subprocess.CalledProcessError):
++        git(manager.clone_path(KEY), "cat-file", "-e", f"{head}:file.txt", env=no_fetch)
++
++    wt = await manager.checkout_for_build(
++        KEY, "behind", base_commit=base, head_commit=head
++    )
++    assert (wt.path / "file.txt").read_text() == "newer\n"
++    assert git(wt.path, "show", f"{head}:file.txt", env=no_fetch) == "hello"
++    await manager.remove_worktree(wt)
++
++
+ async def test_static_credentials_provider(tmp_path: Path) -> None:
+     netrc = tmp_path / "netrc"
+     netrc.write_text("machine example.com login x password y\n")
+diff --git a/nixbot/tests/test_orchestrator.py b/nixbot/tests/test_orchestrator.py
+index 3c27e9c3..a9fea903 100644
+--- a/nixbot/tests/test_orchestrator.py
++++ b/nixbot/tests/test_orchestrator.py
+@@ -2791,6 +2791,65 @@ async def test_gated_commit_sharing_a_build_gets_its_effects_verdict(  # noqa: P
+     assert fake.ran == []
+ 
+ 
++@pytest.mark.parametrize("lands_itself", [True, False])
++@pytest.mark.parametrize("answers", [True, False])
++async def test_failed_discovery_stays_until_the_same_commit_gets_an_answer(  # noqa: PLR0913
++    pool: asyncpg.Pool,
++    make_env: EnvFactory,
++    upstream: Path,
++    monkeypatch: pytest.MonkeyPatch,
++    *,
++    answers: bool,
++    lands_itself: bool,
++) -> None:
++    """A batch reuses its PR's build and with it the failed discovery. Main
++    gets that very commit, or another with the same tree, and is asked for
++    itself. That there are no effects replaces the failure on its commit
++    alone; another failure there stays one."""
++    fake = patch_effects(monkeypatch)
++    fake.push = {}
++    fake.push_error = EffectError("object not found")
++    name = f"failed-discovery-{answers}-{lands_itself}"
++    pr_sha = add_commit(upstream, name)
++    orchestrator, reporter, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), FakeExecutor(), name=name
++    )
++    await orchestrator.handle_change_event(
++        ChangeEvent(repo=project, branch="main", commit_sha=pr_sha, pr_number=5)
++    )
++    batch_sha = same_tree_commit(upstream)
++    await orchestrator.handle_change_event(
++        ChangeEvent(repo=project, branch="gitea-mq/batch/1", commit_sha=batch_sha)
++    )
++    failed = {pr_sha: (1, 0), batch_sha: (1, 0)}
++    assert effects_verdicts(reporter) == failed
++
++    if answers:
++        fake.push_error = None
++    main_sha = batch_sha if lands_itself else same_tree_commit(upstream)
++    await orchestrator.handle_change_event(
++        ChangeEvent(repo=project, branch="main", commit_sha=main_sha)
++    )
++    verdict = (0, 0) if answers else (1, 0)
++    assert effects_verdicts(reporter) == {**failed, main_sha: verdict}
++
++
++async def test_a_flake_without_effects_gets_no_effects_verdict(
++    make_env: EnvFactory, upstream: Path, monkeypatch: pytest.MonkeyPatch
++) -> None:
++    """Its commits carry no nixbot/effects unless discovery failed once."""
++    patch_effects(monkeypatch).push = {}
++    sha = add_commit(upstream, "without-effects")
++    orchestrator, reporter, project = await make_env(
++        FakeEvalRunner([mk_job("a")]), FakeExecutor(), name="without-effects"
++    )
++    for branch in ("gitea-mq/batch/1", "main"):
++        await orchestrator.handle_change_event(
++            ChangeEvent(repo=project, branch=branch, commit_sha=sha)
++        )
++    assert effects_verdicts(reporter) == {}
++
++
+ async def test_main_sharing_a_running_gated_build_runs_effects(
+     pool: asyncpg.Pool,
+     make_env: EnvFactory,

@@ -2,16 +2,15 @@
 
 ### Requirement: The updater runs on a fixed schedule within a bounded envelope
 
-magnetite's evaluated configuration SHALL enable the nixpkgs `services.renovate` module for `sciexp/ironstar`, and for `sciexp/vanixiets` too once that repository exists and the App is installed on it, on the schedule `*-*-* *:17:00` with up to ten minutes of timer jitter, with at most four commits per run, and with a unit run-time ceiling of fifty-five minutes, shorter than the forge credential's lifetime.
+magnetite's evaluated configuration SHALL enable the nixpkgs `services.renovate` module for `sciexp/ironstar`, and for `sciexp/vanixiets` too once it is on the list of served repositories and the App is installed on it, on the schedule `*-*-* *:17:00` with up to ten minutes of timer jitter, with at most four commits per run, and with a unit run-time ceiling of fifty-five minutes, shorter than the forge credential's lifetime.
 
-While the repository's history is written from `sciexp/orbifold`, the module SHALL stay disabled and `.github/renovate.json` SHALL hold only `enabled` as `false`, the schema and a description.
+While this repository is not among those served, its `.github/renovate.json` SHALL hold only `enabled` as `false`, the schema and a description.
 The rules that this capability requires of `.github/renovate.json` then stand in `modules/lib/renovate-rules.json`, where the flake checks read them.
-The requirements on the running updater apply again when it is enabled.
 
 #### Scenario: The evaluated settings and timer are read
 
 - **WHEN** `services.renovate.settings`, `systemd.services.renovate.serviceConfig` and `systemd.timers.renovate.timerConfig` are read from magnetite's evaluated configuration
-- **THEN** the settings carry `platform` `github`, `repositories` exactly the repositories the App is installed on, today `["sciexp/ironstar"]`, `autodiscover` false, `onboarding` false, `requireConfig` `required`, `binarySource` `global`, `repositoryCache` `enabled` and `prCommitsPerRunLimit` `4`; the timer carries `OnCalendar` `*-*-* *:17:00` and `RandomizedDelaySec` `10min`; and the unit carries `Nice=10`, `CPUWeight=20`, `IOWeight=20`, `MemoryHigh=4G`, `MemoryMax=8G` and `RuntimeMaxSec=55min`
+- **THEN** the settings carry `platform` `github`, `repositories` exactly the served repositories, today `["sciexp/ironstar"]`, `autodiscover` false, `onboarding` false, `requireConfig` `required`, `binarySource` `global`, `repositoryCache` `enabled` and `prCommitsPerRunLimit` `4`; the timer carries `OnCalendar` `*-*-* *:17:00` and `RandomizedDelaySec` `10min`; and the unit carries `Nice=10`, `CPUWeight=20`, `IOWeight=20`, `MemoryHigh=4G`, `MemoryMax=8G` and `RuntimeMaxSec=55min`
 
 #### Scenario: The timer fires during a run
 
@@ -20,7 +19,7 @@ The requirements on the running updater apply again when it is enabled.
 
 ### Requirement: The application key is read only by a privileged pre-start step
 
-The App's private key SHALL be readable on magnetite only by root and SHALL be read only by a `+`-prefixed pre-start step of `renovate.service`, which mints a per-run installation token that reaches the Renovate process through a file in the unit's runtime directory that only the unit's own user and root can read; the token SHALL appear in no process's arguments, and the key SHALL appear in no unit credential, settings file or store path.
+The App's private key SHALL be readable on magnetite only by root and SHALL be read only by a `+`-prefixed pre-start step of `renovate.service`, which mints a per-run installation token for the repositories in `services.renovate.settings.repositories` alone, naming them in the request, that reaches the Renovate process through a file in the unit's runtime directory that only the unit's own user and root can read; the token SHALL appear in no process's arguments, and the key SHALL appear in no unit credential, settings file or store path.
 
 #### Scenario: The rendered unit is read
 
@@ -39,13 +38,13 @@ The App's private key SHALL be readable on magnetite only by root and SHALL be r
 
 ### Requirement: The forge application holds a fixed permission set over the served repositories alone
 
-The GitHub App `sciexp-renovate` SHALL hold exactly a fixed list of permissions, SHALL have its webhook inactive, SHALL have one installation, at `sciexp`, which selects exactly the served repositories, and SHALL NOT be a bypass actor on their rulesets.
+The GitHub App `sciexp-renovate` SHALL hold exactly a fixed list of permissions, SHALL have its webhook inactive, SHALL have one installation, at `sciexp`, which selects at least the served repositories, and SHALL NOT be a bypass actor on their rulesets.
 Each repository's rules SHALL ask for nothing the App lacks permission for.
 
 #### Scenario: The App and its installation are read from the forge
 
 - **WHEN** the App, its installations, and the served repositories' rulesets are read through the forge's API
-- **THEN** the permissions are Contents write, Pull requests write, Issues write, Commit statuses read, Checks read and Metadata read, and no other; the webhook is inactive; the single installation lists only the repositories in `services.renovate.settings.repositories`; and no ruleset's bypass actors include the App
+- **THEN** the permissions are Contents write, Pull requests write, Issues write, Commit statuses read, Checks read and Metadata read, and no other; the webhook is inactive; the single installation lists every repository in `services.renovate.settings.repositories`, and the token of a run opens no other; and no ruleset's bypass actors include the App
 
 #### Scenario: A served repository's rules are read
 

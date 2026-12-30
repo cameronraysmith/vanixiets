@@ -390,9 +390,10 @@ It reaches ntfy on its loopback listener, so it establishes nothing about caddy,
 It establishes:
 - that this account finds the token where Renovate hands it to Git in its own way;
 - that it finds none for the unit as it is, though it sees that unit's Git commands;
-- that both still clone, look a second repository up and push.
+- that both still clone, look a second repository up and push;
+- that the request for the token names the served repositories and nothing else.
 
-The test makes the token itself, so it says nothing about the App's key or the installation at GitHub.
+The stand-in gives out a planted token and checks no signature, so the test says nothing about the App's key, the installation, or what GitHub makes of the names.
 
 ### `web-reach`
 
@@ -455,7 +456,7 @@ Run it before merging a change to `machines/nixos/magnetite/totum-stage.nix` or 
 What it establishes: the header of `modules/vm-tests/alert-rule-sql.nix`.
 Run it before merging a change to any SQL alert rule, to `SecretValueEndsSoon` or `SecretValueEnded`, which it runs as PromQL over constants, or to the GreptimeDB package or its version.
 It takes every SQL rule from the rule table by its `language`, and fails one whose plan lets this store version return a group in several rows, each with part of its count.
-It checks the answers of `CheckOutgrewItsClass`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `HandDeployUnfinished`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent`, `MergeQueueDeaf`, `IronstarSilent`, `IronstarFailing` and `IronstarStagingSilent`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
+It checks the answers of `CheckOutgrewItsClass`, `CheckHoldsUpTheRound`, `ChecksReadyToClassify`, `ConvergenceHeldOrWaiting`, `HandDeployUnfinished`, `ConvergenceWaitingForKey`, `ReleaseAwaited`, `DeployHeadUnverified`, `SshLoginWithUndeclaredKey`, `ConvergenceBehind` when its target has no stored build, `SshLoginRecordSilent`, `MergeQueueDeaf`, `IronstarSilent`, `IronstarFailing` and `IronstarStagingSilent`; the other SQL rules' answers are checked by `devloop-ingest`, so run that too for a change to one of those.
 Its script takes 9 to 14 s on Pyrite.
 
 ### `tuwunel-server-name-guard`

@@ -63,6 +63,8 @@ in
           after = [ "network.target" ];
           environment = {
             TOTUM_STAGE = "1";
+            # Its pages show times by the clock of the machine, and this one runs in UTC.
+            TZ = "America/New_York";
             TOTUM_DATABASE = "${stateDirectory}/totum.db";
             TOTUM_LISTEN = "127.0.0.1:${toString port}";
             TOTUM_ADDRESS = address;

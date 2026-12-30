@@ -93,6 +93,13 @@ in
   # checks.x86_64-linux.nixbot-effects-refused runs it. It can go once nixbot
   # has a setting of its own for this.
   #
+  # nixbot asks a pull request's flake for its effects at the request's own
+  # head, in a clone that lacks older files, and nix cannot fetch them. Behind
+  # main the question would fail where main has changed a file since, and the
+  # red nixbot/effects would stay on main after the merge. The failed-discovery
+  # patch fetches the head's files, and posts main's own later answer when that
+  # is "no effects".
+  #
   # After a move of nixbot's pin, run nixbot's own tests with these patches,
   # which no check does: nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in (builtins.getFlake "github:Mic92/nixbot/${f.inputs.nixbot.rev}").checks.${builtins.currentSystem}.nixbot-tests.overridePythonAttrs { patches = f.lib.nixbotPatches; }'
   #
@@ -111,6 +118,7 @@ in
     ./nixbot-shared-build-events.patch
     ./nixbot-secret-conditions.patch
     ./nixbot-effects-need-secrets.patch
+    ./nixbot-failed-discovery.patch
   ];
 
   # The patches nixbot's niks3 uploader is built with. Shared with
@@ -127,11 +135,14 @@ in
   # its row in `projects` is enabled. Taking its name off repoAllowlist does
   # not stop that: it only ends the row's updates (nixbot/repos.py), and events
   # are matched by GitHub's repository id, which a rename and a transfer keep,
-  # so the rows are named by it. Both repositories below are written from
+  # so the rows are named by it. All repositories below are written from
   # sciexp/orbifold, whose builds cover what comes from there. ironstar is built
   # at its own address too, since a merge queue lands requests there and asks
-  # for nixbot's checks. No effect of either runs, for neither has a secrets
-  # file (NIXBOT_EFFECTS_NEED_SECRETS below).
+  # for nixbot's checks. kinestar and totum are private copies, built to show
+  # that each stands without sciexp/orbifold. No effect of any runs, for none
+  # has a secrets file (NIXBOT_EFFECTS_NEED_SECRETS below).
+  # A row is made only when nixbot first finds a repository, after this
+  # statement has run, so a new entry takes hold at the start after that.
   flake.lib.nixbotProjects = [
     {
       id = "807284872";
@@ -144,6 +155,16 @@ in
     {
       id = "1118588280";
       names = [ "sciexp/ironstar" ];
+      enabled = true;
+    }
+    {
+      id = "1517474063";
+      names = [ "sciexp/kinestar" ];
+      enabled = true;
+    }
+    {
+      id = "1517553883";
+      names = [ "sciexp/totum" ];
       enabled = true;
     }
   ];
@@ -322,7 +343,9 @@ in
           repoAllowlist = [
             "cameronraysmith/vanixiets"
             "sciexp/ironstar"
+            "sciexp/kinestar"
             "sciexp/orbifold"
+            "sciexp/totum"
             "sciexp/vanixiets"
           ];
         };

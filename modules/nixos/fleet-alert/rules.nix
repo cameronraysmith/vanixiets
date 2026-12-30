@@ -1212,7 +1212,7 @@ in
         )
         # F87: a bucket in the account that terranix does not declare
         # (flake.lib.r2Usage.declaredBuckets, read from
-        # modules/terranix/cloudflare.nix) and that is not listed as managed
+        # modules/terranix) and that is not listed as managed
         # elsewhere (flake.lib.r2Usage.externalBuckets), or a listed external
         # bucket that holds an object or a byte, whose entry says it is empty.
         # Storage series only: a deleted bucket's operations stay, labelled
@@ -1238,7 +1238,7 @@ in
             ''count by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket!~"${known}"}) > 0 or count by (bucket) (vanixiets_r2_bucket_payload_bytes{bucket=~"${external}"} > 0 or vanixiets_r2_bucket_objects{bucket=~"${external}"} > 0) > 0'';
           for = "${toString ((r2.storageFreshSeconds + 7200) / 3600)}h";
           severity = "warning";
-          annotations.summary = "The R2 account holds a bucket that modules/terranix/cloudflare.nix does not declare, or a bucket listed in flake.lib.r2Usage.externalBuckets as empty now holds data; declare it in terranix (an import block, prevent_destroy), or record or correct its entry in externalBuckets";
+          annotations.summary = "The R2 account holds a bucket that modules/terranix does not declare, or a bucket listed in flake.lib.r2Usage.externalBuckets as empty now holds data; declare it in terranix (an import block, prevent_destroy), or record or correct its entry in externalBuckets";
           presence = map (presence r2Hosts) [
             "vanixiets_r2_bucket_payload_bytes"
             "vanixiets_r2_bucket_objects"
@@ -1454,6 +1454,63 @@ in
             sizeWindow;
           annotations.summary = "A check's builds on nixbot no longer fit its declared size class: condition names whether its median is over its class limit or a run took over an hour, and the value gives the median, slowest run and run count of its builds, without the runs that fetched it from the cache, in the 30 whole UTC days before today, and the class that median gives. Reclassify it in its testSizes entry with the measurement, split it, or remove time its purpose does not need (the preferences-nix-checks-architecture skill's references/test-sizes.md); a median above 900 s takes it off the gate";
         }
+        # What a gated round waits for, in one post a day. A check of the
+        # repository that nixbot builds is named on the day after its median
+        # went over 5 minutes, and once more over 15; CheckOutgrewItsClass
+        # judges the checks of this flake there. And every build of 45 minutes
+        # and more of the day before is named, since nixbot ends one after
+        # `services.nixbot.buildTimeout`, 55 minutes. One that failed so late
+        # counts with the time it had, or a check that is always cut off would
+        # show no run. It reads flushed rows only, as CheckOutgrewItsClass does.
+        (
+          let
+            inherit (convergence) built;
+            days = n: "date_trunc('day', now()) - INTERVAL '${toString n} days'";
+            spans = {
+              now = "finished_at >= ${days 30}";
+              before = "finished_at < ${days 1}";
+              yesterday = "finished_at >= ${days 1}";
+            };
+            over =
+              median: runs: limit:
+              "coalesce(${runs} >= 3 AND ${median} > ${toString limit}, false)";
+            crossed =
+              limit: "${over "median_now" "runs_now" limit} AND NOT ${over "median_before" "runs_before" limit}";
+            minutes = column: "CAST(round(${column}, 1) AS STRING)";
+          in
+          {
+            alert = "CheckHoldsUpTheRound";
+            subjectPrivate = false;
+            endsByClock = windowSpan sizeWindow;
+            database = "devloop";
+            language = "sql";
+            expr = lib.concatStringsSep " " [
+              "WITH run AS (SELECT CAST(attr AS STRING) AS attr, CAST(project AS STRING) AS project, finished_at, CAST(finished_at - started_at AS BIGINT) / 60000000.0 AS m FROM ci_attribute"
+              "WHERE ${projectIn convergence "project"} AND NOT cached AND ((status = 'succeeded' AND built) OR (status = 'failed' AND finished_at - started_at >= INTERVAL '45 minutes'))"
+              "AND finished_at >= ${days 31} AND finished_at < ${days 0}),"
+              "checks AS (SELECT project, attr,"
+              "median(CASE WHEN ${spans.now} THEN m END) AS median_now, count(CASE WHEN ${spans.now} THEN 1 END) AS runs_now, max(CASE WHEN ${spans.now} THEN m END) AS slowest,"
+              "median(CASE WHEN ${spans.before} THEN m END) AS median_before, count(CASE WHEN ${spans.before} THEN 1 END) AS runs_before,"
+              "max(CASE WHEN ${spans.yesterday} THEN m END) AS yesterday FROM run GROUP BY project, attr),"
+              "judged AS (SELECT *, project = '${built.slug}'${
+                lib.optionalString (built.attrPrefix != "") " AND attr NOT LIKE 'checks.%.${built.attrPrefix}%'"
+              } AS theirs FROM checks),"
+              "named AS (SELECT attr, slowest, concat(attr, ': ', CASE WHEN theirs AND ${crossed 15} THEN 'its median is now over 15 minutes, ' WHEN theirs AND ${crossed 5} THEN 'its median is now over 5 minutes, ' ELSE '' END,"
+              "CASE WHEN yesterday >= 45 THEN concat('ran ', ${minutes "yesterday"}, ' min yesterday, ') ELSE '' END,"
+              "'median ', ${minutes "median_now"}, ' min and slowest ', ${minutes "slowest"}, ' min in 30 days') AS line"
+              "FROM judged WHERE yesterday >= 45 OR (theirs AND (${crossed 5} OR ${crossed 15}))),"
+              "lines AS (SELECT line, row_number() OVER (ORDER BY slowest DESC, attr) AS rn, count(*) OVER () AS total FROM named)"
+              "SELECT concat(string_agg(line, chr(10) ORDER BY rn), CASE WHEN max(total) > ${toString readyListCap} THEN concat(chr(10), 'and ', CAST(max(total) - ${toString readyListCap} AS STRING), ' more') ELSE '' END) AS value"
+              "FROM lines WHERE rn <= ${toString readyListCap} HAVING count(*) > 0"
+            ];
+            for = "0s";
+            severity = "warning";
+            window =
+              assert flushFits "CheckHoldsUpTheRound" sizeWindow;
+              sizeWindow;
+            annotations.summary = "Checks that hold up every pull request, one line each. Over 5 minutes a check needs a reason; over 15 it is split, made shorter or run outside of the gate; near 55 nixbot cuts it off, and nothing lands then. Runs that came from the cache don't count, and one that was cut off counts with the time it had. Many at the same time point to one thing they all wait for. A median is named once, on the day after it went over";
+          }
+        )
         # The checks declared `measured = false` that sizeRuns gives three
         # runs, listed once a week in one post: a reminder to classify, not
         # a fault. The value is the whole list, ordered by attribute and cut
@@ -1609,7 +1666,9 @@ in
             ''UNION SELECT t.host FROM target AS t JOIN running AS n ON n.host = t.host JOIN record AS c ON c.host = t.host AND c.kind = 'converged' AND c.closure = n.closure JOIN releases AS r ON r."commit" = c."commit" AND r.position >= t.position)''
             ''SELECT t.host AS host_name, concat('it runs ', coalesce(n.closure, 'a system it never recorded'), '; it should run main ', substr(t."commit", 1, 12), ' or newer, released ', CAST(round((to_unixtime(now()) - t.released) / 3600.0, 1) AS STRING), ' h ago', CASE WHEN tb.host IS NULL THEN '; no build of that version for this server is on record, so it may run it already' ELSE NULL END) AS value FROM target AS t LEFT JOIN target_build AS tb ON tb.host = t.host LEFT JOIN running AS n ON n.host = t.host LEFT JOIN current AS cu ON cu.host = t.host LEFT JOIN held AS hd ON hd.host = t.host LEFT JOIN waiting AS wt ON wt.host = t.host WHERE cu.host IS NULL AND hd.host IS NULL AND wt.host IS NULL''
           ];
-          for = "10m";
+          # release-record writes the table `release` every 15 min. Until then a
+          # server that has just taken the newest release looks behind.
+          for = "20m";
           severity = "warning";
           annotations.summary = "This server should have taken a release by itself by now, and still runs something older. No hold, no missing push deploy and no missing machine key keeps it back. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power; the end of /var/log/fleet-converge-gate.log on the server says so. Otherwise that log and `sudo comin status` say whether fetching, building or accepting the release failed, or whether comin is stopped. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise a deploy of the release with the fleet deployer brings it up to date meanwhile";
         }

@@ -6,7 +6,7 @@
 # a cloud host's memoryGiB follows.
 #
 # Set enabled = true to deploy, false to destroy.
-# Run: nix run .#terraform (regenerates config and applies)
+# Once that is on main: just terraform plan, then just terraform apply
 {
   flake.lib.cloudMachineMemoryGiB = {
     cx43 = 16;
