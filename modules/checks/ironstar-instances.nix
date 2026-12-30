@@ -115,8 +115,11 @@
         instances:
         let
           config = ironstars instances;
-          # The other one is the host's own, once for all of them.
-          unit = removeAttrs config.systemd.services [ "start-up-system" ];
+          # The others are the host's own, once for all of them.
+          unit = removeAttrs config.systemd.services [
+            "observability-notify@"
+            "start-up-system"
+          ];
         in
         {
           units = lib.attrNames unit;
@@ -240,6 +243,8 @@
           neitherPackageNorLink = case 1 { package = null; };
           linkWithRealData = case 1 (followed // { madeUpData = false; });
           onlyLink = case 0 followed;
+          announcedRelease = case 0 { announceTo = "fleet-releases"; };
+          announcedLink = case 1 (followed // { announceTo = "fleet-releases"; });
           deletedRule = case 1 followed // {
             flushes = true;
           };

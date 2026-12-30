@@ -1,6 +1,7 @@
 """Stands in for ironstar in the tests of ironstar-instance.
 
-A build is this program with IRONSTAR_FORM, the form it gives the data, and IRONSTAR_STARTS.
+A build is this program with IRONSTAR_FORM, the form it gives the data, and IRONSTAR_STARTS:
+"no" when it never starts, "trial" when it starts on a copy only.
 """
 
 import http.server
@@ -25,6 +26,8 @@ with pathlib.Path(os.environ["IRONSTAR_DATA_DIR"], "table").open("a") as file:
     file.write(f"{FORM} ")
 if sys.argv[1:2] == ["try"]:
     sys.exit("telemetry" if "OTEL_SERVICE_NAME" in os.environ else 0)
+if os.environ.get("IRONSTAR_STARTS") == "trial":
+    sys.exit("this build starts on a copy only")
 
 
 class Answer(http.server.BaseHTTPRequestHandler):
