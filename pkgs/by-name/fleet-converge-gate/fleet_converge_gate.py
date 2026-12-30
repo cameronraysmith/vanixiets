@@ -985,7 +985,10 @@ def return_after_restart(config):
 
     A file written since the last start, on a Mac that runs the system it
     starts from, names a release that never came to run, as a gate leaves that
-    ended while it started the watcher. There is nothing to return, so it goes."""
+    ended while it started the watcher. There is nothing to return, so it goes.
+    So does the file of a release whose activation broke off half way since
+    that start with its watcher dead too, because the running system's link
+    still names the old system then; the next release sets that Mac right."""
     path = config["unsettled"]
     try:
         with open(path) as f:

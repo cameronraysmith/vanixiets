@@ -191,12 +191,13 @@ If that branch or `main` is ever started anew, sign the release again.
 
 ### No word, only `ConvergenceBehind`
 
-`ConvergenceBehind` names the server, and the log on it has no `refused:` for the release. Two things look like this:
+`ConvergenceBehind` names the server, and the log on it has no `refused:` for the release. Three things look like this:
 
 - **The server could not evaluate the release.** `sudo comin status` shows the error. The server does not try the same release again by itself.
 - **The log says `comin does not deploy`.** Someone deployed something else to the server since it last took a release, and the new release has the same system as that earlier one.
+- **The log says `the rollback watcher did not start`.** The server takes no release without the program that would bring it back, and tries again every 5 minutes. The line before it on a Mac, or `journalctl -u fleet-converge-gate` on a server, says why.
 
-In both cases, [deploy the release by hand](#deploy-by-hand), or release something newer that changes the server.
+In the first two cases, [deploy the release by hand](#deploy-by-hand), or release something newer that changes the server.
 
 ### `machine-key-unknown`
 

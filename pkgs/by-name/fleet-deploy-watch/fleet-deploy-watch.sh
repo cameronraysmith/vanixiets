@@ -8,7 +8,7 @@
 # Started on a target by the fleet deployer before it deploys (design D10),
 # so it outlives the SSH connection and the activation: on NixOS through
 # systemd-run, on darwin as the launchd job its configuration declares
-# (/etc/fleet-deploy-watch, modules/system/fleet-deploy-target.nix), which
+# (/etc/fleet-deploy-watch, modules/system/fleet-deploy-watch.nix), which
 # `--arm` bootstraps into launchd's system domain, so it runs as root
 # whichever user's session armed it (F84). One job per host: `--arm` fails
 # while the job is loaded rather than replace it.
