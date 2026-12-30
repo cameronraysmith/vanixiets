@@ -135,6 +135,27 @@ in
                     echo "registered $given"
                   '';
                 };
+                # Asks the address, not the name, so a wrong DNS record is not
+                # reported as a wrong certificate.
+                certificateCheck = pkgs.writeShellApplication {
+                  name = "headscale-certificate-check";
+                  runtimeInputs = [ pkgs.openssl ];
+                  text = ''
+                    if ! served=$(openssl s_client -connect ${settings.listenAddress}:443 \
+                      -servername ${settings.hostName} -verify_hostname ${settings.hostName} \
+                      -verify_return_error -CAfile /etc/ssl/certs/ca-certificates.crt < /dev/null 2>&1); then
+                      echo "${settings.hostName}: no certificate the system's roots vouch for" >&2
+                      echo "$served" >&2
+                      exit 1
+                    fi
+                    end=$(openssl x509 -noout -enddate <<< "$served")
+                    if ! openssl x509 -noout -checkend $((14 * 86400)) <<< "$served" > /dev/null; then
+                      echo "${settings.hostName}: headscale has not renewed its certificate, $end" >&2
+                      exit 1
+                    fi
+                    echo "${settings.hostName}: trusted, $end"
+                  '';
+                };
               in
               {
                 services.headscale = {
@@ -232,6 +253,30 @@ in
                 vanixiets.tailnet = {
                   advertiseRoutes = [ route ];
                   offers = [ settings.serviceAddress ];
+                };
+
+                # A failure is posted because cinnabar's notifiedUnits
+                # (modules/lib/observability-hosts.nix) lists the unit.
+                systemd.services.headscale-certificate-check = {
+                  description = "Verify that ${settings.hostName} serves a trusted certificate with two weeks left";
+                  after = [
+                    "headscale.service"
+                    "network-online.target"
+                  ];
+                  wants = [ "network-online.target" ];
+                  serviceConfig = {
+                    Type = "oneshot";
+                    DynamicUser = true;
+                    TimeoutStartSec = "2min";
+                    ExecStart = lib.getExe certificateCheck;
+                  };
+                };
+                systemd.timers.headscale-certificate-check = {
+                  wantedBy = [ "timers.target" ];
+                  timerConfig = {
+                    OnCalendar = "*-*-* 14:10:00 UTC";
+                    Persistent = true;
+                  };
                 };
 
                 environment.systemPackages = [ register ];

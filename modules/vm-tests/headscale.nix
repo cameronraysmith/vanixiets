@@ -155,6 +155,7 @@ in
                   pkgs.curl
                   pkgs.dig
                   pkgs.jq
+                  pkgs.openssl
                   pkgs.python3
                   # Runs a command under the unit's address rules.
                   (pkgs.writeShellScriptBin "in-headscale-unit" ''
@@ -416,6 +417,23 @@ in
                 pyrite.succeed(f"curl -sf --max-time 3 -o /dev/null http://{pyrite_tailnet}:8000/")
                 cinnabar.fail(f"curl -sf --max-time 3 -o /dev/null http://{pyrite_tailnet}:8000/")
                 assert site(phone, "ntfy", service) == "ntfy"
+
+            with subtest("the certificate check tells untrusted, trusted and expiring apart"):
+                check = "systemctl start headscale-certificate-check.service"
+                journal = "journalctl -u headscale-certificate-check.service -o cat | tail -n 40"
+                cinnabar.fail(check)
+                assert "no certificate the system's roots vouch for" in cinnabar.succeed(journal)
+                cinnabar.succeed("mount --bind /var/lib/pebble-root.pem $(readlink -f /etc/ssl/certs/ca-certificates.crt)")
+                cinnabar.succeed(check)
+                assert ": trusted, notAfter=" in cinnabar.succeed(journal)
+                # Last, because it leaves the clock wrong.
+                end = cinnabar.succeed(
+                    f"openssl s_client -connect {server}:443 -servername ${production.hostName} < /dev/null 2>/dev/null"
+                    " | openssl x509 -noout -enddate"
+                ).strip().split("=")[1]
+                cinnabar.succeed(f"date -s \"$(date -d '{end} - 10 days')\"")
+                cinnabar.fail(check)
+                assert "has not renewed its certificate" in cinnabar.succeed(journal)
           '';
         };
       };
