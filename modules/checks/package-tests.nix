@@ -24,6 +24,7 @@
         atomic = [ "help" ];
         carly-memory-sync = [ "integration" ];
         carly-sessions-copy = [ "integration" ];
+        chosen-build = [ "cases" ];
         comment-gate = [ "self-test" ];
         prose-gate = [ "self-test" ];
         deploy-request-record = [ "unit" ];
@@ -151,6 +152,10 @@
               class = "medium";
               measured = false;
             };
+            package-chosen-build-test-cases = {
+              class = "medium";
+              measured = false;
+            };
             package-comment-gate-test-self-test.class = "small";
             package-deploy-request-record-test-unit = {
               class = "medium";
@@ -260,6 +265,10 @@
             package-atomic-test-help.class = "medium";
             package-carly-memory-sync-test-integration.class = "small";
             package-carly-sessions-copy-test-integration = {
+              class = "medium";
+              measured = false;
+            };
+            package-chosen-build-test-cases = {
               class = "medium";
               measured = false;
             };

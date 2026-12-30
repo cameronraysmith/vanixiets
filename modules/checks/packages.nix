@@ -87,6 +87,7 @@
               measured = false;
             };
             package-clan-cli.class = "small";
+            package-chosen-build.class = "small";
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
@@ -358,6 +359,7 @@
               measured = false;
             };
             package-clan-cli.class = "small";
+            package-chosen-build.class = "small";
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "medium";
