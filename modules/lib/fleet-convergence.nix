@@ -54,7 +54,8 @@ let
   # How long nobody may have used a laptop's console before its gate accepts a
   # release. An activation of a Mac leaves the desktop's programs running, so
   # there only the power counts.
-  idleSecondsOf = name: if config.flake.lib.hosts.${name}.class == "darwin" then null else 1800;
+  idleSecondsOf = name: if lib.elem name macs then null else 1800;
+  macs = lib.filter (name: config.flake.lib.hosts.${name}.class == "darwin") hosts;
   # The host the build service runs on, whose gate waits for its builds.
   buildHost = "magnetite";
 
