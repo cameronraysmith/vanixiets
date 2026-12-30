@@ -18,7 +18,7 @@
 - [ ] 3.3 Read each Mac. — verify: from cinnabar an echo request and TCP 22 at its tailnet address get no answer, and tincr holds `utun10`.
 - [ ] 3.4 **[operator]** Register the first phone and set it up: caddy's root certificate, the Tailscale app with the control server's address, "Allow incoming connections" off. — verify: on a mobile network, `https://ntfy.sciexp.internal` and `https://matrix.sciexp.internal` open, `https://omnigraph.vanixiets.internal` does not resolve, and a test alert arrives; then the phone goes back to tincapp, where the same names open.
 - [ ] 3.5 Cause the faults of D15. — verify: each command with its output in `verify.md`.
-- [ ] 3.6 Write the guide for registering a host or a device and for a reinstall in `packages/docs/src/content/docs/guides/`. — verify: `just docs check` passes.
+- [ ] 3.6 Correct the runbook `packages/docs/src/content/docs/development/operations/tailnet.md` where registering the hosts and the phone differed from it. — verify: `just docs check` passes.
 
 ## 4. Integration Verification
 

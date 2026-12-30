@@ -22,12 +22,6 @@ No host takes a route or a resolver from the tailnet, so traffic to a mesh addre
   Losing that directory means registering every host and phone again.
   The mesh does not depend on it.
 
-## Registering
+## Running it
 
-A host: run `sudo tailnet-join` on it, and on the server, as root, the line it prints.
-
-A phone: in the Tailscale app choose a custom control server and enter the server's address, then run on the server, as root, `tailnet-register phone <user> <id>` with the last part of the address the app opens.
-The phone must trust the fleet's root certificate to open the services.
-In the app's settings turn "Allow incoming connections" off.
-
-`headscale nodes list` shows the members, and `headscale nodes delete --identifier <id>` removes one.
+The runbook `packages/docs/src/content/docs/development/operations/tailnet.md` says how to close the tailnet by hand, register a host or a phone, remove a member, and start again after a reinstall.
