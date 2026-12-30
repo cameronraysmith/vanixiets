@@ -1066,7 +1066,7 @@ On every nix-darwin converging host, the host probe SHALL write `vanixiets_memor
 
 For each nix-darwin converging host, the `fleet-convergence` dashboard SHALL show its memory pressure level, swap-out rate, compressed memory, swap used and free space on `/System/Volumes/Data`.
 
-**Not built** (task 6.5's open step, with task 9.1): the view has no such panels, and the scenario below has not run. No Mac takes releases; all three watch them.
+**Not built** (task 6.5's open step, with task 9.1): the view has no such panels, and the scenario below has not run.
 
 #### Scenario: argentum's panels are served
 - **WHEN** `vmTests.x86_64-linux.perses-greptimedb` queries those panels against fixture series for argentum

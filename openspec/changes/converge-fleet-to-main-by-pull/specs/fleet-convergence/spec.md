@@ -4,7 +4,7 @@
 
 After the operator releases a merged commit, which makes it a vetted commit, every converging host that is reachable, not under a development hold, not waiting for a push deploy and holding the machine key that commit names for it SHALL come to run that commit's configuration by convergence, without the operator or any requester deploying it to that host.
 
-**Scope**: six hosts are planned to converge: pyrite, cinnabar, magnetite, argentum, rosegold and stibnite. This change's work ends when the first three converge, in that order. The three Macs watch the releases and take none; each becomes a converging host when the operator decides so.
+**Scope**: six hosts converge: pyrite, cinnabar, magnetite, argentum, rosegold and stibnite. This change's work ends when the first three converge, in that order. The three Macs converge by the operator's decision.
 
 **Discharged by**: `fleet-convergence-interface` requirements `The release command moves the deploy branch, and only forward`, `Each converging host runs comin on the deploy branch and builds nothing` and `The gate accepts a generation only when every rule holds`.
 
@@ -122,7 +122,7 @@ A converging laptop SHALL change configuration by convergence only while it draw
 
 #### Scenario: janettesmith is working on rosegold
 - **WHEN** a vetted commit appears while janettesmith is typing at rosegold
-- **THEN** rosegold, once it takes releases, converges while she works if it is on mains power, and otherwise as soon as it is
+- **THEN** rosegold converges while she works if it is on mains power, and otherwise as soon as it is
 
 #### Scenario: a person is working on pyrite
 - **WHEN** a vetted commit appears while a person is typing at pyrite

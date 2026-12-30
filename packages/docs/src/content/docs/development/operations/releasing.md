@@ -72,12 +72,13 @@ The `Main:` line names the released commit.
 | pyrite | on mains power, once its screen is locked or nobody has used it for 30 minutes |
 | cinnabar | as soon as it sees it |
 | magnetite | once nixbot has no build and no step, such as a publication after a merge, running or waiting |
+| argentum, rosegold | on mains power, also while somebody uses it or nobody is logged in |
 | stibnite | on mains power, also while somebody uses it, once crs58 is logged in at the desktop |
-| argentum, rosegold | not at all for now: these Macs only watch releases ([Enrol a Mac](#enrol-a-mac)) |
 
 No server waits for another, not even for one that rejected this release or an earlier one.
 
-`ConvergenceBehind` names a server that has not taken a release after 4 hours, or pyrite or stibnite after 24 hours switched on.
+`ConvergenceBehind` names a server that has not taken a release after 4 hours, or pyrite or a Mac after 24 hours switched on.
+A laptop's time asleep does not count, apart from the minute or so in which a closed Mac on mains power wakes about every quarter of an hour.
 That includes a server that still waits for running builds or for its user to leave: neither is on the daily list of waiting servers, so a morning without that list does not mean that nothing waits.
 Only a server that is held, or that waits for a push deploy or for its machine key, is on that list instead.
 
@@ -104,8 +105,8 @@ Releases are a rule about servers. These still follow every merge to `main`:
 
 Only the hosts that `just release` names take a release by themselves; a Mac that only watches releases waits for you.
 
-- `just host update-ask <host>` brings argentum or rosegold to the signed release.
-- `just activate --main`, on stibnite itself and in orbifold's `platform/vanixiets`, runs what is not released yet.
+- `just host update-ask <host>` brings argentum or rosegold to the signed release without waiting for its turn.
+- `just activate --main`, on the Mac itself and in orbifold's `platform/vanixiets`, runs what is not released yet.
   The Mac's deploy record then names that commit, so a Mac that follows releases takes no older one.
   A changed working copy, or a commit that the servers' repository does not have, keeps releases away for 24 hours instead, or until you activate `main`.
   So does closing the window while it asks for your yes: answer no instead.
@@ -138,7 +139,7 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
 | `HandDeployUnfinished` | A deploy by hand has not reported its end for over 3 hours. Until it does, the server takes no release and no other deploy. | Ask the person the post names. See [A deploy by hand that never ended](#a-deploy-by-hand-that-never-ended). |
 | `ReleaseAwaited` (daily, 09:00 New York) | Merges wait for you to release them. | `just release`, or nothing if you wait on purpose. |
-| `ConvergenceBehind` | The server should have the release by now and does not. No hold, missing push deploy or missing machine key keeps it back. | On the server, read the end of `/var/log/fleet-converge-gate.log`. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power. Otherwise run `sudo comin status` too. [Deploying it by hand](#deploy-by-hand) brings the server up to date meanwhile. |
+| `ConvergenceBehind` | The server should have the release by now and does not. No hold, missing push deploy or missing machine key keeps it back. | On the server, read the end of `/var/log/fleet-converge-gate.log`. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power, a Mac for mains power, and stibnite also for crs58's login. Otherwise run `sudo comin status` too. [Deploying it by hand](#deploy-by-hand) brings the server up to date meanwhile. |
 | `ConvergenceWaitingForKey` | The release names a machine key the server does not have. | See [`machine-key`](#a-server-that-does-not-take-a-release) below. |
 | `DeployHeadUnverified` | The newest commit on `deploy` is not a release you signed. The servers refuse it. | See [A commit on `deploy` that is not yours](#a-commit-on-deploy-that-is-not-yours). If you have just begun to sign with a new key, deploy magnetite, and the alert ends. |
 
@@ -368,8 +369,9 @@ To stop every server at once, release nothing.
 
 ## Enrol a Mac
 
-stibnite takes releases; argentum and rosegold watch them and take none.
-A Mac that watches fetches each release, checks its signature, evaluates it and takes its system from the binary cache.
+argentum, rosegold and stibnite take releases.
+These steps bring back a Mac that was taken out.
+A Mac can also only watch: it then fetches each release, checks its signature, evaluates it and takes its system from the binary cache.
 It changes nothing, and `/var/log/fleet-converge-gate.log` on it says `refused: observe-only`.
 
 "Activate it by hand" below means, from orbifold's `platform/vanixiets`:
@@ -377,10 +379,9 @@ It changes nothing, and `/var/log/fleet-converge-gate.log` on it says `refused: 
 - stibnite: run `just activate --main` on the Mac itself, as soon as the change is merged.
 - argentum and rosegold: release the change, then run `just host update-ask <mac>` with a root key plugged in.
 
-1. **Let it watch.** Name the Mac in `enrolled`, and in the list after `++` in `observeOnly`, both in `modules/lib/fleet-convergence.nix`.
+1. **Let it watch.** In `modules/lib/fleet-convergence.nix`, name the Mac in `enrolled` and in `observeOnly`: `lib.subtractLists enrolled hosts ++ [ "<mac>" ]`.
    The check `perses-config` prints what to change in `modules/nixos/perses/resources/dashboard-host-deployments.json`.
    Merge, and activate the Mac by hand.
-   The configuration names argentum and rosegold already, so each only needs that activation, if it has not had it since.
 2. **Check that it watches.** After a release, its log has the line above.
 3. **Let it take releases.** Delete the Mac from the list in `observeOnly`, and follow `perses-config` again.
    Merge, and activate it by hand.
@@ -388,9 +389,15 @@ It changes nothing, and `/var/log/fleet-converge-gate.log` on it says `refused: 
    A Mac activated from `main` refuses older releases as `backward` until one contains what it runs.
 
 **When it takes a release.** On mains power, also while somebody uses it: it does not wait for a locked screen or an unused Mac.
-On stibnite, crs58 must also be logged in at the desktop, because an agent in that home needs it. Otherwise the Mac refuses with `no-session`.
-A Mac that was asleep takes the newest release after it wakes, and stays awake until the release is confirmed or undone.
-Then it checks itself and goes back to its earlier system as a server does, also after a restart before the check has passed.
+argentum and rosegold need nobody logged in at the desktop.
+On stibnite, crs58 must be logged in there, because an agent in that home needs it. Otherwise the Mac refuses with `no-session`.
+Then the Mac checks itself and goes back to its earlier system as a server does, also after a restart before the check has passed.
+
+**When it sleeps.** A Mac takes the newest release after it wakes, and skips those in between.
+Nothing keeps it awake while it fetches and evaluates a release, so a Mac whose lid is closed can fall asleep in the middle of that.
+It has changed nothing by then, and the evaluation goes on when it wakes.
+If the evaluation fails, for example because the network was not back yet, comin does not repeat it until comin starts again or a newer release comes; see [No word, only `ConvergenceBehind`](#no-word-only-convergencebehind).
+Once it has begun to take the release, it holds itself awake until the release is confirmed or undone.
 
 **What it cannot take.** macOS denies comin a new file in `/etc/pam.d`, and probably also the removal of one.
 The Mac rejects such a release, and every later one with the same change, and goes back to its earlier system.
@@ -414,7 +421,7 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/com.github.nlewo.comin.pl
 **To take a Mac out**, activate it by hand, and never let it take that release itself.
 A release without comin stops comin in the middle of its own activation, and the Mac stays between two systems.
 
-1. If the Mac takes releases, first put it back in the list in `observeOnly`, merge, and activate it by hand.
+1. If the Mac takes releases, first name it in `observeOnly`, as in step 1 above, merge, and activate it by hand.
 2. Delete it from `enrolled` and from that list, and follow `perses-config` again. Merge, and activate it by hand again.
 
 ## A server started from an older generation

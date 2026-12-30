@@ -357,10 +357,6 @@ let
   convergenceAccepted = lib.filterAttrs (_: plan: convergenceFailures plan == [ ]) {
     hostDropped.enrolled = lib.tail convergencePlan.enrolled;
     observeOnlyChanged.observeOnly = [ (lib.head convergencePlan.enrolled) ];
-    macEnrolled = {
-      enrolled = convergencePlan.enrolled ++ [ "argentum" ];
-      observeOnly = lib.remove "argentum" convergencePlan.observeOnly;
-    };
     laptopChanged.laptops = lib.subtractLists convergencePlan.enrolled convergencePlan.laptops;
     # Only the sentence on the hosts that take no releases differs.
     hostAdded.hosts = convergencePlan.hosts ++ [ "other" ];

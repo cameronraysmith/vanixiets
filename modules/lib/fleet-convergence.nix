@@ -39,10 +39,7 @@ let
     "rosegold"
     "stibnite"
   ];
-  observeOnly = lib.subtractLists enrolled hosts ++ [
-    "argentum"
-    "rosegold"
-  ];
+  observeOnly = lib.subtractLists enrolled hosts;
   # The account whose steering keys, each held by a security key, sign a
   # release.
   operator = "crs58";
