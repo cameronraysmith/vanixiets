@@ -239,6 +239,16 @@
         proxied = false;
       };
 
+      # totum, refused to everybody outside the mesh as `auth` is.
+      resource.cloudflare_dns_record.totum = {
+        zone_id = config.data.cloudflare_zone.scientistexperience "id";
+        name = "totum.scientistexperience.net";
+        type = "CNAME";
+        content = "magnetite.scientistexperience.net";
+        ttl = 1;
+        proxied = false;
+      };
+
       # headscale on cinnabar, whose devices need it before they are in its
       # network: open to everybody, and unproxied for its certificate.
       resource.cloudflare_dns_record.headscale = {
