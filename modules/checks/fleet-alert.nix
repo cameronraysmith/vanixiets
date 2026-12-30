@@ -6473,6 +6473,13 @@
           (($values - $d)[] | "\(.) has a VALUES tuple and is not declared")
       '';
 
+      # How often the server's log has this request. A query that lists every
+      # check can be longer than Linux lets one argument be, so grep reads it
+      # from its standard input.
+      timesRequested =
+        line:
+        ''printf '%s\n' ${lib.escapeShellArg "REQUEST ${line}"} | grep -cxF -f - "$leg_dir/server.log"'';
+
       runStep =
         leg: step:
         let
@@ -6597,11 +6604,11 @@
             miss ${lib.escapeShellArg "${leg.name}: the fixture server recorded a violation or an unexpected query"}
           fi
           ${lib.concatMapStrings (line: ''
-            [ "$(grep -cxF -- ${lib.escapeShellArg "REQUEST ${line}"} "$leg_dir/server.log")" = 1 ] \
+            [ "$(${timesRequested line})" = 1 ] \
               || miss ${lib.escapeShellArg ((missOf leg).unrecorded line)}
           '') (leg.recorded or [ ])}
           ${lib.concatMapStrings (line: ''
-            [ "$(grep -cxF -- ${lib.escapeShellArg "REQUEST ${line}"} "$leg_dir/server.log")" = 0 ] \
+            [ "$(${timesRequested line})" = 0 ] \
               || miss ${lib.escapeShellArg ((missOf leg).outsideWindow (builtins.head (lib.splitString " " line)))}
           '') (leg.unqueried or [ ])}
           ${lib.optionalString (leg ? listed) ''
