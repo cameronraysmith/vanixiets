@@ -83,7 +83,7 @@ vanixiets/
 │   └── docs/            # Starlight documentation site
 ├── scripts/             # Maintenance and utility scripts
 ├── docs/                # Links to the folders of this site, and working notes
-└── .github/             # GitHub Actions workflows
+└── .github/             # GitHub settings and composite actions
 ```
 
 Shared Nix helpers live in `modules/lib/`, never in a folder beside `modules/`.

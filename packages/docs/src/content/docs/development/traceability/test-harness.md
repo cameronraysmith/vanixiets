@@ -4,7 +4,7 @@ description: CI-local parity matrix and test infrastructure reference
 ---
 
 This reference documents the relationship between CI and local test commands, enabling developers to reproduce CI behavior locally.
-CI is [nixbot](https://github.com/Mic92/nixbot) on magnetite plus a few GitHub Actions workflows; see [CI Jobs](/reference/ci-jobs/) for the full job reference.
+CI is [nixbot](https://github.com/Mic92/nixbot) on magnetite; see [CI Jobs](/reference/ci-jobs/) for the full job reference.
 
 ## CI-local execution parity matrix
 
@@ -20,7 +20,6 @@ All local commands run from the repository root.
 | `release-packages` effect, `pullRequest` trigger | Per-package release forecast for a pull request (`release-packages plan`): the pull request's commits on a simulated merge, `main`'s files, configuration, and plugins, nixbot's installation token only, no push; reported as the `release-plan` check run and `RELEASE-PLAN:` log lines | None; `just ci release-package <pkg> --dry-run` on a `main` checkout previews without the pull request's commits | PR after a green build, forks included (informational) |
 | `docs` effect, `pullRequest` trigger | Cloudflare Preview `pr-<number>` for a pull request (`deploy-docs pull-request`), reported as the `docs-preview` check run whose details link is the Preview URL | `just docs deploy-preview pr-<number>` | PR (informational) |
 | `docs` effect, `pullRequestClosed` trigger | Delete the pull request's Preview (`deploy-docs pull-request-closed`) | None | PR closed or merged |
-| Test Cluster: `integration` | k3d integration tests on clean Ubuntu | `nix develop .#kubernetes -c just k3d integration-ci` | Manual dispatch |
 
 `checks.x86_64-linux` covers the overlay packages, the docs package tests (`package-vanixiets-docs-test-*`), dev shells, the `nixos-*` and `home-manager-*` configurations, and the structure, secrets, and treefmt checks.
 From darwin, `just check-fast auto off x86_64-linux` routes the build to magnetite.
@@ -53,6 +52,7 @@ The following recipes are not exercised by CI:
 | `secrets update-all-keys`, `secrets provision-bridge-key` | Re-encrypt real secrets with the operator identity (and Bitwarden for `provision-bridge-key`); `checks.x86_64-linux.sops-correspondence` checks their result in CI, and `checks.x86_64-linux.vanixiets-secrets` runs their program against stub `bw` and `sops` |
 | `docs deploy-*`, `docs deployments`, `docs versions`, `docs tail` | Run `deploy-docs` locally with `secrets/shared.yaml` credentials; CI deploys through the `docs` effect |
 | `ci release-package` | Local dry run; CI releases through the `release-packages` effect |
+| `k3d integration-ci` | Needs a Docker daemon and the `&k3d-local` identity in `SOPS_AGE_KEY`; run it with `nix develop .#kubernetes -c just k3d integration-ci` |
 
 ## Reproducing failures
 
@@ -86,13 +86,6 @@ just docs test-package docs
 just docs test-unit
 just docs test-e2e
 just docs test-coverage
-```
-
-### GitHub Actions
-
-```bash
-gh run list --workflow test-cluster.yaml --limit 1
-gh run view <run-id> --log-failed
 ```
 
 ## See also

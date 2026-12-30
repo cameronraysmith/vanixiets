@@ -14,13 +14,13 @@ The container build system uses a modern Nix-native approach that eliminates the
 Images can therefore be pushed directly to registries via the nix: transport, without first being loaded into a Docker daemon.
 
 **Native packages** fill each image: fd, ripgrep, bash and coreutils as nixpkgs builds them for the image's architecture.
-They come from cache.nixos.org, so an x86_64 host assembles an aarch64 image without a cross compiler or emulation, which keeps multi-architecture builds practical on standard CI runners.
+They come from cache.nixos.org, so an x86_64 host assembles an aarch64 image without a cross compiler or emulation.
 
 **skopeo** with nix: transport pushes images directly from the Nix store to container registries without creating intermediate tarballs or loading into Docker.
 
 **crane** creates multi-architecture manifest lists by referencing already-pushed per-architecture images, then applies additional tags through server-side operations that avoid re-uploading image data.
 
-The containerMatrix flake output provides structured data for CI to discover which containers and architectures to build without hardcoding matrix values in workflow files.
+The `containerMatrix` flake output lists every container and the architectures it is built for.
 
 ## Platform behavior
 
@@ -29,8 +29,6 @@ The system adapts to the host platform:
 A Linux host assembles the images of both architectures itself, from packages that nixpkgs builds for each.
 A package of the other architecture that the cache lacks needs a builder of that architecture.
 On aarch64-darwin hosts, both architectures build on the fleet's x86_64-linux remote builders (see Darwin hosts below).
-
-CI uses ubuntu-latest (x86_64) runners and assembles the images of both architectures there.
 
 ## Building containers locally
 
@@ -83,6 +81,9 @@ VERSION=1.0.0 TAGS="latest,stable" nix run --impure '.#fdManifest'
 
 The --impure flag is required because the manifest builder reads environment variables at evaluation time.
 
+The app logs in to `ghcr.io` with the token in `GITHUB_TOKEN`, which must be allowed to write packages.
+The user name comes from `GITHUB_ACTOR`; see [Registry configuration](#registry-configuration) for its default.
+
 Push single-architecture manifests:
 
 ```bash
@@ -92,7 +93,7 @@ VERSION=1.0.0 nix run --impure '.#fdManifest-aarch64'
 
 ### Inspecting the matrix
 
-View the containerMatrix structure that CI uses:
+List every container and architecture that the flake defines:
 
 ```bash
 nix eval .#containerMatrix --json | jq .
@@ -142,7 +143,7 @@ After adding a container definition, the module automatically generates:
 - `mytoolContainer-x86_64` and `mytoolContainer-aarch64` build outputs
 - `mytoolManifest` for pushing multi-arch manifest lists
 - `mytoolManifest-x86_64` and `mytoolManifest-aarch64` for single-arch manifests
-- Entries in the containerMatrix for CI discovery
+- Entries in `containerMatrix`
 
 Test your new container:
 
@@ -153,35 +154,15 @@ docker run --rm mytool:latest --help
 
 ## CI/CD integration
 
-The `.github/workflows/containers.yaml` workflow provides automated multi-architecture container builds and optional registry publishing.
-
-### Workflow structure
-
-The workflow consists of three jobs that run sequentially:
-
-**discover** evaluates `nix eval .#containerMatrix` to generate dynamic job matrices without hardcoding container names or architectures in the workflow file.
-
-**build** runs a matrix job for each container × target combination (fd × x86_64, fd × aarch64, rg × x86_64, rg × aarch64, etc) using a single ubuntu-latest runner.
-
-**manifest** runs a matrix job for each container to push multi-architecture manifest lists, but only when the push input is true.
-
-### Workflow inputs
-
-- `version`: Primary version tag (default: "latest")
-- `tags`: Comma-separated additional tags applied via crane without re-uploading (default: "")
-- `push`: Whether to push images to registry (default: false for workflow_dispatch, true for workflow_call)
-
-### Running the workflow
-
-Trigger manually through GitHub Actions UI with workflow_dispatch, or call from another workflow with workflow_call.
-
-For manual testing, leave push disabled to verify builds without publishing.
-For releases, enable push and set appropriate version and tags.
+nixbot builds each image as a check of x86_64-linux, for both architectures.
+No CI job pushes an image: a person does that, as [Pushing manifests](#pushing-manifests) describes.
 
 ### Adding containers to CI
 
-The CI workflow automatically discovers containers from containerMatrix, so adding a new container definition in modules/containers/default.nix is sufficient.
-No workflow file changes are needed.
+Two files name the images one by one, so a new container needs an entry in each:
+
+- `modules/checks/containers.nix` makes the images checks.
+- The `blacklist` in `modules/checks/packages.nix` keeps the images from being checked twice and leaves out the manifest apps.
 
 ## Darwin hosts
 
@@ -192,7 +173,7 @@ Defining the images from darwin's own package set would instead assemble them wi
 
 The manifest apps (`fdManifest`, `rgManifest`, and their single-arch variants) and each image's `copyToDockerDaemon`, `copyToRegistry`, `copyToPodman`, and `copyTo` apps are darwin derivations, so skopeo and crane run natively while pushing the Linux-built images.
 
-Linux hosts, including CI runners, build containers directly and need no remote builder.
+Linux hosts build containers directly, without a remote builder.
 
 ### Running images locally with Colima or OrbStack
 

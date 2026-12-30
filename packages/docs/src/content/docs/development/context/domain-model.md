@@ -221,7 +221,7 @@ nixos-rebuild switch --flake .#cinnabar
 ```
 
 **CI/CD**:
-- GitHub Actions workflows in `.github/workflows/`
+- nixbot builds the flake's checks; the repository has no GitHub Actions workflows
 - Automated checks: flake evaluation, builds, linting, tests
 - Cachix for binary cache
 - justfile integration for local/CI parity

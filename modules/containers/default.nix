@@ -268,7 +268,7 @@ in
       ];
     };
 
-  # CI matrix data (pure evaluation): nix eval .#containerMatrix --json
+  # Every container and its targets, as data: nix eval .#containerMatrix --json
   flake.containerMatrix = {
     build = lib.flatten (
       lib.mapAttrsToList (

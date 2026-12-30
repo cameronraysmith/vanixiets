@@ -14,13 +14,13 @@
 # the script preamble. For the canonical example of that form see
 # `modules/apps/docs/deploy.nix`, which injects `builtin_payload`
 # (config.packages.vanixiets-docs-payload) at eval time. Secret env vars are
-# never injected via the nix preamble (per ADR-002 env-var contract);
-# the caller provides them through sops exec-env, direnv dotenv, GHA
-# env:, or the script modules/effects/vanixiets/registry.nix renders for a
-# nixbot effect, which exports them from HERCULES_CI_SECRETS_JSON.
+# never injected via the nix preamble (per ADR-002 env-var contract).
+# The caller provides them through sops exec-env, direnv dotenv, or the
+# script modules/effects/vanixiets/registry.nix renders for a nixbot
+# effect. That script exports them from HERCULES_CI_SECRETS_JSON.
 #
-# Orchestrates the seven steps of the CI integration flow that
-# `.github/workflows/test-cluster.yaml` invokes. Runs the sibling cluster
+# Orchestrates the seven steps of the integration test that a person runs
+# with `just k3d integration-ci`. Runs the sibling cluster
 # flake apps (nixidy-build, k3d-full, k3d-wait-*, nixidy-bootstrap,
 # k3d-test-coverage) with `nix run`, never `just`; the tools those apps leave
 # to the caller (k3d, docker, chainsaw, …) come from the invoking dev shell's

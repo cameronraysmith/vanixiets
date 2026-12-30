@@ -6,7 +6,7 @@ sidebar:
 ---
 
 vanixiets builds on [nixbot](https://github.com/Mic92/nixbot) running on magnetite, lands changes through the gitea-mq merge queue, and deploys through hercules-ci-style effects.
-The GitHub Actions release, docs-deploy and pull request workflows are retired; git history restores them.
+The repository has no GitHub Actions workflows.
 
 nixbot builds vanixiets's checks in `sciexp/orbifold`, from which the public repository is written.
 In the public repository it builds nothing and runs no effect, because its project for it is disabled (`flake.lib.nixbotProjects`).
