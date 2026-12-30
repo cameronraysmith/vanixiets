@@ -250,6 +250,11 @@ The server configures no web push, so a browser shows notifications only while t
 On Android, the phone reaches ntfy over ZeroTier until it is enrolled in tincr: join the ZeroTier network in the ZeroTier app and use the server `https://ntfy.zt` below.
 Once the phone is enrolled through tincapp (task 4.2 and 4.4 of the `migrate-mesh-to-tincr` OpenSpec change), use `https://ntfy.vanixiets.internal` instead; tincapp hands the phone both mesh name servers from its rendered `network.conf`, and Android runs one VPN at a time, so with tincapp connected the phone has no `.zt` names.
 Copy `vars/per-machine/cinnabar/caddy-root-ca/root.crt/value` to the phone as `caddy-root-ca.crt`, and install it as a CA certificate under Settings, in Encryption & credentials → Install a certificate → CA certificate; the menus above that entry differ between Android versions.
+
+Firefox for Android ignores CA certificates that a person installed until its own setting allows them.
+In Firefox, open Settings → About Firefox and tap the logo five times.
+Then go back to Settings and turn on Secret Settings → Use third party CA certificates.
+
 Install the ntfy app from F-Droid or Google Play, and in it add a subscription to topic `fleet-alerts` on the phone's server (use another server, not `ntfy.sh`).
 Do not accept the app's offer to trust the server's certificate ("Your connection is not private"): the app then pins that exact leaf certificate and trusts nothing else for the server, and caddy replaces the leaf every 12 hours, so the subscription fails with "Certificate fingerprint mismatch" at the next renewal.
 With caddy's root installed as a CA certificate, the app needs no pin; if one exists, delete the server's entry under the app's Settings → Advanced → Trusted certificates.

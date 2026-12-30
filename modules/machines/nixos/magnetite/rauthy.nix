@@ -9,6 +9,7 @@
 { config, lib, ... }:
 let
   inherit (config.flake.lib) rauthy;
+  inherit (config.flake.brand) marks;
   rauthyModule = config.flake.modules.nixos.rauthy;
   inherit (config.flake.users.crs58.meta) email;
 in
@@ -20,6 +21,10 @@ in
       domain = "auth.scientistexperience.net";
       administrator = email;
       administratorId = "5Tz5sASH7Rk4vs0FmvAYA0hF";
+      look = {
+        inherit (marks) onLight onDark;
+        clients.ironstar-stage = marks.ironstar;
+      };
     };
   };
 

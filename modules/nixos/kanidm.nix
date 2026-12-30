@@ -492,6 +492,16 @@ in
       services.nginx.virtualHosts.${domain} = {
         enableACME = true;
         forceSSL = true;
+        locations."= /pkg/override.css" = {
+          alias = "${./kanidm/look.css}";
+          extraConfig = ''
+            # Kanidm's pages add a number that changes with its version, not with this file.
+            if_modified_since off;
+            add_header Last-Modified "";
+            add_header Cache-Control no-store always;
+            add_header X-Content-Type-Options nosniff always;
+          '';
+        };
         locations."/" = {
           proxyPass = "https://127.0.0.1:8443";
           proxyWebsockets = true;
