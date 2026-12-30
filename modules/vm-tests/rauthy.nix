@@ -163,6 +163,7 @@
               ];
               vanixiets.rauthy.example = {
                 domain = "auth.example.org";
+                displayName = "Example";
                 administrator = "root@example.org";
                 clients = {
                   app = clientAt "app";

@@ -157,9 +157,24 @@
             instance.mail
             instance.settings
             instance.encryptionKey
+            instance.displayName
           ] true
         )).success;
+      argumentsOf =
+        change:
+        ((evaluate { one = one // change; }).vanixiets.rauthy.one.render {
+          name = "one";
+          address = "127.0.0.1";
+          port = 8180;
+          trustedProxies = [ ];
+          stateDirectory = "/var/lib/one";
+          runtimeDirectory = "/run/one";
+        }).arguments;
       illegal = {
+        nameWithMarkup = {
+          bad.displayName = "Example</title>";
+          good.displayName = "Example";
+        };
         openWithoutMail = {
           bad.settings.user_registration.enable = true;
           good.settings.user_registration.allow_open_redirect = false;
@@ -274,6 +289,10 @@
               {
                 assertion = spelled == { };
                 message = "accepted although illegal, or refused although legal: ${toString (lib.attrNames spelled)}";
+              }
+              {
+                assertion = argumentsOf { } == argumentsOf { displayName = "Example"; };
+                message = "`displayName` changes Rauthy's configuration, which holds the name and id that passkeys are bound to";
               }
               {
                 assertion = shared == { };
