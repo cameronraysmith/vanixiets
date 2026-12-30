@@ -4,7 +4,8 @@
 # GitHub that wants it for every request of Git, while another account reads
 # every command line. The run clones, looks a second repository up and pushes.
 # The unit asks the stand-in for its token, and the request has to name the served
-# repositories and nothing else.
+# repositories and nothing else. When the answer does not list exactly these,
+# the unit fails, keeps no token and does not start Renovate.
 # `service` is the unit as it is. `plain` has Renovate's own way with Git
 # instead, where the account does find the token.
 { config, lib, ... }:
@@ -146,6 +147,23 @@ in
                 found = look(service)
                 assert found["git"], "the account saw no command of Git, so it proves nothing"
                 assert not found["with token"], found
+            unit = "journalctl -u renovate.service -o cat"
+            service.succeed(f"{unit} | grep -Fx \"this run's token opens: sciexp/ironstar\"")
+            started = f"{unit} | grep -c 'Renovate started'"
+            before = service.succeed(started)
+            for case, opens, said in [
+                ("one repository more", ["sciexp/ironstar", "sciexp/other"], "sciexp/ironstar, sciexp/other"),
+                ("another repository", ["sciexp/other"], "sciexp/other"),
+                ("no list", None, "none"),
+            ]:
+                with subtest(f"an answer with {case} ends the run"):
+                    answer = json.dumps({"repositories": opens and [{"full_name": name} for name in opens]})
+                    service.succeed(f"echo '{answer}' >/var/lib/github/other-answer")
+                    service.fail("systemctl start --wait renovate.service")
+                    service.succeed(f"{unit} | grep -F 'open to this token: {said}; wanted: sciexp/ironstar'")
+                    service.fail("test -e /run/renovate/token")
+                    assert service.succeed(started) == before
+            service.fail(f"{unit} | grep -Ff ${planted}/token")
           '';
         };
       };

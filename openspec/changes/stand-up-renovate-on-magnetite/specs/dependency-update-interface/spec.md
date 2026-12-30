@@ -31,6 +31,11 @@ The App's private key SHALL be readable on magnetite only by root and SHALL be r
 - **WHEN** a process running as the unit's dynamic user, under the unit's sandbox, tries to open the key file's path
 - **THEN** the open is refused, because the file is root-owned with mode `0400` and the dynamic user is neither root nor in a group with access
 
+#### Scenario: The forge's answer lists other repositories
+
+- **WHEN** the answer to the request for a token lists a repository more or less than those served, or lists none
+- **THEN** `renovate.service` fails before Renovate starts, names both lists in the journal and keeps no token
+
 #### Scenario: A run starts after the token file was left behind
 
 - **WHEN** `renovate.service` starts

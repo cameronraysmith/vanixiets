@@ -4,7 +4,8 @@
 # What merges there is brought back into sciexp/orbifold, from which both are
 # written and where a person's session judges it. The token of a run is asked for
 # with the names in `repositories`, so it opens these alone, whatever else the
-# GitHub App is installed on.
+# GitHub App is installed on. GitHub's answer lists what the token opens; a list
+# with more or less, or none, ends the run before Renovate starts.
 # Where its rules let a request merge by itself, Renovate's token is in effect
 # the right to write that public main, so nothing else runs under its user.
 # Each repository holds its rules in .github/renovate.json, where it can also
@@ -105,8 +106,10 @@ in
           pkgs.jq
         ];
         # gh-token cannot ask for a token of some repositories only, so it signs the
-        # request and curl sends it. What it signed is on no command line.
+        # request and curl sends it. What it signed is on no command line, nor is the
+        # answer, which holds the token.
         text = ''
+          served=${lib.escapeShellArg (builtins.toJSON cfg.settings.repositories)}
           umask 077
           gh-token generate --jwt --duration 9 --app-id ${toString appId} \
             --key ${gen.renovate-github-app-secret-key.files."key.pem".path} |
@@ -117,8 +120,14 @@ in
                 lib.escapeShellArg (builtins.toJSON { repositories = map baseNameOf cfg.settings.repositories; })
               } \
               https://api.github.com/app/installations/${toString installationId}/access_tokens |
-            jq -er .token > /run/renovate/token
+            jq -er --argjson served "$served" '
+              def names: if length == 0 then "none" else join(", ") end;
+              ([.repositories[]?.full_name] | sort) as $opens
+              | if $opens == ($served | sort) then .token
+                else error("GitHub names as open to this token: \($opens | names); wanted: \($served | names)")
+                end' > /run/renovate/token
           chown --reference=/run/renovate /run/renovate/token
+          echo "this run's token opens: $(jq -r 'join(", ")' <<<"$served")"
         '';
       };
       gitCredential = pkgs.writeShellScript "renovate-git-credential" ''
