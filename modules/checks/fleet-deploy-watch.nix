@@ -53,6 +53,9 @@
 # is tried three times and the watcher still ends; a watcher armed without a
 # rejected line posts nothing. The mutants noPost, postBeforeRollback and
 # defaultPriority each fail a named post case.
+# A Mac's activation that gives no verdict within activation-wait is posted
+# once, at high priority, and nothing is returned; NixOS posts nothing then.
+# The mutant silentHang fails that case.
 #
 # The watcher on a real host is observed by vmTests.x86_64-linux.fleet-deployer
 # (NixOS) and task 5.4 of delegate-fleet-deploys (darwin).
@@ -109,6 +112,7 @@
           mutant "postBeforeRollback" "    back\n    announce\n"
             "    announce\n    back\n";
         defaultPriority = mutant "defaultPriority" "priority=high verb" "priority=default verb";
+        silentHang = mutant "silentHang" "      unfinished\n" "";
         selfReads = mutant "selfReads" ''if [ -z "$running" ]; then'' "if true; then";
         runningBecomesStartUp =
           mutant "runningBecomesStartUp" "before=$running\n"
@@ -728,6 +732,35 @@
               grep -qxF "replaces $r/sys/new" "$r/replaced" || fail "half activated" "the release's jobs would stay: $(cat "$r/replaced")"
             }
 
+            # An activation that neither ends nor moves the running system. Its
+            # wait is a minute, the least the post counts in.
+            hangingActivation() {
+              setup "$os"
+              posting
+              export FLEET_DEPLOY_WATCH_UID=0 FLEET_DEPLOY_WATCH_OS=$os
+              export FLEET_DEPLOY_WATCH_RUNNING=$r/sys/old FLEET_DEPLOY_WATCH_STARTUP=$r/sys/old FLEET_DEPLOY_WATCH_RELEASE=$r/sys/new
+              if [ "$os" = Linux ]; then
+                fleet-deploy-watch hang 5 300 "$line" >"$r/log" 2>&1
+                [ "$(posts)" = 0 ] || fail "hanging activation" "posted: $(cat "$r/posts")"
+                printf 'fleet-deploy-watch hang: %s\n' "watching $r/sys/old, with $r/sys/old to start from, as $(id -un)" \
+                  "the system did not change within 5s" | cmp - "$r/log" || fail "hanging activation" "said: $(cat "$r/log")"
+              else
+                fleet-deploy-watch --arm hang 60 300 "$line" >"$r/arm.log" 2>&1
+                fleet-deploy-watch --run >"$r/log" 2>&1
+                [ "$(posts)" = 1 ] || fail "hanging activation" "$(posts) posts, not 1"
+                jq -e 'any(.args[]; . == "Priority: high") and any(.args[]; . == "Title: pyrite has not finished activating main mmmm")
+                  and (.message | startswith("pyrite: the activation of main mmmm (deploy dddd) has not finished after 1 minutes, and nothing was returned.")
+                    and contains("`just host update-ask pyrite`"))' "$r/posts" >/dev/null \
+                  || fail "hanging activation" "wrong post: $(cat "$r/posts" 2>/dev/null)"
+                grep -qxF "fleet-deploy-watch hang: the activation of $r/sys/new has not finished after 1 minutes, and nothing was returned" "$r/log" \
+                  || fail "hanging activation" "not said: $(cat "$r/log")"
+              fi
+              ! rolledBack || fail "hanging activation" "activated beside it"
+              [ "$(rejections)" = 0 ] || fail "hanging activation" "wrote a rejected line"
+              [ "$(head -n 1 "$confirm/hang.verdict")" = ended ] || fail "hanging activation" "no closing verdict"
+              [ ! -e "$confirm/watching" ] || fail "hanging activation" "still watching"
+            }
+
             # A Mac that restarted while a release was watched: the job
             # activates the start-up system. Only a return that ended well
             # gives a verdict.
@@ -817,7 +850,10 @@
             os=Darwin
             apart restarted
             apart halfActivated
+            apart hangingActivation
+            apart mutantFails silentHang ${mutants.silentHang} "0 posts, not 1" hangingActivation
             os=Linux
+            apart hangingActivation
             grep -qF 'eprintln!("Could not acquire lock");' ${pkgs.switch-to-configuration-ng.src}/src/main.rs \
               || fail "lost lock" "switch-to-configuration no longer says that another one runs as the watcher reads it"
             grep -qF 'eprintln!("Failed to run activate script");' ${pkgs.switch-to-configuration-ng.src}/src/main.rs \

@@ -61,6 +61,9 @@
 # returns it although that link did not change, when the release is known. And
 # since an activation removes only the jobs of the system the link names, the
 # return first links the release (back).
+# An activation that has given no verdict by the end of <activation-wait> is
+# posted once at high priority and left alone: an installer it runs may be
+# half way, and ending it, or activating beside it, would do more harm.
 #
 # `--return` runs the job for a Mac that restarted while <id> was watched: it
 # activates the system the Mac starts from, which a start has linked as the
@@ -256,15 +259,32 @@ announce() {
   [ -z "$left" ] || priority=urgent verb="is NOT back from"
   title=$(jq -r --arg verb "$verb" '"\(.host) \($verb) main \((.commit // "?")[:12])"' <<<"$rejected")
   message=$(jq -r --arg did "$did" --arg state "$state" '"\(.host) \($did) and will not take main \((.commit // "?")[:12]) (deploy \(.rejected[:12])) again: \(.reason). \($state)A later commit that fixes this converges. Details: /var/log/deploy-record.jsonl and the rollback watcher'"'"'s log on \(.host)."' <<<"$rejected")
+  send "the rejection"
+}
+
+# unfinished: the one post for a Mac whose activation did not end.
+unfinished() {
+  local priority=high did
+  did="has not finished after $((wait / 60)) minutes, and nothing was returned"
+  echo "fleet-deploy-watch $id: the activation of $release $did"
+  [ -r "$root/etc/fleet-converge/post.json" ] || return 0
+  post=$(cat "$root/etc/fleet-converge/post.json")
+  title=$(jq -r '"\(.host) has not finished activating main \((.commit // "?")[:12])"' <<<"$line")
+  message=$(jq -r --arg did "$did" '"\(.host): the activation of main \((.commit // "?")[:12]) (deploy \(.rejected[:12])) \($did). Look at the Mac and end the installer that still runs. Then run `just activate --main` on the Mac itself, or `just host update-ask \(.host)`. Details: /var/log/comin.log on \(.host)."' <<<"$line")
+  send "the unfinished activation"
+}
+
+# send <what>: $message under $title at $priority, tried up to three times.
+send() {
   for attempt in 1 2 3; do
     if NTFY_TOKEN_FILE=$(jq -r .tokenFile <<<"$post") "$(jq -r .command <<<"$post")" \
       "$message" "$(jq -r .topic <<<"$post")" -H "Priority: $priority" -H "Title: $title"; then
-      echo "fleet-deploy-watch $id: posted the rejection"
+      echo "fleet-deploy-watch $id: posted $1"
       return 0
     fi
     [ "$attempt" = 3 ] || sleep 5
   done
-  echo "fleet-deploy-watch $id: could not post the rejection"
+  echo "fleet-deploy-watch $id: could not post $1"
 }
 
 current() { readlink -f "$root/run/current-system"; }
@@ -383,6 +403,12 @@ while [ "$(current)" = "$before" ]; do
     finish
   fi
   if [ "$waited" -ge "$wait" ]; then
+    # Claimed first: a verdict given just now decides at the next turn.
+    if [ -n "$domain" ] && [ -n "$line" ] && [ -d "$release" ] && [ "$release" != "$before" ]; then
+      claim "$id" ended || continue
+      unfinished
+      finish
+    fi
     echo "fleet-deploy-watch $id: the system did not change within ${wait}s"
     finish
   fi

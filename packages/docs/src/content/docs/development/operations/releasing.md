@@ -127,6 +127,7 @@ These come on the ntfy topic `fleet-alerts`, which your phone follows:
 |---|---|---|
 | `<server> rejected main …` (high) | The release failed its check there. The server is back on its earlier system and never takes that commit again. | Read the reason in the post. Merge a fix or a revert, and release it. If the reason says `switch inhibitor`, see [A release that needs a restart](#a-release-that-needs-a-restart). |
 | `<server> is NOT back from main …` (urgent) | The release failed its check there, and the server is not back on its earlier system, or only in part. The post says what it runs and what a restart starts. | If the post says that a restart starts the earlier system, restart the server. Otherwise deploy to it by hand. Read the rollback watcher's log there for the reason. |
+| `<Mac> has not finished activating main …` (high) | The Mac began to activate the release two hours ago and has not ended, usually because an installer that Homebrew started hangs. Nothing was returned, and nobody watches it any more. | On the Mac, end the installer that still runs. Then activate the Mac by hand, as [Enrol a Mac](#enrol-a-mac) says. |
 | `<server> refuses main …` | The server has turned the release down for over an hour. It is not broken. With high priority and the word `other-files` it comes at once: the release is not what it says. | Find the word after the time in [the table below](#a-server-that-does-not-take-a-release). |
 | `<server> does not start from main …` (high) | The release runs and is healthy, but a restart may bring back the earlier system. | Nothing at first: it tries again every 5 minutes. If it goes on, read the reason in the post. Avoid restarting it until then. |
 | `ConvergenceHeldOrWaiting` (daily, 09:00 New York) | The servers that take no release now, with the reason for each. | Nothing for a hold you want. For the others, see the table below. |
@@ -392,7 +393,7 @@ Activate it by hand once, as above; later releases then find the change made.
 
 **Homebrew**, as read in its source and in ours, not tried.
 Every activation installs the listed casks that are missing, removes those not listed and upgrades none. An installer that calls `sudo` gets it without a password on all three Macs. When Homebrew fails, the activation fails at once and the Mac goes back to its earlier system.
-Nothing ends an installer that hangs: after two hours the rollback watcher stops without returning the Mac. On the Mac, `/var/log/comin.log` then ends inside the Homebrew step. End the installer that `brew` started, and activate the Mac by hand.
+An installer that hangs is not ended: after two hours the rollback watcher posts it and stops, without returning the Mac. On the Mac, `/var/log/comin.log` then ends inside the Homebrew step. End the installer that `brew` started, and activate the Mac by hand.
 
 **To take a Mac out**, activate it by hand, and never let it take that release itself.
 A release without comin stops comin in the middle of its own activation, and the Mac stays between two systems.
