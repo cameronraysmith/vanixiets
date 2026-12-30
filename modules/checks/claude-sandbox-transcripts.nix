@@ -39,7 +39,9 @@
               # Every context and canary is assembled here from split pieces,
               # so that no token- or context-shaped literal is in the tree for
               # the repository-wide checks.gitleaks scan to find.
-              scope="$(printf '%s%s' 'acc' 'ess is scoped to: ')"'`sciexp/vanixiets`'
+              # gitleaks' defaults take this repository's name for a key, and
+              # not every name: `sciexp/vanixiets` would show nothing.
+              scope="$(printf '%s%s' 'acc' 'ess is scoped to: ')"'`sciexp/ironstar`'
               beta="$(printf '%s%s' '"oa' 'uth-2025-04-20","interleaved-thinking-2025-05-14"')"
               turn="$(printf '%s%s' '"turnAttri' 'butionKey"')"
               k1="$(printf '%s%s' 'api' '_key')" v1="$(printf '%s%s' 'Zq8vW3nR7tY2' 'kP9mX4bL6cH1jD5fG0sA')"
