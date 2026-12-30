@@ -18,7 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 port, certificate, key, repositories, token_file = sys.argv[1:]
-basic = base64.b64encode(b"x-access-token:" + Path(token_file).read_bytes().strip()).decode()
+token = Path(token_file).read_text().strip()
+basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
 
 
 def head(name):
@@ -107,6 +108,9 @@ class GitHub(BaseHTTPRequestHandler):
             return self.git(body)
         if self.path == "/graphql":
             return self.say(200, {"data": self.graphql(json.loads(body))})
+        if self.command == "POST" and re.fullmatch(r"/app/installations/\d+/access_tokens", self.path):
+            print("asked for a token:", body.decode(), flush=True)
+            return self.say(201, {"token": token})
         if self.command == "POST" and self.path.endswith("/pulls"):
             asked = json.loads(body)
             request = {

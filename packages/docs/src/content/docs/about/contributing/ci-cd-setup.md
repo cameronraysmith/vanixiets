@@ -417,13 +417,15 @@ The per-trigger `secrets` list is a convention that review enforces.
 
 ## Dependency updates
 
-Renovate's unit on magnetite is switched off until what it raises in a public repository is also brought back into `sciexp/orbifold`, from which that repository is written.
-What follows describes it as it runs when `services.renovate.enable` is true and `.github/renovate.json`, where Renovate looks for its rules, holds those of `modules/lib/renovate-rules.json`.
-That file now says only that Renovate is off for this repository, so no other Renovate acts on it either.
+[Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads a repository's rules from its `.github/renovate.json`.
+It serves the repositories that `modules/lib/renovate-settings.nix` lists, today `sciexp/ironstar` alone.
+What it merges there is brought back by hand into `sciexp/orbifold`, from which the repository is written.
 
-[Renovate](https://docs.renovatebot.com/) runs on magnetite as the NixOS `services.renovate` unit, configured by the `renovate` aspect (`modules/nixos/renovate.nix`), and reads its repository configuration from `.github/renovate.json`.
-It serves `sciexp/ironstar`, and `sciexp/vanixiets` once that repository exists, each by the rules it holds itself.
-It acts as the GitHub App `sciexp-renovate`, which belongs to `sciexp` and is installed on these repositories only.
+This repository isn't served yet: `.github/renovate.json` switches Renovate off, and its rules wait in `modules/lib/renovate-rules.json`.
+What follows about its own packages holds once those rules take that file's place.
+
+It acts as the GitHub App `sciexp-renovate`, which belongs to `sciexp` and has to be installed on each of them.
+The token of a run is asked for with their names, so it opens these alone, whatever else the App is installed on.
 The App may write contents, pull requests and issues, and read metadata, commit statuses and checks.
 It has no right to change a workflow, so the rules leave the pinned GitHub Actions to a person, and none to read GitHub's security alerts, so Renovate doesn't ask for them.
 Each run's privileged `ExecStartPre` mints a one-hour installation token from the App's private key, the `renovate-github-app-secret-key` clan vars generator on magnetite, and the key itself never reaches Renovate's process; `RuntimeMaxSec` stops a run at 55 minutes, before the token expires.
@@ -431,6 +433,7 @@ To replace the key, generate a new one on the App's settings page, store it with
 
 The timer starts a run every hour at 17 minutes past, plus up to ten minutes of random delay, and systemd starts no second run while one is active.
 To run it now, `systemctl start renovate.service` on magnetite; `journalctl -u renovate.service` shows the run.
+`systemctl stop renovate.service renovate.timer` ends it and keeps it off until the next deployment or start of the machine.
 Renovate pull requests go through nixbot like any other.
 
 ### Which updates merge by themselves

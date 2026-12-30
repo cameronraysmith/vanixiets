@@ -53,7 +53,8 @@ __pycache__/
 manifests/workspace-manifest.json
 manifests/workspace-manifest.yaml
 
-# Terraform generated files (tfstate is encrypted via PBKDF2, safe for git)
+# OpenTofu no longer runs in terraform/, but a checkout may still hold what it
+# left there, private keys among them
 terraform/.terraform/
 terraform/.terraform.lock.hcl
 terraform/config.tf.json

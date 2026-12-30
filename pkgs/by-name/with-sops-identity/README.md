@@ -112,15 +112,15 @@ Every near miss stays refused under both commands:
 For the update the same holds, and also an update under `with-root-key` without `--alone`, a host not in `updateHosts` or starting with `-`, a second machine, `--flake` missing, given as `--flake=<dir>` or naming no directory, no `--target-host`, `--build-host` with anything but `localhost`, and any other option or word.
 `with-operator-key` refuses all three forms itself.
 
-`nix run .#terraform`, and `just terraform run`, which runs it, are not refused and never were: `terraform` is not one of the deploy apps.
-The app's wrapper puts its own `clan` ahead of `PATH`, so the `clan machines install` its provisioner runs never reaches a guard; `with-root-key nix run .#terraform` runs that install with the root key in reach whatever the guards decide.
+`just terraform apply` is not refused and never was: `terraform` is not one of the deploy apps.
+The wrapper of OpenTofu puts its own `clan` ahead of `PATH`, so the `clan machines install` that a new machine's provisioner runs never reaches a guard; `with-root-key just terraform apply` runs that install with the root key in reach whatever the guards decide.
 
 ## What the guards do not catch
 
 The guards prevent a deploy by accident, not by intent. They do not catch:
 
 - a deploy started by absolute store path from inside a script or program;
-- anything that rebuilds `PATH` ahead of the guards, such as entering `nix develop` or a direnv shell and then typing commands, `sudo -s`, or a program whose wrapper puts its own `clan` or `nix` first, as `nix run .#terraform` does;
+- anything that rebuilds `PATH` ahead of the guards, such as entering `nix develop` or a direnv shell and then typing commands, `sudo -s`, or a program whose wrapper puts its own `clan` or `nix` first, as `just terraform apply` does;
 - running a built `result/activate` or `switch-to-configuration` directly;
 - `ssh` to another host and deploying there;
 - `nix-shell --run`;

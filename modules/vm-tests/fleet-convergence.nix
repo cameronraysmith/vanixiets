@@ -103,6 +103,8 @@ in
       # test target's specialisation system.json names, with the attribute
       # `fleetConvergenceFixture` set to its mark, evaluated from this
       # flake's source as the host evaluates it; comin.machineId is unset.
+      # With `drv` in system.json it is that derivation, without evaluating
+      # anything; the target has made it once from `evaluated`.
       fixtureFlake = pkgs.writeText "flake.nix" ''
         {
           inputs.vanixiets.url = "path:${source}${
@@ -112,13 +114,22 @@ in
             let
               s = builtins.fromJSON (builtins.readFile ./system.json);
               target = vanixiets.vmTests.x86_64-linux.fleet-convergence.nodes.target;
+              evaluate = spec: mark: target.specialisation.''${spec}.configuration.system.build.toplevel.overrideAttrs {
+                fleetConvergenceFixture = mark;
+              };
             in {
               nixosConfigurations.target.config = {
-                system.build.toplevel = target.specialisation.''${s.spec}.configuration.system.build.toplevel.overrideAttrs {
-                  fleetConvergenceFixture = s.mark;
-                };
+                system.build.toplevel =
+                  if s ? drv then {
+                    type = "derivation";
+                    name = "nixos-system-target-test";
+                    outputName = "out";
+                    outPath = builtins.appendContext s.out { ''${s.drv}.outputs = [ "out" ]; };
+                    drvPath = builtins.appendContext s.drv { ''${s.drv}.allOutputs = true; };
+                  } else evaluate s.spec s.mark;
                 services.comin.machineId = null;
               };
+              evaluated = spec: map (mark: (evaluate spec mark).drvPath);
             };
         }
       '';
@@ -206,13 +217,14 @@ in
           '';
     in
     lib.optionalAttrs (system == "x86_64-linux") {
-      # Large: twenty-six in-guest flake evaluations of a NixOS system, which is
-      # what comin does on a host; split in two, each half would sit at
-      # medium's limit and repeat the boot and the first evaluation.
+      # Large: eight in-guest flake evaluations of a NixOS system, each of which
+      # takes most of a minute on a busy builder. comin evaluates a system itself
+      # for the first release; for every other one it finds a derivation that the
+      # target made before from the same source.
       testSizes.vmTests.fleet-convergence = {
         class = "large";
-        reason = "twenty-six in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
-        guestMemoryMiB = 5120;
+        reason = "eight in-guest flake evaluations of a NixOS system, as comin evaluates on a host, and three restarts";
+        guestMemoryMiB = 7168;
       };
       vmTests.fleet-convergence = pkgs.testers.runNixOSTest (
         { nodes, ... }:
@@ -231,6 +243,7 @@ in
             broken = "broken";
             restart = "addsSigner";
             lockedOut = "lockedOut";
+            renamed = "renamed";
             moved = "moved";
             movedNext = "moved";
             slow = "held";
@@ -477,7 +490,9 @@ in
               # `nodev` leaves GRUB's menu, which every switch writes.
               boot.loader.grub.device = lib.mkOverride 5 "nodev";
               virtualisation = {
-                memorySize = 4096;
+                # For two evaluations side by side before the first release.
+                cores = 2;
+                memorySize = 6144;
                 # The systems comin substituted outlive a restart, as on a
                 # host, instead of going with a tmpfs.
                 writableStoreUseTmpfs = false;
@@ -522,6 +537,27 @@ in
                   script = "exit 1";
                 };
                 lockedOut.configuration.services.openssh.settings.DenyUsers = [ "*" ];
+                # The same repository under another name.
+                renamed.configuration = {
+                  services.comin.remotes = lib.mkOverride 40 [
+                    {
+                      name = "origin";
+                      url = "git://deployer/renamed.git";
+                      branches = {
+                        main = {
+                          name = "deploy";
+                          inherit (fleetConvergence) operation;
+                        };
+                        testing.name = "";
+                      };
+                      poller.period = 1;
+                    }
+                  ];
+                  environment.etc.${fleetConvergence.healthConfigEtc}.text = lib.mkOverride 40 (healthConfigText {
+                    address = "git://deployer/renamed.git";
+                    environment = { };
+                  });
+                };
                 moved.configuration = {
                   services.comin = {
                     repositorySubdir = lib.mkForce moved.source.directory;
@@ -573,7 +609,7 @@ in
 
             systems = json.loads(r"""${builtins.toJSON systems}""")
             HELD = "${spec "held"}"
-            HELD_SYSTEM = {"spec": "held", "mark": None, "out": HELD}
+            HELD_SYSTEM = {"spec": "held", "mark": None, "out": HELD, "drv": "${builtins.unsafeDiscardStringContext (specOf "held").drvPath}"}
 
             start_all()
             deployer.wait_for_unit("multi-user.target")
@@ -617,11 +653,13 @@ in
             # The directory of the work tree that holds the flake.
             flake_dir = "/srv/work"
 
-            def main_commit(name, system, key=None):
+            def main_commit(name, system, key=None, evaluated=False):
                 """A commit of main naming `system`: system.json for the
                 fixture flake, closure for the deployer's stand-ins, and with
-                `key` another machine key for the target from here on."""
-                spec = {"spec": system["spec"], "mark": system["mark"]}
+                `key` another machine key for the target from here on. comin
+                evaluates the system only with `evaluated`."""
+                wanted = ("spec", "mark") if evaluated else ("spec", "mark", "drv", "out")
+                spec = {k: system[k] for k in wanted}
                 deployer.succeed(
                     f"cd {flake_dir} && printf %s {shlex.quote(json.dumps(spec))} > system.json"
                     f" && printf %s {system['out']} > closure && printf %s {name} > name"
@@ -656,6 +694,8 @@ in
                 )
                 print(out)
                 assert status == expect, (command, status, expect)
+                if command.startswith("deploy "):
+                    await_watcher_end()
                 return out
 
             def record():
@@ -709,6 +749,9 @@ in
                     f"jq -e -s 'any(.[]; .kind == \"converged\" and .commit == \"{main}\")' /var/log/deploy-record.jsonl",
                     timeout=timeout,
                 )
+                # Until then the gate puts the next release off to its timer,
+                # which is off here.
+                await_watcher_end()
                 return [l for l in kind("converged") if l["commit"] == main][-1]
 
             def refusals(main, code):
@@ -725,6 +768,7 @@ in
 
             def judge():
                 """One run of the gate's unit, as its timer would start it."""
+                await_watcher_end()
                 target.succeed("systemctl start fleet-converge-gate.service")
 
             def step_clocks(seconds):
@@ -796,7 +840,22 @@ in
 
             # Enrolment: a push deploy attributes a commit to the target, as
             # on a host, since the gate keeps a host with none waiting.
-            enrolled = main_commit("enrolled", HELD_SYSTEM)
+            enrolled = main_commit("enrolled", HELD_SYSTEM, evaluated=True)
+            with subtest("the target makes the derivation of every other system, the same as outside"):
+                target.succeed("mkdir /tmp/fixture && cp ${fixtureFlake} /tmp/fixture/flake.nix && cp ${fixtureLock} /tmp/fixture/flake.lock")
+                marks = {}
+                for s in (HELD_SYSTEM, *systems.values()):
+                    marks.setdefault(s["spec"], {})[s["mark"]] = s["drv"]
+                for spec, of_mark in marks.items():
+                    apply = f"f: f \"{spec}\" (builtins.fromJSON {json.dumps(json.dumps(list(of_mark)))})"
+                    target.succeed(f"printf %s {shlex.quote(apply)} > /tmp/{spec}.apply")
+                target.succeed(
+                    f"printf '%s\\n' {' '.join(marks)} | xargs -P 2 -I @ sh -c"
+                    " 'nix eval --json path:/tmp/fixture#evaluated --apply \"$(cat /tmp/@.apply)\" > /tmp/@.made'"
+                )
+                for spec, of_mark in marks.items():
+                    made = json.loads(target.succeed(f"cat /tmp/{spec}.made"))
+                    assert made == list(of_mark.values()), (spec, made, of_mark)
             request("deploy target --session a", 0)
             request("release target --session a", 0)
             enrolment_releases = kind("release")
@@ -965,6 +1024,7 @@ in
                 # The hold lands first, comin finishes, then the deployer activates.
                 assert held_at < converged_at < activated_at, lines[held_at:]
                 assert current() == HELD
+                await_watcher_end()
                 # The gate accepts nothing while that hold is active.
                 mn = main_commit("v1-during-hold", v1)
                 advance(mn)
@@ -1000,6 +1060,7 @@ in
                 assert post["topic"] == "${fleetConvergence.topic}" and post["token"] == "/run/fleet-converge-test-token", post
                 assert "Priority: high" in post["args"] and f"Title: target rejected main {mf[:12]}" in post["args"], post
                 assert f"main {mf[:12]}" in post["message"] and "failed unit broken.service" in post["message"], post
+                await_watcher_end()
 
             with subtest("a generation that changes comin's own unit"):
                 restart = systems["restart"]
@@ -1188,6 +1249,19 @@ in
                 assert not any(l["commit"] == ms for l in kind("converged")), kind("converged")
                 assert "returned to its previous system" in target_posts()[-1]["message"], target_posts()
 
+            with subtest("a release that gives the repository another address is taken, and the next one from there"):
+                deployer.succeed("ln -s /srv/forge.git /srv/renamed.git")
+                renamed = systems["renamed"]
+                mr = main_commit("renamed", renamed)
+                advance(mr)
+                await_converged(mr)
+                assert current() == renamed["out"] and starts_from() == renamed["out"]
+                target.wait_until_succeeds("comin status --json | grep -F git://deployer/renamed.git", timeout=60)
+                mb = main_commit("named-as-before", restored)
+                advance(mb)
+                await_converged(mb)
+                assert current() == restored["out"]
+
             with subtest("a host down across two releases takes the next one signed by a key it already accepts"):
                 default = stop_target()
                 assert default == restored["out"], (default, restored["out"])
@@ -1290,6 +1364,7 @@ in
                 moved_request("deploy target --session a")
                 assert current() == first["out"]
                 moved_request("release target --session a")
+                await_watcher_end()
                 mn = main_commit("moved-next", following)
                 advance(mn)
                 await_converged(mn)

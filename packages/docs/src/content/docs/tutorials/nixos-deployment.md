@@ -142,11 +142,10 @@ We'll use an existing configuration to understand the flow.
 First, see what infrastructure exists:
 
 ```bash
-just terraform init
-nix run .#terraform.terraform -- state list
+just terraform state
 ```
 
-`just terraform init` links `terraform/config.tf.json` to the configuration rendered from the current tree; the second command lists the resources terraform currently manages.
+It lists the resources that terraform manages, read from the encrypted state on `origin/main`.
 If you haven't run terraform before, this may be empty or show only existing resources.
 
 ### Review the configuration
@@ -173,7 +172,8 @@ Before applying, always plan:
 just terraform plan
 ```
 
-Terraform shows what it will create, modify, or destroy, and saves the plan to `terraform/tfplan`.
+Terraform shows what it will create, modify, or destroy, and keeps the plan for `apply`.
+It plans what `origin/main` holds, not your working tree, so a change has to land first.
 Review this carefully, especially for destroy operations.
 
 ### Apply infrastructure
@@ -185,17 +185,13 @@ just terraform apply
 ```
 
 Terraform applies the saved plan without asking again, so it changes exactly what you reviewed.
+It refuses if `main` moved since the plan.
 This takes a few minutes for new VMs.
 
-### Note the outputs
+### Bring the new state to main
 
-After apply, terraform shows outputs including IP addresses:
-
-```bash
-nix run .#terraform.terraform -- output
-```
-
-You'll need these IPs for the clan deployment step.
+An apply leaves the encrypted state as a signed commit on a branch of its own, and names both.
+Land that commit right away: `just terraform` refuses to run again until it is on `main`, because a run with the older state would create again what already exists.
 
 ## Step 3: Understand clan machine management
 
@@ -473,20 +469,19 @@ The toggle pattern prevents surprise bills:
 # Disable expensive resources when not needed
 # In modules/lib/cloud-machines.nix, set: scheelite.enabled = false
 
-# Then plan, review, and apply
+# Land that change on main, then plan, review, and apply
 just terraform plan
 just terraform apply
 
 # Resources are destroyed but configuration preserved
 ```
 
-`just terraform run` does the same in one step: it runs `nix run .#terraform`, which plans, asks once, and then applies.
-Both ways apply the configuration that your working tree gives, removals included, so read the plan before you confirm.
+A plan includes removals, so read it before you apply it.
 
 To re-enable:
 
 ```bash
-# Set: scheelite.enabled = true
+# Set: scheelite.enabled = true, and land it on main
 just terraform plan
 just terraform apply
 # Resources recreated with same configuration

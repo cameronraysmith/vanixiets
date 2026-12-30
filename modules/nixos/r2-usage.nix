@@ -156,18 +156,27 @@ let
     endpoint = "https://api.cloudflare.com/client/v4/graphql";
   };
 
-  # The R2 buckets terranix declares, read from modules/terranix/cloudflare.nix
-  # itself: its bucket resources are literals, so applying the module to
-  # placeholder arguments evaluates no provider data (D8). The file, not
+  # The R2 buckets terranix declares, read from the files in modules/terranix
+  # that declare one: their bucket resources are literals, so applying the module
+  # to placeholder arguments evaluates no provider data (D8). The files, not
   # flake.modules.terranix.cloudflare, whose value the declaration in
-  # modules/flake-modules.nix wraps with its `_file` label and key.
+  # modules/flake-modules.nix wraps with its `_file` label and key. A bucket in
+  # another file has to have that file here, or R2BucketUndeclared posts it.
   declaredBuckets = lib.sort lib.lessThan (
-    lib.mapAttrsToList (_: r: r.name)
-      ((import ../terranix/cloudflare.nix).flake.modules.terranix.cloudflare {
-        config = throw "r2Usage.declaredBuckets: a bucket's name must be a literal";
-        pkgs = throw "r2Usage.declaredBuckets: a bucket's name must be a literal";
-        inherit lib;
-      }).resource.cloudflare_r2_bucket
+    lib.concatMap
+      (
+        file:
+        lib.mapAttrsToList (_: r: r.name)
+          (file.flake.modules.terranix.cloudflare {
+            config = throw "r2Usage.declaredBuckets: a bucket's name must be a literal";
+            pkgs = throw "r2Usage.declaredBuckets: a bucket's name must be a literal";
+            inherit lib;
+          }).resource.cloudflare_r2_bucket
+      )
+      [
+        (import ../terranix/cloudflare.nix)
+        (import ../terranix/public-sites.nix { inherit config lib; })
+      ]
   );
 
   # Buckets in the account that terranix deliberately does not manage, by

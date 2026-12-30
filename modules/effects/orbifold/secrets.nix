@@ -1,13 +1,16 @@
 # The secrets file nixbot gives the effects of github:sciexp/orbifold: SSH keys
-# for the public repositories whose main those effects write, and the key of the
-# bucket at Cloudflare R2 that holds the public static websites.
+# for the repositories whose main those effects write, the key of the bucket at
+# Cloudflare R2 that holds the public static websites, and that of the App that
+# opens the weekly update's pull requests.
 # projection-deploy-key-ironstar signs all commits that go out, as sciexp-bot.
 # projection-push-key-<repository> only pushes, one for each, since GitHub takes
 # a deploy key for one repository only and refused one that is registered as a
 # signing key (observed once, not documented). The public halves are committed,
 # for registering at the forge.
-{ lib, ... }:
+{ config, lib, ... }:
 let
+  inherit (config.flake.lib) vars;
+
   # Both generators for ironstar. vanixiets has the first alone, whose key was
   # made before the two were told apart: it pushes, and signs nothing.
   keyed = [
@@ -15,6 +18,12 @@ let
     "vanixiets"
   ];
   pushKeyed = [ "ironstar" ];
+  # Private copies. Nothing signs their commits, so each has the key that pushes
+  # alone, and making it needs no other secret.
+  pushOnly = [
+    "kinestar"
+    "totum"
+  ];
   joiner = "nixbot-secrets-orbifold";
 
   # nixbot takes one file for each repository whose effects it runs, so a unit
@@ -24,11 +33,18 @@ let
     ironstar = pushKeyOf "ironstar";
     vanixiets = keyOf "vanixiets";
     sites = sitesKey;
-  };
+    updater = updaterKey;
+  }
+  // lib.genAttrs pushOnly pushKeyOf;
 
   # Typed by a person. It can read and write the objects of the bucket
   # sciexp-public-sites, and reaches no other bucket and no setting.
   sitesKey = "public-sites-bucket";
+
+  # The private key of the GitHub App sciexp-flake-updater, which may write files
+  # and pull requests of the repositories it is installed on. GitHub sets no rules
+  # for main in a private repository on this plan, so it can write main there too.
+  updaterKey = "flake-updater-app";
 
   # Entries that the effects ask for under another name than their file has.
   names.${keyOf "vanixiets"} = pushKeyOf "vanixiets";
@@ -64,6 +80,34 @@ let
         "nixbot.service"
       ];
     };
+
+  # A key pair, the private half in `secrets` under the generator's own name.
+  keyPair = pkgs: generator: {
+    files = {
+      secrets = secretsFile generator;
+      "ssh.id_ed25519.pub".secret = false;
+    };
+
+    runtimeInputs = [
+      pkgs.jq
+      pkgs.openssh
+    ];
+
+    # nixbot runs onPush effects for a pushed tag too, from the tagged commit,
+    # which need not be on main. The condition keeps the key from such a run:
+    # nixbot-secret-conditions.patch has nixbot judge it for every effect, also
+    # for one that declares no secretsMap.
+    script = ''
+      ssh-keygen -q -t ed25519 -N "" -C "${generator}" -f "$out/ssh.id_ed25519"
+      jq -n --rawfile key "$out/ssh.id_ed25519" '{
+        "${generator}": {
+          condition: "isDefaultBranch",
+          data: { privateKey: $key }
+        }
+      }' > "$out/secrets"
+      rm "$out/ssh.id_ed25519"
+    '';
+  };
 in
 {
   flake.modules.nixos.effects-orbifold-secrets =
@@ -75,32 +119,8 @@ in
     }:
     {
       vanixiets.secrets =
-        forEach keyed keyOf (repository: {
-          files = {
-            secrets = secretsFile (keyOf repository);
-            "ssh.id_ed25519.pub".secret = false;
-          };
-
-          runtimeInputs = [
-            pkgs.jq
-            pkgs.openssh
-          ];
-
-          # nixbot runs onPush effects for a pushed tag too, from the tagged
-          # commit, which need not be on main. The condition keeps the key from
-          # such a run: nixbot-secret-conditions.patch has nixbot judge it for
-          # every effect, also for one that declares no secretsMap.
-          script = ''
-            ssh-keygen -q -t ed25519 -N "" -C "${keyOf repository}" -f "$out/ssh.id_ed25519"
-            jq -n --rawfile key "$out/ssh.id_ed25519" '{
-              "${keyOf repository}": {
-                condition: "isDefaultBranch",
-                data: { privateKey: $key }
-              }
-            }' > "$out/secrets"
-            rm "$out/ssh.id_ed25519"
-          '';
-        })
+        forEach keyed keyOf (repository: keyPair pkgs (keyOf repository))
+        // forEach pushOnly pushKeyOf (repository: keyPair pkgs (pushKeyOf repository))
         // forEach pushKeyed pushKeyOf (repository: {
           dependencies = [ (keyOf repository) ];
 
@@ -164,7 +184,40 @@ in
                 }' > "$out/secrets"
             '';
           };
+
+          ${updaterKey} = {
+            prompts.private-key = {
+              description = "Private key (PEM) of the GitHub App sciexp-flake-updater.";
+              type = "multiline-hidden";
+              persist = false;
+            };
+
+            files.secrets = secretsFile updaterKey;
+
+            runtimeInputs = [ pkgs.jq ];
+
+            script = ''
+              jq -en --rawfile key "$prompts/private-key" '
+                if $key | test("^-----BEGIN (RSA )?PRIVATE KEY-----\n[^-]+-----END (RSA )?PRIVATE KEY-----\\s*$") then . else error("not a private key in PEM") end
+                | {
+                  "${updaterKey}": {
+                    condition: "isDefaultBranch",
+                    data: { privateKey: $key }
+                  }
+                }' > "$out/secrets"
+            '';
+          };
         };
+
+      # nixbot would not start without one of them.
+      assertions = map (generator: {
+        assertion = vars.exists {
+          machine = config.networking.hostName;
+          inherit generator;
+          file = "secrets";
+        };
+        message = "the key ${generator} is not in the repository; create it with `clan vars generate ${config.networking.hostName} --generator ${generator}`";
+      }) (lib.attrValues joined);
 
       # Forge-prefixed, unlike the allowlist entry in modules/nixos/nixbot.nix.
       services.nixbot.effects.perRepoSecretFiles."github:sciexp/orbifold" = "/run/${joiner}/secrets.json";
@@ -212,6 +265,12 @@ in
       class = "forge-token";
       mirrors = [ "vars:${keyOf repository}" ];
     })
+    // forEach pushOnly pushKeyOf (_: {
+      origin = "generated";
+      place = "github-cameron";
+      procedure = "regenerate-and-mirror";
+      class = "forge-token";
+    })
     // {
       ${sitesKey} = {
         origin = "issued";
@@ -219,6 +278,13 @@ in
         procedure = "reissue-prompt";
         class = "cloud-admin";
         ends = "never";
+        overlap = true;
+      };
+      ${updaterKey} = {
+        origin = "issued";
+        place = "github-cameron";
+        procedure = "reissue-prompt";
+        class = "app-key";
         overlap = true;
       };
     }
