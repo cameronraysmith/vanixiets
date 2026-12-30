@@ -37,9 +37,12 @@ symlinkJoin {
     ))
   ];
   nativeBuildInputs = [ makeWrapper ];
+  # Python would write its compiled modules beside them, into the store, which
+  # on a Mac is writable for root; nix then takes that path for damaged.
   postBuild = ''
     wrapProgram $out/bin/fleet-converge-health \
       --prefix PYTHONPATH : ${startUp} \
+      --set PYTHONDONTWRITEBYTECODE 1 \
       --suffix PATH : ${lib.makeBinPath [ git ]}
   '';
   passthru = {

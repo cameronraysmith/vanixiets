@@ -218,3 +218,9 @@ with machine.nested("a release that needs a new file in /etc/pam.d"):
     static = machine.succeed("readlink -f /etc/static").strip()
     assert static == machine.succeed("readlink -f /run/current-system/etc").strip(), f"/etc is the rejected release's: {static}"
     log("/var/log/fleet-deploy-watch.log", 30)
+
+with machine.nested("the store after the releases"):
+    # root writes there on a Mac, and a path with a file more than it was built
+    # with can no longer be copied to another machine.
+    written = machine.execute("ls -d /nix/store/*-fleet-converge-*-module*/__pycache__ 2>/dev/null")[1]
+    assert written == "", f"the gate or the health check wrote into the store: {written}"
