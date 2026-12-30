@@ -105,19 +105,19 @@ Older apm may install a group from it yet deploy none of its skills.
 Installers other than apm read the generated marketplace files, whose entries name only each package's source directory, so they do not resolve `apm.yml` dependencies and install none of the remote skills.
 
 The `apm-marketplace-consumer` check (x86_64-linux) registers the marketplace from a bare repository of the committed files and installs the 15 groups that declare no dependencies, comparing every deployed skill and staged instructions fragment with its source.
-The groups with remote dependencies need the network: `just agents marketplace-remote` registers `cameronraysmith/vanixiets` at `main` from GitHub and installs all 20 groups, comparing the groups apm registers with `marketplace.packages`.
+The groups with remote dependencies need the network: `just agents marketplace-remote` registers `sciexp/vanixiets` at `main` from GitHub and installs all 20 groups, comparing the groups apm registers with `marketplace.packages`.
 
 ## Skills CLI
 
-`npx skills add cameronraysmith/vanixiets` lists and installs the 108 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
-A group's tree URL, `npx skills add https://github.com/cameronraysmith/vanixiets/tree/main/modules/home/ai/plugins/<group>`, offers that group's skills.
+`npx skills add sciexp/vanixiets` lists and installs the 108 first-party skills one by one (`--list`, `--skill <name>`); it finds them through the root `skills.sh.json`, because its default search stops above `<group>/.apm/skills/<name>`.
+A group's tree URL, `npx skills add https://github.com/sciexp/vanixiets/tree/main/modules/home/ai/plugins/<group>`, offers that group's skills.
 Neither route installs remote skills or instructions groups.
 The `skills-cli-discovery` check (x86_64-linux) runs the skills CLI that `llm-agents` pins against a copy of the repository and fails unless it lists exactly the first-party skill directories and installs one with `--skill` unchanged.
 
 ## Claude marketplace
 
-In Claude Code, `/plugin marketplace add cameronraysmith/vanixiets` (or `claude plugin marketplace add cameronraysmith/vanixiets`) adds the marketplace, and `/plugin install <group>@vanixiets` installs a group.
-In the Claude desktop app, Customize > Plugins > Add marketplace takes the same `cameronraysmith/vanixiets`.
+In Claude Code, `/plugin marketplace add sciexp/vanixiets` (or `claude plugin marketplace add sciexp/vanixiets`) adds the marketplace, and `/plugin install <group>@vanixiets` installs a group.
+In the Claude desktop app, Customize > Plugins > Add marketplace takes the same `sciexp/vanixiets`.
 Each of the 16 skill groups is one plugin whose entry carries `skills: ["./.apm/skills"]`, `strict: false` and no version, so installs follow the repository's commits.
 
 The plugins carry only first-party skills.

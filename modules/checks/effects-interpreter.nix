@@ -209,9 +209,9 @@ in
         ref = "refs/heads/main";
         branch = "main";
         tag = null;
-        owner = "cameronraysmith";
+        owner = "sciexp";
         name = "vanixiets";
-        remoteHttpUrl = "https://github.com/cameronraysmith/vanixiets";
+        remoteHttpUrl = "https://github.com/sciexp/vanixiets";
         shortRev = builtins.substring 0 7 rev;
         forgeType = "github";
         webUrl = null;
@@ -1153,7 +1153,7 @@ in
                 status = 0;
                 expect = [ "CI-RUN-CONTEXT: branch=main is_main=true" ];
                 argv = [
-                  "cameronraysmith/vanixiets"
+                  "sciexp/vanixiets"
                   "--rev"
                   rev
                 ];

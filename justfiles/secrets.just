@@ -5,7 +5,7 @@ set working-directory := '..'
 
 import 'common.just'
 
-github_repo := "cameronraysmith/vanixiets"
+github_repo := "sciexp/vanixiets"
 
 [default]
 [private]

@@ -14,7 +14,7 @@
 
 > And all this to realize compositional algebras of graded effects discharged through capability interfaces and their handlers, converging asymptotically on the conjectural internal language of compositional software architecture, from heterogeneous components to support experimentation, discovery, and understanding of the past in the present for the future.
 
-[Documentation][docs-link] • [Getting Started](https://infra.cameronraysmith.net/guides/getting-started) • [Architecture](https://infra.cameronraysmith.net/concepts/architecture-overview) • [Discussions](https://github.com/cameronraysmith/vanixiets/discussions)
+[Documentation][docs-link] • [Getting Started](https://infra.cameronraysmith.net/guides/getting-started) • [Architecture](https://infra.cameronraysmith.net/concepts/architecture-overview) • [Discussions](https://github.com/sciexp/vanixiets/discussions)
 
 </div>
 
@@ -33,7 +33,7 @@ It also publishes an [apm](https://github.com/microsoft/apm) marketplace of agen
 
 ```bash
 # Clone repository
-git clone https://github.com/cameronraysmith/vanixiets.git
+git clone https://github.com/sciexp/vanixiets.git
 cd vanixiets
 
 # Install Nix, where there is none; then open a new terminal here
@@ -115,7 +115,7 @@ The name pays homage to Eelco Dolstra's etymology for Nix itself:
 </details>
 
 [nixbot-badge]: https://nixbot.scientistexperience.net/badge/0a739af5-1328-49f1-bdaf-655a79191ec5.svg
-[nixbot-link]: https://nixbot.scientistexperience.net/repos/github/cameronraysmith/vanixiets
+[nixbot-link]: https://nixbot.scientistexperience.net/repos/github/sciexp/vanixiets
 [docs-badge]: https://img.shields.io/badge/docs-infra.cameronraysmith.net-blue
 [docs-link]: https://infra.cameronraysmith.net
 [license-badge]: https://img.shields.io/badge/license-MIT-blue

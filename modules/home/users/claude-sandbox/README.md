@@ -6,9 +6,10 @@ The design and its measurements are in the OpenSpec changes `bootstrap-claude-sa
 
 ## Why a cloud session is set up differently
 
-Elsewhere a profile is activated from the flake: `nix run github:cameronraysmith/vanixiets#home -- <username>`, or, in a hosted sandbox with its key in `SOPS_AGE_KEY`, `nix run github:cameronraysmith/vanixiets#home-bootstrap -- --user <username>`.
+Elsewhere a profile is activated from the flake: `nix run github:sciexp/vanixiets#home -- <username>`, or, in a hosted sandbox with its key in `SOPS_AGE_KEY`, `nix run github:sciexp/vanixiets#home-bootstrap -- --user <username>`.
 A cloud session cannot use `github:` flake references: its GitHub gate refuses the archive downloads they need.
-It can evaluate `git+https://github.com/cameronraysmith/vanixiets` over anonymous git, with every input source substituted from the caches, but it must not build the profile: CI builds the activation package as `checks.x86_64-linux.home-manager-claude-sandbox`, and nixbot publishes it to `cache.scientistexperience.net`.
+It can evaluate `git+https://github.com/sciexp/vanixiets` over anonymous git, with every input source substituted from the caches.
+It must not build the profile: CI builds the activation package as `checks.x86_64-linux.home-manager-claude-sandbox`, and nixbot publishes it to `cache.scientistexperience.net`.
 So the setup step evaluates only the activation package's store path, fetches that closure from the caches, and activates it.
 
 ## The setup step
@@ -21,7 +22,7 @@ nix run \
   --option substituters 'https://cache.nixos.org https://cache.scientistexperience.net?priority=45' \
   --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.scientistexperience.net-1:N9ZeWasooJLXEwaN+rd4MMyBuGpAtcUAXrEUPBT5cXI=' \
   --option accept-flake-config false \
-  'git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#claude-sandbox-setup'
+  'git+https://github.com/sciexp/vanixiets?ref=main&shallow=1#claude-sandbox-setup'
 exit 0
 ```
 
@@ -43,7 +44,7 @@ A pin is an argument because the setup step cannot read the environment's variab
 
 The bootstrap's `exit 0` holds even when `nix run` fails: a setup step that exits non-zero stops the session from ever starting.
 The `claude-sandbox-setup-script` check holds this bootstrap, here and in the app module's comment, to the lines it generates from `lib/caches.nix`, and the app to the same caches and keys and to its substitute-only realise.
-Where `github:` flake references work, `nix run github:cameronraysmith/vanixiets#claude-sandbox-setup` runs the same app.
+Where `github:` flake references work, `nix run github:sciexp/vanixiets#claude-sandbox-setup` runs the same app.
 
 A change to the app or the profile reaches an environment only at its next snapshot rebuild; a revert on `main` is the normal rollback.
 
@@ -59,7 +60,7 @@ nix run .#claude-cloud-session -- refresh-line
 It reads `main` from GitHub (`git ls-remote`, not the local HEAD) and evaluates the claude-sandbox activation package at that commit, so the stored script then ends like this:
 
 ```bash
-  'git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#claude-sandbox-setup'
+  'git+https://github.com/sciexp/vanixiets?ref=main&shallow=1#claude-sandbox-setup'
 # refresh trigger 2026-11-22 (main=c0e8ddda builds jv4m6yd1…)
 exit 0
 ```

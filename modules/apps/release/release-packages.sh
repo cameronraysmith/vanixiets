@@ -66,12 +66,12 @@ Environment:
                              plan: the pull_request event from nixbot.
   GITHUB_API_URL             plan: API base, default https://api.github.com
   RELEASE_PACKAGES_REPO_URL  clone URL, default
-                             https://github.com/cameronraysmith/vanixiets.git
+                             https://github.com/sciexp/vanixiets.git
 EOF
 }
 
-readonly plan_repo=cameronraysmith/vanixiets
-readonly plan_repo_url=https://github.com/cameronraysmith/vanixiets
+readonly plan_repo=sciexp/vanixiets
+readonly plan_repo_url=https://github.com/sciexp/vanixiets
 
 check_run_id=""
 plan_tmp=""
@@ -312,7 +312,7 @@ if [ -z "${GITHUB_TOKEN:-}" ]; then
 fi
 
 branch=main
-clone_url="${RELEASE_PACKAGES_REPO_URL:-https://github.com/cameronraysmith/vanixiets.git}"
+clone_url="${RELEASE_PACKAGES_REPO_URL:-https://github.com/sciexp/vanixiets.git}"
 clone_dir="$(mktemp -d -t release-packages-clone.XXXXXX)"
 trap 'rm -rf "$clone_dir"' EXIT
 

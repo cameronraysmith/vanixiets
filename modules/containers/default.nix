@@ -115,7 +115,7 @@ in
             Labels = {
               "org.opencontainers.image.description" =
                 "Container with ${lib.concatStringsSep ", " packages} (${target.arch})";
-              "org.opencontainers.image.source" = "https://github.com/cameronraysmith/vanixiets";
+              "org.opencontainers.image.source" = "https://github.com/sciexp/vanixiets";
             };
           };
           maxLayers = 2;
@@ -206,7 +206,7 @@ in
           ) selectedTargets;
           registry = {
             name = "ghcr.io";
-            repo = "cameronraysmith/vanixiets/${containerName}";
+            repo = "sciexp/vanixiets/${containerName}";
             username = getEnvOr "GITHUB_ACTOR" "cameronraysmith";
             password = "$GITHUB_TOKEN";
           };

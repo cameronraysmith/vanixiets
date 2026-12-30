@@ -33,11 +33,11 @@ in
 
                 	Examples:
                 	  # Remote usage (most common - uses default app)
-                	  nix run github:cameronraysmith/vanixiets -- $current_user
-                	  nix run github:cameronraysmith/vanixiets -- $current_user --dry
+                	  nix run github:sciexp/vanixiets -- $current_user
+                	  nix run github:sciexp/vanixiets -- $current_user --dry
 
                 	  # Explicit app reference (equivalent)
-                	  nix run github:cameronraysmith/vanixiets#home -- $current_user
+                	  nix run github:sciexp/vanixiets#home -- $current_user
 
                 	  # Development/local usage (override flake location)
                 	  nix run .#home -- $current_user .
@@ -48,7 +48,7 @@ in
 
                 	Arguments:
                 	  username  - User to activate home-manager for (required)
-                	  flake     - Flake path (optional, default: github:cameronraysmith/vanixiets)
+                	  flake     - Flake path (optional, default: github:sciexp/vanixiets)
                 	  NH_FLAGS  - Flags passed to 'nh home switch' (--dry, --verbose, --ask, etc.)
 
                 	This works even when run as root, as long as the target user exists.
@@ -65,7 +65,7 @@ in
                   flake="$1"
                   shift
                 else
-                  flake="github:cameronraysmith/vanixiets"
+                  flake="github:sciexp/vanixiets"
                 fi
 
                 system="${system}"
@@ -90,7 +90,7 @@ in
         };
 
         # Make home the default app for ergonomic usage:
-        # nix run github:cameronraysmith/vanixiets -- crs58
+        # nix run github:sciexp/vanixiets -- crs58
         default = config.apps.home;
       };
     };

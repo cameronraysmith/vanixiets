@@ -66,7 +66,7 @@ let
     "  --option substituters ${lib.escapeShellArg (lib.concatStringsSep " " substituters)} \\"
     "  --option trusted-public-keys ${lib.escapeShellArg (lib.concatStringsSep " " publicKeys)} \\"
     "  --option accept-flake-config false \\"
-    "  ${lib.escapeShellArg "git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#${app}"}"
+    "  ${lib.escapeShellArg "git+https://github.com/sciexp/vanixiets?ref=main&shallow=1#${app}"}"
   ];
   bootstrap = [ "#!/bin/bash" ] ++ nixRun "nix run" "claude-sandbox-setup" ++ [ "exit 0" ];
   columns = line: lib.stringLength line + 7 * (lib.length (lib.splitString "\t" line) - 1);

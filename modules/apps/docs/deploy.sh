@@ -171,7 +171,7 @@ fi
 # trusted. packages/docs/cloudflare.config.ts names the same two.
 readonly worker_name="infra-docs"
 readonly worker_domain="infra.cameronraysmith.net"
-readonly repo=cameronraysmith/vanixiets
+readonly repo=sciexp/vanixiets
 
 # Hermetic cf via bun-managed node_modules (vanixiets-docs-deps derivation).
 # The `${CF:-...}` fallback lets a test harness substitute a stub cf

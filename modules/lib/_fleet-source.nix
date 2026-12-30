@@ -6,7 +6,7 @@
 # those hosts, of a token for https:// or of a private key for SSH; null reads
 # without one. The hand deploy uses the person's own git credentials instead.
 {
-  address = "https://github.com/cameronraysmith/vanixiets.git";
+  address = "https://github.com/sciexp/vanixiets.git";
   directory = ".";
   credential = null;
 }

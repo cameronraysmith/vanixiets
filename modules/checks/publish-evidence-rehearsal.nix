@@ -438,7 +438,7 @@
         access_key_id = os.environ["STUB_ACCESS_KEY_ID"]
         parent_secret = os.environ["STUB_PARENT_SECRET"].encode()
         task_token = os.environ["STUB_TASK_TOKEN"]
-        repo = "/api/repos/github/cameronraysmith/vanixiets/builds"
+        repo = "/api/repos/github/sciexp/vanixiets/builds"
         s3 = "/s3/"
 
 
@@ -484,7 +484,7 @@
                     return self.pr_comment(body)
                 if self.command != "GET":
                     return self.reply(405)
-                github = "/github/repos/cameronraysmith/vanixiets"
+                github = "/github/repos/sciexp/vanixiets"
                 if url.path == github + "/commits":
                     branch = urllib.parse.parse_qs(url.query).get("sha", [""])[0]
                     fixture = state / "branches" / (branch + ".json")
@@ -496,7 +496,7 @@
                     if fixture.is_file():
                         return self.reply(200, fixture.read_bytes())
                     return self.reply(404, b'{"message": "Not Found"}')
-                if url.path.startswith("/github/repos/cameronraysmith/vanixiets/commits/"):
+                if url.path.startswith("/github/repos/sciexp/vanixiets/commits/"):
                     fixture = state / "trees" / (url.path.rsplit("/", 1)[1] + ".json")
                     if fixture.is_file():
                         return self.reply(200, fixture.read_bytes())
@@ -899,7 +899,7 @@
             # expect_build_requests <build number|none>: the requests made.
             expect_build_requests() {
               local expected='[]'
-              [ "$1" = none ] || expected="$(jq -nc --arg path "/api/repos/github/cameronraysmith/vanixiets/builds/$1" '[{method: "GET", path: $path}]')"
+              [ "$1" = none ] || expected="$(jq -nc --arg path "/api/repos/github/sciexp/vanixiets/builds/$1" '[{method: "GET", path: $path}]')"
               jq -se --argjson expected "$expected" '. == $expected' "$STUB_STATE/requests.jsonl" > /dev/null \
                 || fail "requests $(jq -sc . "$STUB_STATE/requests.jsonl"), expected $expected"
             }
@@ -947,7 +947,7 @@
                 '{build: {number: $n, url: "https://nixbot.example/builds/\($n)", status: $status,
                   branch: "main", rev: $rev, previousStatus: "succeeded", failedAttrs: []}}
                 + if $pr == "" then {} else {pullRequest: ({number: ($pr | tonumber), title: "evidence",
-                  url: "https://github.com/cameronraysmith/vanixiets/pull/\($pr)", headRev: $head}
+                  url: "https://github.com/sciexp/vanixiets/pull/\($pr)", headRev: $head}
                   + if $base == "" then {} else {baseRef: $base} end)} end' \
                 > "$NIXBOT_EVENT_JSON"
             }
@@ -1167,7 +1167,7 @@
 
             event 28
             run build-not-found event --out "$pub/not-found"
-            rejected 28 "evidence unavailable: cannot fetch nixbot build 28 from $NIXBOT_API_URL/api/repos/github/cameronraysmith/vanixiets/builds/28" "$pub/not-found"
+            rejected 28 "evidence unavailable: cannot fetch nixbot build 28 from $NIXBOT_API_URL/api/repos/github/sciexp/vanixiets/builds/28" "$pub/not-found"
 
             # --- rejected evidence
 
@@ -1328,7 +1328,7 @@
                 || fail "requests $(jq -sc . "$STUB_STATE/requests.jsonl"), expected $expected"
             }
             api_build() {
-              jq -nc --arg path "/api/repos/github/cameronraysmith/vanixiets/builds/$1" '{method: "GET", path: $path}'
+              jq -nc --arg path "/api/repos/github/sciexp/vanixiets/builds/$1" '{method: "GET", path: $path}'
             }
             api_comment='{"method": "POST", "path": "/api/v1/pr-comment"}'
             # expect_comments <count>: exactly <count> pr-comment requests, each
@@ -1504,8 +1504,8 @@
               "PUBLISH-EVIDENCE: uploaded ${evidenceOrigin}/ttl-90d/v1/$p_obs/" \
               "PUBLISH-EVIDENCE: published (report $p_obs, passed=true)"
             jq -se '.[0:2] == [
-                {method: "GET", path: "/api/repos/github/cameronraysmith/vanixiets/builds?commit=${mainRev}"},
-                {method: "GET", path: "/api/repos/github/cameronraysmith/vanixiets/builds/44"}
+                {method: "GET", path: "/api/repos/github/sciexp/vanixiets/builds?commit=${mainRev}"},
+                {method: "GET", path: "/api/repos/github/sciexp/vanixiets/builds/44"}
               ] and all(.[2:][]; .path | startswith("/s3/sciexp/"))' "$STUB_STATE/requests.jsonl" > /dev/null \
               || fail "requests $(jq -sc . "$STUB_STATE/requests.jsonl")"
             expect_s3 "$(upload rw90 "$p90" "''${bundle[@]}")"
@@ -1525,7 +1525,7 @@
             expect_status 0
             expect_lines "PUBLISH-EVIDENCE: unchanged (report $p_obs, passed=true)"
             expect_api \
-              '{"method": "GET", "path": "/api/repos/github/cameronraysmith/vanixiets/builds?commit=${mainRev2}"}' \
+              '{"method": "GET", "path": "/api/repos/github/sciexp/vanixiets/builds?commit=${mainRev2}"}' \
               "$(api_build 46)"
             expect_s3 "$(req GET 200 rw90 "$p90/receipt.json")"
             expect_no_comment
@@ -1548,10 +1548,10 @@
             expect_status 0
             expect_lines "PUBLISH-EVIDENCE: unchanged (report $p_obs, passed=true)"
             expect_api \
-              '{"method": "GET", "path": "/api/repos/github/cameronraysmith/vanixiets/builds?commit=${batchRev}"}' \
-              '{"method": "GET", "path": "/github/repos/cameronraysmith/vanixiets/commits/${batchRev}"}' \
-              '{"method": "GET", "path": "/api/repos/github/cameronraysmith/vanixiets/builds?page=1"}' \
-              '{"method": "GET", "path": "/api/repos/github/cameronraysmith/vanixiets/builds?page=2"}' \
+              '{"method": "GET", "path": "/api/repos/github/sciexp/vanixiets/builds?commit=${batchRev}"}' \
+              '{"method": "GET", "path": "/github/repos/sciexp/vanixiets/commits/${batchRev}"}' \
+              '{"method": "GET", "path": "/api/repos/github/sciexp/vanixiets/builds?page=1"}' \
+              '{"method": "GET", "path": "/api/repos/github/sciexp/vanixiets/builds?page=2"}' \
               "$(api_build 58)"
             diff -r "$TMPDIR/objects.main" "$objects" || fail "the reused build of the same report changed the bucket"
 
@@ -1573,7 +1573,7 @@
 
             run main-no-tree main --rev ${affectedRev} --upload
             expect_status 1
-            expect_line "error: evidence unavailable: cannot read the tree of ${affectedRev} from $PUBLISH_EVIDENCE_GITHUB_API_URL/repos/cameronraysmith/vanixiets/commits/${affectedRev}"
+            expect_line "error: evidence unavailable: cannot read the tree of ${affectedRev} from $PUBLISH_EVIDENCE_GITHUB_API_URL/repos/sciexp/vanixiets/commits/${affectedRev}"
             expect_s3
 
             api_url=$NIXBOT_API_URL
@@ -2098,10 +2098,10 @@
             views_bundle=(playwright-report/completion.json run.json ${headFleet} ${headNetwork})
             base_views_bundle=(playwright-report/completion.json run.json ${baseFleet})
             api_github() {
-              jq -nc --arg path "/github/repos/cameronraysmith/vanixiets/$1" '{method: "GET", path: $path}'
+              jq -nc --arg path "/github/repos/sciexp/vanixiets/$1" '{method: "GET", path: $path}'
             }
             api_commit() {
-              jq -nc --arg path "/api/repos/github/cameronraysmith/vanixiets/builds?commit=$1" '{method: "GET", path: $path}'
+              jq -nc --arg path "/api/repos/github/sciexp/vanixiets/builds?commit=$1" '{method: "GET", path: $path}'
             }
             # views_line <build> <rev>: the build line of the views report.
             views_line() {

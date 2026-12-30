@@ -1399,8 +1399,8 @@ in
         #    load low):
         #      for s in x86_64-linux aarch64-darwin; do
         #        sudo -u nixbot nix run --inputs-from \
-        #          github:cameronraysmith/vanixiets/SHA nixpkgs#nix-eval-jobs -- \
-        #          --flake github:cameronraysmith/vanixiets/SHA#checks.$s \
+        #          github:sciexp/vanixiets/SHA nixpkgs#nix-eval-jobs -- \
+        #          --flake github:sciexp/vanixiets/SHA#checks.$s \
         #          --force-recurse --workers 2 --max-memory-size 3072 \
         #          > /tmp/stock-SHA-$s.jsonl; echo "$s exit $?"
         #        jq -r 'select(.error) | .attr' /tmp/stock-SHA-$s.jsonl

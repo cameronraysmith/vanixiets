@@ -18,7 +18,7 @@
 #            transitive dep (planning-and-development -> obra/superpowers) still
 #            fetches from github over https, which is why cacert +
 #            GIT_SSL_CAINFO are provided on PATH/env.
-#   --remote register OWNER/REPO from github (default cameronraysmith/vanixiets).
+#   --remote register OWNER/REPO from github (default sciexp/vanixiets).
 #            requires the publishing branch pushed; --ref selects it. exercises
 #            the real fetch path and is not run until the branch is pushed.
 #
@@ -48,7 +48,7 @@ Modes:
             `main` until this change merges). First-party packages resolve
             offline; planning-and-development's superpowers dep fetches from
             github over https.
-  --remote  register OWNER/REPO from github (default cameronraysmith/vanixiets);
+  --remote  register OWNER/REPO from github (default sciexp/vanixiets);
             requires the publishing branch pushed. --ref selects it (default main).
 
 Options:
@@ -130,7 +130,7 @@ if [ "${mode}" = local ]; then
   source_arg="${repo_root}"
   ref="${ref_override:-HEAD}"
 else
-  source_arg="${repo_override:-cameronraysmith/vanixiets}"
+  source_arg="${repo_override:-sciexp/vanixiets}"
   ref="${ref_override:-main}"
 fi
 echo "marketplace source: ${source_arg} @ ${ref}"
