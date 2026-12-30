@@ -38,7 +38,7 @@ Hosts are composed from named aspects over typed entity registries and relation 
 A concern is one named thing the fleet does; its modules for each class share one name.
 They are written in one file or one directory whose path ends in that name, under the class directory of its classes, or under `system/` when it spans several.
 
-`system/zt-dns.nix` is the pattern: one file defining `flake.modules.nixos.zt-dns` and `flake.modules.darwin.zt-dns` over values both halves read.
+`system/mesh-hosts.nix` is the pattern: one file defining `flake.modules.nixos.mesh-hosts` and `flake.modules.darwin.mesh-hosts` over values both halves read.
 A part of a concern is named `<name>-<part>` and lives in the concern's file or directory, as `otel-collector-agent` and `omnigent-host` do.
 Every named module carries the key `vanixiets/<class>/<name>`, set by the `flake.modules` declaration in `flake-modules.nix`, so a configuration that reaches it on several import paths applies it once.
 A value exported under several names through `flake.lib.exportAs` (`lib/export-as.nix`) carries one key for all of them, `vanixiets/<key>`, so a configuration that imports it under several names applies it once.

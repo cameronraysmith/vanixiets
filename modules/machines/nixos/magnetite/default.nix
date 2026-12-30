@@ -45,7 +45,6 @@ in
         nix-store-relief
         niks3
         ssh-known-hosts
-        zt-dns
         nixbot
         gitea-mq
         queue-delivery-probe
@@ -485,7 +484,7 @@ in
         "nixbot.service"
       ];
 
-      # Permit binding magnetite's ZeroTier-assigned IPv6 before zerotierone
+      # Permit binding magnetite's mesh address before tincr
       # settles on cold boot (mirrors modules/machines/nixos/cinnabar/caddy.nix).
       boot.kernel.sysctl."net.ipv6.ip_nonlocal_bind" = 1;
 

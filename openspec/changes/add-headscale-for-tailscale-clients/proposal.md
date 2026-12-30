@@ -5,29 +5,29 @@ A self-hosted headscale on cinnabar coordinates a second network, a tailnet, tha
 
 ## What Changes
 
-This change is a design; nothing in it is built until the operator answers its open questions, and its server keys wait on the standing-credentials decision unless he takes their interim.
+A clan service `headscale` runs the control server on cinnabar and a client on every host.
 
 **Every NixOS and nix-darwin host**
 - From: a host is reached only over tincr and the public internet.
-- To: every enrolled NixOS and nix-darwin host also runs tailscaled, declared from the clan inventory, registered once by the operator, reachable over the tailnet only at the ports the inventory names for it (none by default), taking no tailnet route and no exit node, so traffic to overlay addresses stays on tincr.
+- To: every enrolled NixOS and nix-darwin host that runs also has tailscaled, declared from the clan inventory and registered once on the operator's word; it takes no route, no name and no exit node from the tailnet and refuses every connection from it, echo requests on NixOS excepted.
 - Reason: the operator wants every host on the tailnet beside tincr.
-- Impact: every host's closure changes; a second daemon and interface on every host; on NixOS the host's own firewall bounds the tailnet, on darwin only the policy does; each Mac waits on a darwin clone test.
+- Impact: every host's closure changes; a second daemon and interface on every host.
 
-**Devices without a tincr client**
-- From: such a device has no path to any fleet service.
-- To: a phone or tablet the operator registers reaches ntfy and Matrix on cinnabar by their `vanixiets.internal` names, and nothing else.
-- Reason: the tincr mesh has no client for these platforms.
-- Impact: additive.
+**Phones and tablets**
+- From: a device that cannot run tincr has no path to any fleet service, and one that can has only tincr.
+- To: a phone or tablet the operator registers reaches ntfy and Matrix on cinnabar by their `sciexp.internal` and `vanixiets.internal` names, and nothing else.
+- Reason: the tincr mesh has no client for some platforms.
+- Impact: additive; a phone that runs tincr stays on it and has the tailnet as a second way.
 
 **cinnabar**
 - From: cinnabar serves its caddy sites on the mesh only.
-- To: cinnabar also runs headscale with an embedded relay behind a public caddy site, advertises only its own overlay address to devices, and refuses tailnet sources on every caddy site not admitted.
-- Reason: cinnabar has a public address and already hosts the services devices are for.
-- Impact: new public ports on cinnabar (TCP 80 and 443, UDP 3478 and 41641).
+- To: cinnabar also runs headscale with an embedded relay, which answers the internet itself and not through caddy, and offers registered devices ntfy and Matrix at an address on which caddy serves nothing else.
+- Reason: cinnabar has a public address and already hosts the services devices are for; caddy can read the key of the root certificate our devices trust, so it stays off the internet.
+- Impact: new public ports on cinnabar's IPv4 address (TCP 443 and UDP 3478).
 
 **Names**
 - From: hosts and services are named only under `vanixiets.internal`, from the registry.
-- To: tailnet names come from headscale under `vanixiets-tailnet.internal`, a zone beside `vanixiets.internal`, which is unchanged.
+- To: tailnet names come from headscale under `sciexp-tailnet.internal`, a zone beside the others, which are unchanged.
 - Reason: tailnet addresses are assigned at registration and cannot come from the registry.
 - Impact: none on the mesh registry; the two zones are disjoint.
 
@@ -36,8 +36,8 @@ This change is a design; nothing in it is built until the operator answers its o
 ### New Capabilities
 
 - `tailnet-access` (stratum: `behavioral`): which hosts and devices are on the tailnet, that only the operator admits them, that the overlay network stays the path between overlay members and does not depend on the tailnet, which tailnet connections a host accepts, and which services devices reach.
-- `tailnet-access-interface` (stratum: `interface`): what a tailnet client can observe: the control server's address and certificate, each peer's routes and exit-node state, the route to cinnabar's overlay address from each host, the tailnet resolver's domains, the ports each peer answers, the sites that refuse tailnet sources, the relay list.
-  Trust boundary: headscale is trusted to admit only what the operator registered and to distribute the policy; each Tailscale client is trusted to enforce the policy it receives; each NixOS host's firewall and cinnabar's caddy enforce on the receiving side, and a Mac has no receiving-side enforcement beyond the client's.
+- `tailnet-access-interface` (stratum: `interface`): what a tailnet client can observe: the control server's address and certificate, each peer's routes and exit-node state, the route to the admitted services' address, the tailnet resolver's names, what each peer answers, the relay list.
+  Trust boundary: headscale is trusted to admit only what was registered; no host relies on it for what it accepts: each NixOS host's firewall and each Mac's own client refuse on the receiving side, whatever policy headscale gives out.
   Nothing here authenticates the person holding an admitted device, protects a host from a compromised tailnet member beyond what the policy and that host's firewall allow, or hides the tailnet's membership from the control server's host, cinnabar.
   Traffic between members is end-to-end encrypted by WireGuard, directly or through the relay.
 
@@ -47,8 +47,8 @@ This change is a design; nothing in it is built until the operator answers its o
 
 ## Impact
 
-- New, when built: `modules/clan/services/headscale/` (roles `server` and `peer`, README, policy generator, darwin launchd override) and its instance `modules/clan/inventory/services/headscale.nix`; a `headscale` CNAME in `modules/terranix/cloudflare.nix`; the obligations `tailnetPeerObligations` and `tailnetServerObligations`; the runtime test `vmTests.x86_64-linux.headscale-tailnet` and the darwin clone test `tailnet-peer`, with their size-class entries.
-- Changed, when built: `modules/machines/nixos/cinnabar/caddy.nix` (the site generator refuses tailnet sources on sites not admitted).
-- Vars, after the standing-credentials decision: headscale's noise and relay keys on cinnabar; a fleet pre-authentication key only if the operator chooses one.
+- New: `modules/clan/services/headscale/` and its instance `modules/clan/inventory/services/headscale.nix`; the runtime test `vmTests.x86_64-linux.headscale` with its size-class entries; an `A` record for `headscale` in `modules/terranix/cloudflare.nix`.
+- Changed: `modules/lib/topology-facts.nix` declares cinnabar's two public ports.
+- Vars: none; headscale makes its own keys at its first start.
 - Mesh contract: unchanged.
 - Out of scope: replacing tincr, the tailnet as a deploy path, exit nodes, burst nodes, blackphos.

@@ -38,7 +38,7 @@
         nixosUnsetAccepted =
           nixos {
             "tincr:vanixiets".user = null;
-            "clan-core/zerotier:zerotier".user = null;
+            "clan-core/tor:tor".user = null;
           }
           // {
             problems = 0;
@@ -49,7 +49,7 @@
         darwinOtherUser =
           darwin {
             "tincr:vanixiets".user = "cameron";
-            "clan-core/zerotier:zerotier".user = "crs58";
+            "clan-core/tor:tor".user = "crs58";
           }
           // {
             problems = 1;
@@ -62,8 +62,8 @@
       target = {
         name = "m";
         class = "darwin";
-        targetHost = "cameron@m.zt";
-        configTargetHost = "cameron@m.zt";
+        targetHost = "cameron@m.example";
+        configTargetHost = "cameron@m.example";
         inventoryTargetHost = null;
       };
       # The target cases carry their own judge; the export cases use the
@@ -90,9 +90,9 @@
             };
             nixosInventoryFromHosts = target // {
               class = "nixos";
-              targetHost = "root@m.zt";
-              configTargetHost = "root@m.zt";
-              inventoryTargetHost = "root@m.zt";
+              targetHost = "root@m.example";
+              configTargetHost = "root@m.example";
+              inventoryTargetHost = "root@m.example";
               problems = 0;
             };
             darwinLiteralElsewhere = target // {
@@ -100,7 +100,7 @@
               problems = 1;
             };
             darwinInventoryTarget = target // {
-              inventoryTargetHost = "cameron@m.zt";
+              inventoryTargetHost = "cameron@m.example";
               problems = 1;
             };
           };

@@ -148,7 +148,6 @@
               };
               services.opentelemetry-collector.settings = {
                 receivers."otlp/mesh".protocols.http.endpoint = lib.mkForce "127.0.0.1:4319";
-                receivers."otlp/mesh-tincr".protocols.http.endpoint = lib.mkForce "127.0.0.1:4320";
                 # Without `forward`, which the collector's half for the host itself feeds.
                 service.pipelines."metrics/ingress".receivers = lib.mkForce [ "otlp/mesh" ];
               };

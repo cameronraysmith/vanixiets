@@ -7,10 +7,7 @@
 # agent fragment only where the host's `collect` is true (S4 design D6).
 #
 # Build-time validation (nixpkgs' `otelcol-contrib validate`) runs before
-# /run/credentials exists. basicauth's password_file is not opened by
-# validation; the prometheus receiver does stat its credentials_file, so the
-# one validateConfigOverrides entry replaces the zerotierone job with itself
-# minus `authorization`, for validation only.
+# /run/credentials exists; basicauth's password_file is not opened by it.
 { config, lib, ... }:
 let
   inherit (import ./_shared.nix { inherit config; })
@@ -194,21 +191,6 @@ in
           config.services.nix-grpc-daemon.metricsListen
         else
           null;
-
-      zerotierScrape = scrape "zerotierone" "127.0.0.1:9993" {
-        authorization = {
-          type = "Bearer";
-          credentials_file = "${credentialsDir}/zerotier-metricstoken";
-        };
-        # Per-peer series carry node ids (ADR-003 item 20).
-        metric_relabel_configs = [
-          {
-            source_labels = [ "__name__" ];
-            regex = "zt_peer_.*";
-            action = "drop";
-          }
-        ];
-      };
 
       # ADR-003 item 16: a process identifier or command line could carry a
       # secret or prompt content into collector memory and the store.
@@ -758,7 +740,7 @@ in
         })
 
         # Every host but the ingress exports over mTLS to otlp/mesh on
-        # magnetite's ZeroTier address, under its own envelope (design D2).
+        # magnetite's mesh address, under its own envelope (design D2).
         (lib.mkIf (!ingress) {
           services.opentelemetry-collector.settings = {
             processors.memory_limiter = {
@@ -1008,35 +990,6 @@ in
               collection_interval = "60s";
             };
             service.pipelines."metrics/host".receivers = [ "nginx" ];
-          };
-        })
-
-        (lib.mkIf config.services.zerotierone.enable {
-          # Explicit, so an upgrade past 1.16.0 (default off) keeps the
-          # mesh-health signal (ADR-003 item 5).
-          services.zerotierone.localConf.settings.enableMetrics = true;
-
-          systemd.services.opentelemetry-collector = {
-            after = [ "zerotierone.service" ];
-            serviceConfig.LoadCredential = [
-              "zerotier-metricstoken:/var/lib/zerotier-one/metricstoken.secret"
-            ];
-          };
-          # The envelope probes the zerotierone target with the same token.
-          systemd.services.otel-envelope.serviceConfig.LoadCredential = [
-            "zerotier-metricstoken:/var/lib/zerotier-one/metricstoken.secret"
-          ];
-
-          services.opentelemetry-collector = {
-            settings = {
-              receivers."prometheus/zerotier".config.scrape_configs = [ zerotierScrape ];
-              service.pipelines."metrics/host".receivers = [ "prometheus/zerotier" ];
-            };
-            validateConfigOverrides = [
-              "receivers::prometheus/zerotier::config::scrape_configs=${
-                builtins.toJSON [ (builtins.removeAttrs zerotierScrape [ "authorization" ]) ]
-              }"
-            ];
           };
         })
 

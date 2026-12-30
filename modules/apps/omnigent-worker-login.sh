@@ -57,8 +57,6 @@ if [[ "$host" == stibnite && "$(/bin/hostname -s)" == stibnite ]]; then
   exec "${command[@]}"
 fi
 printf -v remote '%q ' "${command[@]}"
-# tincr names, not *.zt: macOS Local Network privacy refuses ZeroTier's feth
-# interface to a Nix-built ssh whose terminal holds no Local Network grant.
 if [[ "$host" == stibnite ]]; then
   endpoint=crs58@stibnite.vanixiets.internal
 else

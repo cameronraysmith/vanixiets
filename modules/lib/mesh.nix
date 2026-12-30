@@ -2,7 +2,7 @@
 # The prefix is a ULA /64 from sha256("tincr-" + instance). A member's address
 # is that prefix plus the first 64 bits of sha256(name), each hextet kept as
 # four hex digits so the invitation hook's shell slicing yields the same string.
-{ config, ... }:
+{ ... }:
 let
   sha256 = builtins.hashString "sha256";
   hextetsAt = hex: offsets: map (offset: builtins.substring offset 4 hex) offsets;
@@ -21,7 +21,11 @@ let
       ]
     );
 
-  instance = config.flake.lib.fleet.label;
+  # Every mesh address, the interface, the unit and the key generator
+  # `tincr-<instance>` are computed from this name. It is therefore a constant
+  # and does not follow the fleet's label or domain: another value would give
+  # every member a new address and ask for new keys.
+  instance = "vanixiets";
 in
 {
   flake.lib.mesh = {

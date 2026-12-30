@@ -45,7 +45,6 @@ in
         ssh-ca-trust
         ssh-known-hosts
         dnscrypt-proxy
-        zt-dns
         fleet-services-trust
         zed-delta
         zeditor
@@ -72,7 +71,7 @@ in
         # (system/home-manager-integration.nix).
 
         # Operator claim (modules/darwin/sshd-declaration.nix): a workstation
-        # accepts inbound SSH so it can be deployed to from stibnite over zerotier.
+        # accepts inbound SSH so it can be deployed to from stibnite over the mesh.
         declaredSshd.serving = true;
 
         users.users = lib.genAttrs humans (

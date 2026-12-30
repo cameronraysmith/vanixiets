@@ -129,6 +129,7 @@
           "caddy-root-check"
           "deploy-request-record"
           "fleet-deployer-keycheck"
+          "headscale-certificate-check"
           "host-sampler-receiver"
         ]
         // {

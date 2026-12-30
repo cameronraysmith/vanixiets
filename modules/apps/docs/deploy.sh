@@ -326,8 +326,7 @@ deploy_preview() {
 
 deploy_production() {
   # Production deploys main's own build with the Worker settings it was
-  # built with, its custom domain among them, so only main's own build may
-  # reach it.
+  # built with, so only main's own build may reach it.
   local payload="$builtin_payload" settings
   check_payload "$payload"
   local commit_short="${rev:0:7}"
@@ -335,13 +334,19 @@ deploy_production() {
 
   # The settings must name this Worker and its domain and bind nothing but
   # the static assets: a cloudflare.config.ts that drifted from this script
-  # fails here rather than deploying another Worker, domain or binding.
+  # fails here rather than deploying another Worker or binding.
+  #
+  # The domain is left out of what cf gets. Given one, cf sets it anew at every
+  # deployment, taking it from whatever holds it, which needs a token that may
+  # change the addresses of the whole zone; refused, it fails after the new
+  # version is live. Given none, it leaves the Worker's domain as it is. Without a
+  # domain cf would switch the workers.dev address on unless told not to.
   settings="$(jq -ce --arg name "$worker_name" --arg domain "$worker_domain" '
-    if .name == $name and .domains == [$domain]
+    if .name == $name and .domains == [$domain] and .workersDev == false
       and (keys - ["name", "compatibilityDate", "compatibilityFlags", "domains",
         "observability", "workersDev", "previewUrls", "env"]) == []
       and ((.env // {}) | all(.[]; . == {type: "assets"}))
-    then del(.env)
+    then del(.env, .domains)
     else error("unexpected Worker settings")
     end
   ' "$payload/$payload_worker_config")" ||

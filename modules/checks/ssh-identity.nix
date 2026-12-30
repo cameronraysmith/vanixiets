@@ -26,14 +26,10 @@ let
     else
       null;
 
-  # Fleet hosts are reached under `.zt` until ZeroTier's retirement and under
-  # the fleet domain; both patterns pin the login key.
+  # Every fleet host is offered the login key alone.
   pinsHold =
     home:
-    lib.all (pattern: pinnedKeys home pattern == [ loginKey ] ++ previousLoginKey) [
-      "*.zt"
-      "*.${config.flake.lib.fleet.domain}"
-    ]
+    pinnedKeys home "*.${config.flake.lib.fleet.domain}" == [ loginKey ] ++ previousLoginKey
     && pinnedKeys home "github.com" == [ githubAuthKey ];
 
   # Both laptops' ssh clients are 9.9 or later, so the gate in

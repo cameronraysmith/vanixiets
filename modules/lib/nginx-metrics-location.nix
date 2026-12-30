@@ -1,15 +1,10 @@
 # nginx location restricting a vhost's Prometheus endpoint to loopback and the
-# overlay networks, for services whose vhost otherwise proxies `/` publicly.
+# mesh, for services whose vhost otherwise proxies `/` publicly.
 # The regex covers /metrics, /metrics/ and anything under /metrics/ without
 # shadowing sibling paths such as /metricsfoo.
-# The ranges are the tincr mesh prefix from flake.lib.mesh and, until ZeroTier
-# is retired, the /64 of the members' ZeroTier addresses in flake.lib.hosts.
-{ config, lib, ... }:
+{ config, ... }:
 let
-  inherit (config.flake.lib) hosts mesh;
-  zerotierNetwork = lib.concatStringsSep ":" (
-    lib.take 4 (lib.splitString ":" hosts.cinnabar.zerotier.address)
-  );
+  inherit (config.flake.lib) mesh;
 in
 {
   flake.lib.nginxMetricsLocation =
@@ -18,7 +13,6 @@ in
         allow 127.0.0.0/8;
         allow ::1;
         allow ${mesh.prefixOf mesh.instance};
-        allow ${zerotierNetwork}::/64;
         deny all;
       '';
     in

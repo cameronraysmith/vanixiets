@@ -21,8 +21,8 @@
 #   exporter's size reached 90 % of its capacity, or the capacity is absent.
 # - C4 loss: since the previous run, otelcol_exporter_send_failed_* rose on
 #   any exporter, otelcol_receiver_refused_* on any receiver but the
-#   ingress's otlp/mesh and otlp/mesh-tincr, and on the ingress host
-#   otlp/loopback, or, off the ingress host, any
+#   ingress's otlp/mesh, and on the ingress host otlp/loopback, or, off
+#   the ingress host, any
 #   otelcol_exporter_enqueue_failed_*. On the ingress host those
 #   receivers' refusals and the store exporters' enqueue failures are
 #   back-pressure that the agents' queues absorb, the agent-session
@@ -558,9 +558,7 @@ in
           # mutant: missingCounterFails
           { grep -E "$loss_re" "$tmp/now" || true; } | while read -r series value; do
             # mutant: meshRefusalIsLoss
-            if [ "$ingress" = 1 ] && [[ $series == otelcol_receiver_refused_*'receiver="otlp/mesh"'* ]]; then continue; fi
-            # mutant: meshTincrRefusalIsLoss
-            if [ "$ingress" = 1 ] && [[ $series == otelcol_receiver_refused_*'receiver="otlp/mesh-tincr"'* ]]; then continue; fi${
+            if [ "$ingress" = 1 ] && [[ $series == otelcol_receiver_refused_*'receiver="otlp/mesh"'* ]]; then continue; fi${
               lib.optionalString ingress (
                 "\n"
                 + ''

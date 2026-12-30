@@ -46,12 +46,11 @@ Every other list that names hosts is one of three kinds, and the table says what
 | machine `testSizes` entries (`modules/checks/machines.nix`) | hand-written, checked | `nixos-<host> = { class = "medium"; measured = false; };` (or `darwin-<host>`): a check with fewer than three recorded runs is medium and unmeasured (`modules/checks/README.md`, "What every check here carries"), whatever class the existing hosts' measured entries give; `test-size-classes` fails naming a check with no entry |
 | `.sops.yaml` | hand-written, checked | the machine's anchor and its place in the creation rules; `checks.x86_64-linux.sops-correspondence` fails until it matches `sops/machines/<host>/key.json` |
 | `flake.lib.darwinHostKeys` (`modules/lib/darwin-host-keys.nix`) | hand-written, checked | for a Mac, its `/etc/ssh/ssh_host_ed25519_key.pub`, once its clan machine key is committed; `host-list-keys` fails on an enrolled darwin host without a key, and on a key for any other name |
-| `ztRecords` (`modules/machines/nixos/cinnabar/zt-dns.nix`) | left | the host's `.zt` name, joined by hand; no check fails when it is missing, and the list goes with ZeroTier |
 | the evaluator table in `modules/lib/README.md` | left | a row; no check reads it |
 
-Outside `modules/lib/hosts.nix` and the host's own directory, a new host's name is written by hand in 9 files.
+Outside `modules/lib/hosts.nix` and the host's own directory, a new host's name is written by hand in 8 files.
 Six are the files of these checked rows in the table above: cloud table, observability table, ssh logins, `structure-fleet`, `testSizes` and `.sops.yaml`.
-The others are `modules/lib/host-users.nix`, when the host carries accounts, and two kept by convention only: `ztRecords` and the evaluator table in `modules/lib/README.md`.
+The others are `modules/lib/host-users.nix`, when the host carries accounts, and the evaluator table in `modules/lib/README.md`, which is kept by convention only.
 A Mac's name is also written in `flake.lib.darwinHostKeys`.
 
 `host-list-keys` reports a missing or extra host as `"<list>": { "<host>": false }` in its diff, where `<list>` is `cloudMachines`, `observabilityHosts`, `sshLogins` or `darwinHostKeys`.

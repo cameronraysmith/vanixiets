@@ -216,19 +216,16 @@ in
             region = "auto";
           };
 
-          # omnigraph-server takes one --bind, and cinnabar's TLS fronts reach
-          # it on both magnetite's ZeroTier and tincr addresses, so it binds the
-          # wildcard. Port 8090 is opened only on the mesh interfaces (the
+          # The wildcard, because magnetite's mesh address is up only once tincr
+          # runs. Port 8090 is opened only on the mesh interfaces (the
           # host's firewall) and is absent from the global allowedTCPPorts, so
           # the firewall keeps it off the public interface.
           bindAddress = "::";
           port = 8090;
           requireAllGraphs = true;
-          # Clients reach /mcp through cinnabar's omnigraph TLS fronts, and the
+          # Clients reach /mcp through cinnabar's omnigraph TLS front, and the
           # server refuses an MCP request whose Host it does not list.
           extraFlags = [
-            "--mcp-allowed-host"
-            "omnigraph.zt"
             "--mcp-allowed-host"
             "omnigraph.${fleet.domain}"
           ];

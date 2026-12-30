@@ -153,11 +153,7 @@
       enable = true;
       pinnedKeys = {
         login = {
-          # "*.zt" goes with ZeroTier's retirement.
-          hosts = [
-            "*.zt"
-            "*.${config.flake.lib.fleet.domain}"
-          ];
+          hosts = [ "*.${config.flake.lib.fleet.domain}" ];
           publicKey = config.flake.users.crs58.meta.loginKeys.current;
           previousPublicKey = config.flake.users.crs58.meta.loginKeys.previous;
         };

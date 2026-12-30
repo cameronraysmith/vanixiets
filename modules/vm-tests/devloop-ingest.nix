@@ -116,7 +116,7 @@
           baselineFixtures = pkgs.writeText "devloop-ingest-baseline.sql" ''
             INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url, enabled)
             OVERRIDING SYSTEM VALUE
-            VALUES (1, 'gitea', '1', 'crs58', 'vanixiets', 'main', 'https://gitea.zt/crs58/vanixiets', true);
+            VALUES (1, 'gitea', '1', 'crs58', 'vanixiets', 'main', 'https://gitea.example/crs58/vanixiets', true);
             INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, status, created_at, started_at, finished_at, eval_duration_ms, eval_completed)
             OVERRIDING SYSTEM VALUE
             VALUES
@@ -2022,7 +2022,7 @@
             whole = "date_trunc('second', now())"
             nixbot_rows(
                 "INSERT INTO projects (id, forge, forge_repo_id, owner, name, default_branch, url) OVERRIDING SYSTEM VALUE "
-                "VALUES (2, 'gitea', '2', 'cameronraysmith', 'vanixiets', 'main', 'https://gitea.zt/cameronraysmith/vanixiets'); "
+                "VALUES (2, 'gitea', '2', 'cameronraysmith', 'vanixiets', 'main', 'https://gitea.example/cameronraysmith/vanixiets'); "
                 "INSERT INTO builds (id, project_id, number, commit_sha, branch, pr_number, status, created_at, started_at, finished_at, eval_completed) "
                 "OVERRIDING SYSTEM VALUE VALUES "
                 f"(9301, 2, 9301, 'b85d0e837ea8b67b41005c637df41d06daba203e', 'main', NULL, 'succeeded', {whole} - interval '30 minutes', {whole} - interval '29 minutes', {whole} - interval '20 minutes', true), "
@@ -2561,15 +2561,13 @@
                     "otel-key:${pki}/ingress.key"
                   ];
 
-                  # The ingress receivers on loopback with throwaway
+                  # otlp/mesh on loopback with throwaway
                   # certificates, never the real vars, and the agent's
                   # notified-unit assertion satisfied; the envelope is
                   # fleet-ingress's subject, so its timer stays off here.
                   vanixiets.otelCollector.caFile = "${pki}/ca.crt";
                   services.opentelemetry-collector.settings.receivers."otlp/mesh".protocols.http.endpoint =
                     lib.mkForce "127.0.0.1:4319";
-                  services.opentelemetry-collector.settings.receivers."otlp/mesh-tincr".protocols.http.endpoint =
-                    lib.mkForce "127.0.0.1:4320";
                   services.observability-notify.units = [
                     "opentelemetry-collector"
                     "otel-envelope"

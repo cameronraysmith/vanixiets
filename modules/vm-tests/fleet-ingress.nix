@@ -16,13 +16,12 @@
 #   - the store with magnetite's databases, its schema job and the devloop
 #     tables and pipelines;
 #   - opentelemetry-collector.service from the agent and ingress fragments,
-#     the ingress host, with otlp/mesh on 127.0.0.1:4319, otlp/mesh-tincr on
-#     127.0.0.1:4320, and throwaway
+#     the ingress host, with otlp/mesh on 127.0.0.1:4319 and throwaway
 #     certificates from flake.lib.otelTestPki;
 #   - agent-collector.service, electrum's evaluated non-ingress collector
 #     configuration exporting over mTLS to that receiver, with its queue,
 #     telemetry (127.0.0.1:8889) and deploy-record file moved into its own
-#     state directory and the zerotierone job removed;
+#     state directory;
 #   - otel-agent-session.service, pyrite's agent-session collector: its
 #     evaluated configuration and unit (ceiling, GOMEMLIMIT, hardening).
 #     Its otlp/local is the one listener here on the harnesses'
@@ -43,7 +42,7 @@
 #   - sshd.service and the account loginprobe, which loginRecord logs in to,
 #     so both collectors' journald/sshd-login read real accepted-login lines;
 #     electrum's also reads one Tern attach, written by a unit of Tern's name.
-# The container's loopback stands in for magnetite's ZeroTier address; the
+# The container's loopback stands in for magnetite's mesh address; the
 # real address and refusal are observed at acceptance. It lives in the
 # non-gating vmTests lane: on-demand evidence, not pull-request coverage.
 { self, ... }:
@@ -139,7 +138,7 @@
                   directory = "${agentState}/queue";
                 };
               };
-              receivers = builtins.removeAttrs electrum.receivers [ "prometheus/zerotier" ] // {
+              receivers = electrum.receivers // {
                 prometheus.config.scrape_configs = scrapeConfigs;
                 inherit (pyriteCollector.receivers) "journald/tern-attach";
                 "file_log/deploy-record" = electrum.receivers."file_log/deploy-record" // {
@@ -156,9 +155,6 @@
                   }
                 ];
                 pipelines = electrum.service.pipelines // {
-                  "metrics/host" = electrum.service.pipelines."metrics/host" // {
-                    receivers = lib.remove "prometheus/zerotier" electrum.service.pipelines."metrics/host".receivers;
-                  };
                   "logs/devloop-login_event" = electrum.service.pipelines."logs/devloop-login_event" // {
                     inherit (pyriteCollector.service.pipelines."logs/devloop-login_event") receivers;
                   };
@@ -400,7 +396,7 @@
           refusal = ''
             fresh_start()
             PKI = config()["pki"]
-            # The agent stays stopped, so the ingress receivers accept nothing else.
+            # The agent stays stopped, so otlp/mesh accepts nothing else.
             store.succeed(f"systemctl stop {AGENT}.service")
             # metric() fails on an endpoint that does not answer rather than
             # reading it as 0.
@@ -412,12 +408,9 @@
             else:
                 raise AssertionError("metric() read the stopped agent's endpoint as a value")
             print("  metric() fails on the stopped agent's endpoint", flush=True)
-            # Both receivers, otlp/mesh (ZeroTier) and otlp/mesh-tincr, by
-            # their loopback ports here.
-            receivers = [("otlp/mesh", 4319), ("otlp/mesh-tincr", 4320)]
-            def receivers_accepted():
-                return {name: metric(INGRESS_PORT, "otelcol_receiver_accepted_metric_points", {"receiver": name}) for name, _ in receivers}
-            accepted_before = settled(receivers_accepted, "the receivers' accepted counts")
+            def mesh_accepted():
+                return metric(INGRESS_PORT, "otelcol_receiver_accepted_metric_points", {"receiver": "otlp/mesh"})
+            accepted_before = settled(mesh_accepted, "otlp/mesh's accepted count")
             cursor = store.succeed(
                 f"journalctl -u {INGRESS} -n 0 --show-cursor -o cat | sed -n 's/^-- cursor: //p'"
             ).strip()
@@ -429,20 +422,18 @@
                 ("a rogue CA's certificate", f"--cert {PKI}/rogue.crt --key {PKI}/rogue.key", (55, 56), "tlsv1 alert unknown ca"),
                 ("TLS 1.2 at most", f"--cert {PKI}/agent.crt --key {PKI}/agent.key --tls-max 1.2", (35,), "tlsv1 alert protocol version"),
             ]
-            for receiver, port in receivers:
-                for what, args, want, error in attempts:
-                    code, out = store.execute(
-                        f"curl -sS --cacert {PKI}/ca.crt {args} -H 'Content-Type: application/json' "
-                        f"--data '{{}}' https://127.0.0.1:{port}/v1/metrics 2>&1"
-                    )
-                    print(f"  {receiver}, {what}: exit {code}: {out.strip()}", flush=True)
-                    assert code in want and error in out, (receiver, what, code, out)
-            expected = len(receivers) * len(attempts)
+            for what, args, want, error in attempts:
+                code, out = store.execute(
+                    f"curl -sS --cacert {PKI}/ca.crt {args} -H 'Content-Type: application/json' "
+                    "--data '{}' https://127.0.0.1:4319/v1/metrics 2>&1"
+                )
+                print(f"  {what}: exit {code}: {out.strip()}", flush=True)
+                assert code in want and error in out, (what, code, out)
             handshakes = f"journalctl -u {INGRESS} --after-cursor={shlex.quote(cursor)} -o cat | grep -c 'TLS handshake error'"
-            store.wait_until_succeeds(f"test $({handshakes}) -ge {expected}", timeout=30)
+            store.wait_until_succeeds(f"test $({handshakes}) -ge {len(attempts)}", timeout=30)
             print(store.succeed(f"journalctl -u {INGRESS} --after-cursor={shlex.quote(cursor)} -o cat | grep 'TLS handshake error'"), flush=True)
-            assert store.succeed(handshakes).strip() == str(expected)
-            assert receivers_accepted() == accepted_before, (accepted_before, receivers_accepted())
+            assert store.succeed(handshakes).strip() == str(len(attempts))
+            assert mesh_accepted() == accepted_before, (accepted_before, mesh_accepted())
             store.succeed(f"systemctl start {AGENT}.service")
             wait_telemetry(AGENT_PORT)
             print("ok: refusal", flush=True)
@@ -2442,12 +2433,10 @@
                     inherit databases;
                   };
 
-                  # The ingress receivers on loopback, trusting the test CA.
+                  # otlp/mesh on loopback, trusting the test CA.
                   vanixiets.otelCollector.caFile = "${pki}/ca.crt";
                   services.opentelemetry-collector.settings.receivers."otlp/mesh".protocols.http.endpoint =
                     lib.mkForce "127.0.0.1:4319";
-                  services.opentelemetry-collector.settings.receivers."otlp/mesh-tincr".protocols.http.endpoint =
-                    lib.mkForce "127.0.0.1:4320";
                   # The container has no ZFS dataset, so the agent fragment
                   # configures no filesystem scraper here (an empty strict list
                   # would match every mount: 713 in the nspawn container, which

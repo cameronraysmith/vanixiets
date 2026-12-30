@@ -35,14 +35,8 @@
           "hermes-config-normalize"
           "hermes-config-quarantine"
         ];
-        sites = [
-          "hermes.${domain}"
-          "hermes.zt"
-        ];
-        names = [
-          "hermes.${domain}"
-          "hermes.zt"
-        ];
+        sites = [ "hermes.${domain}" ];
+        names = [ "hermes.${domain}" ];
       };
       parkedMutant = change: {
         published = false;
@@ -72,7 +66,7 @@
           parkedKeepsGateway = parkedMutant { units = [ "hermes-agent" ]; };
           parkedKeepsDashboard = parkedMutant { units = [ "hermes-agent-dashboard" ]; };
           parkedKeepsActivationStep = parkedMutant { activationSteps = [ "hermes-agent-setup" ]; };
-          parkedKeepsSite = parkedMutant { sites = [ "hermes.zt" ]; };
+          parkedKeepsSite = parkedMutant { sites = [ "hermes.${domain}" ]; };
           parkedKeepsName = parkedMutant { names = [ "hermes.${domain}" ]; };
           parkedDropsGenerator = parkedMutant { generators = [ "matrix-password-hermes" ]; };
           runningLacksDashboard = {

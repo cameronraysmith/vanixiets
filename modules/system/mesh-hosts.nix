@@ -3,10 +3,7 @@
 # Every NixOS and darwin peer maps each flake.lib.meshRecords name
 # (`<member>.vanixiets.internal` and the service names) to its mesh address
 # in /etc/hosts, so peers find each other by name while neither resolver of
-# flake.lib.mesh.resolvers is reachable. Until ZeroTier is retired the same
-# holds for the `.zt` names cinnabar's dnsmasq serves (flake.lib.ztRecords),
-# with both of the addresses it answers for a name, so a `.zt` name keeps
-# its A record where it has one.
+# flake.lib.mesh.resolvers is reachable.
 #
 # The sites under flake.lib.fleet.siteDomain are left out: the resolvers answer
 # them with one wildcard, which a hosts file cannot express, and a list of them
@@ -32,8 +29,8 @@
 # modules/checks/machines.nix on every nixos-<host> and darwin-<host> check,
 # holds each machine's entries to the records. Its judge reads both sides
 # as name -> addresses, independently of hostsOf's address -> names
-# grouping. Every name under the fleet domain, the site domain or `.zt`, and
-# every name in flake.fleet.webServices, must map to exactly the records' addresses, so a
+# grouping. Every name under the fleet domain or the site domain, and every
+# name in flake.fleet.webServices, must map to exactly the records' addresses, so a
 # missing name, a moved or added address and a stray name all fail. A NixOS
 # host's own fqdnOrHostName is not judged.
 # checks.x86_64-linux.mesh-hosts-obligations runs the judge over fixtures.
@@ -46,10 +43,9 @@ let
     fleet
     meshRecords
     webServices
-    ztRecords
     ;
 
-  records = meshRecords ++ ztRecords;
+  records = meshRecords;
   hostsOf = records: lib.mapAttrs (_: map (r: r.name)) (lib.groupBy (r: r.address) records);
 
   # A web service's name is judged whatever its reach: one opened to everyone
@@ -58,7 +54,6 @@ let
     name:
     lib.hasSuffix ".${fleet.domain}" name
     || lib.hasSuffix ".${fleet.siteDomain}" ".${name}"
-    || lib.hasSuffix ".zt" name
     || webServices ? ${name};
   addressesByName =
     pairs:

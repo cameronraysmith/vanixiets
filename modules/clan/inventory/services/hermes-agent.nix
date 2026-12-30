@@ -28,14 +28,8 @@ let
       "hermes-config-normalize"
       "hermes-config-quarantine"
     ];
-    sites = [
-      "hermes.${fleet.domain}"
-      "hermes.zt"
-    ];
-    names = [
-      "hermes.${fleet.domain}"
-      "hermes.zt"
-    ];
+    sites = [ "hermes.${fleet.domain}" ];
+    names = [ "hermes.${fleet.domain}" ];
   };
   generators = [
     "hermes-openrouter-api-key"

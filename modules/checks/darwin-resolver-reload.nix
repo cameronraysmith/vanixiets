@@ -30,8 +30,8 @@
         done < <(find -H /etc/static -type l -print0)
       '';
       targets = [
+        "resolver/sciexp.internal"
         "resolver/vanixiets.internal"
-        "resolver/zt"
       ];
       script = lines: lib.concatStringsSep "\n" lines;
       cases = {
@@ -39,14 +39,14 @@
           script = script [
             loop
             "  touch -h /etc/resolver/vanixiets.internal"
-            "touch -h /etc/resolver/zt"
+            "touch -h /etc/resolver/sciexp.internal"
           ];
           problems = 0;
         };
         dropped = {
           script = script [
             loop
-            "touch -h /etc/resolver/zt"
+            "touch -h /etc/resolver/sciexp.internal"
           ];
           problems = 1;
         };
@@ -54,14 +54,14 @@
           script = script [
             "touch -h /etc/resolver/vanixiets.internal"
             loop
-            "touch -h /etc/resolver/zt"
+            "touch -h /etc/resolver/sciexp.internal"
           ];
           problems = 1;
         };
         unlinked = {
           script = script [
             "touch -h /etc/resolver/vanixiets.internal"
-            "touch -h /etc/resolver/zt"
+            "touch -h /etc/resolver/sciexp.internal"
           ];
           problems = 1;
         };
@@ -73,7 +73,7 @@
         };
         renamed = {
           enable = true;
-          target = "resolver/zt";
+          target = "resolver/sciexp.internal";
         };
         "resolver/disabled" = {
           enable = false;

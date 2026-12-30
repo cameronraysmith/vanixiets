@@ -1,7 +1,8 @@
 # The secrets file nixbot gives the effects of github:sciexp/orbifold: SSH keys
 # for the repositories whose main those effects write, the key of the bucket at
-# Cloudflare R2 that holds the public static websites, and that of the App that
-# opens the weekly update's pull requests.
+# Cloudflare R2 that holds the public static websites, that of the App that
+# opens the weekly update's pull requests, and the token that deploys the Worker
+# infra-docs.
 # projection-deploy-key-ironstar signs all commits that go out, as sciexp-bot.
 # projection-push-key-<repository> only pushes, one for each, since GitHub takes
 # a deploy key for one repository only and refused one that is registered as a
@@ -34,6 +35,7 @@ let
     vanixiets = keyOf "vanixiets";
     sites = sitesKey;
     updater = updaterKey;
+    docs = docsToken;
   }
   // lib.genAttrs pushOnly pushKeyOf;
 
@@ -45,6 +47,15 @@ let
   # and pull requests of the repositories it is installed on. GitHub sets no rules
   # for main in a private repository on this plan, so it can write main there too.
   updaterKey = "flake-updater-app";
+
+  # Typed by a person: the token of the Cloudflare account that may read, change
+  # and deploy the Worker infra-docs, and nothing else. It may not delete it, and
+  # it reaches no other Worker, no address, no DNS and no bucket.
+  docsToken = "infra-docs-worker";
+  # The account the Worker is in. It is not secret, since the address of every
+  # bucket names it, but an effect takes both variables from its secrets file.
+  docsAccount = "infra-docs-account";
+  account = "1ece4a9a8f092f8cbdd679d22b9ecb1f";
 
   # Entries that the effects ask for under another name than their file has.
   names.${keyOf "vanixiets"} = pushKeyOf "vanixiets";
@@ -207,6 +218,33 @@ in
                 }' > "$out/secrets"
             '';
           };
+
+          ${docsToken} = {
+            prompts.token = {
+              description = ''
+                Account API token of Cloudflare, scope "Specified Workers" with
+                infra-docs alone, permission "Individual Workers: Editor".
+              '';
+              type = "hidden";
+              persist = false;
+            };
+
+            files.secrets = secretsFile docsToken;
+
+            runtimeInputs = [ pkgs.jq ];
+
+            # Cloudflare writes such a token as cfat_, 40 characters and a checksum:
+            # https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/
+            script = ''
+              jq -en --rawfile token "$prompts/token" '
+                ($token | sub("\\s+$"; ""))
+                | if test("^cfat_[A-Za-z0-9_-]{41,80}$") then . else error("not an account API token of Cloudflare") end
+                | {
+                  "${docsToken}": { condition: "isDefaultBranch", data: { value: . } },
+                  "${docsAccount}": { condition: "isDefaultBranch", data: { value: "${account}" } }
+                }' > "$out/secrets"
+            '';
+          };
         };
 
       # nixbot would not start without one of them.
@@ -285,6 +323,14 @@ in
         place = "github-cameron";
         procedure = "reissue-prompt";
         class = "app-key";
+        overlap = true;
+      };
+      ${docsToken} = {
+        origin = "issued";
+        place = "cloudflare";
+        procedure = "reissue-prompt";
+        class = "cloud-admin";
+        ends = "2027-12-31";
         overlap = true;
       };
     }

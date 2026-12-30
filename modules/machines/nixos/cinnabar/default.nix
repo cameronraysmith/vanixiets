@@ -48,7 +48,6 @@ in
           matrix-server
           ntfy-server
           radicle-node
-          zt-dns-server
           host-sampler-receiver
           web-reach-probe
         ]);

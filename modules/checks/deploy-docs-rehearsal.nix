@@ -101,6 +101,7 @@
         other-name = variant "other-name" ''.name = "attacker"'';
         other-domain = variant "other-domain" ''.domains = ["attacker.example"]'';
         extra-key = variant "extra-key" ''.routes = [{pattern: "attacker.example/*"}]'';
+        workers-dev = variant "workers-dev" "del(.workersDev)";
       };
 
       server = pkgs.writeText "deploy-docs-stub-server.py" ''
@@ -659,8 +660,8 @@
             expect_cf "deploy deploys the copied assets as infra-docs with a message naming the deployer" \
               '.[0].args | .[0] == "deploy" and (.[1] | '"$assets_copy"')
                 and .[2:] == ["--message", "Deployed by nixbot from main at ${builtins.substring 0 7 rev}"]'
-            expect_cf "deploy runs from a directory holding only the payload's Worker settings, bindings dropped" \
-              '.[0].cwdEntries == ["cloudflare.config.ts"] and .[0].config == {worker: ($settings[0] | del(.env))}' \
+            expect_cf "deploy runs from a directory holding only the payload's Worker settings, bindings and domain dropped" \
+              '.[0].cwdEntries == ["cloudflare.config.ts"] and .[0].config == {worker: ($settings[0] | del(.env, .domains))}' \
               --slurpfile settings ${payload}/.cloudflare/output/v1/workers/default/worker.config.json
             expect_cf "deployments list is cross-checked" \
               '.[1].args == ["workers", "deployments", "list", "--worker", "infra-docs"]'
@@ -668,7 +669,8 @@
 
             # Builds whose Worker settings differ from main's in one field: a
             # KV binding, as the Cloudflare adapter adds unless sessions are
-            # off, another Worker name, another domain, and an extra key.
+            # off, another Worker name, another domain, an extra key, and the
+            # workers.dev address not switched off.
             ${lib.concatStrings (
               lib.mapAttrsToList (variantName: v: ''
                 DEPLOY_DOCS_PROGRAM=${v.program} run production-${variantName} production --rev ${rev}

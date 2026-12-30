@@ -9,7 +9,7 @@ A tailnet device SHALL reach every admitted service by the same canonical name a
 
 #### Scenario: A person opens the notification service from an iPhone
 
-- **WHEN** a registered iPhone that trusts the fleet's root certificate opens `https://ntfy.vanixiets.internal`
+- **WHEN** a registered iPhone that trusts the fleet's root certificate opens `https://ntfy.sciexp.internal`
 - **THEN** the notification service answers, and the iPhone accepts the certificate it presents
 
 ### Requirement: The tailnet refuses everything the tailnet policy does not admit
@@ -83,17 +83,21 @@ Traffic from a tailnet member host to any overlay member's overlay address SHALL
 - **WHEN** pyrite opens `https://ntfy.vanixiets.internal` while both networks are up
 - **THEN** the connection travels over the overlay network
 
-### Requirement: A tailnet member host accepts tailnet connections only on its tailnet ports
+### Requirement: A tailnet member host accepts no tailnet connection beyond echo requests
 
-A tailnet member host SHALL accept a connection arriving over the tailnet only at one of its tailnet ports and only from the sources that port allows; a host with no tailnet port SHALL accept none, except that the tailnet server also accepts tailnet devices at the admitted services.
+A tailnet member host SHALL refuse every connection arriving over the tailnet, whatever the tailnet policy admits, except that a NixOS host answers echo requests and the tailnet server serves the admitted services to tailnet devices.
 
-**Relies on**: A719.
-**Scope**: on a nix-darwin host this holds only as far as each tailnet client enforces the tailnet policy, because macOS gives the fleet no firewall of its own for the tailnet.
+**Reason**: the control server that hands out the tailnet policy answers the internet, so a host does not rely on it.
 
 #### Scenario: A remote login is tried over the tailnet
 
-- **WHEN** one tailnet member host opens a remote-login connection to another over the tailnet, and the second has no tailnet port for it
+- **WHEN** one tailnet member host opens a remote-login connection to another over the tailnet
 - **THEN** no connection is made
+
+#### Scenario: The tailnet policy admits everything
+
+- **WHEN** the control server hands out a policy that admits every connection
+- **THEN** a remote-login connection to a tailnet member host over the tailnet is still not made
 
 ### Requirement: The overlay network does not depend on the tailnet
 
@@ -102,7 +106,7 @@ Every overlay member SHALL reach every other overlay member and every service on
 #### Scenario: The control server is stopped
 
 - **WHEN** the control server and the relay on cinnabar are stopped for a bounded window
-- **THEN** pyrite still resolves and opens `https://ntfy.vanixiets.internal` over the overlay network
+- **THEN** pyrite still opens `https://ntfy.vanixiets.internal` over the overlay network
 
 ### Requirement: Tailnet traffic is relayed only by the fleet
 

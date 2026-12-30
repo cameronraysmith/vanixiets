@@ -16,7 +16,7 @@
 # listener by accident rather than by decision.
 #
 # Enabling drives Apple's built-in sshd (com.openssh.sshd) through launchd,
-# which listens on every interface including zerotier. Host keys come from the
+# which listens on every interface. Host keys come from the
 # nix-darwin defaults; per-user authorization comes from each host's
 # users.users.<name>.openssh.authorizedKeys.keys wiring (meta.sshKeys).
 { lib, ... }:

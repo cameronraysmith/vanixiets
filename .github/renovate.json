@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "What Renovate raises in this repository, and what of it merges by itself once the checks have passed. sciexp/orbifold, from which this repository is written, brings each merge in, and lets no release out before that. So pull requests open and merge at night: from 2 to 4 AM in New York. One that waits for a person opens only while fewer than three requests are open; those that merge by themselves never wait for that. automergeSchedule cannot do this, because GitHub merges by itself once Renovate has asked it to, at any hour.",
+  "description": "What Renovate raises in this repository, and what of it merges by itself once the checks have passed. Pull requests open at any hour; only the weekly ones wait for Saturday, in New York's time. One that waits for a person opens only while fewer than three requests are open; those that merge by themselves never wait for that.",
   "extends": ["config:recommended"],
   "timezone": "America/New_York",
   "rangeStrategy": "bump",
@@ -28,7 +28,6 @@
   },
   "automerge": true,
   "automergeStrategy": "rebase",
-  "schedule": ["* 2-3 * * *"],
   "updateNotScheduled": false,
   "prConcurrentLimit": 0,
   "rebaseWhen": "conflicted",
@@ -154,10 +153,10 @@
       "enabled": false
     },
     {
-      "description": "This repository's other inputs are raised once a week, in the night to Saturday, in one pull request. When one of them breaks a check, add it to the held ones above.",
+      "description": "This repository's other inputs are raised once a week, on Saturday, in one pull request. When one of them breaks a check, add it to the held ones above.",
       "matchManagers": ["nix"],
       "groupName": "flake inputs",
-      "schedule": ["* 2-3 * * 6"]
+      "schedule": ["* * * * 6"]
     },
     {
       "description": "argo-helm tags every chart in one repository, so the argo-cd chart's tags read argo-cd-9.3.4 rather than 9.3.4. Under the default semver versioning that string is not a version at all, so the dependency would be extracted and then silently skipped. This regex versioning makes the whole tag the version: non-argo-cd tags in the same repository fail to parse and are discarded, and getNewValue returns the datasource's tag verbatim (lib/modules/versioning/generic.ts), so the prefix is preserved when the ref is rewritten.",
@@ -243,9 +242,18 @@
       "prConcurrentLimit": 3
     },
     {
-      "description": "These run on our hosts with a key or a login: gitea-mq merges into public mains, hermes-agent acts under logins, niks3 signs what the cache serves, nix-grpc-store hands builds to the Nix daemon as one it trusts, sops-nix opens every secret, tincr holds the keys of the private network. They come from the newest commit, which no age protects, so a person reads them, in one pull request a week.",
+      "description": "These run on our hosts with a key or a login, or decide what runs there: clan-core writes the secrets under the key of whoever deploys, gitea-mq merges into public mains, hermes-agent acts under logins, iets evaluates the hosts' configurations, niks3 signs what the cache serves, nix-grpc-store hands builds to the Nix daemon as one it trusts, sops-nix opens every secret, tincr holds the keys of the private network. They come from the newest commit, which no age protects, so a person reads them, in one pull request a week.",
       "matchManagers": ["nix"],
-      "matchDepNames": ["gitea-mq", "hermes-agent", "niks3", "nix-grpc-store", "sops-nix", "tincr"],
+      "matchDepNames": [
+        "clan-core",
+        "gitea-mq",
+        "hermes-agent",
+        "iets",
+        "niks3",
+        "nix-grpc-store",
+        "sops-nix",
+        "tincr"
+      ],
       "groupName": "flake inputs a person reads",
       "automerge": false,
       "prConcurrentLimit": 3
@@ -330,13 +338,13 @@
       }
     },
     {
-      "description": "The pin rule (openspec automate-package-version-bumps design D7). A pin comes in one pull request a week with the others, in the night to Saturday, and a person reads what changed before it merges; the rules below give some a request of their own. Its single task runs the realizer for the proposed version. Renovate commits only the task's writes that match fileFilters and drops the rest silently, so the globs cover every path the realizer's write confinement (design D5) can admit for any pin: its pin.json, an apmRef companion's apm.yml under modules/home/ai/plugins, a fixedOutputHash companion's pkgs/by-name/<package>/hashes.json, and a remoteSkillHashes companion's pkgs/by-name/apm-skills-compose/skills.json; checks.renovate-allowed-commands fails when a pin or companion path falls outside them. separateMajorMinor false raises each package straight to its newest version: with separate buckets, the major and non-major updates of one package share the branch renovate/<p> that branchTopic names, and Renovate kept one of them. allowedVersions admits only versions with a dot, since a floating release such as uncomment's v3 names no fixed artifact and semver-coerced versioning reads it as 3.0.0. claude-code, dbt-fusion, moshi-hook, stencil-tern, impressive and the pinned commits have no release date that Renovate reads, so they come without the three days.",
+      "description": "The pin rule (openspec automate-package-version-bumps design D7). A pin comes in one pull request a week with the others, on Saturday, and a person reads what changed before it merges; the rules below give some a request of their own. Its single task runs the realizer for the proposed version. Renovate commits only the task's writes that match fileFilters and drops the rest silently, so the globs cover every path the realizer's write confinement (design D5) can admit for any pin: its pin.json, an apmRef companion's apm.yml under modules/home/ai/plugins, a fixedOutputHash companion's pkgs/by-name/<package>/hashes.json, and a remoteSkillHashes companion's pkgs/by-name/apm-skills-compose/skills.json; checks.renovate-allowed-commands fails when a pin or companion path falls outside them. separateMajorMinor false raises each package straight to its newest version: with separate buckets, the major and non-major updates of one package share the branch renovate/<p> that branchTopic names, and Renovate kept one of them. allowedVersions admits only versions with a dot, since a floating release such as uncomment's v3 names no fixed artifact and semver-coerced versioning reads it as 3.0.0. claude-code, dbt-fusion, moshi-hook, stencil-tern, impressive and the pinned commits have no release date that Renovate reads, so they come without the three days.",
       "matchManagers": ["custom.jsonata"],
       "branchTopic": "{{{depName}}}",
       "commitMessageTopic": "{{{depName}}}",
       "separateMajorMinor": false,
       "groupName": "programs a person raises",
-      "schedule": ["* 2-3 * * 6"],
+      "schedule": ["* * * * 6"],
       "minimumReleaseAge": "3 days",
       "minimumReleaseAgeBehaviour": "timestamp-optional",
       "automerge": false,
@@ -370,7 +378,7 @@
       }
     },
     {
-      "description": "Programs that run as no service, sign nothing and are given no login, and Tern, which serves sessions: each comes in a pull request of its own, in the first night after its release is three days old, and merges by itself, a new major version too. Only a date that the supplier cannot write counts, which is the one GitHub gives a release; for Tern alone it is the one in its supplier's record. impressive and tmux-command-palette have no release date that Renovate reads, so they stay in the weekly pull request. A check in sciexp/orbifold compares this list with the one that lets the same programs in there without a person.",
+      "description": "Programs that run as no service, sign nothing and are given no login, and Tern, which serves sessions: each comes in a pull request of its own, once its release is three days old, and merges by itself, a new major version too. Only a date that the supplier cannot write counts, which is the one GitHub gives a release; for Tern alone it is the one in its supplier's record. impressive and tmux-command-palette have no release date that Renovate reads, so they stay in the weekly pull request. A check in sciexp/orbifold compares this list with the one that lets the same programs in there without a person.",
       "matchManagers": ["custom.jsonata"],
       "matchDepNames": [
         "golem-binary",
@@ -387,7 +395,7 @@
       ],
       "matchDatasources": ["!git-refs", "!custom.impressive"],
       "groupName": null,
-      "schedule": ["* 2-3 * * *"],
+      "schedule": ["at any time"],
       "minimumReleaseAgeBehaviour": "timestamp-required",
       "automerge": true,
       "prConcurrentLimit": 0
@@ -439,6 +447,12 @@
       "matchFileNames": ["bun.lock"],
       "automerge": false,
       "prConcurrentLimit": 3
+    },
+    {
+      "description": "For now nothing merges by itself, whatever the rules above say: a person puts green pull requests into the merge queue. Without this rule the ones above hold again.",
+      "matchPackageNames": ["*"],
+      "automerge": false,
+      "platformAutomerge": false
     }
   ]
 }

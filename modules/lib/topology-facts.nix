@@ -95,12 +95,22 @@
         (meshOnly "totum-stage")
       ];
 
+      cinnabar.services = [
+        # modules/clan/services/headscale: the control server, its relay and
+        # its STUN server, on cinnabar's public IPv4 address alone.
+        {
+          name = "headscale";
+          hostnames = [ "headscale.scientistexperience.net" ];
+          ports = [ 443 ];
+          udpPorts = [ 3478 ];
+        }
+      ]
       # The mesh sites cinnabar's caddy serves for services that run on
       # cinnabar (modules/lib/hosts.nix labels; omnigraph's backend is
       # magnetite's). fleet-topology-fresh fails when one that is not parked
       # is not in flake.lib.publishedServices. `radicle` is in
       # topologyNotStarted below.
-      cinnabar.services = map meshOnly (
+      ++ map meshOnly (
         lib.subtractLists config.flake.lib.parkedServices.cinnabar [
           "hermes"
           "matrix"

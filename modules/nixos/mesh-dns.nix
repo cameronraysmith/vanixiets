@@ -12,10 +12,6 @@
 # instead of failing; look at the wildcard again then.
 # checks.x86_64-linux.mesh-dns-sites asks a dnsmasq with these settings.
 #
-# services.dnsmasq runs one instance per host. On a resolver that already runs
-# dnsmasq (cinnabar's .zt zone, machines/nixos/cinnabar/zt-dns.nix) this module
-# therefore adds its listen address and records to that instance's lists. The
-# shared settings are defaults that such a host's own definitions override.
 # bind-dynamic lets dnsmasq bind the mesh address once the tincr interface
 # carries it.
 #
@@ -52,13 +48,13 @@ let
     {
       services.dnsmasq = {
         enable = true;
-        resolveLocalQueries = lib.mkDefault false;
+        resolveLocalQueries = false;
         settings = {
           "listen-address" = [ hosts.${name}.address ];
-          "bind-dynamic" = lib.mkDefault true;
-          "no-resolv" = lib.mkDefault true;
-          "no-hosts" = lib.mkDefault true;
-          server = lib.mkDefault [
+          "bind-dynamic" = true;
+          "no-resolv" = true;
+          "no-hosts" = true;
+          server = [
             "9.9.9.9"
             "149.112.112.112"
           ];

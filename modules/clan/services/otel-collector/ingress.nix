@@ -87,21 +87,10 @@ in
               ];
             };
 
-            # The agents' mTLS exports, one receiver per overlay on magnetite's
-            # address there: otlp/mesh on ZeroTier, removed at ZeroTier's
-            # retirement, and otlp/mesh-tincr on the tincr mesh, with the same
-            # TLS. A client without an otel-ca certificate fails the handshake
+            # The agents' mTLS exports, on magnetite's address in the mesh. A
+            # client without an otel-ca certificate fails the handshake
             # (design D3). HTTP only, no gRPC.
             receivers."otlp/mesh".protocols.http = {
-              endpoint = "[${flakeLib.hosts.magnetite.zerotier.address}]:4318";
-              tls = {
-                cert_file = "${credentialsDir}/otel-cert";
-                key_file = "${credentialsDir}/otel-key";
-                client_ca_file = config.vanixiets.otelCollector.caFile;
-                min_version = "1.3";
-              };
-            };
-            receivers."otlp/mesh-tincr".protocols.http = {
               endpoint = "[${flakeLib.hosts.magnetite.address}]:4318";
               tls = {
                 cert_file = "${credentialsDir}/otel-cert";
@@ -152,7 +141,6 @@ in
                   receivers = [
                     "forward"
                     "otlp/mesh"
-                    "otlp/mesh-tincr"
                   ];
                   processors = [
                     "memory_limiter"
@@ -335,10 +323,7 @@ in
               "x-greptime-hints" = "auto_create_table=false";
             } queueBytes.agent_span;
             service.pipelines."traces/ingress" = {
-              receivers = [
-                "otlp/mesh"
-                "otlp/mesh-tincr"
-              ];
+              receivers = [ "otlp/mesh" ];
               processors = [
                 "memory_limiter"
                 "filter/agent-spans-only"
@@ -359,10 +344,7 @@ in
           settings = {
             connectors."routing/logs".error_mode = "propagate";
             service.pipelines."logs/ingress" = {
-              receivers = lib.optional devloopLogs "forward" ++ [
-                "otlp/mesh"
-                "otlp/mesh-tincr"
-              ];
+              receivers = lib.optional devloopLogs "forward" ++ [ "otlp/mesh" ];
               processors = [ "memory_limiter" ];
               exporters = [ "routing/logs" ];
             };

@@ -17,12 +17,7 @@ in
       ...
     }:
     let
-      # cinnabar's ZeroTier IPv4, pinned by zt-dns.nix; the registry carries
-      # only IPv6, and this literal goes with ZeroTier's retirement.
-      zerotierIPv4 = "10.147.17.1";
-
-      # Each site's caddy configuration, given its own name and the address
-      # magnetite is reached on over the same transport.
+      # Each site's caddy configuration, given its own name.
       sites = {
         matrix = _: ''
           tls internal
@@ -38,19 +33,17 @@ in
         # only for the names magnetite lists in --mcp-allowed-host. The
         # server has nothing at "/" and neither the CLI nor Studio asks for
         # it, so a browser there gets a sentence instead of a JSON error.
-        omnigraph =
-          { magnetiteAddress, ... }:
-          ''
-            tls internal
-            @bareAddress {
-              method GET
-              path /
-            }
-            respond @bareAddress "This is the Omnigraph graph server. It has no web page: open it with Omnigraph Studio or the omnigraph command."
-            reverse_proxy [${magnetiteAddress}]:8090
-          '';
+        omnigraph = _: ''
+          tls internal
+          @bareAddress {
+            method GET
+            path /
+          }
+          respond @bareAddress "This is the Omnigraph graph server. It has no web page: open it with Omnigraph Studio or the omnigraph command."
+          reverse_proxy [${magnetite.address}]:8090
+        '';
         radicle =
-          { name, ... }:
+          name:
           let
             explorer = pkgs.radicle-explorer.withConfig {
               preferredSeeds = [
@@ -87,54 +80,32 @@ in
             header_up -X-Forwarded-Proto
             header_up -X-Forwarded-Host
             header_up Host 127.0.0.1:18790
-            # Dashboard WS guard (web_server.py) checks Origin against the loopback bind; rewrite it so /api/events + /api/pty WS upgrades from hermes.zt aren't refused as origin_mismatch.
+            # Dashboard WS guard (web_server.py) checks Origin against the loopback bind; rewrite it so /api/events + /api/pty WS upgrades from the site's name aren't refused as origin_mismatch.
             header_up Origin http://127.0.0.1:18790
           }
         '';
       };
-
-      # One site per service label cinnabar publishes, under the given
-      # domain and listening on that transport's addresses.
-      sitesUnder =
-        {
-          domain,
-          listenAddresses,
-          magnetiteAddress,
-        }:
-        lib.listToAttrs (
-          map (
-            label:
-            let
-              name = "${label}.${domain}";
-            in
-            lib.nameValuePair name {
-              inherit listenAddresses;
-              extraConfig = sites.${label} { inherit name magnetiteAddress; };
-            }
-          ) publishedServices.cinnabar
-        );
     in
     {
       services.caddy = {
         enable = true;
-        virtualHosts =
-          sitesUnder {
-            domain = "zt";
-            listenAddresses = [
-              cinnabar.zerotier.address
-              zerotierIPv4
-            ];
-            magnetiteAddress = magnetite.zerotier.address;
-          }
-          // sitesUnder {
-            inherit (fleet) domain;
-            listenAddresses = [ cinnabar.address ];
-            magnetiteAddress = magnetite.address;
-          };
+        # One site per service label cinnabar publishes.
+        virtualHosts = lib.listToAttrs (
+          map (
+            label:
+            let
+              name = "${label}.${fleet.domain}";
+            in
+            lib.nameValuePair name {
+              listenAddresses = [ cinnabar.address ];
+              extraConfig = sites.${label} name;
+            }
+          ) publishedServices.cinnabar
+        );
       };
 
-      # Caddy binds the mesh addresses, which zerotierone and tincr configure
-      # asynchronously and which are briefly tentative during IPv6 Duplicate
+      # Caddy binds the mesh address, which tincr configures
+      # asynchronously and which is briefly tentative during IPv6 Duplicate
       # Address Detection (present in `ip addr show` yet unbindable, so bind()
       # returns EADDRNOTAVAIL). Permit binding addresses that are not yet
       # present/ready rather than racing their lifecycle; the mesh firewall
