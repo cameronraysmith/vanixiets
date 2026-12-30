@@ -12,7 +12,6 @@
 { self, lib, ... }:
 let
   reasons = {
-    "checks/justfile-references/fixture/_tree" = "a fixture's data";
     "clan/services/otel-collector/_shared.nix" =
       "bindings that three modules of one service share; to become a module";
     "lib/_pins.nix" =
@@ -181,8 +180,8 @@ in
         };
         assertions = [
           {
-            assertion = lib.any (lib.hasSuffix "/_tree") paths && lib.any (lib.hasSuffix ".nix") paths;
-            message = "the walk finds no skipped directory or no skipped file: ${builtins.toJSON paths}";
+            assertion = lib.any (lib.hasSuffix ".nix") paths;
+            message = "the walk finds no skipped file: ${builtins.toJSON paths}";
           }
         ];
       };
