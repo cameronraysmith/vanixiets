@@ -61,18 +61,33 @@ let
           signers
           ;
       }).config;
-    argentum =
-      (inputs.nix-darwin.lib.darwinSystem {
-        modules = [
-          self.modules.darwin.fleet-convergence
-          enrolledFixture
-          {
-            nixpkgs.pkgs = withSystem "aarch64-darwin" ({ fleetPkgs, ... }: fleetPkgs);
-            system.stateVersion = 6;
-            networking.hostName = "argentum";
-          }
-        ];
-      }).config;
+    argentum = builtMac.config;
+  };
+  builtMac = inputs.nix-darwin.lib.darwinSystem {
+    modules = [
+      self.modules.darwin.fleet-convergence
+      self.modules.darwin.base-launchd-wait4path
+      enrolledFixture
+      {
+        nixpkgs.pkgs = withSystem "aarch64-darwin" ({ fleetPkgs, ... }: fleetPkgs);
+        system.stateVersion = 6;
+        networking.hostName = "argentum";
+        vanixiets.fleetConvergence.notifyTokenFile = "/fixture/token";
+      }
+    ];
+  };
+  # The assertions a configuration fails, which stop its evaluation.
+  failedAssertions =
+    hostConfig: map (a: a.message) (lib.filter (a: !a.assertion) hostConfig.assertions);
+  # A job started at load whose executable is a store path.
+  unguardedSigners = builtMac.extendModules {
+    modules = [
+      {
+        launchd.daemons.fleet-converge-signers.serviceConfig.ProgramArguments = lib.mkForce (
+          lib.splitString " " builtMac.config.launchd.daemons.fleet-converge-signers.command
+        );
+      }
+    ];
   };
   built = lib.mapAttrs builtFacts builtConfigs;
   # The built pyrite with its remote's agent socket set over the evaluated
@@ -597,6 +612,17 @@ in
                 (builtins.fromJSON builtConfigs.pyrite.environment.etc.${d.gateConfigEtc}.text).keyFile
                 == "/fixture/key.txt";
               message = "the gate's key file is not the one the host's configuration gives sops-nix";
+            }
+            {
+              assertion = failedAssertions builtMac.config == [ ];
+              message = "an enrolled Mac does not evaluate: ${builtins.toJSON (failedAssertions builtMac.config)}";
+            }
+            {
+              assertion =
+                failedAssertions unguardedSigners.config == [
+                  "launchd jobs start a store-path executable without /bin/wait4path /nix/store: launchd.daemons.fleet-converge-signers"
+                ];
+              message = "a Mac's signers job started without /bin/wait4path gives ${builtins.toJSON (failedAssertions unguardedSigners.config)}";
             }
           ]
           # The source tree is told apart in a string's context when the flake

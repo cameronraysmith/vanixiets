@@ -458,7 +458,7 @@ let
                   hostConfig.systemd.services.fleet-converge-signers or null
                 )
               else
-                lib.mapNullable (job: job.serviceConfig.ProgramArguments) (
+                lib.mapNullable (job: lib.splitString " " job.command) (
                   hostConfig.launchd.daemons.fleet-converge-signers or null
                 );
             postBuild = pathString cfg.postBuildCommand;
