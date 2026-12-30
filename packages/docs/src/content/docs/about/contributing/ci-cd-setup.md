@@ -467,6 +467,8 @@ Every commit Renovate pushes is complete, so nixbot passes it without a fix-up c
 | The `playwright-web-flake` tag | `nix flake lock`, `nix run .#bun-deps -- repin-playwright`, `bun install --ignore-scripts`, `nix run .#regenerate-bun-nix`, so npm `playwright` equals the flake's driver version |
 
 npm `playwright` and `@playwright/test` are never updated on their own; they follow the flake input.
+An npm package is raised once its release is three days old, and so is the `playwright-web-flake` tag.
+`bunfig.toml` holds bun to the same age, also when a person runs it and for the packages that only come along.
 Renovate may run only the commands in its `allowedCommands` (`flake.lib.renovateSettings`, `modules/lib/renovate-settings.nix`), and a command it refuses still yields a pushed, incomplete commit, so `checks.x86_64-linux.renovate-allowed-commands` fails when any task command in `modules/lib/renovate-rules.json` is not on that list.
 
 Each flake input has one place that raises it:

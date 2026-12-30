@@ -20,6 +20,10 @@
     "minimumReleaseAge": null
   },
   "labels": ["dependencies"],
+  "bun": {
+    "description": "An npm package waits three days after its release, in which a stolen one is usually found. config:recommended sets no age, and Renovate hands none to bun; bunfig.toml does, for the packages that only come along too.",
+    "minimumReleaseAge": "3 days"
+  },
   "automerge": true,
   "automergeStrategy": "rebase",
   "rebaseWhen": "conflicted",
@@ -290,6 +294,7 @@
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["cameronraysmith/playwright-web-flake", "pietdevries94/playwright-web-flake"],
       "groupName": "playwright",
+      "minimumReleaseAge": "3 days",
       "automerge": false,
       "postUpgradeTasks": {
         "commands": [
