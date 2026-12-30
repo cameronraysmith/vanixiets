@@ -37,7 +37,7 @@ Its default, `build-with-buildbot`, performs a one-shot import of every reposito
 Every start of the service switches the projects that `flake.lib.nixbotProjects` names on or off in nixbot's database:
 
 - `sciexp/ironstar` is on, because a merge queue lands pull requests in that public repository and asks for nixbot's checks.
-- `sciexp/kinestar` is on. It is a private copy of a part of `sciexp/orbifold`, built to show that the part stands alone. What nixbot builds for it goes to the cache that anyone can read; its pages and logs stay private.
+- `sciexp/kinestar` and `sciexp/totum` are on. Each is a private copy of a part of `sciexp/orbifold`, built to show that the part stands alone. What nixbot builds for them goes to the cache that anyone can read; their pages and logs stay private.
 - `cameronraysmith/vanixiets`, also as `sciexp/vanixiets`, is off: it is written from `sciexp/orbifold`, whose builds cover it. It stays listed because nixbot deletes a disabled project it no longer finds, with its builds and logs.
 
 ## Verdicts and the merge queue

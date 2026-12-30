@@ -130,9 +130,9 @@ in
   # so the rows are named by it. All repositories below are written from
   # sciexp/orbifold, whose builds cover what comes from there. ironstar is built
   # at its own address too, since a merge queue lands requests there and asks
-  # for nixbot's checks. kinestar is a private copy, built to show that it
-  # stands without sciexp/orbifold. No effect of any runs, for none has a
-  # secrets file (NIXBOT_EFFECTS_NEED_SECRETS below).
+  # for nixbot's checks. kinestar and totum are private copies, built to show
+  # that each stands without sciexp/orbifold. No effect of any runs, for none
+  # has a secrets file (NIXBOT_EFFECTS_NEED_SECRETS below).
   # A row is made only when nixbot first finds a repository, after this
   # statement has run, so a new entry takes hold at the start after that.
   flake.lib.nixbotProjects = [
@@ -152,6 +152,11 @@ in
     {
       id = "1517474063";
       names = [ "sciexp/kinestar" ];
+      enabled = true;
+    }
+    {
+      id = "1517553883";
+      names = [ "sciexp/totum" ];
       enabled = true;
     }
   ];
@@ -332,6 +337,7 @@ in
             "sciexp/ironstar"
             "sciexp/kinestar"
             "sciexp/orbifold"
+            "sciexp/totum"
             "sciexp/vanixiets"
           ];
         };
