@@ -1,7 +1,7 @@
 # flake.lib.movedSource: what renders from the source setting
 # (flake.lib.fleetConvergence.source) when that one value is another: a
-# repository that refuses an anonymous read (./_private-forge.nix serves it) and
-# holds the flake in a directory.
+# repository that refuses an anonymous read (the package private-forge serves it)
+# and holds the flake in a directory.
 # `convergence` and `deployer` are flake.lib.fleetConvergence and
 # flake.lib.fleetDeployer then, and `config` the flake-parts configuration to
 # import another reader's module with.

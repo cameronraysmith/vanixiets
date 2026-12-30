@@ -12,7 +12,6 @@
 { self, lib, ... }:
 let
   reasons = {
-    "checks/_private-forge.nix" = "a program for checks and a runtime test; to become a package";
     "checks/justfile-references/fixture/_tree" = "a fixture's data";
     "clan/services/otel-collector/_shared.nix" =
       "bindings that three modules of one service share; to become a module";

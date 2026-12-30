@@ -80,7 +80,7 @@ in
           >>"$FLEET_DEPLOY_WATCH_ROOT/posts"
       '';
       token = "fixture-token";
-      privateForge = import ./_private-forge.nix { inherit pkgs; };
+      privateForge = self'.packages.private-forge;
       refusingCache = pkgs.writeText "refusing-cache.py" ''
         import http.server, os, sys
 

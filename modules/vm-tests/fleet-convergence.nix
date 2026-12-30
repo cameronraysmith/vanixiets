@@ -33,6 +33,7 @@ in
     {
       pkgs,
       lib,
+      self',
       system,
       fleetPkgs,
       ...
@@ -54,7 +55,7 @@ in
             inherit text;
           }
         );
-      privateForge = import ../checks/_private-forge.nix { inherit pkgs; };
+      privateForge = self'.packages.private-forge;
       recordingNtfySend = pkgs.writeShellApplication {
         name = "ntfy-send";
         text = ''

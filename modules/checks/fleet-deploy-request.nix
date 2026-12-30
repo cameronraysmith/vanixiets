@@ -189,7 +189,7 @@
       program = "${self'.packages.fleet-deploy-request}/bin/.fleet-deploy-request-wrapped";
       idleWait = lib.getExe self'.packages.comin-idle-wait;
       token = "fixture-token";
-      privateForge = import ./_private-forge.nix { inherit pkgs; };
+      privateForge = self'.packages.private-forge;
       movedSource = self.lib.movedSource {
         credential = "${pkgs.writeText "fixture-token" token}";
       };
