@@ -31,7 +31,7 @@ let
     "pkgs/by-name/omnigent/{package,frizbee}.nix" = "what the tracked release of omnigent asks for";
     "pkgs/by-name/omp-fastembed-runtime/package.nix" =
       "the model omp's own fastembed fetches, for a test";
-    "pkgs/by-name/prose-gate/kit/_package.nix" = ownProgram;
+    "pkgs/by-name/prose-gate/package.nix" = ownProgram;
     "pkgs/by-name/tart-guest-agent/package.nix" =
       "the version's name; its commit is tracked in modules/vm-tests/darwin/base.nix";
   };
