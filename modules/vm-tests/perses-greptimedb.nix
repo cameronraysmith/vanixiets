@@ -48,7 +48,8 @@
 #   - the ironstar view tells working, faulty, unvisited, silent and never
 #     seen apart, counts over a restart with and without a new id and across a
 #     silence before the range, and orders builds by their first report; each
-#     mutant changes that;
+#     mutant changes that. The totum view, which asks the same, shows totum's
+#     reports and not ironstar's;
 #   - the old address of each renamed view redirects to its new one with its
 #     query string.
 #
@@ -1159,6 +1160,9 @@
                       got, want = ironstar_seen(ironstar_rows, queries, environment, NOW), ironstar_expected(environment, NOW)
                       assert ironstar_same(got, want), (environment, got, want)
                       ok(f"{environment} shows {got}")
+                  got, want = ironstar_seen(ironstar_rows, queries_of("totum"), "staging", NOW), ironstar_expected("staging", NOW, TOTUM_EXPECTED)
+                  assert ironstar_same(got, want), ("totum", got, want)
+                  ok(f"totum's page shows totum's reports: {got}")
                   for name, (environment, old, new) in IRONSTAR_MUTANTS.items():
                       assert any(old in text for text in queries.values()), f"mutant {name} finds nothing to replace"
                       changed = {key: text.replace(old, new) for key, text in queries.items()}
