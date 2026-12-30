@@ -370,6 +370,12 @@ echo "Authorizing: ${candidates[*]}"
 if $dry_run; then
   echo "[Dry run] Would enable auto-merge (--auto --$merge_method) on ${#candidates[@]} PR(s)."
   if $approve; then echo "[Dry run] Would also approve those PRs."; fi
+  as_seen=()
+  for pr in "${candidates[@]}"; do
+    head=$(head_of "$pr")
+    as_seen+=("$pr@${head:0:12}")
+  done
+  echo "To queue them only as they are now: gh-queue-open-prs -R $repo --only ${as_seen[*]}"
   exit 0
 fi
 

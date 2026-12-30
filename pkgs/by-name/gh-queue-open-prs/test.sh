@@ -82,6 +82,7 @@ expect "a named one at the commit that was read" 0 "Authorized: 1" "$(merge 12)"
 expect "one that has moved since stops all" 1 "Refused: #12 is at c0ffee12 now, not at 0123456." "" --only 11 12@0123456
 expect "one named twice" 0 "Authorized: 1" "$(merge 12)" --only 12 12
 expect "a named one, reading only" 0 "on 1 PR(s)." "" -n --only 12
+expect "the command to copy" 0 "gh-queue-open-prs -R o/r --only 11@c0ffee11 12@c0ffee12" "" -n
 expect "a failing one stops all" 1 "Refused: #13 is failing." "" --only 12 13
 expect "a running one stops all" 1 "Refused: #14 is pending." "" --only 14 12
 expect "a running one with --pending" 0 "Authorized: 1" "$(merge 14)" --only 14 --pending
