@@ -613,7 +613,7 @@
               printf '%s\n' \
                 "clan-update-ask: an older deploy of beta has not finished: hold abcabcabcabc, set by op (session s-1), until $abc_until; hold $(tail -n 1 "$t/record" | jq -r .release) is released" \
                 "clan-update-ask: whether the deploy of hold abcabcabcabc is dead: the hold is 3 h 12 min old; see on beta whether the rollback watcher fleet-deploy-watch-abcabcabcabc runs: cat /var/run/fleet-deploy/watching (it prints abcabcabcabc while the watcher runs); a deploy under way can wait 1 min or more before it starts its watcher" \
-                "clan-update-ask: if it is dead, release hold abcabcabcabc with this command, as root on beta, or with a steering key:" \
+                "clan-update-ask: if it is dead, release hold abcabcabcabc with this command, as root on beta:" \
                 "${append} '{\"host\":\"beta\",\"kind\":\"release\",\"release\":\"abcabcabcabc\",\"by\":\"root on beta\"}'" \
                 "clan-update-ask: after that command a deploy still under way is no longer kept apart from this one: it stops when it finds its hold released before it activates, and goes on beside this one when it is past that; then run just host update-ask beta again" \
                 "clan-update-ask: gave way to the older deploy" \
@@ -647,7 +647,7 @@
             run older-hand-activated beta y
             [ "$status" = 4 ] || fail older-hand-activated "exit $status, not 4: $(cat "$t/out")"
             ! updated || fail older-hand-activated "the host was updated"
-            grep -A 1 -xF "clan-update-ask: only once that run is known to have ended, release hold abcabcabcabc with a steering key, or with this command as root on beta; a run that still switches would go on beside this one:" "$t/out" \
+            grep -A 1 -xF "clan-update-ask: only once that run is known to have ended, release hold abcabcabcabc with this command as root on beta; a run that still switches would go on beside this one:" "$t/out" \
               | grep -q '^${append} ' || fail older-hand-activated "no command that releases the hold under its condition: $(cat "$t/out")"
             ssh root@beta.fixture "$(grep '^${append} ' "$t/out")" || fail older-hand-activated "the printed command failed"
             : >"$t/log"

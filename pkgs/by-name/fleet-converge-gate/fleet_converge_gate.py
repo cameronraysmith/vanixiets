@@ -649,7 +649,7 @@ def judge_fixture(path):
 
 # What a person does about a lasting refusal, by its code.
 REFUSAL_HINTS = {
-    "hold": "It converges once the hold expires or the session that set it runs `ssh fleet-deployer release {host}`.",
+    "hold": "It converges once the hold expires or root on {host} ends it, as releasing.md shows under End a hold.",
     "watcher": "It converges once no rollback watcher runs.",
     "activating": "It converges once that activation has ended.",
     "unproven": "It judges again every 5 minutes. If it goes on, read `comin status` and the branches origin/main and origin/deploy-proposed in comin's repository on {host}.",
@@ -658,7 +658,7 @@ REFUSAL_HINTS = {
     "other-files": "No later run accepts it. Find out how that release was made before you sign another; the next release replaces it.",
     "needs-push": "Push-deploy it (just host update-ask {host}), which attributes a commit to it; it then converges.",
     "machine-key": "If its key was replaced on purpose, `just host update-ask {host}` with a root key installs the one the release names; "
-                   "otherwise find who changed {key_json}. A deploy by the fleet deployer refuses it too.",
+                   "otherwise find who changed {key_json}.",
     "machine-key-unknown": "Run `age-keygen -y {key_file} >/dev/null` as root on {host}, and read {key_json} on main.",
     "nixbot-busy": "It converges once nixbot has no build and no step pending or running.",
 }
