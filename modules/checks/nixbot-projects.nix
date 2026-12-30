@@ -27,7 +27,7 @@
         assert lib.assertMsg (lib.hasInfix from sql) "nixbot-projects: no `${from}` to replace";
         builtins.replaceStrings [ from ] [ to ] sql;
       mutants = {
-        ironstar-built = without "('${ironstar}', false)" "('${ironstar}', true)";
+        ironstar-off = without "('${ironstar}', true)" "('${ironstar}', false)";
         ironstar-forgotten = without "'${ironstar}'" "'0'";
         vanixiets-built = without "('${vanixiets}', false)" "('${vanixiets}', true)";
         every-project = without "AND forge_repo_id = held.id" "";
@@ -51,13 +51,13 @@
               meta.description = "behavioural check: which repositories nixbot builds after each start, on nixbot's own schema";
               rows = ''
                 INSERT INTO projects (forge, forge_repo_id, owner, name, url, default_branch, enabled) VALUES
-                ('github', '${ironstar}', 'o', 'ironstar', 'u', 'main', true),
+                ('github', '${ironstar}', 'o', 'ironstar', 'u', 'main', false),
                 ('github', '${vanixiets}', 'o', 'vanixiets', 'u', 'main', true),
                 ('github', '3', 'o', 'on', 'u', 'main', true),
                 ('github', '4', 'o', 'off', 'u', 'main', false),
-                ('gitea', '${ironstar}', 'o', 'elsewhere', 'u', 'main', true);
+                ('gitea', '${ironstar}', 'o', 'elsewhere', 'u', 'main', false);
               '';
-              expected = "elsewhere=true ironstar=false off=false on=true vanixiets=false";
+              expected = "elsewhere=false ironstar=true off=false on=true vanixiets=false";
               passAsFile = [ "rows" ];
               postgresqlTestUserOptions = "LOGIN SUPERUSER";
             }

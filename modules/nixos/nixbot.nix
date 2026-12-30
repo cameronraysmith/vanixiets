@@ -128,8 +128,10 @@ in
   # not stop that: it only ends the row's updates (nixbot/repos.py), and events
   # are matched by GitHub's repository id, which a rename and a transfer keep,
   # so the rows are named by it. Both repositories below are written from
-  # sciexp/orbifold, whose builds cover their content, and their own effects
-  # would act on what is written there.
+  # sciexp/orbifold, whose builds cover what comes from there. ironstar is built
+  # at its own address too, since a merge queue lands requests there and asks
+  # for nixbot's checks. No effect of either runs, for neither has a secrets
+  # file (NIXBOT_EFFECTS_NEED_SECRETS below).
   flake.lib.nixbotProjects = [
     {
       id = "807284872";
@@ -142,7 +144,7 @@ in
     {
       id = "1118588280";
       names = [ "sciexp/ironstar" ];
-      enabled = false;
+      enabled = true;
     }
   ];
 
