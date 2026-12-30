@@ -13,20 +13,20 @@
       routing = self.lib.ompModelRouting;
       terms = self.lib.providerTerms;
 
-      opus = "anthropic/claude-opus-5-5";
+      opus = "anthropic/claude-opus-5-6";
       fable = "anthropic/claude-fable-5-2";
-      sonnet = "anthropic/claude-sonnet-5-5";
+      sonnet = "anthropic/claude-sonnet-5-6";
       haiku = "anthropic/claude-haiku-5-5";
       neon = "google-ai-ultra/gemini-4-neon:high";
 
       settings = {
         modelRoles = {
           default = "${opus}:medium";
-          plan = "${fable}:medium";
+          plan = "${opus}:medium";
           task = "${opus}:medium";
           vision = "${opus}:medium";
-          slow = "${fable}:high";
-          advisor = "${fable}:high";
+          slow = "${opus}:high";
+          advisor = "${opus}:high";
           smol = "${sonnet}:medium";
           commit = "${sonnet}:medium";
           tiny = "${haiku}:medium";
@@ -45,20 +45,11 @@
           waitForUsageReset = false;
           fallbackChains = {
             default = [ neon ];
-            plan = [
-              "${opus}:medium"
-              neon
-            ];
+            plan = [ neon ];
             task = [ neon ];
             vision = [ neon ];
-            slow = [
-              "${opus}:high"
-              neon
-            ];
-            advisor = [
-              "${opus}:high"
-              neon
-            ];
+            slow = [ neon ];
+            advisor = [ neon ];
             smol = [ "${opus}:medium" ];
             commit = [ "${haiku}:medium" ];
             tiny = [ "${sonnet}:medium" ];
@@ -99,7 +90,7 @@
       watchdog.advisors = [
         {
           name = "Watchdog";
-          model = "${fable}:xhigh";
+          model = "${opus}:xhigh";
         }
         {
           name = "Fable";
@@ -125,7 +116,6 @@
         inherit (routing) requiredRoles;
       };
       perCallAllow = [
-        fable
         opus
         sonnet
         haiku
@@ -153,20 +143,14 @@
         settings.retry.fallbackOn = "any";
         settings.retry.fallbackChains = {
           default = sonnet-neon;
-          plan = [
-            "${opus}:medium"
-            "${sonnet}:medium"
-            neon
-          ];
+          plan = sonnet-neon;
           task = sonnet-neon;
           vision = sonnet-neon;
           slow = [
-            "${opus}:high"
             "${sonnet}:high"
             neon
           ];
           advisor = [
-            "${opus}:high"
             "${sonnet}:high"
             neon
           ];
@@ -213,6 +197,7 @@
       trainingAt =
         site: selector:
         "${site}: ${selector} reaches the training provider google-ai-ultra outside the declared exceptions";
+      onFable = site: selector: "${site}: ${selector} is Fable, which only a person picks";
       # Neon written literally at one settings path, which no exception covers.
       onNeon =
         path: site: mutant workstation (setIn ([ "settings" ] ++ path) neon) (trainingAt site neon);
@@ -249,6 +234,61 @@
             ]
             workstation
         );
+
+        # The automatic planning step takes the plan role.
+        plan-role-on-fable =
+          mutant workstation (setIn [ "settings" "modelRoles" "plan" ] "${fable}:medium")
+            [
+              (onFable "modelRoles.plan" "${fable}:medium")
+              (onFable "prewalk.from" "${fable}:medium")
+            ];
+        slow-role-on-fable = mutant workstation (setIn [ "settings" "modelRoles" "slow" ] "${fable}:high") (
+          onFable "modelRoles.slow" "${fable}:high"
+        );
+        advisor-role-on-fable = mutant workstation (setIn [
+          "settings"
+          "modelRoles"
+          "advisor"
+        ] "${fable}:high") (onFable "modelRoles.advisor" "${fable}:high");
+        later-fable-in-role = mutant workstation (setIn [
+          "settings"
+          "modelRoles"
+          "slow"
+        ] "anthropic/claude-fable-6:high") (onFable "modelRoles.slow" "anthropic/claude-fable-6:high");
+        default-list-reaches-fable = mutant workstation (setIn
+          [ "settings" "retry" "fallbackChains" "default" ]
+          [
+            fable
+            neon
+          ]
+        ) (onFable "retry.fallbackChains.default[0]" fable);
+        worker-plan-list-reaches-fable = mutant worker (setIn
+          [ "settings" "retry" "fallbackChains" "plan" ]
+          [
+            fable
+            neon
+          ]
+        ) (onFable "retry.fallbackChains.plan[0]" fable);
+        agent-override-on-fable = mutant workstation (setIn [
+          "settings"
+          "task"
+          "agentModelOverrides"
+          "reviewer"
+        ] fable) (onFable "task.agentModelOverrides.reviewer" fable);
+        per-call-allow-on-fable = mutant workstation (setIn [
+          "settings"
+          "task"
+          "perCallModelAllow"
+        ] (perCallAllow ++ [ fable ])) (onFable "task.perCallModelAllow" fable);
+        active-advisor-on-fable = mutant workstation (setIn
+          [ "watchdog" "advisors" ]
+          [
+            {
+              name = "Fable";
+              model = "${fable}:xhigh";
+            }
+          ]
+        ) (onFable "watchdog.advisors[0](Fable).model" "${fable}:xhigh");
 
         smol-list-reaches-neon =
           mutant workstation (setIn [ "settings" "retry" "fallbackChains" "smol" ] [ neon ])
