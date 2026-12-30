@@ -32,8 +32,8 @@ in
 
                 	Examples:
                 	  # Remote usage (most common)
-                	  nix run github:cameronraysmith/vanixiets#os -- cinnabar
-                	  nix run github:cameronraysmith/vanixiets#os -- cinnabar --dry
+                	  nix run github:sciexp/vanixiets#os -- cinnabar
+                	  nix run github:sciexp/vanixiets#os -- cinnabar --dry
 
                 	  # Development/local usage (override flake location)
                 	  nix run .#os -- cinnabar .
@@ -46,7 +46,7 @@ in
 
                 	Arguments:
                 	  hostname  - NixOS machine hostname (required)
-                	  flake     - Flake path (optional, default: github:cameronraysmith/vanixiets)
+                	  flake     - Flake path (optional, default: github:sciexp/vanixiets)
                 	  NH_FLAGS  - Flags passed to 'nh os switch' (--dry, --verbose, --ask, etc.)
 
                 	Safety:
@@ -67,7 +67,7 @@ in
                   flake="$1"
                   shift
                 else
-                  flake="github:cameronraysmith/vanixiets"
+                  flake="github:sciexp/vanixiets"
                 fi
 
                 cat <<-EOF

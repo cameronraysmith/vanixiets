@@ -78,6 +78,14 @@
 # alert, and the store answers the rule also before any Mac has sent the
 # time of an activation; without the rule's fallback it refuses the query.
 #
+# IronstarSilent, IronstarStagingSilent and IronstarFailing: while ironstar's
+# table does not exist the store answers them with the words that the evaluator
+# takes for no row. Then the silence of each copy returns a row after its own
+# time and until the last report leaves the window, and none before a first
+# report or for another app. Errors return one from 5 of them and 2 % on,
+# counted over a start under a new id and under the same one, without refusals,
+# health checks or what was counted before. Each mutant changes an answer.
+#
 # Every SQL rule of the table, over the fixtures' names and thresholds: the
 # store's plan for it reads no table in PerSeries partitions, which this
 # store version takes for whole groups where they are parts. A control query
@@ -443,7 +451,7 @@ in
               system.stateVersion = lib.trivial.release;
               environment.systemPackages = [ pkgs.curl ];
               services.greptimedb = {
-                databases = { inherit (otelCollectorSchema.databases) devloop fleet; };
+                databases = { inherit (otelCollectorSchema.databases) app devloop fleet; };
                 tables.devloop = lib.attrValues devloopCollection.ddl;
                 settings.query.parallelism = queryParallelism;
               };
@@ -1433,6 +1441,10 @@ in
 
             SQL_RULES = json.loads(${builtins.toJSON (builtins.toJSON sqlRules)})
             PER_SERIES = '"distribution":"PerSeries"'
+            # The region a plan shows for one that the query names, where they differ.
+            SCANNED_AS = {}
+
+            ${builtins.readFile ./alert-rule-sql/ironstar.py}
 
 
             def plan_of(query, db="devloop"):
@@ -1447,7 +1459,7 @@ in
             def refuse_split_groups(alert, db, query):
                 plan = plan_of(query, db)
                 scans = scans_of(plan)
-                read = Counter(r for peers in re.findall(r"peers=\[([^\]]*)\]", plan) for r in re.findall(r"(\d+)\(", peers))
+                read = Counter(SCANNED_AS.get(r, r) for peers in re.findall(r"peers=\[([^\]]*)\]", plan) for r in re.findall(r"(\d+)\(", peers))
                 shown = Counter(r for scan in scans for r in re.findall(r"region=(\d+)\(", scan))
                 assert read and not read - shown, (
                     f"{alert}: the plan does not show every table the rule reads (regions read {dict(read)}, shown {dict(shown)}), "

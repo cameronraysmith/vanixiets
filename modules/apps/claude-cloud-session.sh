@@ -303,7 +303,7 @@ cmd_prune() {
 # the claude-sandbox activation package it evaluates to.
 cmd_refresh_line() {
   [ $# -eq 0 ] || die "refresh-line takes no arguments" 2
-  local repo=cameronraysmith/vanixiets rev path base
+  local repo=sciexp/vanixiets rev path base
   rev=$(git ls-remote "https://github.com/$repo" refs/heads/main | awk '{ print $1 }')
   [[ $rev =~ ^[0-9a-f]{40}$ ]] || die "cannot read main from https://github.com/$repo"
   printf 'claude-cloud-session: evaluating the claude-sandbox activation package at main=%s\n' "${rev:0:8}" >&2

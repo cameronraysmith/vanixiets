@@ -26,7 +26,7 @@ let
   inherit (config.flake.lib) mkNixBuildLockWrapper;
   recordFile = config.flake.lib.devloopCollection.runtimeTestResultFile;
   rootsDir = "/nix/var/nix/gcroots/enormous-tests";
-  defaultFlake = "github:cameronraysmith/vanixiets/main";
+  defaultFlake = "github:sciexp/vanixiets/main";
   lockWait = 600;
 
   # The script, for a host name fixed at evaluation; `nix` and `nix-eval-jobs`

@@ -11,7 +11,7 @@ This repository's is `bash scripts/sandbox-bootstrap.sh || true` (`make sandbox-
 
 - installs Nix with `bash scripts/bootstrap.sh --yes --trusted-users` when `nix` is absent and `/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` does not exist, which installs a pinned release, starts its daemon and trusts the `sudo` group, so `antigravity` may pass the fleet's caches; nothing on this path needs `make`;
 - when a line of `/etc/environment` begins `PATH=/opt/antigravity/bin:`, bare or quoted, without `/nix/var/nix/profiles/default/bin`, inserts that directory directly after `/opt/antigravity/bin:` through `sudo -n` (printing `cannot write … without sudo` and going on when that fails), so an agent command can run `nix` even when `sandbox-setup` fails before its own rewrite;
-- runs the flake app `sandbox-setup` from `git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1`, with `cache.nixos.org` and `cache.scientistexperience.net` and their keys, never from the clone, naming the clone's directory in `SANDBOX_CLONE`.
+- runs the flake app `sandbox-setup` from `git+https://github.com/sciexp/vanixiets?ref=main&shallow=1`, with `cache.nixos.org` and `cache.scientistexperience.net` and their keys, never from the clone, naming the clone's directory in `SANDBOX_CLONE`.
 
 All three steps' output goes to the install command's output and is appended to `~/.local/state/sandbox-bootstrap/install.log` as it comes.
 

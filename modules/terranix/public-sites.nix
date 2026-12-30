@@ -83,5 +83,25 @@ in
           }
         ];
       };
+
+      # Attached last, so that no page is ever shown without its folder and
+      # headers. An address that is attached by hand has neither.
+      resource.cloudflare_r2_custom_domain = lib.listToAttrs (
+        map (
+          host:
+          lib.nameValuePair (lib.replaceStrings [ "." ] [ "-" ] host) {
+            account_id = config.data.cloudflare_zone.scientistexperience "account.id";
+            bucket_name = config.resource.cloudflare_r2_bucket.sciexp-public-sites "name";
+            domain = host;
+            zone_id = config.data.cloudflare_zone.scientistexperience "id";
+            enabled = true;
+            min_tls = "1.2";
+            depends_on = [
+              "cloudflare_ruleset.site-folders"
+              "cloudflare_ruleset.site-headers"
+            ];
+          }
+        ) publicSites
+      );
     };
 }

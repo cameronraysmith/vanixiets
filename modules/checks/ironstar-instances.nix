@@ -39,6 +39,11 @@
                   };
                 };
                 systemd.package = fleetPkgs.systemd;
+                boot.loader.grub = {
+                  enable = true;
+                  default = "0";
+                  extraEntriesBeforeNixOS = false;
+                };
               };
             }
             host
@@ -110,7 +115,11 @@
         instances:
         let
           config = ironstars instances;
-          unit = config.systemd.services;
+          # The others are the host's own, once for all of them.
+          unit = removeAttrs config.systemd.services [
+            "observability-notify@"
+            "start-up-system"
+          ];
         in
         {
           units = lib.attrNames unit;
@@ -142,6 +151,7 @@
         failed (evaluate {
           vanixiets.ironstar = case.instances;
           networking.nftables.enable = case.flushes or false;
+          services.observability-notify.units = case.reported or [ "ironstar-other-announce" ];
         });
       case = problems: change: {
         inherit problems;
@@ -234,6 +244,20 @@
           neitherPackageNorLink = case 1 { package = null; };
           linkWithRealData = case 1 (followed // { madeUpData = false; });
           onlyLink = case 0 followed;
+          announcedRelease = case 0 {
+            announceTo = "fleet-releases";
+            reachesOnly = "192.0.2.1";
+          };
+          announcedInTheOpen = case 1 { announceTo = "fleet-releases"; };
+          announcedAndUnreported =
+            case 1 {
+              announceTo = "fleet-releases";
+              reachesOnly = "192.0.2.1";
+            }
+            // {
+              reported = [ ];
+            };
+          announcedLink = case 1 (followed // { announceTo = "fleet-releases"; });
           deletedRule = case 1 followed // {
             flushes = true;
           };

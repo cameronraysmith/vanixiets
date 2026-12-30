@@ -8,7 +8,7 @@
 #   that carry .apm/skills, each entry pointing Claude at that directory, with no
 #   version so Claude versions installs by commit.
 # - skills.sh.json: one `paths` entry per group's .apm/skills, the containers
-#   `npx skills add cameronraysmith/vanixiets` walks (vercel-labs/skills
+#   `npx skills add sciexp/vanixiets` walks (vercel-labs/skills
 #   src/skills-sh-config.ts); it walks each container three levels deep, so a
 #   single entry for the plugins directory finds nothing.
 #

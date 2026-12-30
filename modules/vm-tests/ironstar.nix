@@ -152,6 +152,9 @@
                 # Without `forward`, which the collector's half for the host itself feeds.
                 service.pipelines."metrics/ingress".receivers = lib.mkForce [ "otlp/mesh" ];
               };
+              # A container has no boot loader. No build here changes the form of the
+              # data, so none waits for the system that the host starts from.
+              vanixiets.startUpSystem.enable = lib.mkForce false;
               vanixiets.ironstar = {
                 example = {
                   inherit package worker;
@@ -462,6 +465,17 @@
                     "${lib.getExe pkgs.sqlite} /root/copies/newer.db 'PRAGMA user_version = 99'",
                 )
                 return "/root/copies/newer.db"
+
+
+            def with_a_link_of_its_own(copy: str) -> str:
+                """A copy in the server's own directory, where the server has put a link to a file of root's."""
+                server.succeed(
+                    f"install -d -o ${unit} -g ${unit} {STATE}/planted",
+                    f"install -o ${unit} -g ${unit} {copy} {STATE}/planted/ironstar.db",
+                    "install -m 600 /dev/null /root/of-root",
+                    f"ln -s /root/of-root {STATE}/planted/ironstar.db-wal",
+                )
+                return f"{STATE}/planted/ironstar.db"
 
 
             def database() -> str:

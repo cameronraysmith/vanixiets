@@ -68,8 +68,8 @@
       releasePackagesProgram = config.apps.release-packages.program;
       listPackagesProgram = config.apps.list-packages-json.program;
 
-      repoUrl = "https://github.com/cameronraysmith/vanixiets";
-      repoApi = "/repos/cameronraysmith/vanixiets";
+      repoUrl = "https://github.com/sciexp/vanixiets";
+      repoApi = "/repos/sciexp/vanixiets";
       token = "rehearsal-dummy-token";
       forgeToken = "rehearsal-forge-token";
       checkRunId = "42";
@@ -98,7 +98,7 @@
                     log.write(json.dumps({"method": self.command, "path": path, "token": token, "body": body}) + "\n")
                 if self.command == "GET" and path == REPO:
                     status, reply = 200, {
-                        "full_name": "cameronraysmith/vanixiets",
+                        "full_name": "sciexp/vanixiets",
                         "clone_url": "${repoUrl}.git",
                         "permissions": {"push": token != FORGE},
                     }
@@ -166,7 +166,7 @@
             git init --quiet --bare -b main "$remote"
             git config --global url."file://$TMPDIR/vanixiets".insteadOf ${repoUrl}
             git config --global --add url."file://$TMPDIR/vanixiets".insteadOf \
-              "https://oauth2:${token}@github.com/cameronraysmith/vanixiets"
+              "https://oauth2:${token}@github.com/sciexp/vanixiets"
 
             # History: the last docs release, then a feat commit under
             # packages/docs on main, and a side branch that diverges from main.
@@ -346,8 +346,8 @@
             # For these starts alone, the public address in each form leads to a
             # repository of its own, whose refs show what arrived.
             public="$TMPDIR/public.git"
-            for form in ${repoUrl} "https://oauth2:${token}@github.com/cameronraysmith/vanixiets" \
-              git@github.com:cameronraysmith/vanixiets ssh://git@github.com/cameronraysmith/vanixiets; do
+            for form in ${repoUrl} "https://oauth2:${token}@github.com/sciexp/vanixiets" \
+              git@github.com:sciexp/vanixiets ssh://git@github.com/sciexp/vanixiets; do
               git config --file "$TMPDIR/holder-gitconfig" --add url."file://$TMPDIR/public".insteadOf "$form"
             done
             # Public main is an ancestor of the holder's, since semantic-release
@@ -472,9 +472,9 @@
             printf '%s\n' \
               "[url \"file://$TMPDIR/plan\"]" \
               "  insteadOf = ${repoUrl}" \
-              "  insteadOf = https://oauth2:${forgeToken}@github.com/cameronraysmith/vanixiets" \
-              "  insteadOf = https://x-access-token:${forgeToken}@github.com/cameronraysmith/vanixiets" \
-              "  insteadOf = https://${forgeToken}@github.com/cameronraysmith/vanixiets" \
+              "  insteadOf = https://oauth2:${forgeToken}@github.com/sciexp/vanixiets" \
+              "  insteadOf = https://x-access-token:${forgeToken}@github.com/sciexp/vanixiets" \
+              "  insteadOf = https://${forgeToken}@github.com/sciexp/vanixiets" \
               > "$TMPDIR/plan-gitconfig"
             # pull_reply, when set, is the stub's [status, body] for the pull
             # request; by default it is open at the event's head.

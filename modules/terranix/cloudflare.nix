@@ -229,6 +229,16 @@
         proxied = false;
       };
 
+      # ironstar, refused to everybody outside the mesh as `auth` is.
+      resource.cloudflare_dns_record.ironstar = {
+        zone_id = config.data.cloudflare_zone.scientistexperience "id";
+        name = "ironstar.scientistexperience.net";
+        type = "CNAME";
+        content = "magnetite.scientistexperience.net";
+        ttl = 1;
+        proxied = false;
+      };
+
       # A parked service has no record: the sso-gateway is off on magnetite.
       # Reviving it takes a CNAME (unproxied, so ACME issuance works) for the
       # name it is given then (modules/machines/nixos/magnetite/default.nix).

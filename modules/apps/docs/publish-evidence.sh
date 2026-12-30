@@ -223,7 +223,7 @@ fi
 # The x86_64-linux report is the CI evidence (W1); its provenance must name
 # the same system and the default suite, so another platform's or a negative
 # control's report cannot be published under this attribute.
-readonly repo=cameronraysmith/vanixiets
+readonly repo=sciexp/vanixiets
 readonly report_attr=checks.x86_64-linux.package-vanixiets-docs-test-e2e-report
 readonly report_system=x86_64-linux
 readonly report_config=playwright.config.ts

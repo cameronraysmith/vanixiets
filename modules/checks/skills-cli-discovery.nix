@@ -2,7 +2,7 @@
 # `npx skills`, pinned through llm-agents) lists exactly the first-party skills
 # of a copy of this repository, and `--skill` installs one of them unchanged.
 #
-# `npx skills add cameronraysmith/vanixiets` clones the repository and runs the
+# `npx skills add sciexp/vanixiets` clones the repository and runs the
 # same discovery as this check's local-path source (src/add.ts:1674-1676). It
 # finds our skills only through the root skills.sh.json: each group's
 # .apm/skills sits below the depth its default containers reach. The check

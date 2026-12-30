@@ -243,6 +243,12 @@
       "automerge": false
     },
     {
+      "description": "This commit is the version of ironstar that people use. A person raises it to the build that the stage has run, so Renovate never proposes it.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["sciexp/ironstar"],
+      "enabled": false
+    },
+    {
       "description": "Every release of aeneas is marked a prerelease.",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["AeneasVerif/aeneas"],

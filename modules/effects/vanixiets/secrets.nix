@@ -1,4 +1,4 @@
-# Per-repo effects-secrets generator for github:cameronraysmith/vanixiets.
+# Per-repo effects-secrets generator for github:sciexp/vanixiets.
 #
 # flake.lib.vanixietsEffectSecrets is the one declaration of the secrets the
 # vanixiets effects may read. The clan prompts, the composed secrets file and

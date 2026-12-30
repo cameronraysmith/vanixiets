@@ -115,7 +115,7 @@ in
   #     --option substituters 'https://cache.nixos.org https://cache.scientistexperience.net?priority=45' \
   #     --option trusted-public-keys 'cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.scientistexperience.net-1:N9ZeWasooJLXEwaN+rd4MMyBuGpAtcUAXrEUPBT5cXI=' \
   #     --option accept-flake-config false \
-  #     'git+https://github.com/cameronraysmith/vanixiets?ref=main&shallow=1#claude-sandbox-setup'
+  #     'git+https://github.com/sciexp/vanixiets?ref=main&shallow=1#claude-sandbox-setup'
   #   exit 0
 
   perSystem =
@@ -140,7 +140,7 @@ in
           # Never abort before `exit 0`: a failing setup step stops the session.
           bashOptions = [ ];
           text = ''
-            R=https://github.com/cameronraysmith/vanixiets
+            R=https://github.com/sciexp/vanixiets
             C=${lib.escapeShellArg (lib.head (lib.filter (lib.hasPrefix "https://${lib.head hosts}") substituters))}
             S=(${lib.escapeShellArgs substituters})
             K=(${lib.escapeShellArgs publicKeys})

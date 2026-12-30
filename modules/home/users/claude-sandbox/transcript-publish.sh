@@ -71,7 +71,9 @@ fi
 # The address as configured: `git remote get-url` gives it after insteadOf.
 url=$(git -C "${cwd:-.}" config --get remote.origin.pushurl 2>/dev/null ||
   git -C "${cwd:-.}" config --get remote.origin.url 2>/dev/null)
+# GitHub forwards the address before the move, which clones made then still have.
 case ${url%.git} in
+  https://github.com/sciexp/vanixiets | git@github.com:sciexp/vanixiets | ssh://git@github.com/sciexp/vanixiets) ;;
   https://github.com/cameronraysmith/vanixiets | git@github.com:cameronraysmith/vanixiets | ssh://git@github.com/cameronraysmith/vanixiets) ;;
   *)
     record "key=$key pushed=no reason=other-origin cwd=$cwd"

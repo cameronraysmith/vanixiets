@@ -39,7 +39,9 @@
               # Every context and canary is assembled here from split pieces,
               # so that no token- or context-shaped literal is in the tree for
               # the repository-wide checks.gitleaks scan to find.
-              scope="$(printf '%s%s' 'acc' 'ess is scoped to: ')"'`cameronraysmith/vanixiets`'
+              # gitleaks' defaults take this repository's name for a key, and
+              # not every name: `sciexp/vanixiets` would show nothing.
+              scope="$(printf '%s%s' 'acc' 'ess is scoped to: ')"'`sciexp/ironstar`'
               beta="$(printf '%s%s' '"oa' 'uth-2025-04-20","interleaved-thinking-2025-05-14"')"
               turn="$(printf '%s%s' '"turnAttri' 'butionKey"')"
               k1="$(printf '%s%s' 'api' '_key')" v1="$(printf '%s%s' 'Zq8vW3nR7tY2' 'kP9mX4bL6cH1jD5fG0sA')"
@@ -89,13 +91,15 @@
               git config --global user.email t@example.invalid
               git init -q --bare -b main public.git
               git init -q --bare -b main other.git
-              git config --global url."file://$PWD/public".insteadOf https://github.com/cameronraysmith/vanixiets
-              for checkout in own holder elsewhere; do
+              git config --global url."file://$PWD/public".insteadOf https://github.com/sciexp/vanixiets
+              git config --global --add url."file://$PWD/public".insteadOf https://github.com/cameronraysmith/vanixiets
+              for checkout in own holder elsewhere earlier; do
                 git init -q -b main "$checkout"
-                git -C "$checkout" remote add origin https://github.com/cameronraysmith/vanixiets.git
+                git -C "$checkout" remote add origin https://github.com/sciexp/vanixiets.git
               done
-              mkdir -p {own,elsewhere,holder/platform/vanixiets}/modules/lib
-              touch {own,elsewhere,holder/platform/vanixiets}/modules/lib/_fleet-source.nix
+              mkdir -p {own,elsewhere,earlier,holder/platform/vanixiets}/modules/lib
+              touch {own,elsewhere,earlier,holder/platform/vanixiets}/modules/lib/_fleet-source.nix
+              git -C earlier remote set-url origin https://github.com/cameronraysmith/vanixiets.git
               git -C elsewhere remote set-url origin "file://$PWD/other.git"
               { printf 'log_dir=%q\ngitleaks_config=%q\n' "$PWD/log" "$config"; cat "$hook"; } > hook.sh
               publish() {
@@ -105,6 +109,7 @@
               }
               arrived() { git -C public.git for-each-ref; git -C other.git for-each-ref; }
               publish own own | grep -q '^[^ ]* key=own pushed=[0-9a-f]\{40\} '
+              publish earlier earlier | grep -q '^[^ ]* key=earlier pushed=[0-9a-f]\{40\} '
               before=$(arrived)
               [ -n "$before" ]
               publish holder holder/platform/vanixiets | grep -q 'pushed=no reason=other-repository'

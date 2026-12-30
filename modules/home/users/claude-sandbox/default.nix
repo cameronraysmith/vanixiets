@@ -135,7 +135,7 @@ let
         ];
         text = ''
           log_dir=${lib.escapeShellArg config.vanixiets.sandbox.bootstrapReport.directory}
-          repository=https://github.com/cameronraysmith/vanixiets
+          repository=https://github.com/sciexp/vanixiets
 
           marker=
           if [[ -r $log_dir/setup.log ]]; then
