@@ -331,13 +331,8 @@
           from = ''if [ "$ingress" = 1 ] && [[ $series == otelcol_receiver_refused_*'receiver="otlp/mesh"'* ]]; then continue; fi'';
           to = ":";
         };
-        meshTincrRefusalIsLoss = {
-          case = "ingressMeshTincrRefused";
-          from = ''if [ "$ingress" = 1 ] && [[ $series == otelcol_receiver_refused_*'receiver="otlp/mesh-tincr"'* ]]; then continue; fi'';
-          to = ":";
-        };
         # The agent-session collector's hand-off on the ingress host is
-        # back-pressure, as the mesh receivers' are; the line is rendered
+        # back-pressure, as otlp/mesh's refusals are; the line is rendered
         # only into the ingress's script (design D14).
         loopbackRefusalIsLoss = {
           case = "ingressLoopbackRefused";
@@ -634,11 +629,6 @@
           local s
           s=$(mktemp -d)
           run ingress "$s" ingress-mesh-refused-1 down 0 && run ingress "$s" ingress-mesh-refused-2 down 0
-        }
-        case_ingressMeshTincrRefused() {
-          local s
-          s=$(mktemp -d)
-          run ingress "$s" ingress-mesh-tincr-refused-1 down 0 && run ingress "$s" ingress-mesh-tincr-refused-2 down 0
         }
         case_ingressOwnRefused() {
           local s
@@ -1041,7 +1031,6 @@
         "agentEnqueueFailed"
         "ingressEnqueueFailed"
         "ingressMeshRefused"
-        "ingressMeshTincrRefused"
         "ingressOwnRefused"
         "ingressLoopbackRefused"
         "agentSessionHealthy"

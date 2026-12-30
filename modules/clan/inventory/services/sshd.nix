@@ -5,7 +5,9 @@
 # `searchDomains` activates CA generators (required on pre-PR#6802 clan-core).
 { config, ... }:
 let
-  # `zt` goes with ZeroTier's retirement.
+  # Every name here is written into the servers' host certificates, and a change
+  # of the list issues them anew, which needs the CA's private key. No resolver
+  # answers `zt`; drop it when the certificates are next issued.
   searchDomains = [
     "zt"
     config.flake.lib.fleet.domain

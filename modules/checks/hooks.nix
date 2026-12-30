@@ -269,9 +269,8 @@ in
           # decision, pass is a silent exit for a command that is not curl or wget.
           cases = [
             # A mutating request asks, ntfy's names included.
-            "ask curl -d hi https://ntfy.zt/probe-x"
             "ask curl -d hi https://ntfy.vanixiets.internal/probe-x"
-            "ask curl -X POST -d hi ntfy.zt/probe-x"
+            "ask curl -X POST -d hi ntfy.vanixiets.internal/probe-x"
             "ask curl -d hi https://example.org/x"
             "ask curl --request PUT -T notes.txt https://example.org/x"
             "ask curl --request DELETE https://example.org/x"
@@ -296,7 +295,7 @@ in
             # Requests that do not mutate are allowed, as before.
             "allow curl -s https://example.org/x"
             "allow curl -sSf -o /dev/null -w '%{http_code}' https://ntfy.vanixiets.internal/v1/health"
-            "allow curl -s https://ntfy.zt/v1/health; curl -s https://example.org/x"
+            "allow curl -s https://ntfy.vanixiets.internal/v1/health; curl -s https://example.org/x"
             "allow wget -qO- https://example.org/x"
             # Commands that are not curl or wget pass through unjudged.
             "pass ntfy-send \"probe\" probe-x"

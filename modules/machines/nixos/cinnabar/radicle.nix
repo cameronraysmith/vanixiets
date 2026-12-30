@@ -1,11 +1,13 @@
 { config, ... }:
 let
+  inherit (config.flake.lib) meshInterfaces;
   inherit (config.flake.lib.fleet) domain;
 in
 {
   flake.modules.nixos.radicle-node =
     {
       config,
+      lib,
       pkgs,
       ...
     }:
@@ -64,6 +66,11 @@ in
           listenPort = 8080;
         };
       };
+
+      # Peers reach the node over the mesh only.
+      networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
+        allowedTCPPorts = [ config.services.radicle.node.listenPort ];
+      });
 
       # The node and its HTTP daemon stay off: they went off because
       # radicle-node 1.10.3 used a full core after a peer reset a connection.

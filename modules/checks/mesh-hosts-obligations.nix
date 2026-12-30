@@ -1,12 +1,12 @@
 # checks.x86_64-linux.mesh-hosts-obligations: the judge of
 # flake.lib.meshHostsObligations (modules/system/mesh-hosts.nix) accepts
 # hosts entries that map every mesh name to exactly the records' addresses, and
-# ignores names outside the fleet domain, the site domain and `.zt` and the
+# ignores names outside the fleet domain and the site domain and the
 # host's own name. It
 # finds exactly one problem in each mutant: a second address for a name
 # (the conflicting-address case), a missing name, a moved address, a stray
-# name, a site's name and the bare site domain, which only the resolvers
-# answer, and a `.zt` name that lost its IPv4 address.
+# name, and a site's name and the bare site domain, which only the resolvers
+# answer.
 #
 # Per-host facts are asserted by modules/checks/machines.nix on every
 # nixos-<host> and darwin-<host> check, which already evaluates the
@@ -37,14 +37,6 @@
           name = b;
           address = "fd09::2";
         }
-        {
-          name = "a.zt";
-          address = "fddb::1";
-        }
-        {
-          name = "a.zt";
-          address = "10.147.17.1";
-        }
       ];
       exact = {
         "fd09::1" = [
@@ -52,8 +44,6 @@
           svc
         ];
         "fd09::2" = [ b ];
-        "fddb::1" = [ "a.zt" ];
-        "10.147.17.1" = [ "a.zt" ];
       };
       cases = {
         accepted = {
@@ -104,10 +94,6 @@
           hosts = exact // {
             "fd09::4" = [ siteDomain ];
           };
-          problems = 1;
-        };
-        ztIpv4Dropped = {
-          hosts = removeAttrs exact [ "10.147.17.1" ];
           problems = 1;
         };
       };

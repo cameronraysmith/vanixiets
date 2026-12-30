@@ -6,7 +6,7 @@
 # holds both roles, the agent pipelines export to an in-process `forward`
 # connector that the ingress pipelines receive from. Every other agent host
 # exports over mutual TLS to the ingress's otlp/mesh receiver on magnetite's
-# ZeroTier address (S4 design D2, D3). The ingress converts
+# mesh address (S4 design D2, D3). The ingress converts
 # exponential histograms while the store is below 1.3.0 (ADR-001 R1.2), and
 # routes metrics on the `vanixiets.database` resource attribute and logs on it
 # and `vanixiets.table`. It writes each database, and each devloop table, through

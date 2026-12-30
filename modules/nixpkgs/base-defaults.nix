@@ -47,8 +47,8 @@ let
   # signed references still reject objects tampered with in transit. The fleet
   # accepts this because it publishes and replicates only public Radicle
   # repositories, so nothing the transport carries is secret. Traffic from
-  # fleet clients to the cinnabar seed also stays on ZeroTier, since cinnabar
-  # opens 8776 only on the zt+ interfaces (cinnabar/zt-dns.nix). That narrows
+  # fleet clients to the cinnabar seed also stays on the mesh, since cinnabar
+  # opens 8776 only there (machines/nixos/cinnabar/radicle.nix). That narrows
   # the network path but does not fix impersonation, so no private repository
   # may be added until a Radicle 2.x transport replaces this one. Pinned to the
   # exact version so any radicle-node bump drops the permission and forces this

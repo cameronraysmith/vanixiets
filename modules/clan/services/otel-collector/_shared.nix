@@ -105,7 +105,7 @@ let
                 Whether this host runs the ingress, set by
                 flake.modules.nixos.otel-collector-ingress: the agent's
                 pipelines then end in the in-process `forward` connector
-                instead of the mTLS exporters to magnetite's ZeroTier receiver.
+                instead of the mTLS exporters to magnetite's otlp/mesh receiver.
               '';
             };
             caFile = lib.mkOption {

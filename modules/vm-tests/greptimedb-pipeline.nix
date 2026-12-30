@@ -186,7 +186,7 @@
                   "otel-key:${pki}/ingress.key"
                 ];
 
-                # The ingress receivers on loopback (4322 is the test's own
+                # otlp/mesh on loopback (4322 is the test's own
                 # otlp entry; 4321 is otlp/loopback, the agent-session
                 # unit's hand-off) with throwaway certificates, never the real vars,
                 # and the agent's notified-unit assertion satisfied. The
@@ -200,8 +200,6 @@
                 vanixiets.otelCollector.agentTelemetry = true;
                 services.opentelemetry-collector.settings.receivers."otlp/mesh".protocols.http.endpoint =
                   lib.mkForce "127.0.0.1:4319";
-                services.opentelemetry-collector.settings.receivers."otlp/mesh-tincr".protocols.http.endpoint =
-                  lib.mkForce "127.0.0.1:4320";
                 services.observability-notify.units = [
                   "opentelemetry-collector"
                   "otel-envelope"

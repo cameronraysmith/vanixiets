@@ -1,7 +1,7 @@
 # configd rereads /etc/resolver only when the directory changes.
 #
 # macOS consults /etc/resolver/<domain> for names under that domain
-# (modules/system/mesh-dns.nix, modules/system/zt-dns.nix). configd's
+# (modules/system/mesh-dns.nix). configd's
 # IPMonitor plugin watches /etc/resolver with an FSEventStream and recomputes
 # the DNS configuration from the files there when the stream reports an event
 # (configd-1405.100.8 Plugins/IPMonitor/dns-configuration.c:1836-1866,
