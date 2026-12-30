@@ -135,12 +135,12 @@ flake.clan.machines (modules/clan/machines.nix) and the inventory's machines (mo
 Each record whose system is not null becomes a clan machine that imports its host module and sets nixpkgs.hostPlatform to that system.
 
 **Inventory system**: Service instances assign roles to machines by inventory tags, by relation records, or by naming a machine for a single-host role.
-The zerotier instance names cinnabar as controller and takes its peers by the peer tag, which only NixOS records carry; darwin hosts and phones join as external members listed from the registry.
+The tincr instance, the private network, makes every enrolled NixOS host and Mac of the registry a peer; phones are declared as devices.
 User instances take their machines from the accounts' attachments in modules/lib/host-users.nix (flake.lib.hostsOfAccount).
 
 **Fleet obligations**: Fleet rules are `fleetObligations.<key>` entries (modules/lib/fleet-obligations.nix), and modules/checks/machines.nix folds the entries for a configuration's class into that configuration's machine check.
 
-**Vars and generators (clan vars)**: System-level generated secrets including SSH host keys, zerotier network identities, LUKS/ZFS encryption passphrases, and service credentials.
+**Vars and generators (clan vars)**: System-level generated secrets including SSH host keys, keys of the private network, LUKS/ZFS encryption passphrases, and service credentials.
 Generated via clan vars generate, stored encrypted in vars/ directory with age encryption.
 
 **Deployment tooling**: Unified command interface for installation (clan machines install), updates (clan machines update), and secret management (clan vars generate).
@@ -210,10 +210,10 @@ The command clan machines update stibnite deploys to darwin laptop.
 The command clan machines update cinnabar deploys to nixos server.
 
 **Service coordination**: Inventory instances coordinate multi-machine services.
-Zerotier controller on cinnabar, peers on all other machines, configured through single inventory definition.
+The private network, a tincr mesh of equal peers, is configured on every member through a single inventory definition.
 
 **Secret generation**: Vars system generates machine-specific secrets automatically.
-SSH host keys, zerotier identities, encryption passphrases created by clan vars generate.
+SSH host keys, private network keys and encryption passphrases are created by clan vars generate.
 
 **Secret distribution**: Generated secrets encrypted with age keys and distributed to machines during deployment.
 
@@ -347,15 +347,14 @@ Handling broken nixpkgs packages through overlay composition without system-wide
 
 Deploying multi-machine services through clan inventory.
 
-**Zerotier VPN mesh**:
+**Private network (tincr mesh)**:
 
-1. Define inventory instance in modules/clan/inventory/services/zerotier.nix
-2. Assign controller role to cinnabar
-3. Assign peer roles to all other machines
-4. Deploy clan configuration to all machines
-5. Controller generates zerotier network
-6. Peers join network using generated identities
-7. VPN mesh operational across fleet
+1. Write the service in modules/clan/services/tincr/ and its instance in modules/clan/inventory/services/tincr.nix
+2. The instance takes its peers from the host registry: every enrolled NixOS host and Mac
+3. Generate each peer's key with clan vars generate and commit its public half
+4. Deploy clan configuration to all machines; each gets the public keys of the others
+5. Peers dial the members with public endpoints and find the rest through them
+6. Members reach each other as \<hostname\>.vanixiets.internal
 
 **User account distribution**:
 
@@ -377,7 +376,7 @@ Adding new machines to the fleet.
 3. Create machine module at modules/machines/nixos/\<hostname\>/default.nix
 4. Export to namespace: flake.modules.nixos."machines/nixos/\<hostname\>"
 5. Add its record to flake.fleet.hosts in modules/lib/hosts.nix; modules/clan/machines.nix and modules/clan/inventory/machines.nix generate its clan machine and inventory machine from it
-6. Give the record the inventory tags its services select (peer for zerotier), and add an attachment in modules/lib/host-users.nix for each account on it
+6. Give the record the inventory tags its services select, and add an attachment in modules/lib/host-users.nix for each account on it
 7. Run clan machines install \<hostname\> --target-host root@\<ip\>
 8. Machine joins fleet with full configuration
 
@@ -405,7 +404,7 @@ Integration point: config.flake.modules.\{darwin,nixos\}."machines/\{darwin,nixo
 A host is registered once, as its record in modules/lib/hosts.nix, while import-tree discovers its module.
 
 **Clan services importing modules**: Clan service roles and inventory instances import named modules from the class namespaces.
-The otel-collector service's agent role (modules/clan/services/otel-collector/service.nix) imports flake.modules.nixos.otel-collector-agent, and the zerotier instance (modules/clan/inventory/services/zerotier.nix) adds flake.modules.nixos.zerotier-mss-clamp through its roles' extraModules.
+The otel-collector service's agent role (modules/clan/services/otel-collector/service.nix) imports flake.modules.nixos.otel-collector-agent, and the nix-builders service's builder role (modules/clan/services/nix-builders/flake-module.nix) imports flake.modules.nixos.nix-sandbox-reaper.
 
 Integration point: a clan service's role modules, and flake.clan.inventory.instances.\<service\>.roles.\<role\>.extraModules, import from namespaces.
 
@@ -787,10 +786,10 @@ Planned: nix-unit integration for pure function testing, per-module validation i
 
 ### Darwin clan support
 
-Current limitation: clan zerotier module is NixOS-specific with systemd dependencies.
-Darwin machines use homebrew + activation script workaround (101-line module).
+Current limitation: some of clan's own services, sshd and p2p-ssh-iroh among them, have a NixOS module only.
+On darwin their part is written in this repository, as modules/darwin/ssh-ca-trust.nix is for sshd's certificate authority, or is missing.
 
-Future: Upstream darwin support in clan zerotier module, native clan deployment for darwin machines, unified service patterns across platforms.
+Future: Upstream darwin support in these services, native clan deployment for darwin machines, unified service patterns across platforms.
 
 ### Documentation generation
 

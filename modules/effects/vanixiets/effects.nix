@@ -2,7 +2,7 @@
 #
 # None is enabled. The commits here come from sciexp/orbifold, where the steps
 # that follow a landing belong. What follows describes them as they run when
-# enabled.
+# enabled. The production run of docs is already there, as site-vanixiets.
 #
 # docs is one program in three runs. Its event runs are onEvent effects,
 # which nixbot evaluates from the default branch, so the program comes from

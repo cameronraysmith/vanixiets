@@ -13,11 +13,25 @@
 # name one ref or commit and touch no local branch, HEAD or working copy:
 # origin's main updates origin/main as a plain `git fetch origin main` does,
 # and every other commit is fetched by id without writing a ref or FETCH_HEAD.
-# VANIXIETS_ACTIVATE_BREW and VANIXIETS_ACTIVATE_NIXOS_MARKER override the
-# Homebrew and NixOS marker paths for the package's check.
+# On a Mac that is activated from itself, the activation is recorded for
+# fleet-converge-gate as a hand deploy of a server is: a hold with the commit
+# and the system before it, released after it. The commit is one of the main
+# that the servers' source holds, found by its files, since a repository that
+# holds this one in a folder has other commit ids. What that main does not
+# hold (a changed working copy, an unmerged or unpublished commit) keeps its
+# hold for 24 hours, at the newest commit of that main it contains.
+# VANIXIETS_ACTIVATE_BREW, VANIXIETS_ACTIVATE_NIXOS_MARKER,
+# VANIXIETS_ACTIVATE_APPEND and VANIXIETS_ACTIVATE_RECORD override the paths of
+# Homebrew, the NixOS marker, deploy-record-append and the deploy record for
+# the package's checks.
 
 brew="${VANIXIETS_ACTIVATE_BREW:-/opt/homebrew/bin/brew}"
 nixos_marker="${VANIXIETS_ACTIVATE_NIXOS_MARKER:-/etc/NIXOS}"
+append="${VANIXIETS_ACTIVATE_APPEND:-/run/current-system/sw/bin/deploy-record-append}"
+record="${VANIXIETS_ACTIVATE_RECORD:-/var/log/deploy-record.jsonl}"
+# The session of these holds. A hold of the session `hand` keeps every other
+# deploy away while it stands, which one that outlasts its activation must not.
+session=activate
 # The package sets the floors from modules/lib/secret-rotation/_activation-floor.nix:
 # the oldest commit --rev activates, under each id it has. They are never read
 # from the clone, so an old commit cannot bring an older floor.
@@ -165,9 +179,132 @@ brew_update() {
   fi
 }
 
-activate() {
-  local app="$1" target="$2" repo root directory flake commit where id above=false
+# cleanup: remove the clones, and say so when this run's hold stays behind an
+# activation that did not end.
+clone='' source_clone='' hold='' expires=''
+cleanup() {
+  rm -rf ${clone:+"$clone"} ${source_clone:+"$source_clone"}
+  if [ -n "$hold" ]; then
+    echo "vanixiets-activate: this run ended without releasing hold $hold, which stays until $expires" >&2
+  fi
+}
+trap cleanup EXIT
+
+# records <app> <target> <flags>: whether this run activates the Mac it runs on
+# and that Mac has a deploy record to write.
+records() {
+  local app="$1" target="$2" host flag
   shift 2
+  [ "$app" = darwin ] && [ -x "$append" ] && [ "$(uname -s)" = Darwin ] || return 1
+  host="$(uname -n)"
+  [ "${host%%.*}" = "$target" ] || return 1
+  for flag in "$@"; do
+    case "$flag" in
+      --dry | -n) return 1 ;;
+      --) return 0 ;;
+    esac
+  done
+}
+
+# source_commit <repository> <directory> <commit>: the source's main as
+# "<files> <commit>" lines, and the newest one whose files <commit> of the
+# repository, or the newest of its ancestors that has one, holds in
+# <directory>. Nothing when the source cannot be read. Only commits are
+# fetched, into a repository of their own.
+source_commit() {
+  local url="$VANIXIETS_ACTIVATE_SOURCE"
+  git init -q "$source_clone"
+  if ! git -C "$source_clone" fetch -q --filter=tree:0 --no-tags "$url" refs/heads/main; then
+    echo "vanixiets-activate: could not read main of $url" >&2
+    return 0
+  fi
+  git -C "$source_clone" log --format='%T %H' FETCH_HEAD >"$source_clone/trees"
+  # The commit itself first: the log leaves it out when it did not change the
+  # directory.
+  { echo "$3:$2"; git -C "$1" log --format="%H:$2" "$3" -- "${2:-.}"; } |
+    git -C "$1" cat-file --batch-check='%(objectname)' |
+    awk 'NR == FNR { if (!($1 in at)) at[$1] = $2; next } !found && $1 in at { print at[$1]; found = 1 }' "$source_clone/trees" -
+}
+
+# record_line <line>: append one line to the deploy record as root.
+record_line() {
+  sudo "$append" --file "$record" "$1"
+}
+release_line() {
+  record_line "$(jq -cn --arg host "$1" --arg hold "$2" --arg by "$3" '{$host, kind: "release", release: $hold, $by}')"
+}
+
+# recorded <target> <flake> <repository> <directory> <commit> <changed> <flags>:
+# activate <flake> between the two lines of its hold. <changed> says that the
+# flake holds more than <commit> does.
+recorded() {
+  local host="$1" flake="$2" repo="$3" directory="$4" commit="$5" changed="$6"
+  local base on_main=false closure facts by status=0 after busy id
+  shift 6
+  source_clone="$(mktemp -d)"
+  base="$(source_commit "$repo" "$directory" "$commit")"
+  if [ -n "$base" ] && [ "$changed" = false ] &&
+    [ "$(git -C "$repo" rev-parse "$commit:$directory")" = "$(git -C "$source_clone" log -1 --format=%T "$base")" ]; then
+    on_main=true
+  fi
+  closure="$(nix --accept-flake-config build --no-link --print-out-paths "$flake#darwinConfigurations.$host.config.system.build.toplevel")"
+  facts="$(nix --accept-flake-config eval --json "$flake#lib" --apply "l: { by = l.personOf \"$(id -un)\"; inherit (l.fleetDeployer.requestConfig) cominWait probeTimeout; }")"
+  by="$(jq -r .by <<<"$facts")"
+  hold="$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+  expires="$(date -u -d '+24 hours' +%Y-%m-%dT%H:%M:%S.%3NZ)"
+  # Without a closure the hold attributes nothing: its commit is unknown to the
+  # source.
+  record_line "$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$by" --arg session "$session" \
+    --arg commit "${base:-$commit}" --arg closure "${base:+$closure}" --arg until "$expires" \
+    '{$host, kind: "hold", $hold, $by, $session, $commit} + (if $closure == "" then {} else {$closure} end) + {$until}')"
+  # With the hold written the gate accepts nothing new, so this waits only for
+  # what comin already started and for a rollback watcher.
+  busy="$(comin-idle-wait --sudo --prefix "vanixiets-activate: " "$host" "$(jq -r .cominWait <<<"$facts")" "$(jq -r .probeTimeout <<<"$facts")" bash -c)" || status=$?
+  if [ "$status" = 0 ]; then
+    nix --accept-flake-config run "$flake#darwin" -- "$host" "$flake" "$@" || status=$?
+  else
+    echo "vanixiets-activate: ${busy:-comin-idle-wait exited $status}; $host not activated" >&2
+  fi
+  # What was activated after the hold, then the holds of earlier runs that
+  # still stand and end with this activation.
+  after="$(jq -Rnr --arg own "$hold" --arg session "$session" '
+    [inputs | fromjson? | objects] as $lines
+    | ([$lines | to_entries[] | select(.value.kind == "hold" and .value.hold == $own).key][0]) as $at
+    | ([$lines[$at + 1:][] | select((.kind // "activation") == "activation").closure] | last // ""),
+      ($lines[:$at][] | select(.kind == "hold" and .session == $session) | .hold
+        | select(. as $id | any($lines[]; .kind == "release" and .release == $id) | not))
+  ' "$record")"
+  if [ -z "$(head -n 1 <<<"$after")" ]; then
+    release_line "$host" "$hold" "$by" && hold=
+    return "$status"
+  fi
+  while read -r id; do
+    [ -z "$id" ] || release_line "$host" "$id" "$by"
+  done < <(tail -n +2 <<<"$after")
+  if [ "$on_main" = true ] && [ "$(head -n 1 <<<"$after")" = "$closure" ]; then
+    release_line "$host" "$hold" "$by" && hold=
+    echo "vanixiets-activate: recorded $base, a commit of the servers' main, as what $host runs"
+  else
+    echo "vanixiets-activate: $host runs what the servers' main does not hold, so it takes no release until $expires; activate main to end that earlier, or run: sudo $append '$(jq -cn --arg host "$host" --arg hold "$hold" --arg by "$by" '{$host, kind: "release", release: $hold, $by}')'"
+    hold=
+  fi
+  return "$status"
+}
+
+activate() {
+  local app="$1" target="$2" repo root directory flake commit where id above=false changed=false
+  shift 2
+  if [ -z "$rev" ] && records "$app" "$target" "$@"; then
+    repo="$(git rev-parse --show-toplevel)"
+    root="$(vanixiets-root)"
+    directory="$(git -C "$root" rev-parse --show-prefix)"
+    # Untracked files count for nothing: a flake in a repository does not see
+    # them.
+    [ -z "$(git -C "$root" status --porcelain --untracked-files=no -- .)" ] || changed=true
+    brew_update "$app"
+    recorded "$target" . "$repo" "${directory%/}" "$(git -C "$repo" rev-parse HEAD)" "$changed" "$@"
+    return
+  fi
   if [ -z "$rev" ]; then
     brew_update "$app"
     exec nix --accept-flake-config run ".#$app" -- "$target" . "$@"
@@ -195,13 +332,16 @@ activate() {
     die "$rev resolves to $commit, which is not on main; add --unmerged to activate it anyway"
   fi
   clone="$(mktemp -d)"
-  trap 'rm -rf "$clone"' EXIT
   git clone -q --shared --no-checkout "$repo" "$clone"
   git -C "$clone" checkout -q --detach "$commit"
   echo "vanixiets-activate: $app $target from $rev $commit ($where)"
   brew_update "$app"
   flake="$clone/$directory"
   flake="${flake%/}"
+  if records "$app" "$target" "$@"; then
+    recorded "$target" "$flake" "$repo" "${directory%/}" "$commit" false "$@"
+    return
+  fi
   nix --accept-flake-config run "$flake#$app" -- "$target" "$flake" "$@"
 }
 

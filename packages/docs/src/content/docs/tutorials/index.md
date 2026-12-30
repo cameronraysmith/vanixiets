@@ -67,11 +67,11 @@ Choose based on your target platform:
 
 **[Darwin Deployment](/tutorials/darwin-deployment)**: Complete macOS setup.
 
-Learn the full darwin deployment workflow including zerotier mesh networking.
+Learn the full darwin deployment workflow, and how the machine joins the fleet's private network.
 You'll understand how nix-darwin differs from NixOS and the practical implications.
 
 - **Prerequisites**: Completed Bootstrap, Secrets Setup
-- **Teaches**: nix-darwin, Homebrew integration, zerotier mesh
+- **Teaches**: nix-darwin, Homebrew integration, the private network
 - **Estimated time**: 60-90 minutes
 
 #### For server administrators
@@ -117,8 +117,8 @@ Complete macOS machine deployment.
 
 **What you'll learn:**
 - nix-darwin configuration and activation
-- Homebrew integration for system extensions
-- Zerotier mesh networking setup
+- Homebrew integration for graphical apps
+- How a deployed Mac joins the private network
 - Darwin-specific secrets patterns
 
 **Prerequisites:** Completed Bootstrap and Secrets tutorials, macOS machine

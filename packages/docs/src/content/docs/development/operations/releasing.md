@@ -103,6 +103,8 @@ Only the servers that `just release` names take a release by themselves; a Mac w
 
 - `just host update-ask <host>` brings another Mac to the signed release.
 - `just activate --main`, on the Mac itself and in orbifold's `platform/vanixiets`, runs what is not released yet.
+  The Mac's deploy record then names that commit, so a Mac that follows releases takes no older one.
+  A changed working copy, or a commit that the servers' repository does not have, keeps releases away for 24 hours instead, or until you activate `main`.
 
 Do not activate from the public repository's `main`: robots merge there before anybody has judged a commit.
 

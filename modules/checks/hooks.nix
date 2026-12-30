@@ -142,6 +142,19 @@ in
             "allow just --list host"
             "allow rg -n 'just host repair' packages/docs"
             "allow nix build .#fleet-repair"
+
+            # Remote access is allowed to a fleet host by either of its names,
+            # and through a fleet host only.
+            "allow ssh cinnabar.vanixiets.internal uptime"
+            "allow ssh cinnabar.sciexp.internal uptime"
+            "allow ssh -J root@cinnabar.sciexp.internal cameron@pyrite.vanixiets.internal"
+            "allow scp notes.txt cameron@pyrite.sciexp.internal:"
+            "allow rsync -a notes/ pyrite.sciexp.internal:notes/"
+            "ask ssh host.example.org"
+            "ask ssh cinnabar.sciexp.internal.example.org"
+            "ask ssh -J jump.example.org pyrite.sciexp.internal"
+            "ask scp notes.txt host.example.org:"
+            "ask rsync -a notes/ host.example.org:notes/"
           ];
         in
         pkgs.runCommand "hook-gate-dangerous-commands"

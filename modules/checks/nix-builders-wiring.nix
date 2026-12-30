@@ -2,7 +2,7 @@
 #
 # It guards pairings between machines' configurations that no single machine's
 # evaluation can catch. A dispatcher reaches a builder at the builder's
-# ZeroTier address over grpc://, verifying it against the instance CA and
+# mesh address over grpc://, verifying it against the instance CA and
 # presenting its own certificate; the builder trusts that CA and grants the
 # `trusted` role by certificate CN to every other dispatcher. A builder that
 # names the wrong CA, a CN rule for the wrong machine, or a port opened beyond
@@ -92,7 +92,7 @@
         );
       hosts = machine: sortStrings (map (entry: plain entry.hostName) (buildMachines machine));
 
-      # The URI a dispatcher names for a builder: the builder's ZeroTier
+      # The URI a dispatcher names for a builder: the builder's mesh
       # address and the CA the dispatcher links at the plugin's default
       # client directory, where its certificate and key resolve unnamed.
       clientDir = "/run/nix-grpc-store";
@@ -197,12 +197,12 @@
           accessRules = map (rule: { inherit (rule) cn role; }) daemon.accessRules;
           trusted = builtins.elem "nix-grpc-daemon" (config.nix.settings.extra-trusted-users or [ ]);
           # nix-darwin has no per-interface firewall; darwin binds the
-          # ZeroTier address instead, pinned by `listen`.
+          # mesh address instead, pinned by `listen`.
           meshPort =
             if isDarwin machine then
               null
             else
-              lib.genAttrs (self.lib.meshInterfaces config) (
+              lib.genAttrs self.lib.meshInterfaces (
                 key: builtins.elem 50051 (config.networking.firewall.interfaces.${key}.allowedTCPPorts or [ ])
               );
           globalPort =
@@ -274,11 +274,7 @@
           role = "trusted";
         }) (builtins.filter (dispatcher: dispatcher != machine) dispatchers);
         trusted = true;
-        meshPort =
-          if isDarwin machine then
-            null
-          else
-            lib.genAttrs (self.lib.meshInterfaces (configOf machine)) (_: true);
+        meshPort = if isDarwin machine then null else lib.genAttrs self.lib.meshInterfaces (_: true);
         globalPort = if isDarwin machine then null else false;
         sshBuildAccounts = [ ];
         # A Linux builder honours uid-range exactly when it advertises it.

@@ -24,10 +24,11 @@ Refused, with nothing signed: a commit that was not proposed, one that is not
 on main, one that does not descend from the released main commit, and a key
 that is not in FILE.
 
---main names the commit the caller has worked out main must be at. Nothing is
-released unless main is that commit or an ancestor of it, and what
+--main names the newest commit on main that the caller vouches for. What
 `deploy-proposed` names outside that commit's history is passed by, so a
 commit that someone else wrote to both branches is neither listed nor offered.
+main may be older than that commit or hold more above it, which is not
+offered; a main beside it is refused.
 
 The signature is made by ssh-keygen, which asks for the PIN on the terminal
 and waits for the touch. Without --key the key's handle is read from the
@@ -150,19 +151,19 @@ def choose(asked, proposed):
 
 
 def in_history(expected, proposed):
-    """The commits of proposed in the history of expected, the commit the
-    caller says main must be at; raises Refusal unless main is there too."""
+    """The commits of proposed in the history of expected, the newest commit
+    the caller vouches for; raises Refusal when main lies beside it."""
     if not SHA.match(expected):
         raise Refusal(f"--main {expected!r} is not a full commit id")
     git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", expected, check=False)
     if git("cat-file", "-e", f"{expected}^{{commit}}", check=False).returncode != 0:
-        raise Refusal(f"the repository does not hold {expected[:12]}, which the caller says main must be at; it is perhaps not published yet")
-    if not is_ancestor("refs/heads/main", expected):
-        raise Refusal(f"main is at {out('rev-parse', 'refs/heads/main')[:12]}, which is not in the history of {expected[:12]}, which the caller says main must be at; find out who wrote it")
+        raise Refusal(f"the repository does not hold {expected[:12]}, which the caller vouches for; it is perhaps not published yet")
+    if not is_ancestor("refs/heads/main", expected) and not is_ancestor(expected, "refs/heads/main"):
+        raise Refusal(f"main is at {out('rev-parse', 'refs/heads/main')[:12]}, which lies beside {expected[:12]}, the newest commit the caller vouches for; find out who wrote it")
     history = set(out("rev-list", expected).split())
     found = [main for main in proposed if main in history]
     if len(found) < len(proposed):
-        say(f"WARNING: {commits(len(proposed) - len(found))} on {PROPOSED} outside the history of {expected[:12]}, which the caller says main must be at; passed by. Find out who proposed them.")
+        say(f"WARNING: {commits(len(proposed) - len(found))} on {PROPOSED} outside the history of {expected[:12]}, the newest commit the caller vouches for; passed by. Find out who proposed them.")
     if not found:
         raise Refusal(f"no commit in the history of {expected[:12]} was proposed")
     return found
@@ -290,7 +291,7 @@ def main():
     parser.add_argument("--updates-by", action="append", default=[], metavar="EMAIL", help="author address of a program that merges updates; its commits are listed last")
     parser.add_argument("--server", action="append", required=True, metavar="NAME", help="a server that follows releases")
     parser.add_argument("--key", help="handle file of the steering key; read from the security key when not given")
-    parser.add_argument("--main", metavar="COMMIT", help="the commit the caller has worked out main must be at")
+    parser.add_argument("--main", metavar="COMMIT", help="the newest commit on main that the caller vouches for; nothing outside its history is offered")
     parser.add_argument("commit", nargs="?", help="proposed main commit; the newest when not given")
     args = parser.parse_args()
     key = args.key and os.path.abspath(args.key)

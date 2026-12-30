@@ -20,7 +20,7 @@ in
         # mosh-server binds the first free port in [PORT_RANGE_LOW,
         # PORT_RANGE_HIGH] = [60001, 60999] (src/network/network.h), one port
         # per live session.
-        networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
+        networking.firewall.interfaces = lib.genAttrs meshInterfaces (_: {
           allowedUDPPortRanges = [
             {
               from = 60001;

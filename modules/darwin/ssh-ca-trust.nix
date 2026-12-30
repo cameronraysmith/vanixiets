@@ -6,7 +6,10 @@
 # the sshd service's shared CA generator, declared so that the CA public
 # key's .value can be read (share = true means no regeneration).
 # The mkIf guard allows evaluation before the CA key has been generated.
-{ lib, ... }:
+{ config, ... }:
+let
+  inherit (config.flake.lib) fleet;
+in
 {
   flake.modules.darwin.ssh-ca-trust =
     {
@@ -33,7 +36,7 @@
         lib.mkIf config.vanixiets.secrets.openssh-ca.files."id_ed25519.pub".exists
           {
             certAuthority = true;
-            extraHostNames = [ "*.${config.clan.core.settings.domain}" ];
+            extraHostNames = map (domain: "*.${domain}") fleet.domains;
             publicKey = config.vanixiets.secrets.openssh-ca.files."id_ed25519.pub".value;
           };
     };

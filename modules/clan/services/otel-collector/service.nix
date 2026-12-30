@@ -65,15 +65,11 @@ in
               { lib, pkgs }:
               let
                 isIngress = roles.ingress.machines ? ${machine.name};
-                host = flakeLib.hosts.${machine.name};
-                # The ingress is named on both transports while ZeroTier runs.
                 sans = lib.optionalString isIngress (
-                  lib.concatStringsSep "," [
-                    "IP:${host.zerotier.address}"
-                    "DNS:${machine.name}.zt"
-                    "IP:${host.address}"
-                    "DNS:${host.fqdn}"
-                  ]
+                  lib.concatStringsSep "," (
+                    [ "IP:${flakeLib.hosts.${machine.name}.address}" ]
+                    ++ map (domain: "DNS:${machine.name}.${domain}") flakeLib.fleet.certifiedDomains
+                  )
                 );
                 usage = if isIngress then "serverAuth,clientAuth" else "clientAuth";
               in
@@ -399,7 +395,7 @@ in
                 # otlp/mesh, on the mesh interfaces only. magnetite's
                 # net.ipv6.ip_nonlocal_bind = 1 lets the receiver bind its
                 # address before the mesh daemon holds it.
-                networking.firewall.interfaces = lib.genAttrs (flakeLib.meshInterfaces config) (_: {
+                networking.firewall.interfaces = lib.genAttrs flakeLib.meshInterfaces (_: {
                   allowedTCPPorts = [ 4318 ];
                 });
               };

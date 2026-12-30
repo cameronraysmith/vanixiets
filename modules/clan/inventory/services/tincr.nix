@@ -1,4 +1,4 @@
-# The fleet's tincr mesh, beside ZeroTier until the cutover. Every NixOS and
+# The fleet's private network, a tincr mesh. Every NixOS and
 # darwin member of the registry that is enrolled with clan (its machine key is
 # committed under sops/machines) is a peer. So a reserved name with no machine,
 # such as blackphos, is left out until a machine takes it. Members with public

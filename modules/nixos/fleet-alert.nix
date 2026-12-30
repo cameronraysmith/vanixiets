@@ -1127,11 +1127,15 @@ in
             environment = {
               FLEET_ALERT_CONFIG = "${evaluatorConfig}";
               NTFY_TOKEN_FILE = "%d/alerter-token";
+              # The work files lie in memory: on a disk that builds keep busy,
+              # one write can wait for longer than the whole run may take.
+              TMPDIR = "%t/fleet-alert";
             };
             serviceConfig = hardening // {
               Type = "oneshot";
               ExecStart = lib.getExe evaluator;
               StateDirectory = "fleet-alert";
+              RuntimeDirectory = "fleet-alert";
               # The transition file is root's and group-writable, so the
               # dynamic user appends to it while the collector, like any
               # reader, can read it; a LogsDirectory of a dynamic user would

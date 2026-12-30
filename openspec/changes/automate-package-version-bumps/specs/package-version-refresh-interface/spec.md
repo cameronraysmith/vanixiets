@@ -126,12 +126,12 @@ Each `vendorJson` or `vendorText` source SHALL have a `customDatasources.<name>`
 A `packageRules` entry matching `matchManagers: ["custom.jsonata"]` SHALL fix the branch name, the commit topic, the update window, the limits and the single post-upgrade task of every package update, and SHALL set `automerge` to false.
 
 **In detail**: the rule sets no `ignoreUnstable: false` and no queue label, and leaves every existing rule, including the lazyvim-nix `allowedVersions` rule, unchanged in content and order.
-Later rules set `groupName` to null for the packages that merge by themselves and for those held for approval, `schedule` to `at any time` for both, and `automerge` to true for the first of these.
+Later rules set `groupName` to null for the packages that merge by themselves and for those held for approval, `schedule` to `at any time` for both but for the pins of a commit, and `automerge` to true for the first of these.
 
 #### Scenario: The rule's branch, window and limits are read
 
 - **WHEN** `.github/renovate.json` is parsed and its first `custom.jsonata` rule selected
-- **THEN** it sets `branchTopic` and `commitMessageTopic` to the package name, so that a package proposed alone has the branch `renovate/<p>`; `groupName: "programs a person raises"`, which makes the weekly pull request; `schedule: ["* * * * 6"]`; and `prHourlyLimit: 4` and `prConcurrentLimit: 3`; the file as a whole sets `updateNotScheduled: false` and `timezone: "America/New_York"`; and `checks.renovate-config` passes
+- **THEN** it sets `branchTopic` and `commitMessageTopic` to the package name, so that a package proposed alone has the branch `renovate/<p>`; `groupName: "programs a person raises"`, which makes the weekly pull request; `schedule: ["* * * * 6"]`; and `prHourlyLimit: 4`; the file as a whole sets `prConcurrentLimit: 0`, `updateNotScheduled: false` and `timezone: "America/New_York"`; and `checks.renovate-config` passes
 
 #### Scenario: The rule's task is read
 

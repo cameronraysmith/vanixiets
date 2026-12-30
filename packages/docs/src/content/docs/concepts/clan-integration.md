@@ -41,26 +41,29 @@ flake.clan.machines = {
 The inventory assigns machines to service roles via `flake.clan.inventory.*`:
 
 ```nix
-# modules/clan/inventory/services/zerotier.nix
-flake.clan.inventory.instances.zerotier = {
-  roles.controller.machines."cinnabar" = { };
-  roles.peer.machines = {
-    "electrum" = { };
-    "stibnite" = { };
-    "blackphos" = { };
+# modules/clan/inventory/services/nix-builders.nix (shortened)
+flake.clan.inventory.instances.nix-builders = {
+  roles.builder.machines = {
+    magnetite.settings.systems = [ "x86_64-linux" ];
+    stibnite.settings.systems = [ "aarch64-darwin" ];
+  };
+  roles.dispatcher.machines = {
+    magnetite.settings = { };
+    stibnite.settings = { };
   };
 };
 ```
 
 This pattern coordinates multi-machine services.
-Cinnabar runs as zerotier controller; other machines join as peers.
+Builders take builds, and dispatchers send them; a machine can hold both roles.
+Other instances compute their machines: every enrolled NixOS host and Mac of the host registry is a peer of the private network, a tincr mesh (`modules/clan/inventory/services/tincr.nix`).
 
 ### Vars and generators
 
 Clan generates and manages secrets via the vars system, which encrypts them with sops:
 
 - SSH host keys
-- Zerotier network identities
+- Keys of the private network
 - LUKS/ZFS encryption passphrases
 - Service-specific credentials
 - User secrets
@@ -166,13 +169,13 @@ The [Secrets Management Guide](/guides/secrets-management) gives the procedures;
 **Clan vars (machine and generated secrets)**
 
 - **Generated** by clan vars generators (`clan vars generate <machine>`)
-- **Examples**: SSH host keys, zerotier identities, service credentials, certificates
+- **Examples**: SSH host keys, keys of the private network, service credentials, certificates
 - **Storage**: `vars/per-machine/<machine>/` and `vars/shared/`, encrypted to each machine's age key, the root keys and the recovery key
 - **Machine keys**: public in `sops/machines/<machine>/key.json`; private in `sops/secrets/<machine>-age.key/secret`, encrypted to the root keys and the recovery key alone
 - **On the host**: sops-nix reads the machine key from `/var/lib/sops-nix/key.txt`, which only `clan machines update`, `clan machines install` and `clan vars upload <machine>` write
 
 ```
-vars/per-machine/cinnabar/zerotier/…
+vars/per-machine/cinnabar/tincr-vanixiets/…
 vars/per-machine/stibnite/nix-grpc-cert/…
 ```
 
@@ -218,7 +221,7 @@ Home-manager modules defined using deferred module composition, deployed via cla
 Clan vars (machine secrets)          Legacy sops tree (user secrets)
 ───────────────────────────          ───────────────────────────────
 SSH host keys                        Home-manager API tokens, credentials
-Zerotier identities                  Signing keys
+Private network keys                 Signing keys
 Service credentials, certificates    Operator credentials (shared.yaml)
 Machine keys (sops/machines)         NixOS bridge keys (secrets/bridge)
 ```
@@ -240,7 +243,7 @@ Current machines managed by clan:
 | blackphos | Darwin laptop, reserved name with no machine | aarch64-darwin | Template for the next MacBook | none until a machine takes the name |
 | rosegold | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |
 | argentum | Darwin laptop | aarch64-darwin | Workstation | `just activate` (machine key via `clan vars upload`) |
-| cinnabar | NixOS VPS | x86_64-linux | Zerotier controller | `clan machines update` |
+| cinnabar | NixOS VPS | x86_64-linux | Server, name server of the private network | `clan machines update` |
 | electrum | NixOS VPS | x86_64-linux | Server | `clan machines update` |
 | galena | NixOS GCP | x86_64-linux | CPU compute | `clan machines update` |
 | scheelite | NixOS GCP | x86_64-linux | GPU compute | `clan machines update` |

@@ -1,18 +1,18 @@
 ---
 title: Break-glass recovery
-description: "Reaching or recovering each fleet host when the overlay network fails: the VPSes over their public addresses, pyrite over iroh, the Macs by the person at the machine booting the previous nix-darwin generation, and pixel11 by the operator at the phone."
+description: "Reaching or recovering each fleet host when the overlay network fails: the VPSes over their public addresses, pyrite in the home network or over iroh, the Macs by the person at the machine booting the previous nix-darwin generation, and pixel11 by the operator at the phone."
 ---
 
 This runbook is for the moment the overlay network (the mesh) is down for a host, or a deploy has broken it there.
-Every host the operator administers remotely has one recovery path that does not depend on the mesh, chosen per host class in the `migrate-mesh-to-tincr` design (D4).
+Every host the operator administers remotely has a recovery path that does not depend on the mesh, chosen per host class in the `migrate-mesh-to-tincr` design (D4).
 
 | Host class | Hosts | Recovery path |
 |---|---|---|
 | VPS with a public address | cinnabar, magnetite (and galena, scheelite when provisioned) | SSH on the public address, the provider console, clan `emergency-access` for boot failures |
-| NixOS behind an address-translating router | pyrite | SSH over iroh from stibnite (see "pyrite over iroh") |
+| NixOS behind an address-translating router | pyrite | at home, its address in the home network (see "pyrite in the home network"); away from home, SSH over iroh from stibnite (see "pyrite over iroh") |
 | darwin laptops of other people | argentum, rosegold | the person at the machine boots the previous nix-darwin generation (see "Macs: the person at the machine") |
 | darwin, the operator's own | stibnite | the operator at the machine, with the same steps |
-| Android phone | pixel11 | the operator at the phone: complete tincapp's `hosts/`, or reconnect the ZeroTier app while ZeroTier runs (see "pixel11") |
+| Android phone | pixel11 | the operator at the phone: complete tincapp's `hosts/` (see "pixel11") |
 
 blackphos is a reserved name in the nix-darwin laptop class with no machine and no person behind it, so it has no recovery path until a machine takes the name.
 
@@ -66,11 +66,18 @@ gh api repos/sciexp/vanixiets/rulesets/28801603 --jq .bypass_actors
 
 The first lists only `DeployKey` and the second nothing; any other actor is the gitea-mq App re-added, to remove with an update that keeps every other field of the ruleset.
 
-## pyrite over ZeroTier
+## pyrite in the home network
 
-With the mesh down and ZeroTier up, `just host repair pyrite <commit>` works as for a VPS.
+With the mesh down, a machine in the same network as pyrite reaches it at the address the home router gave it:
+
+```bash
+just host repair pyrite <commit> --address <address>
+```
+
+Read the address on the router or on pyrite each time, because it can change.
+The registry has no address for pyrite outside the mesh, so without `--address` the command refuses.
 Run it in Terminal.app or another program that macOS lets into the local network.
-The first connection after a while can take over 10 seconds; run the command again when it says `unreachable`.
+Away from home, use iroh.
 
 ## pyrite over iroh
 
@@ -171,5 +178,4 @@ Android's resolver asks for AAAA records only if a socket to `2000::` gets a sou
 Without the route, Java apps such as ntfy therefore cannot resolve mesh names on an IPv4-only network.
 The route can go once the mesh has IPv4 addresses or the phones move to headscale.
 
-Android runs one VPN at a time, and connecting tincapp disconnects the ZeroTier app.
-While ZeroTier still runs, reconnecting the ZeroTier app restores the phone's `.zt` names and drops the mesh.
+Android runs one VPN at a time, so connecting another VPN app drops the mesh.

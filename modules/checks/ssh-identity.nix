@@ -26,10 +26,12 @@ let
     else
       null;
 
-  # Every fleet host is offered the login key alone.
+  # Every fleet host is offered the login key alone, by each of its names.
   pinsHold =
     home:
-    pinnedKeys home "*.${config.flake.lib.fleet.domain}" == [ loginKey ] ++ previousLoginKey
+    lib.all (
+      domain: pinnedKeys home "*.${domain}" == [ loginKey ] ++ previousLoginKey
+    ) config.flake.lib.fleet.domains
     && pinnedKeys home "github.com" == [ githubAuthKey ];
 
   # Both laptops' ssh clients are 9.9 or later, so the gate in
@@ -72,8 +74,8 @@ in
           assertion = pinsHold home;
         }
         {
-          # Nix's OpenSSH uses BSD sockets, which cannot route to ZeroTier's
-          # feth interfaces; Apple's uses Network.framework.
+          # macOS Local Network privacy refuses a Nix-built ssh an address in
+          # the local network, never Apple's.
           message = "stibnite: ssh resolves to Apple's /usr/bin/ssh, not a Nix OpenSSH";
           # programs.ssh.package, when set, lands in home.packages.
           assertion = openssh home.home.packages == [ ] && openssh config.environment.systemPackages == [ ];

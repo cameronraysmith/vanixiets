@@ -65,20 +65,6 @@ in
         target_tags = [ "terraform-managed" ];
       };
 
-      # Firewall rule: Allow ZeroTier (udp/9993) for mesh networking
-      resource.google_compute_firewall.allow_zerotier = {
-        name = "allow-zerotier-terraform";
-        network = "default";
-        allow = [
-          {
-            protocol = "udp";
-            ports = [ "9993" ];
-          }
-        ];
-        source_ranges = [ "0.0.0.0/0" ];
-        target_tags = [ "terraform-managed" ];
-      };
-
       # Firewall rule: Allow tincr (tcp and udp, flake.lib.mesh.port) for the
       # tincr mesh, once there is a machine that joins it
       resource.google_compute_firewall.allow_tincr = lib.mkIf (enabledMachines != { }) {

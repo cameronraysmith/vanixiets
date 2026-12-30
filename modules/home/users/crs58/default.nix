@@ -94,8 +94,7 @@ let
           version = 1;
 
           # magnetite's omnigraph-server behind cinnabar's Caddy, reached by
-          # its tincr mesh name because Nix-built clients on the Macs cannot
-          # reach ZeroTier names. The Caddy internal CA is appended here so
+          # its mesh name. The Caddy internal CA is appended here so
           # the CLI trusts it on hosts that carry no OS trust entry for it.
           # The token is the person's own actor's, read from its delivered
           # file where the host has one, and otherwise from the OS secure

@@ -148,7 +148,7 @@ in
             proxy_pass http://localhost:3002;
           '';
         }
-        # Prometheus endpoint: loopback and ZeroTier mesh only
+        # Prometheus endpoint: loopback and mesh only
         // flakeLib.nginxMetricsLocation config.services.nginx.virtualHosts."git.scientistexperience.net";
       };
 

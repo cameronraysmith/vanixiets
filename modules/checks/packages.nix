@@ -87,6 +87,7 @@
               measured = false;
             };
             package-clan-cli.class = "small";
+            package-chosen-build.class = "small";
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "small";
@@ -136,6 +137,7 @@
               class = "medium";
               measured = false;
             };
+            package-gh-queue-open-prs.class = "small";
             package-ghq-shared.class = "small";
             package-ghq-sync.class = "small";
             package-git-xet.class = "small";
@@ -358,6 +360,7 @@
               measured = false;
             };
             package-clan-cli.class = "small";
+            package-chosen-build.class = "small";
             package-clan-update-ask.class = "small";
             package-claude-cloud-session.class = "small";
             package-claude-code.class = "medium";
@@ -394,6 +397,7 @@
             package-fleet-deploy-request.class = "small";
             package-fleet-deploy-watch.class = "small";
             package-fleet-repair.class = "small";
+            package-gh-queue-open-prs.class = "small";
             package-ghq-shared.class = "small";
             package-ghq-sync.class = "small";
             package-git-xet.class = "medium";

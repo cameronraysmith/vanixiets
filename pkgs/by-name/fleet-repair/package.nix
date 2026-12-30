@@ -22,7 +22,7 @@ symlinkJoin {
   paths = [ unwrapped ];
   nativeBuildInputs = [ makeWrapper ];
   # ssh is the host's own: macOS Local Network privacy can refuse a
-  # Nix-built one the ZeroTier interface, but never /usr/bin/ssh.
+  # Nix-built one an address in the local network, but never /usr/bin/ssh.
   postBuild = ''
     wrapProgram $out/bin/fleet-repair \
       --prefix PYTHONPATH : ${fleet-deploy-request.modules} \

@@ -8,7 +8,7 @@
 #   - Static keys: the Termux phone
 { config, lib, ... }:
 let
-  inherit (config.flake.lib) hosts hostKeys;
+  inherit (config.flake.lib) fleet hosts hostKeys;
 
   # Shared known_hosts configuration for all SSH clients
   # Any machine (NixOS or darwin) might connect to any infrastructure host
@@ -17,7 +17,7 @@ let
     lib.mapAttrs' (
       name: publicKey:
       lib.nameValuePair name {
-        hostNames = [ hosts.${name}.fqdn ];
+        hostNames = fleet.namesOf name;
         inherit publicKey;
       }
     ) hostKeys
@@ -27,12 +27,9 @@ let
       # ====================
 
       pixel7 = {
-        hostNames = [
-          # Termux's port. ssh checks the phone's key under the address its
-          # block dials (modules/home/core/ssh.nix sets no HostKeyAlias for it).
-          "[${hosts.pixel7.fqdn}]:8022"
-          "[${hosts.pixel7.address}]:8022"
-        ];
+        # Termux's port. ssh checks the phone's key under the address its
+        # block dials (modules/home/core/ssh.nix sets no HostKeyAlias for it).
+        hostNames = map (name: "[${name}]:8022") (fleet.namesOf "pixel7" ++ [ hosts.pixel7.address ]);
         # Static key from Termux openssh
         # Verified 2025-12-29
         publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBRGpKclkLskRxF+Iu4DTVkkLnAk5cBipL0dDtrvROwJ";

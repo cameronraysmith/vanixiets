@@ -225,10 +225,10 @@ in
           requireAllGraphs = true;
           # Clients reach /mcp through cinnabar's omnigraph TLS front, and the
           # server refuses an MCP request whose Host it does not list.
-          extraFlags = [
+          extraFlags = lib.concatMap (name: [
             "--mcp-allowed-host"
-            "omnigraph.${fleet.domain}"
-          ];
+            name
+          ]) (fleet.namesOf "omnigraph");
 
           # omnigraph-server stops itself when two thirds of its cluster lock's
           # lease pass without an acknowledged heartbeat to R2, and requests to

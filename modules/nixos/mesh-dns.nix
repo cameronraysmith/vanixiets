@@ -6,10 +6,10 @@
 # is up. Port 53 is opened on flake.lib.meshInterfaces only.
 #
 # Under flake.lib.fleet.siteDomain it forwards nothing: every name there without
-# a record of its own gets the address of flake.lib.fleet.siteHost. A record
-# under that domain wins, because dnsmasq takes the longest domain that
-# matches. Once machines have names there, a mistyped one leads to that host
-# instead of failing; look at the wildcard again then.
+# a record of its own gets the address of flake.lib.fleet.siteHost. The records
+# of the members and services under that domain win, because dnsmasq takes the
+# longest domain that matches. A mistyped machine name there leads to that host
+# instead of failing.
 # checks.x86_64-linux.mesh-dns-sites asks a dnsmasq with these settings.
 #
 # bind-dynamic lets dnsmasq bind the mesh address once the tincr interface
@@ -65,7 +65,7 @@ let
         };
       };
 
-      networking.firewall.interfaces = lib.genAttrs (meshInterfaces config) (_: {
+      networking.firewall.interfaces = lib.genAttrs meshInterfaces (_: {
         allowedTCPPorts = [ 53 ];
         allowedUDPPorts = [ 53 ];
       });

@@ -24,6 +24,7 @@
         atomic = [ "help" ];
         carly-memory-sync = [ "integration" ];
         carly-sessions-copy = [ "integration" ];
+        chosen-build = [ "cases" ];
         comment-gate = [ "self-test" ];
         prose-gate = [ "self-test" ];
         deploy-request-record = [ "unit" ];
@@ -33,6 +34,7 @@
         ];
         fleet-records = [ "unit" ];
         fleet-records-run = [ "unit" ];
+        gh-queue-open-prs = [ "cases" ];
         ghq-shared = [
           "acl"
           "handler"
@@ -151,6 +153,10 @@
               class = "medium";
               measured = false;
             };
+            package-chosen-build-test-cases = {
+              class = "medium";
+              measured = false;
+            };
             package-comment-gate-test-self-test.class = "small";
             package-deploy-request-record-test-unit = {
               class = "medium";
@@ -166,6 +172,7 @@
               class = "medium";
               measured = false;
             };
+            package-gh-queue-open-prs-test-cases.class = "small";
             package-ghq-shared-test-acl.class = "small";
             package-ghq-shared-test-handler.class = "small";
             # The cases of an update a shallow boundary blocks.
@@ -263,9 +270,14 @@
               class = "medium";
               measured = false;
             };
+            package-chosen-build-test-cases = {
+              class = "medium";
+              measured = false;
+            };
             package-comment-gate-test-self-test.class = "medium";
             package-find-reference-pdf-test-matching.class = "small";
             package-find-reference-pdf-test-skill.class = "small";
+            package-gh-queue-open-prs-test-cases.class = "small";
             package-ghq-shared-test-acl.class = "medium";
             package-ghq-shared-test-handler.class = "medium";
             # The cases of an update a shallow boundary blocks.

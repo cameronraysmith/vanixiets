@@ -55,7 +55,7 @@ let
     '';
 
   # Sets the variable the guard reads. tincr only:
-  # flake.lib.nginxMetricsLocation also admits loopback and ZeroTier, on
+  # flake.lib.nginxMetricsLocation also admits loopback, on
   # purpose, because it guards scrapes.
   outsideMesh = ''
     geo $realip_remote_addr $vanixiets_outside_mesh {

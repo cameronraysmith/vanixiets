@@ -208,7 +208,7 @@ services.openssh.hostKeys = [{
 - Multiple hosts in clan inventory with appropriate tags
 - Service module available (clan built-in or custom)
 - Understanding of clan service instances and roles
-- Network connectivity between hosts (zerotier or direct)
+- Network connectivity between hosts (the private network or direct)
 
 **Main flow**:
 1. Administrator defines service instance in `inventory.instances.<name>`
@@ -240,20 +240,19 @@ services.openssh.hostKeys = [{
 - [Context: Domain model](../context/domain-model/) - Clan service instances
 - [Context: Goals](../context/goals-and-objectives/) - G-U02: Multi-host coordination
 - clan-core/docs/site/guides/inventory/ - Service instance patterns
-- Migration plan: Zerotier example
 
 **Example**:
 ```nix
-# modules/flake-parts/clan.nix
-inventory.instances.zerotier-local = {
-  module = { name = "zerotier"; input = "clan-core"; };
-  # VPS is controller (always-on)
-  roles.controller.machines.cinnabar = {};
-  # All workstations are peers
-  roles.peer.tags."workstation" = {};
+# modules/clan/inventory/services/sshd.nix (shortened)
+flake.clan.inventory.instances.sshd = {
+  module = { name = "sshd"; input = "clan-core"; };
+  # Every NixOS machine serves SSH with a host certificate
+  roles.server.tags."nixos" = { };
+  # and trusts the authority that signs these certificates
+  roles.client.tags."nixos" = { };
 };
 
-# Machines tagged with "workstation" automatically become zerotier peers
+# Machines tagged with "nixos" automatically take both roles
 inventory.machines = {
   cinnabar = {
     tags = [ "nixos" "vps" "hetzner" ];
@@ -338,65 +337,67 @@ inventory.machines = {
 **Actor**: System Administrator (crs58)
 
 **Preconditions**:
-- VPS infrastructure deployed (cinnabar as permanent controller, electrum/galena/scheelite as optional peers)
-- Clan zerotier service module available
+- VPS infrastructure deployed (cinnabar and magnetite with public addresses, electrum/galena/scheelite as optional peers)
+- The tincr clan service of this repository available
 - All hosts have clan vars generated
-- Network configuration understood (controller vs peer roles)
+- Network configuration understood (peers, devices, members with public endpoints)
 
 **Main flow**:
-1. Administrator provisions VPS infrastructure via terranix (Hetzner for cinnabar, optional Hetzner/GCP for others)
-2. Administrator defines zerotier service instance in clan inventory
-3. System registers cinnabar as controller role (always-on VPS)
-4. Administrator assigns NixOS hosts as peer role via the tag `peer`
-5. System generates zerotier credentials and network configuration
-6. Administrator deploys configuration to controller: `clan machines update cinnabar`
-7. System activates zerotier controller on cinnabar, creates network
-8. Administrator deploys configuration to the NixOS peers, and each joins the network
-9. Administrator joins each Mac by hand with `sudo zerotier-cli join <network-id>`, records its ZeroTier address and member ID in `modules/lib/hosts.nix`, and deploys cinnabar again, which admits the Mac as an external member
-10. Peers authenticate with controller, establish encrypted tunnels
-11. System assigns private IP addresses to each peer in overlay network
-12. Administrator tests connectivity: `ping <peer-zerotier-ip>` from any host
+1. Administrator provisions VPS infrastructure via terranix (Hetzner for cinnabar and magnetite, optional Hetzner/GCP for others)
+2. Administrator defines the tincr service instance in clan inventory
+3. System takes every enrolled NixOS host and Mac of the host registry as a peer
+4. System derives each member's private address from its name
+5. Administrator generates each member's key with `clan vars generate <hostname>` and commits it
+6. Administrator deploys the members with public addresses first: `clan machines update cinnabar`, then magnetite
+7. System starts the tincr daemon and the name service on both
+8. Administrator deploys configuration to the other NixOS peers
+9. Administrator activates each Mac with `just activate`
+10. Peers authenticate each other by the keys in the repository, establish encrypted tunnels
+11. Peers behind address-translating routers find each other through the members with public addresses
+12. Administrator tests connectivity: `ping <hostname>.vanixiets.internal` from any NixOS host, `ping6` from a Mac
 13. Overlay network operational with encrypted communication between all hosts
 
 **Alternate flows**:
 - **A1**: If peer fails to connect, administrator checks firewall rules and network accessibility
-- **A2**: If controller unavailable, peers cache credentials and reconnect when available
-- **A3**: If network ID conflicts, administrator generates new network via controller
-- **A4**: If authentication fails, administrator regenerates zerotier vars and redeploys
+- **A2**: If one name server is unavailable, the other answers, and NixOS hosts and Macs also hold the names in `/etc/hosts`
+- **A3**: If two members derive the same address, evaluation fails naming both
+- **A4**: If a peer is refused, administrator deploys both ends from a commit that has both keys
 
 **Postconditions**:
-- Zerotier controller operational on cinnabar VPS
-- All darwin hosts (stibnite, rosegold, argentum) connected as external members; blackphos is a reserved name with no machine and no ZeroTier membership
+- Members with public addresses operational on cinnabar and magnetite
+- All darwin hosts (stibnite, rosegold, argentum) connected as peers; blackphos is a reserved name with no machine and no membership
 - Optional VPS peers (electrum, galena, scheelite) connected when active
-- Private overlay network established (e.g., 10.147.17.0/24)
+- Private overlay network established (an IPv6 prefix of its own)
 - Encrypted communication between all hosts
 - Network survives host reboots and network changes
-- Hosts reachable via stable zerotier IPs
+- Hosts reachable by stable names and private addresses
 
 **References**:
 - [Context: Goals](../context/goals-and-objectives/) - G-U06: Secure overlay networking
-- [Context: Domain model](../context/domain-model/) - Zerotier overlay networking
-- clan-core/clanServices/zerotier/ - Zerotier service module
+- [Context: Domain model](../context/domain-model/) - Private network (tincr)
+- modules/clan/services/tincr/README.md - The tincr service
 - Migration plan: Phase 1 VPS deployment
 
 **Example**:
 ```nix
-# modules/clan/inventory/services/zerotier.nix (shortened)
-flake.clan.inventory.instances.zerotier = {
-  module = { name = "zerotier"; input = "clan-core"; };
-  # cinnabar is the one host tagged `controller` (VPS, always-on)
-  roles.controller.tags.controller = { };
-  # The addresses of the Macs and phones, read from modules/lib/hosts.nix
-  roles.controller.settings.allowedIps = [ /* ... */ ];
-  # NixOS hosts only
-  roles.peer.tags."peer" = { };
+# modules/clan/inventory/services/tincr.nix (shortened)
+flake.clan.inventory.instances.vanixiets = {
+  module = { name = "tincr"; input = "self"; };
+  # Every enrolled NixOS host and Mac, with the settings of its registry record
+  roles.peer.machines = lib.mapAttrs (_: host: {
+    settings = {
+      inherit (host) endpoints;
+      crypto = host.meshCrypto;
+    };
+  }) peers;
+  # Phones, each with the public key its app generated
+  roles.peer.settings.devices = { /* ... */ };
 };
 
 # Automatically generates:
-# - Network ID
-# - Controller credentials
-# - Peer authentication tokens
-# - Network member authorization
+# - Each peer's key pair
+# - Each member's private address
+# - The host files by which the members know each other
 ```
 
 ### UC-007: Migrate host to deferred module composition + clan architecture
@@ -428,7 +429,7 @@ flake.clan.inventory.instances.zerotier = {
 12. Administrator deploys new configuration: `darwin-rebuild switch --flake .#<hostname>`
 13. System activates deferred module composition + clan configuration, deploys secrets
 14. Administrator validates functionality: development tools, services, networking
-15. Administrator connects to zerotier network: verifies overlay network connectivity
+15. Administrator verifies overlay network connectivity
 16. Administrator monitors stability for 1-2 weeks before next host migration
 17. Host successfully migrated to deferred module composition + clan architecture
 
@@ -437,7 +438,7 @@ flake.clan.inventory.instances.zerotier = {
 - **A2**: If activation fails, administrator reviews activation logs, fixes configuration, retries or rolls back
 - **A3**: If functionality regresses, administrator rolls back immediately: `sudo /nix/var/nix/profiles/system-<previous>-link/activate`
 - **A4**: If critical workflow broken, administrator reverts via git: `git checkout main && darwin-rebuild switch`
-- **A5**: If zerotier connection fails, administrator troubleshoots network, regenerates vars, redeploys
+- **A5**: If the overlay network does not connect, administrator troubleshoots network, regenerates vars, redeploys
 - **A6**: If home-manager configuration conflicts with clan, administrator resolves via module system priorities
 - **A7**: If stability issues emerge, administrator keeps host on nixos-unified, investigates root cause before retrying
 
@@ -445,7 +446,7 @@ flake.clan.inventory.instances.zerotier = {
 - Host operational on deferred module composition + clan architecture
 - All functionality from nixos-unified preserved
 - Clan vars deployed and functional
-- Zerotier network connectivity established
+- Overlay network connectivity established
 - Host stable and ready for daily use
 - nixos-unified configuration preserved for rollback
 - Migration documented with any issues encountered
@@ -515,12 +516,12 @@ UC-005 (Handle broken packages)
 
 UC-006 (Overlay network)
     ├─→ UC-001 (Bootstrap) - VPS must be bootstrapped first
-    └─→ UC-004 (Multi-host services) - Zerotier is a multi-host service
+    └─→ UC-004 (Multi-host services) - The overlay network is a multi-host service
 
 UC-007 (Migration)
     ├─→ UC-001 (Bootstrap) - Uses bootstrap patterns
     ├─→ UC-003 (Secrets) - Migrates to clan vars
-    └─→ UC-006 (Overlay network) - Connects to zerotier after migration
+    └─→ UC-006 (Overlay network) - Connects to the overlay network after migration
 ```
 
 ## Actor catalog
@@ -540,7 +541,7 @@ UC-007 (Migration)
 - Understanding of deferred module composition
 - Familiarity with clan architecture
 - System administration (darwin and NixOS)
-- Network configuration (zerotier, SSH)
+- Network configuration (tincr, SSH)
 - Git version control
 
 **Tools used**:
@@ -600,8 +601,8 @@ In this project, System Administrator and Developer/Maintainer are the same pers
 1. Define or update service instance in clan inventory
 2. Generate vars for all hosts: `clan vars generate <hostname>` for each
 3. Build configurations: `just nix verify`
-4. Deploy to controller first: `clan machines update cinnabar`
-5. Deploy to peers: `clan machines update <hostname>` for each
+4. Deploy first to the hosts the others depend on, for example `clan machines update cinnabar`
+5. Deploy to the other hosts: `clan machines update <hostname>` for each
 6. Verify service coordination: test inter-host communication
 7. Monitor stability across all hosts
 

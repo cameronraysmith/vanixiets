@@ -1,0 +1,497 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "totum",
+    "project": "fleet"
+  },
+  "spec": {
+    "display": {
+      "name": "totum",
+      "description": "Whether totum works right now, and whether a new build made it worse."
+    },
+    "duration": "6h",
+    "refreshInterval": "1m",
+    "variables": [
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "name": "environment",
+          "display": {
+            "name": "Environment"
+          },
+          "allowMultiple": false,
+          "allowAllValue": false,
+          "defaultValue": "staging",
+          "plugin": {
+            "kind": "PrometheusLabelValuesVariable",
+            "spec": {
+              "datasource": {
+                "kind": "PrometheusDatasource",
+                "name": "greptimedb-promql"
+              },
+              "labelName": "deployment_environment_name",
+              "matchers": [
+                "http_server_request_duration_seconds_count{__schema__=\"app\",service_name=\"totum\"}"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "panels": {
+      "tile-sign": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Time since last sign of life",
+            "description": "totum reports every minute, also when nobody visits. After 3 minutes without a report it is stopped, or its reports are not getting through."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "seconds",
+                "decimalPlaces": 0
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#2a9152",
+                "steps": [
+                  {
+                    "value": 180,
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "none in 7 days",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", coalesce(($__to - CAST(max(c.\"greptime_timestamp\") AS BIGINT)) / 1000.0, -1.0) AS \"value\"\nFROM \"app\".\"http_server_request_duration_seconds_count\" AS c\nWHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n  AND c.\"greptime_timestamp\" > to_timestamp_millis($__to - 604800000) AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to)"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "tile-requests": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Requests in the last 15 minutes",
+            "description": "All answers, without health checks."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#4a7fd6",
+                "steps": []
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "no reports",
+                      "color": "#7d8590"
+                    }
+                  }
+                },
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "0",
+                    "result": {
+                      "value": "no visitors",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\",\n       CASE WHEN max(d.\"greptime_timestamp\") IS NULL OR ($__to - CAST(max(d.\"greptime_timestamp\") AS BIGINT)) / 1000.0 > 180 THEN -1.0\n            ELSE sum(CASE WHEN d.\"http_route\" NOT LIKE '/health%' THEN d.\"grown\" ELSE 0.0 END) END AS \"value\"\nFROM (SELECT s.\"greptime_timestamp\", s.\"since\", s.\"service_version\", s.\"http_route\", s.\"http_response_status_code\",\n             CASE WHEN s.\"greptime_timestamp\" <= to_timestamp_millis($__to - 900000) THEN 0.0\n                  WHEN s.\"before\" IS NULL OR s.\"report\" - s.\"report_before\" > 1\n                    OR max(CASE WHEN s.\"total\" < s.\"before\" THEN 1 ELSE 0 END) OVER (PARTITION BY s.\"service_instance_id\", s.\"report\") = 1\n                  THEN s.\"total\" ELSE s.\"total\" - s.\"before\" END AS \"grown\"\n      FROM (SELECT n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\", n.\"greptime_timestamp\", n.\"since\", n.\"total\", n.\"report\",\n                   lag(n.\"total\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"before\",\n                   lag(n.\"report\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"report_before\"\n            FROM (SELECT u.\"service_instance_id\", u.\"service_version\", u.\"http_request_method\", u.\"http_route\", u.\"http_response_status_code\", u.\"greptime_timestamp\", u.\"since\", u.\"total\",\n                         dense_rank() OVER (PARTITION BY u.\"service_instance_id\" ORDER BY u.\"greptime_timestamp\") AS \"report\"\n                  FROM (SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", c.\"greptime_timestamp\", c.\"greptime_timestamp\" AS \"since\", c.\"greptime_value\" AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" > to_timestamp_millis($__to - 900000) AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to)\n                        UNION ALL\n                        SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", max(c.\"greptime_timestamp\") AS \"greptime_timestamp\", min(c.\"greptime_timestamp\") AS \"since\",\n                               last_value(c.\"greptime_value\" ORDER BY c.\"greptime_timestamp\") AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to - 900000)\n                        GROUP BY c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\") AS u) AS n) AS s) AS d\nWHERE d.\"greptime_timestamp\" > to_timestamp_millis($__to - 900000)"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "tile-errors": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Error rate in the last 15 minutes",
+            "description": "Answers with a 5xx status, of all answers without health checks. A 4xx status is not an error of totum and is not counted. Red from 2%."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last",
+              "format": {
+                "unit": "percent-decimal",
+                "decimalPlaces": 1
+              },
+              "colorMode": "value",
+              "legendMode": "off",
+              "valueFontSize": 40,
+              "thresholds": {
+                "defaultColor": "#2a9152",
+                "steps": [
+                  {
+                    "value": 0.02,
+                    "color": "#d64545"
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-1",
+                    "result": {
+                      "value": "no reports",
+                      "color": "#7d8590"
+                    }
+                  }
+                },
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "-2",
+                    "result": {
+                      "value": "no visitors",
+                      "color": "#7d8590"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\",\n       CASE WHEN max(d.\"greptime_timestamp\") IS NULL OR ($__to - CAST(max(d.\"greptime_timestamp\") AS BIGINT)) / 1000.0 > 180 THEN -1.0\n            WHEN sum(CASE WHEN d.\"http_route\" NOT LIKE '/health%' THEN d.\"grown\" ELSE 0.0 END) = 0 THEN -2.0\n            ELSE sum(CASE WHEN d.\"http_route\" NOT LIKE '/health%' AND d.\"http_response_status_code\" LIKE '5%' THEN d.\"grown\" ELSE 0.0 END) / sum(CASE WHEN d.\"http_route\" NOT LIKE '/health%' THEN d.\"grown\" ELSE 0.0 END) END AS \"value\"\nFROM (SELECT s.\"greptime_timestamp\", s.\"since\", s.\"service_version\", s.\"http_route\", s.\"http_response_status_code\",\n             CASE WHEN s.\"greptime_timestamp\" <= to_timestamp_millis($__to - 900000) THEN 0.0\n                  WHEN s.\"before\" IS NULL OR s.\"report\" - s.\"report_before\" > 1\n                    OR max(CASE WHEN s.\"total\" < s.\"before\" THEN 1 ELSE 0 END) OVER (PARTITION BY s.\"service_instance_id\", s.\"report\") = 1\n                  THEN s.\"total\" ELSE s.\"total\" - s.\"before\" END AS \"grown\"\n      FROM (SELECT n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\", n.\"greptime_timestamp\", n.\"since\", n.\"total\", n.\"report\",\n                   lag(n.\"total\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"before\",\n                   lag(n.\"report\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"report_before\"\n            FROM (SELECT u.\"service_instance_id\", u.\"service_version\", u.\"http_request_method\", u.\"http_route\", u.\"http_response_status_code\", u.\"greptime_timestamp\", u.\"since\", u.\"total\",\n                         dense_rank() OVER (PARTITION BY u.\"service_instance_id\" ORDER BY u.\"greptime_timestamp\") AS \"report\"\n                  FROM (SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", c.\"greptime_timestamp\", c.\"greptime_timestamp\" AS \"since\", c.\"greptime_value\" AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" > to_timestamp_millis($__to - 900000) AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to)\n                        UNION ALL\n                        SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", max(c.\"greptime_timestamp\") AS \"greptime_timestamp\", min(c.\"greptime_timestamp\") AS \"since\",\n                               last_value(c.\"greptime_value\" ORDER BY c.\"greptime_timestamp\") AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to - 900000)\n                        GROUP BY c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\") AS u) AS n) AS s) AS d\nWHERE d.\"greptime_timestamp\" > to_timestamp_millis($__to - 900000)"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "answers": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Requests by result",
+            "description": "Every 5 minutes, without health checks. A line at 0 means that nobody visited, a gap that no report arrived. Refused: the page does not exist, or the visitor may not see it."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "yAxis": {
+                "min": 0,
+                "format": {
+                  "unit": "decimal"
+                }
+              },
+              "visual": {
+                "display": "line",
+                "showPoints": "always"
+              },
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "querySettings": [
+                {
+                  "queryIndex": 0,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#4a7fd6"
+                },
+                {
+                  "queryIndex": 1,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#7d8590"
+                },
+                {
+                  "queryIndex": 2,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#d64545"
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '5 minutes', d.\"greptime_timestamp\", to_timestamp_millis($__from)) AS \"ts\", sum(CASE WHEN d.\"http_route\" NOT LIKE '/health%' AND d.\"http_response_status_code\" NOT LIKE '4%' AND d.\"http_response_status_code\" NOT LIKE '5%' THEN d.\"grown\" ELSE 0.0 END) AS \"answered\"\nFROM (SELECT s.\"greptime_timestamp\", s.\"since\", s.\"service_version\", s.\"http_route\", s.\"http_response_status_code\",\n             CASE WHEN s.\"greptime_timestamp\" <= to_timestamp_millis($__from) THEN 0.0\n                  WHEN s.\"before\" IS NULL OR s.\"report\" - s.\"report_before\" > 1\n                    OR max(CASE WHEN s.\"total\" < s.\"before\" THEN 1 ELSE 0 END) OVER (PARTITION BY s.\"service_instance_id\", s.\"report\") = 1\n                  THEN s.\"total\" ELSE s.\"total\" - s.\"before\" END AS \"grown\"\n      FROM (SELECT n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\", n.\"greptime_timestamp\", n.\"since\", n.\"total\", n.\"report\",\n                   lag(n.\"total\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"before\",\n                   lag(n.\"report\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"report_before\"\n            FROM (SELECT u.\"service_instance_id\", u.\"service_version\", u.\"http_request_method\", u.\"http_route\", u.\"http_response_status_code\", u.\"greptime_timestamp\", u.\"since\", u.\"total\",\n                         dense_rank() OVER (PARTITION BY u.\"service_instance_id\" ORDER BY u.\"greptime_timestamp\") AS \"report\"\n                  FROM (SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", c.\"greptime_timestamp\", c.\"greptime_timestamp\" AS \"since\", c.\"greptime_value\" AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" > to_timestamp_millis($__from) AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to)\n                        UNION ALL\n                        SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", max(c.\"greptime_timestamp\") AS \"greptime_timestamp\", min(c.\"greptime_timestamp\") AS \"since\",\n                               last_value(c.\"greptime_value\" ORDER BY c.\"greptime_timestamp\") AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" <= to_timestamp_millis($__from)\n                        GROUP BY c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\") AS u) AS n) AS s) AS d\nWHERE d.\"greptime_timestamp\" > to_timestamp_millis($__from)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '5 minutes', d.\"greptime_timestamp\", to_timestamp_millis($__from)) AS \"ts\", sum(CASE WHEN d.\"http_route\" NOT LIKE '/health%' AND d.\"http_response_status_code\" LIKE '4%' THEN d.\"grown\" ELSE 0.0 END) AS \"refused (4xx)\"\nFROM (SELECT s.\"greptime_timestamp\", s.\"since\", s.\"service_version\", s.\"http_route\", s.\"http_response_status_code\",\n             CASE WHEN s.\"greptime_timestamp\" <= to_timestamp_millis($__from) THEN 0.0\n                  WHEN s.\"before\" IS NULL OR s.\"report\" - s.\"report_before\" > 1\n                    OR max(CASE WHEN s.\"total\" < s.\"before\" THEN 1 ELSE 0 END) OVER (PARTITION BY s.\"service_instance_id\", s.\"report\") = 1\n                  THEN s.\"total\" ELSE s.\"total\" - s.\"before\" END AS \"grown\"\n      FROM (SELECT n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\", n.\"greptime_timestamp\", n.\"since\", n.\"total\", n.\"report\",\n                   lag(n.\"total\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"before\",\n                   lag(n.\"report\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"report_before\"\n            FROM (SELECT u.\"service_instance_id\", u.\"service_version\", u.\"http_request_method\", u.\"http_route\", u.\"http_response_status_code\", u.\"greptime_timestamp\", u.\"since\", u.\"total\",\n                         dense_rank() OVER (PARTITION BY u.\"service_instance_id\" ORDER BY u.\"greptime_timestamp\") AS \"report\"\n                  FROM (SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", c.\"greptime_timestamp\", c.\"greptime_timestamp\" AS \"since\", c.\"greptime_value\" AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" > to_timestamp_millis($__from) AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to)\n                        UNION ALL\n                        SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", max(c.\"greptime_timestamp\") AS \"greptime_timestamp\", min(c.\"greptime_timestamp\") AS \"since\",\n                               last_value(c.\"greptime_value\" ORDER BY c.\"greptime_timestamp\") AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" <= to_timestamp_millis($__from)\n                        GROUP BY c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\") AS u) AS n) AS s) AS d\nWHERE d.\"greptime_timestamp\" > to_timestamp_millis($__from)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT date_bin(INTERVAL '5 minutes', d.\"greptime_timestamp\", to_timestamp_millis($__from)) AS \"ts\", sum(CASE WHEN d.\"http_route\" NOT LIKE '/health%' AND d.\"http_response_status_code\" LIKE '5%' THEN d.\"grown\" ELSE 0.0 END) AS \"error (5xx)\"\nFROM (SELECT s.\"greptime_timestamp\", s.\"since\", s.\"service_version\", s.\"http_route\", s.\"http_response_status_code\",\n             CASE WHEN s.\"greptime_timestamp\" <= to_timestamp_millis($__from) THEN 0.0\n                  WHEN s.\"before\" IS NULL OR s.\"report\" - s.\"report_before\" > 1\n                    OR max(CASE WHEN s.\"total\" < s.\"before\" THEN 1 ELSE 0 END) OVER (PARTITION BY s.\"service_instance_id\", s.\"report\") = 1\n                  THEN s.\"total\" ELSE s.\"total\" - s.\"before\" END AS \"grown\"\n      FROM (SELECT n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\", n.\"greptime_timestamp\", n.\"since\", n.\"total\", n.\"report\",\n                   lag(n.\"total\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"before\",\n                   lag(n.\"report\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"report_before\"\n            FROM (SELECT u.\"service_instance_id\", u.\"service_version\", u.\"http_request_method\", u.\"http_route\", u.\"http_response_status_code\", u.\"greptime_timestamp\", u.\"since\", u.\"total\",\n                         dense_rank() OVER (PARTITION BY u.\"service_instance_id\" ORDER BY u.\"greptime_timestamp\") AS \"report\"\n                  FROM (SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", c.\"greptime_timestamp\", c.\"greptime_timestamp\" AS \"since\", c.\"greptime_value\" AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" > to_timestamp_millis($__from) AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to)\n                        UNION ALL\n                        SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", max(c.\"greptime_timestamp\") AS \"greptime_timestamp\", min(c.\"greptime_timestamp\") AS \"since\",\n                               last_value(c.\"greptime_value\" ORDER BY c.\"greptime_timestamp\") AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" <= to_timestamp_millis($__from)\n                        GROUP BY c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\") AS u) AS n) AS s) AS d\nWHERE d.\"greptime_timestamp\" > to_timestamp_millis($__from)\nGROUP BY 1\nORDER BY 1"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "builds": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Error rate by build",
+            "description": "The five newest builds of the last 28 days, by when each first reported. With few requests a single error weighs much. Red from 2%. Times in New York."
+          },
+          "plugin": {
+            "kind": "Table",
+            "spec": {
+              "density": "compact",
+              "defaultColumnHidden": true,
+              "columnSettings": [
+                {
+                  "name": "build",
+                  "header": "Build",
+                  "hide": false,
+                  "width": 115
+                },
+                {
+                  "name": "share",
+                  "header": "Error rate",
+                  "hide": false,
+                  "align": "center",
+                  "width": 110,
+                  "cellSettings": [
+                    {
+                      "condition": {
+                        "kind": "Value",
+                        "spec": {
+                          "value": "no visitors"
+                        }
+                      },
+                      "textColor": "#7d8590"
+                    },
+                    {
+                      "condition": {
+                        "kind": "Regex",
+                        "spec": {
+                          "expr": "^([2-9]\\.|[1-9][0-9])"
+                        }
+                      },
+                      "textColor": "#ffffff",
+                      "backgroundColor": "#b3322f"
+                    }
+                  ]
+                },
+                {
+                  "name": "first_seen",
+                  "header": "First report",
+                  "hide": false,
+                  "width": 150
+                },
+                {
+                  "name": "last_seen",
+                  "header": "Last report",
+                  "hide": false,
+                  "width": 150
+                },
+                {
+                  "name": "requests",
+                  "header": "Requests",
+                  "hide": false,
+                  "align": "right"
+                },
+                {
+                  "name": "errors",
+                  "header": "Errors (5xx)",
+                  "hide": false,
+                  "align": "right"
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "GreptimeDBTimeSeriesQuery",
+                  "spec": {
+                    "datasource": {
+                      "kind": "GreptimeDBDatasource",
+                      "name": "greptimedb-sql"
+                    },
+                    "query": "SELECT to_timestamp_millis($__to) AS \"ts\", 0 AS \"value\", substr(b.\"service_version\", 1, 12) AS \"build\",\n       CASE WHEN b.\"requests\" = 0 THEN 'no visitors' WHEN b.\"errors\" > 0 AND b.\"errors\" / b.\"requests\" < 0.001 THEN 'under 0.1%' ELSE concat(CAST(round(100.0 * b.\"errors\" / b.\"requests\", 1) AS VARCHAR), '%') END AS \"share\",\n       to_char(b.\"first\" AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"first_seen\", to_char(b.\"last\" AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', '%b %-d, %H:%M') AS \"last_seen\",\n       CAST(CAST(b.\"requests\" AS BIGINT) AS VARCHAR) AS \"requests\", CAST(CAST(b.\"errors\" AS BIGINT) AS VARCHAR) AS \"errors\"\nFROM (SELECT d.\"service_version\", min(d.\"since\") AS \"first\", max(d.\"greptime_timestamp\") AS \"last\",\n             sum(CASE WHEN d.\"http_route\" NOT LIKE '/health%' THEN d.\"grown\" ELSE 0.0 END) AS \"requests\", sum(CASE WHEN d.\"http_route\" NOT LIKE '/health%' AND d.\"http_response_status_code\" LIKE '5%' THEN d.\"grown\" ELSE 0.0 END) AS \"errors\"\n      FROM (SELECT s.\"greptime_timestamp\", s.\"since\", s.\"service_version\", s.\"http_route\", s.\"http_response_status_code\",\n             CASE WHEN s.\"greptime_timestamp\" <= to_timestamp_millis($__to - 2419200000) THEN 0.0\n                  WHEN s.\"before\" IS NULL OR s.\"report\" - s.\"report_before\" > 1\n                    OR max(CASE WHEN s.\"total\" < s.\"before\" THEN 1 ELSE 0 END) OVER (PARTITION BY s.\"service_instance_id\", s.\"report\") = 1\n                  THEN s.\"total\" ELSE s.\"total\" - s.\"before\" END AS \"grown\"\n      FROM (SELECT n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\", n.\"greptime_timestamp\", n.\"since\", n.\"total\", n.\"report\",\n                   lag(n.\"total\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"before\",\n                   lag(n.\"report\") OVER (PARTITION BY n.\"service_instance_id\", n.\"service_version\", n.\"http_request_method\", n.\"http_route\", n.\"http_response_status_code\" ORDER BY n.\"report\") AS \"report_before\"\n            FROM (SELECT u.\"service_instance_id\", u.\"service_version\", u.\"http_request_method\", u.\"http_route\", u.\"http_response_status_code\", u.\"greptime_timestamp\", u.\"since\", u.\"total\",\n                         dense_rank() OVER (PARTITION BY u.\"service_instance_id\" ORDER BY u.\"greptime_timestamp\") AS \"report\"\n                  FROM (SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", c.\"greptime_timestamp\", c.\"greptime_timestamp\" AS \"since\", c.\"greptime_value\" AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" > to_timestamp_millis($__to - 2419200000) AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to)\n                        UNION ALL\n                        SELECT c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\", max(c.\"greptime_timestamp\") AS \"greptime_timestamp\", min(c.\"greptime_timestamp\") AS \"since\",\n                               last_value(c.\"greptime_value\" ORDER BY c.\"greptime_timestamp\") AS \"total\"\n                        FROM \"app\".\"http_server_request_duration_seconds_count\" AS c\n                        WHERE c.\"service_name\" = 'totum' AND c.\"deployment_environment_name\" = '$environment'\n                          AND c.\"greptime_timestamp\" <= to_timestamp_millis($__to - 2419200000)\n                        GROUP BY c.\"service_instance_id\", c.\"service_version\", c.\"http_request_method\", c.\"http_route\", c.\"http_response_status_code\") AS u) AS n) AS s) AS d\n      GROUP BY d.\"service_version\"\n      HAVING max(d.\"greptime_timestamp\") > to_timestamp_millis($__to - 2419200000)) AS b\nORDER BY b.\"first\" DESC\nLIMIT 5"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Does it work right now?",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 8,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/tile-sign"
+              }
+            },
+            {
+              "x": 8,
+              "y": 0,
+              "width": 8,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/tile-requests"
+              }
+            },
+            {
+              "x": 16,
+              "y": 0,
+              "width": 8,
+              "height": 4,
+              "content": {
+                "$ref": "#/spec/panels/tile-errors"
+              }
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "width": 24,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/answers"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Is this build worse than the one before?",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 6,
+              "content": {
+                "$ref": "#/spec/panels/builds"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

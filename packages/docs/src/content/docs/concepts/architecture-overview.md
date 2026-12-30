@@ -152,7 +152,7 @@ When nixpkgs unstable breaks, apply surgical fixes (stable fallback for one pack
 ## Secrets architecture
 
 Clan vars provides unified secrets management with sops encryption.
-All secrets (SSH keys, zerotier identities, API tokens, passphrases) are managed through clan vars for consistent deployment and access control.
+All secrets (SSH keys, private network keys, API tokens, passphrases) are managed through clan vars for consistent deployment and access control.
 
 Some secrets use legacy direct sops-nix patterns alongside clan vars.
 

@@ -1,7 +1,7 @@
 # ssh-sk, ssh-keygen-sk: nixpkgs OpenSSH under names that leave `ssh` alone.
 # A Mac's `ssh` is Apple's /usr/bin/ssh, built without a FIDO provider, so it
 # cannot use an sk key. It stays the default for the reason in
-# modules/home/security/tools.nix: a Nix-built client cannot reach ZeroTier.
+# modules/home/security/tools.nix.
 {
   lib,
   openssh,
@@ -17,8 +17,8 @@ symlinkJoin {
   meta = {
     description = "nixpkgs OpenSSH's ssh and ssh-keygen, with FIDO security key support, as ssh-sk and ssh-keygen-sk";
     longDescription = ''
-      These reach hosts only by their tincr names (*.vanixiets.internal),
-      never by ZeroTier names. The steering key is resident on the security
+      These reach the fleet's hosts by their mesh names (*.vanixiets.internal).
+      The steering key is resident on the security
       key and its file handle is kept nowhere: a release from a Mac downloads
       the handle into a throwaway directory, uses it and deletes it.
       `ssh-keygen -K` names the handle for application ssh:vanixiets-steering

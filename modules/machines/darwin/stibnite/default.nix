@@ -71,7 +71,6 @@ in
           "keycastr"
           "meld"
           "postgres-app"
-          "zerotier-one"
         ];
 
         additionalBrews = [

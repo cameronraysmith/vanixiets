@@ -269,7 +269,7 @@ Each run signs a JWT with the App's key, looks up the App's installation on the 
 It then runs nixbot's `flakeUpdate` script with `perInput = true` and that token, and revokes the token on exit.
 For each input it takes it rebuilds `update-<input>` from `main`, runs `nix flake update <input> --commit-lock-file`, pushes when the result differs from the branch on GitHub, and opens the pull request `Update <input>`; commits carry the author and committer `vanixiets-flake-updater[bot]`.
 `flake-update` takes every root input of `main`'s `flake.lock` except `playwright-web-flake` and `nixpkgs`; `flake-update-nixpkgs` takes `nixpkgs` alone, since a `nixpkgs` update can change stdenv and rebuild everything the hosts build.
-Green pull requests merge by themselves through gitea-mq, except the `nixbot` input's, which a person enqueues; see [Which updates merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
+For now a person enqueues the green pull requests; see [Which updates merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
 nixbot posts no forge status for a scheduled run; a failed run shows in its effect log.
 Run one now with `nbo schedule run flake-update flake-update -f` or `nbo schedule run flake-update-nixpkgs flake-update-nixpkgs -f`; see [CI/CD Setup](/about/contributing/ci-cd-setup/#flake-update) for the credential handling and these effects' trust boundary.
 
@@ -280,8 +280,8 @@ It serves `sciexp/ironstar` and this repository.
 It opens pull requests that nixbot builds like any other; see [CI/CD Setup](/about/contributing/ci-cd-setup/#dependency-updates) for its task chains and flake-input split, and [which of them merge by themselves](/about/contributing/ci-cd-setup/#which-updates-merge-by-themselves).
 The flake inputs that track a branch are left to the scheduled [`flake-update` and `flake-update-nixpkgs` effects](#flake-update), which are switched off.
 
-Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request a week for those a person raises, and for each other package one on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
-The others open at any hour once the release is three days old.
+Renovate also discovers new versions for every `pkgs/by-name/<package>/pin.json` and opens one pull request a week for new pins, and for each other package one on the branch `renovate/<package>`, whose commit carries what `nix run .#realize-pin -- <package> <version>` wrote in the same branch.
+The others open at any hour, once a release that has a date is three days old.
 A run opens at most 4: `prHourlyLimit: 4`, shared with Renovate's other pull requests, and `prCommitsPerRunLimit = 4` hold that.
 The Monday and Thursday window first decided was superseded on 2026-11-25.
 greptimedb-bin waits for approval on Renovate's Dependency Dashboard.

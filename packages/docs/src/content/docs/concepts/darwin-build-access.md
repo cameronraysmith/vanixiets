@@ -42,7 +42,7 @@ A user's own `nix` therefore cannot open a `grpc://` store, and a remote store b
 ## Who dispatches to whom
 
 Stibnite dispatches to magnetite and pyrite, for native x86_64-linux work and x86_64-linux kvm work respectively, and does not dispatch to rosegold or argentum.
-Magnetite dispatches aarch64-darwin work, nixbot's included, to stibnite only, with `builders-use-substitutes` so a builder fetches from the shared binary cache what it can rather than receiving it over ZeroTier, and does not dispatch to pyrite.
+Magnetite dispatches aarch64-darwin work, nixbot's included, to stibnite only, with `builders-use-substitutes` so a builder fetches from the shared binary cache what it can rather than receiving it over the private network, and does not dispatch to pyrite.
 Pyrite dispatches x86_64-linux work to magnetite and aarch64-darwin work to stibnite, also with `builders-use-substitutes`, and builds locally when neither is reachable.
 Every dispatcher excludes rosegold and argentum until the binary cache holds nixbot's darwin outputs; re-admitting one means deleting its name from a dispatcher's `exclude` in `modules/clan/inventory/services/nix-builders.nix` and redeploying that dispatcher.
 Every builder grants every other dispatcher's certificate the `trusted` role, so an exclusion decides only where a dispatcher sends work, not who may connect.
