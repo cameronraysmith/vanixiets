@@ -1,5 +1,6 @@
 {
   lib,
+  inputs,
   writeShellApplication,
   coreutils,
   gawk,
@@ -11,7 +12,7 @@
   source ? import ../../../modules/lib/_fleet-source.nix,
   activationFloors ? (
     let
-      floor = import ../../../modules/lib/secret-rotation/_activation-floor.nix;
+      floor = inputs.self.lib.activationFloor;
     in
     [
       floor.commit

@@ -63,7 +63,7 @@ It stops before building anything where no root identity is available, as in an 
 It also stops where the fetch fails: nothing local is deployed instead.
 It refuses when no release key signed the newest commit of `deploy`.
 It also refuses when that commit does not hold the files of the commit of `main` it names.
-It refuses a release that does not descend from the floor in `modules/lib/secret-rotation/_activation-floor.nix`, the one `vanixiets-activate --rev` has.
+It refuses a release that does not descend from the floor in `modules/lib/secret-rotation/activation-floor.nix`, the one `vanixiets-activate --rev` has.
 It also refuses to update when the clone is no longer the fetched commit unchanged.
 
 The recipe also runs the program of the release: the local `origin/main` selects only the program that fetches and checks the release.

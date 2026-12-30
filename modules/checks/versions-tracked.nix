@@ -18,7 +18,7 @@ let
     "modules/kubernetes/images.json" =
       "k3s, Flux (flux.nix), its operator (flux-web-ui's pin) and nixkube name these images";
     "modules/lib/hosts.nix" = "a host's stateVersion, which stays";
-    "modules/lib/secret-rotation/_activation-floor.nix" = "a commit of this repository";
+    "modules/lib/secret-rotation/activation-floor.nix" = "a commit of this repository";
     "modules/nixos/omnigraph-server.nix" = "the release that created the stored data, which stays";
     "modules/nixpkgs/overlays/gh-stack.nix" =
       "the commit of nixpkgs' release, which structure-release-alignment-gh-stack-tag holds";

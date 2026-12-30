@@ -436,7 +436,7 @@
             run fetch-fails beta y
             refused fetch-fails "could not fetch the release, the branch deploy, from $TMPDIR/absent.git; nothing local is deployed instead"
             run below-floor beta y
-            refused below-floor "the release is $below, which does not descend from the floor $floor (modules/lib/secret-rotation/_activation-floor.nix), so the machine key it stores for beta may be one that was replaced since"
+            refused below-floor "the release is $below, which does not descend from the floor $floor (modules/lib/secret-rotation/activation-floor.nix), so the machine key it stores for beta may be one that was replaced since"
 
             run no-release beta y
             refused no-release "could not fetch the release, the branch deploy, from $TMPDIR/no-release.git; nothing local is deployed instead"
