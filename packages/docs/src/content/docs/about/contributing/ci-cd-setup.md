@@ -164,6 +164,8 @@ A Mac or NixOS host gets the refusal too until its next activation after the pag
 From outside, the server accepts only GitHub's deliveries, `POST /webhook/github`, whose signature gitea-mq checks (`modules/lib/web-services.nix`).
 `gh-queue-open-prs` evaluates every open PR against the ruleset-derived required set and enqueues the green ones in bulk; `gh-queue-open-prs -n` reports without acting.
 `gh-queue-open-prs -R sciexp/vanixiets --only 12 15` enqueues these two and no other, and nothing when one of them is not open or not green.
+Renovate can push a newer version into an open pull request at any time, so what was read is named with its commit, as in `--only 12@1a2b3c4d`, and nothing is enqueued when the pull request has moved.
+A pull request that moves after it was enqueued leaves the queue.
 It switches auto-merge on, so the repository has to allow it.
 It does not serve `sciexp/orbifold`, where `just commits propose` judges the commits and enqueues them.
 The resulting push to `main` reuses the batch's build, and nixbot then runs the effects for that commit.
