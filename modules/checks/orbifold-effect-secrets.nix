@@ -41,6 +41,8 @@
           expected = {
             projection-deploy-key-ironstar = "projection-deploy-key-ironstar";
             projection-push-key-ironstar = "projection-push-key-ironstar";
+            projection-push-key-kinestar = "projection-push-key-kinestar";
+            projection-push-key-totum = "projection-push-key-totum";
             projection-push-key-vanixiets = "projection-deploy-key-vanixiets";
           };
         in
