@@ -774,8 +774,13 @@ in
                   return (comin_status().get("deploy_confirmer") or {}).get("submitted") or ""
 
               def judge():
-                  """One run of the gate's unit, as its timer would start it."""
+                  """One run of the gate's unit, as its timer would start it.
+
+                  A run writes its line before it ends, and systemd joins a
+                  start to a run that has not ended, which would leave one run.
+                  """
                   await_watcher_end()
+                  target.wait_until_succeeds("[ $(systemctl show -P ActiveState fleet-converge-gate.service) = inactive ]", timeout=60)
                   target.succeed("systemctl start fleet-converge-gate.service")
 
               def step_clocks(seconds):
