@@ -328,6 +328,7 @@
             testScript = ''
               import copy
               import datetime as dt
+              import hashlib
               import json
               import shlex
               import zoneinfo
@@ -1141,12 +1142,14 @@
                       netrc="collector",
                   )
                   (state,) = deployment_rows(queries["release/0"])
-                  assert state[2:4] == ["none", f"not a signed release: {'ee' * 6}"], state
+                  assert state[3:5] == ["none", f"not a signed release: {'ee' * 6}"], state
                   assert deployment_rows(queries["merges/0"])[0][1] == 0
                   ok("hours without a failure read 0 and none, and a head of deploy that no release names is called so")
 
               with subtest("21: the ironstar view says what each environment's reports say, and each mutant changes it"):
                   queries = queries_of("ironstar")
+                  for statement in build_records(NOW):
+                      store_sql(statement, "devloop", netrc="collector")
                   assert set(queries) == {"tile-sign/0", "tile-requests/0", "tile-errors/0", "answers/0", "answers/1", "answers/2", "builds/0"}, set(queries)
 
                   def ironstar_rows(text):

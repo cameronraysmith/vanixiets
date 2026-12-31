@@ -4,7 +4,22 @@
 
 IRONSTAR_ROUTES = {"answered": ("/", 200), "refused": ("none", 404), "error": ("/", 500)}
 # The build with the hash that sorts last is the older one.
-IRONSTAR_OLD, IRONSTAR_NEW = "z1h8n6s3y9fl2k4x", "b7d2p5r0a4cj1m6v"
+IRONSTAR_OLD, IRONSTAR_NEW = "z1h8n6s3y9fl2k4x" * 2, "b7d2p5r0a4cj1m6v" * 2
+# totum names a build by the SHA-256 of its store path.
+TOTUM_PATH = f"/nix/store/{'c3f6' * 8}-totum"
+TOTUM_BUILD = hashlib.sha256(TOTUM_PATH.encode()).hexdigest()
+
+# Commits of main by the hours since their push. All but the last gave the new
+# build, and the check of the program itself exists since the third.
+BUILD_COMMITS = {letter * 40: hours for letter, hours in (("5", 30), ("9", 20), ("2", 10), ("7", 5))}
+# It gave the new build before them all and was never pushed to main.
+BUILD_REQUEST = "1" * 40
+# By build: the cell with its first commit, and the cell's link.
+BUILD_ORIGINS = {
+    IRONSTAR_NEW: (f"{'5' * 12} and 2 more", f"https://github.com/sciexp/orbifold/commit/{'5' * 40}"),
+    IRONSTAR_OLD: ("not known", NO_LINK),
+    TOTUM_BUILD: ("7" * 12, f"https://github.com/sciexp/orbifold/commit/{'7' * 40}"),
+}
 
 
 def ironstar_series():
@@ -34,7 +49,7 @@ def ironstar_series():
         # Another app in the same database.
         ("other", "staging", "o0", "other", start(range(10, -1, -1), answered(3, error=range(11)))),
         # What totum's page shows, which asks the same of totum.
-        ("totum", "staging", IRONSTAR_NEW, "totum", start(range(20, -1, -1), answered(4, error=[12]))),
+        ("totum", "staging", TOTUM_BUILD, "totum", start(range(20, -1, -1), answered(4, error=[12]))),
         # The id stays over a restart 3 minutes ago, with an error on either side.
         ("ironstar", "kept", IRONSTAR_NEW, "kept", start(range(20, 3, -1), answered(2, error=[10]))),
         ("ironstar", "kept", IRONSTAR_NEW, "kept", start(range(3, -1, -1), answered(2, error=[3]))),
@@ -106,6 +121,29 @@ def ironstar_payloads(now):
     return payloads
 
 
+def build_records(now):
+    """The statements writing into devloop which commit gave which build."""
+    ours = {"ironstar": (f"/nix/store/{IRONSTAR_NEW}-ironstar", {"5", "9", "2"}, {"2"}), "totum": (TOTUM_PATH, {"7"}, {"7"})}
+    checks, pushes = [], []
+    for number, (commit, hours) in enumerate({BUILD_REQUEST: 40, **BUILD_COMMITS}.items()):
+        at = f"to_timestamp({now - hours * 3600})"
+        kind = "stepped" if commit == BUILD_REQUEST else "judged"
+        pushes.append(f"('sciexp/orbifold', '{kind}', '{commit}', {at}, {at})")
+        for app, (path, folders, programs) in ours.items():
+            of_new = commit[0] in folders or commit == BUILD_REQUEST and app == "ironstar"
+            outputs = {f"stage-{app}": f"/nix/store/{'a' if of_new else 'e'}{app}-stage"}
+            if commit[0] in programs:
+                outputs[f"stage-program-{app}"] = path
+            checks += [
+                f"({9100 + number}, 'checks.x86_64-linux.{check}', 'succeeded', '{output}', {at}, '{commit}', 'main', 'sciexp/orbifold')"
+                for check, output in outputs.items()
+            ]
+    return [
+        'INSERT INTO "ci_attribute" ("build_id", "attr", "status", "outputs_out", "finished_at", "commit_sha", "branch", "project") VALUES ' + ", ".join(checks),
+        'INSERT INTO "main_event" ("project", "kind", "commit_sha", "pushed_at", "ts") VALUES ' + ", ".join(pushes),
+    ]
+
+
 # By environment, 20 seconds after `now` and over the hour before: the tiles;
 # the sums of the chart's three lines and its number of points at most, None
 # where there is no line; and the table's builds with the minutes of the first
@@ -143,7 +181,7 @@ TOTUM_EXPECTED = {
     "staging": (
         {"tile-sign": 20, "tile-requests": 61, "tile-errors": 1 / 61},
         (84, 0, 1),
-        [(IRONSTAR_NEW, "1.2%", 20, 0, "85", "1")],
+        [(TOTUM_BUILD, "1.2%", 20, 0, "85", "1")],
     ),
 }
 
@@ -155,6 +193,9 @@ IRONSTAR_MUTANTS = {
     "valueBeforeRangeIgnored": ("old", " <= to_timestamp_millis($__to - 900000)\n                        GROUP BY", " < to_timestamp_millis(0)\n                        GROUP BY"),
     "silenceIgnored": ("silent", "> 180 THEN -1.0", "> 9999 THEN -1.0"),
     "healthChecksCounted": ("unvisited", "'/health%'", "'/nowhere%'"),
+    "originIsNewest": ("staging", 'ORDER BY m."pushed_at")', 'ORDER BY m."pushed_at" DESC)'),
+    "originOffMain": ("staging", """ AND e."kind" = 'judged'""", ""),
+    "originSinceTheCheck": ("staging", 'o."folder" = w."folder"', 'o."folder" = w."folder" AND o."commit" >= \'7\''),
     "buildsByHash": ("staging", 'ORDER BY b."first" DESC', 'ORDER BY b."service_version" DESC'),
 }
 
@@ -180,7 +221,7 @@ def ironstar_expected(environment, now, expected=IRONSTAR_EXPECTED):
     return (
         tiles,
         lines,
-        [(build[:12], share, new_york(now - 60 * first), new_york(now - 60 * last), *rest) for build, share, first, last, *rest in builds],
+        [(build[:12], *BUILD_ORIGINS[build], share, new_york(now - 60 * first), new_york(now - 60 * last), *rest) for build, share, first, last, *rest in builds],
     )
 
 
