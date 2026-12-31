@@ -21,7 +21,70 @@
 # flake.lib.zfsBootInvariantUnit <zfs> <entry> is the oneshot unit of one
 # entry, which the host's composition and the runtime tests that stand up a
 # dataset of the table both declare.
+#
+# flake.lib.zfsStoreSnapshots judges a NixOS host in its machine check. The
+# Nix store can be built or fetched again, and a snapshot of it keeps every
+# path that garbage collection deletes, so disko must exclude the dataset
+# mounted at /nix from automatic snapshots, and the unit of a table entry for
+# that property of that dataset must exist and set it to false.
+# checks.x86_64-linux.zfs-store-snapshots runs the judge over fixtures.
+{ config, lib, ... }:
+let
+  snapshotProperty = "com.sun:auto-snapshot";
+
+  # `invariants` are the host's table entries, `zpools` its
+  # disko.devices.zpool and `services` its systemd.services.
+  problems =
+    {
+      invariants,
+      zpools,
+      services,
+    }:
+    let
+      stores = lib.concatMapAttrs (
+        pool: zpool:
+        lib.mapAttrs' (name: dataset: lib.nameValuePair "${pool}/${name}" dataset) (
+          lib.filterAttrs (_: dataset: dataset.mountpoint == "/nix") zpool.datasets
+        )
+      ) zpools;
+      setsFalse =
+        dataset: unit:
+        lib.hasSuffix "/bin/zfs set ${snapshotProperty}=false ${dataset}" (
+          services.${unit}.serviceConfig.ExecStart or ""
+        );
+      judge =
+        name: dataset:
+        let
+          declared = dataset.options.${snapshotProperty} or "unset";
+        in
+        lib.optional (
+          declared != "false"
+        ) "disko declares ${snapshotProperty}=${declared} on ${name}, which holds the Nix store, not false"
+        ++ map (invariant: "${invariant.unit}.service does not set ${snapshotProperty}=false on ${name}") (
+          lib.filter (
+            invariant:
+            invariant.dataset == name
+            && invariant.property == snapshotProperty
+            && !setsFalse name invariant.unit
+          ) invariants
+        );
+    in
+    lib.concatLists (lib.mapAttrsToList judge stores);
+in
 {
+  flake.lib.zfsStoreSnapshots = { inherit problems; };
+
+  fleetObligations.zfsStoreSnapshots = {
+    classes = [ "nixos" ];
+    failures =
+      name: hostConfig:
+      problems {
+        invariants = config.flake.lib.zfsBootInvariants.${name} or [ ];
+        zpools = hostConfig.disko.devices.zpool;
+        inherit (hostConfig.systemd) services;
+      };
+  };
+
   flake.lib.zfsBootInvariantUnit = zfs: invariant: {
     description = "Assert ${invariant.property}=${invariant.value} on ${invariant.dataset}";
     wantedBy = [ "multi-user.target" ];
@@ -142,6 +205,16 @@
       property = "quota";
       value = "20G";
       when = "omnigraphLocalRoot";
+    }
+  ];
+
+  flake.lib.zfsBootInvariants.cinnabar = [
+    {
+      unit = "zfs-assert-root-nix-noautosnap";
+      dataset = "zroot/root/nix";
+      property = "com.sun:auto-snapshot";
+      value = "false";
+      when = null;
     }
   ];
 

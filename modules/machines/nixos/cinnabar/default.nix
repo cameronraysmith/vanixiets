@@ -6,6 +6,7 @@
 let
   # Capture outer config for use in imports
   flakeModules = config.flake.modules.nixos;
+  inherit (config.flake.lib) zfsBootInvariants zfsBootInvariantUnit;
   inherit (config.flake.lib.fleet) domain;
 in
 {
@@ -59,6 +60,15 @@ in
 
       # Disko disk configuration extracted to disko.nix
       # Auto-merged via import-tree
+
+      # The ZFS dataset properties enforced at boot
+      # (modules/lib/zfs-boot-invariants.nix), because disko sets a dataset's
+      # options only when it creates the dataset.
+      systemd.services = lib.listToAttrs (
+        map (
+          invariant: lib.nameValuePair invariant.unit (zfsBootInvariantUnit pkgs.zfs invariant)
+        ) zfsBootInvariants.cinnabar
+      );
 
       # Bootloader: GRUB BIOS mode (CX43 has legacy BIOS only, not UEFI)
       # The hetzner-cloud aspect (srvos's Hetzner hardware module) handles GRUB BIOS configuration

@@ -280,6 +280,17 @@ Each of these judges also runs over fixtures and its mutants in its own check on
   To withdraw a compromised `current`, name another key he holds as `current` in the same change, since hosts authorize only declared keys.
   It does not see `current` replaced by a key he does not hold, nor an sshd `Match` block, `AllowUsers` or firewall rule that refuses him.
 
+### Snapshots of the Nix store
+
+A ZFS snapshot of the Nix store keeps every path that garbage collection deletes, so automatic snapshots of it fill the pool.
+`flake.lib.zfsStoreSnapshots` (`lib/zfs-boot-invariants.nix`; fixtures in `checks.x86_64-linux.zfs-store-snapshots`) fails a NixOS host's machine check when either is true:
+- disko does not declare `com.sun:auto-snapshot = "false"` on the dataset mounted at `/nix`;
+- the host's `flake.lib.zfsBootInvariants` has an entry for this property of that dataset, and no unit sets it to `false`.
+
+Disko sets a dataset's options only when it creates the dataset, so a host whose pool is older than the declaration also needs the entry.
+The judge does not know a pool's age and does not ask for one.
+Setting the property to `false` stops new snapshots and also the expiry of the old ones, which stay until someone deletes them.
+
 ### Fleet deployer
 
 The fleet deployer's evaluation-time regulators are in the PR lane:
