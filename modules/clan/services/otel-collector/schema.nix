@@ -68,6 +68,25 @@
       "node_zfs_arc_misses"
       "node_zfs_arc_memory_throttle_count"
       "node_vmstat_oom_kill"
+      # Whether a slow build had to wait, and for what: the time in which some
+      # process waited for the processor, memory or a disk, and in which all did.
+      "node_pressure_cpu_waiting_seconds_total"
+      "node_pressure_io_waiting_seconds_total"
+      "node_pressure_io_stalled_seconds_total"
+      "node_pressure_memory_waiting_seconds_total"
+      "node_pressure_memory_stalled_seconds_total"
+      "node_procs_running"
+      "node_procs_blocked"
+      # What memory in pieces costs: huge pages that were found or not, the
+      # search for them, and pages that came back from disk or swap.
+      "node_vmstat_thp_fault_alloc"
+      "node_vmstat_thp_fault_fallback"
+      "node_vmstat_compact_stall"
+      "node_vmstat_compact_fail"
+      "node_vmstat_compact_success"
+      "node_vmstat_pgmajfault"
+      "node_vmstat_pswpin"
+      "node_vmstat_pswpout"
       # The textfile collector's own series, on hosts with a registered
       # textfile writer (vanixiets.nodeExporter.textfileWriters), which
       # HostProbeStale reads (F76).
