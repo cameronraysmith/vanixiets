@@ -396,6 +396,7 @@ The ACME challenge on port 80 stays open to the stranger, and a connection he se
 Every location of `mq.`, `nixbot.`, `obs.` and `omni.scientistexperience.net`, taken from magnetite's configuration with a stub behind it, answers with the frame policy, and so do nginx's own error pages; two weakened copies of the configuration lose it.
 A stub stands in for the services, so the test does not show how their pages behave with the policy.
 The test also establishes that `web-reach-probe` tells the refusing service from the open one and finds a public record that names another server.
+Asking as a visitor, the probe gets the sites that work, one of them over the mesh, and names the fault of each that does not: a refusal, status 502, an expired certificate, a name without an address, a name with another server's address, and another page with status 200.
 Run it before merging a change to `nixos/web-reach.nix`, to `pkgs/by-name/web-reach-probe`, or to how nixpkgs renders nginx virtual hosts.
 It stands a second VLAN in for the mesh, so it establishes nothing about tincr, real certificates, or how a Mac or a phone resolves the name.
 

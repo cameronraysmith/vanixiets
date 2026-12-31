@@ -1,23 +1,40 @@
-# What a stranger gets from each `mesh` web service, asked every minute by a
-# host that is a mesh member and has public addresses of its own, for
-# MeshServiceOpen and MeshServiceUnproven (./fleet-alert/rules.nix). With no
-# `mesh` service the module, its series in nodeExporterKeep and the rules are
-# all absent.
+# What visitors get from each web service, and strangers from each `mesh` one,
+# asked every minute by a host that serves none of them, is a mesh member and
+# has public addresses of its own. WebSiteUnreachable, WebCertificateEnding,
+# MeshServiceOpen and MeshServiceUnproven (./fleet-alert/rules.nix) read it.
 { config, lib, ... }:
 let
-  inherit (config.flake.lib) hosts meshWebServices webReach;
+  inherit (config.flake.lib)
+    hosts
+    mesh
+    meshWebServices
+    webReach
+    webServices
+    ;
 
+  # The public resolvers belong to two operators, so that the outage of one
+  # does not look like the loss of every site.
   probeConfig =
     {
-      resolver ? "9.9.9.9",
-      services,
+      publicResolvers ? [
+        "9.9.9.9"
+        "1.1.1.1"
+      ],
+      meshResolvers ? map (name: hosts.${name}.address) mesh.resolvers,
+      sites,
+      meshOnly,
     }:
     {
-      inherit resolver services;
+      inherit publicResolvers meshOnly;
       inherit (webReach) refusal;
+      sites = lib.mapAttrsToList (name: site: {
+        inherit name;
+        inherit (site.visit) path text;
+        resolvers = if site.reach == "mesh" then meshResolvers else publicResolvers;
+      }) sites;
     };
 
-  services = lib.mapAttrsToList (name: service: {
+  meshOnly = lib.mapAttrsToList (name: service: {
     inherit name;
     publicName = lib.head hosts.${service.host}.endpoints;
     publicIPv6 =
@@ -25,7 +42,6 @@ let
         hosts.${service.host}.publicIPv6
       else
         throw "flake.fleet.hosts.${service.host}.publicIPv6 is unset, so the web-reach probe cannot try `${name}` over it";
-    meshAddress = hosts.${service.host}.address;
   }) meshWebServices;
 
   writer = "web-reach";
@@ -34,6 +50,8 @@ in
   flake.lib.webReachProbe = {
     config = probeConfig;
     seriesNames = [
+      "vanixiets_web_visit_success"
+      "vanixiets_web_certificate_expiry_timestamp_seconds"
       "vanixiets_web_reach"
       "vanixiets_web_reach_record"
     ];
@@ -46,25 +64,26 @@ in
       directory = config.vanixiets.nodeExporter.textfileDirectory;
       configFile = pkgs.writeText "web-reach-probe.json" (
         builtins.toJSON (probeConfig {
-          inherit services;
+          sites = webServices;
+          inherit meshOnly;
         })
       );
     in
     {
-      config = lib.mkIf (meshWebServices != { }) {
+      config = {
         assertions = [
           {
             assertion = lib.all (service: service.host != config.networking.hostName) (
-              lib.attrValues meshWebServices
+              lib.attrValues webServices
             );
-            message = "web-reach-probe: ${config.networking.hostName} serves a mesh web service itself, so its connections are not a stranger's; import the probe on another host.";
+            message = "web-reach-probe: ${config.networking.hostName} serves a web service itself, so its connections do not come the way a visitor's do; import the probe on another host.";
           }
         ];
 
         vanixiets.nodeExporter.textfileWriters = [ writer ];
 
         systemd.services.web-reach-probe = {
-          description = "What a stranger gets from each mesh-only web service";
+          description = "What visitors and strangers get from each web service";
           wants = [ "network-online.target" ];
           after = [ "network-online.target" ];
           serviceConfig = {
@@ -75,7 +94,7 @@ in
             Group = node.group;
             ReadWritePaths = [ directory ];
             UMask = "0022";
-            MemoryMax = "64M";
+            MemoryMax = "128M";
             NoNewPrivileges = true;
             ProtectSystem = "strict";
             ProtectHome = true;
@@ -84,7 +103,7 @@ in
         };
 
         systemd.timers.web-reach-probe = {
-          description = "Every minute: what a stranger gets from each mesh-only web service";
+          description = "Every minute: what visitors and strangers get from each web service";
           wantedBy = [ "timers.target" ];
           timerConfig = {
             OnBootSec = "1min";

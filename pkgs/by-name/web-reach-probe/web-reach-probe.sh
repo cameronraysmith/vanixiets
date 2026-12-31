@@ -1,33 +1,79 @@
 # web-reach-probe <config.json> <out.prom>
 #
-# `refused` is a 403 whose body is the configured refusal, `served` any other
-# HTTP answer. No answer shows nothing about who may reach the service, so it
-# is `none` and never counts as a refusal.
+# Asks two things at once, and writes one file when both are answered:
+# - every site for a page its visitors rely on, by the name and the address
+#   that a visitor's resolver gives, with the certificate checked. What was
+#   wrong goes to the journal;
+# - every mesh-only service for what a stranger gets. `refused` is a 403 whose
+#   body is the configured refusal, `served` any other HTTP answer. No answer
+#   shows nothing about who may reach the service, so it is `none` and never
+#   counts as a refusal.
 config=$1
 out=$2
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 
-resolver=$(jq -er .resolver "$config")
 jq -ej .refusal "$config" >"$scratch/refusal"
+read -ra public_resolvers < <(jq -er '.publicResolvers | join(" ")' "$config")
 
-addresses() { # <record type> <name>
-  dig +short +time=3 +tries=2 "@$resolver" "$1" "$2" 2>/dev/null | grep -E '^[0-9.]+$|:' || true
+# The next resolver is asked when one gives no address. dig writes its errors
+# among the answers, as comments with a colon.
+addresses() { # <record type> <name> <resolver>...
+  local type=$1 name=$2 resolver found
+  shift 2
+  for resolver in "$@"; do
+    found=$(dig +short +time=3 +tries=1 "@$resolver" "$type" "$name" 2>/dev/null | grep -E '^([0-9.]+|[0-9a-f:]+)$' || true)
+    if [ -n "$found" ]; then
+      echo "$found"
+      return
+    fi
+  done
 }
 
-ask() { # <name> <address> [curl option...]
-  local name=$1 address=$2 code
-  shift 2
+visit() { # <name> <path> <text> <resolver>...
+  local name=$1 path=$2 text=$3 dir=$scratch/$1 address answer='' expires wrong=''
+  shift 3
+  address=$(addresses A "$name" "$@")
+  if [ -z "$address" ]; then
+    address=$(addresses AAAA "$name" "$@")
+  fi
+  address=${address%%$'\n'*}
+
+  if [ -z "$address" ]; then
+    wrong="no resolver gave an address"
+  elif ! answer=$(curl --silent --show-error --noproxy '*' --max-time 10 --output "$dir/page" \
+    --write-out '%{http_code}\n%{certs}' --resolve "$name:443:$address" "https://$name$path" 2>"$dir/error"); then
+    wrong=$(<"$dir/error")
+  elif [ "${answer%%$'\n'*}" != 200 ]; then
+    wrong="status ${answer%%$'\n'*}"
+  elif ! grep -qF -- "$text" "$dir/page"; then
+    wrong="status 200 without the text: $text"
+  fi
+
+  if [ -n "$wrong" ]; then
+    echo "https://$name$path at ${address:-no address}: $wrong"
+  else
+    # The site's own certificate comes first in the chain.
+    expires=${answer#*$'\n'Expire date:}
+    expires=$(date -d "${expires%%$'\n'*}" +%s)
+    echo "vanixiets_web_certificate_expiry_timestamp_seconds{site=\"$name\"} $expires" >"$dir/expiry"
+  fi
+  echo "vanixiets_web_visit_success{site=\"$name\"} $([ -z "$wrong" ] && echo 1 || echo 0)" >"$dir/visit"
+}
+
+ask() { # <name> <address>
+  local name=$1 address=$2 dir=$scratch/$1 code
   if [ -z "$address" ]; then
     echo none
     return
   fi
-  : >"$scratch/body"
-  code=$(curl --silent --noproxy '*' --max-time 10 --output "$scratch/body" --write-out '%{http_code}' \
-    --resolve "$name:443:$address" "$@" "https://$name/") || true
+  : >"$dir/body"
+  # A stranger is answered whatever certificate he accepts.
+  code=$(curl --silent --noproxy '*' --max-time 10 --output "$dir/body" --write-out '%{http_code}' \
+    --resolve "$name:443:$address" --insecure "https://$name/") || true
   if [ "${code:-000}" = 000 ]; then
     echo none
-  elif [ "$code" = 403 ] && cmp -s "$scratch/body" "$scratch/refusal"; then
+  elif [ "$code" = 403 ] && cmp -s "$dir/body" "$scratch/refusal"; then
     echo refused
   else
     echo served
@@ -42,23 +88,20 @@ one_of() { # <series and its other labels> <label> <value that holds> <value>...
   done
 }
 
-while IFS=$'\t' read -r name public_name ipv6 mesh; do
-  ipv4=$(addresses A "$public_name" | head -n 1)
+stranger() { # <name> <public name of its server> <its public IPv6 address>
+  local name=$1 public_name=$2 ipv6=$3 dir=$scratch/$1 ipv4 record published address answer
+  ipv4=$(addresses A "$public_name" "${public_resolvers[@]}")
+  ipv4=${ipv4%%$'\n'*}
 
-  for way in ipv4 ipv6 mesh; do
-    case $way in
-      # A stranger is answered whatever certificate he accepts.
-      ipv4) answer=$(ask "$name" "$ipv4" --insecure) ;;
-      ipv6) answer=$(ask "$name" "[$ipv6]" --insecure) ;;
-      mesh) answer=$(ask "$name" "[$mesh]") ;;
-    esac
-    one_of "vanixiets_web_reach{site=\"$name\",way=\"$way\"" answer "$answer" refused served none >>"$scratch/reach"
-  done
+  answer=$(ask "$name" "$ipv4")
+  one_of "vanixiets_web_reach{site=\"$name\",way=\"ipv4\"" answer "$answer" refused served none >"$dir/reach"
+  answer=$(ask "$name" "[$ipv6]")
+  one_of "vanixiets_web_reach{site=\"$name\",way=\"ipv6\"" answer "$answer" refused served none >>"$dir/reach"
 
   # Behind a proxy such as Cloudflare's the server would judge the proxy's
   # address instead of the client's.
   record=none
-  published=$(addresses A "$name" && addresses AAAA "$name")
+  published=$(addresses A "$name" "${public_resolvers[@]}" && addresses AAAA "$name" "${public_resolvers[@]}")
   if [ -n "$published" ] && [ -n "$ipv4" ]; then
     record=own
     while read -r address; do
@@ -67,15 +110,34 @@ while IFS=$'\t' read -r name public_name ipv6 mesh; do
       fi
     done <<<"$published"
   fi
-  one_of "vanixiets_web_reach_record{site=\"$name\"" record "$record" own other none >>"$scratch/record"
-done < <(jq -r '.services[] | [.name, .publicName, .publicIPv6, .meshAddress] | @tsv' "$config")
+  one_of "vanixiets_web_reach_record{site=\"$name\"" record "$record" own other none >"$dir/record"
+}
 
+running=()
+while IFS=$'\t' read -r name path text resolvers; do
+  mkdir -p "$scratch/$name"
+  read -ra resolvers <<<"$resolvers"
+  visit "$name" "$path" "$text" "${resolvers[@]}" &
+  running+=("$!")
+done < <(jq -r '.sites[] | [.name, .path, .text, (.resolvers | join(" "))] | join("\t")' "$config")
+while IFS=$'\t' read -r name public_name ipv6; do
+  mkdir -p "$scratch/$name"
+  stranger "$name" "$public_name" "$ipv6" &
+  running+=("$!")
+done < <(jq -r '.meshOnly[] | [.name, .publicName, .publicIPv6] | join("\t")' "$config")
+for pid in "${running[@]}"; do
+  wait "$pid"
+done
+
+series() { # <name> <file> <help>
+  echo "# HELP $1 $3"
+  echo "# TYPE $1 gauge"
+  find "$scratch" -mindepth 2 -name "$2" -exec cat {} +
+}
 {
-  echo '# HELP vanixiets_web_reach What a mesh-only web service answered, by the way it was asked.'
-  echo '# TYPE vanixiets_web_reach gauge'
-  cat "$scratch/reach"
-  echo "# HELP vanixiets_web_reach_record Whether a mesh-only web service's public record names its own server."
-  echo '# TYPE vanixiets_web_reach_record gauge'
-  cat "$scratch/record"
+  series vanixiets_web_visit_success visit 'Whether a visitor of the site got status 200, the expected text and a certificate that holds.'
+  series vanixiets_web_certificate_expiry_timestamp_seconds expiry 'When the certificate a visitor of the site got ends.'
+  series vanixiets_web_reach reach 'What a stranger got from a mesh-only web service, by the way he asked.'
+  series vanixiets_web_reach_record record "Whether a mesh-only web service's public record names its own server."
 } >"$out.tmp"
 mv -f -- "$out.tmp" "$out"

@@ -178,9 +178,7 @@
     # alert on that disk reads: written to the textfile collector by
     # flake.modules.nixos.nix-store-relief on magnetite.
     ++ config.flake.lib.nixStoreRelief.seriesNames
-    ++ lib.optionals (
-      config.flake.lib.meshWebServices != { }
-    ) config.flake.lib.webReachProbe.seriesNames;
+    ++ config.flake.lib.webReachProbe.seriesNames;
 
     # The units magnetite's memory budget reports (CAM-111 design D11), as
     # systemctl patterns: those running there on 2026-11-18 that hold memory

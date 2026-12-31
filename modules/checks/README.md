@@ -228,8 +228,14 @@ The `webReach` obligation (fixtures in `checks.x86_64-linux.web-reach-obligation
 - nginx lacks the frame policy;
 - another virtual host that does not refuse strangers proxies to a mesh service's backend.
 
-While a `mesh` service exists, cinnabar's `web-reach-probe` asks each one every minute by its server's public IPv4 and IPv6 addresses and by the mesh, and compares its public record with the server's addresses.
-`MeshServiceOpen` posts when a stranger is served or the record names another address, such as a proxy's, and `MeshServiceUnproven` when no answer shows either way; both are rendered only while a `mesh` service exists (`checks.x86_64-linux.web-reach-rules`).
+Each entry's `visit` names a page and a text on it.
+cinnabar's `web-reach-probe` asks for that page every minute as a visitor would: it takes the address from a public resolver, or from a mesh resolver for a `mesh` service, checks the certificate, and expects status 200 and the text.
+`WebSiteUnreachable` posts when that has failed for 5 min, and `WebCertificateEnding` when the certificate has 14 days left or fewer.
+`visit` has no default, so an entry without one fails cinnabar's machine check; together with the obligation above, nginx serves no name with a certificate that nobody watches.
+
+The probe also asks each `mesh` service by its server's public IPv4 and IPv6 addresses, as a stranger, and compares its public record with the server's addresses.
+`MeshServiceOpen` posts when a stranger is served or the record names another address, such as a proxy's, and `MeshServiceUnproven` when no answer shows either way; both are rendered only while a `mesh` service exists.
+`checks.x86_64-linux.web-reach-rules` replays all four.
 
 ### Resolver reload, mesh hosts, network targets, the nixpkgs cache and omnigraph access
 
