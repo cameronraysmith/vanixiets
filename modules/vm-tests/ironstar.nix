@@ -381,6 +381,8 @@
                 """Let the link lead to this build, and look at once in place of the timer."""
                 server.succeed(
                     f"mkdir -p /var/lib/builds && ln -sfn {build} /var/lib/builds/ironstar",
+                    # The subtests exceed the default start rate limit of the unit.
+                    "systemctl reset-failed ironstar-trial-follow",
                     "systemctl start ironstar-trial-follow",
                 )
                 server.wait_until_succeeds(
