@@ -649,6 +649,10 @@ let
               target = "${cfg.configDir}/lsp.yml";
               source = yamlFormat.generate "omp-lsp.yml" { servers = ompLanguageServers; };
             };
+            omp-compaction-context = {
+              target = "${cfg.configDir}/extensions/compaction-context.ts";
+              source = ./compaction-context.ts;
+            };
           })
         ];
 
