@@ -40,10 +40,11 @@ python3Packages.buildPythonApplication {
   # configuration, take precedence. REALIZE_PIN_NIXPKGS is the nixpkgs this
   # package is built from; the realizer gives its children
   # NIX_PATH=nixpkgs=<it>, since nix-update's merged-patch probe runs
-  # `import <nixpkgs>` and the host's nix.conf may set no nix-path. Named
-  # `source`, the copy is the store path of the flake's nixpkgs input itself,
-  # not a second copy of it. Separate elements: with __structuredAttrs
-  # makeWrapperArgs is not word-split.
+  # `import <nixpkgs>` and the host's nix.conf may set no nix-path. `path` is
+  # the store path of the flake's nixpkgs input already; it is named as it is,
+  # since interpolating it or `builtins.path` would hash all of nixpkgs on each
+  # evaluation. Separate elements: with __structuredAttrs makeWrapperArgs is
+  # not word-split.
   makeWrapperArgs = [
     "--prefix"
     "PATH"
@@ -61,10 +62,7 @@ python3Packages.buildPythonApplication {
     "${cacert}/etc/ssl/certs/ca-bundle.crt"
     "--set"
     "REALIZE_PIN_NIXPKGS"
-    "${builtins.path {
-      inherit path;
-      name = "source";
-    }}"
+    (builtins.appendContext (toString path) { ${toString path}.path = true; })
   ];
 
   pythonImportsCheck = [ "realize_pin.cli" ];

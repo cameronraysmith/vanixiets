@@ -6,7 +6,7 @@
 # - the `all` tag;
 # - a role with neither named nor tagged members;
 # - a machine both named and tagged, listed once.
-{ config, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     {
@@ -20,7 +20,7 @@
         name = "inventory-members";
         testFile = pkgs.writeText "inventory-members.tests.nix" ''
           let
-            lib = import ${pkgs.path}/lib;
+            lib = import ${inputs.nixpkgs}/lib;
             inherit
               ((import ${./inventory-members.nix} {
                 inherit lib;

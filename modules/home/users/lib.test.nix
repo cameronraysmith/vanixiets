@@ -6,7 +6,7 @@
 # including the `<user>@<system>` key set that `configurations.nix` and
 # `modules/checks/home.nix` derive from it. Catches a regression where the
 # field stops being honoured and every user is emitted for every system.
-{ config, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     {
@@ -20,7 +20,7 @@
         name = "users-lib";
         testFile = pkgs.writeText "users-lib.tests.nix" ''
           let
-            lib = import ${pkgs.path}/lib;
+            lib = import ${inputs.nixpkgs}/lib;
 
             usersOption =
               (import ${./lib.nix} {

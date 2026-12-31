@@ -22,7 +22,7 @@
 #
 # mesh.nix is imported without `config`: its instance name must not follow the
 # fleet's label or domain, and reading either would fail here.
-{ config, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     {
@@ -36,7 +36,7 @@
         name = "mesh";
         testFile = pkgs.writeText "mesh.tests.nix" ''
           let
-            lib = import ${pkgs.path}/lib;
+            lib = import ${inputs.nixpkgs}/lib;
             inherit ((import ${./mesh.nix} { }).flake.lib) mesh;
 
             hash = builtins.hashString "sha256" "pixel7";
