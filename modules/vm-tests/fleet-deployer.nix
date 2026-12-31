@@ -694,7 +694,7 @@
                     # keys.age; a start limit or a crash is not one.
                     invocation = deployer.succeed("systemctl show -p InvocationID --value fleet-deployer-keycheck.service").strip()
                     deployer.wait_until_succeeds(
-                        f"journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID={invocation} | grep -F 'has flake.lib.fleetDeployer.keys.age' >/dev/null",
+                        f"journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID={invocation} | grep -F 'has the recipient flake.lib.fleetDeployer.keys.age' >/dev/null",
                         timeout=10,
                     )
                     return False

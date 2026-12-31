@@ -26,7 +26,7 @@
       notes = [
         "Claude Max is a consumer subscription, so the Consumer Terms apply, not the Commercial Terms."
         "§4 reads: 'We may use Materials to provide, maintain, and improve the Services and to develop other products and services, including training our models, unless you opt out of training through your account settings. Even if you opt out, we will use Materials for model training when: (1) you provide Feedback to us regarding any Materials, or (2) your Materials are flagged for safety review'."
-        "The class rests on the training setting being off on every logged-in account, which nobody has read."
+        "The class rests on the training setting being off on every logged-in account, which has not been verified."
       ];
     };
 

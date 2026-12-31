@@ -1297,7 +1297,7 @@ in
               break
             fi
             if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "devloop-pg-grants: after 300 s nixbot still lacks:" $missing >&2
+              echo "devloop-pg-grants: after 300 s the nixbot database still lacks these columns:" $missing >&2
               exit 1
             fi
             sleep 5

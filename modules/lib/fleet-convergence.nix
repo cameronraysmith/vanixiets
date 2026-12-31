@@ -79,7 +79,8 @@ let
     "postgresql.target" =
       "a switch starts targets and stops none of them; the server behind this one is postgresql.service";
     "network-online.target" = "a switch starts targets and stops none of them";
-    "unclean-boot.service" = "only wanted, so nixbot goes on without it, and no switch restarts it";
+    "unclean-boot.service" =
+      "only a Wants= dependency, so nixbot runs without it, and no switch restarts it";
   };
 
   # Read back through the flake, so a check can render every reader below with

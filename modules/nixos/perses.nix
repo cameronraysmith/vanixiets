@@ -172,9 +172,9 @@ let
         lib.optional (!ok) "${toString clause}: ${message}";
     in
     lib.concatLists [
-      (fail 1 (
-        lib.hasPrefix "127." listenAddress && port != 8080
-      ) "Perses listens on '${listenAddress}:${toString port}', not on loopback away from 8080")
+      (fail 1 (lib.hasPrefix "127." listenAddress && port != 8080)
+        "Perses listens on '${listenAddress}:${toString port}', but must listen on a loopback address and on a port other than 8080"
+      )
       (fail 2 (sec.readonly or false) "security.readonly must be true")
       (fail 2 (sec.enable_auth or false) "security.enable_auth must be true")
       (fail 2 (sec.cookie.secure or false) "security.cookie.secure must be true")
@@ -252,10 +252,13 @@ let
           ) "the location ${address} must return '${return}', a redirect on the same host"
         ) oldAddresses
       ))
-      (fail 9 (
-        lib.subtractLists views (lib.attrValues persesMovedViews) == [ ]
-        && lib.intersectLists views (lib.attrNames persesMovedViews) == [ ]
-      ) "each address of ${builtins.toJSON persesMovedViews} must lead from no provisioned view to one")
+      (fail 9
+        (
+          lib.subtractLists views (lib.attrValues persesMovedViews) == [ ]
+          && lib.intersectLists views (lib.attrNames persesMovedViews) == [ ]
+        )
+        "each address of ${builtins.toJSON persesMovedViews} must redirect from an address without a provisioned dashboard to one that has one"
+      )
       (fail 10 (
         lib.attrNames (client.scopeMaps or { }) == [ "perses_users" ]
       ) "the client's scope maps must name only perses_users")
@@ -317,7 +320,8 @@ let
     in
     map
       (
-        panel: "in the queries of the panel ${panel}, each VALUES list is ${lists.servers} or ${lists.due}"
+        panel:
+        "in the queries of the panel ${panel}, each VALUES list must be ${lists.servers} or ${lists.due}"
       )
       (
         lib.filter (panel: lib.any (query: lib.hasInfix "VALUES" (left query)) (queriesOf panel)) (
@@ -326,7 +330,7 @@ let
       )
     ++ lib.optional (
       !(lib.any (lib.hasInfix lists.servers) (queriesOf "servers"))
-    ) "the query of the panel servers holds ${lists.servers}"
+    ) "the query of the panel servers must contain ${lists.servers}"
     ++
       lib.optional
         (
@@ -335,9 +339,15 @@ let
           else
             !(lib.hasSuffix sentence description)
         )
-        "the description of the panel servers ends with ${
-          if absent == [ ] then "no sentence on hosts that are not shown" else "\"${sentence}\""
-        }";
+        (
+          "the description of the panel servers must "
+          + (
+            if absent == [ ] then
+              "not contain \"Not shown\", because every host is shown"
+            else
+              "end with \"${sentence}\""
+          )
+        );
   # The one repository whose builds the committed views read, whatever the
   # plan names.
   committedSlug = "cameronraysmith/vanixiets";

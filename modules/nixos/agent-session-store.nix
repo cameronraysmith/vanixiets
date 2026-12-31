@@ -168,7 +168,7 @@ in
     assertions = [
       {
         assertion = unmapped == [ ] && unkept == [ ] && unkeptResource == [ ];
-        message = "agent-session-store: agentSession's kept keys and session_event's sources disagree: keys without a column ${builtins.toJSON unmapped}, columns reading an unkept key ${
+        message = "agent-session-store: the keys that agentSession keeps do not match the source keys of the session_event columns: keys without a column ${builtins.toJSON unmapped}, columns whose source key is not kept ${
           builtins.toJSON (unkept ++ unkeptResource)
         }.";
       }

@@ -179,7 +179,7 @@ in
             none) echo "keys is null; no age recipient is checked" ;;
             *)
               if ! fleet-deployer-age-check "$FLEET_DEPLOYER_AGE_RECIPIENT"; then
-                echo "no age identity in ${keyDir}/${ageKeyFile} has flake.lib.fleetDeployer.keys.age"
+                echo "no age identity in ${keyDir}/${ageKeyFile} has the recipient flake.lib.fleetDeployer.keys.age"
                 fail=1
               fi
               ;;
@@ -191,7 +191,7 @@ in
             ${lib.concatStrings (
               lib.mapAttrsToList (name: key: ''
                 if ! grep -qxF ${lib.escapeShellArg (lib.concatStringsSep " " (lib.take 2 (lib.splitString " " key)))} <<<"$held"; then
-                  echo "no key file in ${keyDir} holds flake.lib.fleetDeployer.keys.ssh.${name}"
+                  echo "no key file in ${keyDir} contains the private key of flake.lib.fleetDeployer.keys.ssh.${name}"
                   fail=1
                 fi
               '') declaredSsh
@@ -199,7 +199,7 @@ in
           ''}
           ${lib.optionalString (cfg.keys != null) ''
             if [ "$(ssh-keygen -y -f ${keyDir}/${offeredKeyFile} | cut -d' ' -f1-2)" != ${lib.escapeShellArg (lib.concatStringsSep " " (lib.take 2 (lib.splitString " " cfg.keys.ssh.current)))} ]; then
-              echo "${keyDir}/${offeredKeyFile}, the key file the deployer offers, does not hold flake.lib.fleetDeployer.keys.ssh.current"
+              echo "${keyDir}/${offeredKeyFile}, the SSH key that the deployer authenticates with, is not the private key of flake.lib.fleetDeployer.keys.ssh.current"
               fail=1
             fi
           ''}

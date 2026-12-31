@@ -30,7 +30,7 @@ in
         {
           assertion =
             lib.sort lib.lessThan repositories == lib.sort lib.lessThan config.services.gitea-mq.github.repos;
-          message = "queue-delivery-probe: its repositories must be those of services.gitea-mq.github.repos, or MergeQueueDeaf misses one's builds.";
+          message = "queue-delivery-probe: its repositories must be those of services.gitea-mq.github.repos, or MergeQueueDeaf ignores the builds of a repository that is missing here.";
         }
       ];
 
