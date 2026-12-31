@@ -89,7 +89,7 @@ def proposed_mains(head):
         mains.append(main)
         if parents == main:
             return mains
-    raise Refusal(f"{PROPOSED} {head[:12]} is not a line of proposals down to a first one")
+    raise Refusal(f"{PROPOSED} {head[:12]} does not lead back to a first proposal: a commit on its first-parent history has no valid Main: trailer")
 
 
 def newest_releases(head, allowed_signers):
