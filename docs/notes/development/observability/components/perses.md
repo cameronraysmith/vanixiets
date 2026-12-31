@@ -146,6 +146,7 @@ Not yet observed:
 - Log and trace views: S7 adds their plugins to the curated set and qualifies their database (design "Later slices").
 - Darwin panels for stibnite: CAM-72 adds a committed chart for any darwin metric whose name differs (design "Later slices").
 - Perses upgrades: `nix run .#update-perses-bin`, then `perses-lint`, `perses-config` and the container test before merging.
+  No check opens the page Explore, whose tabs need plugins that no view uses, so run a query there in the tabs Table and Graph and open Finder after the deployment.
 - PromQL metric help in the query editor: arrives when GreptimeDB serves `/metadata`, which first ships in the 1.3 line (ADR-002 Consequences).
 - Admission of Janette to `perses_users`: when she chooses (ADR-008 Q2).
 - Automating the Kanidm login regulator, and per-person read partitions: not adopted (ADR-002 Q4; ADR-008 Q1).
