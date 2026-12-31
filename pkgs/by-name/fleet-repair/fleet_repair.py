@@ -102,9 +102,9 @@ class Repair(Deployer):
     def kept(self, machine: str, target: str) -> bool:
         """Whether the person keeps a system whose activation failed."""
         self.on_target(machine, target, f"journalctl --quiet --no-pager --output=cat --lines=20 --unit={self.switch}")
-        say(f"the activation on {target} reported a failure, though no other unit has failed than before")
+        say(f"the activation on {target} reported a failure, but no unit failed that had not failed before")
         termios.tcflush(sys.stdin, termios.TCIFLUSH)
-        print(f"Keep it? Without an answer {machine} returns in {ANSWER} s [y/N] ", end="", file=sys.stderr, flush=True)
+        print(f"Keep the new system? Without an answer within {ANSWER} s, {machine} returns to the previous one [y/N] ", end="", file=sys.stderr, flush=True)
         ready, _, _ = select.select([sys.stdin], [], [], ANSWER)
         return bool(ready) and sys.stdin.readline().strip() in ("y", "Y")
 
@@ -116,7 +116,7 @@ class Repair(Deployer):
         """Confirm the system only when it is no worse than the one before;
         otherwise have the watcher return the server at once."""
         if not self.reachable(target):
-            say(f"{target} takes no new login; its watcher returns it")
+            say(f"{target} accepts no new ssh login; its rollback watcher returns it to the previous system")
             raise self.await_rollback(machine, target, previous, closure)
         deadline = time.monotonic() + self.recover
         while True:
@@ -128,7 +128,7 @@ class Repair(Deployer):
             problems = ["the activation reported a failure, and nobody kept the system"]
         if problems:
             why = "; ".join(problems)
-            say(f"{target} is not kept ({why}); returning it")
+            say(f"{target} does not keep the new system ({why}); returning it to the previous one")
             self.on_target(machine, target, f"{self.armed}/sw/bin/{WATCHER} --reject {self.id} {shlex.quote(why)}")
         elif self.confirm(machine, target):
             return
@@ -173,7 +173,7 @@ def resolve(ref: str, machine: str) -> tuple[dict, dict]:
     derivations of its system."""
     account = getpass.getuser()
     if not re.fullmatch(r"[a-z_][a-z0-9_-]*", account):
-        raise Outcome("refused", f"{account} is no person of the fleet, whom the hold would name")
+        raise Outcome("refused", f"flake.lib.personOf has no person for the account {account}, and the deploy hold must name one")
     # The leading dot: without it nix looks among the flake's packages first,
     # and nixpkgs' own lib is there.
     fleet = json.loads(output(nix("eval", "--json", f"{ref}#.lib", "--apply", f"""l: {{
@@ -218,11 +218,11 @@ def repair(machine: str, wanted: str, address: str | None, work: str) -> int:
         raise Outcome("unreachable", f"{target} did not answer at {address}")
     commit = attributed(server.read_record(target))
     if commit is None or not COMMIT.fullmatch(commit):
-        raise Outcome("refused", f"no commit is attributed to {machine}, as after a new install; `just host update-ask {machine}` attributes one")
+        raise Outcome("refused", f"no commit is recorded for the system on {machine}, as after a new install; `just host update-ask {machine}` records one")
     known = run(["git", "-C", tree, "merge-base", "--is-ancestor", commit, rev], stderr=subprocess.DEVNULL).returncode
-    say(f"{machine} last took {commit[:12]}; " + {
+    say(f"{machine} last deployed {commit[:12]}; " + {
         0: "this commit contains it",
-        1: f"this commit does NOT contain it, so {machine} goes back",
+        1: f"this commit does NOT contain it, so {machine} loses its changes",
     }.get(known, "this clone does not have it, so whether this commit contains it is unknown"))
     # The newest commit of main in the repair: a release before it would lack
     # what the server has now.
@@ -257,10 +257,10 @@ def repair(machine: str, wanted: str, address: str | None, work: str) -> int:
         until = datetime.fromtimestamp(server.until, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         release = json.dumps({"host": machine, "kind": "release", "release": server.id, "by": fleet["person"]}, separators=(",", ":"))
         command = shlex.join([*server.ssh_argv(target)[:5], target, shlex.join([APPEND, release])])
-        say(f"{machine} takes no release until {until}. End that once a release exists that contains the repair; "
-            f"earlier, the next release brings the fault back.{floor} Then run:\n{command}")
-        server.announce(target, f"{machine} is held on a repair by hand",
-                        f"{machine}: repair by hand from {rev[:12]}, {outcome}. It takes no release until {until}. "
+        say(f"{machine} has a deploy hold and deploys no release until {until}. End the hold once a release exists that contains the repair; "
+            f"if it ends earlier, the next release undoes the repair.{floor} Then run:\n{command}")
+        server.announce(target, f"{machine} has a deploy hold for a manual repair",
+                        f"{machine}: repair by hand from {rev[:12]}, {outcome}. It deploys no release until {until}. "
                         f"End the hold once a release contains the repair.{floor}")
     return STATUS[outcome]
 
@@ -274,7 +274,7 @@ def main() -> int:
     if not NAME.fullmatch(args.host):
         parser.error(f"{args.host} is no host name")
     if not (sys.stdin.isatty() and sys.stderr.isatty()):
-        print("fleet-repair: a person at a terminal answers for this; no terminal is attached, so nothing was done", file=sys.stderr)
+        print("fleet-repair: this must be run by a person at a terminal; no terminal is attached, so nothing was done", file=sys.stderr)
         return STATUS["refused"]
     on_signals(interrupted)
     with tempfile.TemporaryDirectory(prefix="fleet-repair-") as work:
