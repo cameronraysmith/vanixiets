@@ -37,7 +37,7 @@ let
               type = types.nullOr (types.enum [ ]);
               default = null;
               visible = false;
-              description = "Rauthy's own key, refused here: the store is readable by everybody, and `confidential` declares the secret.";
+              description = "Setting of Rauthy that this module rejects: the Nix store is world-readable, and `confidential` declares the secret instead.";
             };
             enable = mkOption {
               type = types.bool;
@@ -47,7 +47,7 @@ let
             confidential = mkOption {
               type = types.bool;
               default = true;
-              description = "Whether the app proves itself with the secret `vanixiets.secrets.rauthy-<name>-client-<id>`, file `secret`. An app that runs in a browser or on a person's device cannot keep one.";
+              description = "Whether the app is a confidential client, which authenticates with the client secret in the file `secret` of `vanixiets.secrets.rauthy-<name>-client-<id>`. An app that runs in a browser or on a user's device cannot keep a secret.";
             };
             name = mkOption {
               type = types.str;
@@ -73,13 +73,13 @@ let
               type = types.nullOr (types.enum [ ]);
               default = null;
               visible = false;
-              description = "Rauthy's own key, refused here: it admits by the beginning of a group's name, so `app` would admit the people of `app2`. `restricted` sets it with a colon, which no id has.";
+              description = "Setting of Rauthy that this module rejects: it grants access by a prefix of the group name, so `app` would also admit members of the groups of `app2`. `restricted` sets it with a trailing colon, which no ID contains.";
             };
             scim = mkOption {
               type = types.nullOr (types.enum [ ]);
               default = null;
               visible = false;
-              description = "Rauthy's own key, refused here: it sends the app the server's accounts, also those `restricted` keeps out, and its token would stand in the store.";
+              description = "Setting of Rauthy that this module rejects: it sends the server's accounts to the app, including those that `restricted` excludes, and its token would be in the world-readable Nix store.";
             };
           };
           config = lib.mapAttrs (_: lib.mkDefault) {
@@ -482,13 +482,13 @@ let
           type = types.submodule { freeformType = toml.type; };
           default = { };
           apply = refuseTaken;
-          description = "Everything else of Rauthy's config.toml; config.toml in its repository explains every key. A key that this module or another option sets is refused. The store is readable by everybody: no secret belongs here. A root in `http_client.root_ca_bundle` counts for every server Rauthy calls, not for one name: whoever holds that root's key could pose to it as any of them, a provider that signs people in included.";
+          description = "Further settings for Rauthy's config.toml; the config.toml in its repository documents every key. A key that this module or another option sets is rejected. The Nix store is world-readable, so do not put secrets here. Rauthy trusts a root certificate in `http_client.root_ca_bundle` for every server it connects to, not for a single name: anyone with that CA's private key could impersonate any of them, including an upstream identity provider.";
         };
         package = lib.mkPackageOption pkgs "rauthy" { };
 
         render = value (types.functionTo types.raw) ''
-          Given the place the server runs in, `{ name, address, port,
-          trustedProxies, stateDirectory, runtimeDirectory }`, its `configFile`,
+          Function from the runtime settings of a host, `{ name, address, port,
+          trustedProxies, stateDirectory, runtimeDirectory }`, to its `configFile`,
           the `arguments` of the program, and the `description` that
           `rauthy-instance` reads. The two ports after `port` are its database's,
           on the loopback interface. `trustedProxies` are the networks whose word
