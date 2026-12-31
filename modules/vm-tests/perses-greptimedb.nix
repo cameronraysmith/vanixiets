@@ -50,6 +50,9 @@
 #     silence before the range, and orders builds by their first report; each
 #     mutant changes that. The totum view, which asks the same, shows totum's
 #     reports and not ironstar's;
+#   - the requests view lists the failed, refused and slowest requests of one
+#     app and environment, without health checks, and the request-steps view
+#     the spans of one request; each mutant changes them;
 #   - the old address of each renamed view redirects to its new one with its
 #     query string.
 #
@@ -108,6 +111,8 @@
               "ironstar"
               "object-storage"
               "omnigraph"
+              "request-steps"
+              "requests"
               "totum"
             ];
             # The views case 14 does not run, each with its reason. A
@@ -198,8 +203,12 @@
 
                   from google.protobuf import json_format
                   from opentelemetry.proto.collector.metrics.v1 import metrics_service_pb2
+                  from opentelemetry.proto.collector.trace.v1 import trace_service_pb2
 
-                  request = metrics_service_pb2.ExportMetricsServiceRequest()
+                  request = {
+                      "metrics": metrics_service_pb2.ExportMetricsServiceRequest,
+                      "traces": trace_service_pb2.ExportTraceServiceRequest,
+                  }[sys.argv[1]]()
                   json_format.Parse(sys.stdin.read(), request)
                   sys.stdout.buffer.write(request.SerializeToString())
                 '';
@@ -326,6 +335,7 @@
                 ];
               };
             testScript = ''
+              import base64
               import copy
               import datetime as dt
               import hashlib
@@ -482,7 +492,7 @@
                       for panel_name, plugin in asked + marks:
                           spec = plugin["spec"]
                           text = (spec["query"] if "query" in spec else spec["expr"]).replace("$host_name", ".*").replace("$bucket", ".*")
-                          text = text.replace("$environment", "staging")
+                          text = text.replace("$environment", "staging").replace("$app", "totum").replace("$trace", REQUEST_TRACES["failed"])
                           text = text.replace("$__from", str(now_ms - 30 * 86400 * 1000))
                           text = text.replace("$__to", str(now_ms + 86400 * 1000))
                           name = spec["datasource"]["name"]
@@ -612,7 +622,7 @@
                   def post(payload):
                       machine.succeed(f"cat > /tmp/fleet.json <<'EOF'\n{json.dumps(payload)}\nEOF")
                       machine.succeed(
-                          "otlp-json-to-pb < /tmp/fleet.json > /tmp/fleet.pb && "
+                          "otlp-json-to-pb metrics < /tmp/fleet.json > /tmp/fleet.pb && "
                           f"curl -sS --fail-with-body --netrc-file {VARS}/collector.netrc "
                           "-H 'Content-Type: application/x-protobuf' -H 'x-greptime-db-name: fleet' "
                           f"-H {shlex.quote('x-greptime-otlp-metric-promote-resource-attrs: ' + PROMOTE)} "
@@ -717,17 +727,33 @@
               ${builtins.readFile ./perses-greptimedb-fixture/ironstar.py}
 
 
+              ${builtins.readFile ./perses-greptimedb-fixture/requests.py}
+
+
               def emit_ironstar(now):
                   """The ironstar fixture into app, as the ingress collector writes it."""
                   for payload in ironstar_payloads(now):
                       machine.succeed(f"cat > /tmp/fleet.json <<'EOF'\n{json.dumps(payload)}\nEOF")
                       machine.succeed(
-                          "otlp-json-to-pb < /tmp/fleet.json > /tmp/fleet.pb && "
+                          "otlp-json-to-pb metrics < /tmp/fleet.json > /tmp/fleet.pb && "
                           f"curl -sS --fail-with-body --netrc-file {VARS}/collector.netrc "
                           "-H 'Content-Type: application/x-protobuf' -H 'x-greptime-db-name: app' "
                           f"-H {shlex.quote('x-greptime-otlp-metric-promote-resource-attrs: ' + PROMOTE)} "
                           "--data-binary @/tmp/fleet.pb http://127.0.0.1:4000/v1/otlp/v1/metrics"
                       )
+
+
+              def emit_requests(now):
+                  """The requests fixture into app, as the ingress collector writes it."""
+                  machine.succeed(f"cat > /tmp/spans.json <<'EOF'\n{json.dumps(requests_payload(now))}\nEOF")
+                  machine.succeed(
+                      "otlp-json-to-pb traces < /tmp/spans.json > /tmp/spans.pb && "
+                      f"curl -sS --fail-with-body --netrc-file {VARS}/collector.netrc "
+                      "-H 'Content-Type: application/x-protobuf' -H 'x-greptime-db-name: app' "
+                      "-H 'x-greptime-trace-table-name: span' -H 'x-greptime-pipeline-name: greptime_trace_v1' "
+                      "-H 'x-greptime-hints: trace_table_partitions=1' "
+                      "--data-binary @/tmp/spans.pb http://127.0.0.1:4000/v1/otlp/v1/traces"
+                  )
 
 
               def emit_devloop():
@@ -795,6 +821,7 @@
               for statement in deployments_fixture(NOW):
                   store_sql(statement, "devloop", netrc="collector")
               emit_ironstar(NOW)
+              emit_requests(NOW)
               machine.wait_until_succeeds(
                   f"curl -sf --netrc-file {VARS}/perses.netrc -H 'x-greptime-db-name: fleet' "
                   "--data-urlencode 'query=system_memory_usage_bytes' "
@@ -1188,6 +1215,28 @@
                   )
                   assert status == 200 and sorted(json.loads(body)["data"]) == sorted(set(IRONSTAR_EXPECTED) - {"absent"}), (status, body)
                   ok("the choice of environment offers every environment that reported")
+
+              with subtest("22: the requests views list the requests of one app and environment, and each mutant changes them"):
+
+                  def request_rows(text):
+                      status, body = sql(text)
+                      assert status == 200, (status, body[:600])
+                      records = json.loads(body)["output"][0]["records"]
+                      return [dict(zip([c["name"] for c in records["schema"]["column_schemas"]], row)) for row in records["rows"]]
+
+                  texts = {
+                      panel: spec["spec"]["queries"][0]["spec"]["plugin"]["spec"]["query"]
+                      for view in ("requests", "request-steps")
+                      for panel, spec in DASHBOARDS[view]["spec"]["panels"].items()
+                  }
+                  got = requests_seen(request_rows, texts, NOW)
+                  assert got == REQUESTS_EXPECTED, got
+                  ok(f"the requests views show {got}")
+                  for name, (panel, old, new) in REQUESTS_MUTANTS.items():
+                      assert old in texts[panel], f"mutant {name} finds nothing to replace"
+                      changed = requests_seen(request_rows, {**texts, panel: texts[panel].replace(old, new)}, NOW)
+                      assert changed != REQUESTS_EXPECTED, f"mutant {name} accepted"
+                      print(f"mutant {name} rejected: {panel} shows {changed[panel]}")
             '';
           };
       };

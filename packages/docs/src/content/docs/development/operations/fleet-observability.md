@@ -115,6 +115,20 @@ The views are in the project `fleet`:
   Before ironstar's first report the table does not exist, and each panel shows the store's error.
 - `totum` ("totum"), selected by `environment`: the same for the web app totum.
   Its file is that of `ironstar` with the name replaced, which `checks.x86_64-linux.perses-config` holds, so change both.
+- `requests` ("Requests"), selected by `app` and `environment`: which single requests to a web app were slow, failed or were refused.
+  It reads the table `app.span` and lists the span of each request itself, without its steps and without health checks.
+  - The duration of a request ends when its answer begins, so an open event stream does not count as slow.
+  - Requests appear only for a build of the app that records the outcome of a request (`app.outcome`).
+    For an older build the view is empty.
+    A request that the visitor gave up before the answer began has no outcome either, so it is not listed.
+  - `failed` and `refused` are what the app reports, and it can report them in an answer with status 200.
+  - "Duration of requests" and "Slowest requests" leave out the outcome `nothing`: an agent asked totum for news and waited in vain, up to 25 seconds.
+  - A click on a request opens `request-steps`.
+- `request-steps` ("Request steps"), selected by the trace ID in its address: the steps of one request and how long each took.
+  A click on a step shows every field stored about it.
+  The field `request_id` also stands on each line about the request in the app's log on the server, which holds the whole error message; the store holds none.
+  It is a view of its own because the panel `TracingGanttChart` keeps the time axis of the request before when only the trace ID changes.
+  Its query selects all columns, since the store adds a column when an app first sends a field, and a query that names a missing column fails.
 - `host-deployments` ("Host deployments"): which release each server runs, whether it is late, and how the latest deployments ended.
   - "Servers" gives one row per server that takes releases: whether it runs the newest release, whether it is overdue, which release it runs, since when and by which way, and why it does not take a newer one yet.
     "Waits for" shows the gate's series `vanixiets_converge_waiting_since_timestamp_seconds`; the words for its codes stand in the view, and [releasing](/development/operations/releasing/#a-server-that-does-not-take-a-release) says what to do about each.

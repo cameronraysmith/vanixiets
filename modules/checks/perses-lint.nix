@@ -13,7 +13,7 @@
 #   the invocation re-examined.
 #
 # The curated set is defined here and read by the NixOS module, so the server
-# and the check load the same seven archives.
+# and the check load the same archives.
 { config, lib, ... }:
 {
   flake.lib.persesCuratedPlugins = [
@@ -24,6 +24,8 @@
     "GaugeChart"
     "Table"
     "Markdown"
+    "ScatterChart"
+    "TracingGanttChart"
   ];
   # Picks each curated plugin's archive from the release's plugins-archive at
   # build time, failing when a name matches no archive or more than one, so
@@ -73,6 +75,7 @@
               static-list-variable = "schema not found for plugin StaticListVariable";
               select-star = "an SQL query selects *";
               unqualified-table = "an SQL query names a table without its database";
+              unqualified-trace-table = "an SQL query names a table without its database";
               third-datasource = "a query names a datasource other than";
               sql-chart-unbinned = "an SQL chart query does not bin its rows";
               sql-chart-line = "an SQL chart draws neither bars nor every point";

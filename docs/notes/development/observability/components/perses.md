@@ -19,7 +19,7 @@ The design is `openspec/changes/serve-the-fleet-dashboard/design.md` (CAM-73), l
 - ADR-002 Decision: a refresh token of 45 min and an access token of 15 min, so a removed member loses access within 1 h (design D2).
 - ADR-002 Decision, Q3 and Q10: the store is read only through the global datasources `greptimedb-promql` and `greptimedb-sql`, which send `perses:ro` from the GlobalSecret `greptimedb-perses`, fix `x-greptime-db-name: fleet`, forward a fixed header list and admit only anchored read-only paths (design D5).
 - ADR-002 Decision and Q8, Q9: the committed files under `modules/nixos/perses/resources/` are the only resources, because each start removes the file database before provisioning; no reconcile oneshot and no store write credential exist (design D7).
-- ADR-002 Q7: seven curated plugin archives unpack to disk, not tmpfs (design D6).
+- ADR-002 Q7: nine curated plugin archives unpack to disk, not tmpfs (design D6).
 - ADR-002 Decision: the store's embedded dashboard stays on loopback as the operator's fallback through `ssh -L 4000:127.0.0.1:4000 magnetite.sciexp.internal`.
 - ADR-008 Q1 and Readers and admission item 3: every admitted person reads every stored signal, because the store holds no content and no person identifier.
 - ADR-008 Readers and admission item 2: readers hold only `read` and never the store credential.

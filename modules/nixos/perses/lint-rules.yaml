@@ -8,7 +8,7 @@
   message: "an SQL query selects *"
 - name: sql-qualified-tables
   target: '$.spec.panels[*].spec.queries[*].spec.plugin'
-  assertion: 'dyn(value).all(p, p.kind != "GreptimeDBTimeSeriesQuery" || !p.spec.query.matches("(?i)\\b(from|join)\\s+(\"[^\"]*\"\\s*([^.\\s]|$)|[^\"(\\s])"))'
+  assertion: 'dyn(value).all(p, !(p.kind in ["GreptimeDBTimeSeriesQuery", "GreptimeDBTraceQuery"]) || !p.spec.query.matches("(?i)\\b(from|join)\\s+(\"[^\"]*\"\\s*([^.\\s]|$)|[^\"(\\s])"))'
   message: "an SQL query names a table without its database; views use no CTEs, whose names cannot carry one"
 # GreptimeDB's plugin steps an SQL chart's grid by the smallest gap between
 # two rows, and the chart hides a point with a gap on both sides unless it
