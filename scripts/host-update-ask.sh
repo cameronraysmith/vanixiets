@@ -11,7 +11,7 @@ set -euo pipefail
 flake=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 prefix=$(git -C "$flake" rev-parse --show-prefix) || prefix=
 if [ -z "$prefix" ]; then
-  echo "update-ask: this is a clone of the public repository, and nobody has judged its origin/main, whose program would run with a root key at hand; run it from orbifold's platform/vanixiets; nothing was started" >&2
+  echo "update-ask: this is a clone of the public repository, whose origin/main has not been checked, and the program from it would run with access to a root key; run it from orbifold's platform/vanixiets; nothing was started" >&2
   exit 1
 fi
 
