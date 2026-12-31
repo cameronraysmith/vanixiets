@@ -730,7 +730,7 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 **Reason**: a watcher that reads the running system after it has started takes a quicker activation's new system for the old one. And a watcher that makes the system it returns to the start-up system would, after a push that was confirmed, found unhealthy and left running, make that unhealthy system the start-up system when the next release fails. A model of the design found that order. Added on 2026-12-23 and built the same day (task 5.14).
 
-A host that takes releases SHALL have what its gate needs to start the watcher, or its machine check fails: `fleet-deploy-watch` in the PATH of the gate's unit or job, and on nix-darwin the watcher's launchd job and its files under `/etc/fleet-deploy-watch`. When the watcher does not start, the gate SHALL accept nothing, keep nothing it wrote for that watcher, and log one line.
+A host that takes releases SHALL have what its gate needs to start the watcher, or its machine check fails: `fleet-deploy-watch` in the PATH of the gate's unit or job, and on nix-darwin the watcher's launchd job and its files under `/etc/fleet-deploy-watch`. When the watcher does not start, the gate SHALL accept nothing, keep nothing it wrote for that watcher, and log one line. It SHALL treat that as a refusal, `no-watcher`, which is posted once when it has lasted over an hour from the first failed start.
 
 #### Scenario: an activation quicker than the watcher's start
 - **WHEN** `checks.x86_64-linux.fleet-deploy-watch` arms a watcher naming system A on a fixture host that already runs system B when the watcher starts, and gives it no verdict
@@ -751,6 +751,10 @@ A host that takes releases SHALL have what its gate needs to start the watcher, 
 #### Scenario: the watcher does not start
 - **WHEN** `checks.x86_64-linux.fleet-converge-gate` lets the start of the watcher fail, on NixOS and in the step of a Mac
 - **THEN** no generation is accepted, neither `failed-at-arm.json` nor `unsettled` stays, and the log names the failure in one line
+
+#### Scenario: the watcher does not start for an hour
+- **WHEN** the same check judges an acceptable generation, with the arm step of a Mac and of a server, once with a failed start followed by a good one, and once with failed starts for over an hour, also after a hold that was posted
+- **THEN** the first gives no post, and the second one post an hour after the first failed start
 
 #### Scenario: a host that takes releases without a watcher
 - **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a host whose gate does not find the watcher, or a Mac without the watcher's job or with a file of it missing
