@@ -1077,7 +1077,7 @@ in
           expr = "time() - vanixiets_postgresql_backup_last_success_timestamp_seconds > 129600";
           for = "10m";
           severity = "warning";
-          annotations.summary = "The last complete off-host copy of the part named below is over 36 h old; a part of this host without this alert has a newer one. For part postgresql check restic-backups-postgresql's journal and timer, for part service-files restic-backups-service-files', for any other part <part>-backup-check's journal first (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
+          annotations.summary = "The last complete off-host backup of the part named below is over 36 h old. Parts of this host that have no such alert have a newer one. For part postgresql, check the journal and timer of restic-backups-postgresql; for part service-files, those of restic-backups-service-files; for any other part, first the journal of <part>-backup-check (runbook in packages/docs/src/content/docs/development/operations/postgresql-backup.md)";
         }
         # omnigraph-probe (flake.modules.nixos.omnigraph-probe) writes
         # omnigraph-server's readiness every minute: 0 while /readyz answers
@@ -1682,7 +1682,7 @@ in
           # a server that has just taken the newest release looks behind.
           for = "20m";
           severity = "warning";
-          annotations.summary = "This server should have taken a release by itself by now, and still runs something older. No hold, no missing push deploy and no missing machine key keeps it back. Look first whether it still waits by its own rule: magnetite for a pause in the builds, pyrite for a locked screen or mains power, a Mac for mains power, stibnite also for crs58's login; the end of /var/log/fleet-converge-gate.log on the server says so. Otherwise that log and `sudo comin status` say whether fetching, building or accepting the release failed, or whether comin is stopped. If the line says no build is on record, first compare the commit `sudo comin status` shows with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise `just host update-ask <server>` with a root key brings it up to date meanwhile";
+          annotations.summary = "This server should have deployed a newer release by now, but still runs an older system. No hold, missing push deploy or missing machine key explains the delay. First check the end of /var/log/fleet-converge-gate.log on the server: it may still be waiting for its own conditions (magnetite: no nixbot step such as a publication, and for some releases no running builds; pyrite: a locked or idle screen and mains power; a Mac: mains power; stibnite: also crs58's login). Otherwise that log and `sudo comin status` show whether fetching, building or accepting the release failed, or whether comin is stopped. If the line below says that no build is on record, first compare the commit in `sudo comin status` with the newest one on ${repositoryUrl}/commits/deploy: if they are the same, the server is up to date. Otherwise run `just host update-ask <server>` with a root key to update it now";
         }
         # The daily list of converging hosts a hold or a wait keeps from
         # converging, one fleet-wide post each morning. The value is the
@@ -1715,7 +1715,7 @@ in
           for = "0s";
           severity = "info";
           window = convergenceMorning;
-          annotations.summary = "These servers take no new release at the moment, one line each. Held: someone deployed to the server or asked it to stay where it is; that ends at the time shown. On a repair by hand: end it once a release exists that contains the repair, not earlier. To end it earlier, follow the runbook releasing.md, under End a hold. Waiting for a push deploy: run `just host update-ask <server>` once, and it follows releases again. Waiting for its machine key: a deploy without the key does not help; the warning ConvergenceWaitingForKey says what to do";
+          annotations.summary = "These servers are not deploying new releases, one line each. Held: a deploy or a person set a hold on the server, which expires at the time shown; to release it earlier, follow \"End a hold\" in the runbook releasing.md. Held on a repair by hand: release the hold only once a release contains the repair. Waiting for a push deploy: run `just host update-ask <server>` once, and the server follows releases again. Waiting for its machine key: a deploy without the key does not help; see the alert ConvergenceWaitingForKey";
         }
         # A hand deploy's hold that outlasts every run of clan-update-ask, which
         # releases it when it ends. Both ways to change the host stay shut while
@@ -1743,7 +1743,7 @@ in
           ];
           for = "0s";
           severity = "warning";
-          annotations.summary = "Someone deployed to this server by hand (`just host update-ask`) more than 3 hours ago, and that run has not reported its end. Until it does, the server takes no release and no other deploy. First ask the person named below whether the run still goes on, in the terminal it was started from. If it does, leave it alone: a run that still switches the server would go on beside the next deploy. Only once you know that it has ended, for example because that computer was switched off, release it: with the command below, if there is one, as root on the server";
+          annotations.summary = "A manual deploy to this server (`just host update-ask`) started more than 3 hours ago and has not reported its end. Until it does, the server accepts no release and no other deploy. First ask the person named below whether it is still running in the terminal it was started from. If it is, leave it alone: without its hold, the next deploy could switch the server at the same time. Only once you know that it has ended, for example because that computer was switched off, release the hold: run the command below, if there is one, as root on the server";
         }
         # A wait for a machine key, from a converging host's newest waiting
         # line until a later converged line; no hold, activation or push
@@ -1764,7 +1764,7 @@ in
           ];
           for = "0s";
           severity = "warning";
-          annotations.summary = "This server refuses the current release: the release expects a machine key, the key the server opens its secrets with, that the server does not have. It keeps running what it has. If you replaced this server's key on purpose, run `just host update-ask <server>` from your Mac with a root key plugged in, which installs the key the release names. If nobody replaced it, first find out who changed sops/machines/<server>/key.json in the repository. This ends once the server has taken a release";
+          annotations.summary = "This server refuses the current release, because the release expects a machine key that the server does not have. The machine key is what a server decrypts its secrets with. The server keeps running its current system. If you replaced its key on purpose, run `just host update-ask <server>` from your Mac with a root key plugged in, which installs the key the release expects. If nobody replaced it, first find out who changed sops/machines/<server>/key.json in the repository. The alert ends once the server has deployed a release";
         }
         # The merges to main that no release contains, one post each morning,
         # from release-record's newest reading of the forge within a day. At severity info and
@@ -1806,7 +1806,7 @@ in
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "The newest commit on the branch deploy, where servers take their releases from, is not a release you signed. Nothing to do now: servers that follow releases refuse this commit and keep what they run, and your next just release lists it and goes on top of it, which ends this. Do not move the branch back. If this is still here, or back, after that release, something keeps writing to the branch: only your GitHub credential and nixbot's App can, so look at ${repositoryUrl}/commits/deploy and at your GitHub security log. If you just started signing with a new security key, deploy magnetite: this then ends by itself too";
+          annotations.summary = "The newest commit on the branch deploy, from which servers fetch releases, is not a release you signed. Nothing to do now: the servers refuse this commit and keep their current system. Your next `just release` lists it and adds a release on top of it, which ends this alert. Do not force-push the branch back. If the alert stays or returns after that release, something keeps pushing to the branch. Only your GitHub credential and nixbot's App can, so check ${repositoryUrl}/commits/deploy and your GitHub security log. If you just started signing with a new security key, deploy magnetite, which also ends the alert";
         }
         # A login a collecting NixOS host's sshd accepted by a method other
         # than a public key, or with a key the declared set
@@ -2216,8 +2216,8 @@ in
             for = "5m";
             severity = "critical";
             annotations = {
-              summary = "For 5 min visitors have not got the site below; if it begins with auth or accounts, people cannot sign in to the apps either. cinnabar asks for one of its pages every minute as a visitor would and got no answer, a certificate that does not hold, another status than 200 or another page. On cinnabar, sudo journalctl -u web-reach-probe -n 30 --no-pager says which. With several sites named, look at nginx on magnetite first: systemctl status nginx. With one, look at the service behind it";
-              resolved = "Visitors get the site below again";
+              summary = "Visitors have not been able to load the site below for 5 min; if its name begins with auth or accounts, people cannot sign in to the apps either. cinnabar requests one of its pages every minute as a visitor would, and got no response, an invalid certificate, a status other than 200 or a page without the expected text. To see which, run on cinnabar: sudo journalctl -u web-reach-probe -n 30 --no-pager. If several sites are named, check nginx on magnetite first: systemctl status nginx. If only one is, check the service behind it";
+              resolved = "Visitors can load the site below again";
             };
             presence = [ (presence [ "cinnabar" ] "vanixiets_web_visit_success") ];
           }
@@ -2245,7 +2245,7 @@ in
             expr = ''max by (host_name, site) (vanixiets_web_reach{way=~"ipv4|ipv6",answer="served"}) == 1 or max by (host_name, site) (vanixiets_web_reach_record{record="other"}) == 1'';
             for = "2m";
             severity = "critical";
-            annotations.summary = "A web service declared for the mesh only answered a stranger, or its public record names an address other than its server's (a Cloudflare proxy, for one, hides the client's address from the server); compare flake.fleet.webServices with the server's nginx configuration and the name's DNS record";
+            annotations.summary = "A web service that is meant only for our private network responded to a client outside it, or its public DNS record names an address other than its server's, for example a Cloudflare proxy, which hides the client's address from the server. Compare flake.fleet.webServices with the server's nginx configuration and with the site's DNS record";
             presence = map (presence [ "cinnabar" ]) [
               "vanixiets_web_reach"
               "vanixiets_web_reach_record"
@@ -2263,7 +2263,7 @@ in
               ''max by (host_name, site) (vanixiets_web_reach{answer="none"}) == 1 ${visited} or max by (host_name, site) (vanixiets_web_reach_record{record="none"}) == 1 ${visited}'';
             for = "15m";
             severity = "warning";
-            annotations.summary = "For 15 min nothing shows whom a mesh-only web service answers: a public address gave no HTTP answer, or the public record could not be read; an outage of the public resolvers the probe asks looks the same; read web-reach.prom and web-reach-probe's journal on the host";
+            annotations.summary = "For 15 min the probe could not check whether a web service for our private network blocks clients outside it: a public address of its server gave no HTTP response, or its public DNS record could not be read. An outage of the public DNS resolvers looks the same. To see which, read /run/node-exporter-textfile/web-reach.prom on cinnabar. In the lines for the site, vanixiets_web_reach with the answer none and the value 1 means no HTTP response over that IP version; vanixiets_web_reach_record with the record none and the value 1 means the DNS record";
             presence = map (presence [ "cinnabar" ]) [
               "vanixiets_web_visit_success"
               "vanixiets_web_reach"
