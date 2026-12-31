@@ -300,6 +300,22 @@ On each converging host, the `nix` comin runs SHALL evaluate with `flake.lib.fle
 - **WHEN** the obligations check judges a fixture host whose comin `nix` is `flake.lib.nixClassic` or an iets build
 - **THEN** it yields exactly one problem naming the host
 
+### Requirement: comin asks a Mac on mains power to stay awake while it evaluates and downloads
+
+On a converging Mac, the `nix` comin runs SHALL hold the assertion of `caffeinate -s` until it ends. macOS honors that assertion on AC power only, so on battery a Mac sleeps as it would without comin.
+
+**Reason**: on battery the gate accepts nothing, so an evaluation that goes on later delays no release. comin starts `nix` only for a new release, so the Mac sleeps as usual between two.
+
+**Commentary**: this is a request to macOS and no guarantee that a Mac with its lid closed stays awake. A Mac that falls asleep in the middle still runs its earlier system, and the evaluation goes on when it wakes.
+
+#### Scenario: a Mac whose comin runs another nix
+- **WHEN** the obligations check judges a darwin fixture host whose comin runs the fleet's Nix without the assertion
+- **THEN** it yields exactly one problem naming the host
+
+#### Scenario: an evaluation in a guest
+- **WHEN** `darwinVmTests.aarch64-darwin.fleet-convergence` evaluates with the `nix` of comin's job
+- **THEN** `caffeinate` holds the assertion while the evaluation runs, and none after it
+
 ### Requirement: comin evaluates behind the host's evaluation lock and a memory limit on NixOS
 
 On a NixOS converging host, the `nix` first on comin's unit `path` SHALL be the lock-wrapped `nix`, which takes the host evaluation lock for `nix derivation show` and `nix eval` and for no other subcommand, and comin's unit SHALL set `MemoryMax`.

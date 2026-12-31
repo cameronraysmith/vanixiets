@@ -399,8 +399,10 @@ Stay logged in until it has activated the release, since the activation fails wi
 Then the Mac checks itself and goes back to its earlier system as a server does, also after a restart before the check has passed.
 
 **When it sleeps.** A Mac takes the newest release after it wakes, and skips those in between.
-Nothing keeps it awake while it fetches and evaluates a release, so a Mac whose lid is closed can fall asleep in the middle of that.
-It has changed nothing by then, and the evaluation goes on when it wakes.
+On mains power it asks macOS to stay awake while it evaluates and downloads a release.
+On battery it does not, to spare the battery: it takes no release there anyway.
+With the lid closed it may fall asleep in the middle all the same.
+It still runs its earlier system then, and the evaluation goes on when it wakes.
 If the evaluation fails, for example because the network was not back yet, comin does not repeat it until comin starts again or a newer release comes; see [No reason given, only `ConvergenceBehind`](#no-reason-given-only-convergencebehind).
 Once it has begun to take the release, it holds itself awake until the release is confirmed or undone.
 

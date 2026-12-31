@@ -13,7 +13,12 @@
   ...
 }:
 let
-  inherit (config.flake.lib) activationOrder fleetConvergence fleetNix;
+  inherit (config.flake.lib)
+    activationOrder
+    fleetConvergence
+    fleetNix
+    nixAwake
+    ;
   inherit (config.flake) modules;
 
   # What the NixOS and darwin halves share.
@@ -257,11 +262,13 @@ let
         PATH = path;
         NIX_CONFIG = noBuilds;
       };
-      # Stock Nix first; then what the gate runs: comin, the rollback watcher,
-      # the deploy record's helper, and from the system ioreg, pmset, sysctl
-      # and vm_stat.
+      # First the `nix` comin evaluates and downloads a release with, which
+      # keeps the Mac awake, and the other programs of Nix. Then what the gate
+      # runs: comin, the rollback watcher, the deploy record's helper, and from
+      # the system ioreg, pmset, sysctl and vm_stat.
       path =
         lib.makeBinPath [
+          (nixAwake pkgs)
           (fleetNix pkgs)
           pkgs.git
           pkgs.openssh

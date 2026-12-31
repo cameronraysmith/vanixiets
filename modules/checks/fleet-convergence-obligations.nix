@@ -229,7 +229,7 @@ in
                 max-jobs = 0
                 builders =
               '';
-              nix = "stock";
+              nix = "awake";
               memoryMax = null;
               evalLock = false;
               inherit watcher;
@@ -416,6 +416,9 @@ in
         };
         comin-nix-classic = hostCase "rosegold" "rosegold" {
           comin = setComin { nix = "/nix/store/22222222222222222222222222222222-nix-classic/bin"; };
+        };
+        comin-lets-the-mac-sleep = hostCase "rosegold" "not flake.lib.nixAwake" {
+          comin = setComin { nix = "/nix/store/22222222222222222222222222222222-nix-2.35/bin"; };
         };
         exporter-every-interface = hostCase "pyrite" "pyrite" {
           comin = setComin {

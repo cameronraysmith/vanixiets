@@ -230,7 +230,7 @@ let
   #       postBuild           postBuildCommand, as a string, or null
   #       postDeployment      postDeploymentCommand, as a string, or null
   #       nixConfig           NIX_CONFIG of comin's process, parsed
-  #       nix                 "locked" (nix-eval-locked), "stock" (flake.lib.fleetNix) or another name: the `nix` comin runs first
+  #       nix                 "locked" (nix-eval-locked), "awake" (flake.lib.nixAwake) or another name: the `nix` comin runs first
   #       memoryMax           MemoryMax of comin's unit, or null (NixOS)
   #       evalLock            whether the host evaluation lock is enabled (NixOS)
   #       gateScheduled       whether the gate's timer or launchd job is declared
@@ -337,7 +337,7 @@ let
         ++ lib.optional (
           nixos && c.nix != "locked"
         ) "${name}'s comin runs ${c.nix} first, not nix-eval-locked"
-        ++ lib.optional (!nixos && c.nix != "stock") "${name}'s comin runs ${c.nix}, not flake.lib.fleetNix"
+        ++ lib.optional (!nixos && c.nix != "awake") "${name}'s comin runs ${c.nix}, not flake.lib.nixAwake"
         ++ lib.optional (nixos && c.memoryMax == null) "${name}'s comin unit has no MemoryMax"
         ++ lib.optional (nixos && !c.evalLock) "${name} runs comin without the host evaluation lock"
         ++ lib.optional (!c.gateScheduled) "${name} does not schedule fleet-converge-gate"
@@ -414,7 +414,7 @@ let
       environment = if nixos then unit.environment else daemon.serviceConfig.EnvironmentVariables or { };
       # A configuration's `config` carries no _module; its nixpkgs.pkgs is
       # the package set it was built with.
-      stockBin = "${config.flake.lib.fleetNix hostConfig.nixpkgs.pkgs}/bin";
+      awakeBin = "${config.flake.lib.nixAwake hostConfig.nixpkgs.pkgs}/bin";
       nixOf =
         if nixos then
           let
@@ -432,7 +432,7 @@ let
           let
             first = lib.head (lib.splitString ":" (environment.PATH or ""));
           in
-          if first == stockBin then "stock" else first;
+          if first == awakeBin then "awake" else first;
       etc = hostConfig.environment.etc.${allowedSignersEtc} or null;
       pathString = p: if p == null then null else toString p;
     in
