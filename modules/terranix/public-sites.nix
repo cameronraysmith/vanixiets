@@ -84,6 +84,25 @@ in
         ];
       };
 
+      # The zone's one ruleset for caching is in cloudflare.nix. Without this rule
+      # the zone tells a browser to keep a style or a script for four hours,
+      # whatever the file itself says, and a new page would get an old style.
+      resource.cloudflare_ruleset.nix-cache-settings.rules = [
+        {
+          description = "A browser asks again as each file of a public site says";
+          expression = "(${isPublicSite})";
+          action = "set_cache_settings";
+          action_parameters.browser_ttl.mode = "respect_origin";
+        }
+      ];
+
+      # Cloudflare would replace each mail address in a page with a script.
+      resource.cloudflare_zone_setting.mail-addresses = {
+        zone_id = config.data.cloudflare_zone.scientistexperience "id";
+        setting_id = "email_obfuscation";
+        value = "off";
+      };
+
       # Attached last, so that no page is ever shown without its folder and
       # headers. An address that is attached by hand has neither.
       resource.cloudflare_r2_custom_domain = lib.listToAttrs (
