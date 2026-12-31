@@ -123,7 +123,10 @@ in
 
     # The service that starts `unit` on what `program` leads to, and its timer.
     # Without a build there it ends quietly; before each start on another build it
-    # writes the path into the journal.
+    # writes the path into the journal. A switch does not restart `unit`, so
+    # this also restarts it when its unit file has changed, and once after a
+    # reboot, which clears /run. It exits early during a switch, because systemd
+    # may not have reloaded the unit file yet.
     follow =
       {
         unit,
@@ -134,13 +137,22 @@ in
         service = {
           description = "Start ${unit} on the build that ${link} leads to";
           restartIfChanged = false;
-          serviceConfig.Type = "oneshot";
-          script = ''
+          serviceConfig = {
+            Type = "oneshot";
+            RuntimeDirectory = "${unit}-follow";
+            RuntimeDirectoryPreserve = true;
+          };
+          script = builtins.readFile ../../pkgs/by-name/fleet-deploy-watch/switching.sh + ''
+            root=
+            if switching; then exit 0; fi
             wanted=$(realpath -e ${program}) || exit 0
             runs=$(realpath "/proc/$(systemctl show -P MainPID ${unit})/exe") || true
-            [ "$wanted" = "$runs" ] && exit 0
+            now=$(realpath /etc/systemd/system/${unit}.service)
+            started=$RUNTIME_DIRECTORY/started
+            [ "$wanted" = "$runs" ] && [ "$now" = "$(cat "$started" 2>/dev/null)" ] && exit 0
             echo "${unit} goes to $wanted"
             systemctl restart --no-block ${unit}
+            echo "$now" >"$started"
           '';
         };
         timer = {

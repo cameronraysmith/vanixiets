@@ -1649,6 +1649,13 @@ in
         # clears in ci_build and not in the ci_attribute rows stored before.
         # A build that did not succeed may be a batch that never landed. So,
         # rarely, may one that did, whose system no release leads a host to.
+        # GreptimeDB evaluates a CTE again for every reference. `target` scans
+        # 30 days of laptop memory metrics, so only the final SELECT references
+        # it. `ran`, `given` and `waiting` compute, per host, the newest version
+        # according to the running system, the host's deploy record and its
+        # `waiting` records; the final SELECT compares each with the target. The
+        # 30-day window is required because a laptop can take weeks to
+        # accumulate 24 hours of samples.
         {
           alert = "ConvergenceBehind";
           subjectPrivate = false;
@@ -1663,17 +1670,18 @@ in
             "cutoff AS (SELECT host, attr, to_unixtime(now()) - holding_s AS cut FROM h WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported),"
             ''releases AS (SELECT "commit", position, to_unixtime(ts) AS released FROM release),''
             ''target AS (SELECT host, attr, "commit", position, released FROM (SELECT k.host, k.attr, r."commit", r.position, r.released, row_number() OVER (PARTITION BY k.host ORDER BY r.position DESC) AS rn FROM cutoff AS k JOIN releases AS r ON r.released <= k.cut) AS ordered WHERE rn = 1),''
-            ''target_build AS (SELECT t.host, t.attr, min(b.built) AS built FROM target AS t JOIN builds AS b ON b.attr = t.attr AND b.commit_sha = t."commit" GROUP BY t.host, t.attr),''
             ''record AS (SELECT CAST(host AS STRING) AS host, coalesce(kind, 'activation') AS kind, closure, "hold", "until", "release", "commit", "session", waiting, ts FROM deploy_record),''
             "running AS (SELECT host, closure FROM (SELECT d.host, d.closure, row_number() OVER (PARTITION BY d.host ORDER BY d.ts DESC) AS rn FROM record AS d JOIN h ON h.host = d.host WHERE d.closure IS NOT NULL AND d.kind IN ('activation', 'converged')) AS newest WHERE rn = 1),"
             "held AS (SELECT DISTINCT o.host ${activeHolds}),"
-            ''waiting AS (SELECT DISTINCT w.host FROM record AS w JOIN target AS t ON t.host = w.host JOIN releases AS r ON r."commit" = w."commit" AND r.position >= t.position WHERE w.kind = 'waiting'),''
+            ''waiting AS (SELECT w.host, max(r.position) AS position FROM record AS w JOIN releases AS r ON r."commit" = w."commit" WHERE w.kind = 'waiting' GROUP BY w.host),''
             ''own AS (SELECT DISTINCT c.host, c."commit" FROM running AS n JOIN record AS c ON c.host = n.host AND c.closure = n.closure WHERE c.kind = 'converged' OR (c.kind = 'hold' AND c."session" = 'activate')),''
             ''pushed AS (SELECT CAST(commit_sha AS STRING) AS "commit", min(pushed_at) AS at FROM main_event WHERE ${projectIn convergence "project"} AND kind = 'judged' GROUP BY commit_sha),''
-            "current AS (SELECT t.host FROM target_build AS t JOIN running AS n ON n.host = t.host JOIN builds AS b ON b.attr = t.attr AND b.outputs_out = n.closure AND b.built >= t.built"
-            ''UNION SELECT t.host FROM target AS t JOIN own AS c ON c.host = t.host JOIN releases AS r ON r."commit" = c."commit" AND r.position >= t.position''
-            ''UNION SELECT t.host FROM target AS t JOIN own AS c ON c.host = t.host JOIN pushed AS p ON p."commit" = c."commit" JOIN pushed AS a ON a."commit" = t."commit" AND p.at >= a.at)''
-            ''SELECT t.host AS host_name, concat('it runs ', coalesce(n.closure, 'a system it never recorded'), '; it should run main ', substr(t."commit", 1, 12), ' or newer, released ', CAST(round((to_unixtime(now()) - t.released) / 3600.0, 1) AS STRING), ' h ago', CASE WHEN tb.host IS NULL THEN '; no build of that version for this server is on record, so it may run it already' ELSE NULL END) AS value FROM target AS t LEFT JOIN target_build AS tb ON tb.host = t.host LEFT JOIN running AS n ON n.host = t.host LEFT JOIN current AS cu ON cu.host = t.host LEFT JOIN held AS hd ON hd.host = t.host LEFT JOIN waiting AS wt ON wt.host = t.host WHERE cu.host IS NULL AND hd.host IS NULL AND wt.host IS NULL''
+            "built AS (SELECT attr, commit_sha, min(built) AS built FROM builds GROUP BY attr, commit_sha),"
+            "ran AS (SELECT n.host, max(b.built) AS built FROM running AS n JOIN h ON h.host = n.host JOIN builds AS b ON b.attr = h.attr AND b.outputs_out = n.closure GROUP BY n.host),"
+            ''given AS (SELECT c.host, max(r.position) AS position, max(p.at) AS at FROM own AS c LEFT JOIN releases AS r ON r."commit" = c."commit" LEFT JOIN pushed AS p ON p."commit" = c."commit" GROUP BY c.host)''
+            ''SELECT t.host AS host_name, concat('it runs ', coalesce(n.closure, 'a system it never recorded'), '; it should run main ', substr(t."commit", 1, 12), ' or newer, released ', CAST(round((to_unixtime(now()) - t.released) / 3600.0, 1) AS STRING), ' h ago', CASE WHEN tb.built IS NULL THEN '; no build of that version for this server is on record, so it may run it already' ELSE NULL END) AS value''
+            ''FROM target AS t LEFT JOIN built AS tb ON tb.attr = t.attr AND tb.commit_sha = t."commit" LEFT JOIN running AS n ON n.host = t.host LEFT JOIN ran AS rn ON rn.host = t.host LEFT JOIN given AS g ON g.host = t.host LEFT JOIN pushed AS a ON a."commit" = t."commit" LEFT JOIN held AS hd ON hd.host = t.host LEFT JOIN waiting AS wt ON wt.host = t.host''
+            "WHERE NOT coalesce(rn.built >= tb.built, false) AND NOT coalesce(g.position >= t.position, false) AND NOT coalesce(g.at >= a.at, false) AND hd.host IS NULL AND NOT coalesce(wt.position >= t.position, false)"
           ];
           # release-record writes a new release into the table `release` within
           # a minute or two, or later when the forge does not answer. Until then

@@ -41,6 +41,10 @@ EOF
 printf 'cpu  1 2 3 4 5 6 7 8 9 10\ncpu0 1 2 3 4 5 6 7 8 9 10\nprocesses 51\nprocs_running 52\nprocs_blocked 53\n' > root/proc/stat
 printf 'size                            4    600\nc                               4    800\n' > root/proc/spl/kstat/zfs/arcstats
 printf '100 50 4096 0 8192 0 0 0 0\n' > root/sys/block/zram0/mm_stat
+mkdir -p cgroup/nix-daemon cgroup/nix-build-uid-1/below
+touch cgroup/cgroup.procs cgroup/nix-build-uid-1/cgroup.procs
+printf '1\n2\n' > cgroup/nix-daemon/cgroup.procs
+printf '3\n4\n5\n' > cgroup/nix-build-uid-1/below/cgroup.procs
 cat > post <<EOF
 #!/bin/sh
 printf '%s\n' "\$1" >> $work/posts
@@ -56,7 +60,8 @@ receiver() {
   receiver_pid=$!
 }
 sender() {
-  "$sampler" send --to 127.0.0.1:$port --host testhost --root "$work/root" --store "$work" --boot-id "$1" &
+  "$sampler" send --to 127.0.0.1:$port --host testhost --root "$work/root" --store "$work" \
+    --daemon-cgroup "$work/cgroup" --boot-id "$1" &
   sender_pid=$!
 }
 count() { "$python" -c "import json,sys; print(sum(1 for l in open(sys.argv[1]) if $2))" "$1" 2> /dev/null || echo 0; }
@@ -79,6 +84,8 @@ assert s["arc"] == [600, 800] and s["zram"] == 4096 and s["swap"] == [11, 22] an
 assert s["reclaim"] == [321, 34, 32, 33, 35] and s["compact"] == [43, 44, 41] and s["tasks"] == [52, 53], s
 assert isinstance(s["rt"], float) and s["late"] < 1000, s
 EOF
+[ "$(count "$records" 'json.loads(l).get("procs") == 4')" -ge 1 ] \
+  || fail "processes in descendants of the daemon's cgroup are not counted"
 [ "$(status '["silent"]')" = False ] || fail "a host sending samples is reported silent"
 
 "$python" - $port <<'EOF'

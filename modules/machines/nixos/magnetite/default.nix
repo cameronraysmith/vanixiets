@@ -46,6 +46,7 @@ in
         niks3
         ssh-known-hosts
         nixbot
+        nix-build-groups
         gitea-mq
         queue-delivery-probe
         tag-push-probe

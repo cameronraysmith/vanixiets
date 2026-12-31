@@ -65,6 +65,7 @@ nix build .#vmTests.x86_64-linux.greptimedb-oom-order         # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.renovate-token               # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.fleet-alert-switch           # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.nixbot-restart               # Pyrite, kvm
+nix build .#vmTests.x86_64-linux.nix-build-groups             # Pyrite, kvm
 nix build .#vmTests.x86_64-linux.mglru-off                    # Pyrite, kvm
 nix build --builders '' .#vmTests.x86_64-linux.observability-notify-line # Pyrite, container
 nix build .#vmTests.x86_64-linux.tincr-mesh                   # Pyrite, kvm
@@ -109,6 +110,12 @@ It establishes nothing about clan, the forge, niks3, ntfy or darwin.
 It then restarts nixbot while it looks for a merge's steps, and requires that each step runs exactly once.
 Run it before a move of nixbot's pin lands: a release on magnetite cuts builds off after ten minutes because of what it shows. If it fails, set `nixbotBusyEnds` in `modules/lib/fleet-convergence.nix` to false in the same change.
 What it establishes: the header of `modules/vm-tests/nixbot-restart.nix`.
+
+### `nix-build-groups`
+
+`nix-build-groups`, a medium test on Pyrite (`kvm`), tests the Nix daemon under build load in one QEMU VM, without and with `flake.modules.nixos.nix-build-groups`, and enables and disables the module while a build runs.
+Run it before updating Nix or systemd: the module depends on the cgroup layout that Nix creates and on how systemd resets a unit's cgroup controllers at start.
+What it establishes: the header of `modules/vm-tests/nix-build-groups.nix`.
 
 ### `omnigraph-seed`
 
@@ -237,7 +244,8 @@ It uses local `File` storage, so it establishes nothing about R2; a container sh
 All three run in one systemd-nspawn container on Pyrite or Magnetite (`uid-range`), each case inside a subtest of its name.
 It holds PostgreSQL with the nixbot input's migrations and fixture rows, the telemetry store with its schema job, the collector with the dev-loop logs path, a stub `gitea-mq.service` printing fixture batch lines, and `devloop-reconcile`.
 
-`devloop-ingest` runs the collection-path and alert-rule cases, a medium run.
+`devloop-ingest` runs the collection-path and alert-rule cases, a large run.
+The `overlap` case takes about 188 s, because it waits for three receiver polls at 60 s intervals.
 The times of its script:
 - 247.33 s, and 264 s for the whole build, on Pyrite on 2026-11-24, with `sizeRule` and `runtimeRules`;
 - 266.11 s on 2026-11-30, 89% of its limit;
@@ -247,7 +255,6 @@ The times of its script:
 - 247.64 s later that day without `sizeRule`, whose case moved to `alert-rule-sql`;
 - 260.23 s on 2026-12-23 with `releaseRecord`.
 
-The script of `devloop-ingest` stands close to its 300 s limit (266.01 s on 2026-12-24), so a further case goes into another test.
 No case of it reads one journal line twice, as a restart of the collector can.
 That the second copy overwrites the first follows from the tables' primary keys and has not been tested.
 

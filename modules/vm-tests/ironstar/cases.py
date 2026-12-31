@@ -196,3 +196,17 @@ with subtest("14. the trial copy goes on with a new build and its data, and only
     assert [line.split()[-1].split("/bin/")[0] for line in said if " goes to " in line] == [BUILD, NEW_BUILD], said
     browse(f"root.enter(press=None, at={TRIAL!r})")
     assert "on trial" in browse(f"root.list(at={TRIAL!r})")
+    # Simulate a unit file change since the last restart.
+    before = trial_pid()
+    server.succeed("echo /nix/store/older >/run/ironstar-trial-follow/started")
+    server.succeed(
+        "mkdir -p /run/nixos",
+        "flock /run/nixos/switch-to-configuration.lock systemctl start ironstar-trial-follow",
+    )
+    assert trial_pid() == before, "the trial copy was restarted during a switch"
+    follow(NEW_BUILD)
+    server.wait_until_succeeds(f"test $(systemctl show -P MainPID ironstar-trial) != {before}", timeout=60)
+    follow(NEW_BUILD)
+    before = trial_pid()
+    follow(NEW_BUILD)
+    assert trial_pid() == before, "the trial copy was restarted without a new build or unit file"

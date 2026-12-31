@@ -111,7 +111,7 @@ Envelopes and regulators (ADR-005):
 
 - `devloop-reconcile` samples one host of ten for the deploy record; the other nine are covered at build time only (ADR-005).
 - The gating regulators are `devloop-queries`, `devloop-signals` from S7 and the deploy-record obligation, which CI gates on the five x86_64-linux NixOS machines; `devloop-ingest` is on-demand evidence on magnetite, not coverage (ADR-005 Q13, charter v22).
-- Volume: `devloop` at most 100,000 rows per day with 365 d retention, and `agent` at most 2,000 active series with `gen_ai.tool.name` at most 200 values and 90 d retention (ADR-004).
+- Volume: `devloop` at most 250,000 rows per day with 365 d retention, and `agent` at most 2,000 active series with `gen_ai.tool.name` at most 200 values and 90 d retention (ADR-004).
 - A failed `devloop-reconcile` notifies through `OnFailure=observability-notify@%n.service`, which posts once per failure episode and once on recovery (ADR-003 Q9; ADR-009 item 11).
 - The `devloop` column allow-list is also enforced at runtime by R8.3 in `otel-envelope` (ADR-008).
 
