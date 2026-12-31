@@ -3,8 +3,8 @@ often the gate judges.
 
 usage: nixbot.py GATE CONFIG CODES
 
-GATE is the program's source, CONFIG the rendered configuration of that host
-with its time limit on, CODES the list flake.lib.fleetConvergence.waitCodes.
+GATE is the program's source, CONFIG the rendered configuration of that host,
+CODES the list flake.lib.fleetConvergence.waitCodes.
 Every case runs on the gate; every mutant must fail the case it names. The
 expected results are written from the requirements "The gate on magnetite holds
 a release only for the nixbot work it would cut off" and "Why a host waits is a
@@ -33,8 +33,9 @@ NEEDS = CONFIG["buildNeeds"]
 MAIN, OLD = "2" * 40, "1" * 40
 SERIES = "vanixiets_converge_waiting_since_timestamp_seconds"
 
-# As a dry activation prints it, difference listing included.
-DRY = """\
+# What a real release printed, except for the two systems' names. It touches the
+# name service, which a build needs.
+RELEASE = """\
 Not checking switch inhibitors (action = dry-activate)
 --- diff to current-system
 <<< /nix/store/11111111111111111111111111111111-nixos-system-magnetite
@@ -45,11 +46,11 @@ SIZE: 37.2 GiB -> 37.2 GiB (-11.3 KiB)
 
 NOTE: 1 hidden (--full to show)
 ---
-would stop the following units: omnigraph-server.service, perses.service
-would NOT stop the following changed units: nixbot.service
+would stop the following units: dnsmasq.service, omnigraph-server.service, perses.service
+would NOT stop the following changed units: fleet-alert.service
 would activate the configuration...
 would restart the following units: home-manager-cameron.service
-would start the following units: omnigraph-server.service, perses.service
+would start the following units: dnsmasq.service, omnigraph-server.service, perses.service
 """
 QUIET = "would restart the following units: perses.service\nwould activate the configuration...\n"
 # A release that changes a secret: sops-install-secrets says what changes and
@@ -194,7 +195,23 @@ def touching(unit, how="restart"):
 @case
 def nothing_a_build_needs(host):
     expect("13 pending, one evaluating, perses alone", host.judge(QUIET, QUEUE), "accepted")
-    expect("the output of a real release", host.judge(DRY, QUEUE), "accepted")
+    expect("a real release's output without the name service", host.judge(RELEASE.replace("dnsmasq.service, ", ""), QUEUE), "accepted")
+
+
+@case
+def releases_wait_ten_minutes(host):
+    """A release waits for running builds for ten minutes at most, also in a
+    queue in which one always runs."""
+    for uuid, output, touched in (
+        ("u-1", RELEASE, "dnsmasq.service"),
+        ("u-2", "would activate the configuration...\nwould restart the following units: nginx.service, nixbot.service, perses.service\n",
+         "nginx.service, nixbot.service"),
+    ):
+        host.generation = {**host.generation, "uuid": uuid}
+        for minutes in range(10):
+            expect(f"{touched} after {minutes} minutes", host.judge(output, QUEUE, minutes=minutes), "nixbot-busy")
+            expect("what it would touch", host.result["refusals"][0][1].split("would touch ")[1], touched)
+        expect(f"{touched} after ten minutes", host.judge(output, QUEUE, minutes=10), "accepted")
 
 
 @case
@@ -287,7 +304,7 @@ def metric_missing(host):
 @case
 def dry_activation_fails(host):
     for minutes in (0, 11, 61):
-        expect("it fails", host.judge(DRY, IDLE, why="ended with status 1", minutes=minutes), "nixbot-unknown")
+        expect("it fails", host.judge(RELEASE, IDLE, why="ended with status 1", minutes=minutes), "nixbot-unknown")
 
 
 @case
@@ -484,7 +501,7 @@ def judged(host):
     return said.getvalue()
 
 
-ASKED = f'echo "$1 $NIXOS_NO_SYNC" >>"$D/asked"\nflock -n "$D/record.lock" true && echo "the record was not locked" >>"$D/asked"\ncat >&2 <<\'EOF\'\n{DRY}EOF'
+ASKED = f'echo "$1 $NIXOS_NO_SYNC" >>"$D/asked"\nflock -n "$D/record.lock" true && echo "the record was not locked" >>"$D/asked"\ncat >&2 <<\'EOF\'\n{QUIET}EOF'
 
 
 def asked(host):

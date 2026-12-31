@@ -609,14 +609,9 @@ in
           }
         )
       );
-      # The build host's configuration as rendered, with its time limit on.
+      # The build host's configuration as rendered.
       buildHost = pkgs.writeText "fleet-converge-gate-build-host.json" (
-        builtins.toJSON (
-          self.lib.fleetConvergence.gateConfigOf "magnetite" "/var/lib/sops-nix/key.txt"
-          // {
-            inherit (self.lib.fleetConvergence) nixbotBusyLimit;
-          }
-        )
+        builtins.toJSON (self.lib.fleetConvergence.gateConfigOf "magnetite" "/var/lib/sops-nix/key.txt")
       );
       # The refusal file and post settings as a host renders them.
       rendered = self.lib.fleetConvergence.gateConfigOf "cinnabar" "/var/lib/sops-nix/key.txt";

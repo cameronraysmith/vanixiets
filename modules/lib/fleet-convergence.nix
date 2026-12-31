@@ -838,8 +838,9 @@ in
     nixbotBusyLimit = 600;
     # Whether that limit holds. Without it a release that touches `buildNeeds`
     # waits until no build runs. It rests on nixbot finishing the builds that a
-    # restart cut off, which vmTests.x86_64-linux.nixbot-restart shows.
-    nixbotBusyEnds = false;
+    # restart cut off, which vmTests.x86_64-linux.nixbot-restart shows. Turn it
+    # off while a pin of nixbot fails that test.
+    nixbotBusyEnds = true;
     # The repository the converging hosts and the deploys read. `address` is
     # https:// or SSH; for SSH the forge's host key must be declared on every
     # host that reads the repository. `directory` holds the flake, "." for the

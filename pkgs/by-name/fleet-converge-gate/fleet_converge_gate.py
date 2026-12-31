@@ -796,7 +796,7 @@ REFUSAL_HINTS = {
     "no-watcher": "It tries again every minute, and takes no release without the watcher that would return it. "
                   "What the watcher itself said stands before this in the log on a Mac, and in `journalctl -u fleet-converge-gate` on a server.",
     "nixbot-step": "The switch could cut the step off, and nixbot does not finish it then. It converges at a moment without one. If one hangs, stop it on nixbot's page.",
-    "nixbot-busy": "It converges once nixbot runs no build.",
+    "nixbot-busy": "It converges once nixbot runs no build, or once its time limit for them is over.",
     "nixbot-unknown": "It does not pass by itself. If the text names the dry activation, run that by hand as root on {host}; otherwise see whether nixbot runs there.",
 }
 

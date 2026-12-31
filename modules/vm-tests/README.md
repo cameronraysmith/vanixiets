@@ -106,7 +106,8 @@ It establishes nothing about clan, the forge, niks3, ntfy or darwin.
 ### `nixbot-restart`
 
 `nixbot-restart`, a large test on Pyrite (`kvm`), restarts nixbot in one QEMU VM while one build runs, one is evaluated and one is pending, and requires a successful verdict of all three.
-Run it before a move of nixbot's pin lands: a release on magnetite may cut builds off after ten minutes because of what it shows (`nixbotBusyEnds` in `modules/lib/fleet-convergence.nix`).
+It then restarts nixbot while it looks for a merge's steps, and requires that each step runs exactly once.
+Run it before a move of nixbot's pin lands: a release on magnetite cuts builds off after ten minutes because of what it shows. If it fails, set `nixbotBusyEnds` in `modules/lib/fleet-convergence.nix` to false in the same change.
 What it establishes: the header of `modules/vm-tests/nixbot-restart.nix`.
 
 ### `omnigraph-seed`

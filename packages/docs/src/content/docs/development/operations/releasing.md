@@ -72,7 +72,7 @@ The `Main:` line names the released commit.
 |---|---|
 | pyrite | on mains power, once its screen is locked or nobody has used it for 30 minutes |
 | cinnabar | as soon as it sees it |
-| magnetite | once nixbot has no step, such as a publication after a merge, running or waiting. If the release restarts something that builds need, also once no build runs |
+| magnetite | once nixbot has no step, such as a publication after a merge, running or waiting. If the release restarts something that builds need, it also waits for running builds, ten minutes at most |
 | argentum, rosegold | on mains power, also while somebody uses it or nobody is logged in |
 | stibnite | on mains power, also while somebody uses it, once crs58 is logged in at the desktop |
 
@@ -182,7 +182,7 @@ The word stands in the post, and in `/var/log/fleet-converge-gate.log` on the se
 | `watcher`, `activating`, `deploying` | The end of a deploy that is under way. | Wait. A watcher ends by itself; the post says how to end one that does not. |
 | `no-watcher` | The rollback watcher, the program that would bring the server back. It did not start, and the server takes no release without it. It tries again every minute. | Read what the watcher said: on a Mac the lines before this one in the same log, on a server `journalctl -u fleet-converge-gate`. If the release already mends that, [deploy it by hand](#deploy-by-hand). |
 | `nixbot-step` | The end of a step at nixbot, such as a publication (magnetite only). The restart could cut it off, and nixbot does not finish it then. | Wait. If one hangs, stop it on nixbot's page. |
-| `nixbot-busy` | The end of the builds that run (magnetite only). The release restarts something they need. Builds that only wait do not count. | Wait. |
+| `nixbot-busy` | The end of the builds that run (magnetite only). The release restarts something they need. Builds that only wait do not count. It lasts ten minutes at most, counted from the first `nixbot-busy` or `nixbot-step`. | Wait. nixbot begins the builds that the restart cuts off again. A build that fails because of the restart is not repeated: queue its pull request again. |
 | `nixbot-unknown` | An answer (magnetite only): nixbot's metrics, or what the release would restart. It does not pass by itself. | If the text names the dry activation, run that by hand as root on magnetite. Otherwise see whether nixbot runs there. |
 | `laptop-active` | A locked screen or 30 idle minutes (pyrite only). | Lock pyrite's screen, or [deploy the release by hand](#deploy-by-hand). |
 | `laptop-battery` | Mains power (pyrite and the Macs). | Plug it in. |
