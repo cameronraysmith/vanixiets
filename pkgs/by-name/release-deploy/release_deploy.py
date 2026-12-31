@@ -239,16 +239,19 @@ def release(remote, allowed_signers, machines, servers, given, expected, asked, 
     if expected is not None:
         proposed = in_history(expected, proposed)
     main = choose(asked, proposed)
+    # The same count as `position` in release-record, by which releases are named.
+    number = 1
     if head:
-        held = commits(int(out("rev-list", "--count", head, "--not", "refs/heads/main")))
-        say(f"Looking for the newest release on {DEPLOY}, which holds {held} of its own; each signature is checked until it is found.")
+        own = int(out("rev-list", "--count", head, "--not", "refs/heads/main"))
+        number += own
+        say(f"Looking for the newest release on {DEPLOY}, which holds {commits(own)} of its own; each signature is checked until it is found.")
     current, strays = released(head, allowed_signers)
     if main == current and not strays:
         say(f"release-deploy: main {main[:12]} is the current release; nothing to release")
         return 0
     require_releasable(main, current, proposed)
 
-    say(f"Release main {main}")
+    say(f"Release {number}, main {main}")
     say(f"  on main, which is {commits(int(out('rev-list', '--count', '--first-parent', f'{main}..refs/heads/main')))} ahead of it")
     newer = proposed.index(main)
     if newer:
@@ -280,7 +283,7 @@ def release(remote, allowed_signers, machines, servers, given, expected, asked, 
     require_verified(new, allowed_signers, f"{new[:12]} does not verify against {allowed_signers}")
     say(f"The signature verifies. Pushing {new[:12]}.")
     publish(new)
-    say(f"release-deploy: main {main[:12]} is released as {new[:12]} on {DEPLOY}")
+    say(f"release-deploy: release {number}, main {main[:12]}, is on {DEPLOY} as {new[:12]}")
     return 0
 
 

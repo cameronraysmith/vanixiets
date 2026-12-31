@@ -531,6 +531,7 @@ in
               refused no-answer "not confirmed, so nothing was signed" ""
               state "$p1" -
               released first "$c1" "$c1" "covers everything on main up to this commit, 1 commit since the repository's first, the newest being" --key keys/steering
+              [[ $said = *"Release 1, main $c1"$'\n'* ]] || fail first "$said"
 
               state "$p5" "$r1"
               refused unproposed "main ''${c2:0:12} was not proposed" "yes\n" "$c2"
@@ -568,7 +569,7 @@ in
               # main is not yet where the caller says it must come to.
               state "$p5" "$r1"
               git -C "$dir/origin.git" update-ref refs/heads/main "$c5"
-              released main-behind "$c5" "$r1 $c5" "Release main $c5" --main "$c6"
+              released main-behind "$c5" "$r1 $c5" "Release 2, main $c5" --main "$c6"
               git -C "$dir/origin.git" update-ref refs/heads/main "$c6"
 
               state "$p5" "$nameless"
@@ -585,6 +586,7 @@ in
               state "$p6" "$trailered"
               refused on-trailered "main ''${c3:0:12} does not descend from the released main ''${c5:0:12}" "yes\n" "$c3"
               released on-trailered "$c6" "$trailered $c6" "on the current release, main ''${c5:0:12}"
+              [[ $said = *$'\n'"Release 3, main $c6"$'\n'* ]] || fail on-trailered "$said"
               state "$p5" "$lone"
               released other-keys "$c5" "$lone $c5" "WARNING: no commit on deploy is signed by a listed steering key, so this program sees no release"
               [[ $said != *"above the newest release"* ]] || fail other-keys "$said"
@@ -631,7 +633,7 @@ in
               # A proposal lands after the release was printed: the release is
               # of the commit that was printed, and the next run offers c6.
               during read "git -C origin.git update-ref refs/heads/deploy-proposed $p6"
-              released proposed-while-reading "$c5" "$r1 $c5" "Release main $c5"
+              released proposed-while-reading "$c5" "$r1 $c5" "release 2, main ''${c5:0:12}, is on deploy as"
               [ "$(head_of deploy-proposed)" = "$p6" ] || fail proposed-while-reading "no proposal landed"
               state "$p6" "$r1"
               during sign "git -C origin.git update-ref refs/heads/deploy $r5"

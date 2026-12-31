@@ -44,13 +44,14 @@ They get no security updates by this way meanwhile, and the next release grows.
 
    Every server takes the release as soon as it can, and none has tried it first.
 
-3. Read the list. It shows every commit the release adds to the current one, the newest first.
+3. Read the list. Its first line names the release's number, the same as on the dashboard, and its commit.
+   Below it stands every commit the release adds to the current one, the newest first.
    Updates made by Renovate and the flake updater come last, and only the newest 15 of them are shown.
    If a line starts with `CHANGES KEYS OR WHO MAY RELEASE`, look at the changes to the files it names before you go on.
 4. Type `yes`. Anything else stops, with nothing signed.
 5. Enter the key's FIDO2 PIN when asked, not its PIV or OpenPGP one, and touch the key when it blinks. The PIN is asked for twice: to read the key, and to sign.
 
-The last line says `is released as … on deploy`, the branch the servers read.
+The last line says `release … is on deploy`, the branch the servers read.
 A release needs no build service, only commits it has already built.
 
 A release covers every merge up to its commit. You cannot leave one out of the middle.
