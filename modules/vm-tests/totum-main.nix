@@ -10,7 +10,7 @@
 # its own test.
 { config, lib, ... }:
 let
-  inherit (config.flake.lib) books totumBuilds;
+  inherit (config.flake.lib) books stages totumBuilds;
   inherit (config.flake.modules.nixos) secrets observability-notify totum-main;
   domain = "totum.scientistexperience.net";
 in
@@ -165,7 +165,11 @@ in
 
               def stage(program: str) -> None:
                   machine.succeed(f"mkdir -p $(dirname {STAGE}) && ln -sfn {program} {STAGE}")
-                  machine.succeed(f"chosen-build keep ${totumBuilds} {STAGE}/bin/totum")
+                  # As the stage's unit does it, whose umask decides who may enter the folder.
+                  machine.succeed(
+                      "systemd-run --wait --pipe -p UMask=${stages.hardening.UMask} "
+                      f"$(command -v chosen-build) keep ${totumBuilds} {STAGE}/bin/totum"
+                  )
 
 
               def shows(text: str) -> None:

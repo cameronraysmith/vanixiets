@@ -14,6 +14,7 @@
 }:
 let
   inherit (config.flake.lib) activationOrder fleetConvergence fleetNix;
+  inherit (config.flake) modules;
 
   # What the NixOS and darwin halves share.
   common =
@@ -74,6 +75,9 @@ let
             message = "fleet-convergence: ${name} is enrolled without the ntfy alerter token; only a collecting host of flake.lib.observabilityHosts has it.";
           }
         ];
+
+        # The gate starts it before it accepts a release.
+        vanixiets.fleetDeployWatch.enable = true;
 
         services.comin = {
           enable = true;
@@ -170,6 +174,7 @@ let
     {
       imports = [
         (lib.modules.importApply "${inputs.comin}/nix/module.nix" { self = inputs.comin; })
+        modules.nixos.fleet-deploy-watch
         common
       ];
 
@@ -269,6 +274,7 @@ let
     {
       imports = [
         (lib.modules.importApply "${inputs.comin}/nix/darwin-module.nix" { self = inputs.comin; })
+        modules.darwin.fleet-deploy-watch
         common
       ];
 

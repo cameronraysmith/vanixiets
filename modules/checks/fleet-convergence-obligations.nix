@@ -76,6 +76,12 @@ let
       }
     ];
   };
+  builtStibnite = builtMac.extendModules {
+    modules = [ { networking.hostName = lib.mkForce "stibnite"; } ];
+  };
+  unwatchedStibnite = builtStibnite.extendModules {
+    modules = [ { vanixiets.fleetDeployWatch.enable = lib.mkForce false; } ];
+  };
   # The assertions a configuration fails, which stop its evaluation.
   failedAssertions =
     hostConfig: map (a: a.message) (lib.filter (a: !a.assertion) hostConfig.assertions);
@@ -223,6 +229,7 @@ in
           postBuild = gate;
           postDeployment = health;
           gateScheduled = true;
+          gateFindsWatcher = true;
         }
         // (
           if class == "nixos" then
@@ -245,8 +252,21 @@ in
               nix = "stock";
               memoryMax = null;
               evalLock = false;
+              inherit watcher;
+              watcherEtc = self.lib.fleetDeployer.watcherEtc watcher;
             }
         );
+      watcher = {
+        domain = "system";
+        job = {
+          Label = "org.vanixiets.fleet-deploy-watch";
+          ProgramArguments = [
+            "/nix/store/55555555555555555555555555555555-fleet-deploy-watch/bin/fleet-deploy-watch"
+            "--run"
+          ];
+          KeepAlive = false;
+        };
+      };
       hostsFacts = {
         magnetite = {
           class = "nixos";
@@ -536,6 +556,54 @@ in
         gate-not-scheduled = hostCase "rosegold" "rosegold" {
           comin = setComin { gateScheduled = false; };
         };
+        # What the gate needs to start the rollback watcher.
+        watcher-not-in-path-nixos = hostCase "pyrite" "fleet-deploy-watch in its PATH" {
+          comin = setComin { gateFindsWatcher = false; };
+        };
+        watcher-not-in-path-darwin = hostCase "rosegold" "fleet-deploy-watch in its PATH" {
+          comin = setComin { gateFindsWatcher = false; };
+        };
+        watcher-not-declared = hostCase "rosegold" "launchd job is not declared" {
+          comin = setComin {
+            watcher = null;
+            watcherEtc = { };
+          };
+        };
+        watcher-in-user-domain = hostCase "rosegold" "system domain" {
+          comin =
+            c:
+            let
+              watcher = c.watcher // {
+                domain = "user/501";
+              };
+            in
+            c
+            // {
+              inherit watcher;
+              watcherEtc = self.lib.fleetDeployer.watcherEtc watcher;
+            };
+        };
+        watcher-file-missing = hostCase "rosegold" "/etc/fleet-deploy-watch/domain" {
+          comin = c: c // { watcherEtc = removeAttrs c.watcherEtc [ "fleet-deploy-watch/domain" ]; };
+        };
+        watcher-file-of-another-job = hostCase "rosegold" "/etc/fleet-deploy-watch/label" {
+          comin =
+            c:
+            c
+            // {
+              watcherEtc = c.watcherEtc // {
+                "fleet-deploy-watch/label" = "org.example.other";
+              };
+            };
+        };
+        observed-without-watcher = hostCase "rosegold" null {
+          isObserveOnly = true;
+          comin = setComin {
+            gateFindsWatcher = false;
+            watcher = null;
+            watcherEtc = { };
+          };
+        };
         no-signer = signedBy [ ];
         gate-without-machine-key-wait = hostCase "pyrite" "pyrite" { gateWaits = [ "needs-push" ]; };
         observed-gate-without-machine-key-wait = hostCase "pyrite" null {
@@ -555,6 +623,11 @@ in
 
         built-pyrite = builtCase "pyrite" built.pyrite [ ];
         built-argentum = builtCase "argentum" built.argentum [ ];
+        # A Mac outside the fleet deployer's targets, as the module builds it.
+        built-stibnite = builtCase "stibnite" (builtFacts "stibnite" builtStibnite.config) [ ];
+        built-stibnite-without-watcher =
+          builtCase "stibnite" (builtFacts "stibnite" unwatchedStibnite.config)
+            [ "stibnite: the darwin rollback watcher's launchd job is not declared" ];
         built-remote-agent-socket = builtCase "pyrite" agentSocketFacts [
           "pyrite's comin remote carries the credential /run/fixture-agent.sock, which is not the source's"
         ];

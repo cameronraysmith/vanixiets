@@ -35,7 +35,13 @@ choose "$(name one-app)" || failed "the stage's present build is not taken"
 runs one-app "the named build runs"
 [ ! -e copies ] || failed "there was no data, and there is a copy"
 
-chosen-build keep "$roots" stage/bin/app
+# As the units call it, whose umask is 0077.
+rm "$link" && rmdir "$roots"
+(umask 0077 && chosen-build keep "$roots" stage/bin/app)
+[ "$(stat -c %a "$roots")" = 711 ] || failed "the program's user cannot enter the folder that keep makes"
+chmod 0700 "$roots"
+(umask 0077 && choose "$(name one-app)")
+[ "$(stat -c %a "$roots")" = 711 ] || failed "the program's user cannot enter the folder that choose finds"
 echo old >"$database"
 echo log >"$database-wal"
 choose "$(name one-app)"
@@ -83,6 +89,23 @@ unset -f cp
 runs moved-app "it starts another build than the one that it compared"
 ln -sfn "$PWD/store/two-app" stage
 choose "$(name two-app)"
+runs two-app "it does not go back to a build that it had before"
+
+# The name of the copy is taken by one of the same second.
+taken=20000101T000000
+mkdir "$copies/$taken-before-$(name one-app | cut -c 1-12)"
+touch "$copies/$taken-before-$(name one-app | cut -c 1-12)/app.db"
+export taken asked=$PWD/asked
+date() { if [ -e "$asked" ]; then command date "$@"; else touch "$asked" && echo "$taken"; fi; }
+export -f date
+ln -sfn "$PWD/store/one-app" stage
+choose "$(name one-app)"
+unset -f date
+[ -e asked ] || failed "nobody asked for the time, so the case shows nothing"
+runs one-app "a build does not come when the name of its copy is taken"
+ln -sfn "$PWD/store/two-app" stage
+choose "$(name two-app)"
+runs two-app "it does not go back to a build that it had before"
 
 mkdir -p system/etc/systemd/system
 echo "$PWD/system" >start-up

@@ -981,7 +981,14 @@ def return_after_restart(config):
     release in the file `unsettled`, and one without a verdict and without a watcher was cut off.
     A watcher activates the start-up system again, outside this job, which
     that activation may load anew. The file goes once a verdict closed the
-    release; a failed return gives none, so the next run tries again."""
+    release; a failed return gives none, so the next run tries again.
+
+    A file written since the last start, on a Mac that runs the system it
+    starts from, names a release that never came to run, as a gate leaves that
+    ended while it started the watcher. There is nothing to return, so it goes.
+    So does the file of a release whose activation broke off half way since
+    that start with its watcher dead too, because the running system's link
+    still names the old system then; the next release sets that Mac right."""
     path = config["unsettled"]
     try:
         with open(path) as f:
@@ -1008,8 +1015,19 @@ def return_after_restart(config):
             return
     except (Unreadable, *COMIN_FAILURES):
         return
+    if os.path.getmtime(path) > started_at() and os.path.realpath(config["profile"]) == os.path.realpath(config["currentSystem"]):
+        os.remove(path)
+        log(config, [f"fleet-converge-gate: {config['host']}: the release of the watcher {watch_id} never came to run; nothing to return"])
+        return
     log(config, [f"fleet-converge-gate: {config['host']}: restarted before the release of the watcher {watch_id} was confirmed; activating the start-up system again"])
     subprocess.run([config.get("watchCommand", "fleet-deploy-watch"), "--return", watch_id, release], check=False)
+
+
+def started_at():
+    """When this Mac started, in seconds since the epoch; when that cannot be
+    read, a time after everything, so an interrupted release is returned."""
+    found = re.search(r"sec = (\d+)", run("sysctl", "-n", "kern.boottime", check=False).stdout)
+    return int(found.group(1)) if found else float("inf")
 
 
 def judge_once(config, handed):
@@ -1148,7 +1166,11 @@ def accept(config, generation):
     # The line the watcher appends when it returns the host, rejected by the
     # health check or unconfirmed.
     rejected = {"host": host, "rejected": generation["deploy"], "commit": main_of(generation["message"])}
-    arm(config, watch_id, [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)], out_path_of(state, generation["uuid"]))
+    try:
+        arm(config, watch_id, [watch_id, str(config["activationWait"]), str(config["confirmWindow"]), json.dumps(rejected)], out_path_of(state, generation["uuid"]))
+    except NotArmed as e:
+        log(config, [f"fleet-converge-gate: {host}: the rollback watcher did not start ({e}); not accepting generation {generation['uuid']}"])
+        return
     try:
         confirm(generation["uuid"])
     except subprocess.TimeoutExpired:
@@ -1176,12 +1198,18 @@ def confirm(uuid):
     subprocess.run([*CONFIRM, named, COMIN_SOCKET, "protobuf.Comin/Confirm"], check=True, timeout=COMIN_TIMEOUT, stdout=subprocess.DEVNULL)
 
 
+class NotArmed(Exception):
+    """The rollback watcher did not start."""
+
+
 def arm(config, watch_id, args, release, darwin=sys.platform == "darwin"):
     """Record what has failed for fleet-converge-health, then arm the
     watcher, with the system the host runs and the one it starts from, both
     read here: a launchd job on darwin, a systemd transient unit otherwise.
     Only this generation's own watcher can run already, left by an acceptance
-    comin did not answer, and is replaced."""
+    comin did not answer, and is replaced. A watcher that does not start raises
+    NotArmed, and what was written for it goes, since no release runs that a
+    later run would have to return."""
     watch = config.get("watchCommand", "fleet-deploy-watch")
     if own_watcher(config, watch_id, watchers_now()[0] or []) is not None:
         disarm(config, watch_id, darwin)
@@ -1201,10 +1229,19 @@ def arm(config, watch_id, args, release, darwin=sys.platform == "darwin"):
         "FLEET_DEPLOY_WATCH_STARTUP": os.path.realpath(config["profile"]),
     }
     if darwin:
-        subprocess.run([watch, "--arm", *args], check=True, env={**os.environ, **systems, "FLEET_DEPLOY_WATCH_RELEASE": release or ""})
+        command = [watch, "--arm", *args]
+        environment = {**os.environ, **systems, "FLEET_DEPLOY_WATCH_RELEASE": release or ""}
     else:
         passed = [word for name, system in systems.items() for word in ("-E", f"{name}={system}")]
-        subprocess.run(["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", *passed, watch, *args], check=True)
+        command = ["systemd-run", "--quiet", "--collect", "--unit", f"fleet-deploy-watch-{watch_id}", *passed, watch, *args]
+        environment = None
+    try:
+        subprocess.run(command, check=True, env=environment)
+    except (OSError, subprocess.CalledProcessError) as e:
+        for name in ("failedAtArm", "unsettled"):
+            if config.get(name):
+                os.remove(config[name])
+        raise NotArmed(f"exit status {e.returncode}" if isinstance(e, subprocess.CalledProcessError) else str(e)) from e
 
 
 def disarm(config, watch_id, darwin=sys.platform == "darwin"):

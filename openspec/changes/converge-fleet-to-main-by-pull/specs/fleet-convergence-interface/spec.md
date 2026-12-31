@@ -730,6 +730,8 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 
 **Reason**: a watcher that reads the running system after it has started takes a quicker activation's new system for the old one. And a watcher that makes the system it returns to the start-up system would, after a push that was confirmed, found unhealthy and left running, make that unhealthy system the start-up system when the next release fails. A model of the design found that order. Added on 2026-12-23 and built the same day (task 5.14).
 
+A host that takes releases SHALL have what its gate needs to start the watcher, or its machine check fails: `fleet-deploy-watch` in the PATH of the gate's unit or job, and on nix-darwin the watcher's launchd job and its files under `/etc/fleet-deploy-watch`. When the watcher does not start, the gate SHALL accept nothing, keep nothing it wrote for that watcher, and log one line.
+
 #### Scenario: an activation quicker than the watcher's start
 - **WHEN** `checks.x86_64-linux.fleet-deploy-watch` arms a watcher naming system A on a fixture host that already runs system B when the watcher starts, and gives it no verdict
 - **THEN** the watcher returns the host to A when its window ends
@@ -741,6 +743,18 @@ No component SHALL append a release line, or treat a hold as ended, because a co
 #### Scenario: a release fails on a host that runs an unhealthy push
 - **WHEN** `checks.x86_64-linux.fleet-deploy-watch` arms a watcher on a fixture host that runs system U and starts from system P, a release R is activated, and the watcher is given a rejection
 - **THEN** the host runs U again and still starts from P; a mutant that sets the start-up system to the system it returns to leaves the host starting from U and fails the check
+
+#### Scenario: a Mac that the fleet deployer does not deploy
+- **WHEN** `darwinVmTests.aarch64-darwin.fleet-convergence-stibnite` gives a guest named stibnite, with a person logged in, a good release and then one that fails its health check, and a mutant whose rollback watcher is not installed
+- **THEN** the guest confirms the first and returns from the second to the first; the mutant takes no release
+
+#### Scenario: the watcher does not start
+- **WHEN** `checks.x86_64-linux.fleet-converge-gate` lets the start of the watcher fail, on NixOS and in the step of a Mac
+- **THEN** no generation is accepted, neither `failed-at-arm.json` nor `unsettled` stays, and the log names the failure in one line
+
+#### Scenario: a host that takes releases without a watcher
+- **WHEN** `checks.x86_64-linux.fleet-convergence-obligations` judges a host whose gate does not find the watcher, or a Mac without the watcher's job or with a file of it missing
+- **THEN** the obligation names the host and what is missing
 
 ### Requirement: The watcher takes one local verdict, from root, for the id it watches
 
