@@ -25,6 +25,8 @@
     "Table"
     "Markdown"
     "ScatterChart"
+    # No view uses it: the tab "Table" of the page Explore does.
+    "TimeSeriesTable"
     "TracingGanttChart"
   ];
   # Picks each curated plugin's archive from the release's plugins-archive at

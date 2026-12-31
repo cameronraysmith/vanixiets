@@ -92,7 +92,7 @@ The package is the upstream 0.55.1 release, not nixpkgs' 0.54.0, for the advisor
 The release tarball carries exactly the plugin archives its tag's `plugin.yaml` pins, so `plugin.yaml` is both the version record and the install check's oracle, and the lint check runs the same `percli` and archives as the server, so no tooling-version assertion is needed.
 
 The four costs this record named against a standalone server under charter v11 are each answered.
-The plugins unpack to disk from a curated set of nine archives, 79 MiB, re-extracted at each start, rather than 257 MiB of tmpfs counted against the unit; the Kanidm client mirrors `omnigent`'s; the encryption key is a clan vars generator; and the upgrade obligation is `pkgs/by-name/perses-bin/update.sh`, run as `nix run .#update-perses-bin`.
+The plugins unpack to disk from a curated set of ten archives, 88 MiB, re-extracted at each start, rather than 257 MiB of tmpfs counted against the unit; the Kanidm client mirrors `omnigent`'s; the encryption key is a clan vars generator; and the upgrade obligation is `pkgs/by-name/perses-bin/update.sh`, run as `nix run .#update-perses-bin`.
 The server measured about 72 MiB resident before the design and 64 MB at deployment, under a 256 MiB ceiling.
 
 The hostname is `obs.scientistexperience.net`, the operator's decision of 2026-11-04, amending Q6; the vhost sits behind Kanidm login, which web-verification D9 keeps off `vanixiets.net`.
