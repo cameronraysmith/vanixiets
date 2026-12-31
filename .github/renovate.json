@@ -207,6 +207,13 @@
       "automerge": false
     },
     {
+      "description": "iets is the program nixbot evaluates every request with. A person raises it once `just nix eval-identity` finds the same derivations as stock Nix.",
+      "matchPackageNames": ["numtide/iets"],
+      "groupName": null,
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
       "description": "This commit is the version of ironstar that people use. A person raises it to the build that the stage has run, so Renovate never proposes it.",
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["sciexp/ironstar"],
