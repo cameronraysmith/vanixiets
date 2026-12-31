@@ -893,8 +893,8 @@ def make_store_volume(machine: TartMachine, floor: int) -> int:
         size = int(machine.succeed(f"diskutil info -plist {container} | plutil -extract Size raw -"))
         if size < free - STORE_CONTAINER_MARGIN or size < floor:
             raise RequestedAssertionFailed(
-                f"the Nix Store container {container} holds {size} bytes: the layout gave {free} free, "
-                f"of which it may be at most {STORE_CONTAINER_MARGIN} short, and the bake added at least {floor}"
+                f"the Nix Store container {container} has {size} bytes, which is too small: {free} bytes were free, "
+                f"it may be at most {STORE_CONTAINER_MARGIN} smaller than that, and the bake added at least {floor}"
             )
         machine.succeed(
             "diskutil unmount 'Nix Store'",
@@ -1101,7 +1101,7 @@ def parser() -> argparse.ArgumentParser:
     p_run.add_argument("--keep", action="store_true", help="keep the clone of a run that did not pass")
     p_run.add_argument("--flake", default=".", help="the flake holding the test (default: the working directory)")
     p_run.set_defaults(act=run)
-    p_bake = commands.add_parser("bake", help="make the suspended base the runs clone")
+    p_bake = commands.add_parser("bake", help="create the suspended base VM that the test runs clone")
     p_bake.add_argument("--flake", default=".", help="the flake whose tests seed the store (default: the working directory)")
     p_bake.add_argument("--disk-size", type=int, default=100, help="the base's disk in GB (default: 100)")
     p_bake.set_defaults(act=bake)

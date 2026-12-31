@@ -256,7 +256,7 @@ def release(args):
     try:
         os.unlink(args.hold)
     except FileNotFoundError:
-        print("no hold stood")
+        print("there was no hold to release")
 
 
 def main():
