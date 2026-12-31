@@ -57,8 +57,9 @@ after its schedule). The rest are null when their source is absent:
   daemon  [memory.current, memory.swap.current, high events] of the cgroup
   steal   steal ticks since boot, all cpus
   builds  entries in the builds directory
-  procs   daemon processes: those in the daemon's cgroup beyond the first,
-          which include every builder and the programs its builds run
+  procs   number of processes in the daemon's cgroup and its descendants,
+          minus one for the daemon itself; includes all builders and their
+          child processes
   free    bytes available on the store's file system
 
 The stop datagram carries v, h, b, n, t and end: true only.
@@ -221,6 +222,14 @@ def daemon(cgroup):
     return [int(current), int(swap) if swap else None, high]
 
 
+def processes(cgroup):
+    """Count the processes in the cgroup and all its descendants. With
+    `use-cgroups`, Nix moves itself and each build into child cgroups."""
+    if read(f"{cgroup}/cgroup.procs") is None:
+        return None
+    return sum(len((read(f"{d}/cgroup.procs") or "").split()) for d, _, _ in os.walk(cgroup))
+
+
 class Slow:
     """The sources a stalled system can block on, read off the send loop."""
 
@@ -246,8 +255,8 @@ class Slow:
                 except OSError:
                     self.builds = None
             if self.args.daemon_cgroup:
-                procs = read(f"{self.args.daemon_cgroup}/cgroup.procs")
-                self.procs = max(len(procs.split()) - 1, 0) if procs is not None else None
+                procs = processes(self.args.daemon_cgroup)
+                self.procs = max(procs - 1, 0) if procs is not None else None
             if self.args.store:
                 try:
                     st = os.statvfs(self.args.store)

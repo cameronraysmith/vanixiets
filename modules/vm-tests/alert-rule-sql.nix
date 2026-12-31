@@ -1693,14 +1693,14 @@ in
                     ),
                     ("behindNewestHoldOnly", *NEWEST_HOLD_ONLY),
                     ("behindConvergedSystem", "d.kind IN ('activation', 'converged')", "d.kind = 'converged'"),
-                    ("behindUnsaid", "WHEN tb.host IS NULL THEN", "WHEN false THEN"),
+                    ("behindUnsaid", "WHEN tb.built IS NULL THEN", "WHEN false THEN"),
                     ("behindConvergedOnce", " AND c.closure = n.closure", ""),
-                    ("behindAnyConverged", " AND r.position >= t.position UNION", " UNION"),
-                    ("behindTargetOnly", " AND r.position >= t.position UNION", " AND r.position = t.position UNION"),
+                    ("behindAnyConverged", "g.position >= t.position", "g.position IS NOT NULL"),
+                    ("behindTargetOnly", "g.position >= t.position", "g.position = t.position"),
                     ("behindHandUnread", """ OR (c.kind = 'hold' AND c."session" = 'activate')""", ""),
                     ("behindAnyHold", """ AND c."session" = 'activate'""", ""),
-                    ("behindAnyPush", " AND p.at >= a.at", ""),
-                    ("behindReleasesOnly", " AND p.at >= a.at", " AND false"),
+                    ("behindAnyPush", "g.at >= a.at", "g.at IS NOT NULL"),
+                    ("behindReleasesOnly", "g.at >= a.at", "false"),
                 ]:
                     rejects(name, BEHIND, old, new, lambda query: sorted(rows(query)), behind)
 

@@ -290,7 +290,7 @@ Nothing imports `schema.nix` by path; import-tree loads it as a flake-parts modu
   The ingress builds one route and one exporter per name, and magnetite's `services.greptimedb.databases` reads the same map, so the schema job creates exactly these databases.
 - `systemdUnits`: systemd unit patterns for the systemd receiver, `.service` units only.
   At most `budget.units` (40) units may match on one host.
-- `budget`: ADR-004's limits, `activeSeries` 8,000, `agentActiveSeries` 2,000, `labelValues` 200, `processNames` 30, `processStandingMinutes` 30, `processNamesDaily` 200, `units` 40, `launchdLabels` 30 and `devloopRows` 100,000; `otel-envelope`'s hourly clauses and the agent role's unit-cap assertion both read them.
+- `budget`: ADR-004's limits, `activeSeries` 8,000, `agentActiveSeries` 2,000, `labelValues` 200, `processNames` 30, `processStandingMinutes` 30, `processNamesDaily` 200, `units` 40, `launchdLabels` 30 and `devloopRows` 250,000; `otel-envelope`'s hourly clauses and the agent role's unit-cap assertion both read them.
 - `ownerAliases`: owner name to opaque alias.
   `omnigent-host-<owner>.service` is stored as `omnigent-host-<alias>.service`, so no owner's name becomes a label value.
 - `promotedResourceAttributes`: the resource attributes the store promotes to labels.
@@ -398,7 +398,7 @@ A run there whose UTC minute is `00` (`OTEL_ENVELOPE_MINUTE`, default the minute
   The programs a build runs for a few minutes each therefore count toward the daily limit alone, which also catches a program that takes a new name at each launch once the host's names of the day pass 200; both keep their series, which the memory alerts and the dashboard read.
 - `B4 notifier-instances` fails when an `observability-notify@<unit>.service.service` instance is stored for a host whose `notifiedUnits` lacks `<unit>`.
   Removing a unit from `notifiedUnits` gives one B4 failure episode, up to about 2 h, because the budget run reads the last hour and the other runs carry its failure; a forced budget run (`OTEL_ENVELOPE_FORCE_HOURLY=1`) once the unit's last stored row is over an hour old ends it early (magnetite, `postgresql-collation`, 2026-11-19).
-- `B5 devloop-rows` fails above `budget.devloopRows` (100,000) `devloop` rows in the last 24 hours.
+- `B5 devloop-rows` fails above `budget.devloopRows` (250,000) `devloop` rows in the last 24 hours.
 - `B6 ttl` fails when a database of `schema.databases` has a `ttl` other than the declared one, compared as durations.
 
 A query that cannot reach the store, errors, names a missing table or returns no rows fails the clause that sent it.

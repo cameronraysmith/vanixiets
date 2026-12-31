@@ -72,6 +72,10 @@
           class = "small";
           measured = false;
         };
+        vm-test-evaluates-nix-build-groups = {
+          class = "medium";
+          measured = false;
+        };
         vm-test-evaluates-nixbot-restart = {
           class = "medium";
           measured = false;

@@ -1,6 +1,6 @@
 # On-demand runtime tests of the dev-loop collection path, built as three
 # tests from the one container below:
-#   - devloop-ingest, the medium test of the collection path, the documented
+#   - devloop-ingest, the large test of the collection path, the documented
 #     queries and six SQL alert rules: firstStart, releaseRecord,
 #     noAutoCreate, overlap, tableShape, switch, documentedQueries, burnRule,
 #     ietsHealthRule, runtimeRules, convergenceRule;
@@ -64,8 +64,6 @@
       ...
     }:
     {
-      # Size classes: devloop-ingest and devloop-ingest-flow are medium,
-      # their cases waiting on the receivers' polls.
       # devloop-ingest-reconcile is enormous, limit 3,600 s. Its reconcile
       # case runs in two parts, the build, batch, deploy and evaluation legs
       # and then the queue and alert leg, each inside one UTC day: a part
@@ -76,7 +74,10 @@
       # as a part that slept starts the other far from the next midnight.
       # modules/vm-tests/README.md records the measured durations.
       testSizes.vmTests = lib.optionalAttrs (system == "x86_64-linux") {
-        devloop-ingest.class = "medium";
+        devloop-ingest = {
+          class = "large";
+          reason = "the overlap case waits for three 60 s receiver polls, and with the other ten cases the script takes close to 300 s";
+        };
         # Its cases wait on the receivers' polls, so it is medium.
         devloop-ingest-flow = {
           class = "medium";
@@ -1844,10 +1845,10 @@
                 "noHoldArm": (" AND hd.host IS NULL", ""),
                 "noHoldExpiry": (' AND o."until" > now()', ""),
                 "noRelease": (' AND o."until" > now() AND r.host IS NULL', ' AND o."until" > now()'),
-                "noWaitingArm": (" AND wt.host IS NULL", ""),
-                "keyWaitBehind": (" WHERE w.kind = 'waiting'),", " WHERE w.kind = 'waiting' AND w.waiting = 'needs-push'),"),
+                "noWaitingArm": (" AND NOT coalesce(wt.position >= t.position, false)", ""),
+                "keyWaitBehind": (" WHERE w.kind = 'waiting' GROUP BY", " WHERE w.kind = 'waiting' AND w.waiting = 'needs-push' GROUP BY"),
                 "newestByClock": ("ORDER BY r.position DESC", "ORDER BY r.released DESC"),
-                "waitingAnyCommit": (" AND r.position >= t.position WHERE w.kind = 'waiting'", " WHERE w.kind = 'waiting'"),
+                "waitingAnyCommit": ("wt.position >= t.position", "wt.position IS NOT NULL"),
                 "anyClosureLine": ("d.closure IS NOT NULL AND d.kind IN ('activation', 'converged')", "d.closure IS NOT NULL"),
                 "longerHolding": ("'checks.x86_64-linux.nixos-cinnabar', 14400", "'checks.x86_64-linux.nixos-cinnabar', 28800"),
                 "laptopWallClock": (" WHERE NOT laptop UNION ALL SELECT host, attr, m AS cut FROM reported", ""),
@@ -2228,7 +2229,7 @@
           ];
 
           # The collection path, the documented queries and six SQL alert
-          # rules: a medium run.
+          # rules: a large run.
           ingestCases = [
             "firstStart"
             "releaseRecord"

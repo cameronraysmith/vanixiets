@@ -91,6 +91,7 @@
               "ironstar-main-announce"
               "ironstar-main-backup-check"
               "kanidm-backup-check"
+              "nix-daemon-groups"
               "otel-agent-session"
               "otel-agent-session-envelope"
               "omnigraph-backup-metric"

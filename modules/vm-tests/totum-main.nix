@@ -248,8 +248,13 @@ in
                   switch(NEW)
                   shows("1 one one")
                   machine.fail("ls /var/lib/totum-main-copies/*")
+                  job = "systemctl show -P ActiveState totum-main-release"
+                  machine.wait_until_succeeds(f"{job} | grep -x activating", timeout=30)
                   switch(OLD)
                   shows("1 one one one")
+
+              with subtest("a release job that is superseded exits without a failure"):
+                  machine.wait_until_succeeds(f"{job} | grep -x inactive", timeout=30)
 
               with subtest("a database without a record is no reason to refuse a build, and one with is"):
                   ask = "rm -f /root/w/copy.db; ${reads} ${two} /root/w"
@@ -285,10 +290,15 @@ in
                   machine.succeed("systemctl start totum-main-release")
 
               with subtest("an accepted one brings the build, after a copy of the data"):
+                  # The previous release job is still waiting for a different build.
+                  switch(MISSING)
+                  machine.wait_until_succeeds(f"{job} | grep -x activating", timeout=30)
                   switch(NEW)
                   accept(NEW)
-                  shows("2 one one one one one two")
-                  machine.succeed("grep -x '1 one one one one one' /var/lib/totum-main-copies/*/totum.db")
+                  # The first start may join the previous job, which is still activating.
+                  machine.succeed(*["systemctl start totum-main-release"] * 2, timeout=120)
+                  shows("2 one one one one one one two")
+                  machine.succeed("grep -x '1 one one one one one one' /var/lib/totum-main-copies/*/totum.db")
                   machine.succeed("test $(stat -c %a:%U /var/lib/totum-main-copies) = 700:root")
                   machine.wait_until_succeeds("grep 'the build ${
                     lib.substring 0 12 (nameOf two)
@@ -298,14 +308,14 @@ in
                   switch(OLD)
                   accept(OLD)
                   machine.succeed("readlink ${totumBuilds}/production | grep -x ${two}")
-                  shows("2 one one one one one two.*")
+                  shows("2 one one one one one one two.*")
                   machine.succeed(
                       "systemctl stop totum-main",
                       f"rm -f {DATA}/totum.db {DATA}/totum.db-*",
                       f"cp -a /var/lib/totum-main-copies/*-before-${lib.substring 0 12 (nameOf two)}/. {DATA}/",
                       "systemctl start totum-main",
                   )
-                  shows("1 one one one one one one")
+                  shows("1 one one one one one one one")
                   machine.wait_until_succeeds("systemctl start totum-main-release", timeout=120)
 
               with subtest("a build that is not there leaves the old one running, and it is told"):

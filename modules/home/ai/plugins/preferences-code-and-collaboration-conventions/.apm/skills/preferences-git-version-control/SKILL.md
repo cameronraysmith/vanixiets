@@ -47,6 +47,7 @@ In a jj checkout with a join they are normally another session's work: leave the
 
 ## Commit formatting
 
+- Wording follows [commit-wording.md](commit-wording.md). Where the repository has a tool that generates messages from the diff, use it. Otherwise have the message written by a fresh subagent that gets only the diff, that file and, where the diff does not show it, the reason in one sentence; a long session repeats the wording of its own context. Compare the result with the diff.
 - Conventional commit messages, no emojis, one author.
 - The subject names the kind of change and its object. The body says why, for a reader who has only the commit and the repository (`preferences-style-and-conventions` §"Terms the reader can resolve").
 - A change to many named things gives their category and number in the subject (`move six vendored and registry packages to pin.json`) and lists them in the body.
