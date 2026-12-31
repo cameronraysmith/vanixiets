@@ -54,6 +54,9 @@ They get no security updates by this way meanwhile, and the next release grows.
 The last line says `release … is on deploy`, the branch the servers read.
 A release needs no build service, only commits it has already built.
 
+Merge nothing from the signature until magnetite runs the release.
+magnetite waits for a publication that follows a merge, and for up to ten minutes for running builds if the release restarts something they need.
+
 A release covers every merge up to its commit. You cannot leave one out of the middle.
 You may skip merges at the end by naming an older commit, but never one older than the current release.
 If the build service is down, or a commit is still building, that commit is not offered.
