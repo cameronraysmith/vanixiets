@@ -45,7 +45,7 @@ state=${dir}terraform/terraform.tfstate
 # origin/main is older.
 newest() {
   local now
-  now=$(git ls-remote --exit-code origin refs/heads/main | cut -f1) || refuse "origin does not say where main is"
+  now=$(git ls-remote --exit-code origin refs/heads/main | cut -f1) || refuse "could not read the branch main from origin"
   [ "$now" != "$main" ] || return 0
   git cat-file -e "$now^{commit}" 2>/dev/null \
     || git -c gc.auto=0 fetch --quiet --no-tags --no-write-fetch-head origin "$now"
@@ -136,7 +136,7 @@ landed() {
   if [ "$(git rev-parse "$main:$state")" != "$(git rev-parse "$commit:$state")" ] \
     && ! jq -en --slurpfile now <(git cat-file blob "$main:$state") --slurpfile last <(git cat-file blob "$commit:$state") \
       '$now[0].lineage == $last[0].lineage and $now[0].serial > $last[0].serial' >/dev/null; then
-    refuse "the state after the last apply is not on main yet, and main's older one would make again what exists." \
+    refuse "the state after the last apply is not on main yet, and with main's older state OpenTofu would create existing resources a second time." \
       "Bring this commit to main first: $commit, branch $branch"
   fi
   git update-ref -d "refs/heads/$branch" "$commit" 2>/dev/null || true
@@ -187,7 +187,7 @@ case $action in
     keep
     read -r branch commit <"$home/unlanded"
     [ "$status" -eq 0 ] || echo "The apply ended with an error, and part of it was done."
-    echo "The state is commit $commit, branch $branch. Nothing runs again until it is on main."
+    echo "The state is commit $commit, branch $branch. No further plan or apply runs until that commit is on main."
     [ "$status" -ne 0 ] || echo "Applied."
     exit "$status"
     ;;
