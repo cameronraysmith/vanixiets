@@ -397,7 +397,7 @@ All runner credentials, vendor and Omnigent alike, remain per-runner local state
 
 On pyrite, before later activation, the human first retires competing manual, user-unit or background host lifecycles without overwriting local state.
 As the selected user, preserve and verify Omnigent login under the same identity as magnetite and local vendor, Pi, Atomic and omp credentials; renew login locally if needed and never copy another host's state.
-After controller gates and independent review, activate through a separate human-controlled pinned `clan machines update pyrite`, using its existing `deploy.targetHost = "root@pyrite.vanixiets.internal"`.
+After controller gates and independent review, activate through a separate human-controlled pinned `clan machines update pyrite`, using its existing `deploy.targetHost = "root@pyrite.sciexp.internal"`.
 Inspect `systemctl status omnigent-host`, `journalctl -u omnigent-host` and the writable config without publishing tokens; verify `host.name = "pyrite"` and a distinct persistent runtime-minted `host_id`.
 Record three live outcomes separately as passed, failed or not tested: pyrite appears online in the UI host list, an explicitly selected pyrite session completes a turn, and pyrite returns online automatically after suspend/resume without manual restart.
 Also test ordinary network loss and return; keep authentication expiry distinct from offline recovery.
@@ -1090,7 +1090,7 @@ The observed cinnabar duplicates establish the regression; the pre-fix VM attemp
 The user subsequently reported working direct Cameron SSH after the laptop's phone Wi-Fi switched to Wi-Fi upstream; network reachability no longer blocks deployment approval.
 After separate approval, prefer normal `clan machines update magnetite --flake "git+file:///Users/crs58/projects/vanixiets?rev=$FINAL_JOIN_SHA"`, with `FINAL_JOIN_SHA` set to the reviewed, routed and built integrated join, without moving the checkout.
 The documented controller IFD correction removes its own evaluator override; it does not modify Clan's evaluator, and a direct Nix toplevel build does not validate Clan's evaluation path.
-ProxyJump through `cameron@cinnabar.vanixiets.internal` remains an available alternative, not a prerequisite; a firewall-only restart would leave other pending work unfinished.
+ProxyJump through `cameron@cinnabar.sciexp.internal` remains an available alternative, not a prerequisite; a firewall-only restart would leave other pending work unfinished.
 Require switch exit 0, exactly one copy of all four rules, stability after one separately authorized firewall restart, fresh direct Cameron SSH without multiplexing or KEX overrides, and healthy Cameron/Janette worker units.
 Capture complete outputs and individual exits, and stop on failure: pinned NixOS firewall reload failure can remove its base firewall jump.
 If the same logind race recurs, stop and re-evaluate rather than retrying, changing accounts, restarting logind or deleting pending lists.

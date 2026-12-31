@@ -1,5 +1,5 @@
 # checks.x86_64-linux.darwin-mesh-resolver-flags: every darwin machine's
-# /etc/resolver files for the mesh zones, flake.lib.fleet.domains,
+# /etc/resolver files for the mesh zones, flake.lib.fleet.zones,
 # ask configd for AAAA records only (finding F34, design D7).
 #
 # A resolver file without a `flags` line inherits configd's global query
@@ -26,7 +26,7 @@
       darwinHosts = builtins.attrNames (
         lib.filterAttrs (_: machine: machine.machineClass == "darwin") self.clan.inventory.machines
       );
-      zones = self.lib.fleet.domains;
+      inherit (self.lib.fleet) zones;
       etcFile =
         host: zone: self.darwinConfigurations.${host}.config.environment.etc."resolver/${zone}" or null;
       files = lib.concatMap (

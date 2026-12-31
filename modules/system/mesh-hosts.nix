@@ -1,7 +1,7 @@
 # Mesh names answered on every node from the registry
 #
 # Every NixOS and darwin peer maps each flake.lib.meshRecords name (the members
-# and the services under each of flake.lib.fleet.domains) to its mesh address
+# and the services, flake.lib.fleet.namesOf each) to its mesh address
 # in /etc/hosts, so peers find each other by name while neither resolver of
 # flake.lib.mesh.resolvers is reachable.
 #
@@ -29,7 +29,7 @@
 # modules/checks/machines.nix on every nixos-<host> and darwin-<host> check,
 # holds each machine's entries to the records. Its judge reads both sides
 # as name -> addresses, independently of hostsOf's address -> names
-# grouping. Every name under one of the fleet's domains, and every
+# grouping. Every name under one of the fleet's zones, and every
 # name in flake.fleet.webServices, must map to exactly the records' addresses, so a
 # missing name, a moved or added address and a stray name all fail. A NixOS
 # host's own fqdnOrHostName is not judged.
@@ -51,8 +51,7 @@ let
   # A web service's name is judged whatever its reach: one opened to everyone
   # must have left the hosts entries.
   isMeshName =
-    name:
-    lib.any (domain: lib.hasSuffix ".${domain}" ".${name}") fleet.domains || webServices ? ${name};
+    name: lib.any (zone: lib.hasSuffix ".${zone}" ".${name}") fleet.zones || webServices ? ${name};
   addressesByName =
     pairs:
     lib.mapAttrs (_: ps: lib.sort lib.lessThan (lib.unique (map (p: p.address) ps))) (

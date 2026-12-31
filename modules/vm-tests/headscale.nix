@@ -228,7 +228,7 @@ in
             service = "${production.serviceAddress}"
             mesh = "${hosts.cinnabar.address}"
             zone = "${fleet.domain}"
-            zones = ${builtins.toJSON fleet.domains}
+            admitted_names = ${builtins.toJSON (lib.concatMap fleet.namesOf production.admitted)}
             labels = ${builtins.toJSON hosts.cinnabar.services}
             admitted = ${builtins.toJSON production.admitted}
             root = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root"
@@ -343,7 +343,7 @@ in
                 cinnabar.fail(f"tailnet-register phone somebody {auth}")
                 cinnabar.succeed(f"tailnet-register phone ${lib.head production.operators} {auth}")
                 # By name through the system's resolver, as an app asks.
-                for name in [f"{label}.{z}" for label in admitted for z in zones]:
+                for name in admitted_names:
                     phone.wait_until_succeeds(
                         f"curl -sf --max-time 5 --cacert /tmp/root.crt https://{name}/", timeout=60
                     )
@@ -356,11 +356,11 @@ in
                     assert site(phone, label, mesh) is None, label
                 # A device keeps one name whichever network it is on.
                 for label in admitted:
-                    name = f"{label}.{zones[0]}"
+                    name = f"{label}.{zone}"
                     pyrite.succeed(
                         f"curl -sf --max-time 5 --cacert /tmp/root.crt --resolve '{name}:443:[{mesh}]' https://{name}/"
                     )
-                for name in [f"{label}.{z}" for label in admitted for z in zones]:
+                for name in admitted_names:
                     answer = phone.succeed(f"dig +short AAAA {name} @100.100.100.100").strip()
                     assert answer == service, answer
                 phone.fail(f"curl -sf --max-time 3 -o /dev/null http://{pyrite_tailnet}:8000/")
@@ -374,7 +374,7 @@ in
                 phone.wait_until_succeeds(
                     f"tailscale ping --until-direct=false -c 1 {cinnabar_tailnet} | grep -F 'via DERP'", timeout=90
                 )
-                phone.succeed(f"curl -sf --max-time 10 --cacert /tmp/root.crt https://ntfy.{zones[0]}/")
+                phone.succeed(f"curl -sf --max-time 10 --cacert /tmp/root.crt https://ntfy.{zone}/")
                 phone.succeed(f"iptables -D OUTPUT -d {server} -p udp -j DROP", f"iptables -D INPUT -s {server} -p udp -j DROP")
 
             everyone = ["cinnabar", "phone", "pyrite"]
@@ -402,7 +402,7 @@ in
                 assert members() == everyone, members()
                 pyrite.wait_until_succeeds("tailscale ping -c 3 cinnabar", timeout=120)
                 phone.wait_until_succeeds(
-                    f"curl -sf --max-time 5 --cacert /tmp/root.crt https://ntfy.{zones[0]}/", timeout=120
+                    f"curl -sf --max-time 5 --cacert /tmp/root.crt https://ntfy.{zone}/", timeout=120
                 )
 
             with subtest("headscale can be closed by hand, against a release too"):
