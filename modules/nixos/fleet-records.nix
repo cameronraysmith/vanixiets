@@ -59,7 +59,7 @@ in
       options.services.fleet-records.evaluatedFile = lib.mkOption {
         type = lib.types.str;
         default = devloopCollection.alertEvaluatedFile;
-        description = "The JSON file in which the alert evaluator keeps the span that it evaluated.";
+        description = "Path to the JSON file in which the alert evaluator stores the time window it last evaluated.";
       };
 
       config = {

@@ -282,7 +282,7 @@ in
                 ssh = {
                   current = lib.mkOption {
                     type = lib.types.str;
-                    description = "The SSH public key the deployer offers, held by keys/${offeredKeyFile}.";
+                    description = "The SSH public key with which the deployer authenticates; its private key is in keys/${offeredKeyFile}.";
                   };
                   previous = lib.mkOption {
                     type = lib.types.nullOr lib.types.str;
@@ -295,7 +295,7 @@ in
           );
           default = d.keys;
           defaultText = lib.literalExpression "flake.lib.fleetDeployer.keys";
-          description = "The public halves fleet-deployer-keycheck finds in the generated keys; null checks modes only.";
+          description = "The public keys that fleet-deployer-keycheck requires the generated private keys to match; with null it checks only file modes.";
         };
       };
 

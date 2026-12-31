@@ -199,7 +199,7 @@ in
           type = lib.types.bool;
           default = record.reachesRoot;
           defaultText = lib.literalMD "as the host's record in `flake.fleet.tern.hosts` says";
-          description = "Whether a session reaches root here, stated so that whoever lists a key reads it.";
+          description = "Whether a session can obtain root on this host. It is declared explicitly to warn anyone who authorizes a key.";
         };
         uid = lib.mkOption {
           type = lib.types.ints.positive;
@@ -230,7 +230,7 @@ in
         memoryMax = lib.mkOption {
           type = lib.types.str;
           example = "8G";
-          description = "Above this, with nothing moved to swap, every session is killed.";
+          description = "Memory limit of the service (MemoryMax). Swap is disabled for it, so all sessions are killed when they exceed the limit.";
         };
       };
 

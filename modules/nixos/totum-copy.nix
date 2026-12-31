@@ -27,7 +27,7 @@ in
               options = {
                 program = mkOption {
                   type = types.str;
-                  description = "The program that the unit runs, for its command `copy`.";
+                  description = "Path to the totum program that the unit runs; its subcommand `copy` creates the backup.";
                 };
                 upload = mkOption {
                   type = types.bool;

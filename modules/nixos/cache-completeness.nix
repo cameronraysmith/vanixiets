@@ -116,7 +116,7 @@ let
     {
       config = lib.mkIf (config.services.nixbot.enable && config.services.niks3.enable) {
         systemd.services.cache-completeness = {
-          description = "Outputs nixbot built or found in the store are served by the cache";
+          description = "Check that the cache serves the outputs nixbot built or found in the store";
           after = [
             "postgresql.service"
             "network-online.target"
@@ -153,7 +153,7 @@ let
         };
 
         systemd.timers.cache-completeness = {
-          description = "Hourly: outputs nixbot built or found in the store are served by the cache";
+          description = "Hourly check that the cache serves the outputs nixbot built or found in the store";
           wantedBy = [ "timers.target" ];
           timerConfig.OnCalendar = "*:23 UTC";
         };

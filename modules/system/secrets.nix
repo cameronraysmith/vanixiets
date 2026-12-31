@@ -247,7 +247,7 @@ let
             provided = lib.mkOption {
               type = lib.types.bool;
               default = false;
-              description = "Whether a clan-core service declares this generator, so that the seam only reads it; the reader declares each file it reads.";
+              description = "Whether a clan-core service declares this generator, so that `vanixiets.secrets` only reads it; the module that uses the generator declares each file it reads.";
             };
             resolved = lib.mkOption {
               type = lib.types.nullOr lib.types.raw;
