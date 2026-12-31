@@ -6,7 +6,7 @@
 # - each layer beats the one below;
 # - search, homepage and add-ons are written only when declared;
 # - malformed records fail evaluation.
-{ config, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     {
@@ -20,7 +20,7 @@
         name = "zen-browser-lib";
         testFile = pkgs.writeText "zen-browser-lib.tests.nix" ''
           let
-            lib = import ${pkgs.path}/lib;
+            lib = import ${inputs.nixpkgs}/lib;
             inherit (lib) mkOption types;
 
             zen =

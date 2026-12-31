@@ -535,7 +535,7 @@ in
       # the registry alone (no inputs or flake) and matches the message.
       noTriggerTest = pkgs.writeText "effects-registry-no-trigger.tests.nix" ''
         let
-          lib = import ${pkgs.path}/lib;
+          lib = import ${inputs.nixpkgs}/lib;
           registry = lib.evalModules {
             specialArgs = {
               inputs = { };
@@ -571,7 +571,7 @@ in
       # holder's own trigger alone may.
       signingKeyTest = pkgs.writeText "effects-registry-signing-key.tests.nix" ''
         let
-          lib = import ${pkgs.path}/lib;
+          lib = import ${inputs.nixpkgs}/lib;
           registry =
             effects:
               (lib.evalModules {

@@ -9,7 +9,7 @@
 # Catches accidental rename or removal of any vendor's config file path
 # during refactoring. A failure of that kind would silently drop a vendor's
 # config without any other check noticing.
-{ config, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     {
@@ -23,7 +23,7 @@
         name = "agents-md";
         testFile = pkgs.writeText "agents-md.tests.nix" ''
           let
-            lib = import ${pkgs.path}/lib;
+            lib = import ${inputs.nixpkgs}/lib;
             mdFormatType = (import ${../../lib/md-format.nix} { inherit lib; }).flake.lib.mdFormat;
             agentsMdSpec =
               (import ${./agents-md.nix} {

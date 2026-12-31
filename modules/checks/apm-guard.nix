@@ -1,6 +1,6 @@
 # nix-unit cases for the apm-deps evaluation-time guard
 # (pkgs/by-name/apm-skills-compose/guard.nix, design D2 and D3 rules 1-4).
-{ config, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     {
@@ -30,7 +30,7 @@
           name = "apm-guard";
           testFile = pkgs.writeText "apm-guard.tests.nix" ''
             import ${src}/guard.test.nix {
-              lib = import ${pkgs.path}/lib;
+              lib = import ${inputs.nixpkgs}/lib;
             }
           '';
         };

@@ -13,7 +13,7 @@
 # - the public-hostname edges;
 # - the table row;
 # - the opened ports.
-{ config, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     {
@@ -27,7 +27,7 @@
         name = "fleet-topology";
         testFile = pkgs.writeText "fleet-topology.tests.nix" ''
           let
-            lib = import ${pkgs.path}/lib;
+            lib = import ${inputs.nixpkgs}/lib;
             inherit
               ((import ${./fleet-topology.nix} {
                 inherit lib;

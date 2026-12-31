@@ -9,7 +9,12 @@
 # Each remoteSkillHashes companion's skills are compared here with the
 # apm.yml selection the apm-deps guard parses, and the problems are asserted
 # empty in the cases.
-{ config, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 {
   perSystem =
     {
@@ -60,7 +65,7 @@
         name = "pin-contract";
         testFile = pkgs.writeText "pin-contract.tests.nix" ''
           let
-            lib = import ${pkgs.path}/lib;
+            lib = import ${inputs.nixpkgs}/lib;
           in
           (import ${../lib/pins.test.nix}).flake.lib.pinCases {
             inherit lib;

@@ -5,7 +5,7 @@
 # Catches silent regressions in either branch (empty vs non-empty metadata)
 # that would otherwise produce wrong-looking AGENTS.md files without
 # failing any build.
-{ config, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     {
@@ -19,7 +19,7 @@
         name = "md-format";
         testFile = pkgs.writeText "md-format.tests.nix" ''
           let
-            lib = import ${pkgs.path}/lib;
+            lib = import ${inputs.nixpkgs}/lib;
             mdFormatType = (import ${./md-format.nix} { inherit lib; }).flake.lib.mdFormat;
 
             evalMd =
