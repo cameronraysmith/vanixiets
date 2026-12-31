@@ -88,7 +88,9 @@ Posts from the other servers may be lost while cinnabar switches, because it run
 After it takes a release, a server checks itself for about a minute: no newly failed unit, telemetry running, GitHub and the binary cache reachable.
 A unit that failed only for a moment while the release was switched to does not fail the check, if it works again within a minute and a half after that.
 It counts as working once it has run for 15 seconds without failing again.
-Somebody who logs out of the server during the switch does not fail the check either.
+Anybody may log in to or out of the server meanwhile, also in the middle of the switch.
+The check leaves out what such a login or logout made fail.
+It still counts a service that failed, and a user's own service that the release breaks, whether that user is logging out or not.
 
 If the check fails, it goes back to the system it ran before.
 If it restarts before the check has passed, it also starts the earlier system.
@@ -393,6 +395,7 @@ It changes nothing, and `/var/log/fleet-converge-gate.log` on it says `refused: 
 **When it takes a release.** On mains power, also while somebody uses it: it does not wait for a locked screen or an unused Mac.
 argentum and rosegold need nobody logged in at the desktop.
 On stibnite, crs58 must be logged in there, because an agent in that home needs it. Otherwise the Mac refuses with `no-session`.
+Stay logged in until it has activated the release, since the activation fails without that session.
 Then the Mac checks itself and goes back to its earlier system as a server does, also after a restart before the check has passed.
 
 **When it sleeps.** A Mac takes the newest release after it wakes, and skips those in between.

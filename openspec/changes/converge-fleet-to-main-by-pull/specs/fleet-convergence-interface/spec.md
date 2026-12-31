@@ -772,7 +772,7 @@ The watcher SHALL take a local confirmation or rejection only from root and only
 
 `fleet-converge-health` SHALL pass only when:
 - `readlink -f /run/current-system` equals the generation comin deployed, and the newest activation line of the deploy record names it;
-- no unit (NixOS) or stopped `org.nixos.*` launchd job with a non-zero last exit (darwin) is failed unless the gate recorded it, a job with that exit, at the arm;
+- no unit (NixOS) or stopped `org.nixos.*` launchd job with a non-zero last exit (darwin) is failed unless the gate recorded it, a job with that exit, at the arm, or it is a login's unit that was killed at its end (`A login or logout during a switch does not reject a release`);
 - the forge and `https://cache.scientistexperience.net` each answer at least once within the settle period;
 - the host's collector unit runs.
 
@@ -794,7 +794,7 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 
 ### Requirement: The health check rejects a deployment comin records as failed
 
-`fleet-converge-health` SHALL read the status comin gives its deployment of the generation being checked (`COMIN_STATUS`), and SHALL reject that generation to the watcher, with comin's error as the reason, when the status is anything but `done`, whatever its other checks find, with one exception on NixOS. A `failed` deployment whose error is the switch's exit status 4 SHALL be judged by the other checks when the output of that switch, read from the journal of the running comin, names at least one unit other than a target that failed to start, stop or restart, and speaks of no other failure. A line that says failed or error, or begins with `warning:`, and is neither such a unit nor one of the program's lists of units SHALL count as another failure; of the `systemctl status` output after the list of failed units only the program's own texts SHALL count. A unit that failed to stop SHALL reject the release while it still runs as before the switch, and SHALL not when it has stopped or started anew since. Each other named unit that had not failed at the arm SHALL work again within 90 s after the settle: it became active after the switch began and stayed so for 15 s, or its last run started after the switch began and succeeded, or it is an active target, or the release no longer has it and it does not run.
+`fleet-converge-health` SHALL read the status comin gives its deployment of the generation being checked (`COMIN_STATUS`), and SHALL reject that generation to the watcher, with comin's error as the reason, when the status is anything but `done`, whatever its other checks find, with one exception on NixOS. A `failed` deployment whose error is the switch's exit status 4 SHALL be judged by the other checks when the output of that switch, read from the journal of the running comin, names at least one unit other than a target that failed to start, stop or restart, and speaks of no other failure. A line that says failed or error, or begins with `warning:`, and is neither such a unit nor one of the program's lists of units SHALL count as another failure; of the `systemctl status` output after the list of failed units only the program's own texts SHALL count. A unit that failed to stop SHALL reject the release while it still runs as before the switch, and SHALL not when it has stopped or started anew since. Each other named unit that had not failed at the arm SHALL work again within 90 s after the settle: it became active after the switch began and stayed so for 15 s, or its last run started after the switch began and succeeded, or it is an active target, or the release no longer has it and it does not run. What a login or logout during the switch made fail counts as no failure (next requirement).
 
 **Reason**: an activation can fail and still leave the new system running with no failed unit. In the runtime test of 2026-12-22, with comin v0.15.0, a release whose secrets could not be installed ended its activation with exit status 2; comin recorded the deployment as failed, no unit failed, and the health check confirmed the host as converged, so nothing rolled back and the host ran without that secret. The exception is for a unit that fails only while the switch restarts something it needs, such as the network. Status 4 alone does not show that: `switch-to-configuration` also ends with 4 after a failed reload or user activation, and 4 replaces the status 2 of a failed activation script.
 
@@ -813,6 +813,32 @@ On a failed health check, `fleet-converge-health` SHALL reject the generation to
 #### Scenario: a release whose secrets cannot be installed
 - **WHEN** `vmTests.x86_64-linux.fleet-convergence` converges its target to a release that carries a secret encrypted to a key the target does not hold
 - **THEN** the target runs its previous system within 120 s of the activation, its deploy record holds a rejected line naming the commit and no convergence line, and the gate refuses that commit afterwards
+
+### Requirement: A login or logout during a switch does not reject a release
+
+On NixOS, `fleet-converge-health` SHALL leave out of a switch's output the failed activation as a user who does not linger, when that user's manager was not up for the whole of that activation. It SHALL read this from the newest start or stop, before the failure, that systemd logged of the manager or of the user's runtime directory. The manager was up when that is its own start, done before the activation began. A restart of the manager is neither a login nor a logout. A stop whose end systemd has not logged yet is taken for none either, since it may be the first half of a restart. systemd logs only the end of a stop that meets the manager while it reloads, as the activation makes it do. Such a stop SHALL be taken for a logout when the manager itself said before the failure that it was ending, and the end of that stop is the next that systemd logs of it.
+
+The check SHALL leave out only failures that a login or logout explains: the bus or the directory is not there, or the ending manager refuses a job. The activation SHALL count when it names any other failure, and when journald left messages of comin out during it. Whether a user lingers SHALL be read from logind's files. A user of whom they cannot be read SHALL count as lingering.
+
+It SHALL leave out a failed `session-*.scope`, and a failed `user@<uid>.service` of a user who does not linger, that had been up and whose result is `timeout`: it was killed because it did not stop in time.
+
+Every other failure SHALL count as without a login or logout: a system service, the activation as a lingering user, that of a user whose manager was up and left only later, and that of one whose manager crashed.
+
+**Reason**: a switch acts as every user who has a runtime directory, over the bus of that user's manager. The directory is there before the manager listens at a login, and still there after it closed its bus at a logout, 10 s after the user's last session ended. The switch then ends with status 4 for a cause that no release has.
+
+**Commentary**: the check does not wait here, since the journal holds the answer when it looks. A user's failed services in such a manager go with it. A lingering user's manager runs without a login, and services of a host run in it, so neither a login nor a logout touches it.
+
+#### Scenario: a login or logout during the switch over fixtures
+- **WHEN** `checks.x86_64-linux.fleet-converge-health` gives the health check what `switch-to-configuration` prints as a user whose manager does not listen yet, has closed its bus or has not joined it, with the jobs of a login before or in the switch or of a logout before or in it, and a session or a user manager killed at its end
+- **THEN** each release is confirmed; a health check that does not read the jobs rejects it
+
+#### Scenario: a failure beside a login or logout
+- **WHEN** the same check gives the same output for a user who stays, one who logs out only afterwards, one whose manager crashed, one who lingers, also while logind does not answer, one whose manager was restarted or has not ended yet, one with a failed, missing or malformed unit or with units that depend on each other in a ring, and one during whose activation journald left messages out, and a logout beside a failed service, activation script or target or another user's failed activation; and a session that ran out of memory, a user manager that did not start and a lingering user's that was killed
+- **THEN** each release is rejected with its cause
+
+#### Scenario: a person logs in and out on a host
+- **WHEN** `vmTests.x86_64-linux.fleet-convergence-logins` has a person log in just before a switch, log out in the middle of the next, log out in the middle of one to a release with a broken service, and end a session that does not stop
+- **THEN** the target keeps every release but the one with the broken service, and rejects that one naming the service alone
 
 ### Requirement: A release becomes the system a host starts from only after it is confirmed
 

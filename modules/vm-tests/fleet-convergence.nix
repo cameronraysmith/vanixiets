@@ -1,4 +1,5 @@
-# vmTests.x86_64-linux.fleet-convergence and fleet-convergence-returns: comin,
+# vmTests.x86_64-linux.fleet-convergence, fleet-convergence-returns and
+# fleet-convergence-logins: comin,
 # fleet-converge-gate, fleet-converge-health and the rollback watcher on a
 # converging NixOS
 # `target`, which evaluates each signed `deploy` head of the `deployer`'s
@@ -17,6 +18,9 @@
 # secret the target cannot decrypt although it holds the key the release names.
 # Last, deployer and target move to a source that refuses an anonymous read and
 # holds the flake in a directory, whose top names another machine key.
+# In fleet-convergence-logins a person logs in just before a switch and out in
+# the middle of one, early while their manager reloads and late, also of one whose release has a broken service, and a
+# session is killed at its end.
 # Only the remote, poller period, signer, windows, settle, probes and the
 # recording ntfy-send are the test's; the gate's timer is off, so every
 # judgement comes from comin's post-build command or a case starting it. Two
@@ -210,7 +214,7 @@ in
             printf 'fixture: secret-value\n' >plain.yaml
             sops --config /dev/null encrypt --age "$(age-keygen -y $out/key.txt)" plain.yaml >$out/secret.yaml
           '';
-      # Two tests on the same machines, each with the systems that it releases.
+      # The tests on the same machines, each with the systems that it releases.
       parts = {
         fleet-convergence = [
           "v1"
@@ -229,6 +233,12 @@ in
           "restart"
           "moved"
           "movedNext"
+        ];
+        fleet-convergence-logins = [
+          "v1"
+          "v2"
+          "slow"
+          "broken"
         ];
       };
       convergenceTest =
@@ -462,6 +472,30 @@ in
                   serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
                 };
                 services.openssh.enable = true;
+                # A person who logs in and out, and does not linger.
+                users.users.visitor = {
+                  isNormalUser = true;
+                  uid = 1500;
+                  openssh.authorizedKeys.keys = [ keys.snakeOilPublicKey ];
+                };
+                # A service of theirs that releases change, so that the switch
+                # restarts it as that person, and waits for it when told to.
+                systemd.user.services.page = {
+                  wantedBy = [ "default.target" ];
+                  unitConfig.ConditionUser = "visitor";
+                  environment.RELEASE = lib.mkDefault "held";
+                  serviceConfig = {
+                    Type = "oneshot";
+                    RemainAfterExit = true;
+                  };
+                  script = ''
+                    if [ -e /var/lib/page-held ]; then
+                      touch "$XDG_RUNTIME_DIR/page-held"
+                      sleep 60
+                    fi
+                    touch "$XDG_RUNTIME_DIR/page-ran"
+                  '';
+                };
                 sops = {
                   age.keyFile = "/var/lib/sops-nix/key.txt";
                   age.sshKeyPaths = [ ];
@@ -513,6 +547,7 @@ in
                 specialisation = {
                   next.configuration = {
                     environment.etc."deployed".text = "next";
+                    systemd.user.services.page.environment.RELEASE = "next";
                     # Fails once when told to, and works at its automatic
                     # restart, after the settle.
                     systemd.services.flaky = {
@@ -538,10 +573,13 @@ in
                       script = "if [ -e /var/lib/slow ]; then sleep 40; fi";
                     };
                   };
-                  broken.configuration.systemd.services.broken = {
-                    wantedBy = [ "multi-user.target" ];
-                    serviceConfig.Type = "oneshot";
-                    script = "exit 1";
+                  broken.configuration.systemd = {
+                    user.services.page.environment.RELEASE = "broken";
+                    services.broken = {
+                      wantedBy = [ "multi-user.target" ];
+                      serviceConfig.Type = "oneshot";
+                      script = "exit 1";
+                    };
                   };
                   lockedOut.configuration.services.openssh.settings.DenyUsers = [ "*" ];
                   # The same repository under another name.
@@ -1395,6 +1433,141 @@ in
                   advance(mn)
                   await_converged(mn)
                   assert current() == following["out"] and starts_from() == following["out"]
+            ''
+            + lib.optionalString (part == "fleet-convergence-logins") ''
+              REFUSED = "warning: user activation for visitor failed"
+
+              def log_in(session, command="sleep infinity"):
+                  deployer.succeed(
+                      f"systemd-run --collect --unit={session} ssh -tt -i /root/requester"
+                      f" -o StrictHostKeyChecking=no visitor@target {shlex.quote(command)}"
+                  )
+
+              def met_by_the_switch(before):
+                  """Until the switch has met a visitor who was not there."""
+                  target.wait_until_succeeds(f"[ $({COMIN_LOG} | grep -cF '{REFUSED}') -gt {before} ]", timeout=150)
+
+              def leaves_in(name, session):
+                  """Release `name`, whose switch waits for a service of the
+                  visitor, and end the visitor's session meanwhile."""
+                  target.wait_until_succeeds("test -e /run/user/1500/page-ran", timeout=60)
+                  target.succeed("touch /var/lib/page-held")
+                  before = comin_logged(REFUSED)
+                  main = main_commit(name, systems[name])
+                  advance(main)
+                  target.wait_until_succeeds("test -e /run/user/1500/page-held", timeout=150)
+                  assert comin_logged(REFUSED) == before
+                  deployer.succeed(f"systemctl stop {session}")
+                  met_by_the_switch(before)
+                  target.succeed("rm /var/lib/page-held")
+                  print(target.succeed(f"{COMIN_LOG} | grep -F -A 12 'reloading user units for visitor' | tail -n 13"))
+                  return main
+
+              def keeps(main, system):
+                  line = await_converged(main)
+                  assert line["closure"] == system["out"] == current() == starts_from(), line
+                  assert kind("rejected") == [], kind("rejected")
+
+              def switch_failed():
+                  deployment = comin_status()["deployer"]["deployment"]
+                  assert deployment["status"] == "failed" and deployment["error_msg"].endswith("exit status 4"), deployment
+
+              with subtest("a login just before the switch keeps the release"):
+                  target.succeed(
+                      "mkdir -p /run/systemd/system/user@1500.service.d && touch /run/manager-held"
+                      " && printf '[Service]\\nTimeoutStartSec=infinity\\nExecStartPre=+/bin/sh -c \"while [ -e /run/manager-held ]; do sleep 0.2; done\"\\n'"
+                      " > /run/systemd/system/user@1500.service.d/held.conf && systemctl daemon-reload"
+                  )
+                  log_in("first")
+                  target.wait_until_succeeds("test \"$(systemctl show -P ActiveState user@1500.service)\" = activating && test -d /run/user/1500", timeout=60)
+                  before = comin_logged(REFUSED)
+                  mb = main_commit("login-before", systems["v1"])
+                  advance(mb)
+                  met_by_the_switch(before)
+                  target.succeed("rm /run/manager-held")
+                  keeps(mb, systems["v1"])
+                  switch_failed()
+                  target.succeed("rm -r /run/systemd/system/user@1500.service.d && systemctl daemon-reload")
+
+              with subtest("a logout in the middle of the switch keeps the release"):
+                  keeps(leaves_in("slow", "first"), systems["slow"])
+                  switch_failed()
+
+              with subtest("a logout while the switch reloads the user manager keeps the release"):
+                  target.wait_until_fails("test -e /run/user/1500", timeout=60)
+                  log_in("second")
+                  target.wait_until_succeeds("test -e /run/user/1500/page-ran", timeout=60)
+                  # The switch has the manager execute itself anew and then reload,
+                  # and each runs the generators. This one holds the second.
+                  target.succeed(
+                      "mkdir -p /run/systemd/user-generators && touch /run/reload-held"
+                      " && cp ${pkgs.writeShellScript "hold-the-reload" ''
+                        PATH=${lib.makeBinPath [ pkgs.coreutils ]}
+                        [ "$(id -u)" = 1500 ] || exit 0
+                        if [ -e /run/user/1500/reexecuted ]; then
+                          touch /run/user/1500/reload-held
+                          while [ -e /run/reload-held ]; do sleep 0.2; done
+                        fi
+                        touch /run/user/1500/reexecuted
+                      ''} /run/systemd/user-generators/hold-the-reload"
+                  )
+                  before = comin_logged(REFUSED)
+                  mr = main_commit("logout-in-reload", systems["v1"])
+                  advance(mr)
+                  target.wait_until_succeeds("test -e /run/user/1500/reload-held", timeout=150)
+                  assert comin_logged(REFUSED) == before
+                  deployer.succeed("systemctl stop second")
+                  # systemd has told the manager to end, which hears it once it
+                  # has reloaded.
+                  target.wait_until_succeeds("test \"$(systemctl show -P SubState user@1500.service)\" = stop-sigterm", timeout=20)
+                  target.succeed("rm /run/reload-held")
+                  met_by_the_switch(before)
+                  print(target.succeed(f"{COMIN_LOG} | grep -F -A 16 'reloading user units for visitor' | tail -n 17"))
+                  keeps(mr, systems["v1"])
+                  switch_failed()
+                  # systemd logged the end of that stop and no beginning.
+                  stops = [
+                      job for job in map(json.loads, target.succeed(
+                          "journalctl -b -o json --output-fields=JOB_ID,JOB_TYPE,JOB_RESULT _PID=1 UNIT=user@1500.service"
+                      ).splitlines()) if job.get("JOB_TYPE") == "stop"
+                  ]
+                  assert [job.get("JOB_RESULT") for job in stops if job["JOB_ID"] == stops[-1]["JOB_ID"]] == ["done"], stops
+                  target.succeed("rm /run/systemd/user-generators/hold-the-reload")
+
+              with subtest("a broken service with the same logout is rolled back"):
+                  target.wait_until_fails("test -e /run/user/1500", timeout=60)
+                  log_in("third")
+                  mx = leaves_in("broken", "third")
+                  target.wait_until_succeeds(
+                      f"jq -e -s 'any(.[]; .kind == \"rejected\" and .commit == \"{mx}\")' /var/log/deploy-record.jsonl",
+                      timeout=150,
+                  )
+                  reason = kind("rejected")[-1]["reason"]
+                  assert "not working again: broken.service" in reason and "visitor" not in reason, reason
+                  await_current(systems["v1"]["out"], timeout=120)
+                  assert starts_from() == systems["v1"]["out"]
+                  await_watcher_end()
+
+              with subtest("a session killed at its end keeps the release"):
+                  target.wait_until_fails("test -e /run/user/1500", timeout=60)
+                  target.succeed(
+                      "mkdir -p /run/systemd/system.conf.d"
+                      " && printf '[Manager]\\nDefaultTimeoutStopSec=4s\\n' > /run/systemd/system.conf.d/stop.conf"
+                      " && systemctl daemon-reexec"
+                  )
+                  log_in("fourth", 'trap "" HUP TERM; while :; do sleep 1; done')
+                  target.wait_until_succeeds("test -e /run/user/1500/page-ran", timeout=60)
+                  session = target.succeed("loginctl list-sessions --no-legend | awk '$3 == \"visitor\" && $6 == \"user\" { print $1 }'").strip()
+                  mk = main_commit("session-killed", systems["v2"])
+                  advance(mk)
+                  # The switch has forgotten earlier failures soon after this.
+                  await_current(systems["v2"]["out"])
+                  target.succeed(f"loginctl terminate-session {session}")
+                  target.wait_until_succeeds(f"systemctl is-failed session-{session}.scope", timeout=30)
+                  assert target.succeed(f"systemctl show -P Result session-{session}.scope").strip() == "timeout"
+                  line = await_converged(mk)
+                  assert line["closure"] == systems["v2"]["out"] == current() == starts_from(), line
+                  target.succeed(f"systemctl is-failed session-{session}.scope")
             '';
           }
         );
@@ -1406,7 +1579,7 @@ in
       # that the target made before from the same source.
       testSizes.vmTests = lib.genAttrs (lib.attrNames parts) (_: {
         class = "large";
-        reason = "in-guest flake evaluations of six NixOS systems, as comin evaluates on a host, and restarts of the machine";
+        reason = "in-guest flake evaluations of up to seven NixOS systems, as comin evaluates on a host, and restarts of the machine";
         guestMemoryMiB = 7168;
       });
       vmTests = lib.mapAttrs convergenceTest parts;
