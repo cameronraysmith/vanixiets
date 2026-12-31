@@ -664,12 +664,12 @@ in
           "person"
         ]) "fleetAlertRules: ${r.alert}'s audience must be agents or person";
         assert lib.assertMsg (audience == "agents" || !(r ? tellPersonAfter || r ? tellNow))
-          "fleetAlertRules: ${r.alert} is for a person from the start, so it has no tellPersonAfter or tellNow";
+          "fleetAlertRules: ${r.alert} has the audience person, so it must not set tellPersonAfter or tellNow";
         assert lib.assertMsg (
           audience == "person" || r.severity != "critical"
         ) "fleetAlertRules: ${r.alert} is critical, so it must be for a person";
         assert lib.assertMsg (!(r.tableMayBeAbsent or false) || r.language or "promql" == "sql")
-          "fleetAlertRules: ${r.alert} is no SQL rule, so it has no tableMayBeAbsent: a PromQL query of a missing series answers without one";
+          "fleetAlertRules: ${r.alert} is not an SQL rule, so it must not set tableMayBeAbsent: a PromQL query of a missing series returns an empty result without it";
         # Outside its window a rule has no answer, so its episodes end there.
         assert lib.assertMsg
           (
@@ -678,7 +678,7 @@ in
               !(r ? window) && (r.tellPersonAfter or "24h") != null && seconds (r.tellPersonAfter or "24h") > 0
             )
           )
-          "fleetAlertRules: ${r.alert} is for agents, so it needs a tellPersonAfter that comes, and no window";
+          "fleetAlertRules: ${r.alert} has the audience agents, so its tellPersonAfter must be a positive duration and it must not set a window";
         {
           inherit audience;
           presence = [ ];
@@ -748,7 +748,7 @@ in
           expr = "max by (host_name, zpool) (vanixiets_zpool_data_errors) > 0 or max by (host_name, zpool) (vanixiets_zpool_device_errors) > 0";
           for = "10m";
           severity = "warning";
-          annotations.summary = "A ZFS pool reports data errors, or read, write or checksum errors on its devices, the message's zpool naming it; run zpool status -v <pool> on the host, which lists the files a data error affects. An entry with no file list is cleared by two clean scrubs (zpool scrub <pool>), and the panel \"Time since last ZFS scrub\" of the dashboard \"Host health\" shows when the last one ended";
+          annotations.summary = "A ZFS pool reports data errors, or read, write or checksum errors on its devices; the label zpool names the pool. Run zpool status -v <pool> on the host, which lists the files a data error affects. An entry with no file list is cleared by two clean scrubs (zpool scrub <pool>), and the panel \"Time since last ZFS scrub\" of the dashboard \"Host health\" shows when the last one ended";
           presence = map (presence nixosHosts) [
             "vanixiets_zpool_data_errors"
             "vanixiets_zpool_device_errors"
@@ -767,7 +767,7 @@ in
           expr = poolRatio + " > 0.75";
           for = "30m";
           severity = "warning";
-          annotations.summary = "A ZFS pool is more than 75 % allocated, the message's zpool naming it; ${poolAdvice}";
+          annotations.summary = "A ZFS pool, named by the label zpool, is more than 75 % allocated; ${poolAdvice}";
           presence = [ (presence nixosHosts "vanixiets_zpool_capacity_ratio") ];
         }
         {
@@ -777,7 +777,7 @@ in
           expr = poolRatio + " > 0.85";
           for = "10m";
           severity = "critical";
-          annotations.summary = "A ZFS pool is more than 85 % allocated, the message's zpool naming it, and every dataset without a reservation on it fails writes once it is full; ${poolAdvice}";
+          annotations.summary = "A ZFS pool, named by the label zpool, is more than 85 % allocated, and every dataset without a reservation on it fails writes once it is full; ${poolAdvice}";
           presence = [ (presence nixosHosts "vanixiets_zpool_capacity_ratio") ];
         }
         # zpool-probe writes each dataset's USED and quota where the quota
@@ -794,7 +794,7 @@ in
           expr = "max by (host_name, dataset) (vanixiets_zfs_dataset_used_bytes) / max by (host_name, dataset) (vanixiets_zfs_dataset_quota_bytes) > 0.85 unless on (host_name, dataset) vanixiets_zfs_dataset_quota_bytes{host_name=\"${storeDisk.host}\", dataset=\"${storeDisk.dataset}\"}";
           for = "15m";
           severity = "warning";
-          annotations.summary = "A ZFS dataset's USED, its children and snapshots included, is above 85 % of its quota, the message's dataset naming it; statfs on its mount counts neither, so the file-system rules see it late. zfs list -o space -r <dataset> on the host shows what holds it, and the panel \"ZFS dataset quota usage\" of the dashboard \"Host health\" shows its history";
+          annotations.summary = "The USED value of a ZFS dataset, named by the label dataset, is above 85 % of its quota. It includes child datasets and snapshots, which statfs on the mount does not count, so the file-system alerts fire later. zfs list -o space -r <dataset> on the host shows what holds it, and the panel \"ZFS dataset quota usage\" of the dashboard \"Host health\" shows its history";
         }
         {
           alert = "FilesystemFillingWarn";
@@ -855,7 +855,7 @@ in
           expr = "vanixiets_nix_store_relief_helped_runs_last_day > 3";
           for = "0s";
           severity = "warning";
-          annotations.summary = "The Nix store's disk had to be cleaned more than three times in a day. Each time it helped, so nothing stands still, but something fills the disk faster than the hourly collection empties it: see what the builds leave behind, or give the store more room";
+          annotations.summary = "Extra garbage collections had to free space on the Nix store's disk more than three times in a day. Each of them freed enough, so builds are not blocked, but the disk fills faster than the hourly garbage collection frees it: check what the builds leave behind, or enlarge the store's disk";
           presence = [ (presence [ storeDisk.host ] "vanixiets_nix_store_relief_helped_runs_last_day") ];
         }
         # smartctl_exporter declares these fields counters, and the store
@@ -1176,7 +1176,7 @@ in
           }";
           for = "1h";
           severity = "info";
-          annotations.summary = "R2 usage is projected past a cost edge this billing period: class A or B operations past the free tier (${toString r2.freeTier.classA} and ${toString r2.freeTier.classB}; each further million costs \$${builtins.toJSON r2.pricing.classAPerMillion} or \$${builtins.toJSON r2.pricing.classBPerMillion}), or storage past the ${toString r2.storageBudgetGBMonth} GB-month budget; see the dashboard \"Object storage\"";
+          annotations.summary = "R2 usage is projected to exceed a cost threshold this billing period: class A or B operations past the free tier (${toString r2.freeTier.classA} and ${toString r2.freeTier.classB}; each further million costs \$${builtins.toJSON r2.pricing.classAPerMillion} or \$${builtins.toJSON r2.pricing.classBPerMillion}), or storage past the ${toString r2.storageBudgetGBMonth} GB-month budget; see the dashboard \"Object storage\"";
           presence = map (presence r2Hosts) [
             "vanixiets_r2_operations"
             "vanixiets_r2_billing_period_start_timestamp_seconds"
@@ -1277,7 +1277,7 @@ in
           expr = "ceil((${secretEndSeries} - time()) / 86400) <= 14";
           for = "0s";
           severity = "warning";
-          annotations.summary = "The issuer of this secret ends its value on the date in ends, and the value is the days left. Issue a new one before then and record its end date as `ends` of the secret's entry in flake.secretRotation, whose place says where it is issued; `nix run .#secret-rotation-report` prints the steps once it is due. This resolves when magnetite is deployed with the later date";
+          annotations.summary = "This secret expires at its issuer on the date in the label ends; the alert's value is the number of days left. Issue a new secret before then and record its expiry date as `ends` in the secret's entry in flake.secretRotation, whose field `place` names where it is issued; `nix run .#secret-rotation-report` prints the steps once rotation is due. This alert resolves when magnetite is deployed with the later date";
         }
         {
           alert = "SecretValueEnded";
@@ -1286,7 +1286,7 @@ in
           expr = "floor((time() - ${secretEndSeries}) / 86400) >= 0";
           for = "0s";
           severity = "warning";
-          annotations.summary = "The date in ends has come, so the issuer has ended this secret's value or ends it today, and whatever uses it is refused; the value is the days since. If it was replaced, record the new value's end date as `ends` of its entry in flake.secretRotation; otherwise replace it now, with the steps `nix run .#secret-rotation-report` prints. This resolves when magnetite is deployed with the later date";
+          annotations.summary = "This secret expired at its issuer on the date in the label ends, or expires today, so requests that authenticate with it are rejected; the alert's value is the number of days since that date. If the secret was already replaced, record the new expiry date as `ends` in its entry in flake.secretRotation; otherwise replace it now with the steps that `nix run .#secret-rotation-report` prints. This alert resolves when magnetite is deployed with the later date";
         }
         (
           let
@@ -1505,7 +1505,7 @@ in
             window =
               assert flushFits "CheckHoldsUpTheRound" sizeWindow;
               sizeWindow;
-            annotations.summary = "Checks that hold up every pull request, one line each. Over 5 minutes a check needs a reason; over 15 it is split, made shorter or run outside of the gate; near 55 nixbot cuts it off, and nothing lands then. Runs that came from the cache don't count, and one that was cut off counts with the time it had. Many at the same time point to one thing they all wait for. A median is named once, on the day after it went over";
+            annotations.summary = "Slow checks that every pull request waits for, one line each. A check over 5 minutes needs a reason; one over 15 minutes must be split, shortened or removed from the required checks; at 55 minutes nixbot's build timeout ends it, and nothing can be merged. Runs served from the cache are not counted, and a run ended by the timeout counts with its duration until then. If many checks are slow at once, look for a common cause. A median is reported once, on the day after it exceeded the limit";
           }
         )
         # The checks declared `measured = false` that sizeRuns gives three
@@ -1867,7 +1867,7 @@ in
               ];
             for = "0s";
             severity = "critical";
-            annotations.summary = "sshd on this host accepted a login with a key the repository does not declare for this account here, or by a method other than a public key; the labels name the account, key type, fingerprint and method, and the value the logins, the first and last time and the source addresses. If login keys changed today, deploy magnetite and then this host; it resolves 12 h after the last such login arrived. Otherwise treat the host as entered: on it run ssh-keygen -lf over /etc/ssh/authorized_keys.d/<account> and ~<account>/.ssh/authorized_keys to find the line and remove a hand-added one, list every login by this fingerprint with just obs sql devloop, and replace what the account could read";
+            annotations.summary = "sshd on this host accepted a login with a key the repository does not declare for this account here, or by a method other than a public key; the labels name the account, key type, fingerprint and method, and the value the logins, the first and last time and the source addresses. If login keys changed today, deploy magnetite and then this host; it resolves 12 h after the last such login arrived. Otherwise treat the host as compromised: on it run ssh-keygen -lf over /etc/ssh/authorized_keys.d/<account> and ~<account>/.ssh/authorized_keys to find the line and remove a hand-added one, list every login by this fingerprint with just obs sql devloop, and replace what the account could read";
           }
         )
         # A viewer Tern let in on a collecting NixOS session host with a key
@@ -1897,7 +1897,7 @@ in
             ];
             for = "0s";
             severity = "critical";
-            annotations.summary = "Tern on this host opened a session for a key the repository does not declare to attach there, or wrote a login line the collector could not take apart; the labels name the account, fingerprint and method, and the value the attaches, the first and last time and the source addresses. If attach keys changed today, deploy magnetite and then this host; if Tern was updated, compare its line (journalctl -u tern-remote -g 'logged in$') with flake.lib.ternAttachRecord's expression; it resolves 12 h after the last such attach arrived. Otherwise treat the host as entered: systemctl stop tern-remote, systemctl kill tern-remote, and find how the key came to be accepted in the unit's --authorized-keys file";
+            annotations.summary = "Tern on this host opened a session for a key the repository does not declare to attach there, or wrote a login line the collector could not take apart; the labels name the account, fingerprint and method, and the value the attaches, the first and last time and the source addresses. If attach keys changed today, deploy magnetite and then this host; if Tern was updated, compare its line (journalctl -u tern-remote -g 'logged in$') with flake.lib.ternAttachRecord's expression; it resolves 12 h after the last such attach arrived. Otherwise treat the host as compromised: systemctl stop tern-remote, systemctl kill tern-remote, and find how the key came to be accepted in the unit's --authorized-keys file";
           }
         )
         # A collecting NixOS host that sent host memory in the last 24 h and
@@ -1957,7 +1957,7 @@ in
           for = "0s";
           severity = "warning";
           annotations = {
-            summary = "The branch main of the repository below does not build. Until it does, only a request that mends it passes the merge queue; an ordinary push mends it as well. There is no second message while it stays red, and one when it is green again";
+            summary = "The build of branch main of the repository below fails. Until it succeeds, only a pull request that fixes the build can pass the merge queue; a direct push can fix it as well. No further message follows while the build fails; one is sent when it succeeds again";
             resolved = "The branch main of the repository below is green again";
           };
         }
@@ -2034,7 +2034,7 @@ in
           for = "0s";
           severity = "info";
           annotations = {
-            summary = "After a green build of main, nixbot checked the texts of the repository below, and they need a look. Nothing is held up by this. The build's page has the step's log, which says what was found or why it could not check. There is no second message while it stays so, and one when nothing is found any more";
+            summary = "After a successful build of main, nixbot's prose check of the repository below reported findings or could not run. This blocks nothing. The build's page has the step's log with the findings or the error. No further message follows while this persists; one is sent when the check passes";
             resolved = "There is no prose finding on main any more: the check below is green";
           };
         }
@@ -2071,8 +2071,8 @@ in
           ];
           for = "20m";
           severity = "warning";
-          annotations.resolved = "Nothing is overdue on main of the repository below any more: its newest commit has a result again, or has waited for one for less than 2 h";
-          annotations.summary = "Nobody knows whether the branch main of the repository below builds: for more than 2 h there is no result for its newest commits. nixbot may be switched off, GitHub's messages may not reach it, it may still be building, or its results may not reach the alerts. Look at the builds' page first. If nothing runs there: on magnetite, sudo systemctl restart nixbot; it then builds the newest commit of main if it missed it. It passes over a commit that it has built before, as the merge queue's landings are; then the next push to main ends this. Where the message says that main was not read from GitHub, look at the merge queue instead: on magnetite, sudo systemctl status gitea-mq";
+          annotations.resolved = "No build result is overdue on main of the repository below: its newest commit has a result again, or has waited for one for less than 2 h";
+          annotations.summary = "The build status of branch main of the repository below is unknown: its newest commits have had no build result for more than 2 h. nixbot may be stopped, GitHub's webhooks may not reach it, it may still be building, or its results may not reach the alert evaluator. Check the builds page first. If no build is running there, run on magnetite: sudo systemctl restart nixbot; it then builds the newest commit of main if it missed that commit. It skips a commit that it has built before, which includes commits merged by the merge queue; in that case the next push to main resolves this alert. If the message says that main was not read from GitHub, check the merge queue instead: on magnetite, sudo systemctl status gitea-mq";
         }
         # nixbot runs the effects a tagged commit declares, whether or not the
         # commit was ever on main, and gives them a token that can write check
@@ -2104,7 +2104,7 @@ in
             expr = "max_over_time(${tagPushProbe.unreadSeriesName}[${lookback}]) > 0";
             for = "0s";
             severity = "warning";
-            annotations.summary = "tag-push-probe could not read some lines of nixbot's journal in the last hour, so TagPushed may miss a tag. On magnetite, sudo journalctl -u tag-push-probe --since -2h shows the lines; most likely an update changed nixbot's log format, and pkgs/by-name/tag-push-probe must follow";
+            annotations.summary = "tag-push-probe could not read some lines of nixbot's journal in the last hour, so TagPushed may miss a tag. On magnetite, sudo journalctl -u tag-push-probe --since -2h shows the lines; most likely an update changed nixbot's log format, and pkgs/by-name/tag-push-probe must be adapted to it";
             presence = [ (presence (notifying "tag-push-probe") tagPushProbe.unreadSeriesName) ];
           }
         )
@@ -2135,7 +2135,7 @@ in
           ];
           for = "10m";
           severity = "warning";
-          annotations.summary = "nixbot finished builds of a repository the merge queue serves, but the queue has accepted no delivery from GitHub since, so it learns of enqueued pull requests and finished checks only from its own polling, up to 15 min late. On magnetite, sudo journalctl -u nginx --since -1d | grep /webhook/github shows how the deliveries are answered: 403 is nginx's refusal (publicRequests in modules/lib/web-services.nix), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again";
+          annotations.summary = "nixbot finished builds of a repository the merge queue serves, but the queue has accepted no webhook delivery from GitHub since, so it detects enqueued pull requests and finished checks only by its own polling, up to 15 min late. On magnetite, sudo journalctl -u nginx --since -1d | grep /webhook/github shows how the deliveries are answered: 403 is nginx's refusal (publicRequests in modules/lib/web-services.nix), 401 a wrong signature, 502 a stopped gitea-mq, and no line means that GitHub sends none; the App's settings on GitHub list its recent deliveries and can send one again";
         }
         {
           alert = "StoreQueryFailing";
@@ -2193,8 +2193,8 @@ in
             for = "10m";
             severity = "warning";
             annotations = {
-              summary = "The step below, which nixbot starts by the clock for the repository below, has ended no run for too long, so what it does or watches is left undone. nixbot may be off, or the repository switched off there; the step may have been renamed or removed; or its results may not reach the alerts. Look at its runs first. If they go on, sudo systemctl status opentelemetry-collector on magnetite is next. If the step was renamed or removed on purpose, mend its entry in modules/lib/scheduled-steps.nix and deploy magnetite";
-              resolved = "The scheduled step below has ended a run again";
+              summary = "The scheduled nixbot step below, of the repository below, has not finished a run within its maximum interval, so its work or monitoring is not being done. nixbot may be stopped, or the repository disabled in nixbot; the step may have been renamed or removed; or its results may not reach the alert evaluator. Check its runs first. If new runs are listed there, check on magnetite: sudo systemctl status opentelemetry-collector. If the step was renamed or removed on purpose, update its entry in modules/lib/scheduled-steps.nix and deploy magnetite";
+              resolved = "The scheduled step below has finished a run again";
             };
           }
         ]
@@ -2296,8 +2296,8 @@ in
                 for = "0s";
                 severity = "critical";
                 annotations = {
-                  summary = "${app}'s production copy has reported nothing for more than 10 min. It reports every minute, also when nobody visits, so it has stopped, or its reports do not get through. On magnetite, systemctl status ${app}-main shows whether it runs. ${whyNot}: sudo journalctl -u ${app}-main -n 100 --no-pager. If it runs, look at the collector: systemctl status opentelemetry-collector";
-                  resolved = "${app}'s production copy reports again";
+                  summary = "The production instance of ${app} has sent no metrics for more than 10 min. It sends them every minute, even without visitors, so either it has stopped or its metrics do not arrive. On magnetite, systemctl status ${app}-main shows whether it runs. ${whyNot}: sudo journalctl -u ${app}-main -n 100 --no-pager. If it runs, check the collector: systemctl status opentelemetry-collector";
+                  resolved = "The production instance of ${app} sends metrics again";
                 };
               }
               # The share alone would fire on one failed request at night, so five
@@ -2323,8 +2323,8 @@ in
                   for = "0s";
                   severity = "warning";
                   annotations = {
-                    summary = "Pages of ${app}'s production copy fail: in the last 10 min at least 5 requests, and more than 2 % of all, were answered with an error of ${app}'s own (status 500 or higher). Health checks are not counted. The dashboard \"${app}\" shows the error rate by build: https://obs.scientistexperience.net/projects/fleet/dashboards/${app}?var-environment=production. If the errors began with the newest build, revert the commit \"run ${app} ... in production\" on orbifold's main; its message says whether the data has to be put back too";
-                    resolved = "In the last 10 min fewer than 5 requests to ${app}'s production copy failed, or no more than 2 % of them. That is also so when nobody visits, so look at the dashboard \"${app}\" before you call it repaired";
+                    summary = "Requests to the production instance of ${app} fail: in the last 10 min at least 5 requests, and more than 2 % of all, got a server error from ${app} itself (HTTP status 500 or higher). Health checks are not counted. The dashboard \"${app}\" shows the error rate by build: https://obs.scientistexperience.net/projects/fleet/dashboards/${app}?var-environment=production. If the errors began with the newest build, revert the commit \"run ${app} ... in production\" on orbifold's main; its message says whether the data has to be put back too";
+                    resolved = "In the last 10 min fewer than 5 requests to the production instance of ${app} failed, or no more than 2 % of them. This is also the case without any visitors, so check the dashboard \"${app}\" before you consider the problem fixed";
                   };
                 }
               )
@@ -2340,8 +2340,8 @@ in
                 for = "0s";
                 severity = "warning";
                 annotations = {
-                  summary = "${app}'s staging copy has reported nothing for more than 30 min. It reports every minute, also when nobody visits, so it has stopped, or its reports do not get through. Its data is made up, so nobody's work is lost. On magnetite, systemctl status ${app}-stage shows whether it runs, and sudo journalctl -u ${app}-stage -n 100 --no-pager why not. If it runs, look at the collector: systemctl status opentelemetry-collector";
-                  resolved = "${app}'s staging copy reports again";
+                  summary = "The staging instance of ${app} has sent no metrics for more than 30 min. It sends them every minute, even without visitors, so either it has stopped or its metrics do not arrive. It holds only test data, so no user data is at risk. On magnetite, systemctl status ${app}-stage shows whether it runs, and if not, sudo journalctl -u ${app}-stage -n 100 --no-pager shows why. If it runs, check the collector: systemctl status opentelemetry-collector";
+                  resolved = "The staging instance of ${app} sends metrics again";
                 };
               }
             ]
@@ -2350,7 +2350,7 @@ in
             {
               app = "ironstar";
               name = "Ironstar";
-              whyNot = "If a version is waiting or refuses the data, its journal names the command";
+              whyNot = "If a new version is waiting or rejects the database, its journal names the command to run";
             }
             {
               app = "totum";

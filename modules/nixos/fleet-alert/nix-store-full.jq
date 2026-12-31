@@ -18,8 +18,8 @@ def percent: . * 100 | floor;
 | (number("ended") // 0) as $ended
 | [ "/nix is \(.value | tonumber | percent) % full."
     + ( if $tight == null then ""
-        elif $tight.limit == "quota" then " Its own quota is what fills."
-        else " The pool it shares with everything else on this server is what fills." end ),
+        elif $tight.limit == "quota" then " The limiting factor is its own quota."
+        else " The limiting factor is the ZFS pool that it shares with everything else on this server." end ),
     ( if $bytes == null then empty else
         "\($bytes / 1e9 | floor) GB are left"
         + ( number("full_in") as $s

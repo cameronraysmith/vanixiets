@@ -5350,7 +5350,7 @@
             "6 [RESOLVED] NixStoreStillFull magnetite high"
           ];
           messages = [
-            "/nix is 83 % full. Its own quota is what fills."
+            "/nix is 83 % full. The limiting factor is its own quota."
             "41 GB are left."
             "The clean-up failed."
             "The Nix store's disk is back at 80 % or less"
@@ -5399,7 +5399,8 @@
             // facts;
           };
           result = r: one { result = r; } 1;
-          quota = share: "/nix is ${toString share} % full. Its own quota is what fills.\n41 GB are left.\n";
+          quota =
+            share: "/nix is ${toString share} % full. The limiting factor is its own quota.\n41 GB are left.\n";
         in
         {
           cleaned = {
@@ -5443,15 +5444,15 @@
             given = case 86 {
               free = one { limit = "quota"; } 60000000000 ++ one { limit = "pool"; } 9000000000;
             };
-            says = "/nix is 86 % full. The pool it shares with everything else on this server is what fills.\n9 GB are left.\nIt was cleaned, and 86 % is still in use.";
+            says = "/nix is 86 % full. The limiting factor is the ZFS pool that it shares with everything else on this server.\n9 GB are left.\nIt was cleaned, and 86 % is still in use.";
           };
           soon = {
             given = case 86 { full_in = one { } 21599; };
-            says = "/nix is 86 % full. Its own quota is what fills.\n41 GB are left, enough for about 5 hours at this rate.\nIt was cleaned, and 86 % is still in use.";
+            says = "/nix is 86 % full. The limiting factor is its own quota.\n41 GB are left, enough for about 5 hours at this rate.\nIt was cleaned, and 86 % is still in use.";
           };
           sooner = {
             given = case 86 { full_in = one { } 1500; };
-            says = "/nix is 86 % full. Its own quota is what fills.\n41 GB are left, enough for about 25 minutes at this rate.\nIt was cleaned, and 86 % is still in use.";
+            says = "/nix is 86 % full. The limiting factor is its own quota.\n41 GB are left, enough for about 25 minutes at this rate.\nIt was cleaned, and 86 % is still in use.";
           };
           later = {
             given = case 86 { full_in = one { } 21600; };

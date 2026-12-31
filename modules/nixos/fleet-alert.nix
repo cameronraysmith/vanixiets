@@ -1291,7 +1291,7 @@ in
             }
             {
               assertion = lib.all (t: anonymous t == null) hostTopics;
-              message = "fleet-alert: an entry of ntfy's auth-access ${builtins.toJSON access} decides a host-named topic of ${builtins.toJSON hostTopics}.";
+              message = "fleet-alert: an entry of ntfy's auth-access ${builtins.toJSON access} sets the access to one of the host-named topics ${builtins.toJSON hostTopics}.";
             }
             {
               assertion =
