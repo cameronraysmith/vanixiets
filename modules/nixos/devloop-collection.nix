@@ -1424,9 +1424,12 @@ in
         };
       };
       systemd.timers.release-record = {
-        description = "Record the deploy branch every 15 min";
+        description = "Record the deploy branch within a minute of a change";
         wantedBy = [ "timers.target" ];
-        timerConfig.OnCalendar = "*:0/15 UTC";
+        timerConfig = {
+          OnCalendar = "*:0/1 UTC";
+          AccuracySec = "5s";
+        };
       };
       vanixiets.otelCollector.devloopRecordFiles = {
         release = {
