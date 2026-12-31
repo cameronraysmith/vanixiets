@@ -36,7 +36,7 @@ writeShellApplication {
   };
   text = builtins.readFile ./clan-update-ask.sh;
   meta = {
-    description = "Build a clan machine from the signed release, fetched first, show its closure diff and, only after a yes, hold it while it waits for its comin to be idle and updates it";
+    description = "Build a clan machine from the latest signed release, show its closure diff and, after confirmation, set a deploy hold on it, wait until its comin is idle and update it";
     license = lib.licenses.mit;
     mainProgram = "clan-update-ask";
   };
