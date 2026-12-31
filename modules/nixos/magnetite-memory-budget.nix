@@ -65,7 +65,7 @@ in
             lib.all (name: lib.elem name schema.nodeExporterKeep) seriesNames
             && node.enable
             && lib.elem "${flag}=${directory}" node.extraFlags;
-          message = "magnetite-memory-budget: node_exporter must run its textfile collector on ${directory} and nodeExporterKeep must keep ${lib.concatStringsSep ", " seriesNames}, or the budget never reaches the store (CAM-111 design D11).";
+          message = "magnetite-memory-budget: node_exporter must run its textfile collector on ${directory}, and nodeExporterKeep must include ${lib.concatStringsSep ", " seriesNames}; otherwise these metrics are never stored.";
         }
         # A DynamicUser's RuntimeDirectory lives under /run/private, which
         # only root may traverse, so node_exporter could not read it; the
@@ -74,7 +74,7 @@ in
         # as node_exporter's own user instead.
         {
           assertion = !(probeService.DynamicUser or false) && (probeService.User or null) == nodeUser;
-          message = "magnetite-memory-budget: the probe must run as node_exporter's user ${nodeUser}, not as a DynamicUser, or node_exporter cannot read ${directory} (CAM-111 design D11).";
+          message = "magnetite-memory-budget: the probe must run as node_exporter's user ${nodeUser}, not as a DynamicUser; otherwise node_exporter cannot read ${directory}.";
         }
       ];
 
@@ -86,7 +86,7 @@ in
       # node_exporter reads, which systemd-tmpfiles creates for that user.
       systemd.services.magnetite-memory-budget = {
         restartIfChanged = false;
-        description = "magnetite's memory budget for node_exporter's textfile collector";
+        description = "Export the memory use of magnetite's units, slices and zram as metrics";
         path = [ config.systemd.package ];
         serviceConfig = {
           Type = "oneshot";
@@ -104,7 +104,7 @@ in
       };
 
       systemd.timers.magnetite-memory-budget = {
-        description = "Every minute: magnetite's memory budget";
+        description = "Every minute: export the memory use of magnetite's units, slices and zram";
         wantedBy = [ "timers.target" ];
         timerConfig = {
           OnBootSec = "1min";
