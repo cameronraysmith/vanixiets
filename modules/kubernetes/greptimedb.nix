@@ -16,7 +16,7 @@ _: {
         moveOnUpdate = lib.mkOption {
           type = lib.types.bool;
           default = true;
-          description = "Whether a new version starts on an agent that does not run the old one. A cluster with one agent cannot update with this on.";
+          description = "Whether a new version must start on a different k3s agent node from the old one. With this enabled, a cluster with a single agent node cannot update.";
         };
       };
       config.units.apps = {
